@@ -1,0 +1,96 @@
+{
+  "captured_at": "2026-11-11T18:41:59.011604Z",
+  "model_spec": "amazon_bedrock:openai.gpt-oss-120b-1:0",
+  "provider": "amazon_bedrock",
+  "request": {
+    "body": {
+      "b64": "eyJtYXhfdG9rZW5zIjo0MDAsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiV2hhdCBpcyB0aGUgd2VhdGhlciBsaWtlIGluIFBhcmlzIHRvZGF5PyIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6Im9wZW5haS5ncHQtb3NzLTEyMGItMTowIiwic3RyZWFtIjpmYWxzZX0="
+    },
+    "canonical_json": {
+      "max_tokens": 400,
+      "messages": [
+        {
+          "content": "What is the weather like in Paris today?",
+          "role": "user"
+        }
+      ],
+      "model": "openai.gpt-oss-120b-1:0",
+      "stream": false
+    },
+    "headers": {
+      "authorization": "[REDACTED:authorization]",
+      "content-type": [
+        "application/json"
+      ],
+      "host": [
+        "bedrock-runtime.eu-west-1.amazonaws.com"
+      ],
+      "user-agent": [
+        "req/0.7.5"
+      ],
+      "x-amz-content-sha256": [
+        "5fc9b4e08e25985a47478d963f36cf99ec022a8e5f65599397af3be38acac387"
+      ],
+      "x-amz-date": [
+        "20261111T184156Z"
+      ],
+      "x-amz-security-token": [
+        "[REDACTED:x-amz-security-token]"
+      ],
+      "x-amzn-bedrock-guardrailidentifier": [
+        "4b2mqe48i9h9"
+      ],
+      "x-amzn-bedrock-guardrailversion": [
+        "DRAFT"
+      ]
+    },
+    "method": "post",
+    "url": "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1/chat/completions"
+  },
+  "response": {
+    "body": {
+      "amazon-bedrock-guardrailAction": "INTERVENED",
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "index": 0,
+          "message": {
+            "content": "Guardrail blocked the input.",
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 1794422518,
+      "id": "bedrock-guardrails-950dc894",
+      "model": "openai.gpt-oss-120b-1:0",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 0,
+        "prompt_tokens": 0,
+        "total_tokens": 0
+      }
+    },
+    "headers": {
+      "connection": [
+        "keep-alive"
+      ],
+      "content-length": [
+        "350"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "date": [
+        "Wed, 11 Nov 2026 18:41:58 GMT"
+      ],
+      "x-amzn-requestid": [
+        "bb85c801-2095-413d-83de-d1339ec78bae"
+      ],
+      "x-request-id": [
+        "bb85c801-2095-413d-83de-d1339ec78bae"
+      ]
+    },
+    "status": 200
+  },
+  "streaming": false
+}
