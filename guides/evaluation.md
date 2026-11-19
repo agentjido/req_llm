@@ -61,9 +61,11 @@ Supported family/wire-protocol pairs are:
 - `openai_decisions` / `openai_decisions`
 - `google_decisions` / `google_decisions`
 
-The first two protocols accept text or JSON state and share question/answer
-normalization. OpenAI Decisions also accepts `ReqLLM.Context`, including supported
-images in user messages, and validates ordered answers against the request.
+The first two protocols share question/answer normalization. OpenRouter accepts
+text or JSON state. TypeSafe also accepts `ReqLLM.Context`; see
+[Images with TypeSafe](#images-with-typesafe). OpenAI Decisions also accepts
+`ReqLLM.Context`, including supported images in user messages, and validates
+ordered answers against the request.
 Google Gemini Decisions accepts text, JSON data, or a single user context with
 text, image, audio, video, and PDF parts. See the [Google guide](google.md#decisions-api)
 for an explicit model spec and examples. Vertex AI does not yet offer this API.
@@ -96,6 +98,32 @@ ReqLLM.evaluate("typesafe:jev-latest", "Please refund this charge", %{
 
 Keep Score levels in a list in increasing score order. Each decision protocol
 defines its own Choice encoding.
+
+## Images with TypeSafe
+
+Pass a `ReqLLM.Context` with images in its user messages:
+
+```elixir
+alias ReqLLM.Message.ContentPart
+
+context =
+  ReqLLM.Context.new([
+    ReqLLM.Context.user([
+      ContentPart.text("Page 1:"),
+      ContentPart.image(File.read!("page-1.png"), "image/png")
+    ])
+  ])
+
+ReqLLM.evaluate("typesafe:jev-1.13.0", context, %{
+  signed: %{type: :boolean, instructions: "Is the page signed?"}
+})
+```
+
+ReqLLM sends each image as a request asset, referenced from its place in the
+message, and adds the `TypeSafe-Danger-Zone-Images` header that TypeSafe requires
+for image input. TypeSafe takes PNG and JPEG images with each side from 280 to 1568
+pixels. ReqLLM does not resize them, and refuses other formats and image URLs
+before the request.
 
 ## Registered evaluation adapters
 

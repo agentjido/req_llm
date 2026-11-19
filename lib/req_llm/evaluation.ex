@@ -77,6 +77,8 @@ defmodule ReqLLM.Evaluation do
   on the Gemini API (`google:`) and on Vertex AI (`google_vertex:`), whose
   `region` must be `global`, `us` or `eu`.
 
+  TypeSafe accepts a `ReqLLM.Context` state too, with PNG and JPEG images in user
+  messages; it sends them as request assets and turns on TypeSafe's image input.
   Other providers accept only text or JSON state. Azure Microsoft Decision
   models use a Foundry resource root as `base_url` and
   `provider_options: [azure: [deployment: "my-decision-deployment"]]` to select
@@ -291,7 +293,7 @@ defmodule ReqLLM.Evaluation do
     else
       {:error,
        invalid_parameter(
-         "#{LLMDB.Model.spec(model)} accepts text or JSON state; ReqLLM.Context state requires OpenAI Decisions or Google Gemini Decisions"
+         "#{LLMDB.Model.spec(model)} accepts text or JSON state; ReqLLM.Context state requires OpenAI Decisions, Google Gemini Decisions, or TypeSafe"
        )}
     end
   end

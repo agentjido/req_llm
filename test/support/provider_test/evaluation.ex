@@ -97,7 +97,7 @@ defmodule ReqLLM.ProviderTest.Evaluation do
   end
 
   def image(provider, spec) do
-    image = File.read!(Path.expand("../images/red.png", __DIR__))
+    image = File.read!(Path.expand("../images/#{image_name(provider)}", __DIR__))
 
     state =
       Context.new([
@@ -118,6 +118,10 @@ defmodule ReqLLM.ProviderTest.Evaluation do
     answers = evaluate(provider, spec, :evaluate_image, state, questions)
     assert %{"type" => "choice", "choice" => "red"} = answers["color"]
   end
+
+  # TypeSafe rejects images with a side under 280 pixels.
+  defp image_name(:typesafe), do: "red_320.png"
+  defp image_name(_provider), do: "red.png"
 
   def evaluate(provider, spec, scenario, state, questions) do
     opts = [fixture: CompatibilityScenario.fixture!(scenario), max_retries: 0]
