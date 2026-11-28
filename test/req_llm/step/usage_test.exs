@@ -271,6 +271,30 @@ defmodule ReqLLM.Step.UsageTest do
       end
     end
 
+    test "keeps the cost summary on a raw response and clears a stale one" do
+      model = %LLMDB.Model{
+        provider: :test,
+        id: "test-model",
+        pricing: pricing_from_cost(%{input: 2.0, output: 8.0})
+      }
+
+      response =
+        mock_response(%{"usage" => %{"prompt_tokens" => 1_000, "completion_tokens" => 100}})
+
+      {_req, priced} = Usage.handle({mock_request(model: model), response})
+
+      assert %{model: %{provider: :test, id: "test-model"}, line_items: [_ | _] = items} =
+               priced.private[:req_llm][:cost]
+
+      assert Enum.find(items, &(&1.id == "token.input")).rate_inputs ==
+               %{rate: 2.0, per: 1_000_000, multipliers: []}
+
+      unpriced = %{model | pricing: pricing_from_cost(nil)}
+      {_req, cleared} = Usage.handle({mock_request(model: unpriced), priced})
+
+      refute Map.has_key?(cleared.private[:req_llm], :cost)
+    end
+
     test "rounds cost to 6 decimal places" do
       model = %LLMDB.Model{
         provider: :test,

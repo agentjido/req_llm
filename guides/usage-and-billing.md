@@ -351,6 +351,19 @@ response.usage.cost.line_items
 #   ]
 ```
 
+Each item also keeps the inputs that priced it, so a caller can audit or
+re-derive the charge without repeating component selection:
+
+- `meter` and `unit`: what was counted, such as `"input"` and `"token"`.
+- `rate_inputs`: the catalog `rate` and its `per` denominator before any
+  adjustment, plus the `multipliers` applied to it (a derived component's
+  multiplier, then each matching pricing modifier). `rate` on the item is the
+  product.
+- `pricing_context`: the context used to select the component, such as
+  `service_tier`, `cache_ttl` and the prompt's `input_tokens`.
+
+`usage.cost.model` names the catalog model whose pricing produced the charge.
+
 ## Provider-Specific Notes
 
 ### Anthropic

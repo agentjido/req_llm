@@ -87,7 +87,12 @@ defmodule ReqLLM.Step.Usage do
       )
 
       req_llm_data = Map.get(resp.private, :req_llm, %{})
-      updated_req_llm_data = Map.put(req_llm_data, :usage, meta)
+
+      updated_req_llm_data =
+        case cost_breakdown do
+          %{cost: %{} = cost} -> Map.merge(req_llm_data, %{usage: meta, cost: cost})
+          _ -> req_llm_data |> Map.put(:usage, meta) |> Map.delete(:cost)
+        end
 
       updated_resp =
         case resp.body do
