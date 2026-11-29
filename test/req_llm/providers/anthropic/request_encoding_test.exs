@@ -355,6 +355,27 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
   end
 
+  describe "prepare_request(:object) - json_schema wire format" do
+    test "sends the schema as output_config.format next to effort, without a beta header" do
+      {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
+
+      {:ok, request} =
+        Anthropic.prepare_request(:object, "anthropic:claude-opus-4-8", "Generate",
+          api_key: "test-key",
+          compiled_schema: schema,
+          reasoning_effort: :low
+        )
+
+      body = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
+
+      assert body["output_config"]["effort"] == "low"
+      assert body["output_config"]["format"]["type"] == "json_schema"
+      assert body["output_config"]["format"]["schema"]["required"] == ["name"]
+      refute Map.has_key?(body, "output_format")
+      refute Map.has_key?(request.headers, "anthropic-beta")
+    end
+  end
+
   describe "prepare_request(:object) - schema constraint stripping" do
     test "strips minimum constraint from pos_integer schema in json_schema mode" do
       {:ok, schema} =

@@ -3,7 +3,7 @@ defmodule ReqLLM.Coverage.Anthropic.StreamingStructuredOutputTest do
   Streaming structured output validation for Anthropic native json_schema and tool_strict modes.
 
   Tests streaming object generation with both:
-  - Native output_format json_schema mode
+  - Native output_config.format json_schema mode
   - Tool strict fallback mode
 
   Run with REQ_LLM_FIXTURES_MODE=record to test against live API and record fixtures.
@@ -26,13 +26,12 @@ defmodule ReqLLM.Coverage.Anthropic.StreamingStructuredOutputTest do
     occupation: [type: :string, doc: "Person's job or profession"]
   ]
 
-  # Use the latest Sonnet model which supports structured outputs
-  @model "anthropic:claude-sonnet-4-5-20250929"
+  @model "anthropic:claude-sonnet-4-6"
 
   describe "streaming with json_schema mode" do
     @tag ReqLLM.Test.CompatibilityScenario.tag!(:object_streaming_json_schema)
 
-    test "streams object with native output_format json_schema" do
+    test "streams object with native output_config.format json_schema" do
       opts =
         fixture_opts(
           ReqLLM.Test.CompatibilityScenario.fixture!(:object_streaming_json_schema),
