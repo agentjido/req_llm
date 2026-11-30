@@ -515,7 +515,7 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
       assert %{generated: %{count: 1}} = usage.image_usage
     end
 
-    test "token usage yields a non-zero cost, since Azure prices images per token" do
+    test "token usage yields a non-zero cost with token pricing" do
       request = prepare!(base_url: @traditional_base_url, size: "1024x1024", quality: "low")
 
       body = %{
@@ -526,6 +526,16 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
 
       {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 200, body: body}})
       {:ok, model} = ReqLLM.model("azure:gpt-image-1")
+
+      model = %{
+        model
+        | pricing: %{
+            components: [
+              %{id: "token.input", kind: "token", per: 1_000_000, rate: 5.0},
+              %{id: "token.output", kind: "token", per: 1_000_000, rate: 40.0}
+            ]
+          }
+      }
 
       assert {:ok, breakdown} = ReqLLM.Billing.calculate(decoded.body.usage, model)
       assert breakdown.total > 0
