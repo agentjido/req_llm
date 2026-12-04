@@ -1,9 +1,10 @@
 {
+  "captured_at": "2026-11-29T21:33:59.253266Z",
   "model_spec": "anthropic:claude-sonnet-4-6",
   "provider": "anthropic",
   "request": {
     "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoxMjI1LCJtZXNzYWdlcyI6W3siY29udGVudCI6IkdlbmVyYXRlIGEgc29mdHdhcmUgZW5naW5lZXIgcHJvZmlsZSIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImNsYXVkZS1zb25uZXQtNC02Iiwib3V0cHV0X2Zvcm1hdCI6eyJzY2hlbWEiOnsiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJwcm9wZXJ0aWVzIjp7ImFnZSI6eyJkZXNjcmlwdGlvbiI6IlBlcnNvbidzIGFnZSBpbiB5ZWFycyIsInR5cGUiOiJpbnRlZ2VyIn0sIm5hbWUiOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBmdWxsIG5hbWUiLCJ0eXBlIjoic3RyaW5nIn0sIm9jY3VwYXRpb24iOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBqb2Igb3IgcHJvZmVzc2lvbiIsInR5cGUiOiJzdHJpbmcifX0sInJlcXVpcmVkIjpbImFnZSIsIm5hbWUiLCJvY2N1cGF0aW9uIl0sInR5cGUiOiJvYmplY3QifSwidHlwZSI6Impzb25fc2NoZW1hIn0sInN0cmVhbSI6ZmFsc2UsInRoaW5raW5nIjp7ImJ1ZGdldF90b2tlbnMiOjEwMjQsInR5cGUiOiJlbmFibGVkIn19"
+      "b64": "eyJtYXhfdG9rZW5zIjoxMjI1LCJtZXNzYWdlcyI6W3siY29udGVudCI6IkdlbmVyYXRlIGEgc29mdHdhcmUgZW5naW5lZXIgcHJvZmlsZSIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImNsYXVkZS1zb25uZXQtNC02Iiwib3V0cHV0X2NvbmZpZyI6eyJmb3JtYXQiOnsic2NoZW1hIjp7ImFkZGl0aW9uYWxQcm9wZXJ0aWVzIjpmYWxzZSwicHJvcGVydGllcyI6eyJhZ2UiOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBhZ2UgaW4geWVhcnMiLCJ0eXBlIjoiaW50ZWdlciJ9LCJuYW1lIjp7ImRlc2NyaXB0aW9uIjoiUGVyc29uJ3MgZnVsbCBuYW1lIiwidHlwZSI6InN0cmluZyJ9LCJvY2N1cGF0aW9uIjp7ImRlc2NyaXB0aW9uIjoiUGVyc29uJ3Mgam9iIG9yIHByb2Zlc3Npb24iLCJ0eXBlIjoic3RyaW5nIn19LCJyZXF1aXJlZCI6WyJhZ2UiLCJuYW1lIiwib2NjdXBhdGlvbiJdLCJ0eXBlIjoib2JqZWN0In0sInR5cGUiOiJqc29uX3NjaGVtYSJ9fSwic3RyZWFtIjpmYWxzZSwidGhpbmtpbmciOnsiYnVkZ2V0X3Rva2VucyI6MTAyNCwidHlwZSI6ImVuYWJsZWQifX0="
     },
     "canonical_json": {
       "max_tokens": 1225,
@@ -14,31 +15,33 @@
         }
       ],
       "model": "claude-sonnet-4-6",
-      "output_format": {
-        "schema": {
-          "additionalProperties": false,
-          "properties": {
-            "age": {
-              "description": "Person's age in years",
-              "type": "integer"
+      "output_config": {
+        "format": {
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "age": {
+                "description": "Person's age in years",
+                "type": "integer"
+              },
+              "name": {
+                "description": "Person's full name",
+                "type": "string"
+              },
+              "occupation": {
+                "description": "Person's job or profession",
+                "type": "string"
+              }
             },
-            "name": {
-              "description": "Person's full name",
-              "type": "string"
-            },
-            "occupation": {
-              "description": "Person's job or profession",
-              "type": "string"
-            }
+            "required": [
+              "age",
+              "name",
+              "occupation"
+            ],
+            "type": "object"
           },
-          "required": [
-            "age",
-            "name",
-            "occupation"
-          ],
-          "type": "object"
-        },
-        "type": "json_schema"
+          "type": "json_schema"
+        }
       },
       "stream": false,
       "thinking": {
@@ -50,11 +53,8 @@
       "accept": [
         "application/json"
       ],
-      "accept-encoding": [
-        "gzip"
-      ],
       "anthropic-beta": [
-        "interleaved-thinking-2025-05-14,structured-outputs-2025-11-13"
+        "interleaved-thinking-2025-05-14"
       ],
       "anthropic-version": [
         "2023-06-01"
@@ -63,7 +63,7 @@
         "application/json"
       ],
       "user-agent": [
-        "req/0.5.18"
+        "req/0.7.5"
       ],
       "x-api-key": "[REDACTED:x-api-key]"
     },
@@ -72,18 +72,20 @@
   },
   "response": {
     "body": {
+      "container": null,
       "content": [
         {
-          "signature": "EvoBCmUIDhgCKkCC89+nZb71I2tbjvg2+0rQbN0e7fLsIcaBxyEGojeyfiiRLfRS1mgp2oXqrTJawNv/woGJGjvGD8UlaVILSxpqMhFjbGF1ZGUtc29ubmV0LTQtNjgAQgh0aGlua2luZxIMdL2ipw96UbCcjh48GgwxUGLaaHkotXauEe8iMF+ukVO/7Vu5LAHbzO6US6JuHmXI/btx31PSumTL/IioDvkYxuELHCgFC7sBQT+3SSpDjb5IBBYEfDwCJDihFrudO+EF4m0wUdW20BwUPkr/Mm2h7iAoGJyVQ6b3aaJd0TWlJf2SDPfwc5WZ800xFZifsvuFFRgB",
+          "signature": "Er4CCqgBCBQYAipAgvPfp2W+9SNrW474NvtK0GzdHu3y7CHGgcchBqI3sn4okS30UtZoKdqF6q0yWsDb/8KBiRo7xg/FJWlSC0saajIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDQ2NDBmMTYyLTZmZTMtNDNmZi1hOTkyLTRlNmQ4NTU4MjE4ZJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAca0stgGEgwnrYg9jpUacPvGETkaDMBLyG4r+BKOHBZcXCIwZAAdiH4PpKcD8oKucuOdYlvNGZBtGO+LvhLhZ65t30CwxahHq1vJCXVKm4veI3ASKkNDc3jrhtacLK6wKNtWDrXvac9x9u0i7BDcFv2X+x057nSxQVuSYombhGo6B+IjltSlCty41crYqQd02SIn0K7PAydvGAE=",
           "thinking": "Generate a software engineer profile in valid JSON.",
           "type": "thinking"
         },
         {
-          "text": "{\"name\":\"Marcus Chen\",\"age\":29,\"occupation\":\"Software Engineer\"}",
+          "text": "{\"name\":\"Marcus Chen\",\"age\":32,\"occupation\":\"Software Engineer\"}",
           "type": "text"
         }
       ],
-      "id": "msg_019z7PSsPTtUVnShHLHbxjui",
+      "diagnostics": null,
+      "id": "msg_011ChXwHAfawUToppMyjvRvd",
       "model": "claude-sonnet-4-6",
       "role": "assistant",
       "stop_details": null,
@@ -103,52 +105,59 @@
         "output_tokens_details": {
           "thinking_tokens": 14
         },
-        "service_tier": "standard"
+        "service_tier": "standard",
+        "speed": "standard"
       }
     },
     "headers": {
+      "accept-encoding": [
+        "gzip, identity"
+      ],
       "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
       "anthropic-ratelimit-input-tokens-limit": [
-        "800000"
+        "10000000"
       ],
       "anthropic-ratelimit-input-tokens-remaining": [
-        "800000"
+        "10000000"
       ],
       "anthropic-ratelimit-input-tokens-reset": [
-        "2026-05-29T17:49:16Z"
+        "2026-11-29T21:33:58Z"
       ],
       "anthropic-ratelimit-output-tokens-limit": [
-        "160000"
+        "2000000"
       ],
       "anthropic-ratelimit-output-tokens-remaining": [
-        "160000"
+        "2000000"
       ],
       "anthropic-ratelimit-output-tokens-reset": [
-        "2026-05-29T17:49:17Z"
+        "2026-11-29T21:33:59Z"
       ],
       "anthropic-ratelimit-requests-limit": [
-        "2000"
+        "10000"
       ],
       "anthropic-ratelimit-requests-remaining": [
-        "1999"
+        "9999"
       ],
       "anthropic-ratelimit-requests-reset": [
-        "2026-05-29T17:49:15Z"
+        "2026-11-29T21:33:57Z"
       ],
       "anthropic-ratelimit-tokens-limit": [
-        "960000"
+        "12000000"
       ],
       "anthropic-ratelimit-tokens-remaining": [
-        "960000"
+        "12000000"
       ],
       "anthropic-ratelimit-tokens-reset": [
-        "2026-05-29T17:49:16Z"
+        "2026-11-29T21:33:58Z"
+      ],
+      "anthropic-workspace-id": [
+        "wrkspc_01Drb7r9fQR8pecuP8ReyfwN"
       ],
       "cf-cache-status": [
         "DYNAMIC"
       ],
       "cf-ray": [
-        "a03755abfee9af01-ORD"
+        "a624bbd388465439-TLL"
       ],
       "connection": [
         "keep-alive"
@@ -160,20 +169,22 @@
         "application/json"
       ],
       "date": [
-        "Fri, 29 May 2026 17:49:17 GMT"
+        "Sun, 29 Nov 2026 21:33:59 GMT"
       ],
       "request-id": [
-        "req_011CbXHJr7BJ2svEQAY9Bdwg"
+        "req_011ChXwHAYPSDX9wRACZ7a5y"
       ],
       "server": [
         "cloudflare"
       ],
-      "set-cookie": "[REDACTED:set-cookie]",
+      "server-timing": [
+        "x-originResponse;dur=1345"
+      ],
       "strict-transport-security": [
         "max-age=31536000; includeSubDomains; preload"
       ],
       "traceresponse": [
-        "00-d79b59fe23af1b5abcfe57272097fbbe-bd9647f71ae003de-01"
+        "00-dae257f1bd86ea58907f3105fa0c0652-53957eb200e44df7-01"
       ],
       "transfer-encoding": [
         "chunked"

@@ -1,9 +1,10 @@
 {
+  "captured_at": "2026-11-29T21:33:18.589053Z",
   "model_spec": "anthropic:claude-opus-4-7",
   "provider": "anthropic",
   "request": {
     "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjo1MDAsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiR2VuZXJhdGUgYSBzb2Z0d2FyZSBlbmdpbmVlciBwcm9maWxlIiwicm9sZSI6InVzZXIifV0sIm1vZGVsIjoiY2xhdWRlLW9wdXMtNC03Iiwib3V0cHV0X2NvbmZpZyI6eyJlZmZvcnQiOiJsb3cifSwib3V0cHV0X2Zvcm1hdCI6eyJzY2hlbWEiOnsiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJwcm9wZXJ0aWVzIjp7ImFnZSI6eyJkZXNjcmlwdGlvbiI6IlBlcnNvbidzIGFnZSBpbiB5ZWFycyIsInR5cGUiOiJpbnRlZ2VyIn0sIm5hbWUiOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBmdWxsIG5hbWUiLCJ0eXBlIjoic3RyaW5nIn0sIm9jY3VwYXRpb24iOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBqb2Igb3IgcHJvZmVzc2lvbiIsInR5cGUiOiJzdHJpbmcifX0sInJlcXVpcmVkIjpbImFnZSIsIm5hbWUiLCJvY2N1cGF0aW9uIl0sInR5cGUiOiJvYmplY3QifSwidHlwZSI6Impzb25fc2NoZW1hIn0sInN0cmVhbSI6ZmFsc2UsInRoaW5raW5nIjp7InR5cGUiOiJhZGFwdGl2ZSJ9fQ=="
+      "b64": "eyJtYXhfdG9rZW5zIjo1MDAsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiR2VuZXJhdGUgYSBzb2Z0d2FyZSBlbmdpbmVlciBwcm9maWxlIiwicm9sZSI6InVzZXIifV0sIm1vZGVsIjoiY2xhdWRlLW9wdXMtNC03Iiwib3V0cHV0X2NvbmZpZyI6eyJlZmZvcnQiOiJsb3ciLCJmb3JtYXQiOnsic2NoZW1hIjp7ImFkZGl0aW9uYWxQcm9wZXJ0aWVzIjpmYWxzZSwicHJvcGVydGllcyI6eyJhZ2UiOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBhZ2UgaW4geWVhcnMiLCJ0eXBlIjoiaW50ZWdlciJ9LCJuYW1lIjp7ImRlc2NyaXB0aW9uIjoiUGVyc29uJ3MgZnVsbCBuYW1lIiwidHlwZSI6InN0cmluZyJ9LCJvY2N1cGF0aW9uIjp7ImRlc2NyaXB0aW9uIjoiUGVyc29uJ3Mgam9iIG9yIHByb2Zlc3Npb24iLCJ0eXBlIjoic3RyaW5nIn19LCJyZXF1aXJlZCI6WyJhZ2UiLCJuYW1lIiwib2NjdXBhdGlvbiJdLCJ0eXBlIjoib2JqZWN0In0sInR5cGUiOiJqc29uX3NjaGVtYSJ9fSwic3RyZWFtIjpmYWxzZSwidGhpbmtpbmciOnsiZGlzcGxheSI6InN1bW1hcml6ZWQiLCJ0eXBlIjoiYWRhcHRpdmUifX0="
     },
     "canonical_json": {
       "max_tokens": 500,
@@ -15,48 +16,43 @@
       ],
       "model": "claude-opus-4-7",
       "output_config": {
-        "effort": "low"
-      },
-      "output_format": {
-        "schema": {
-          "additionalProperties": false,
-          "properties": {
-            "age": {
-              "description": "Person's age in years",
-              "type": "integer"
+        "effort": "low",
+        "format": {
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "age": {
+                "description": "Person's age in years",
+                "type": "integer"
+              },
+              "name": {
+                "description": "Person's full name",
+                "type": "string"
+              },
+              "occupation": {
+                "description": "Person's job or profession",
+                "type": "string"
+              }
             },
-            "name": {
-              "description": "Person's full name",
-              "type": "string"
-            },
-            "occupation": {
-              "description": "Person's job or profession",
-              "type": "string"
-            }
+            "required": [
+              "age",
+              "name",
+              "occupation"
+            ],
+            "type": "object"
           },
-          "required": [
-            "age",
-            "name",
-            "occupation"
-          ],
-          "type": "object"
-        },
-        "type": "json_schema"
+          "type": "json_schema"
+        }
       },
       "stream": false,
       "thinking": {
+        "display": "summarized",
         "type": "adaptive"
       }
     },
     "headers": {
       "accept": [
         "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "anthropic-beta": [
-        "structured-outputs-2025-11-13"
       ],
       "anthropic-version": [
         "2023-06-01"
@@ -65,7 +61,7 @@
         "application/json"
       ],
       "user-agent": [
-        "req/0.5.18"
+        "req/0.7.5"
       ],
       "x-api-key": "[REDACTED:x-api-key]"
     },
@@ -74,13 +70,15 @@
   },
   "response": {
     "body": {
+      "container": null,
       "content": [
         {
-          "text": "{\"name\":\"Alex Johnson\",\"age\":29,\"occupation\":\"Software Engineer\"}",
+          "text": "{\"name\":\"Alex Chen\",\"age\":29,\"occupation\":\"Software Engineer\"}",
           "type": "text"
         }
       ],
-      "id": "msg_017Fm5j9yay6rzp4ftiuqJR3",
+      "diagnostics": null,
+      "id": "msg_011ChXwE2Tt4iJUK5U4kKWKo",
       "model": "claude-opus-4-7",
       "role": "assistant",
       "stop_details": null,
@@ -96,56 +94,63 @@
         "cache_read_input_tokens": 0,
         "inference_geo": "global",
         "input_tokens": 294,
-        "output_tokens": 35,
+        "output_tokens": 34,
         "output_tokens_details": {
           "thinking_tokens": 0
         },
-        "service_tier": "standard"
+        "service_tier": "standard",
+        "speed": "standard"
       }
     },
     "headers": {
+      "accept-encoding": [
+        "gzip, identity"
+      ],
       "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
       "anthropic-ratelimit-input-tokens-limit": [
-        "5000000"
+        "10000000"
       ],
       "anthropic-ratelimit-input-tokens-remaining": [
-        "5000000"
+        "10000000"
       ],
       "anthropic-ratelimit-input-tokens-reset": [
-        "2026-05-29T17:46:08Z"
+        "2026-11-29T21:33:18Z"
       ],
       "anthropic-ratelimit-output-tokens-limit": [
-        "400000"
+        "2000000"
       ],
       "anthropic-ratelimit-output-tokens-remaining": [
-        "400000"
+        "2000000"
       ],
       "anthropic-ratelimit-output-tokens-reset": [
-        "2026-05-29T17:46:08Z"
+        "2026-11-29T21:33:18Z"
       ],
       "anthropic-ratelimit-requests-limit": [
-        "2000"
+        "10000"
       ],
       "anthropic-ratelimit-requests-remaining": [
-        "1999"
+        "9999"
       ],
       "anthropic-ratelimit-requests-reset": [
-        "2026-05-29T17:46:01Z"
+        "2026-11-29T21:33:15Z"
       ],
       "anthropic-ratelimit-tokens-limit": [
-        "5400000"
+        "12000000"
       ],
       "anthropic-ratelimit-tokens-remaining": [
-        "5400000"
+        "12000000"
       ],
       "anthropic-ratelimit-tokens-reset": [
-        "2026-05-29T17:46:08Z"
+        "2026-11-29T21:33:18Z"
+      ],
+      "anthropic-workspace-id": [
+        "wrkspc_01Drb7r9fQR8pecuP8ReyfwN"
       ],
       "cf-cache-status": [
         "DYNAMIC"
       ],
       "cf-ray": [
-        "a03750eedacab57d-ORD"
+        "a624bac92fca5c23-TLL"
       ],
       "connection": [
         "keep-alive"
@@ -157,20 +162,22 @@
         "application/json"
       ],
       "date": [
-        "Fri, 29 May 2026 17:46:09 GMT"
+        "Sun, 29 Nov 2026 21:33:18 GMT"
       ],
       "request-id": [
-        "req_011CbXH4YHyeKNVxaX7Esy9G"
+        "req_011ChXwE2MSSnjpcd6sKuTam"
       ],
       "server": [
         "cloudflare"
       ],
-      "set-cookie": "[REDACTED:set-cookie]",
+      "server-timing": [
+        "x-originResponse;dur=3361"
+      ],
       "strict-transport-security": [
         "max-age=31536000; includeSubDomains; preload"
       ],
       "traceresponse": [
-        "00-fa618fb50198571137dcc595b2021fd8-0a813b7799f6206e-01"
+        "00-d97d1e6334affc6e8b2ee77ee2255f76-4e58a40534b59889-01"
       ],
       "transfer-encoding": [
         "chunked"

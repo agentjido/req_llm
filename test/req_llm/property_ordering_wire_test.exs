@@ -93,7 +93,7 @@ defmodule ReqLLM.PropertyOrderingWireTest do
   # -- Anthropic --------------------------------------------------------------
 
   describe "Anthropic structured output wire order" do
-    test "output_format json_schema properties are ordered on the wire" do
+    test "output_config.format json_schema properties are ordered on the wire" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       json_schema = ReqLLM.Schema.to_json(@multi_prop_schema)
 
@@ -120,7 +120,7 @@ defmodule ReqLLM.PropertyOrderingWireTest do
 
       assert_no_property_ordering(json)
 
-      assert ordered_prop_keys(json, ["output_format", "schema", "properties"]) ==
+      assert ordered_prop_keys(json, ["output_config", "format", "schema", "properties"]) ==
                @expected_order
     end
   end

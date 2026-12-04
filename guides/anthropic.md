@@ -268,6 +268,7 @@ When streaming, the stop reason arrives on the terminal metadata chunk as
 - Auth: `x-api-key` header (not Bearer token)
 - System messages: included in messages array
 - Tool calls: content block structure
+- Structured output: the JSON schema is sent as `output_config.format`, next to `output_config.effort`
 
 All differences handled automatically by ReqLLM.
 
