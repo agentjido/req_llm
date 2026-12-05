@@ -9,6 +9,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog -->
 
+## [v1.32.0](https://github.com/agentjido/req_llm/compare/v1.31.0...v1.32.0) (2026-12-05)
+
+
+
+
+### Features:
+
+* uberllm: add UberLLM provider (#1268) by al-global-tech
+
+* google: add Gemini Interactions API and Gemini 4 :xhigh support (#1302) by Paul Iannazzo
+
+* openai: support background Responses over HTTP (#1303) by houllette
+
+* bedrock: support managed batch inference jobs (#1301) by houllette
+
+* livebook: add optional Kino tools (#1294) by mikehostetler
+
+* evaluation: opt in to strict System One answer validation (#1290) by houllette
+
+* cloudflare: add experimental Clairic extraction (#1292) by houllette
+
+* telemetry: count evaluation questions and answers (#1291) by houllette
+
+* ollama: support local decision evaluation (#1288) by houllette
+
+### Bug Fixes:
+
+* anthropic: send structured output as output_config.format (#1319) by bautrey37
+
+* google: don't merge consecutive functionResponse user messages and textual user messages (#1313) by green-david
+
+* deps: patch vulnerable Hex dependencies (#1312) by mikehostetler
+
+* google_vertex: honor explicit receive timeout (#1307) by Philip Munksgaard
+
+* google: order parallel tool results by their calls (#1281) by Philip Munksgaard
+
+* google: keep raw finish metadata on object responses (#1286) by Gilles Dubuc
+
+* model-compat: honor LLMDB retirement dates (#1300) by houllette
+
+* bedrock: default speech sessions to Nova 2 Sonic (#1299) by houllette
+
+* evaluation: reject colliding question names (#1287) by houllette
+
+* deps: resolve patched idna for the audit (#1293) by houllette
+
 ## [v1.31.0](https://github.com/agentjido/req_llm/compare/v1.30.0...v1.31.0) (2026-11-18)
 
 
