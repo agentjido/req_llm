@@ -495,14 +495,14 @@ defmodule ReqLLM.Providers.GoogleVertex do
   end
 
   @doc """
-  Returns whether `model` embeds media (images, audio, video and documents)
-  given as `ReqLLM.Message.ContentPart` inputs.
+  Returns whether `model` embeds `ReqLLM.Message.ContentPart` inputs (images,
+  audio, video, documents and text parts) and inputs made of several parts.
 
   Every Gemini embedding model uses `embedContent` (and `batchEmbedContents`
   for a list of inputs), but `gemini-embedding-001` and the experimental
-  Gemini embedding models embed text only, as in Google's own SDK. Older text
-  models such as `text-embedding-005` keep the `predict` endpoint, which takes
-  plain strings only.
+  Gemini embedding models embed text only, as in Google's own SDK, and like
+  older text models such as `text-embedding-005`, which keep the `predict`
+  endpoint, they take plain strings only.
   """
   @impl ReqLLM.Provider
   def multimodal_embedding?(%LLMDB.Model{} = model) do
@@ -522,39 +522,23 @@ defmodule ReqLLM.Providers.GoogleVertex do
         build_embed_content_body(input, opts)
 
       embed_content_model?(model) ->
-        with :ok <- validate_text_only(model, input), do: build_embed_content_body(input, opts)
+        with :ok <- validate_plain_strings(model, input),
+             do: build_embed_content_body(input, opts)
 
       true ->
-        build_predict_body(model, input, opts)
+        with :ok <- validate_plain_strings(model, input),
+             do: {:ok, "predict", predict_body(List.wrap(input), opts)}
     end
   end
 
-  defp validate_text_only(model, input) do
-    if input |> List.wrap() |> List.flatten() |> Enum.all?(&text_part?/1) do
+  defp validate_plain_strings(model, input) do
+    if input |> List.wrap() |> Enum.all?(&is_binary/1) do
       :ok
     else
       {:error,
        ReqLLM.Error.Invalid.Parameter.exception(
          parameter:
-           "model: #{LLMDB.Model.spec(model)} embeds text only; use a multimodal Gemini embedding model such as gemini-embedding-2 for images, audio, video or documents"
-       )}
-    end
-  end
-
-  defp text_part?(text) when is_binary(text), do: true
-  defp text_part?(%ContentPart{type: :text}), do: true
-  defp text_part?(_part), do: false
-
-  defp build_predict_body(model, input, opts) do
-    texts = List.wrap(input)
-
-    if Enum.all?(texts, &is_binary/1) do
-      {:ok, "predict", predict_body(texts, opts)}
-    else
-      {:error,
-       ReqLLM.Error.Invalid.Parameter.exception(
-         parameter:
-           "model: #{LLMDB.Model.spec(model)} embeds plain strings only; use a Gemini embedding model for content parts or inputs made of several parts"
+           "model: #{LLMDB.Model.spec(model)} embeds plain strings only; use a multimodal Gemini embedding model such as gemini-embedding-2 for content parts or inputs made of several parts"
        )}
     end
   end
@@ -641,8 +625,11 @@ defmodule ReqLLM.Providers.GoogleVertex do
        when type in [:image, :file] and is_binary(data),
        do: unsupported_embedding_part(part, "it has no media type")
 
-  defp encode_embedding_part(%ContentPart{type: :file, file_id: uri} = part) when is_binary(uri),
-    do: file_data_part(part, uri)
+  defp encode_embedding_part(%ContentPart{type: :file, file_id: uri} = part)
+       when is_binary(uri) do
+    with :ok <- ReqLLM.ProviderFileReference.validate(part, :google_vertex),
+         do: file_data_part(part, uri)
+  end
 
   defp encode_embedding_part(%ContentPart{type: type, url: "data:" <> _ = url} = part)
        when type in [:image_url, :video_url] do
@@ -727,43 +714,55 @@ defmodule ReqLLM.Providers.GoogleVertex do
         b when is_map(b) -> b
       end
 
-    normalized = normalize_vertex_embedding_response(body)
-    {request, %{response | body: normalized}}
+    case normalize_vertex_embedding_response(body) do
+      {:ok, normalized} ->
+        {request, %{response | body: normalized}}
+
+      {:error, reason} ->
+        {request,
+         ReqLLM.Error.API.Response.exception(
+           reason: reason,
+           status: status,
+           response_body: body
+         )}
+    end
   end
 
   def decode_embedding_response({request, response}), do: {request, response}
 
   defp normalize_vertex_embedding_response(%{"predictions" => predictions})
        when is_list(predictions) do
-    data =
-      predictions
-      |> Enum.with_index()
-      |> Enum.map(fn {prediction, idx} ->
-        values = get_in(prediction, ["embeddings", "values"]) || []
-        %{"index" => idx, "embedding" => values}
-      end)
-
-    %{"data" => data}
+    embedding_data(predictions, &get_in(&1, ["embeddings", "values"]))
   end
 
-  defp normalize_vertex_embedding_response(%{"embedding" => %{"values" => values}})
-       when is_list(values) do
-    %{"data" => [%{"index" => 0, "embedding" => values}]}
+  defp normalize_vertex_embedding_response(%{"embedding" => embedding}) do
+    embedding_data([embedding], &get_in(&1, ["values"]))
   end
 
   defp normalize_vertex_embedding_response(%{"embeddings" => embeddings})
        when is_list(embeddings) do
-    data =
-      embeddings
-      |> Enum.with_index()
-      |> Enum.map(fn {embedding, idx} ->
-        %{"index" => idx, "embedding" => embedding["values"] || []}
-      end)
-
-    %{"data" => data}
+    embedding_data(embeddings, &get_in(&1, ["values"]))
   end
 
-  defp normalize_vertex_embedding_response(other), do: other
+  defp normalize_vertex_embedding_response(other), do: {:ok, other}
+
+  defp embedding_data(entries, values) do
+    entries
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, fn {entry, index}, {:ok, data} ->
+      case if(is_map(entry), do: values.(entry)) do
+        [_ | _] = vector ->
+          {:cont, {:ok, [%{"index" => index, "embedding" => vector} | data]}}
+
+        _missing ->
+          {:halt, {:error, "Google Vertex embedding response has no vector at index #{index}"}}
+      end
+    end)
+    |> case do
+      {:ok, data} -> {:ok, %{"data" => Enum.reverse(data)}}
+      error -> error
+    end
+  end
 
   defp fetch_access_token(%{access_token: token})
        when is_binary(token) and byte_size(token) > 0 do

@@ -434,6 +434,31 @@ defmodule ReqLLM.EmbeddingTest do
                "openai:text-embedding-3-small does not support ContentPart embedding inputs"
     end
 
+    test "rejects multi-part string inputs for providers without multimodal embeddings" do
+      for model <- ["openai:text-embedding-3-small", "google:gemini-embedding-001"] do
+        assert {:error, error} =
+                 Embedding.embed(model, [["title", "body"]], api_key: "test-key")
+
+        assert Exception.message(error) =~ "inputs made of several parts"
+      end
+    end
+
+    test "returns a response error when Google Vertex omits a vector" do
+      Req.Test.stub(__MODULE__.VertexMissingVector, fn conn ->
+        Req.Test.json(conn, %{"embeddings" => [%{"values" => [1.0]}, %{}]})
+      end)
+
+      assert {:error, %ReqLLM.Error.API.Request{cause: %ReqLLM.Error.API.Response{} = cause}} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ["one", "two"],
+                 @vertex_opts ++
+                   [req_http_options: [plug: {Req.Test, __MODULE__.VertexMissingVector}]]
+               )
+
+      assert cause.reason == "Google Vertex embedding response has no vector at index 1"
+    end
+
     test "rejects content parts nested in a batch for providers without multimodal embeddings" do
       assert {:error, error} =
                Embedding.embed(

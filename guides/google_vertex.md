@@ -246,7 +246,8 @@ Gemini models on Vertex AI.
 Gemini embedding models (`gemini-embedding-2`, `gemini-embedding-001`) use the
 `embedContent` endpoint, and `batchEmbedContents` for a list of inputs, the
 same routing as Google's own SDK. Older text models such as `text-embedding-005`
-use `predict`, which takes strings only. Only `gemini-embedding-2` accepts media.
+use `predict`. Only `gemini-embedding-2` accepts content parts and inputs made of
+several parts; the other models take plain strings.
 
 `gemini-embedding-2` embeds text, images, audio, video and PDFs into one vector
 space. Pass media as `ReqLLM.Message.ContentPart` values: bytes are sent inline,

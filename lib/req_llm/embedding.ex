@@ -12,11 +12,12 @@ defmodule ReqLLM.Embedding do
   ## Multimodal Inputs
 
   Models for which the provider's `c:ReqLLM.Provider.multimodal_embedding?/1`
-  returns true also accept `ReqLLM.Message.ContentPart` inputs of type `:text`, `:image`,
-  `:image_url`, `:video_url` and `:file`. A top-level list is always a batch,
-  with one embedding per item; an item that is itself a list of strings and
-  content parts is a single input made of several parts, embedded as one
-  vector:
+  returns true also accept `ReqLLM.Message.ContentPart` inputs of type
+  `:text`, `:image`, `:image_url`, `:video_url` and `:file`, and inputs made
+  of several parts; other models take plain strings only. A top-level list is
+  always a batch, with one embedding per item; an item that is itself a list
+  of strings and content parts is a single input made of several parts,
+  embedded as one vector:
 
       alias ReqLLM.Message.ContentPart
 
@@ -343,9 +344,7 @@ defmodule ReqLLM.Embedding do
   end
 
   defp validate_input(texts) when is_list(texts) do
-    if Enum.any?(texts, &(is_list(&1) or is_struct(&1, ContentPart))),
-      do: validate_all(texts, &validate_input_item/1),
-      else: :ok
+    if multimodal_input?(texts), do: validate_all(texts, &validate_input_item/1), else: :ok
   end
 
   defp validate_input_item(text) when is_binary(text), do: :ok
@@ -388,14 +387,19 @@ defmodule ReqLLM.Embedding do
     {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: message)}
   end
 
-  defp content_parts?(%ContentPart{}), do: true
-  defp content_parts?(input) when is_list(input), do: Enum.any?(input, &content_parts?/1)
-  defp content_parts?(_input), do: false
+  # Content parts, and lists nested in a batch (inputs made of several parts),
+  # need a model whose provider reports multimodal embeddings.
+  defp multimodal_input?(%ContentPart{}), do: true
+
+  defp multimodal_input?(input) when is_list(input),
+    do: Enum.any?(input, &(is_list(&1) or is_struct(&1, ContentPart)))
+
+  defp multimodal_input?(_input), do: false
 
   defp validate_input_support(provider_module, model, input) do
-    if content_parts?(input) and not multimodal_embedding?(provider_module, model) do
+    if multimodal_input?(input) and not multimodal_embedding?(provider_module, model) do
       invalid_input(
-        "model: #{LLMDB.Model.spec(model)} does not support ContentPart embedding inputs"
+        "model: #{LLMDB.Model.spec(model)} does not support ContentPart embedding inputs or inputs made of several parts"
       )
     else
       :ok

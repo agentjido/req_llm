@@ -701,9 +701,8 @@ defmodule ReqLLM.Provider do
 
   @doc """
   Returns whether this provider can embed `ReqLLM.Message.ContentPart` inputs
-  (images, audio, video, documents) with `model`, alone or within an input made
-  of several parts. `ReqLLM.embed/3` refuses content parts for providers that
-  don't implement it.
+  (images, audio, video, documents) and inputs made of several parts with
+  `model`. `ReqLLM.embed/3` refuses both for providers that don't implement it.
   """
   @callback multimodal_embedding?(LLMDB.Model.t()) :: boolean()
 

@@ -279,25 +279,48 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
       assert Exception.message(error) =~ "no text, data, URL or file ID"
     end
 
-    test "rejects media for text-only Gemini embedding models" do
+    test "rejects content parts and multi-part inputs for text-only Gemini embedding models" do
       for input <- [
             ContentPart.image("png", "image/png"),
             ContentPart.image_url("gs://b/c.png"),
-            ["caption", ContentPart.file("%PDF", "doc.pdf", "application/pdf")]
+            ContentPart.text("Colosseum"),
+            ["caption", ContentPart.file("%PDF", "doc.pdf", "application/pdf")],
+            [["Colosseum", "at dusk"]]
           ] do
         assert {:error, error} =
                  GoogleVertex.prepare_request(:embedding, @model_spec, input, @base_opts)
 
-        assert Exception.message(error) =~ "embeds text only"
+        assert Exception.message(error) =~ "embeds plain strings only"
       end
     end
 
-    test "sends text parts to text-only Gemini embedding models" do
-      assert body(@model_spec, [["Colosseum", ContentPart.text("at dusk")]]) == %{
-               "requests" => [
-                 %{"content" => %{"parts" => [%{"text" => "Colosseum"}, %{"text" => "at dusk"}]}}
-               ]
-             }
+    test "rejects a file owned by another provider" do
+      part = ContentPart.owned_file_id("gs://b/doc.pdf", :openai)
+
+      assert {:error, %ReqLLM.Error.Invalid.ProviderFileReference{reason: :provider_mismatch}} =
+               GoogleVertex.prepare_request(:embedding, @multimodal_spec, part, @base_opts)
+    end
+
+    test "rejects an expired Vertex file reference" do
+      part =
+        ContentPart.owned_file_id("gs://b/doc.pdf", :google_vertex,
+          expires_at: ~U[2020-01-01 00:00:00Z]
+        )
+
+      assert {:error, %ReqLLM.Error.Invalid.ProviderFileReference{reason: :expired}} =
+               GoogleVertex.prepare_request(:embedding, @multimodal_spec, part, @base_opts)
+    end
+
+    test "sends an active Vertex file reference as fileData" do
+      part =
+        ContentPart.owned_file_id("gs://b/doc.pdf", :google_vertex,
+          expires_at: DateTime.add(DateTime.utc_now(), 3600)
+        )
+
+      assert %{"content" => %{"parts" => [%{"fileData" => file_data}]}} =
+               body(@multimodal_spec, part)
+
+      assert file_data == %{"fileUri" => "gs://b/doc.pdf", "mimeType" => "application/pdf"}
     end
 
     test "rejects a data URL that is not base64" do
@@ -469,6 +492,23 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
       assert %{"data" => data} = decode(body)
       assert Enum.map(data, & &1["index"]) == [0, 1, 2]
       assert Enum.map(data, & &1["embedding"]) == [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]]
+    end
+
+    test "rejects a batch entry with no vector" do
+      for body <- [
+            %{"embeddings" => [%{"values" => [0.1]}, %{}]},
+            %{"embeddings" => [%{"values" => "0.1"}]},
+            %{"embedding" => %{}},
+            %{"predictions" => [%{"embeddings" => %{"values" => [0.1]}}, %{"embeddings" => %{}}]}
+          ] do
+        request = %Req.Request{options: %{operation: :embedding}}
+        response = %Req.Response{status: 200, body: body}
+
+        assert {_req, %ReqLLM.Error.API.Response{status: 200} = error} =
+                 GoogleVertex.decode_embedding_response({request, response})
+
+        assert Exception.message(error) =~ "has no vector at index"
+      end
     end
 
     test "passes through non-200 responses unchanged" do
