@@ -2,15 +2,19 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
   @moduledoc """
   Unit tests for Google Vertex AI embedding support.
 
-  Tests the prepare_request/4, request body building, and response
-  normalization for the :predict endpoint used by Vertex AI embeddings.
+  Gemini embedding models go through `embedContent` (one input) and
+  `batchEmbedContents` (a list of inputs), which accept content parts; older
+  text models such as `text-embedding-005` keep the `predict` endpoint.
   """
 
   use ExUnit.Case, async: false
 
+  alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.GoogleVertex
 
   @model_spec "google_vertex:gemini-embedding-001"
+  @multimodal_spec "google_vertex:gemini-embedding-2"
+  @predict_spec %{provider: :google_vertex, id: "text-embedding-005"}
 
   @base_opts [
     access_token: "test-token",
@@ -28,88 +32,301 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
     ReqLLM.Test.Env.isolate!(@env_vars)
   end
 
-  describe "prepare_request(:embedding, ...) single text" do
-    test "builds correct predict endpoint URL" do
-      {:ok, request} =
-        GoogleVertex.prepare_request(:embedding, @model_spec, "Hello world", @base_opts)
+  defp prepare!(model_spec, input, opts \\ []) do
+    {:ok, request} =
+      GoogleVertex.prepare_request(:embedding, model_spec, input, Keyword.merge(@base_opts, opts))
 
-      url = URI.to_string(request.url)
+    request
+  end
 
-      assert url =~
-               "us-central1-aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/publishers/google/models/gemini-embedding-001:predict"
+  defp body(model_spec, input, opts \\ []) do
+    prepare!(model_spec, input, opts).options[:json]
+  end
+
+  defp decode(body) do
+    request = %Req.Request{options: %{operation: :embedding}}
+    response = %Req.Response{status: 200, body: body}
+    {_req, decoded} = GoogleVertex.decode_embedding_response({request, response})
+    decoded.body
+  end
+
+  describe "multimodal_embedding?/1" do
+    test "is true for Gemini embedding models" do
+      assert GoogleVertex.multimodal_embedding?(ReqLLM.model!(@multimodal_spec))
+      assert GoogleVertex.multimodal_embedding?(ReqLLM.model!(@model_spec))
     end
 
-    test "formats single text as instances array" do
-      {:ok, request} =
-        GoogleVertex.prepare_request(:embedding, @model_spec, "Hello world", @base_opts)
-
-      body = request.options[:json]
-      assert %{"instances" => [%{"content" => "Hello world"}]} = body
-    end
-
-    test "includes outputDimensionality in parameters when dimensions specified" do
-      opts = @base_opts ++ [dimensions: 768]
-
-      {:ok, request} =
-        GoogleVertex.prepare_request(:embedding, @model_spec, "Hello", opts)
-
-      body = request.options[:json]
-      assert %{"parameters" => %{"outputDimensionality" => 768}} = body
-    end
-
-    test "includes task_type in instance when specified" do
-      opts = @base_opts ++ [task_type: "RETRIEVAL_QUERY"]
-
-      {:ok, request} =
-        GoogleVertex.prepare_request(:embedding, @model_spec, "Hello", opts)
-
-      body = request.options[:json]
-      assert %{"instances" => [%{"content" => "Hello", "task_type" => "RETRIEVAL_QUERY"}]} = body
+    test "is false for predict-only text models" do
+      refute GoogleVertex.multimodal_embedding?(ReqLLM.model!(@predict_spec))
     end
   end
 
-  describe "prepare_request(:embedding, ...) batch texts" do
+  describe "prepare_request(:embedding, ...) embedContent" do
+    test "posts a single input to embedContent" do
+      url = URI.to_string(prepare!(@multimodal_spec, "Hello world").url)
+
+      assert url =~
+               "us-central1-aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/publishers/google/models/gemini-embedding-2:embedContent"
+    end
+
+    test "sends a string as one text part with no config" do
+      assert body(@multimodal_spec, "Hello world") == %{
+               "content" => %{"parts" => [%{"text" => "Hello world"}]}
+             }
+    end
+
+    test "uses embedContent for gemini-embedding-001 too" do
+      request = prepare!(@model_spec, "Hello", task_type: "RETRIEVAL_QUERY")
+
+      assert URI.to_string(request.url) =~ "gemini-embedding-001:embedContent"
+
+      assert request.options[:json] == %{
+               "content" => %{"parts" => [%{"text" => "Hello"}]},
+               "embedContentConfig" => %{"taskType" => "RETRIEVAL_QUERY"}
+             }
+    end
+
+    test "puts options in embedContentConfig, keeping explicit false values" do
+      config =
+        body(@multimodal_spec, "Hello",
+          dimensions: 768,
+          task_type: "RETRIEVAL_QUERY",
+          document_ocr: false,
+          audio_track_extraction: true
+        )["embedContentConfig"]
+
+      assert config == %{
+               "outputDimensionality" => 768,
+               "taskType" => "RETRIEVAL_QUERY",
+               "documentOcr" => false,
+               "audioTrackExtraction" => true
+             }
+    end
+
+    test "reads options from provider_options" do
+      assert %{"embedContentConfig" => %{"outputDimensionality" => 128, "documentOcr" => true}} =
+               body(@multimodal_spec, "Hello",
+                 provider_options: [dimensions: 128, document_ocr: true]
+               )
+    end
+
+    test "posts a list of inputs to batchEmbedContents with the config on each request" do
+      request = prepare!(@multimodal_spec, ["Hello", "World"], dimensions: 256)
+
+      assert URI.to_string(request.url) =~ "gemini-embedding-2:batchEmbedContents"
+
+      assert request.options[:json] == %{
+               "requests" => [
+                 %{
+                   "content" => %{"parts" => [%{"text" => "Hello"}]},
+                   "embedContentConfig" => %{"outputDimensionality" => 256}
+                 },
+                 %{
+                   "content" => %{"parts" => [%{"text" => "World"}]},
+                   "embedContentConfig" => %{"outputDimensionality" => 256}
+                 }
+               ]
+             }
+    end
+
+    test "uses the multi-region host for us and eu" do
+      request = prepare!(@multimodal_spec, "Hello", region: "us")
+
+      assert URI.to_string(request.url) =~
+               "aiplatform.us.rep.googleapis.com/v1/projects/test-project/locations/us/publishers/google/models/gemini-embedding-2:embedContent"
+    end
+  end
+
+  describe "prepare_request(:embedding, ...) content parts" do
+    test "sends image data inline" do
+      png = <<137, 80, 78, 71>>
+
+      assert body(@multimodal_spec, ContentPart.image(png, "image/png")) == %{
+               "content" => %{
+                 "parts" => [
+                   %{"inlineData" => %{"mimeType" => "image/png", "data" => Base.encode64(png)}}
+                 ]
+               }
+             }
+    end
+
+    test "sends file data inline" do
+      part = ContentPart.file("%PDF-1.7", "doc.pdf", "application/pdf")
+
+      assert %{"content" => %{"parts" => [%{"inlineData" => inline}]}} =
+               body(@multimodal_spec, part)
+
+      assert inline == %{"mimeType" => "application/pdf", "data" => Base.encode64("%PDF-1.7")}
+    end
+
+    test "sends a Cloud Storage URL as fileData, inferring the media type from the path" do
+      assert %{"content" => %{"parts" => [part]}} =
+               body(@multimodal_spec, ContentPart.image_url("gs://bucket/photos/site.jpg"))
+
+      assert part == %{
+               "fileData" => %{
+                 "fileUri" => "gs://bucket/photos/site.jpg",
+                 "mimeType" => "image/jpeg"
+               }
+             }
+    end
+
+    test "prefers an explicit media type over the path" do
+      part = %ContentPart{type: :video_url, url: "gs://bucket/clip.mov", media_type: "video/mp4"}
+
+      assert %{"content" => %{"parts" => [%{"fileData" => file_data}]}} =
+               body(@multimodal_spec, part)
+
+      assert file_data == %{"fileUri" => "gs://bucket/clip.mov", "mimeType" => "video/mp4"}
+    end
+
+    test "omits the media type when it cannot be inferred" do
+      assert %{"content" => %{"parts" => [%{"fileData" => file_data}]}} =
+               body(@multimodal_spec, ContentPart.video_url("gs://bucket/clip"))
+
+      assert file_data == %{"fileUri" => "gs://bucket/clip"}
+    end
+
+    test "sends a file ID as fileData with its media type" do
+      part = ContentPart.file_id("gs://bucket/audio/call.mp3", "audio/mpeg")
+
+      assert %{"content" => %{"parts" => [%{"fileData" => file_data}]}} =
+               body(@multimodal_spec, part)
+
+      assert file_data == %{"fileUri" => "gs://bucket/audio/call.mp3", "mimeType" => "audio/mpeg"}
+    end
+
+    test "decodes a base64 data URL into inline data" do
+      data = Base.encode64("jpeg-bytes")
+      part = ContentPart.image_url("data:image/jpeg;base64," <> data)
+
+      assert %{"content" => %{"parts" => [%{"inlineData" => inline}]}} =
+               body(@multimodal_spec, part)
+
+      assert inline == %{"mimeType" => "image/jpeg", "data" => data}
+    end
+
+    test "embeds an input made of several parts as one content" do
+      input = ["Colosseum", ContentPart.text("at dusk"), ContentPart.image_url("gs://b/c.png")]
+
+      assert body(@multimodal_spec, [input]) == %{
+               "requests" => [
+                 %{
+                   "content" => %{
+                     "parts" => [
+                       %{"text" => "Colosseum"},
+                       %{"text" => "at dusk"},
+                       %{"fileData" => %{"fileUri" => "gs://b/c.png", "mimeType" => "image/png"}}
+                     ]
+                   }
+                 }
+               ]
+             }
+    end
+
+    test "mixes strings, parts and multi-part inputs in one batch" do
+      inputs = [
+        "plain text",
+        ContentPart.image_url("gs://b/one.webp"),
+        ["caption", ContentPart.image_url("gs://b/two.png")]
+      ]
+
+      assert %{"requests" => [first, second, third]} = body(@multimodal_spec, inputs)
+      assert first["content"]["parts"] == [%{"text" => "plain text"}]
+      assert [%{"fileData" => %{"mimeType" => "image/webp"}}] = second["content"]["parts"]
+      assert [%{"text" => "caption"}, %{"fileData" => _}] = third["content"]["parts"]
+    end
+
+    test "rejects data without a media type" do
+      part = %ContentPart{type: :image, data: "bytes", media_type: nil}
+
+      assert {:error, error} =
+               GoogleVertex.prepare_request(:embedding, @multimodal_spec, part, @base_opts)
+
+      assert Exception.message(error) =~ "has no media type"
+    end
+
+    test "rejects a part with nothing to send" do
+      assert {:error, error} =
+               GoogleVertex.prepare_request(
+                 :embedding,
+                 @multimodal_spec,
+                 %ContentPart{type: :image_url},
+                 @base_opts
+               )
+
+      assert Exception.message(error) =~ "no text, data, URL or file ID"
+    end
+
+    test "rejects a data URL that is not base64" do
+      part = ContentPart.image_url("data:text/plain,hello")
+
+      assert {:error, error} =
+               GoogleVertex.prepare_request(:embedding, @multimodal_spec, part, @base_opts)
+
+      assert Exception.message(error) =~ "not base64-encoded"
+    end
+  end
+
+  describe "prepare_request(:embedding, ...) predict" do
+    test "builds the predict endpoint URL for text models" do
+      url = URI.to_string(prepare!(@predict_spec, "Hello world").url)
+
+      assert url =~
+               "us-central1-aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/publishers/google/models/text-embedding-005:predict"
+    end
+
+    test "formats single text as instances array" do
+      assert %{"instances" => [%{"content" => "Hello world"}]} =
+               body(@predict_spec, "Hello world")
+    end
+
+    test "includes outputDimensionality in parameters when dimensions specified" do
+      assert %{"parameters" => %{"outputDimensionality" => 768}} =
+               body(@predict_spec, "Hello", dimensions: 768)
+    end
+
+    test "includes task_type in instance when specified" do
+      assert %{"instances" => [%{"content" => "Hello", "task_type" => "RETRIEVAL_QUERY"}]} =
+               body(@predict_spec, "Hello", task_type: "RETRIEVAL_QUERY")
+    end
+
     test "formats multiple texts as instances array" do
-      texts = ["Hello", "World", "Test"]
-
-      {:ok, request} =
-        GoogleVertex.prepare_request(:embedding, @model_spec, texts, @base_opts)
-
-      body = request.options[:json]
-
       assert %{
                "instances" => [
                  %{"content" => "Hello"},
                  %{"content" => "World"},
                  %{"content" => "Test"}
                ]
-             } = body
+             } = body(@predict_spec, ["Hello", "World", "Test"])
     end
 
     test "applies task_type to all instances in batch" do
-      opts = @base_opts ++ [task_type: "RETRIEVAL_DOCUMENT"]
+      %{"instances" => instances} =
+        body(@predict_spec, ["A", "B"], task_type: "RETRIEVAL_DOCUMENT")
 
-      {:ok, request} =
-        GoogleVertex.prepare_request(:embedding, @model_spec, ["A", "B"], opts)
+      assert Enum.all?(instances, &(&1["task_type"] == "RETRIEVAL_DOCUMENT"))
+    end
 
-      body = request.options[:json]
-      instances = body["instances"]
+    test "rejects content parts" do
+      assert {:error, error} =
+               GoogleVertex.prepare_request(
+                 :embedding,
+                 @predict_spec,
+                 ContentPart.image_url("gs://b/c.png"),
+                 @base_opts
+               )
 
-      Enum.each(instances, fn instance ->
-        assert instance["task_type"] == "RETRIEVAL_DOCUMENT"
-      end)
+      assert Exception.message(error) =~ "embeds plain strings only"
     end
   end
 
   describe "prepare_request(:embedding, ...) with global region" do
     test "uses global base URL" do
-      opts = Keyword.put(@base_opts, :region, "global")
+      request = prepare!(@model_spec, "Hello", region: "global")
 
-      {:ok, request} =
-        GoogleVertex.prepare_request(:embedding, @model_spec, "Hello", opts)
-
-      url = URI.to_string(request.url)
-      assert url =~ "aiplatform.googleapis.com/v1/projects/test-project/locations/global"
+      assert URI.to_string(request.url) =~
+               "aiplatform.googleapis.com/v1/projects/test-project/locations/global"
     end
   end
 
@@ -153,13 +370,36 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
         GoogleVertex.prepare_request(:embedding, @model_spec, "Hello", opts)
 
       url = URI.to_string(request.url)
-      # Top-level should win
       assert url =~ "eu-west1-aiplatform.googleapis.com"
       assert url =~ "projects/top-project"
     end
   end
 
   describe "decode_embedding_response/1" do
+    test "normalizes an embedContent response" do
+      body = %{
+        "embedding" => %{"values" => [0.1, -0.2, 0.3]},
+        "usageMetadata" => %{"promptTokenCount" => 4, "totalTokenCount" => 4},
+        "truncated" => false
+      }
+
+      assert decode(body) == %{"data" => [%{"index" => 0, "embedding" => [0.1, -0.2, 0.3]}]}
+    end
+
+    test "normalizes a batchEmbedContents response preserving order" do
+      body = %{
+        "embeddings" => [%{"values" => [0.1, 0.2]}, %{"values" => [0.3, 0.4]}],
+        "usageMetadata" => %{"promptTokenCount" => 6}
+      }
+
+      assert decode(body) == %{
+               "data" => [
+                 %{"index" => 0, "embedding" => [0.1, 0.2]},
+                 %{"index" => 1, "embedding" => [0.3, 0.4]}
+               ]
+             }
+    end
+
     test "normalizes single prediction to OpenAI format" do
       body = %{
         "predictions" => [
@@ -172,12 +412,7 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
         ]
       }
 
-      request = %Req.Request{options: %{operation: :embedding}}
-      response = %Req.Response{status: 200, body: body}
-
-      {_req, decoded} = GoogleVertex.decode_embedding_response({request, response})
-
-      assert %{"data" => [%{"index" => 0, "embedding" => [0.1, -0.2, 0.3]}]} = decoded.body
+      assert %{"data" => [%{"index" => 0, "embedding" => [0.1, -0.2, 0.3]}]} = decode(body)
     end
 
     test "normalizes multiple predictions preserving order" do
@@ -189,18 +424,9 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
         ]
       }
 
-      request = %Req.Request{options: %{operation: :embedding}}
-      response = %Req.Response{status: 200, body: body}
-
-      {_req, decoded} = GoogleVertex.decode_embedding_response({request, response})
-
-      assert %{"data" => data} = decoded.body
-      assert length(data) == 3
-      assert Enum.at(data, 0)["index"] == 0
-      assert Enum.at(data, 1)["index"] == 1
-      assert Enum.at(data, 2)["index"] == 2
-      assert Enum.at(data, 0)["embedding"] == [0.1, 0.2]
-      assert Enum.at(data, 2)["embedding"] == [0.5, 0.6]
+      assert %{"data" => data} = decode(body)
+      assert Enum.map(data, & &1["index"]) == [0, 1, 2]
+      assert Enum.map(data, & &1["embedding"]) == [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]]
     end
 
     test "passes through non-200 responses unchanged" do
@@ -214,7 +440,7 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
 
   describe "extract_usage/2 for embeddings" do
     test "extracts token counts from prediction statistics" do
-      {:ok, model} = ReqLLM.model(@model_spec)
+      {:ok, model} = ReqLLM.model(@predict_spec)
 
       body = %{
         "predictions" => [
@@ -227,6 +453,46 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
       assert usage.input_tokens == 5
       assert usage.output_tokens == 0
       assert usage.total_tokens == 5
+    end
+
+    test "extracts token counts from embedContent usage metadata" do
+      {:ok, model} = ReqLLM.model(@multimodal_spec)
+
+      body = %{
+        "embedding" => %{"values" => [0.1]},
+        "usageMetadata" => %{"promptTokenCount" => 262, "totalTokenCount" => 262}
+      }
+
+      assert {:ok, %{input_tokens: 262, output_tokens: 0, total_tokens: 262}} =
+               GoogleVertex.extract_usage(body, model)
+    end
+
+    test "extracts token counts from batchEmbedContents usage metadata" do
+      {:ok, model} = ReqLLM.model(@multimodal_spec)
+
+      body = %{
+        "embeddings" => [%{"values" => [0.1]}, %{"values" => [0.2]}],
+        "usageMetadata" => %{"promptTokenCount" => 9}
+      }
+
+      assert {:ok, %{input_tokens: 9, output_tokens: 0, total_tokens: 9}} =
+               GoogleVertex.extract_usage(body, model)
+    end
+
+    test "leaves Gemini chat usage to the Gemini formatter" do
+      {:ok, model} = ReqLLM.model("google_vertex:gemini-2.5-flash")
+
+      body = %{
+        "candidates" => [%{"content" => %{"parts" => [%{"text" => "hi"}]}}],
+        "usageMetadata" => %{
+          "promptTokenCount" => 5,
+          "candidatesTokenCount" => 7,
+          "totalTokenCount" => 12
+        }
+      }
+
+      assert {:ok, %{input_tokens: 5, output_tokens: 7}} =
+               GoogleVertex.extract_usage(body, model)
     end
   end
 end

@@ -699,8 +699,17 @@ defmodule ReqLLM.Provider do
   @doc "Returns the module implementing `ReqLLM.Batch.Adapter` for this provider."
   @callback batch_adapter() :: module()
 
+  @doc """
+  Returns whether this provider can embed `ReqLLM.Message.ContentPart` inputs
+  (images, audio, video, documents) with `model`, alone or within an input made
+  of several parts. `ReqLLM.embed/3` refuses content parts for providers that
+  don't implement it.
+  """
+  @callback multimodal_embedding?(LLMDB.Model.t()) :: boolean()
+
   @optional_callbacks [
     batch_adapter: 0,
+    multimodal_embedding?: 1,
     evaluation_protocols: 0,
     normalize_model_id: 1,
     extract_usage: 2,

@@ -780,12 +780,12 @@ defmodule ReqLLM.Telemetry do
     context_summary(context)
   end
 
-  defp summarize_request(:embedding, text) do
-    texts = List.wrap(text)
+  defp summarize_request(:embedding, input) do
+    inputs = List.wrap(input)
 
     %{
-      input_count: length(texts),
-      input_bytes: Enum.reduce(texts, 0, &(&2 + byte_size(to_string(&1))))
+      input_count: length(inputs),
+      input_bytes: Enum.reduce(inputs, 0, &(&2 + embedding_input_bytes(&1)))
     }
   end
 
@@ -861,6 +861,23 @@ defmodule ReqLLM.Telemetry do
     )
   end
 
+  defp embedding_input_bytes(%ContentPart{text: text}) when is_binary(text), do: byte_size(text)
+
+  defp embedding_input_bytes(%ContentPart{data: data}) when is_binary(data),
+    do: byte_size(data)
+
+  defp embedding_input_bytes(%ContentPart{}), do: 0
+
+  defp embedding_input_bytes(parts) when is_list(parts) do
+    if Enum.any?(parts, &is_struct(&1, ContentPart)) do
+      Enum.reduce(parts, 0, &(&2 + embedding_input_bytes(&1)))
+    else
+      byte_size(to_string(parts))
+    end
+  end
+
+  defp embedding_input_bytes(input), do: byte_size(to_string(input))
+
   defp request_payload(_operation, _request_input, :none), do: nil
 
   defp request_payload(operation, %Context{} = context, :raw)
@@ -868,8 +885,8 @@ defmodule ReqLLM.Telemetry do
     sanitize_context(context)
   end
 
-  defp request_payload(:embedding, text, :raw) do
-    %{input: List.wrap(text)}
+  defp request_payload(:embedding, input, :raw) do
+    %{input: input |> List.wrap() |> sanitize_generic_payload()}
   end
 
   defp request_payload(:rerank, input, :raw) when is_map(input) do
