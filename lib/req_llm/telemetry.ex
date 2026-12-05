@@ -1127,6 +1127,12 @@ defmodule ReqLLM.Telemetry do
     }
   end
 
+  defp sanitize_content_part(%ContentPart{type: type, url: "data:" <> _ = url} = part)
+       when type in [:image_url, :video_url] do
+    {media_type, bytes} = data_url_summary(url)
+    %{type: type, media_type: media_type, bytes: bytes, metadata: part.metadata}
+  end
+
   defp sanitize_content_part(%ContentPart{type: :file} = part) do
     ReqLLM.ProviderFileReference.sanitize_content_part(part)
   end
@@ -1156,6 +1162,27 @@ defmodule ReqLLM.Telemetry do
   end
 
   defp sanitize_content_part(part), do: sanitize_generic_payload(part)
+
+  # The media type and decoded size of a data URL, without its bytes.
+  defp data_url_summary("data:" <> rest) do
+    case String.split(rest, ",", parts: 2) do
+      [meta, data] ->
+        [media_type | params] = String.split(meta, ";")
+        {blank_to_nil(media_type), data_url_bytes(data, "base64" in params)}
+
+      [_meta] ->
+        {nil, nil}
+    end
+  end
+
+  defp data_url_bytes(data, true = _base64?),
+    do: div(byte_size(String.trim_trailing(data, "=")) * 3, 4)
+
+  defp data_url_bytes(data, false = _base64?),
+    do: byte_size(data) - 2 * length(:binary.matches(data, "%"))
+
+  defp blank_to_nil(""), do: nil
+  defp blank_to_nil(value), do: value
 
   defp binary_size_or_nil(nil), do: nil
   defp binary_size_or_nil(data) when is_binary(data), do: byte_size(data)

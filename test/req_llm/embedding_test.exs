@@ -368,6 +368,60 @@ defmodule ReqLLM.EmbeddingTest do
                metadata.request_payload
     end
 
+    test "reports a data URL in request telemetry by media type and size only" do
+      test_pid = self()
+      handler_id = "embedding-data-url-start-#{System.unique_integer([:positive])}"
+
+      :telemetry.attach(
+        handler_id,
+        [:req_llm, :request, :start],
+        fn _name, _measurements, metadata, _ -> send(test_pid, {:request_start, metadata}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      Req.Test.stub(__MODULE__.VertexDataUrlTelemetry, fn conn ->
+        Req.Test.json(conn, %{"embedding" => %{"values" => [1.0]}})
+      end)
+
+      encoded = Base.encode64(:binary.copy(<<255>>, 100))
+
+      assert {:ok, [1.0]} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ReqLLM.Message.ContentPart.image_url("data:image/jpeg;base64," <> encoded),
+                 @vertex_opts ++
+                   [
+                     telemetry: [payloads: :raw],
+                     req_http_options: [plug: {Req.Test, __MODULE__.VertexDataUrlTelemetry}]
+                   ]
+               )
+
+      assert_receive {:request_start, metadata}
+
+      assert %{input: [%{type: :image_url, media_type: "image/jpeg", bytes: 100} = part]} =
+               metadata.request_payload
+
+      refute Map.has_key?(part, :url)
+      refute inspect(metadata, limit: :infinity, printable_limit: :infinity) =~ encoded
+    end
+
+    test "rejects media for a text-only Gemini embedding model before sending it" do
+      Req.Test.stub(__MODULE__.VertexTextOnly, fn _conn -> flunk("request was sent") end)
+
+      assert {:error, error} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-001",
+                 ReqLLM.Message.ContentPart.image("png", "image/png"),
+                 @vertex_opts ++
+                   [req_http_options: [plug: {Req.Test, __MODULE__.VertexTextOnly}]]
+               )
+
+      assert Exception.message(error) =~
+               "google_vertex:gemini-embedding-001 does not support ContentPart embedding inputs"
+    end
+
     test "rejects content parts for providers without multimodal embeddings" do
       assert {:error, error} =
                Embedding.embed(
@@ -408,6 +462,20 @@ defmodule ReqLLM.EmbeddingTest do
                  "google_vertex:gemini-embedding-2",
                  [ReqLLM.Message.ContentPart.text("Hello"), []],
                  @vertex_opts
+               )
+
+      assert Exception.message(error) =~ "needs at least one part"
+    end
+
+    test "rejects an empty input in a batch of strings" do
+      Req.Test.stub(__MODULE__.VertexEmptyItem, fn _conn -> flunk("request was sent") end)
+
+      assert {:error, error} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ["valid", []],
+                 @vertex_opts ++
+                   [req_http_options: [plug: {Req.Test, __MODULE__.VertexEmptyItem}]]
                )
 
       assert Exception.message(error) =~ "needs at least one part"

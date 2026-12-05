@@ -51,9 +51,16 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
   end
 
   describe "multimodal_embedding?/1" do
-    test "is true for Gemini embedding models" do
+    test "is true for multimodal Gemini embedding models" do
       assert GoogleVertex.multimodal_embedding?(ReqLLM.model!(@multimodal_spec))
-      assert GoogleVertex.multimodal_embedding?(ReqLLM.model!(@model_spec))
+    end
+
+    test "is false for text-only Gemini embedding models" do
+      refute GoogleVertex.multimodal_embedding?(ReqLLM.model!(@model_spec))
+
+      refute GoogleVertex.multimodal_embedding?(
+               ReqLLM.model!(%{provider: :google_vertex, id: "gemini-embedding-exp-03-07"})
+             )
     end
 
     test "is false for predict-only text models" do
@@ -180,11 +187,25 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
       assert file_data == %{"fileUri" => "gs://bucket/clip.mov", "mimeType" => "video/mp4"}
     end
 
-    test "omits the media type when it cannot be inferred" do
-      assert %{"content" => %{"parts" => [%{"fileData" => file_data}]}} =
-               body(@multimodal_spec, ContentPart.video_url("gs://bucket/clip"))
+    test "rejects a URL whose media type cannot be inferred" do
+      assert {:error, error} =
+               GoogleVertex.prepare_request(
+                 :embedding,
+                 @multimodal_spec,
+                 ContentPart.video_url("gs://bucket/clip"),
+                 @base_opts
+               )
 
-      assert file_data == %{"fileUri" => "gs://bucket/clip"}
+      assert Exception.message(error) =~ "set the part's media_type"
+    end
+
+    test "rejects a file ID with no media type that cannot be inferred" do
+      part = %ContentPart{type: :file, file_id: "gs://bucket/upload"}
+
+      assert {:error, error} =
+               GoogleVertex.prepare_request(:embedding, @multimodal_spec, part, @base_opts)
+
+      assert Exception.message(error) =~ "set the part's media_type"
     end
 
     test "sends a file ID as fileData with its media type" do
@@ -256,6 +277,27 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
                )
 
       assert Exception.message(error) =~ "no text, data, URL or file ID"
+    end
+
+    test "rejects media for text-only Gemini embedding models" do
+      for input <- [
+            ContentPart.image("png", "image/png"),
+            ContentPart.image_url("gs://b/c.png"),
+            ["caption", ContentPart.file("%PDF", "doc.pdf", "application/pdf")]
+          ] do
+        assert {:error, error} =
+                 GoogleVertex.prepare_request(:embedding, @model_spec, input, @base_opts)
+
+        assert Exception.message(error) =~ "embeds text only"
+      end
+    end
+
+    test "sends text parts to text-only Gemini embedding models" do
+      assert body(@model_spec, [["Colosseum", ContentPart.text("at dusk")]]) == %{
+               "requests" => [
+                 %{"content" => %{"parts" => [%{"text" => "Colosseum"}, %{"text" => "at dusk"}]}}
+               ]
+             }
     end
 
     test "rejects a data URL that is not base64" do

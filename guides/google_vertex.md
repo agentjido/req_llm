@@ -250,7 +250,9 @@ use `predict`, which takes strings only. Only `gemini-embedding-2` accepts media
 
 `gemini-embedding-2` embeds text, images, audio, video and PDFs into one vector
 space. Pass media as `ReqLLM.Message.ContentPart` values: bytes are sent inline,
-and `gs://` or `https://` URLs as file references. A list nested inside the
+and `gs://` or `https://` URLs as file references. Google needs a media type for
+each file reference: when the URL's extension doesn't give one, set the part's
+`media_type`. A list nested inside the
 input list is one input made of several parts, embedded as a single vector:
 
 ```elixir

@@ -495,27 +495,55 @@ defmodule ReqLLM.Providers.GoogleVertex do
   end
 
   @doc """
-  Returns whether `model` embeds through `embedContent`, which accepts
-  `ReqLLM.Message.ContentPart` inputs and inputs made of several parts.
+  Returns whether `model` embeds media (images, audio, video and documents)
+  given as `ReqLLM.Message.ContentPart` inputs.
 
-  Gemini embedding models use `embedContent` (and `batchEmbedContents` for a
-  list of inputs); older text models such as `text-embedding-005` keep the
-  `predict` endpoint, which takes plain strings only.
+  Every Gemini embedding model uses `embedContent` (and `batchEmbedContents`
+  for a list of inputs), but `gemini-embedding-001` and the experimental
+  Gemini embedding models embed text only, as in Google's own SDK. Older text
+  models such as `text-embedding-005` keep the `predict` endpoint, which takes
+  plain strings only.
   """
   @impl ReqLLM.Provider
-  def multimodal_embedding?(%LLMDB.Model{} = model), do: embed_content_model?(model)
+  def multimodal_embedding?(%LLMDB.Model{} = model) do
+    id = embedding_model_id(model)
 
-  defp embed_content_model?(model) do
-    String.contains?(model.provider_model_id || model.id, "gemini")
+    String.contains?(id, "gemini") and
+      not String.starts_with?(id, ["gemini-embedding-001", "gemini-embedding-exp"])
   end
+
+  defp embed_content_model?(model), do: String.contains?(embedding_model_id(model), "gemini")
+
+  defp embedding_model_id(model), do: model.provider_model_id || model.id
 
   defp build_embedding_body(model, input, opts) do
-    if embed_content_model?(model) do
-      build_embed_content_body(input, opts)
-    else
-      build_predict_body(model, input, opts)
+    cond do
+      multimodal_embedding?(model) ->
+        build_embed_content_body(input, opts)
+
+      embed_content_model?(model) ->
+        with :ok <- validate_text_only(model, input), do: build_embed_content_body(input, opts)
+
+      true ->
+        build_predict_body(model, input, opts)
     end
   end
+
+  defp validate_text_only(model, input) do
+    if input |> List.wrap() |> List.flatten() |> Enum.all?(&text_part?/1) do
+      :ok
+    else
+      {:error,
+       ReqLLM.Error.Invalid.Parameter.exception(
+         parameter:
+           "model: #{LLMDB.Model.spec(model)} embeds text only; use a multimodal Gemini embedding model such as gemini-embedding-2 for images, audio, video or documents"
+       )}
+    end
+  end
+
+  defp text_part?(text) when is_binary(text), do: true
+  defp text_part?(%ContentPart{type: :text}), do: true
+  defp text_part?(_part), do: false
 
   defp build_predict_body(model, input, opts) do
     texts = List.wrap(input)
@@ -614,7 +642,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
        do: unsupported_embedding_part(part, "it has no media type")
 
   defp encode_embedding_part(%ContentPart{type: :file, file_id: uri} = part) when is_binary(uri),
-    do: {:ok, file_data_part(part, uri)}
+    do: file_data_part(part, uri)
 
   defp encode_embedding_part(%ContentPart{type: type, url: "data:" <> _ = url} = part)
        when type in [:image_url, :video_url] do
@@ -629,7 +657,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   defp encode_embedding_part(%ContentPart{type: type, url: url} = part)
        when type in [:image_url, :video_url] and is_binary(url),
-       do: {:ok, file_data_part(part, url)}
+       do: file_data_part(part, url)
 
   defp encode_embedding_part(%ContentPart{} = part),
     do: unsupported_embedding_part(part, "it has no text, data, URL or file ID to send")
@@ -651,14 +679,18 @@ defmodule ReqLLM.Providers.GoogleVertex do
   defp inline_data_part(media_type, base64_data),
     do: %{"inlineData" => %{"mimeType" => media_type, "data" => base64_data}}
 
+  # Google requires a MIME type with every file reference.
   defp file_data_part(part, uri) do
-    file_data =
-      case part.media_type || mime_type_from_uri(uri) do
-        nil -> %{"fileUri" => uri}
-        media_type -> %{"fileUri" => uri, "mimeType" => media_type}
-      end
+    case part.media_type || mime_type_from_uri(uri) do
+      nil ->
+        unsupported_embedding_part(
+          part,
+          "its media type cannot be inferred from its URL; set the part's media_type"
+        )
 
-    %{"fileData" => file_data}
+      media_type ->
+        {:ok, %{"fileData" => %{"fileUri" => uri, "mimeType" => media_type}}}
+    end
   end
 
   defp mime_type_from_uri(uri) do

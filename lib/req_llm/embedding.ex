@@ -11,8 +11,8 @@ defmodule ReqLLM.Embedding do
 
   ## Multimodal Inputs
 
-  Providers that implement `c:ReqLLM.Provider.multimodal_embedding?/1` also
-  accept `ReqLLM.Message.ContentPart` inputs of type `:text`, `:image`,
+  Models for which the provider's `c:ReqLLM.Provider.multimodal_embedding?/1`
+  returns true also accept `ReqLLM.Message.ContentPart` inputs of type `:text`, `:image`,
   `:image_url`, `:video_url` and `:file`. A top-level list is always a batch,
   with one embedding per item; an item that is itself a list of strings and
   content parts is a single input made of several parts, embedded as one
@@ -343,7 +343,9 @@ defmodule ReqLLM.Embedding do
   end
 
   defp validate_input(texts) when is_list(texts) do
-    if content_parts?(texts), do: validate_all(texts, &validate_input_item/1), else: :ok
+    if Enum.any?(texts, &(is_list(&1) or is_struct(&1, ContentPart))),
+      do: validate_all(texts, &validate_input_item/1),
+      else: :ok
   end
 
   defp validate_input_item(text) when is_binary(text), do: :ok
