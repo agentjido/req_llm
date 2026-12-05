@@ -66,6 +66,56 @@ defmodule ReqLLM.TelemetryRedactionTest do
     refute inspect(replayed, structs: false, limit: :infinity) =~ marker
   end
 
+  test "raw chat telemetry redacts data URLs whatever the case of their scheme" do
+    id = "data-url-chat"
+
+    :ok =
+      :telemetry.attach(id, [:req_llm, :request, :start], &__MODULE__.handle_telemetry/4, self())
+
+    on_exit(fn -> :telemetry.detach(id) end)
+    encoded = Base.encode64("DATA_URL_IMAGE_BYTES")
+
+    Req.Test.stub(:data_url_chat, fn conn ->
+      Req.Test.json(conn, %{
+        "id" => "resp_probe",
+        "object" => "response",
+        "status" => "completed",
+        "model" => "gpt-5",
+        "output" => [
+          %{
+            "id" => "msg_probe",
+            "type" => "message",
+            "role" => "assistant",
+            "status" => "completed",
+            "content" => [%{"type" => "output_text", "text" => "done", "annotations" => []}]
+          }
+        ],
+        "usage" => %{"input_tokens" => 1, "output_tokens" => 2, "total_tokens" => 3}
+      })
+    end)
+
+    for url <- ["DaTa:image/png;base64,", "data:image/png;base64,", " DATA:image/png;base64,"] do
+      context =
+        Context.new([
+          Context.user([ContentPart.text("describe"), ContentPart.image_url(url <> encoded)])
+        ])
+
+      assert {:ok, _} =
+               ReqLLM.generate_text("openai:gpt-5", context,
+                 api_key: "probe",
+                 telemetry: [payloads: :raw],
+                 req_http_options: [plug: {Req.Test, :data_url_chat}]
+               )
+
+      assert_receive {:telemetry_probe, [:req_llm, :request, :start], metadata}
+      refute inspect(metadata, structs: false, limit: :infinity) =~ encoded
+
+      assert %{messages: [%{content: [_text, image]}]} = metadata.request_payload
+
+      assert %{type: :image_url, media_type: "image/png", bytes: 20} = image
+    end
+  end
+
   test "public OpenAI generation redacts nested reasoning summaries" do
     id = "issue1068-openai"
 

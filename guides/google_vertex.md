@@ -241,6 +241,52 @@ Append a user message to request a response. For a tool call, append the tool
 result before you continue the conversation. This validation applies only to
 Gemini models on Vertex AI.
 
+## Embeddings
+
+Gemini embedding models (`gemini-embedding-2`, `gemini-embedding-001`) use the
+`embedContent` endpoint, and `batchEmbedContents` for a list of inputs, the
+same routing as Google's own SDK. Older text models such as `text-embedding-005`
+use `predict`. Only `gemini-embedding-2` accepts content parts and inputs made of
+several parts; the other models take plain strings.
+
+`gemini-embedding-2` embeds text, images, audio, video and PDFs into one vector
+space. Pass media as `ReqLLM.Message.ContentPart` values: bytes are sent inline,
+and `gs://` or `https://` URLs as file references. Google needs a media type for
+each file reference: when the URL's extension doesn't give one, set the part's
+`media_type`. A list nested inside the
+input list is one input made of several parts, embedded as a single vector:
+
+```elixir
+alias ReqLLM.Message.ContentPart
+
+{:ok, query} =
+  ReqLLM.embed("google_vertex:gemini-embedding-2", "task: search result | query: roof damage")
+
+{:ok, [photo, scan]} =
+  ReqLLM.embed(
+    "google_vertex:gemini-embedding-2",
+    [
+      ContentPart.image_url("gs://my-bucket/photos/roof.jpg"),
+      ["Inspection report", ContentPart.file(pdf, "report.pdf", "application/pdf")]
+    ],
+    dimensions: 768,
+    provider_options: [region: "us"]
+  )
+```
+
+Embedding options go in `embedContentConfig`:
+
+| Option | Field | Notes |
+| --- | --- | --- |
+| `dimensions` | `outputDimensionality` | 128–3072 for `gemini-embedding-2`; smaller vectors come back L2-normalized |
+| `task_type` | `taskType` | For `gemini-embedding-001`; Google says `gemini-embedding-2` takes task instructions in the text instead |
+| `document_ocr` | `documentOcr` | Run OCR on document inputs |
+| `audio_track_extraction` | `audioTrackExtraction` | Embed the audio track of video inputs |
+
+Each input shares an 8,192-token window across its parts. Google's
+[Gemini Embedding 2 page](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/embedding-2)
+lists the per-modality limits (images per input, audio and video length, PDF pages).
+
 ## Resources
 
 - [Vertex AI Documentation](https://cloud.google.com/vertex-ai/docs)

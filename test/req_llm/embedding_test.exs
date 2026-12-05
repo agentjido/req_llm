@@ -219,15 +219,11 @@ defmodule ReqLLM.EmbeddingTest do
   describe "embed/3 - Google Vertex usage metadata" do
     setup do
       Req.Test.stub(__MODULE__, fn conn ->
+        assert String.ends_with?(conn.request_path, "gemini-embedding-001:embedContent")
+
         Req.Test.json(conn, %{
-          "predictions" => [
-            %{
-              "embeddings" => %{
-                "values" => [0.1, -0.2, 0.3],
-                "statistics" => %{"token_count" => 2}
-              }
-            }
-          ]
+          "embedding" => %{"values" => [0.1, -0.2, 0.3]},
+          "usageMetadata" => %{"promptTokenCount" => 2, "totalTokenCount" => 2}
         })
       end)
 
@@ -256,6 +252,332 @@ defmodule ReqLLM.EmbeddingTest do
       assert measurements.tokens.input == 2
       assert metadata.model.provider == :google_vertex
       assert metadata.model.id == "gemini-embedding-001"
+    end
+  end
+
+  describe "embed/3 - multimodal inputs" do
+    @vertex_opts [access_token: "test-token", project_id: "test-project", region: "us"]
+
+    test "embeds a content part through Google Vertex embedContent" do
+      Req.Test.stub(__MODULE__.VertexSinglePart, fn conn ->
+        assert String.ends_with?(conn.request_path, "gemini-embedding-2:embedContent")
+
+        assert conn.body_params == %{
+                 "content" => %{
+                   "parts" => [
+                     %{"fileData" => %{"fileUri" => "gs://b/c.png", "mimeType" => "image/png"}}
+                   ]
+                 }
+               }
+
+        Req.Test.json(conn, %{
+          "embedding" => %{"values" => [0.6, 0.1, 0.8]},
+          "usageMetadata" => %{"promptTokenCount" => 258, "totalTokenCount" => 258}
+        })
+      end)
+
+      assert {:ok, %{embedding: [0.6, 0.1, 0.8], usage: usage}} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ReqLLM.Message.ContentPart.image_url("gs://b/c.png"),
+                 @vertex_opts ++
+                   [
+                     return_usage: true,
+                     req_http_options: [plug: {Req.Test, __MODULE__.VertexSinglePart}]
+                   ]
+               )
+
+      assert usage.input == 258
+    end
+
+    test "embeds a multi-part input through Google Vertex batchEmbedContents" do
+      Req.Test.stub(__MODULE__.VertexMultiPart, fn conn ->
+        assert String.ends_with?(conn.request_path, "gemini-embedding-2:batchEmbedContents")
+
+        assert conn.body_params == %{
+                 "requests" => [
+                   %{
+                     "content" => %{
+                       "parts" => [
+                         %{"text" => "Colosseum"},
+                         %{
+                           "inlineData" => %{
+                             "mimeType" => "image/png",
+                             "data" => Base.encode64("png")
+                           }
+                         }
+                       ]
+                     },
+                     "embedContentConfig" => %{"outputDimensionality" => 3}
+                   }
+                 ]
+               }
+
+        Req.Test.json(conn, %{
+          "embeddings" => [%{"values" => [0.6, 0.1, 0.8]}],
+          "usageMetadata" => %{"promptTokenCount" => 260, "totalTokenCount" => 260}
+        })
+      end)
+
+      assert {:ok, [[0.6, 0.1, 0.8]]} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 [["Colosseum", ReqLLM.Message.ContentPart.image("png", "image/png")]],
+                 @vertex_opts ++
+                   [
+                     dimensions: 3,
+                     req_http_options: [plug: {Req.Test, __MODULE__.VertexMultiPart}]
+                   ]
+               )
+    end
+
+    test "summarizes content parts in request telemetry without their bytes" do
+      test_pid = self()
+      handler_id = "embedding-request-start-#{System.unique_integer([:positive])}"
+
+      :telemetry.attach(
+        handler_id,
+        [:req_llm, :request, :start],
+        fn _name, _measurements, metadata, _ -> send(test_pid, {:request_start, metadata}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      Req.Test.stub(__MODULE__.VertexTelemetry, fn conn ->
+        Req.Test.json(conn, %{"embeddings" => [%{"values" => [1.0]}, %{"values" => [1.0]}]})
+      end)
+
+      png = :binary.copy(<<0>>, 100)
+
+      assert {:ok, [[1.0], [1.0]]} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ["Hello", ["cap", ReqLLM.Message.ContentPart.image(png, "image/png")]],
+                 @vertex_opts ++
+                   [
+                     telemetry: [payloads: :raw],
+                     req_http_options: [plug: {Req.Test, __MODULE__.VertexTelemetry}]
+                   ]
+               )
+
+      assert_receive {:request_start, metadata}
+      assert metadata.request_summary == %{input_count: 2, input_bytes: 108}
+
+      assert %{input: ["Hello", ["cap", %{type: :image, media_type: "image/png", bytes: 100}]]} =
+               metadata.request_payload
+    end
+
+    test "reports a data URL in request telemetry by media type and size only" do
+      test_pid = self()
+      handler_id = "embedding-data-url-start-#{System.unique_integer([:positive])}"
+
+      :telemetry.attach(
+        handler_id,
+        [:req_llm, :request, :start],
+        fn _name, _measurements, metadata, _ -> send(test_pid, {:request_start, metadata}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      Req.Test.stub(__MODULE__.VertexDataUrlTelemetry, fn conn ->
+        Req.Test.json(conn, %{"embedding" => %{"values" => [1.0]}})
+      end)
+
+      encoded = Base.encode64(:binary.copy(<<255>>, 100))
+
+      assert {:ok, [1.0]} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ReqLLM.Message.ContentPart.image_url("data:image/jpeg;base64," <> encoded),
+                 @vertex_opts ++
+                   [
+                     telemetry: [payloads: :raw],
+                     req_http_options: [plug: {Req.Test, __MODULE__.VertexDataUrlTelemetry}]
+                   ]
+               )
+
+      assert_receive {:request_start, metadata}
+
+      assert %{input: [%{type: :image_url, media_type: "image/jpeg", bytes: 100} = part]} =
+               metadata.request_payload
+
+      refute Map.has_key?(part, :url)
+      refute inspect(metadata, limit: :infinity, printable_limit: :infinity) =~ encoded
+    end
+
+    test "rejects media for a text-only Gemini embedding model before sending it" do
+      Req.Test.stub(__MODULE__.VertexTextOnly, fn _conn -> flunk("request was sent") end)
+
+      assert {:error, error} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-001",
+                 ReqLLM.Message.ContentPart.image("png", "image/png"),
+                 @vertex_opts ++
+                   [req_http_options: [plug: {Req.Test, __MODULE__.VertexTextOnly}]]
+               )
+
+      assert Exception.message(error) =~
+               "google_vertex:gemini-embedding-001 does not support ContentPart embedding inputs"
+    end
+
+    test "rejects content parts for providers without multimodal embeddings" do
+      assert {:error, error} =
+               Embedding.embed(
+                 "openai:text-embedding-3-small",
+                 ReqLLM.Message.ContentPart.image_url("https://example.com/cat.png"),
+                 api_key: "test-key"
+               )
+
+      assert Exception.message(error) =~
+               "openai:text-embedding-3-small does not support ContentPart embedding inputs"
+    end
+
+    test "rejects multi-part string inputs for providers without multimodal embeddings" do
+      for model <- ["openai:text-embedding-3-small", "google:gemini-embedding-001"] do
+        assert {:error, error} =
+                 Embedding.embed(model, [["title", "body"]], api_key: "test-key")
+
+        assert Exception.message(error) =~ "inputs made of several parts"
+      end
+    end
+
+    test "sends OpenAI batches of token IDs as before" do
+      Req.Test.stub(__MODULE__.OpenAITokenIds, fn conn ->
+        assert conn.body_params["input"] == [[15_496, 995], [31_373, 995]]
+
+        Req.Test.json(conn, %{
+          "data" => [
+            %{"embedding" => [0.1], "index" => 0, "object" => "embedding"},
+            %{"embedding" => [0.2], "index" => 1, "object" => "embedding"}
+          ],
+          "usage" => %{"prompt_tokens" => 4, "total_tokens" => 4}
+        })
+      end)
+
+      assert {:ok, [[0.1], [0.2]]} =
+               Embedding.embed(
+                 "openai:text-embedding-3-small",
+                 [[15_496, 995], [31_373, 995]],
+                 api_key: "test-key",
+                 req_http_options: [plug: {Req.Test, __MODULE__.OpenAITokenIds}]
+               )
+    end
+
+    test "reports a mixed-case data URL in request telemetry by media type and size only" do
+      test_pid = self()
+      handler_id = "embedding-mixed-case-data-url-#{System.unique_integer([:positive])}"
+
+      :telemetry.attach(
+        handler_id,
+        [:req_llm, :request, :start],
+        fn _name, _measurements, metadata, _ -> send(test_pid, {:request_start, metadata}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      Req.Test.stub(__MODULE__.VertexMixedCaseDataUrl, fn conn ->
+        assert %{"content" => %{"parts" => [%{"inlineData" => %{"mimeType" => "image/jpeg"}}]}} =
+                 conn.body_params
+
+        Req.Test.json(conn, %{"embedding" => %{"values" => [1.0]}})
+      end)
+
+      encoded = Base.encode64(:binary.copy(<<255>>, 30))
+
+      assert {:ok, [1.0]} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ReqLLM.Message.ContentPart.image_url("DaTa:image/jpeg;BASE64," <> encoded),
+                 @vertex_opts ++
+                   [
+                     telemetry: [payloads: :raw],
+                     req_http_options: [plug: {Req.Test, __MODULE__.VertexMixedCaseDataUrl}]
+                   ]
+               )
+
+      assert_receive {:request_start, metadata}
+
+      assert %{input: [%{type: :image_url, media_type: "image/jpeg", bytes: 30}]} =
+               metadata.request_payload
+
+      refute inspect(metadata, limit: :infinity, printable_limit: :infinity) =~ encoded
+    end
+
+    test "returns a response error when Google Vertex omits a vector" do
+      Req.Test.stub(__MODULE__.VertexMissingVector, fn conn ->
+        Req.Test.json(conn, %{"embeddings" => [%{"values" => [1.0]}, %{}]})
+      end)
+
+      assert {:error, %ReqLLM.Error.API.Request{cause: %ReqLLM.Error.API.Response{} = cause}} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ["one", "two"],
+                 @vertex_opts ++
+                   [req_http_options: [plug: {Req.Test, __MODULE__.VertexMissingVector}]]
+               )
+
+      assert cause.reason == "Google Vertex embedding response has no vector at index 1"
+    end
+
+    test "rejects content parts nested in a batch for providers without multimodal embeddings" do
+      assert {:error, error} =
+               Embedding.embed(
+                 "openai:text-embedding-3-small",
+                 ["Hello", ["caption", ReqLLM.Message.ContentPart.text("more")]],
+                 api_key: "test-key"
+               )
+
+      assert Exception.message(error) =~ "does not support ContentPart embedding inputs"
+    end
+
+    test "rejects content part types that cannot be embedded" do
+      assert {:error, error} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ReqLLM.Message.ContentPart.thinking("hmm"),
+                 @vertex_opts
+               )
+
+      assert Exception.message(error) =~ "a :thinking content part cannot be embedded"
+    end
+
+    test "rejects an empty multi-part input" do
+      assert {:error, error} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 [ReqLLM.Message.ContentPart.text("Hello"), []],
+                 @vertex_opts
+               )
+
+      assert Exception.message(error) =~ "needs at least one part"
+    end
+
+    test "rejects an empty input in a batch of strings" do
+      Req.Test.stub(__MODULE__.VertexEmptyItem, fn _conn -> flunk("request was sent") end)
+
+      assert {:error, error} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ["valid", []],
+                 @vertex_opts ++
+                   [req_http_options: [plug: {Req.Test, __MODULE__.VertexEmptyItem}]]
+               )
+
+      assert Exception.message(error) =~ "needs at least one part"
+    end
+
+    test "rejects nested lists inside a multi-part input" do
+      assert {:error, error} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 [[ReqLLM.Message.ContentPart.text("Hello"), ["nested"]]],
+                 @vertex_opts
+               )
+
+      assert Exception.message(error) =~ "expected a string or a ContentPart"
     end
   end
 
