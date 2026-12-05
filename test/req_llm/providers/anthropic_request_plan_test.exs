@@ -55,7 +55,7 @@ defmodule ReqLLM.Providers.AnthropicRequestPlanTest do
       body = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
 
       assert body["model"] == "claude-sonnet-4-5-20250929"
-      assert body["output_format"]["type"] == "json_schema"
+      assert body["output_config"]["format"]["type"] == "json_schema"
     end
 
     test "records Anthropic Messages for Finch streams" do

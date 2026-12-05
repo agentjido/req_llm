@@ -112,7 +112,7 @@ defmodule ReqLLM.Providers.Anthropic do
       doc: """
       Strategy for structured output generation:
       - `:auto` - Use json_schema when supported (default)
-      - `:json_schema` - Force output_format with json_schema
+      - `:json_schema` - Force `output_config.format` with json_schema
       - `:tool_strict` - Force strict: true on function tools
       """
     ],
@@ -285,27 +285,14 @@ defmodule ReqLLM.Providers.Anthropic do
       |> strip_constraints_recursive()
       |> enforce_strict_schema_requirements()
 
+    output_format = %{type: "json_schema", schema: json_schema}
+
     opts_with_format =
       opts
       |> Keyword.update(
         :provider_options,
-        [
-          anthropic_beta: ["structured-outputs-2025-11-13"],
-          output_format: %{
-            type: "json_schema",
-            schema: json_schema
-          }
-        ],
-        fn provider_opts ->
-          provider_opts
-          |> Keyword.update(:anthropic_beta, ["structured-outputs-2025-11-13"], fn betas ->
-            ["structured-outputs-2025-11-13" | betas]
-          end)
-          |> Keyword.put(:output_format, %{
-            type: "json_schema",
-            schema: json_schema
-          })
-        end
+        [output_format: output_format],
+        &Keyword.put(&1, :output_format, output_format)
       )
       |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
       |> Keyword.put(:operation, :object)
@@ -2123,8 +2110,14 @@ defmodule ReqLLM.Providers.Anthropic do
       get_option(opts, :output_format) || get_option(provider_opts, :output_format)
 
     case output_format do
-      nil -> body
-      format -> Map.put(body, :output_format, format)
+      nil ->
+        body
+
+      format ->
+        Map.update(body, :output_config, %{format: format}, fn
+          config when is_list(config) -> config |> Map.new() |> Map.put(:format, format)
+          config -> Map.put(config, :format, format)
+        end)
     end
   end
 end
