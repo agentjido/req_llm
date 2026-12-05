@@ -631,20 +631,13 @@ defmodule ReqLLM.Providers.GoogleVertex do
          do: file_data_part(part, uri)
   end
 
-  defp encode_embedding_part(%ContentPart{type: type, url: "data:" <> _ = url} = part)
-       when type in [:image_url, :video_url] do
-    case Regex.run(~r/\Adata:([^;,]+)(?:;[^,]*)?;base64,(.*)\z/s, url) do
-      [_, media_type, data] ->
-        {:ok, inline_data_part(media_type, data)}
-
-      _ ->
-        unsupported_embedding_part(part, "its data URL is not base64-encoded")
-    end
-  end
-
   defp encode_embedding_part(%ContentPart{type: type, url: url} = part)
-       when type in [:image_url, :video_url] and is_binary(url),
-       do: file_data_part(part, url)
+       when type in [:image_url, :video_url] and is_binary(url) do
+    # URI schemes are case-insensitive.
+    if Regex.match?(~r/\A[\x00-\x20]*data:/i, url),
+      do: inline_data_url_part(part, url),
+      else: file_data_part(part, url)
+  end
 
   defp encode_embedding_part(%ContentPart{} = part),
     do: unsupported_embedding_part(part, "it has no text, data, URL or file ID to send")
@@ -661,6 +654,16 @@ defmodule ReqLLM.Providers.GoogleVertex do
      ReqLLM.Error.Invalid.Parameter.exception(
        parameter: "inputs: cannot embed a #{inspect(type)} content part because #{reason}"
      )}
+  end
+
+  defp inline_data_url_part(part, url) do
+    case Regex.run(~r/\A[\x00-\x20]*data:([^;,]+)(?:;[^,]*)?;base64,(.*)\z/is, url) do
+      [_, media_type, data] ->
+        {:ok, inline_data_part(media_type, data)}
+
+      _ ->
+        unsupported_embedding_part(part, "its data URL is not base64-encoded")
+    end
   end
 
   defp inline_data_part(media_type, base64_data),

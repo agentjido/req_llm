@@ -387,14 +387,23 @@ defmodule ReqLLM.Embedding do
     {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: message)}
   end
 
-  # Content parts, and lists nested in a batch (inputs made of several parts),
-  # need a model whose provider reports multimodal embeddings.
+  # Content parts, and lists of strings and content parts nested in a batch
+  # (inputs made of several parts), need a model whose provider reports
+  # multimodal embeddings. Other nested lists, such as OpenAI's token IDs, go
+  # to the provider as before.
   defp multimodal_input?(%ContentPart{}), do: true
 
   defp multimodal_input?(input) when is_list(input),
-    do: Enum.any?(input, &(is_list(&1) or is_struct(&1, ContentPart)))
+    do: Enum.any?(input, &(is_struct(&1, ContentPart) or multi_part_input?(&1)))
 
   defp multimodal_input?(_input), do: false
+
+  defp multi_part_input?([]), do: true
+
+  defp multi_part_input?(parts) when is_list(parts),
+    do: Enum.any?(parts, &(is_binary(&1) or is_struct(&1, ContentPart)))
+
+  defp multi_part_input?(_item), do: false
 
   defp validate_input_support(provider_module, model, input) do
     if multimodal_input?(input) and not multimodal_embedding?(provider_module, model) do

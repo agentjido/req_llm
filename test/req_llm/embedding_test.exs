@@ -443,6 +443,69 @@ defmodule ReqLLM.EmbeddingTest do
       end
     end
 
+    test "sends OpenAI batches of token IDs as before" do
+      Req.Test.stub(__MODULE__.OpenAITokenIds, fn conn ->
+        assert conn.body_params["input"] == [[15_496, 995], [31_373, 995]]
+
+        Req.Test.json(conn, %{
+          "data" => [
+            %{"embedding" => [0.1], "index" => 0, "object" => "embedding"},
+            %{"embedding" => [0.2], "index" => 1, "object" => "embedding"}
+          ],
+          "usage" => %{"prompt_tokens" => 4, "total_tokens" => 4}
+        })
+      end)
+
+      assert {:ok, [[0.1], [0.2]]} =
+               Embedding.embed(
+                 "openai:text-embedding-3-small",
+                 [[15_496, 995], [31_373, 995]],
+                 api_key: "test-key",
+                 req_http_options: [plug: {Req.Test, __MODULE__.OpenAITokenIds}]
+               )
+    end
+
+    test "reports a mixed-case data URL in request telemetry by media type and size only" do
+      test_pid = self()
+      handler_id = "embedding-mixed-case-data-url-#{System.unique_integer([:positive])}"
+
+      :telemetry.attach(
+        handler_id,
+        [:req_llm, :request, :start],
+        fn _name, _measurements, metadata, _ -> send(test_pid, {:request_start, metadata}) end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      Req.Test.stub(__MODULE__.VertexMixedCaseDataUrl, fn conn ->
+        assert %{"content" => %{"parts" => [%{"inlineData" => %{"mimeType" => "image/jpeg"}}]}} =
+                 conn.body_params
+
+        Req.Test.json(conn, %{"embedding" => %{"values" => [1.0]}})
+      end)
+
+      encoded = Base.encode64(:binary.copy(<<255>>, 30))
+
+      assert {:ok, [1.0]} =
+               Embedding.embed(
+                 "google_vertex:gemini-embedding-2",
+                 ReqLLM.Message.ContentPart.image_url("DaTa:image/jpeg;BASE64," <> encoded),
+                 @vertex_opts ++
+                   [
+                     telemetry: [payloads: :raw],
+                     req_http_options: [plug: {Req.Test, __MODULE__.VertexMixedCaseDataUrl}]
+                   ]
+               )
+
+      assert_receive {:request_start, metadata}
+
+      assert %{input: [%{type: :image_url, media_type: "image/jpeg", bytes: 30}]} =
+               metadata.request_payload
+
+      refute inspect(metadata, limit: :infinity, printable_limit: :infinity) =~ encoded
+    end
+
     test "returns a response error when Google Vertex omits a vector" do
       Req.Test.stub(__MODULE__.VertexMissingVector, fn conn ->
         Req.Test.json(conn, %{"embeddings" => [%{"values" => [1.0]}, %{}]})

@@ -1127,10 +1127,15 @@ defmodule ReqLLM.Telemetry do
     }
   end
 
-  defp sanitize_content_part(%ContentPart{type: type, url: "data:" <> _ = url} = part)
-       when type in [:image_url, :video_url] do
-    {media_type, bytes} = data_url_summary(url)
-    %{type: type, media_type: media_type, bytes: bytes, metadata: part.metadata}
+  defp sanitize_content_part(%ContentPart{type: type, url: url} = part)
+       when type in [:image_url, :video_url] and is_binary(url) do
+    case data_url_summary(url) do
+      {:ok, media_type, bytes} ->
+        %{type: type, media_type: media_type, bytes: bytes, metadata: part.metadata}
+
+      :error ->
+        part |> Map.from_struct() |> sanitize_generic_payload()
+    end
   end
 
   defp sanitize_content_part(%ContentPart{type: :file} = part) do
@@ -1163,15 +1168,26 @@ defmodule ReqLLM.Telemetry do
 
   defp sanitize_content_part(part), do: sanitize_generic_payload(part)
 
-  # The media type and decoded size of a data URL, without its bytes.
-  defp data_url_summary("data:" <> rest) do
-    case String.split(rest, ",", parts: 2) do
-      [meta, data] ->
-        [media_type | params] = String.split(meta, ";")
-        {blank_to_nil(media_type), data_url_bytes(data, "base64" in params)}
+  # The media type and decoded size of a data URL, without its bytes. URI
+  # schemes are case-insensitive, and URL parsers skip leading spaces and
+  # control characters.
+  defp data_url_summary(url) do
+    case Regex.run(~r/\A[\x00-\x20]*data:/i, url, return: :index) do
+      [{0, scheme_end}] ->
+        case url
+             |> binary_part(scheme_end, byte_size(url) - scheme_end)
+             |> String.split(",", parts: 2) do
+          [meta, data] ->
+            [media_type | params] = String.split(meta, ";")
+            base64? = Enum.any?(params, &(String.downcase(&1) == "base64"))
+            {:ok, blank_to_nil(media_type), data_url_bytes(data, base64?)}
 
-      [_meta] ->
-        {nil, nil}
+          [_meta] ->
+            {:ok, nil, nil}
+        end
+
+      nil ->
+        :error
     end
   end
 
