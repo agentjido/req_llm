@@ -109,6 +109,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   import ReqLLM.Provider.Utils, only: [presence: 1, present_env: 1]
 
+  alias ReqLLM.Message.ContentPart
   alias ReqLLM.ModelHelpers
   alias ReqLLM.Providers.Google
 
@@ -185,7 +186,15 @@ defmodule ReqLLM.Providers.GoogleVertex do
     task_type: [
       type: :string,
       doc:
-        "Task type for embedding (e.g., RETRIEVAL_QUERY, RETRIEVAL_DOCUMENT, SEMANTIC_SIMILARITY)"
+        "Task type for embedding (e.g., RETRIEVAL_QUERY, RETRIEVAL_DOCUMENT, SEMANTIC_SIMILARITY). Text-only embedding models only: gemini-embedding-2 takes task instructions in the input text instead"
+    ],
+    document_ocr: [
+      type: :boolean,
+      doc: "Gemini embedding models: whether to run OCR on document inputs before embedding"
+    ],
+    audio_track_extraction: [
+      type: :boolean,
+      doc: "Gemini embedding models: whether to embed the audio track of video inputs"
     ],
     response_format: [
       type: :map,
@@ -291,18 +300,16 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   @impl ReqLLM.Provider
   def prepare_request(:embedding, model_input, text, opts) do
-    with {:ok, model} <- ReqLLM.model(model_input) do
-      {gcp_creds, other_opts} = extract_gcp_credentials(opts)
-      validate_gcp_credentials!(gcp_creds)
-
+    with {:ok, model} <- ReqLLM.model(model_input),
+         {gcp_creds, other_opts} = extract_gcp_credentials(opts),
+         _ = validate_gcp_credentials!(gcp_creds),
+         {:ok, method, body} <- build_embedding_body(model, text, other_opts) do
       region = gcp_creds[:region] || @default_region
       project_id = gcp_creds[:project_id]
       model_id = model.provider_model_id || model.id
 
-      body = build_embedding_body(text, other_opts)
-
       base_url = build_base_url(region)
-      path = build_embedding_path(model_id, project_id, region)
+      path = build_embedding_path(model_id, project_id, region, method)
       url = "#{base_url}#{path}"
 
       http_opts = Keyword.get(other_opts, :req_http_options, [])
@@ -321,7 +328,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
         |> Req.Request.merge_options(operation: :embedding, text: text)
         |> Req.Request.put_private(:gcp_credentials, gcp_creds)
         |> Req.Request.put_private(:model, model)
-        |> attach_embedding(model, gcp_creds, other_opts)
+        |> attach_embedding(model, gcp_creds, Keyword.put(other_opts, :text, text))
 
       {:ok, request}
     end
@@ -487,25 +494,45 @@ defmodule ReqLLM.Providers.GoogleVertex do
     |> put_gcp_auth(gcp_creds)
   end
 
-  defp build_embedding_body(text, opts) when is_binary(text) do
-    instance = %{"content" => text}
+  @doc """
+  Returns whether `model` embeds through `embedContent`, which accepts
+  `ReqLLM.Message.ContentPart` inputs and inputs made of several parts.
 
-    instance =
-      case Keyword.get(opts, :task_type) || get_in(opts, [:provider_options, :task_type]) do
-        nil -> instance
-        task -> Map.put(instance, "task_type", task)
-      end
+  Gemini embedding models use `embedContent` (and `batchEmbedContents` for a
+  list of inputs); older text models such as `text-embedding-005` keep the
+  `predict` endpoint, which takes plain strings only.
+  """
+  @impl ReqLLM.Provider
+  def multimodal_embedding?(%LLMDB.Model{} = model), do: embed_content_model?(model)
 
-    body = %{"instances" => [instance]}
+  defp embed_content_model?(model) do
+    String.contains?(model.provider_model_id || model.id, "gemini")
+  end
 
-    case Keyword.get(opts, :dimensions) || get_in(opts, [:provider_options, :dimensions]) do
-      nil -> body
-      dims -> Map.put(body, "parameters", %{"outputDimensionality" => dims})
+  defp build_embedding_body(model, input, opts) do
+    if embed_content_model?(model) do
+      build_embed_content_body(input, opts)
+    else
+      build_predict_body(model, input, opts)
     end
   end
 
-  defp build_embedding_body(texts, opts) when is_list(texts) do
-    task_type = Keyword.get(opts, :task_type) || get_in(opts, [:provider_options, :task_type])
+  defp build_predict_body(model, input, opts) do
+    texts = List.wrap(input)
+
+    if Enum.all?(texts, &is_binary/1) do
+      {:ok, "predict", predict_body(texts, opts)}
+    else
+      {:error,
+       ReqLLM.Error.Invalid.Parameter.exception(
+         parameter:
+           "model: #{LLMDB.Model.spec(model)} embeds plain strings only; use a Gemini embedding model for content parts or inputs made of several parts"
+       )}
+    end
+  end
+
+  defp predict_body(texts, opts) do
+    task_type = embedding_option(opts, :task_type)
 
     instances =
       Enum.map(texts, fn t ->
@@ -515,14 +542,148 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
     body = %{"instances" => instances}
 
-    case Keyword.get(opts, :dimensions) || get_in(opts, [:provider_options, :dimensions]) do
+    case embedding_option(opts, :dimensions) do
       nil -> body
       dims -> Map.put(body, "parameters", %{"outputDimensionality" => dims})
     end
   end
 
-  defp build_embedding_path(model_id, project_id, region) do
-    "/v1/projects/#{project_id}/locations/#{region}/publishers/google/models/#{model_id}:predict"
+  defp build_embed_content_body(inputs, opts) when is_list(inputs) do
+    config = embed_content_config(opts)
+
+    with {:ok, contents} <- encode_all(inputs, &encode_embedding_content/1) do
+      {:ok, "batchEmbedContents",
+       %{"requests" => Enum.map(contents, &embed_content_request(&1, config))}}
+    end
+  end
+
+  defp build_embed_content_body(input, opts) do
+    with {:ok, content} <- encode_embedding_content(input) do
+      {:ok, "embedContent", embed_content_request(content, embed_content_config(opts))}
+    end
+  end
+
+  defp embed_content_request(content, config) when map_size(config) == 0,
+    do: %{"content" => content}
+
+  defp embed_content_request(content, config),
+    do: %{"content" => content, "embedContentConfig" => config}
+
+  defp embed_content_config(opts) do
+    [
+      {"outputDimensionality", embedding_option(opts, :dimensions)},
+      {"taskType", embedding_option(opts, :task_type)},
+      {"documentOcr", embedding_option(opts, :document_ocr)},
+      {"audioTrackExtraction", embedding_option(opts, :audio_track_extraction)}
+    ]
+    |> Enum.reject(fn {_key, value} -> is_nil(value) end)
+    |> Map.new()
+  end
+
+  defp embedding_option(opts, key) do
+    case Keyword.get(opts, key) do
+      nil -> get_in(opts, [:provider_options, key])
+      value -> value
+    end
+  end
+
+  defp encode_embedding_content(parts) when is_list(parts) do
+    with {:ok, encoded} <- encode_all(parts, &encode_embedding_part/1) do
+      {:ok, %{"parts" => encoded}}
+    end
+  end
+
+  defp encode_embedding_content(part) do
+    with {:ok, encoded} <- encode_embedding_part(part) do
+      {:ok, %{"parts" => [encoded]}}
+    end
+  end
+
+  defp encode_embedding_part(text) when is_binary(text), do: {:ok, %{"text" => text}}
+
+  defp encode_embedding_part(%ContentPart{type: :text, text: text}) when is_binary(text),
+    do: {:ok, %{"text" => text}}
+
+  defp encode_embedding_part(%ContentPart{type: type, data: data, media_type: media_type})
+       when type in [:image, :file] and is_binary(data) and is_binary(media_type) do
+    {:ok, inline_data_part(media_type, Base.encode64(data))}
+  end
+
+  defp encode_embedding_part(%ContentPart{type: type, data: data} = part)
+       when type in [:image, :file] and is_binary(data),
+       do: unsupported_embedding_part(part, "it has no media type")
+
+  defp encode_embedding_part(%ContentPart{type: :file, file_id: uri} = part) when is_binary(uri),
+    do: {:ok, file_data_part(part, uri)}
+
+  defp encode_embedding_part(%ContentPart{type: type, url: "data:" <> _ = url} = part)
+       when type in [:image_url, :video_url] do
+    case Regex.run(~r/\Adata:([^;,]+)(?:;[^,]*)?;base64,(.*)\z/s, url) do
+      [_, media_type, data] ->
+        {:ok, inline_data_part(media_type, data)}
+
+      _ ->
+        unsupported_embedding_part(part, "its data URL is not base64-encoded")
+    end
+  end
+
+  defp encode_embedding_part(%ContentPart{type: type, url: url} = part)
+       when type in [:image_url, :video_url] and is_binary(url),
+       do: {:ok, file_data_part(part, url)}
+
+  defp encode_embedding_part(%ContentPart{} = part),
+    do: unsupported_embedding_part(part, "it has no text, data, URL or file ID to send")
+
+  defp encode_embedding_part(other) do
+    {:error,
+     ReqLLM.Error.Invalid.Parameter.exception(
+       parameter: "inputs: expected a string or a ContentPart, got: #{inspect(other, limit: 5)}"
+     )}
+  end
+
+  defp unsupported_embedding_part(%ContentPart{type: type}, reason) do
+    {:error,
+     ReqLLM.Error.Invalid.Parameter.exception(
+       parameter: "inputs: cannot embed a #{inspect(type)} content part because #{reason}"
+     )}
+  end
+
+  defp inline_data_part(media_type, base64_data),
+    do: %{"inlineData" => %{"mimeType" => media_type, "data" => base64_data}}
+
+  defp file_data_part(part, uri) do
+    file_data =
+      case part.media_type || mime_type_from_uri(uri) do
+        nil -> %{"fileUri" => uri}
+        media_type -> %{"fileUri" => uri, "mimeType" => media_type}
+      end
+
+    %{"fileData" => file_data}
+  end
+
+  defp mime_type_from_uri(uri) do
+    case MIME.from_path(URI.parse(uri).path || "") do
+      "application/octet-stream" -> nil
+      media_type -> media_type
+    end
+  end
+
+  defp encode_all(items, encode) do
+    items
+    |> Enum.reduce_while({:ok, []}, fn item, {:ok, acc} ->
+      case encode.(item) do
+        {:ok, encoded} -> {:cont, {:ok, [encoded | acc]}}
+        error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, encoded} -> {:ok, Enum.reverse(encoded)}
+      error -> error
+    end
+  end
+
+  defp build_embedding_path(model_id, project_id, region, method) do
+    "/v1/projects/#{project_id}/locations/#{region}/publishers/google/models/#{model_id}:#{method}"
   end
 
   @doc false
@@ -548,6 +709,23 @@ defmodule ReqLLM.Providers.GoogleVertex do
       |> Enum.map(fn {prediction, idx} ->
         values = get_in(prediction, ["embeddings", "values"]) || []
         %{"index" => idx, "embedding" => values}
+      end)
+
+    %{"data" => data}
+  end
+
+  defp normalize_vertex_embedding_response(%{"embedding" => %{"values" => values}})
+       when is_list(values) do
+    %{"data" => [%{"index" => 0, "embedding" => values}]}
+  end
+
+  defp normalize_vertex_embedding_response(%{"embeddings" => embeddings})
+       when is_list(embeddings) do
+    data =
+      embeddings
+      |> Enum.with_index()
+      |> Enum.map(fn {embedding, idx} ->
+        %{"index" => idx, "embedding" => embedding["values"] || []}
       end)
 
     %{"data" => data}
@@ -892,6 +1070,17 @@ defmodule ReqLLM.Providers.GoogleVertex do
     else
       :error
     end
+  end
+
+  defp extract_embedding_usage(
+         %{"usageMetadata" => %{"promptTokenCount" => input} = usage} = body
+       )
+       when is_integer(input) and
+              (is_map_key(body, "embedding") or is_map_key(body, "embeddings")) do
+    total = usage["totalTokenCount"]
+    total = if is_integer(total), do: total, else: input
+
+    {:ok, %{input_tokens: input, output_tokens: 0, total_tokens: total}}
   end
 
   defp extract_embedding_usage(_), do: :error

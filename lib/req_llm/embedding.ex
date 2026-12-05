@@ -5,7 +5,29 @@ defmodule ReqLLM.Embedding do
   This module provides embedding generation capabilities with support for:
   - Single text embedding generation
   - Batch text embedding generation
+  - Multimodal inputs (images, audio, video, documents) on models whose
+    provider supports them
   - Model validation for embedding support
+
+  ## Multimodal Inputs
+
+  Providers that implement `c:ReqLLM.Provider.multimodal_embedding?/1` also
+  accept `ReqLLM.Message.ContentPart` inputs of type `:text`, `:image`,
+  `:image_url`, `:video_url` and `:file`. A top-level list is always a batch,
+  with one embedding per item; an item that is itself a list of strings and
+  content parts is a single input made of several parts, embedded as one
+  vector:
+
+      alias ReqLLM.Message.ContentPart
+
+      {:ok, vector} =
+        ReqLLM.embed("google_vertex:gemini-embedding-2", ContentPart.image(png, "image/png"))
+
+      {:ok, [photo, titled_report]} =
+        ReqLLM.embed("google_vertex:gemini-embedding-2", [
+          ContentPart.image_url("gs://bucket/photo.jpg"),
+          ["Quarterly report", ContentPart.file(pdf, "report.pdf", "application/pdf")]
+        ])
 
   ## Usage Tracking
 
@@ -20,9 +42,18 @@ defmodule ReqLLM.Embedding do
   """
 
   alias LLMDB.Model
+  alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.RequestPlan
   alias ReqLLM.Runtime
+
+  @embeddable_part_types [:text, :image, :image_url, :video_url, :file]
+
+  @typedoc "One part of an embedding input."
+  @type input_part :: String.t() | ContentPart.t()
+
+  @typedoc "One embedding input: a single part, or several parts embedded as one vector."
+  @type input :: input_part() | [input_part()]
 
   defp get_embedding_models do
     ReqLLM.Providers.list()
@@ -161,15 +192,18 @@ defmodule ReqLLM.Embedding do
   def schema, do: @base_schema
 
   @doc """
-  Generates embeddings for single or multiple text inputs.
+  Generates embeddings for single or multiple inputs.
 
-  Accepts either a single string or a list of strings, automatically handling
-  both cases using pattern matching.
+  Accepts either a single input or a list of inputs, automatically handling
+  both cases using pattern matching. An input is a string, or, on providers
+  that support multimodal embeddings, a `ReqLLM.Message.ContentPart` or a list
+  of strings and content parts embedded as one vector (see "Multimodal Inputs"
+  in the module documentation).
 
   ## Parameters
 
     * `model_spec` - Model specification in various formats
-    * `input` - Text string or list of text strings to generate embeddings for
+    * `input` - A single input, or a list of inputs to embed one by one
     * `opts` - Additional options (keyword list)
 
   ## Options
@@ -206,12 +240,12 @@ defmodule ReqLLM.Embedding do
   """
   @spec embed(
           ReqLLM.model_input(),
-          String.t() | [String.t()],
+          input_part() | [input()],
           keyword()
         ) :: {:ok, [float()] | [[float()]] | map()} | {:error, term()}
   def embed(model_spec, input, opts \\ [])
 
-  def embed(model_spec, text, opts) when is_binary(text) do
+  def embed(model_spec, text, opts) when is_binary(text) or is_struct(text, ContentPart) do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :embedding, opts)
     {return_usage, request_opts} = Keyword.pop(opts, :return_usage, false)
     deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
@@ -219,6 +253,7 @@ defmodule ReqLLM.Embedding do
     with {:ok, model} <- validate_model(model_spec),
          :ok <- validate_input(text),
          {:ok, provider_module} <- Adapter.resolve(model, :embedding),
+         :ok <- validate_input_support(provider_module, model, text),
          {:ok, provider_opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,
@@ -255,6 +290,7 @@ defmodule ReqLLM.Embedding do
     with {:ok, model} <- validate_model(model_spec),
          :ok <- validate_input(texts),
          {:ok, provider_module} <- Adapter.resolve(model, :embedding),
+         :ok <- validate_input_support(provider_module, model, texts),
          {:ok, provider_opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,
@@ -300,12 +336,73 @@ defmodule ReqLLM.Embedding do
     :ok
   end
 
+  defp validate_input(%ContentPart{} = part), do: validate_input_part(part)
+
   defp validate_input([]) do
     {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: "texts: cannot be empty")}
   end
 
   defp validate_input(texts) when is_list(texts) do
-    :ok
+    if content_parts?(texts), do: validate_all(texts, &validate_input_item/1), else: :ok
+  end
+
+  defp validate_input_item(text) when is_binary(text), do: :ok
+  defp validate_input_item(%ContentPart{} = part), do: validate_input_part(part)
+
+  defp validate_input_item([]),
+    do: invalid_input("inputs: an input made of parts needs at least one part")
+
+  defp validate_input_item(parts) when is_list(parts),
+    do: validate_all(parts, &validate_input_part/1)
+
+  defp validate_input_item(other) do
+    invalid_input(
+      "inputs: expected a string, a ContentPart or a list of them, got: #{inspect(other, limit: 5)}"
+    )
+  end
+
+  defp validate_input_part(text) when is_binary(text), do: :ok
+
+  defp validate_input_part(%ContentPart{type: type}) when type in @embeddable_part_types,
+    do: :ok
+
+  defp validate_input_part(%ContentPart{type: type}),
+    do: invalid_input("inputs: a #{inspect(type)} content part cannot be embedded")
+
+  defp validate_input_part(other) do
+    invalid_input("inputs: expected a string or a ContentPart, got: #{inspect(other, limit: 5)}")
+  end
+
+  defp validate_all(items, validate) do
+    Enum.reduce_while(items, :ok, fn item, :ok ->
+      case validate.(item) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp invalid_input(message) do
+    {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: message)}
+  end
+
+  defp content_parts?(%ContentPart{}), do: true
+  defp content_parts?(input) when is_list(input), do: Enum.any?(input, &content_parts?/1)
+  defp content_parts?(_input), do: false
+
+  defp validate_input_support(provider_module, model, input) do
+    if content_parts?(input) and not multimodal_embedding?(provider_module, model) do
+      invalid_input(
+        "model: #{LLMDB.Model.spec(model)} does not support ContentPart embedding inputs"
+      )
+    else
+      :ok
+    end
+  end
+
+  defp multimodal_embedding?(provider_module, model) do
+    function_exported?(provider_module, :multimodal_embedding?, 1) and
+      provider_module.multimodal_embedding?(model)
   end
 
   defp extract_single_embedding(%{"data" => [%{"embedding" => embedding}]}) do
