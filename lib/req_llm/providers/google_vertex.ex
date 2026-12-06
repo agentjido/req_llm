@@ -717,7 +717,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
         b when is_map(b) -> b
       end
 
-    case normalize_vertex_embedding_response(body) do
+    case normalize_vertex_embedding_response(body, request.options[:text]) do
       {:ok, normalized} ->
         {request, %{response | body: normalized}}
 
@@ -733,21 +733,27 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   def decode_embedding_response({request, response}), do: {request, response}
 
-  defp normalize_vertex_embedding_response(%{"predictions" => predictions})
+  defp normalize_vertex_embedding_response(%{"predictions" => predictions}, _input)
        when is_list(predictions) do
     embedding_data(predictions, &get_in(&1, ["embeddings", "values"]))
   end
 
-  defp normalize_vertex_embedding_response(%{"embedding" => embedding}) do
+  defp normalize_vertex_embedding_response(%{"embedding" => embedding}, _input) do
     embedding_data([embedding], &get_in(&1, ["values"]))
   end
 
-  defp normalize_vertex_embedding_response(%{"embeddings" => embeddings})
+  defp normalize_vertex_embedding_response(%{"embeddings" => embeddings}, inputs)
+       when is_list(embeddings) and is_list(inputs) and length(embeddings) != length(inputs) do
+    {:error,
+     "Google Vertex embedding count mismatch: expected #{length(inputs)}, got #{length(embeddings)}"}
+  end
+
+  defp normalize_vertex_embedding_response(%{"embeddings" => embeddings}, _input)
        when is_list(embeddings) do
     embedding_data(embeddings, &get_in(&1, ["values"]))
   end
 
-  defp normalize_vertex_embedding_response(other), do: {:ok, other}
+  defp normalize_vertex_embedding_response(other, _input), do: {:ok, other}
 
   defp embedding_data(entries, values) do
     entries

@@ -522,6 +522,25 @@ defmodule ReqLLM.EmbeddingTest do
       assert cause.reason == "Google Vertex embedding response has no vector at index 1"
     end
 
+    test "returns a response error when Google Vertex returns the wrong number of vectors" do
+      for count <- [0, 1, 3] do
+        Req.Test.stub(__MODULE__.VertexWrongVectorCount, fn conn ->
+          assert length(conn.body_params["requests"]) == 2
+          Req.Test.json(conn, %{"embeddings" => List.duplicate(%{"values" => [1.0]}, count)})
+        end)
+
+        assert {:error, %ReqLLM.Error.API.Request{cause: %ReqLLM.Error.API.Response{} = cause}} =
+                 Embedding.embed(
+                   "google_vertex:gemini-embedding-2",
+                   ["one", "two"],
+                   @vertex_opts ++
+                     [req_http_options: [plug: {Req.Test, __MODULE__.VertexWrongVectorCount}]]
+                 )
+
+        assert cause.reason == "Google Vertex embedding count mismatch: expected 2, got #{count}"
+      end
+    end
+
     test "rejects content parts nested in a batch for providers without multimodal embeddings" do
       assert {:error, error} =
                Embedding.embed(
