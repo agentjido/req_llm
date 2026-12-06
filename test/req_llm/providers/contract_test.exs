@@ -31,7 +31,7 @@ defmodule ReqLLM.Providers.ContractTest do
     {ReqLLM.Providers.OpenRouter, :openrouter, "https://openrouter.ai/api/v1",
      "OPENROUTER_API_KEY"},
     {ReqLLM.Providers.Superlinked, :superlinked, "https://api.superlinked.com/v1", "SIE_API_KEY"},
-    {ReqLLM.Providers.UberLLM, :uberllm, "https://api.uberllm.dev/v1", "UBERLLM_API_KEY"},
+    {ReqLLM.Providers.UberLLM, :uberllm, "https://api.martllm.com/v1", "UBERLLM_API_KEY"},
     {ReqLLM.Providers.Venice, :venice, "https://api.venice.ai/api/v1", "VENICE_API_KEY"},
     {ReqLLM.Providers.VLLM, :vllm, "http://localhost:8000/v1", "OPENAI_API_KEY"},
     {ReqLLM.Providers.XAI, :xai, "https://api.x.ai/v1", "XAI_API_KEY"},
