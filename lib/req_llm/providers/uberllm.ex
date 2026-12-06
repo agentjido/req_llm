@@ -1,15 +1,18 @@
 defmodule ReqLLM.Providers.UberLLM do
   @moduledoc """
-  UberLLM provider using the OpenAI-compatible Chat Completions API.
+  MartLLM provider using the OpenAI-compatible Chat Completions API.
 
-  UberLLM exposes text models from many vendors through `https://api.uberllm.dev/v1`, so this
-  provider reuses ReqLLM's OpenAI-compatible request, response, and streaming defaults.
+  MartLLM (called UberLLM until November 2026; same service, accounts and API keys) exposes
+  text models from many vendors through `https://api.martllm.com/v1`, so this provider reuses
+  ReqLLM's OpenAI-compatible request, response, and streaming defaults. The old host
+  `https://api.uberllm.dev/v1` still answers. The provider id stays `:uberllm` and the key
+  stays `UBERLLM_API_KEY`, so existing model specs and configuration keep working.
   Model IDs use the `vendor/model` form, for example `deepseek/deepseek-v4.1-flash`.
-  `GET https://api.uberllm.dev/v1/models` lists the available chat models without a key.
+  `GET https://api.martllm.com/v1/models` lists the available chat models without a key.
 
   ## Configuration
 
-      UBERLLM_API_KEY=your-api-key
+      UBERLLM_API_KEY=your-martllm-api-key
 
   ## Examples
 
@@ -22,7 +25,7 @@ defmodule ReqLLM.Providers.UberLLM do
 
   use ReqLLM.Provider,
     id: :uberllm,
-    default_base_url: "https://api.uberllm.dev/v1",
+    default_base_url: "https://api.martllm.com/v1",
     default_env_key: "UBERLLM_API_KEY"
 
   alias ReqLLM.Provider.Defaults
