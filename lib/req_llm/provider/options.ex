@@ -1152,16 +1152,13 @@ defmodule ReqLLM.Provider.Options do
   end
 
   defp base_url_from_provider_metadata(provider) do
-    result =
-      case LLMDB.provider(provider) do
-        {:ok, provider_data} ->
-          provider_data.base_url
+    case ReqLLM.lookup_catalog_provider(provider) do
+      {:ok, provider_data} ->
+        provider_data.base_url
 
-        {:error, _} ->
-          nil
-      end
-
-    result
+      {:error, _} ->
+        nil
+    end
   end
 
   defp base_url_from_application_config(provider_id) do

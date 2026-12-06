@@ -52,9 +52,9 @@ overrides, a custom snapshot path, and catalogs already in memory.
 
 ### 2. Local Patch Integration
 
-ReqLLM automatically discovers and merges local patches from `priv/models_local/` on top of the `llm_db` data.
+`priv/models_local/` is used by compatibility tooling such as `mix mc` (for example, exclusion lists) rather than automatic runtime model loading.
 
-Use this when you want missing models to behave like first-class registry entries for the whole codebase, not when you just need to make one request.
+For runtime custom models or overrides, configure `config :llm_db, custom: ...` or pass an explicit model spec (`LLMDB.Model.new!/1`) directly to ReqLLM.
 
 ## File Structure
 
