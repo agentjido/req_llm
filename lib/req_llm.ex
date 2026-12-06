@@ -1563,15 +1563,17 @@ defmodule ReqLLM do
   # ===========================================================================
 
   @doc """
-  Generates embeddings for single or multiple text inputs.
+  Generates embeddings for single or multiple inputs.
 
-  Accepts either a single string or a list of strings, automatically handling
-  both cases using pattern matching.
+  Accepts either a single input or a list of inputs, automatically handling
+  both cases using pattern matching. Inputs are strings, or, on providers that
+  support multimodal embeddings, `ReqLLM.Message.ContentPart` values: see
+  `ReqLLM.Embedding` for multimodal inputs.
 
   ## Parameters
 
     * `model_spec` - Model specification in various formats
-    * `input` - Text string or list of text strings to generate embeddings for
+    * `input` - A single input, or a list of inputs to embed one by one
     * `opts` - Additional options (keyword list)
 
   ## Options

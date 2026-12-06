@@ -1,0 +1,112 @@
+{
+  "captured_at": "2026-12-06T11:20:09.289383Z",
+  "model_spec": "amazon_bedrock:global.openai.gpt-6.1-sol",
+  "provider": "amazon_bedrock",
+  "request": {
+    "body": {
+      "b64": "eyJpbmNsdWRlIjpbInJlYXNvbmluZy5lbmNyeXB0ZWRfY29udGVudCJdLCJpbnB1dCI6W3siY29udGVudCI6W3sidGV4dCI6IldoYXQgaXMgdGhlIHdlYXRoZXIgbGlrZSBpbiBQYXJpcyB0b2RheT8iLCJ0eXBlIjoiaW5wdXRfdGV4dCJ9XSwicm9sZSI6InVzZXIifV0sIm1heF9vdXRwdXRfdG9rZW5zIjo0MDAsIm1vZGVsIjoiZ2xvYmFsLm9wZW5haS5ncHQtNi4xLXNvbCIsInNlcnZpY2VfdGllciI6ImRlZmF1bHQiLCJzdG9yZSI6ZmFsc2UsInN0cmVhbSI6ZmFsc2V9"
+    },
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "What is the weather like in Paris today?",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 400,
+      "model": "global.openai.gpt-6.1-sol",
+      "service_tier": "default",
+      "store": false,
+      "stream": false
+    },
+    "headers": {
+      "authorization": "[REDACTED:authorization]",
+      "content-type": [
+        "application/json"
+      ],
+      "host": [
+        "bedrock-runtime.eu-west-1.amazonaws.com"
+      ],
+      "user-agent": [
+        "req/0.7.5"
+      ],
+      "x-amz-content-sha256": [
+        "f9bc41264b07cd4bb64dee57bd49b93c2210d4d9c556f44296e02941e32ba007"
+      ],
+      "x-amz-date": [
+        "20261206T112008Z"
+      ],
+      "x-amz-security-token": [
+        "[REDACTED:x-amz-security-token]"
+      ],
+      "x-amzn-bedrock-guardrailidentifier": [
+        "42p9evjbtmhw"
+      ],
+      "x-amzn-bedrock-guardrailversion": [
+        "DRAFT"
+      ]
+    },
+    "method": "post",
+    "url": "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1/responses"
+  },
+  "response": {
+    "body": {
+      "amazon-bedrock-guardrailAction": "INTERVENED",
+      "created_at": 1796556009,
+      "id": "bedrock-guardrails-903b747d",
+      "model": "openai.gpt-6-astra-minor",
+      "object": "response",
+      "output": [
+        {
+          "content": [
+            {
+              "annotations": [],
+              "text": "Guardrail blocked the input.",
+              "type": "output_text"
+            }
+          ],
+          "id": "bedrock-guardrails-903b747d",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        }
+      ],
+      "status": "completed",
+      "usage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      }
+    },
+    "headers": {
+      "connection": [
+        "keep-alive"
+      ],
+      "content-length": [
+        "439"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "date": [
+        "Sun, 06 Dec 2026 11:20:09 GMT"
+      ],
+      "x-amzn-requestid": [
+        "2846670c-82a7-4077-8832-74d8c96cb9a1"
+      ],
+      "x-request-id": [
+        "2846670c-82a7-4077-8832-74d8c96cb9a1"
+      ]
+    },
+    "status": 200
+  },
+  "streaming": false
+}

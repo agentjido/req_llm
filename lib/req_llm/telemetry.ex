@@ -780,12 +780,12 @@ defmodule ReqLLM.Telemetry do
     context_summary(context)
   end
 
-  defp summarize_request(:embedding, text) do
-    texts = List.wrap(text)
+  defp summarize_request(:embedding, input) do
+    inputs = List.wrap(input)
 
     %{
-      input_count: length(texts),
-      input_bytes: Enum.reduce(texts, 0, &(&2 + byte_size(to_string(&1))))
+      input_count: length(inputs),
+      input_bytes: Enum.reduce(inputs, 0, &(&2 + embedding_input_bytes(&1)))
     }
   end
 
@@ -861,6 +861,23 @@ defmodule ReqLLM.Telemetry do
     )
   end
 
+  defp embedding_input_bytes(%ContentPart{text: text}) when is_binary(text), do: byte_size(text)
+
+  defp embedding_input_bytes(%ContentPart{data: data}) when is_binary(data),
+    do: byte_size(data)
+
+  defp embedding_input_bytes(%ContentPart{}), do: 0
+
+  defp embedding_input_bytes(parts) when is_list(parts) do
+    if Enum.any?(parts, &is_struct(&1, ContentPart)) do
+      Enum.reduce(parts, 0, &(&2 + embedding_input_bytes(&1)))
+    else
+      byte_size(to_string(parts))
+    end
+  end
+
+  defp embedding_input_bytes(input), do: byte_size(to_string(input))
+
   defp request_payload(_operation, _request_input, :none), do: nil
 
   defp request_payload(operation, %Context{} = context, :raw)
@@ -868,8 +885,8 @@ defmodule ReqLLM.Telemetry do
     sanitize_context(context)
   end
 
-  defp request_payload(:embedding, text, :raw) do
-    %{input: List.wrap(text)}
+  defp request_payload(:embedding, input, :raw) do
+    %{input: input |> List.wrap() |> sanitize_generic_payload()}
   end
 
   defp request_payload(:rerank, input, :raw) when is_map(input) do
@@ -1110,6 +1127,17 @@ defmodule ReqLLM.Telemetry do
     }
   end
 
+  defp sanitize_content_part(%ContentPart{type: type, url: url} = part)
+       when type in [:image_url, :video_url] and is_binary(url) do
+    case data_url_summary(url) do
+      {:ok, media_type, bytes} ->
+        %{type: type, media_type: media_type, bytes: bytes, metadata: part.metadata}
+
+      :error ->
+        part |> Map.from_struct() |> sanitize_generic_payload()
+    end
+  end
+
   defp sanitize_content_part(%ContentPart{type: :file} = part) do
     ReqLLM.ProviderFileReference.sanitize_content_part(part)
   end
@@ -1139,6 +1167,38 @@ defmodule ReqLLM.Telemetry do
   end
 
   defp sanitize_content_part(part), do: sanitize_generic_payload(part)
+
+  # The media type and decoded size of a data URL, without its bytes. URI
+  # schemes are case-insensitive, and URL parsers skip leading spaces and
+  # control characters.
+  defp data_url_summary(url) do
+    case Regex.run(~r/\A[\x00-\x20]*data:/i, url, return: :index) do
+      [{0, scheme_end}] ->
+        case url
+             |> binary_part(scheme_end, byte_size(url) - scheme_end)
+             |> String.split(",", parts: 2) do
+          [meta, data] ->
+            [media_type | params] = String.split(meta, ";")
+            base64? = Enum.any?(params, &(String.downcase(&1) == "base64"))
+            {:ok, blank_to_nil(media_type), data_url_bytes(data, base64?)}
+
+          [_meta] ->
+            {:ok, nil, nil}
+        end
+
+      nil ->
+        :error
+    end
+  end
+
+  defp data_url_bytes(data, true = _base64?),
+    do: div(byte_size(String.trim_trailing(data, "=")) * 3, 4)
+
+  defp data_url_bytes(data, false = _base64?),
+    do: byte_size(data) - 2 * length(:binary.matches(data, "%"))
+
+  defp blank_to_nil(""), do: nil
+  defp blank_to_nil(value), do: value
 
   defp binary_size_or_nil(nil), do: nil
   defp binary_size_or_nil(data) when is_binary(data), do: byte_size(data)
