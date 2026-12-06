@@ -703,9 +703,9 @@ defmodule ReqLLM do
 
   defp resolve_packaged_model(spec, format) do
     with :indexed <- Application.get_env(:req_llm, :catalog_lookup),
-         true <-
-           Code.ensure_loaded?(LLMDB) and function_exported?(LLMDB, :resolve_packaged_model, 2) do
-      case Function.capture(LLMDB, :resolve_packaged_model, 2).(spec, format) do
+         {:module, llmdb} <- Code.ensure_loaded(LLMDB),
+         true <- function_exported?(llmdb, :resolve_packaged_model, 2) do
+      case Function.capture(llmdb, :resolve_packaged_model, 2).(spec, format) do
         {:ok, %LLMDB.Model{} = model} -> {:ok, model}
         {:error, {:not_found, _provider, _model_id}} = error -> error
         {:error, :unknown_provider} -> {:error, :unknown_provider}
@@ -719,11 +719,10 @@ defmodule ReqLLM do
   @doc false
   def lookup_catalog_provider(provider) do
     with :indexed <- Application.get_env(:req_llm, :catalog_lookup),
-         true <-
-           Code.ensure_loaded?(LLMDB) and
-             function_exported?(LLMDB, :resolve_packaged_provider, 1),
+         {:module, llmdb} <- Code.ensure_loaded(LLMDB),
+         true <- function_exported?(llmdb, :resolve_packaged_provider, 1),
          result when result != {:error, :requires_catalog} <-
-           Function.capture(LLMDB, :resolve_packaged_provider, 1).(provider) do
+           Function.capture(llmdb, :resolve_packaged_provider, 1).(provider) do
       result
     else
       _ -> LLMDB.provider(provider)
