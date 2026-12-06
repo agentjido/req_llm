@@ -362,9 +362,9 @@ defmodule ReqLLM do
       {:ok, model} ->
         normalize_model_result({:ok, model})
 
-      {:error, :not_found} ->
-        spec
-        |> resolve_packaged_miss(format)
+      {:error, {:not_found, provider, model_id}} ->
+        provider
+        |> resolve_provider_model_fallback(model_id, {:error, :not_found})
         |> normalize_model_result()
 
       {:error, :unknown_provider} ->
@@ -705,9 +705,9 @@ defmodule ReqLLM do
     with :indexed <- Application.get_env(:req_llm, :catalog_lookup),
          true <-
            Code.ensure_loaded?(LLMDB) and function_exported?(LLMDB, :resolve_packaged_model, 2) do
-      case apply(LLMDB, :resolve_packaged_model, [spec, format]) do
+      case Function.capture(LLMDB, :resolve_packaged_model, 2).(spec, format) do
         {:ok, %LLMDB.Model{} = model} -> {:ok, model}
-        {:error, :not_found} -> {:error, :not_found}
+        {:error, {:not_found, _provider, _model_id}} = error -> error
         {:error, :unknown_provider} -> {:error, :unknown_provider}
         _ -> :use_catalog
       end
@@ -723,46 +723,10 @@ defmodule ReqLLM do
            Code.ensure_loaded?(LLMDB) and
              function_exported?(LLMDB, :resolve_packaged_provider, 1),
          result when result != {:error, :requires_catalog} <-
-           apply(LLMDB, :resolve_packaged_provider, [provider]) do
+           Function.capture(LLMDB, :resolve_packaged_provider, 1).(provider) do
       result
     else
       _ -> LLMDB.provider(provider)
-    end
-  end
-
-  defp resolve_packaged_miss(spec, format) do
-    case split_packaged_spec(spec, format) do
-      {:ok, {provider, model_id}} ->
-        resolve_provider_model_fallback(provider, model_id, {:error, :not_found})
-
-      :error ->
-        resolve_string_model(spec, format)
-    end
-  end
-
-  defp split_packaged_spec(spec, format: :at) do
-    case String.split(spec, "@", parts: 2) do
-      [model_id, provider_name] ->
-        case provider_atom_from_string(String.trim(provider_name)) do
-          {:ok, provider} -> {:ok, {provider, String.trim(model_id)}}
-          _ -> :error
-        end
-
-      _ ->
-        :error
-    end
-  end
-
-  defp split_packaged_spec(spec, _format) do
-    case String.split(spec, ":", parts: 2) do
-      [provider_name, model_id] ->
-        case provider_atom_from_string(String.trim(provider_name)) do
-          {:ok, provider} -> {:ok, {provider, String.trim(model_id)}}
-          _ -> :error
-        end
-
-      _ ->
-        :error
     end
   end
 

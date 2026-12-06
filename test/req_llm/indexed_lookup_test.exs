@@ -60,6 +60,39 @@ defmodule ReqLLM.IndexedLookupTest do
     assert warning =~ "Using unverified model: openai:typo-nonexistent-model"
   end
 
+  if Code.ensure_loaded?(LLMDB) and function_exported?(LLMDB, :resolve_packaged_model, 2) and
+       File.regular?(Application.app_dir(:llm_db, "priv/llm_db/catalog-lookup.cdb")) do
+    test "indexed misses use the parsed provider and keep the catalog unloaded" do
+      original_custom = Application.get_env(:llm_db, :custom)
+      original_filter = Application.get_env(:llm_db, :filter)
+      %{snapshot: snapshot, opts: opts} = LLMDB.Store.get()
+
+      on_exit(fn ->
+        restore_env(:llm_db, :custom, original_custom)
+        restore_env(:llm_db, :filter, original_filter)
+        LLMDB.Store.put!(snapshot, opts)
+      end)
+
+      Application.put_env(:req_llm, :catalog_lookup, :indexed)
+      Application.put_env(:llm_db, :integrity_policy, :off)
+      Application.put_env(:llm_db, :custom, %{})
+      Application.put_env(:llm_db, :filter, %{allow: :all})
+      LLMDB.Store.clear!()
+
+      capture_io(:stderr, fn ->
+        assert {:ok, %LLMDB.Model{provider: :amazon_bedrock, id: "openai:nonexistent-model-xyz"}} =
+                 ReqLLM.model("openai:nonexistent-model-xyz@amazon.bedrock")
+
+        assert LLMDB.snapshot() == nil
+
+        assert {:ok, %LLMDB.Model{provider: :amazon_bedrock, id: "nonexistent-model-xyz"}} =
+                 ReqLLM.model("amazon.bedrock:nonexistent-model-xyz")
+
+        assert LLMDB.snapshot() == nil
+      end)
+    end
+  end
+
   test "effective_base_url uses lookup_catalog_provider without error" do
     Application.put_env(:req_llm, :catalog_lookup, :indexed)
     {:ok, model} = LLMDB.Model.new(%{id: "gpt-4o", provider: :openai})
