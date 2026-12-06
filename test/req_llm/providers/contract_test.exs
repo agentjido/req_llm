@@ -31,7 +31,7 @@ defmodule ReqLLM.Providers.ContractTest do
     {ReqLLM.Providers.OpenRouter, :openrouter, "https://openrouter.ai/api/v1",
      "OPENROUTER_API_KEY"},
     {ReqLLM.Providers.Superlinked, :superlinked, "https://api.superlinked.com/v1", "SIE_API_KEY"},
-    {ReqLLM.Providers.UberLLM, :uberllm, "https://api.uberllm.dev/v1", "UBERLLM_API_KEY"},
+    {ReqLLM.Providers.UberLLM, :uberllm, "https://api.martllm.com/v1", "UBERLLM_API_KEY"},
     {ReqLLM.Providers.Venice, :venice, "https://api.venice.ai/api/v1", "VENICE_API_KEY"},
     {ReqLLM.Providers.VLLM, :vllm, "http://localhost:8000/v1", "OPENAI_API_KEY"},
     {ReqLLM.Providers.XAI, :xai, "https://api.x.ai/v1", "XAI_API_KEY"},
@@ -59,7 +59,7 @@ defmodule ReqLLM.Providers.ContractTest do
     {ReqLLM.Providers.Superlinked, :superlinked, "Qwen/Qwen3.5-4B",
      "https://api.superlinked.com/v1"},
     {ReqLLM.Providers.UberLLM, :uberllm, "deepseek/deepseek-v4.1-flash",
-     "https://api.uberllm.dev/v1"},
+     "https://api.martllm.com/v1"},
     {ReqLLM.Providers.Venice, :venice, "venice-uncensored", "https://api.venice.ai/api/v1"},
     {ReqLLM.Providers.VLLM, :vllm, "test-model", "http://localhost:8000/v1"},
     {ReqLLM.Providers.XAI, :xai, "grok-3", "https://api.x.ai/v1"},
@@ -353,6 +353,29 @@ defmodule ReqLLM.Providers.ContractTest do
       for invalid <- ["invalid", nil, 123] do
         assert {:error, :invalid_body} = @provider.extract_usage(invalid, model)
       end
+    end
+  end
+
+  test "uberllm uses MartLLM for catalog and explicit models" do
+    provider = ReqLLM.Providers.UberLLM
+    context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
+
+    models = [
+      ReqLLM.model!("uberllm:deepseek/deepseek-v4.1-flash"),
+      ReqLLM.model!(%{provider: :uberllm, id: "example/uncataloged"})
+    ]
+
+    for model <- models,
+        {request_opts, host} <- [
+          {[], "api.martllm.com"},
+          {[base_url: "https://api.uberllm.dev/v1"], "api.uberllm.dev"}
+        ] do
+      assert {:ok, request} = provider.prepare_request(:chat, model, context, request_opts)
+      assert request.options[:base_url] == "https://#{host}/v1"
+
+      assert {:ok, stream} = provider.attach_stream(model, context, request_opts, ReqLLM.Finch)
+      assert stream.host == host
+      assert stream.path == "/v1/chat/completions"
     end
   end
 
