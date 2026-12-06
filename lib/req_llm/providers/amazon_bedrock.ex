@@ -1129,7 +1129,8 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   defp endpoint(opts), do: provider_option(opts, :endpoint) || :runtime
 
   defp base_url(model, opts, endpoint, region) do
-    opts[:base_url] || model.base_url || "https://#{host(endpoint, region)}"
+    url = opts[:base_url] || model.base_url || "https://#{host(endpoint, region)}"
+    String.trim_trailing(url, "/")
   end
 
   defp host(:mantle, region), do: "bedrock-mantle.#{region}.api.aws"

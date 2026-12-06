@@ -407,8 +407,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
       assert finch_request.host =~ "eu-west-1"
     end
 
-    test "streams to a custom base_url", %{model: model, context: context, opts: opts} do
-      opts = Keyword.put(opts, :base_url, "http://localhost:4566/bedrock")
+    test "uses a custom base URL with a trailing slash", %{
+      model: model,
+      context: context,
+      opts: opts
+    } do
+      opts = Keyword.put(opts, :base_url, "http://localhost:4566/bedrock/")
 
       assert {:ok, finch_request} =
                AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
@@ -418,6 +422,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
 
       assert finch_request.path =~ ~r{^/bedrock/model/}
       assert {"host", "localhost:4566"} in finch_request.headers
+
+      assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+      assert request.url.path =~ ~r{^/bedrock/model/}
+
+      embedding_model = ReqLLM.model!("amazon-bedrock:cohere.embed-english-v3")
+
+      assert {:ok, request} =
+               AmazonBedrock.prepare_request(:embedding, embedding_model, "Hello", opts)
+
+      assert request.url.path == "/bedrock/model/cohere.embed-english-v3/invoke"
     end
 
     test "includes session token in signed request", %{model: model, context: context, opts: opts} do
