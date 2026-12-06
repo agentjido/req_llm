@@ -1,0 +1,160 @@
+{
+  "captured_at": "2026-12-06T11:20:05.394832Z",
+  "model_spec": "amazon_bedrock:global.openai.gpt-6.1-sol",
+  "provider": "amazon_bedrock",
+  "request": {
+    "body": {
+      "b64": "eyJpbmNsdWRlIjpbInJlYXNvbmluZy5lbmNyeXB0ZWRfY29udGVudCJdLCJpbnB1dCI6W3siY29udGVudCI6W3sidGV4dCI6IlNheSBoaSBpbiB0d28gd29yZHMuIiwidHlwZSI6ImlucHV0X3RleHQifV0sInJvbGUiOiJ1c2VyIn1dLCJtYXhfb3V0cHV0X3Rva2VucyI6NDAwLCJtb2RlbCI6Imdsb2JhbC5vcGVuYWkuZ3B0LTYuMS1zb2wiLCJzZXJ2aWNlX3RpZXIiOiJkZWZhdWx0Iiwic3RvcmUiOmZhbHNlLCJzdHJlYW0iOmZhbHNlfQ=="
+    },
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Say hi in two words.",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 400,
+      "model": "global.openai.gpt-6.1-sol",
+      "service_tier": "default",
+      "store": false,
+      "stream": false
+    },
+    "headers": {
+      "authorization": "[REDACTED:authorization]",
+      "content-type": [
+        "application/json"
+      ],
+      "host": [
+        "bedrock-runtime.eu-west-1.amazonaws.com"
+      ],
+      "user-agent": [
+        "req/0.7.5"
+      ],
+      "x-amz-content-sha256": [
+        "fa7eb54f8a5ff6e1c24efed7be46882b283c81232d8747df20d1e5fca40919cc"
+      ],
+      "x-amz-date": [
+        "20261206T112003Z"
+      ],
+      "x-amz-security-token": [
+        "[REDACTED:x-amz-security-token]"
+      ]
+    },
+    "method": "post",
+    "url": "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1/responses"
+  },
+  "response": {
+    "body": {
+      "safety_identifier": null,
+      "store": false,
+      "error": null,
+      "created_at": 1796556004,
+      "presence_penalty": 0.0,
+      "status": "completed",
+      "max_tool_calls": null,
+      "instructions": null,
+      "billing": {
+        "payer": "developer"
+      },
+      "prompt_cache_retention": "in_memory",
+      "completed_at": 1796556005,
+      "temperature": 1.0,
+      "text": {
+        "format": {
+          "type": "text"
+        },
+        "verbosity": "medium"
+      },
+      "parallel_tool_calls": true,
+      "tool_choice": "auto",
+      "frequency_penalty": 0.0,
+      "top_logprobs": 0,
+      "reasoning": {
+        "context": "all_turns",
+        "effort": "medium",
+        "summary": null
+      },
+      "usage": {
+        "input_tokens": 12,
+        "input_tokens_details": {
+          "cache_write_tokens": 0,
+          "cached_tokens": 0
+        },
+        "output_tokens": 23,
+        "output_tokens_details": {
+          "reasoning_tokens": 14
+        },
+        "total_tokens": 35
+      },
+      "incomplete_details": null,
+      "model": "global.openai.gpt-6.1-sol",
+      "truncation": "disabled",
+      "metadata": {},
+      "service_tier": "default",
+      "id": "resp_4fi5uqtdecuxgbv4r5zwx47r4vr6pvyjvcdq6unh33oqfgza74fq",
+      "top_p": 0.98,
+      "user": null,
+      "prompt_cache_key": null,
+      "moderation": null,
+      "object": "response",
+      "background": false,
+      "previous_response_id": null,
+      "max_output_tokens": 400,
+      "output": [
+        {
+          "content": [],
+          "encrypted_content": "rsn_eyJhbGciOiJFUzI1NiIsInR5cCI6ImFyY2grandzIiwicHJvZmlsZSI6ImFyY2gtMSIsImlzcyI6ImF3cyIsImtpZCI6IlJfamVDUVdBVk1qdVE1eGJHdFppU09mZGp6WWFZMlNnUXNqNXBtV29tRW8iLCJjZXJ0aWZpY2F0ZSI6ImV5SmhiR2NpT2lKRlV6STFOaUlzSW5SNWNDSTZJbUZ5WTJndGMybG5ibVZ5SzJwM2N5SXNJbkJ5YjJacGJHVWlPaUpoY21Ob0xURWlMQ0pwYzNNaU9pSmhkM01pTENKcmFXUWlPaUppWTNWeFQxSjBWVGxOZURKeFoySmhVRWxpVURaTVIwVnZlbVY0UW13MFpIcFdXa0ZGWjFZMWJtcFJJbjAuZXlKcWQyc2lPbnNpYTNSNUlqb2lSVU1pTENKamNuWWlPaUpRTFRJMU5pSXNJbmdpT2lKSFNWZHJhWEJJUlhFME9EVXROVWgzUVhkZlJHczBiWEJqWHpGWVNVMXROV0ZxWjBRemNFSldSR1paSWl3aWVTSTZJazFoYlZkb2NqaGhWR042V0U1TVNUaFFaWGhSYW5scGJVeEVhRWswZDJRek9XVlNWelZDTVc5b0xUUWlMQ0oxYzJVaU9pSnphV2NpTENKaGJHY2lPaUpGVXpJMU5pSXNJbXRwWkNJNklsSmZhbVZEVVZkQlZrMXFkVkUxZUdKSGRGcHBVMDltWkdwNldXRlpNbE5uVVhOcU5YQnRWMjl0Ulc4aWZTd2ljSEp2ZG1sa1pYSnpJanBiSW05aGFTSmRMQ0ozY21sMFpWOW1jbTl0SWpveE56azJOVEUxTURZMExDSjNjbWwwWlY5MWJuUnBiQ0k2TVRjNU5qWXdNVFEyTkN3aWNtVmhaRjkxYm5ScGJDSTZNVGc1TWpFMk1EQXdNSDAubWhySXBzZUZfRUc4dHFwWmJ1dk8tdjZBc2RKTUJ1R3dLNUpCZlVKU3BFbmtNb0syaVExcENsVWJOMnJLUlZJS2VoSFcxSmVVemVpRV9xSkw3SmNCWWciLCJpc3NfbWV0YSI6eyJyb3V0aW5nIjoiSUFEOCJ9fQ.eyJwcm90ZWN0ZWQiOiJleUppY21GdVkyaGZhV1FpT2lKb2NtaFNUVk56WVRoaGJFdFZUalJIWVU1Rk5IaG5JaXdpYzJGc2RDSTZJbVV5Y25SeVYxTnZkMnBQWDJsbFYyMU9jekZsTUZCdGJXRjFWVWxpTWt0SmFIbGxZV1IwUzFSdVVVa2lMQ0pqYjI1MFpXNTBYMjV2Ym1ObElqb2ljMkpZUTFodGVFUnJZMDQ1TVd0V01pSXNJbkpsWTJsd2FXVnVkSE1pT2x0N0luQnNZWFJtYjNKdElqb2lZWGR6SWl3aWEybGtJam9pUnpaRlNHMWtaWEZGVkRGSFZ6TlBia2hIWDNZNVVrOVBORUpwWm5OamEzUklaRWRqYVU5WE1ubGFOQ0lzSW1WdVkzSjVjSFJsWkY5aWNtRnVZMmdpT2lKaFVsaE9aM0JSUWtOV1kyRjFiRmhYTldGaWFsVTNhMnBYVGtsR1ZVWTNSVFoyZWxkT1VXdHBlVTVUT0hCeWRuQjNOV2RsUjI5bFMySlRVWFZIY0VkUlkweDVhalJXTFhVNGFVVkZkakZ2ZHpaWlRHdEZWR2g0U1VVeWJIRjBWV2RFT0hob2R6WXlaRE4wWlV0SVpYZ3hTVzlMTUhGa1pYaHZNREJEWjJNMFVrUkVZV2hmVkhKR2VXRlpXRll5ZFdoM0xYVjJOMmRNT1ZSRWJEa3RRMHN4UnpKb2FIbHZlVTQyZDNBdFpYbFNaR3Q2YkRkVVMxTm9XRVJxTTNsM2JUQTVOMlI0ZDJwSldFNWZRVFZ3V1c5MVlucHZRVGR3ZW1SaWEwZHFVamRJYms1cGFrUkdkMEpXUTBoWU9WRm1ZbWh3T1RONVoxcE1XamxuV21NNVoxSTJOV04wUlZjMVRGODJjRUY2YlRKQmRqTnZieTF0Ylhnd2FFbENVVFZYWTFaUVZsbHZVMkpHVWxOeWRYRlpjbVEzTkdWMmFuQjNZV1ZVYW05WFFYQkVUM0pmVHpkVmEyTXdlakZ0TWs4eVZpMVlNM1ZETUhsTmRIZGxORzVRWWtrMWNERmZXbTVUUTB0VWRXRmpWV3hNV25aWmIyMXJkR3BLYlRSSlZXdElSRmh2ZGpaeVN6QTFOVTFhWjJwT2VHUk9iR2xFVVhGTlVHMW9ZbGR0TVVKd1VUVTJjelF3Y2pWc1dubDZUbUpmVEdGRVdEQkdRMUZKTnpoMVlraDJkSEI0YzNkWmJTMHdXVkZwWkZaeVFqRnBiMDVPU0Zsdk1Fd3dWemMwZEhoRExXdDRSRUY1Vm1wdk1HcFJXR1I2WVdSUlVEQnVSVE5aYjBwNFoyOUVXWEpsZGlKOVhYMCIsImNpcGhlcnRleHQiOiJOVDRQb0JXamswbW1tYXFqcUh1T0hBWGp6UDJvU3JtR3JwZ0w2ejBLXzRUVDY2U2wzM1FZVm1YUFdybFJpZGJkMkFKOXY0aGRpSjhzQ00zR1pnUDV6aUhtdC01M0pKTEZpVW54OUxaVlhHRmlHaU4tT0xPLVFpak5BUXIxbER4LW9xMC1aODl6U29HWVhkb2RFU2djT3ZFS0paMEcwQWJ2dHdaaVFZS0NPdlJnZGdaZlhtOGJoYW82bU1GQkxlcnlqMjUwQWthNFZIUWswWFpqNWh6Ri04VThGcTV0bWdxT3lOSDdDQVExNEZ5S0hWMUU0TmcxM3daRDBKZ2swMDFabDVzNWR5VE1mUjBteXhYamdYNDJLWnBxWGxhcHYtM2RYT1dBc0RSS3pLUm1VTTdJQzdwbTJXR25FMk1uMGZkbmF6MUhCRnVPMDRpb0pyck94elRiaXdFZXlCYUF6OVNBclB4VzVleFVveFBQYlBhWVp6TTNpdmNubnZ6ZFNFVXdvSDZsR3JYRUdDVUtwQWlOTFRQckR3dDYwaFJsbGZGOHV1Yk02dElTT0JMM0JudmhITDNCckE4T2I0WWRnOERKT1dWYk1nMjNCckFUOFU5eUcxeGYyYVVWR1oyXzJWU3Z6M3BmMGlJUjh4dDN1QjN6U1FVRU1aeTRna3JPVVVIazF2LUMtSlBySDNLd1g4dmg4WEhYZUQ1Mk8yZVJnM1VmLTBTdVpZU0Y5ZkJ1WE5qRUxyYUxkSkJtc2VHV2NxR19tS2xGNnRVVkNUZWRRTUdiY0l0MVd1M2pBamZzbXpQejNqZ3c2ZnV6Y1g1eDF2LUR2TDFxRzFRY1hzR1JQbjZnY0hzT1ZJNEEtQWs2eXhCWDI3aXlUY2Vray1oYVk2aDNtenF4Ykc1azIyVXpNbFJYU3g1M1dvYkk4R0lMaDRHeDNlZ003SXVpM2hsMGMtdEk1a1FTazVJVzJXXzBEYURLQmYwbEZkbWpiNGhRRUNnQktEWk5VWHlfQmZ2by1hQ0JJaTBEIn0.Gw83zhM9jXssYmxHjBf6CXeAefYKneSsuLG-L_0rcG63-oFJYhiUULCV5RNMwaMli4c6qsEvAnQCUi7ztofA3g",
+          "id": "rs_858f06ae4f1050b0a00bc84bb5566e4a",
+          "summary": [],
+          "type": "reasoning"
+        },
+        {
+          "content": [
+            {
+              "annotations": [],
+              "logprobs": [],
+              "text": "Hi there!",
+              "type": "output_text"
+            }
+          ],
+          "id": "msg_831d7f8b4e9055d487c80ab14446f74f",
+          "phase": "final_answer",
+          "role": "assistant",
+          "status": "completed",
+          "type": "message"
+        }
+      ],
+      "tools": []
+    },
+    "headers": {
+      "connection": [
+        "keep-alive"
+      ],
+      "content-length": [
+        "4947"
+      ],
+      "content-type": [
+        "application/json"
+      ],
+      "date": [
+        "Sun, 06 Dec 2026 11:20:05 GMT"
+      ],
+      "x-amzn-requestid": [
+        "cfb70156-ac62-42d5-b660-e5654c2be152"
+      ],
+      "x-request-id": [
+        "cfb70156-ac62-42d5-b660-e5654c2be152"
+      ]
+    },
+    "status": 200
+  },
+  "streaming": false
+}

@@ -153,10 +153,18 @@ Passed via `:provider_options` keyword:
 - **Default**: `:runtime`
 - **Example**: `provider_options: [endpoint: :mantle]`
 
+### `runtime_api`
+
+- **Type**: `:native` | `:compatible`
+- **Purpose**: `:compatible` sends bedrock-runtime requests to the same Responses, Chat Completions and Messages routes as bedrock-mantle instead of InvokeModel/Converse; see [AWS supported APIs](https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html)
+- **Default**: `:native`
+- **Example**: `provider_options: [runtime_api: :compatible]`
+- **Application inference profiles**: Use `runtime_api: :native` with `inference_profile_arn`. ReqLLM rejects this option for compatible Runtime requests.
+
 ### `project`
 
 - **Type**: String
-- **Purpose**: bedrock-mantle project the request is attributed to
+- **Purpose**: [Project](https://docs.aws.amazon.com/bedrock/latest/userguide/projects.html) the request is attributed to. Ignored by InvokeModel and Converse
 - **Example**: `provider_options: [endpoint: :mantle, project: "proj_5d5ykleja6cwpirysbb7"]`
 
 ### `mantle_base_path`
