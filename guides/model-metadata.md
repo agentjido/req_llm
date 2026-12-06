@@ -35,6 +35,21 @@ mix deps.update llm_db
 
 If the model is still missing after that, use the [Model Specs](model-specs.md) path first. Add or patch registry metadata only when you want the model to be shared, discoverable, and available to tooling like `mix mc`.
 
+When the installed LLMDB package includes a lookup index, an application can
+opt in to direct reads for qualified model IDs and aliases:
+
+```elixir
+config :req_llm, catalog_lookup: :indexed
+config :llm_db, compile_embed: false, integrity_policy: :off
+```
+
+Use this mode with a trusted installed catalog and no runtime filters or custom
+overrides. The index checks the selected row in the same local catalog file that
+a full load uses. Keep the default `integrity_policy: :strict` to verify the
+checksum of the complete file. ReqLLM uses the standard lookup with whole-file
+verification, older LLMDB releases, embedded data, runtime filters, custom
+overrides, a custom snapshot path, and catalogs already in memory.
+
 ### 2. Local Patch Integration
 
 ReqLLM automatically discovers and merges local patches from `priv/models_local/` on top of the `llm_db` data.

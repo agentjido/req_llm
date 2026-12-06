@@ -356,10 +356,24 @@ defmodule ReqLLM do
   end
 
   def model(spec) when is_binary(spec) do
-    case parse_string_model_spec(spec) do
+    format = string_model_spec_format(spec)
+
+    case resolve_packaged_model(spec, format) do
+      {:ok, model} -> normalize_model_result({:ok, model})
+      :use_catalog -> resolve_string_model(spec, format)
+    end
+  end
+
+  def model(other) do
+    {:error,
+     ReqLLM.Error.Validation.Error.exception(message: "Invalid model spec: #{inspect(other)}")}
+  end
+
+  defp resolve_string_model(spec, format) do
+    case LLMDB.Spec.parse_spec(spec, format) do
       {:ok, {provider, model_id}} ->
-        provider
-        |> resolve_catalog_model(model_id)
+        {provider, model_id}
+        |> resolve_loaded_catalog_model()
         |> normalize_model_result()
 
       {:error, _reason} = error ->
@@ -367,11 +381,6 @@ defmodule ReqLLM do
         |> resolve_string_model_fallback(error)
         |> normalize_model_result()
     end
-  end
-
-  def model(other) do
-    {:error,
-     ReqLLM.Error.Validation.Error.exception(message: "Invalid model spec: #{inspect(other)}")}
   end
 
   @doc """
@@ -655,7 +664,16 @@ defmodule ReqLLM do
   defp token_component_id(:cache_read), do: "token.cache_read"
 
   defp resolve_catalog_model(provider, model_id) do
-    case LLMDB.Spec.resolve({provider, model_id}) do
+    spec = {provider, model_id}
+
+    case resolve_packaged_model(spec, []) do
+      {:ok, model} -> {:ok, model}
+      :use_catalog -> resolve_loaded_catalog_model(spec)
+    end
+  end
+
+  defp resolve_loaded_catalog_model({provider, model_id} = spec) do
+    case LLMDB.Spec.resolve(spec) do
       {:ok, {resolved_provider, resolved_id, %LLMDB.Model{} = model}} ->
         apply_resolved_route(resolved_provider, resolved_id, model)
 
@@ -664,20 +682,28 @@ defmodule ReqLLM do
     end
   end
 
-  defp parse_string_model_spec(spec) do
-    format =
-      case String.split(spec, "@", parts: 2) do
-        [_model_id, provider_name] ->
-          case provider_atom_from_string(String.trim(provider_name)) do
-            {:ok, _provider} -> [format: :at]
-            _ -> []
-          end
+  defp resolve_packaged_model(spec, format) do
+    with :indexed <- Application.get_env(:req_llm, :catalog_lookup),
+         true <-
+           Code.ensure_loaded?(LLMDB) and function_exported?(LLMDB, :resolve_packaged_model, 2),
+         {:ok, %LLMDB.Model{} = model} <- apply(LLMDB, :resolve_packaged_model, [spec, format]) do
+      {:ok, model}
+    else
+      _ -> :use_catalog
+    end
+  end
 
-        _ ->
-          []
-      end
+  defp string_model_spec_format(spec) do
+    case String.split(spec, "@", parts: 2) do
+      [_model_id, provider_name] ->
+        case provider_atom_from_string(String.trim(provider_name)) do
+          {:ok, _provider} -> [format: :at]
+          _ -> []
+        end
 
-    LLMDB.Spec.parse_spec(spec, format)
+      _ ->
+        []
+    end
   end
 
   defp resolve_string_model_fallback(spec, {:error, :unknown_provider} = original_error) do

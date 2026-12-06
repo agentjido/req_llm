@@ -253,9 +253,9 @@ defmodule ReqLLM.MixProject do
       {:server_sent_events, "~> 1.1.0"},
       {:splode, "~> 0.3.3"},
       {:websockex, "~> 0.5.1"},
-      {:zoi, "~> 0.19.0"},
+      {:zoi, "~> 0.19.0 or ~> 0.20.0"},
       {:jsv, "~> 0.26 and >= 0.26.2"},
-      {:llm_db, "~> 2026.11.4"},
+      {:llm_db, ">= 2026.11.4 and < 2028.0.0"},
       {:kino, "~> 0.14", optional: true},
 
       # Dev/test dependencies
