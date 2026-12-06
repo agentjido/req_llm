@@ -153,7 +153,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     ],
     inference_profile_arn: [
       type: :string,
-      doc: "Application inference profile to call the model through"
+      doc: "Application inference profile to call the model through on the native Runtime APIs"
     ],
     endpoint: [
       type: {:in, [:runtime, :mantle]},
@@ -846,6 +846,13 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   # Note: pre_validate_options is not yet a formal Provider callback
   # It's called by Options.process/4 if the provider exports it
   def pre_validate_options(operation, model, opts) do
+    if operation in [:chat, :object] and endpoint(opts) == :runtime and compatible_api?(opts) and
+         inference_profile_arn(opts) do
+      raise InvalidParameter.exception(
+              parameter: "inference_profile_arn requires runtime_api: :native on bedrock-runtime"
+            )
+    end
+
     if ModelHelpers.adaptive_thinking_required?(model) do
       PlatformReasoning.prepare_adaptive_options(operation, model, opts)
     else

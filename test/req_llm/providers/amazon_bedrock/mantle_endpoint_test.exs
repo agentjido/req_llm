@@ -575,6 +575,33 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       end
     end
 
+    test "rejects application inference profiles on compatible routes", %{
+      context: context,
+      opts: opts
+    } do
+      arn = "arn:aws:bedrock:eu-west-1:123456789012:application-inference-profile/example"
+
+      opts =
+        Keyword.update!(opts, :provider_options, &Keyword.put(&1, :inference_profile_arn, arn))
+
+      for id <- [
+            "openai.gpt-oss-120b-1:0",
+            "global.openai.gpt-6-luna",
+            "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+          ] do
+        model = ReqLLM.model!(%{provider: :amazon_bedrock, id: id})
+
+        assert_raise ReqLLM.Error.Invalid.Parameter, ~r/inference_profile_arn requires/, fn ->
+          AmazonBedrock.prepare_request(:chat, model, context, opts)
+        end
+
+        assert {:error, {:bedrock_stream_build_failed, %ReqLLM.Error.Invalid.Parameter{} = error}} =
+                 AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+
+        assert error.parameter =~ "inference_profile_arn requires"
+      end
+    end
+
     test "sends the project header on each route", %{context: context, opts: opts} do
       opts = Keyword.update!(opts, :provider_options, &(&1 ++ [project: "default"]))
 

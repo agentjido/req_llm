@@ -159,6 +159,7 @@ Passed via `:provider_options` keyword:
 - **Purpose**: `:compatible` sends bedrock-runtime requests to the same Responses, Chat Completions and Messages routes as bedrock-mantle instead of InvokeModel/Converse; see [AWS supported APIs](https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html)
 - **Default**: `:native`
 - **Example**: `provider_options: [runtime_api: :compatible]`
+- **Application inference profiles**: Use `runtime_api: :native` with `inference_profile_arn`. ReqLLM rejects this option for compatible Runtime requests.
 
 ### `project`
 
