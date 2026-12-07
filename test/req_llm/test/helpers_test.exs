@@ -11,12 +11,21 @@ defmodule ReqLLM.Test.HelpersTest do
       # Gemini 2.5 Pro has limits: %{output: 65536, ...}
       # Expected calculation: max(64, div(65536, 10)) = 6553
       # Buggy code would return: 150 (default fallback)
-      assert tool_budget_for("google_vertex:gemini-2.5-pro") == 6553
+      assert tool_budget_for(%{
+               provider: :google_vertex,
+               id: "gemini-2.5-pro",
+               limits: %{output: 65_536},
+               capabilities: %{reasoning: %{enabled: true}}
+             }) == 6553
 
       # Also test another model to ensure it's not hardcoded
       # Gemini 2.0 Flash has limits: %{output: 8192, ...}
       # Expected: max(64, div(8192, 10)) = 819
-      assert tool_budget_for("google:gemini-2.0-flash-exp") == 819
+      assert tool_budget_for(%{
+               provider: :google,
+               id: "gemini-2.0-flash-exp",
+               limits: %{output: 8192}
+             }) == 819
     end
 
     test "returns default for models without output limits" do
@@ -34,7 +43,13 @@ defmodule ReqLLM.Test.HelpersTest do
       # reasoning: %{enabled: true} and apply higher token budgets, but currently fails
       # because it pattern matches on reasoning: true instead of reasoning: %{enabled: true}
 
-      model_spec = "google_vertex:gemini-2.5-pro"
+      model_spec = %{
+        provider: :google_vertex,
+        id: "gemini-2.5-pro",
+        limits: %{output: 65_536},
+        capabilities: %{reasoning: %{enabled: true}}
+      }
+
       base_opts = [max_tokens: 50, temperature: 0.0]
       min_tokens = 2000
 
@@ -65,7 +80,7 @@ defmodule ReqLLM.Test.HelpersTest do
     end
 
     test "applies token constraints for models with required reasoning metadata" do
-      model_spec = "openai:gpt-5-nano-2025-08-07"
+      model_spec = ReqLLM.Test.ModelFixtures.openai_gpt5("gpt-5-nano-2025-08-07")
       base_opts = [max_tokens: 100, temperature: 0.9]
 
       result = reasoning_overlay(model_spec, base_opts, 2000)
@@ -75,7 +90,7 @@ defmodule ReqLLM.Test.HelpersTest do
     end
 
     test "preserves explicit reasoning effort" do
-      model_spec = "openai:gpt-5-nano-2025-08-07"
+      model_spec = ReqLLM.Test.ModelFixtures.openai_gpt5("gpt-5-nano-2025-08-07")
       base_opts = [max_tokens: 100, reasoning_effort: :medium]
 
       result = reasoning_overlay(model_spec, base_opts, 2000)

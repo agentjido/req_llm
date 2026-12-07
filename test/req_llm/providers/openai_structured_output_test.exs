@@ -1,11 +1,24 @@
 defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
+
+  setup_all do
+    if ReqLLM.Test.CatalogFixture.installed_models?() do
+      models =
+        ~w(gpt-4o gpt-4o-mini gpt-4o-2024-08-06 gpt-4o-2024-11-20)
+        |> Enum.map(&ReqLLM.Test.ModelFixtures.openai_4o/1)
+        |> Enum.reject(&LLMDB.allowed?/1)
+
+      ReqLLM.Test.CatalogFixture.install!(:req_llm_openai_capability_fixtures, models)
+    end
+
+    :ok
+  end
 
   alias ReqLLM.Tool
 
   describe "openai_json_schema_strict option" do
     test "openai_json_schema_strict defaults to true" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       schema = [name: [type: :string, required: true]]
       {:ok, compiled_schema} = ReqLLM.Schema.compile(schema)
@@ -23,7 +36,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_json_schema_strict can be set to false" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       schema = [name: [type: :string, required: true]]
       {:ok, compiled_schema} = ReqLLM.Schema.compile(schema)
@@ -42,7 +55,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_json_schema_strict: false does not enforce strict schema requirements" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       # Schema with additionalProperties: {} (like Ecto :map fields generate)
       # This would fail with strict: true because {} lacks a 'type' key
@@ -80,7 +93,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
   describe "provider options validation" do
     test "openai_structured_output_mode accepts valid modes" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       valid_modes = [:auto, :json_schema, :tool_strict]
 
@@ -96,7 +109,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_structured_output_mode rejects invalid modes" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       assert {:error, _} =
                ReqLLM.Providers.OpenAI.prepare_request(
@@ -108,7 +121,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_structured_output_mode defaults to :auto" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       {:ok, request} = ReqLLM.Providers.OpenAI.prepare_request(:chat, model, "test", [])
 
@@ -119,7 +132,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_parallel_tool_calls accepts boolean or nil" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       for value <- [true, false, nil] do
         assert {:ok, _request} =
@@ -133,7 +146,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_parallel_tool_calls defaults to nil" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       {:ok, request} = ReqLLM.Providers.OpenAI.prepare_request(:chat, model, "test", [])
 
@@ -177,31 +190,31 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
   describe "capability detection" do
     test "supports_json_schema? returns true for gpt-4o-2024-08-06" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      assert {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
 
       assert get_in(model.capabilities, [:json, :schema]) == true
     end
 
     test "supports_json_schema? returns true for gpt-4o-2024-11-20" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-11-20")
+      assert {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-11-20")
 
       assert get_in(model.capabilities, [:json, :schema]) == true
     end
 
     test "supports_json_schema? returns true for gpt-4o-mini" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-mini")
+      assert {:ok, model} = ReqLLM.model("openai:gpt-4o-mini")
 
       assert get_in(model.capabilities, [:json, :schema]) == true
     end
 
     test "supports_strict_tools? returns true for gpt-4o-2024-08-06" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      assert {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
 
       assert get_in(model.capabilities, [:tools, :strict]) == true
     end
 
-    test "supports_strict_tools? returns true for gpt-4o alias" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
+    test "supports_strict_tools? returns true for the gpt-4o model" do
+      assert {:ok, model} = ReqLLM.model("openai:gpt-4o")
 
       assert get_in(model.capabilities, [:tools, :strict]) == true
     end
@@ -209,7 +222,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
   describe "mode determination logic" do
     test ":auto mode with json_schema-capable model, no tools -> :json_schema" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       opts = [
         provider_options: [openai_structured_output_mode: :auto],
@@ -229,7 +242,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test ":auto mode with json_schema-capable model, with other tools -> :tool_strict" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       opts = [
         provider_options: [openai_structured_output_mode: :auto],
@@ -291,7 +304,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "explicit :tool_strict mode on json_schema-capable model" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       opts = [
         provider_options: [openai_structured_output_mode: :tool_strict]
@@ -446,7 +459,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "map-based schema works with provider prepare_request pipeline" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       json_schema = %{
         "type" => "object",
@@ -559,7 +572,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "enforce_strict_schema_requirements recurses into nested objects" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06")
 
       compiled_schema = %{
         schema: %{

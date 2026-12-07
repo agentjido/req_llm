@@ -136,9 +136,9 @@ defmodule ReqLLMTest do
       assert {:ok,
               %LLMDB.Model{
                 provider: :mistral,
-                id: "mistral-small-latest",
-                provider_model_id: "mistral-small-latest"
-              } = model} = ReqLLM.model("mistral:mistral-small-latest")
+                id: "mistral-fixture-chat",
+                provider_model_id: "mistral-fixture-chat"
+              } = model} = ReqLLM.model("mistral:mistral-fixture-chat")
 
       assert get_in(model.capabilities, [:tools, :enabled]) == true
       assert get_in(model, [Access.key(:extra, %{}), :wire, :protocol]) == "openai_chat"
@@ -148,9 +148,9 @@ defmodule ReqLLMTest do
       assert {:ok,
               %LLMDB.Model{
                 provider: :mistral,
-                id: "mistral-embed",
-                provider_model_id: "mistral-embed"
-              } = model} = ReqLLM.model({:mistral, id: "mistral-embed"})
+                id: "mistral-fixture-embed",
+                provider_model_id: "mistral-fixture-embed"
+              } = model} = ReqLLM.model({:mistral, id: "mistral-fixture-embed"})
 
       assert get_in(model.capabilities, [:embeddings]) == true
     end

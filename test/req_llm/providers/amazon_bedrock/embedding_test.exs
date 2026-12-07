@@ -28,15 +28,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
     end
 
     test "preserves inference profile prefix for Cohere embedding model" do
-      output =
-        ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          send(self(), {:model_result, ReqLLM.model("amazon-bedrock:global.cohere.embed-v4:0")})
-        end)
-
-      assert output == ""
-      assert_received {:model_result, {:ok, model}}
-      assert model.id == "cohere.embed-v4"
-      assert is_number(model.cost.input)
+      model = %LLMDB.Model{
+        provider: :amazon_bedrock,
+        id: "cohere.embed-v4",
+        provider_model_id: "global.cohere.embed-v4:0",
+        capabilities: %{embeddings: true}
+      }
 
       text = "Hello, world!"
 

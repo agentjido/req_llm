@@ -28,7 +28,9 @@ defmodule ReqLLM.Providers.GoogleVertex.ResponseTest do
 
   for {family, model, stub} <- [
         {"Anthropic", "google_vertex:claude-haiku-4-5@20251001", __MODULE__.AnthropicError},
-        {"OpenAI-compatible", "google_vertex:zai-org/glm-4.7-maas", __MODULE__.OpenAICompatError}
+        {"OpenAI-compatible",
+         ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm"),
+         __MODULE__.OpenAICompatError}
       ] do
     test "generate_text/3 bypasses the #{family} formatter for non-2xx responses" do
       body = "temporarily unavailable"
@@ -41,7 +43,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ResponseTest do
       end)
 
       assert {:error, %ReqLLM.Error.API.Request{status: 503, response_body: ^body}} =
-               generate_for(unquote(model), stub, max_retries: 0)
+               generate_for(unquote(Macro.escape(model)), stub, max_retries: 0)
     end
   end
 

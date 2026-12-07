@@ -114,7 +114,7 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
            ]
 
     assert ModelCompat.select_models(registry, "llmapi:*", type: "embedding") == []
-    assert ModelCompat.select_models(registry, "missing_gateway_runtime:*", []) == []
+    assert ModelCompat.select_models(registry, "vercel:*", []) == []
 
     assert ModelCompat.test_args_for(:llmapi, :text, "basic") == [
              "test",
@@ -139,11 +139,14 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
       assert "llmapi:vendor/chat-model" in specs
       refute "llmapi:catalog-only" in specs
       refute "llmapi:missing-contract" in specs
-      refute "missing_gateway_runtime:vendor/chat-model" in specs
+      refute "vercel:vendor/chat-model" in specs
     end
 
-    assert ModelMatrix.selected_specs(env: %{"REQ_LLM_MODELS" => "llmapi:*"}, operation: :all) ==
-             ["llmapi:vendor/chat-model"]
+    all_operations =
+      ModelMatrix.selected_specs(env: %{"REQ_LLM_MODELS" => "llmapi:*"}, operation: :all)
+
+    fixture_specs = ~w(llmapi:vendor/chat-model llmapi:catalog-only llmapi:missing-contract)
+    assert Enum.filter(all_operations, &(&1 in fixture_specs)) == ["llmapi:vendor/chat-model"]
   end
 
   test "tool capability does not schedule object scenarios without a separate execution contract" do

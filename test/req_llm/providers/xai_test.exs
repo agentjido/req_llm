@@ -6,7 +6,7 @@ defmodule ReqLLM.Providers.XAITest do
   structured output infrastructure without making live API calls.
   """
 
-  use ReqLLM.ProviderCase, provider: ReqLLM.Providers.XAI, async: true
+  use ReqLLM.ProviderCase, provider: ReqLLM.Providers.XAI, async: false
 
   alias ReqLLM.Context
   alias ReqLLM.Providers.XAI
@@ -198,7 +198,7 @@ defmodule ReqLLM.Providers.XAITest do
       warning =
         ExUnit.CaptureIO.capture_io(:stderr, fn ->
           {:ok, req} =
-            XAI.prepare_request(:chat, "xai:grok-4-fast-reasoning", "hi",
+            XAI.prepare_request(:chat, "xai:grok-4.3", "hi",
               max_completion_tokens: 1024,
               xai_tools: [%{type: "web_search"}]
             )
@@ -210,13 +210,13 @@ defmodule ReqLLM.Providers.XAITest do
         end)
 
       refute warning =~ "Using unverified model"
-      refute warning =~ "openai:grok-4-fast-reasoning"
+      refute warning =~ "openai:grok-4.3"
     end
 
     test "streaming Responses API lookup uses xAI model metadata" do
       warning =
         ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          {:ok, model} = ReqLLM.model("xai:grok-4-fast-reasoning")
+          {:ok, model} = ReqLLM.model("xai:grok-4.3")
           context = Context.new([Context.user("hi")])
 
           {:ok, request} =
@@ -236,7 +236,7 @@ defmodule ReqLLM.Providers.XAITest do
         end)
 
       refute warning =~ "Using unverified model"
-      refute warning =~ "openai:grok-4-fast-reasoning"
+      refute warning =~ "openai:grok-4.3"
     end
 
     test "streaming strips internal xai_api_type from prepared request options" do

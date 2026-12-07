@@ -9,6 +9,15 @@ defmodule ReqLLM.Test.AzureModelHelpers do
     model(id, %{embeddings: true}, attrs)
   end
 
+  def responses_model(id) do
+    model(
+      id,
+      %{chat: true, tools: %{enabled: true}, reasoning: %{enabled: id in ["gpt-5.4", "o1"]}},
+      extra: %{"wire_protocol" => "openai_responses"},
+      limits: %{output: 128_000}
+    )
+  end
+
   def traditional_openai_model do
     chat_model("gpt-4o", extra: %{})
   end

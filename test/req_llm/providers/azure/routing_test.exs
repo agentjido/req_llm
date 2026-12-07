@@ -62,7 +62,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
     end
 
     test "routes gpt-5.4 models to responses endpoint" do
-      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
 
       {:ok, request} =
         Azure.prepare_request(
@@ -83,7 +83,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
     end
 
     test "routes gpt-5.4 streaming requests to responses endpoint" do
-      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
       {:ok, finch_request} =

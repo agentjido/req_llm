@@ -151,8 +151,8 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "accepts mistral embedding models via provider fallback" do
-      assert {:ok, %LLMDB.Model{provider: :mistral, id: "mistral-embed"}} =
-               Embedding.validate_model("mistral:mistral-embed")
+      assert {:ok, %LLMDB.Model{provider: :mistral, id: "fixture-embed"}} =
+               Embedding.validate_model("mistral:fixture-embed")
     end
   end
 

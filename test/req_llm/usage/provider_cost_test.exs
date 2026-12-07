@@ -61,7 +61,7 @@ defmodule ReqLLM.Usage.ProviderCostTest do
   defp applied(raw_usage) do
     raw_usage
     |> ReqLLM.Usage.normalize()
-    |> Cost.apply(ReqLLM.model!("openai:gpt-4o-mini"))
+    |> Cost.apply(ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-mini"))
   end
 
   describe "from_usage/1" do

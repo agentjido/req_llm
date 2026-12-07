@@ -29,7 +29,6 @@ defmodule ReqLLM.ApplicationTest do
       end
 
       Application.ensure_all_started(:req_llm)
-      LLMDB.load(custom: Application.get_env(:llm_db, :custom, %{}))
     end)
 
     :ok

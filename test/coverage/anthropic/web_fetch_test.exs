@@ -7,8 +7,6 @@ defmodule ReqLLM.Coverage.Anthropic.WebFetchTest do
   @moduletag provider: "anthropic"
   @moduletag timeout: 180_000
 
-  @model_spec "anthropic:claude-sonnet-4-5"
-
   @tag ReqLLM.Test.CompatibilityScenario.tag!(:web_fetch_basic)
   @tag model: "claude-sonnet-4-5"
   test "web fetch retrieves and analyzes URL content" do
@@ -21,7 +19,7 @@ defmodule ReqLLM.Coverage.Anthropic.WebFetchTest do
 
     {:ok, response} =
       ReqLLM.generate_text(
-        @model_spec,
+        ReqLLM.Test.ModelFixtures.anthropic_sonnet_45(),
         "Fetch https://example.com and summarize what the page contains.",
         opts
       )

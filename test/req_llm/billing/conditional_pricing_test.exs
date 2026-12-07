@@ -14,15 +14,38 @@ defmodule ReqLLM.ConditionalPricingTest do
   end
 
   setup_all do
-    {:ok, loaded} =
-      LLMDB.Loader.load(
-        allow: %{deepseek: ["deepseek-v4-flash"]},
-        deny: %{},
-        prefer: [],
-        custom: %{}
-      )
+    components =
+      for {period, suffix, input, output, cache} <- [
+            {"off_peak", "", 0.15, 0.6, 0.003},
+            {"peak", ".peak", 0.3, 1.2, 0.006}
+          ],
+          {id, rate} <- [
+            {"token.input", input},
+            {"token.output", output},
+            {"token.cache_read", cache}
+          ] do
+        %{
+          id: id <> suffix,
+          kind: "token",
+          per: 1_000_000,
+          rate: rate,
+          applies_when: %{pricing_period: period},
+          charge_scope: "full_request"
+        }
+      end
 
-    %{deepseek: loaded.models_by_key[{:deepseek, "deepseek-v4-flash"}]}
+    %{
+      deepseek: %LLMDB.Model{
+        provider: :deepseek,
+        id: "deepseek-v4-flash",
+        capabilities: %{chat: true, reasoning: %{enabled: true}},
+        pricing: %{
+          currency: "USD",
+          components: components,
+          excluded_cost_components: ["token.reasoning"]
+        }
+      }
+    }
   end
 
   test "OpenAI selects a whole-request tier using cached prompt tokens" do
@@ -300,15 +323,31 @@ defmodule ReqLLM.ConditionalPricingTest do
   end
 
   test "Coding Plan credits never populate USD cost fields" do
-    model = ReqLLM.model!("zai_coding_plan:glm-5.3")
-    usage = %{input_tokens: 10_000, output_tokens: 10_000, cached_tokens: 2_000}
-
     context = %{
       billing_product: "coding_plan",
       plan_generation: "token_credits",
       pricing_period: "peak"
     }
 
+    components =
+      for {id, rate} <- [{"token.input", 6.9}, {"token.cache_read", 1.7}, {"token.output", 24}] do
+        %{
+          id: id,
+          kind: "token",
+          per: 10_000,
+          rate: rate,
+          applies_when: context,
+          charge_scope: "full_request"
+        }
+      end
+
+    model = %LLMDB.Model{
+      provider: :zai_coding_plan,
+      id: "glm-5.3",
+      pricing: %{currency: "credits", components: components}
+    }
+
+    usage = %{input_tokens: 10_000, output_tokens: 10_000, cached_tokens: 2_000}
     assert {:ok, nil} = Billing.calculate(usage, model)
     assert {:ok, credits} = Billing.calculate(usage, model, context)
     assert credits.currency == "credits"

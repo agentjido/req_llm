@@ -221,6 +221,7 @@ defmodule ReqLLM.Evaluation do
       case Function.capture(llmdb, :model, 3).(provider, id, match: :exact, catalog: :base) do
         {:ok, model} -> {:ok, model}
         {:error, :not_found} -> :error
+        {:error, reason} -> raise LLMDB.LoadError, reason: reason
       end
     else
       _ -> legacy_base_catalog_model(provider, id)
@@ -228,9 +229,10 @@ defmodule ReqLLM.Evaluation do
   end
 
   defp legacy_base_catalog_model(provider, id) do
-    LLMDB.Catalog.ensure_loaded!()
+    catalog = Module.concat(LLMDB, "Catalog")
+    Function.capture(catalog, :ensure_loaded!, 0).()
 
-    case LLMDB.Catalog.snapshot() do
+    case Function.capture(catalog, :snapshot, 0).() do
       %{base_models: models} when is_list(models) ->
         case Enum.find(models, &(&1.provider == provider and &1.id == id)) do
           nil -> :error

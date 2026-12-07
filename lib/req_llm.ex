@@ -502,9 +502,9 @@ defmodule ReqLLM do
       Function.capture(model_module, :new_inline, 1).(attrs)
     else
       _ ->
-        attrs
-        |> LLMDB.Enrich.enrich_model()
-        |> LLMDB.Model.new()
+        legacy_enrich = Module.concat(LLMDB, "Enrich")
+        enriched = Function.capture(legacy_enrich, :enrich_model, 1).(attrs)
+        LLMDB.Model.new(enriched)
     end
   end
 

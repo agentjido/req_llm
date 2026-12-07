@@ -135,13 +135,13 @@ defmodule ReqLLM.Kino.FormsTest do
       send(owner, {model, input})
 
       case model do
-        "gpt-4o-mini" -> completion(conn, "Fixture answer")
-        "gpt-4.1-mini" -> Plug.Conn.send_resp(conn, 401, "fixture-private-error-body")
+        "gpt-5.4-mini" -> completion(conn, "Fixture answer")
+        "gpt-5.4" -> Plug.Conn.send_resp(conn, 401, "fixture-private-error-body")
       end
     end)
 
     form =
-      Comparison.new(["openai:gpt-4.1-mini", "openai:gpt-4o-mini"],
+      Comparison.new(["openai:gpt-5.4", "openai:gpt-5.4-mini"],
         request_options: @http_options
       )
 
@@ -149,7 +149,7 @@ defmodule ReqLLM.Kino.FormsTest do
     assert control.attrs.submit == "Run 2 requests"
     push(control, :submit, %{prompt: "Compare this"})
 
-    for model <- ["gpt-4.1-mini", "gpt-4o-mini"] do
+    for model <- ["gpt-5.4", "gpt-5.4-mini"] do
       assert_receive {^model, [%{"role" => "user", "content" => [%{"text" => "Compare this"}]}]},
                      1000
     end
@@ -173,9 +173,9 @@ defmodule ReqLLM.Kino.FormsTest do
 
     assert {:ok,
             [
-              %{model: %{id: "gpt-4.1-mini"}, elapsed_ms: failed_ms, result: {:error, _}},
+              %{model: %{id: "gpt-5.4"}, elapsed_ms: failed_ms, result: {:error, _}},
               %{
-                model: %{id: "gpt-4o-mini"},
+                model: %{id: "gpt-5.4-mini"},
                 elapsed_ms: successful_ms,
                 result: {:ok, %Response{}}
               }
@@ -191,8 +191,8 @@ defmodule ReqLLM.Kino.FormsTest do
 
     picker = ModelPicker.new(:openai, operation: :image)
     [model_input, _manual_input] = ModelPicker.view(picker).items
-    assert List.keymember?(model_input.attrs.options, "gpt-image-2", 0)
-    refute List.keymember?(model_input.attrs.options, "gpt-4o-mini", 0)
+    assert List.keymember?(model_input.attrs.options, "gpt-image-2.6-sunburst", 0)
+    refute List.keymember?(model_input.attrs.options, "gpt-5.4-mini", 0)
   end
 
   defp render_form(form) do
@@ -218,7 +218,7 @@ defmodule ReqLLM.Kino.FormsTest do
     Req.Test.json(conn, %{
       "id" => "fixture",
       "object" => "response",
-      "model" => "gpt-4o-mini",
+      "model" => "gpt-5.4-mini",
       "status" => "completed",
       "output_text" => text,
       "usage" => %{"input_tokens" => 5, "output_tokens" => 2, "total_tokens" => 7}

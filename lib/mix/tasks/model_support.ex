@@ -111,48 +111,10 @@ defmodule Mix.Tasks.ReqLlm.ModelSupport do
   end
 
   defp packaged_catalog_resolver do
-    with {:module, llmdb} <- Code.ensure_loaded(LLMDB),
-         true <- function_exported?(llmdb, :prepare_model_resolver, 1) do
-      case Function.capture(llmdb, :prepare_model_resolver, 1).(custom: %{}) do
-        {:ok, resolver} ->
-          resolver
-
-        {:error, reason} ->
-          raise ArgumentError, "cannot load packaged LLMDB catalog: #{inspect(reason)}"
-      end
-    else
-      _ -> legacy_packaged_catalog_resolver()
-    end
-  end
-
-  defp legacy_packaged_catalog_resolver do
-    case LLMDB.Loader.load(custom: %{}) do
-      {:ok, snapshot} ->
-        catalog_resolver(snapshot)
-
-      {:error, reason} ->
-        raise ArgumentError, "cannot load packaged LLMDB catalog: #{inspect(reason)}"
-    end
-  end
-
-  @doc false
-  def catalog_resolver(snapshot) do
-    direct_models =
-      Map.new(snapshot.models_by_key, fn {{provider, model_id}, model} ->
-        {"#{provider}:#{model_id}", model}
-      end)
-
-    alias_models =
-      Map.new(snapshot.aliases_by_key, fn {{provider, alias_id}, model_id} ->
-        {"#{provider}:#{alias_id}", Map.fetch!(snapshot.models_by_key, {provider, model_id})}
-      end)
-
-    models_by_spec = Map.merge(direct_models, alias_models)
-
-    fn model_spec ->
-      case Map.fetch(models_by_spec, model_spec) do
+    fn spec ->
+      case LLMDB.model(spec) do
         {:ok, model} -> {:ok, model}
-        :error -> {:error, :unknown_model}
+        {:error, _reason} -> {:error, :unknown_model}
       end
     end
   end

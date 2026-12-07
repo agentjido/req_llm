@@ -241,6 +241,13 @@ defmodule ReqLLM.MixProject do
   end
 
   # Run "mix help deps" to learn about dependencies.
+  defp llm_db_dependency do
+    case System.get_env("LLMDB_CHECKOUT") do
+      nil -> {:llm_db, ">= 2026.11.4 and < 2028.0.0"}
+      path -> {:llm_db, path: path}
+    end
+  end
+
   defp deps do
     [
       {:jason, "~> 1.4"},
@@ -255,7 +262,7 @@ defmodule ReqLLM.MixProject do
       {:websockex, "~> 0.5.1"},
       {:zoi, "~> 0.19.0 or ~> 0.20.0"},
       {:jsv, "~> 0.26 and >= 0.26.2"},
-      {:llm_db, ">= 2026.11.4 and < 2028.0.0"},
+      llm_db_dependency(),
       {:kino, "~> 0.14", optional: true},
 
       # Dev/test dependencies
