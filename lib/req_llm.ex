@@ -319,8 +319,7 @@ defmodule ReqLLM do
     |> Map.from_struct()
     |> Enum.reject(fn {_key, value} -> is_nil(value) end)
     |> Map.new()
-    |> LLMDB.Enrich.enrich_model()
-    |> LLMDB.Model.new()
+    |> new_inline_model()
     |> normalize_model_result()
   end
 
@@ -328,8 +327,7 @@ defmodule ReqLLM do
     case normalize_inline_model_attrs(attrs) do
       {:ok, normalized_attrs} ->
         normalized_attrs
-        |> LLMDB.Enrich.enrich_model()
-        |> LLMDB.Model.new()
+        |> new_inline_model()
         |> normalize_inline_model_result(normalized_attrs)
 
       {:error, _} = error ->
@@ -374,6 +372,9 @@ defmodule ReqLLM do
 
       :use_catalog ->
         resolve_string_model(spec, format)
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -383,7 +384,7 @@ defmodule ReqLLM do
   end
 
   defp resolve_string_model(spec, format) do
-    case LLMDB.Spec.parse_spec(spec, format) do
+    case LLMDB.parse(spec, format) do
       {:ok, {provider, model_id}} ->
         {provider, model_id}
         |> resolve_loaded_catalog_model()
@@ -461,9 +462,9 @@ defmodule ReqLLM do
   ## Options
 
     * `:scope` - Restrict results to a specific provider, or use `:all` (default)
-    * `:prefer` - Preferred provider ordering, forwarded to `LLMDB.Query.candidates/1`
-    * `:require` - Required capability filters, forwarded to `LLMDB.Query.candidates/1`
-    * `:forbid` - Forbidden capability filters, forwarded to `LLMDB.Query.candidates/1`
+    * `:prefer` - Preferred provider ordering, forwarded to `LLMDB.candidates/1`
+    * `:require` - Required capability filters, forwarded to `LLMDB.candidates/1`
+    * `:forbid` - Forbidden capability filters, forwarded to `LLMDB.candidates/1`
     * `:provider_options` - Optional auth-related provider settings for scoped discovery
 
   ## Examples
@@ -492,6 +493,18 @@ defmodule ReqLLM do
         api_id = model.provider_model_id || resolved_id
         {base_api_id, _api_prefix} = LLMDB.Spec.strip_prefix(provider, api_id)
         {:ok, %{model | provider_model_id: prefix <> base_api_id}}
+    end
+  end
+
+  defp new_inline_model(attrs) do
+    with {:module, model_module} <- Code.ensure_loaded(LLMDB.Model),
+         true <- function_exported?(model_module, :new_inline, 1) do
+      Function.capture(model_module, :new_inline, 1).(attrs)
+    else
+      _ ->
+        attrs
+        |> LLMDB.Enrich.enrich_model()
+        |> LLMDB.Model.new()
     end
   end
 
@@ -702,8 +715,7 @@ defmodule ReqLLM do
   end
 
   defp resolve_request_model(spec, format) do
-    with :indexed <- Application.get_env(:llm_db, :catalog_lookup),
-         {:module, llmdb} <- Code.ensure_loaded(LLMDB),
+    with {:module, llmdb} <- Code.ensure_loaded(LLMDB),
          true <- function_exported?(llmdb, :model, 3) do
       Function.capture(llmdb, :model, 2).(spec, Keyword.put(format, :request, true))
     else
