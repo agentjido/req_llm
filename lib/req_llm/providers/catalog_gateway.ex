@@ -255,7 +255,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
   end
 
   defp fetch_provider(model, operation) do
-    case ReqLLM.lookup_catalog_provider(model.provider) do
+    case LLMDB.provider(model.provider) do
       {:ok, %{catalog_only: false, runtime: runtime}} when is_map(runtime) ->
         {:ok, runtime}
 

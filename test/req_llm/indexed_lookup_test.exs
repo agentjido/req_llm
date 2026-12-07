@@ -4,11 +4,11 @@ defmodule ReqLLM.IndexedLookupTest do
   import ExUnit.CaptureIO
 
   setup do
-    original_lookup = Application.get_env(:req_llm, :catalog_lookup)
+    original_lookup = Application.get_env(:llm_db, :catalog_lookup)
     original_policy = Application.get_env(:llm_db, :integrity_policy)
 
     on_exit(fn ->
-      restore_env(:req_llm, :catalog_lookup, original_lookup)
+      restore_env(:llm_db, :catalog_lookup, original_lookup)
       restore_env(:llm_db, :integrity_policy, original_policy)
     end)
 
@@ -44,12 +44,12 @@ defmodule ReqLLM.IndexedLookupTest do
     assert body["model"] == "example/new-model-2026-12"
   end
 
-  test "indexed lookup falls back cleanly on current llm_db and handles lookup_catalog_provider" do
-    Application.put_env(:req_llm, :catalog_lookup, :indexed)
+  test "indexed lookup falls back cleanly on current llm_db and reads provider metadata" do
+    Application.put_env(:llm_db, :catalog_lookup, :indexed)
     Application.put_env(:llm_db, :integrity_policy, :off)
 
     assert {:ok, %LLMDB.Model{provider: :openai, id: "gpt-4o"}} = ReqLLM.model("openai:gpt-4o")
-    assert {:ok, %LLMDB.Provider{id: :openai}} = ReqLLM.lookup_catalog_provider(:openai)
+    assert {:ok, %LLMDB.Provider{id: :openai}} = LLMDB.provider(:openai)
 
     warning =
       capture_io(:stderr, fn ->
@@ -60,7 +60,7 @@ defmodule ReqLLM.IndexedLookupTest do
     assert warning =~ "Using unverified model: openai:typo-nonexistent-model"
   end
 
-  if Code.ensure_loaded?(LLMDB) and function_exported?(LLMDB, :resolve_packaged_model, 2) and
+  if Code.ensure_loaded?(LLMDB) and function_exported?(LLMDB, :model, 3) and
        File.regular?(Application.app_dir(:llm_db, "priv/llm_db/catalog-lookup.cdb")) do
     test "indexed misses use the parsed provider and keep the catalog unloaded" do
       original_custom = Application.get_env(:llm_db, :custom)
@@ -73,7 +73,7 @@ defmodule ReqLLM.IndexedLookupTest do
         LLMDB.Store.put!(snapshot, opts)
       end)
 
-      Application.put_env(:req_llm, :catalog_lookup, :indexed)
+      Application.put_env(:llm_db, :catalog_lookup, :indexed)
       Application.put_env(:llm_db, :integrity_policy, :off)
       Application.put_env(:llm_db, :custom, %{})
       Application.put_env(:llm_db, :filter, %{allow: :all})
@@ -89,12 +89,15 @@ defmodule ReqLLM.IndexedLookupTest do
                  ReqLLM.model("amazon.bedrock:nonexistent-model-xyz")
 
         assert LLMDB.snapshot() == nil
+
+        assert {:ok, %LLMDB.Provider{id: :amazon_bedrock}} = LLMDB.provider(:amazon_bedrock)
+        assert LLMDB.snapshot() == nil
       end)
     end
   end
 
-  test "effective_base_url uses lookup_catalog_provider without error" do
-    Application.put_env(:req_llm, :catalog_lookup, :indexed)
+  test "effective_base_url uses catalog provider lookup without error" do
+    Application.put_env(:llm_db, :catalog_lookup, :indexed)
     {:ok, model} = LLMDB.Model.new(%{id: "gpt-4o", provider: :openai})
 
     base_url = ReqLLM.Provider.Options.effective_base_url(ReqLLM.Providers.OpenAI, model, [])

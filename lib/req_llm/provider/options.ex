@@ -1152,7 +1152,7 @@ defmodule ReqLLM.Provider.Options do
   end
 
   defp base_url_from_provider_metadata(provider) do
-    case ReqLLM.lookup_catalog_provider(provider) do
+    case LLMDB.provider(provider) do
       {:ok, %{base_url: "https://api.uberllm.dev/v1"}} when provider == :uberllm ->
         nil
 

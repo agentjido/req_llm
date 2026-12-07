@@ -358,7 +358,7 @@ defmodule ReqLLM do
   def model(spec) when is_binary(spec) do
     format = string_model_spec_format(spec)
 
-    case resolve_packaged_model(spec, format) do
+    case resolve_request_model(spec, format) do
       {:ok, model} ->
         normalize_model_result({:ok, model})
 
@@ -679,7 +679,7 @@ defmodule ReqLLM do
   defp resolve_catalog_model(provider, model_id) do
     spec = {provider, model_id}
 
-    case resolve_packaged_model(spec, []) do
+    case resolve_request_model(spec, []) do
       {:ok, model} ->
         {:ok, model}
 
@@ -701,31 +701,13 @@ defmodule ReqLLM do
     end
   end
 
-  defp resolve_packaged_model(spec, format) do
-    with :indexed <- Application.get_env(:req_llm, :catalog_lookup),
+  defp resolve_request_model(spec, format) do
+    with :indexed <- Application.get_env(:llm_db, :catalog_lookup),
          {:module, llmdb} <- Code.ensure_loaded(LLMDB),
-         true <- function_exported?(llmdb, :resolve_packaged_model, 2) do
-      case Function.capture(llmdb, :resolve_packaged_model, 2).(spec, format) do
-        {:ok, %LLMDB.Model{} = model} -> {:ok, model}
-        {:error, {:not_found, _provider, _model_id}} = error -> error
-        {:error, :unknown_provider} -> {:error, :unknown_provider}
-        _ -> :use_catalog
-      end
+         true <- function_exported?(llmdb, :model, 3) do
+      Function.capture(llmdb, :model, 2).(spec, Keyword.put(format, :request, true))
     else
       _ -> :use_catalog
-    end
-  end
-
-  @doc false
-  def lookup_catalog_provider(provider) do
-    with :indexed <- Application.get_env(:req_llm, :catalog_lookup),
-         {:module, llmdb} <- Code.ensure_loaded(LLMDB),
-         true <- function_exported?(llmdb, :resolve_packaged_provider, 1),
-         result when result != {:error, :requires_catalog} <-
-           Function.capture(llmdb, :resolve_packaged_provider, 1).(provider) do
-      result
-    else
-      _ -> LLMDB.provider(provider)
     end
   end
 
@@ -763,7 +745,7 @@ defmodule ReqLLM do
   defp resolve_string_model_fallback(_spec, original_error), do: original_error
 
   defp resolve_provider_model_fallback(:openai_codex, model_id, _original_error) do
-    case resolve_packaged_model({:openai, model_id}, []) do
+    case resolve_request_model({:openai, model_id}, []) do
       {:ok, %LLMDB.Model{} = model} ->
         provider_model_id = model.provider_model_id || model.id || model.model
         {:ok, %{model | provider: :openai_codex, provider_model_id: provider_model_id}}

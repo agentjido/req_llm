@@ -216,6 +216,18 @@ defmodule ReqLLM.Evaluation do
   end
 
   defp base_catalog_model(provider, id) do
+    with {:module, llmdb} <- Code.ensure_loaded(LLMDB),
+         true <- function_exported?(llmdb, :model, 3) do
+      case Function.capture(llmdb, :model, 3).(provider, id, match: :exact, catalog: :base) do
+        {:ok, model} -> {:ok, model}
+        {:error, :not_found} -> :error
+      end
+    else
+      _ -> legacy_base_catalog_model(provider, id)
+    end
+  end
+
+  defp legacy_base_catalog_model(provider, id) do
     LLMDB.Catalog.ensure_loaded!()
 
     case LLMDB.Catalog.snapshot() do

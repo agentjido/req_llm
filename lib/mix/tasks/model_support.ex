@@ -111,6 +111,21 @@ defmodule Mix.Tasks.ReqLlm.ModelSupport do
   end
 
   defp packaged_catalog_resolver do
+    with {:module, llmdb} <- Code.ensure_loaded(LLMDB),
+         true <- function_exported?(llmdb, :prepare_model_resolver, 1) do
+      case Function.capture(llmdb, :prepare_model_resolver, 1).(custom: %{}) do
+        {:ok, resolver} ->
+          resolver
+
+        {:error, reason} ->
+          raise ArgumentError, "cannot load packaged LLMDB catalog: #{inspect(reason)}"
+      end
+    else
+      _ -> legacy_packaged_catalog_resolver()
+    end
+  end
+
+  defp legacy_packaged_catalog_resolver do
     case LLMDB.Loader.load(custom: %{}) do
       {:ok, snapshot} ->
         catalog_resolver(snapshot)
