@@ -41,7 +41,8 @@ defmodule ReqLLM.Billing do
            tool_coverage?(rates, usage) and image_coverage?(rates, main_meters, usage, model),
          main_rates <-
            if(write_groups, do: Enum.reject(rates, &(meter_key(&1) == :cache_write)), else: rates),
-         {:ok, items} <- price_components(main_rates, modifiers, main_meters, usage, rates),
+         {:ok, items} <-
+           price_components(main_rates, main_meters, usage, {rates, modifiers}, {model, context}),
          {:ok, write_items} <-
            price_cache_write_groups(model, context, meters, usage, write_groups) do
       {:ok, cost_summary(items ++ write_items, model)}
@@ -224,13 +225,20 @@ defmodule ReqLLM.Billing do
           cache_write: count
       }
 
-      selection = LLMDB.Pricing.components_for(model, Map.put(context, :cache_ttl, ttl))
+      group_context = Map.put(context, :cache_ttl, ttl)
+      selection = LLMDB.Pricing.components_for(model, group_context)
 
       with {:ok, rates, modifiers} <- selected_components(selection, group_meters, usage),
            :ok <- validate_coverage(rates, selection, group_meters, usage),
            write_rates <- Enum.filter(rates, &(meter_key(&1) == :cache_write)),
            {:ok, write_items} <-
-             price_components(write_rates, modifiers, group_meters, usage, rates) do
+             price_components(
+               write_rates,
+               group_meters,
+               usage,
+               {rates, modifiers},
+               {model, group_context}
+             ) do
         {:cont, {:ok, items ++ write_items}}
       else
         _ -> {:halt, :error}
@@ -391,29 +399,37 @@ defmodule ReqLLM.Billing do
     end
   end
 
-  defp price_components(rates, modifiers, meters, usage, resolution_rates) do
-    by_id = Map.new(resolution_rates, &{Component.id_string(&1), &1})
-
+  defp price_components(rates, meters, usage, {resolution_rates, modifiers}, {model, context}) do
     meters = %{
       meters
       | add_reasoning:
           meters.add_reasoning and not Enum.any?(rates, &(meter_key(&1) == :reasoning))
     }
 
-    rates
-    |> Enum.reduce_while({:ok, []}, fn component, {:ok, items} ->
-      with {:ok, count} <- component_count(component, meters, usage),
-           {:ok, rate, per} <- resolve_rate(component, by_id),
-           {:ok, adjusted_rate} <- apply_modifiers(component, rate, modifiers) do
+    entries = Enum.map(rates, &{&1, component_count(&1, meters, usage)})
+    billable = for {component, {:ok, count}} <- entries, count > 0, do: component
+    legacy_lookup = legacy_rate_lookup(resolution_rates, modifiers)
+
+    with {:ok, lookup} <- rate_lookup(model, context, billable, legacy_lookup) do
+      price_entries(entries, lookup, legacy_lookup)
+    end
+  end
+
+  defp price_entries(entries, lookup, legacy_lookup) do
+    entries
+    |> Enum.reduce_while({:ok, []}, fn {component, count}, {:ok, items} ->
+      with {:ok, count} <- count,
+           lookup <- if(count == 0, do: legacy_lookup, else: lookup),
+           {:ok, rate, per} <- lookup.(component) do
         item = %{
           id: component.id,
           component: Component.id_string(component) || component.id,
           count: count,
           quantity: count,
           kind: component.kind,
-          rate: adjusted_rate,
+          rate: rate,
           per: per,
-          cost: Float.round(count / per * adjusted_rate, 6)
+          cost: Float.round(count / per * rate, 6)
         }
 
         {:cont, {:ok, [item | items]}}
@@ -424,6 +440,52 @@ defmodule ReqLLM.Billing do
     |> case do
       {:ok, items} -> {:ok, Enum.reverse(items)}
       :error -> :error
+    end
+  end
+
+  defp rate_lookup(_model, _context, [], legacy_lookup), do: {:ok, legacy_lookup}
+
+  defp rate_lookup(model, context, rates, legacy_lookup) do
+    with {:module, pricing} <- Code.ensure_loaded(LLMDB.Pricing),
+         true <- function_exported?(pricing, :resolve, 2) do
+      catalog_rate_lookup(pricing, model, context, rates)
+    else
+      _ -> {:ok, legacy_lookup}
+    end
+  end
+
+  defp legacy_rate_lookup(resolution_rates, modifiers) do
+    by_id = Map.new(resolution_rates, &{Component.id_string(&1), &1})
+
+    fn component ->
+      with {:ok, rate, per} <- resolve_rate(component, by_id),
+           {:ok, rate} <- apply_modifiers(component, rate, modifiers) do
+        {:ok, rate, per}
+      end
+    end
+  end
+
+  defp catalog_rate_lookup(pricing, model, context, rates) do
+    meter_key = Function.capture(pricing, :meter_key, 1)
+    resolve = Function.capture(pricing, :resolve, 2)
+    components = Map.new(Pricing.components(model), &{MapAccess.get(&1, :id), &1})
+
+    keys =
+      Map.new(rates, fn %{id: id} ->
+        {id, meter_key.(Map.fetch!(components, id))}
+      end)
+
+    with {:ok, %{rates: resolved}} <- resolve.(model, context: context, meters: Map.values(keys)) do
+      {:ok,
+       fn component ->
+         case Map.get(resolved, Map.fetch!(keys, component.id)) do
+           %{component_id: id, rate: rate, per: per} ->
+             if id == Component.id_string(component), do: {:ok, rate, per}, else: :error
+
+           _ ->
+             :error
+         end
+       end}
     end
   end
 
