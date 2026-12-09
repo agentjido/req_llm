@@ -37,7 +37,7 @@ call, publication, or release.
 
 | Step | Status | Change | Direct completion check | Old path and rollback | Depends on |
 | --- | --- | --- | --- | --- | --- |
-| V2-00 | In review | Create the repository-owned V2 direction, scope, source map, and roadmap. | Documentation links, source claims, boundary, and risk controls pass review. | Documentation only. Revert the documentation commit. | None |
+| V2-00 | Complete on `release/v2` | Create the repository-owned V2 direction, scope, source map, and roadmap. | Documentation links, source claims, boundary, and risk controls pass review. | Documentation only. Revert the documentation commit. | None |
 | V2-01 | Waiting | Build the compatibility matrix. Add missing Router, provider wrapper, value-shape, stream, telemetry, and host contracts. Reconcile the migration ledger with the stable-API scope. | The focused contract matrix passes and the ledger does not imply a planned public removal or default change. | No runtime switch. Revert the contract and ledger commit. | V2-00 merged |
 | V2-02 | Waiting | Extend `ReqLLM.ModelOperation` with one mapping for operation, option schema, evidence category, runtime action, and result policy. Remove repeated maps that it replaces. | Catalog, option, model-input, and operation tests pass with equal public behavior. | Keep old maps until all readers use the descriptor. Revert readers to the old maps. | V2-01 |
 | V2-03 | Waiting | Extract an internal model resolver from the public `ReqLLM` module. Keep every supported form, warning, fallback, and error. | Strings, tuples, plain maps, and `%LLMDB.Model{}` values produce equal results and errors. | Keep public delegates and old tests. Revert delegates to the old private functions. | V2-01 |
@@ -63,8 +63,10 @@ call, publication, or release.
 | V2-11 | Waiting | Remove old constructors, maps, late dispatch branches, and reducers only after all callers have moved. Repair stale architecture documentation. | Search and contract evidence show one active internal path with no public contract removal. | Remove one old branch per pull request. Revert that removal if a missed caller appears. | V2-09D, V2-10 |
 | V2-12 | Waiting | Run release-candidate evidence and prepare stable-API release notes. | Full tests, `mix quality`, docs, package dry-run, recorded fixtures, and CI pass. Release notes list preserved contracts, internal changes, and known risks. | No runtime migration. Stop the release and keep the last verified V1 release available. | V2-11 |
 
-The current frontier is V2-00. V2-01 becomes ready after V2-00 is reviewed and
-merged.
+The current frontier is V2-01. V2-00 landed on `release/v2` on 2026-12-09.
+
+The [V2 execution plan](v2-execution-plan.md) owns the branch model, the Task
+gate, the progress ledger, and added steps V2-13 to V2-18.
 
 After V2-01, V2-02, V2-03, V2-07, and V2-10 can proceed in parallel. The main
 execution path is V2-02 and V2-03 through V2-09D, V2-11, and V2-12.

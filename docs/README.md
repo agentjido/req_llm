@@ -17,6 +17,8 @@ remain under `../guides/` because the package and HexDocs use those paths.
   explicit exclusions.
 - [V2 roadmap](plans/v2-roadmap.md) turns that direction into small,
   evidence-gated migration steps.
+- [V2 execution plan](plans/v2-execution-plan.md) defines the `release/v2`
+  branch model, Task gate, added steps, and progress ledger.
 - [V2 source map](reference/v2-source-map.md) records the evidence from current
   ReqLLM, issue 830, and the experimental `reqllm_next` repository.
 
