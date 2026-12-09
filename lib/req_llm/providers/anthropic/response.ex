@@ -528,6 +528,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
       |> maybe_put_meta(:response_id, Map.get(message, "id"))
       |> maybe_put_meta(:response_model, Map.get(message, "model"))
       |> put_pricing_metadata(Map.get(message, "usage"))
+      |> put_input_transformations(message)
 
     case Map.get(message, "usage", %{}) do
       usage_data when usage_data == %{} -> []
@@ -537,6 +538,26 @@ defmodule ReqLLM.Providers.Anthropic.Response do
       [] when meta == %{} -> []
       [] -> [ReqLLM.StreamChunk.meta(meta)]
       chunks -> chunks
+    end
+  end
+
+  # What the API did to the request's input before it ran, such as dropping a thinking block whose
+  # prefix changed (`thinking.block_binding`). A buffered response keeps it in `provider_meta`, as
+  # the message's own field; a streamed one gets it there from the stream's start or its end.
+  defp put_input_transformations(meta, source) when is_map(source) do
+    case Map.get(source, "input_transformations") do
+      [_ | _] = transformations ->
+        Map.update(
+          meta,
+          :provider_meta,
+          %{"input_transformations" => transformations},
+          fn facts ->
+            Map.put(facts, "input_transformations", transformations)
+          end
+        )
+
+      _none ->
+        meta
     end
   end
 
@@ -553,6 +574,8 @@ defmodule ReqLLM.Providers.Anthropic.Response do
     chunks = [
       %{finish_reason: finish_reason, terminal?: true}
       |> put_stop_reason_meta(stop_reason)
+      |> put_input_transformations(data)
+      |> put_input_transformations(delta)
       |> ReqLLM.StreamChunk.meta()
     ]
 

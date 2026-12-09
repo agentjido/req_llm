@@ -193,4 +193,88 @@ defmodule ReqLLM.Providers.Anthropic.ContentBlockOrderTest do
       refute Map.has_key?(response.message.metadata, :anthropic_content_blocks)
     end
   end
+
+  describe "what the API did to the request's input" do
+    @dropped [%{"type" => "thinking_block_dropped", "index" => 0}]
+
+    test "a buffered response keeps it in provider_meta" do
+      {:ok, response} =
+        Anthropic.Response.decode_response(
+          %{
+            "id" => "msg_01",
+            "role" => "assistant",
+            "model" => model().id,
+            "content" => [@text],
+            "input_transformations" => @dropped,
+            "stop_reason" => "end_turn",
+            "usage" => %{"input_tokens" => 1, "output_tokens" => 1}
+          },
+          model()
+        )
+
+      assert response.provider_meta["input_transformations"] == @dropped
+    end
+
+    test "a streamed one gets it from the message start and from the message delta" do
+      start = %{
+        "type" => "message_start",
+        "message" => %{
+          "id" => "msg_s",
+          "model" => model().id,
+          "content" => [],
+          "usage" => %{"input_tokens" => 5, "output_tokens" => 1},
+          "input_transformations" => @dropped
+        }
+      }
+
+      stop = %{
+        "type" => "message_delta",
+        "delta" => %{"stop_reason" => "end_turn", "input_transformations" => @dropped},
+        "usage" => %{"output_tokens" => 2}
+      }
+
+      for event <- [start, stop] do
+        {chunks, _state} =
+          Anthropic.decode_stream_event(
+            %{data: event},
+            model(),
+            Anthropic.init_stream_state(model())
+          )
+
+        assert Enum.any?(chunks, fn
+                 %{
+                   type: :meta,
+                   metadata: %{provider_meta: %{"input_transformations" => @dropped}}
+                 } ->
+                   true
+
+                 _chunk ->
+                   false
+               end)
+      end
+    end
+
+    test "an empty list is nothing" do
+      {chunks, _state} =
+        Anthropic.decode_stream_event(
+          %{
+            data: %{
+              "type" => "message_start",
+              "message" => %{
+                "id" => "m",
+                "usage" => %{"input_tokens" => 1},
+                "input_transformations" => []
+              }
+            }
+          },
+          model(),
+          Anthropic.init_stream_state(model())
+        )
+
+      refute Enum.any?(
+               chunks,
+               &match?(%{metadata: %{provider_meta: %{"input_transformations" => _}}}, &1)
+             )
+    end
+  end
 end
