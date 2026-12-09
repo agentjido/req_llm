@@ -283,13 +283,18 @@ evidence is recorded here.
 | V2-01D | Complete 2026-12-09 | `v2/01d-stream-contracts` | `a1b21fc4` | 92 tests pass. |
 | V2-01E | Complete 2026-12-09 | `v2/01e-telemetry-contracts` | `557369a8` | 55 tests pass. |
 | V2-01F | Blocked, owner decision | | | The change makes `mix req_llm.migration_audit` exit 0 where it exits 1 today. |
-| G1 | Waiting for owner | | | `mix test`: 6655 passed, 0 failed. `mix quality`: passed. Coverage replay: 207 of 222 passed, equal to the baseline below. |
+| G1 | Accepted 2026-12-09. The owner said to proceed with the next batch. | | | `mix test`: 6655 passed, 0 failed. `mix quality`: passed. Coverage replay: 207 of 222 passed, equal to the baseline below. |
+| V2-07 | Complete 2026-12-09 | `v2/07-split-provider-defaults` | `dc99f3ed` | `defaults.ex` 2,257 to 550 lines, 7 internal modules. Public functions, docs status, specs, and `__using__` output equal to before. Line compare shows a verbatim move. |
+| V2-02 | Complete 2026-12-09 | `v2/02-operation-descriptor` | `f0eff601` | 14 execution operations in the descriptor. `ModelInput` and `RequestPlan` read it. 20 tests added. |
+| Wave 2 gate | Passed 2026-12-09 on `f0eff601` | | | `mix test`: 6675 passed, 0 failed. `mix quality`: passed. Coverage replay: 207 of 222, same failed tests as the baseline. |
 
 ### Coverage replay baseline
 
 `mix test test/coverage/ --include coverage` fails 15 tests on `origin/main`
-commit `56a74261`. Each failure is "Fixture not found". The fixture files are
-not in the repository. `release/v2` changes no file in `lib/` or
+commit `56a74261`. Twelve failures are "Fixture not found"; the fixture files
+are not in the repository. The three `TelemetryLiveTest` failures come from the
+test code: two raise "No reasoning-capable model available" and one raises
+`FunctionClauseError` in `Keyword.put/3`. `release/v2` changes no file in `lib/` or
 `test/support/fixtures/` at this date, so the failures are not from V2 work.
 
 The Task gate compares the coverage replay with this baseline. A Task passes
@@ -300,7 +305,7 @@ when it adds no failure to this list.
 | `ReqLLM.Coverage.OpenAI.LogprobsTest` | 2 | `openai/gpt_3_5_turbo` |
 | `ReqLLM.Coverage.Google.EmbeddingTest` | 3 | `google/text_embedding_004` |
 | `ReqLLM.Coverage.Azure.StreamingStructuredOutputTest` | 6 | `azure/claude_3_5_sonnet_20241022` and others |
-| `ReqLLM.Coverage.TelemetryLiveTest` | 3 | Anthropic, OpenAI, and Google reasoning fixtures |
+| `ReqLLM.Coverage.TelemetryLiveTest` | 3 | None. The test code fails before a fixture is read. |
 | `ReqLLM.Coverage.Google.ComprehensiveTest` | 1 | `google/gemini_2_0_flash` |
 
 The first Task confirmed the worktree steps in "How worktrees are made". Each
