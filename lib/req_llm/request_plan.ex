@@ -17,22 +17,7 @@ defmodule ReqLLM.RequestPlan do
 
   @type operation :: atom()
 
-  @operations [
-    :chat,
-    :object,
-    :embedding,
-    :image,
-    :speech,
-    :transcription,
-    :rerank,
-    :ocr,
-    :video,
-    :video_query,
-    :video_upload,
-    :video_retrieve,
-    :compact,
-    :evaluate
-  ]
+  @operations ReqLLM.ModelOperation.execution_operations()
 
   @type surface ::
           :provider
