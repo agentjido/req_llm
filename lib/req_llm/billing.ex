@@ -42,7 +42,14 @@ defmodule ReqLLM.Billing do
          main_rates <-
            if(write_groups, do: Enum.reject(rates, &(meter_key(&1) == :cache_write)), else: rates),
          {:ok, items} <-
-           price_components(main_rates, modifiers, main_meters, usage, rates, context),
+           price_components(
+             main_rates,
+             modifiers,
+             main_meters,
+             usage,
+             rates,
+             priced_facts(model, context)
+           ),
          {:ok, write_items} <-
            price_cache_write_groups(model, context, meters, usage, write_groups) do
       {:ok, cost_summary(items ++ write_items, model)}
@@ -226,13 +233,14 @@ defmodule ReqLLM.Billing do
       }
 
       group_context = Map.put(context, :cache_ttl, ttl)
+      group_facts = model |> priced_facts(context) |> Map.put(:cache_ttl, ttl)
       selection = LLMDB.Pricing.components_for(model, group_context)
 
       with {:ok, rates, modifiers} <- selected_components(selection, group_meters, usage),
            :ok <- validate_coverage(rates, selection, group_meters, usage),
            write_rates <- Enum.filter(rates, &(meter_key(&1) == :cache_write)),
            {:ok, write_items} <-
-             price_components(write_rates, modifiers, group_meters, usage, rates, group_context) do
+             price_components(write_rates, modifiers, group_meters, usage, rates, group_facts) do
         {:cont, {:ok, items ++ write_items}}
       else
         _ -> {:halt, :error}
@@ -393,7 +401,7 @@ defmodule ReqLLM.Billing do
     end
   end
 
-  defp price_components(rates, modifiers, meters, usage, resolution_rates, context) do
+  defp price_components(rates, modifiers, meters, usage, resolution_rates, facts) do
     by_id = Map.new(resolution_rates, &{Component.id_string(&1), &1})
 
     meters = %{
@@ -416,7 +424,7 @@ defmodule ReqLLM.Billing do
           meter: component_meter(component),
           unit: component_unit(component, usage),
           rate_inputs: %{inputs | multipliers: inputs.multipliers ++ applied},
-          pricing_context: context,
+          pricing_context: facts,
           rate: adjusted_rate,
           per: per,
           cost: Float.round(count / per * adjusted_rate, 6)
@@ -549,6 +557,39 @@ defmodule ReqLLM.Billing do
   defp meter_key(%Component{kind: :images, size_class: size}), do: {:image, size}
   defp meter_key(%Component{kind: :storage, meter: meter}), do: {:storage, meter}
   defp meter_key(component), do: component.id
+
+  # The context facts that a pricing condition of the model refers to. Facts
+  # that no condition reads, such as a request body's messages, did not take
+  # part in pricing and are not recorded.
+  defp priced_facts(model, context) do
+    model
+    |> Pricing.components()
+    |> Enum.flat_map(
+      &[MapAccess.get_raw(&1, :applies_when), MapAccess.get_raw(&1, :excludes_when)]
+    )
+    |> Enum.filter(&is_map/1)
+    |> Enum.reduce(%{}, &project_facts(&1, context, &2))
+  end
+
+  defp project_facts(conditions, context, facts) when is_map(context) do
+    Enum.reduce(conditions, facts, fn {key, expected}, facts ->
+      case MapAccess.get_raw(context, key) do
+        nil ->
+          facts
+
+        value when is_map(value) and is_map(expected) ->
+          if comparison?(expected),
+            do: Map.put(facts, key, value),
+            else: Map.put(facts, key, project_facts(expected, value, Map.get(facts, key, %{})))
+
+        value ->
+          Map.put(facts, key, value)
+      end
+    end)
+  end
+
+  defp comparison?(expected),
+    do: Enum.any?(Map.keys(expected), &(&1 in [:gt, "gt", :gte, "gte", :lt, "lt", :lte, "lte"]))
 
   defp component_meter(%Component{} = component) do
     case meter_key(component) do

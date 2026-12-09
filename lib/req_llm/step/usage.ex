@@ -128,9 +128,14 @@ defmodule ReqLLM.Step.Usage do
 
       {req, updated_resp}
     else
-      _ -> {req, resp}
+      _ -> {req, drop_cost(resp)}
     end
   end
+
+  defp drop_cost(%Req.Response{private: %{req_llm: %{cost: _} = data}} = resp),
+    do: %{resp | private: Map.put(resp.private, :req_llm, Map.delete(data, :cost))}
+
+  defp drop_cost(resp), do: resp
 
   defp pricing_context(req, body, %LLMDB.Model{provider: :openai}) do
     metadata =

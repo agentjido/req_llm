@@ -357,10 +357,13 @@ re-derive the charge without repeating component selection:
 - `meter` and `unit`: what was counted, such as `"input"` and `"token"`.
 - `rate_inputs`: the catalog `rate` and its `per` denominator before any
   adjustment, plus the `multipliers` applied to it (a derived component's
-  multiplier, then each matching pricing modifier). `rate` on the item is the
-  product.
-- `pricing_context`: the context used to select the component, such as
-  `service_tier`, `cache_ttl` and the prompt's `input_tokens`.
+  multiplier, then each matching pricing modifier). The item's own `per` can
+  differ from the base denominator, so the item's `rate` is
+  `rate_inputs.rate × product(multipliers) × item.per / rate_inputs.per`.
+- `pricing_context`: the context facts that the model's pricing conditions
+  read, such as `service_tier` or the prompt's `input_tokens`. A cache-write
+  group also records its `cache_ttl`. Facts that no condition reads are not
+  recorded.
 
 `usage.cost.model` names the catalog model whose pricing produced the charge.
 

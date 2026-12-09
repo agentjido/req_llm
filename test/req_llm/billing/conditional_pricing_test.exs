@@ -332,8 +332,44 @@ defmodule ReqLLM.ConditionalPricingTest do
     assert cached.rate_inputs == %{rate: 2.0, per: 1_000_000, multipliers: [0.5]}
 
     for item <- charge.line_items do
-      assert item.pricing_context == %{service_tier: "priority", input_tokens: 1_000}
+      assert item.pricing_context == %{service_tier: "priority"}
     end
+  end
+
+  test "line items record only the context facts that a pricing condition reads" do
+    model = %LLMDB.Model{
+      provider: :test,
+      id: "priced-facts",
+      pricing: %{
+        currency: "USD",
+        components: [
+          %{id: "token.input", kind: "token", rate: 2.0, per: 1_000_000},
+          %{id: "token.output", kind: "token", rate: 8.0, per: 1_000_000},
+          %{
+            id: "pricing.fast",
+            kind: "other",
+            applies_to: ["token.*"],
+            applies_when: %{request_body: %{speed: "fast"}, input_tokens: %{gt: 100}},
+            multiplier: 2.0
+          }
+        ]
+      }
+    }
+
+    context = %{
+      service_tier: "default",
+      request_body: %{speed: "fast", messages: [%{role: "user", content: "private prompt"}]}
+    }
+
+    assert {:ok, charge} =
+             Billing.calculate(%{input_tokens: 1_000, output_tokens: 10}, model, context)
+
+    for item <- charge.line_items do
+      assert item.pricing_context == %{request_body: %{speed: "fast"}, input_tokens: 1_000}
+      assert item.rate_inputs.multipliers == [2.0]
+    end
+
+    refute inspect(charge) =~ "private prompt"
   end
 
   test "mixed cache write durations are charged through disjoint groups" do
@@ -355,6 +391,7 @@ defmodule ReqLLM.ConditionalPricingTest do
 
     writes = Enum.filter(charge.line_items, &String.starts_with?(&1.id, "token.cache_write"))
     assert Enum.map(writes, & &1.cost) |> Enum.sort() == [0.05, 0.12]
+    assert Enum.sort(Enum.map(writes, & &1.pricing_context.cache_ttl)) == ["1h", "5m"]
     assert charge.total == 10.17
 
     incomplete = %{usage | cache_write_tokens_by_ttl: %{"5m" => 4_000}}

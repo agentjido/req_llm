@@ -293,6 +293,11 @@ defmodule ReqLLM.Step.UsageTest do
       {_req, cleared} = Usage.handle({mock_request(model: unpriced), priced})
 
       refute Map.has_key?(cleared.private[:req_llm], :cost)
+
+      failed = %{priced | body: %{"error" => %{"message" => "rate limited"}}}
+      {_req, without_usage} = Usage.handle({mock_request(model: model), failed})
+
+      refute Map.has_key?(without_usage.private[:req_llm], :cost)
     end
 
     test "rounds cost to 6 decimal places" do
