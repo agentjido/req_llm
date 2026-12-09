@@ -229,7 +229,11 @@ defmodule ReqLLM.Providers.Anthropic.ToolSearchTest do
       encoded = ReqLLM.Providers.Anthropic.Context.encode_request(response.context, model)
       [assistant] = encoded[:messages]
 
-      assert assistant[:content] == [redacted, later_thinking, %{type: "text", text: "Done."}]
+      assert assistant[:content] == [
+               redacted,
+               later_thinking,
+               %{"type" => "text", "text" => "Done."}
+             ]
 
       events = [
         %{"type" => "content_block_start", "index" => 0, "content_block" => redacted},

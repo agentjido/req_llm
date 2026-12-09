@@ -106,6 +106,24 @@ defmodule ReqLLM.Providers.Anthropic.Context do
     end)
   end
 
+  # Replay the signed blocks in order only while the decoded message fields match.
+  defp encode_message(%ReqLLM.Message{
+         role: :assistant,
+         content: content,
+         reasoning_details: reasoning_details,
+         tool_calls: tool_calls,
+         metadata: %{
+           anthropic_content_blocks: [_ | _] = blocks,
+           anthropic_content_snapshot: %{
+             content: content,
+             reasoning_details: reasoning_details,
+             tool_calls: tool_calls
+           }
+         }
+       }) do
+    %{role: "assistant", content: blocks}
+  end
+
   defp encode_message(%ReqLLM.Message{
          role: :assistant,
          tool_calls: tool_calls,

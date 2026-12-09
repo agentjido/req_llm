@@ -65,7 +65,11 @@ defmodule ReqLLM.Providers.Anthropic.Response do
     usage = parse_usage(Map.get(data, "usage"))
     finish_reason = parse_finish_reason(Map.get(data, "stop_reason"))
     content_chunks = decode_content(Map.get(data, "content", []))
-    chunks = content_chunks ++ reasoning_detail_chunks(extract_reasoning_details(content_chunks))
+
+    chunks =
+      content_chunks ++
+        reasoning_detail_chunks(extract_reasoning_details(content_chunks)) ++
+        content_blocks_chunks(Map.get(data, "content", []))
 
     metadata = %{
       response_id: id,
@@ -139,7 +143,9 @@ defmodule ReqLLM.Providers.Anthropic.Response do
       next_reasoning_index: 0,
       server_tool_blocks: %{},
       raw_thinking_blocks: %{},
-      after_server_tool?: false
+      after_server_tool?: false,
+      content_blocks: %{},
+      content_blocks_complete?: true
     }
   end
 
@@ -147,7 +153,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
   @spec decode_stream_event(map(), LLMDB.Model.t(), map() | nil) ::
           {[ReqLLM.StreamChunk.t()], map()}
   def decode_stream_event(%{data: data}, _model, state) when is_map(data) do
-    state = ensure_stream_state(state)
+    state = state |> ensure_stream_state() |> record_content_block(data)
 
     case data do
       %{"type" => "message_start", "message" => message} ->
@@ -172,7 +178,11 @@ defmodule ReqLLM.Providers.Anthropic.Response do
         end
 
       %{"type" => "message_stop"} ->
-        {[ReqLLM.StreamChunk.meta(%{terminal?: true})], state}
+        complete_content_blocks([ReqLLM.StreamChunk.meta(%{terminal?: true})], state)
+
+      %{"type" => "message_delta", "delta" => %{"stop_reason" => reason} = delta}
+      when is_binary(reason) ->
+        complete_content_blocks(message_delta_chunks(data, delta), state)
 
       %{"type" => "message_delta", "delta" => delta} ->
         {message_delta_chunks(data, delta), state}
@@ -198,7 +208,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
     state = ensure_stream_state(state)
     {details, state} = drain_thinking_blocks(state)
     {server_tool_chunks, state} = drain_server_tool_blocks(state)
-    {reasoning_detail_chunks(details) ++ server_tool_chunks, state}
+    {reasoning_detail_chunks(details) ++ server_tool_chunks, clear_content_blocks(state)}
   end
 
   # Private helper functions
@@ -535,6 +545,8 @@ defmodule ReqLLM.Providers.Anthropic.Response do
     |> Map.put_new(:server_tool_blocks, %{})
     |> Map.put_new(:raw_thinking_blocks, %{})
     |> Map.put_new(:after_server_tool?, false)
+    |> Map.put_new(:content_blocks, %{})
+    |> Map.put_new(:content_blocks_complete?, true)
   end
 
   # `message_start` carries the message id and the served model. Surfacing them
@@ -546,6 +558,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
       |> maybe_put_meta(:response_id, Map.get(message, "id"))
       |> maybe_put_meta(:response_model, Map.get(message, "model"))
       |> put_pricing_metadata(Map.get(message, "usage"))
+      |> put_input_transformations(message)
 
     case Map.get(message, "usage", %{}) do
       usage_data when usage_data == %{} -> []
@@ -555,6 +568,26 @@ defmodule ReqLLM.Providers.Anthropic.Response do
       [] when meta == %{} -> []
       [] -> [ReqLLM.StreamChunk.meta(meta)]
       chunks -> chunks
+    end
+  end
+
+  # What the API did to the request's input before it ran, such as dropping a thinking block whose
+  # prefix changed (`thinking.block_binding`). A buffered response keeps it in `provider_meta`, as
+  # the message's own field; a streamed one gets it there from the stream's start or its end.
+  defp put_input_transformations(meta, source) when is_map(source) do
+    case Map.get(source, "input_transformations") do
+      [_ | _] = transformations ->
+        Map.update(
+          meta,
+          :provider_meta,
+          %{"input_transformations" => transformations},
+          fn facts ->
+            Map.put(facts, "input_transformations", transformations)
+          end
+        )
+
+      _none ->
+        meta
     end
   end
 
@@ -571,6 +604,8 @@ defmodule ReqLLM.Providers.Anthropic.Response do
     chunks = [
       %{finish_reason: finish_reason, terminal?: true}
       |> put_stop_reason_meta(stop_reason)
+      |> put_input_transformations(data)
+      |> put_input_transformations(delta)
       |> ReqLLM.StreamChunk.meta()
     ]
 
@@ -724,6 +759,140 @@ defmodule ReqLLM.Providers.Anthropic.Response do
 
     {details, %{state | thinking_blocks: %{}}}
   end
+
+  # The turn's content blocks, as the API returned them and in its order. A thinking block must
+  # go back in the place it came in: the API refuses a latest assistant turn whose blocks were
+  # reordered, and the reasoning details, the text and the tool calls are kept apart above, so
+  # their order is gone. The blocks ride on a meta chunk, only for a turn with a thinking block,
+  # and the response builder keeps them in the message's metadata (`:anthropic_content_blocks`):
+  # a turn with no thinking decodes and encodes as it did before. `Anthropic.Context` sends the
+  # blocks back verbatim.
+  defp content_blocks_chunks(content) when is_list(content) do
+    if Enum.all?(content, &is_map/1) and Enum.any?(content, &thinking_content_block?/1),
+      do: [ReqLLM.StreamChunk.meta(%{anthropic_content_blocks: content})],
+      else: []
+  end
+
+  defp content_blocks_chunks(_content), do: []
+
+  defp thinking_content_block?(%{"type" => type}), do: type in ["thinking", "redacted_thinking"]
+  defp thinking_content_block?(_block), do: false
+
+  # Only complete, ordered sequences of content blocks can be replayed.
+  defp record_content_block(
+         %{content_blocks: blocks} = state,
+         %{"type" => "content_block_start", "index" => index, "content_block" => block}
+       )
+       when index === map_size(blocks) and is_map(block) do
+    put_in(state, [:content_blocks, index], %{block: block, fragments: [], closed?: false})
+  end
+
+  defp record_content_block(
+         %{content_blocks: blocks} = state,
+         %{"type" => "content_block_delta", "index" => index, "delta" => delta}
+       ) do
+    with %{closed?: false} = entry <- blocks[index],
+         {:ok, entry} <- apply_block_delta(entry, delta) do
+      put_in(state, [:content_blocks, index], entry)
+    else
+      _ -> %{state | content_blocks_complete?: false}
+    end
+  end
+
+  defp record_content_block(%{content_blocks: blocks} = state, %{
+         "type" => "content_block_stop",
+         "index" => index
+       }) do
+    case blocks[index] do
+      %{closed?: false} -> put_in(state, [:content_blocks, index, :closed?], true)
+      _ -> %{state | content_blocks_complete?: false}
+    end
+  end
+
+  defp record_content_block(state, %{"type" => type})
+       when type in ["content_block_start", "content_block_delta", "content_block_stop"],
+       do: %{state | content_blocks_complete?: false}
+
+  defp record_content_block(state, _data), do: state
+
+  defp apply_block_delta(entry, %{"type" => "text_delta", "text" => text}) when is_binary(text),
+    do: {:ok, update_in(entry.block["text"], &((&1 || "") <> text))}
+
+  defp apply_block_delta(entry, %{"type" => "thinking_delta"} = delta) do
+    case delta["thinking"] || delta["text"] do
+      text when is_binary(text) ->
+        {:ok, update_in(entry.block["thinking"], &((&1 || "") <> text))}
+
+      _ ->
+        :error
+    end
+  end
+
+  defp apply_block_delta(entry, %{"type" => "signature_delta", "signature" => signature})
+       when is_binary(signature),
+       do: {:ok, put_in(entry.block["signature"], signature)}
+
+  defp apply_block_delta(entry, %{"type" => "input_json_delta", "partial_json" => fragment})
+       when is_binary(fragment),
+       do: {:ok, update_in(entry.fragments, &[fragment | &1])}
+
+  defp apply_block_delta(_entry, _delta), do: :error
+
+  defp complete_content_blocks(
+         chunks,
+         %{content_blocks: blocks, content_blocks_complete?: complete?} = state
+       ) do
+    replay_chunks =
+      with true <- complete?,
+           {:ok, content} <- finish_content_blocks(blocks) do
+        content_blocks_chunks(content)
+      else
+        _ -> []
+      end
+
+    {replay_chunks ++ chunks, clear_content_blocks(state)}
+  end
+
+  defp clear_content_blocks(state),
+    do: %{state | content_blocks: %{}, content_blocks_complete?: true}
+
+  defp finish_content_blocks(blocks) do
+    blocks
+    |> Enum.sort_by(fn {index, _entry} -> index end)
+    |> Enum.reduce_while({:ok, []}, fn {_index, entry}, {:ok, acc} ->
+      case finish_content_block(entry) do
+        {:ok, block} -> {:cont, {:ok, [block | acc]}}
+        :error -> {:halt, :error}
+      end
+    end)
+    |> case do
+      {:ok, acc} -> {:ok, Enum.reverse(acc)}
+      :error -> :error
+    end
+  end
+
+  # A tool block's `input` streams as JSON fragments; a block that streamed none keeps the input
+  # its start event carried.
+  defp finish_content_block(%{
+         block: %{"type" => type} = block,
+         fragments: fragments,
+         closed?: true
+       })
+       when type in ["tool_use", "server_tool_use", "mcp_tool_use"] do
+    case fragments |> Enum.reverse() |> IO.iodata_to_binary() do
+      "" ->
+        {:ok, block}
+
+      json ->
+        case Jason.decode(json) do
+          {:ok, %{} = input} -> {:ok, Map.put(block, "input", input)}
+          _ -> :error
+        end
+    end
+  end
+
+  defp finish_content_block(%{block: block, fragments: [], closed?: true}), do: {:ok, block}
+  defp finish_content_block(_entry), do: :error
 
   defp reasoning_detail_chunks([]), do: []
 

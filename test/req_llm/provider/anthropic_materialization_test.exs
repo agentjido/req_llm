@@ -130,7 +130,8 @@ defmodule ReqLLM.Provider.AnthropicMaterializationTest do
     assert response.id == "msg_ordered"
     assert response.model == "claude-wire"
     assert response.finish_reason == :unknown
-    assert response.message.metadata == %{}
+    # A turn with thinking keeps its blocks in the wire order, for the next request.
+    assert response.message.metadata.anthropic_content_blocks == body["content"]
 
     assert response.message.content == [
              %ContentPart{type: :text, text: "First", metadata: %{}},
