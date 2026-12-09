@@ -233,6 +233,56 @@ defmodule ReqLLM.ConditionalPricingTest do
     assert Enum.find(charge.line_items, &(&1.id == "token.cache_read")).rate == 0.001
   end
 
+  test "a derived rate can use another derived rate" do
+    model =
+      ReqLLM.model!(%{
+        provider: :openai,
+        id: "custom-rate-chain",
+        pricing: %{
+          components: [
+            %{id: "token.input", kind: "token", rate: 2.0, per: 1_000_000},
+            %{
+              id: "token.cache_read",
+              kind: "token",
+              derives_from: "token.input",
+              multiplier: 0.5,
+              per: 1_000
+            },
+            %{
+              id: "token.cache_write",
+              kind: "token",
+              derives_from: "token.cache_read",
+              multiplier: 3.0,
+              per: 10_000
+            },
+            %{id: "token.output", kind: "token", rate: 1.0, per: 1_000_000}
+          ]
+        }
+      })
+
+    usage = %{input_tokens: 1_000_000, output_tokens: 0, cache_write_tokens: 500_000}
+
+    assert {:ok, %{total: 2.5, line_items: items}} = Billing.calculate(usage, model)
+
+    assert %{rate: 0.03, per: 10_000, cost: 1.5} =
+             Enum.find(items, &(&1.id == "token.cache_write"))
+  end
+
+  test "a cycle of derived rates yields no cost" do
+    model = %LLMDB.Model{
+      provider: :test,
+      id: "cyclic-rates",
+      pricing: %{
+        components: [
+          %{id: "token.input", kind: "token", derives_from: "token.output", multiplier: 2.0},
+          %{id: "token.output", kind: "token", derives_from: "token.input", multiplier: 0.5}
+        ]
+      }
+    }
+
+    assert {:ok, nil} = Billing.calculate(%{input_tokens: 10, output_tokens: 1}, model)
+  end
+
   test "mixed cache write durations are charged through disjoint groups" do
     model = ReqLLM.model!("anthropic:claude-fable-5-1")
 

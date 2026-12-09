@@ -403,7 +403,7 @@ defmodule ReqLLM.Billing do
     rates
     |> Enum.reduce_while({:ok, []}, fn component, {:ok, items} ->
       with {:ok, count} <- component_count(component, meters, usage),
-           {:ok, rate, per} <- resolve_rate(component, by_id),
+           {:ok, rate, per} <- resolve_rate(component, by_id, []),
            {:ok, adjusted_rate} <- apply_modifiers(component, rate, modifiers) do
         item = %{
           id: component.id,
@@ -427,27 +427,27 @@ defmodule ReqLLM.Billing do
     end
   end
 
-  defp resolve_rate(%Component{derives_from: nil, rate: rate, per: per}, _by_id)
+  defp resolve_rate(%Component{derives_from: nil, rate: rate, per: per}, _by_id, _visited)
        when is_number(rate) and rate >= 0 and is_number(per) and per > 0,
        do: {:ok, rate, per}
 
-  defp resolve_rate(%Component{derives_from: base_id, multiplier: multiplier} = component, by_id)
+  defp resolve_rate(
+         %Component{derives_from: base_id, multiplier: multiplier} = component,
+         by_id,
+         visited
+       )
        when is_binary(base_id) and is_number(multiplier) and multiplier >= 0 do
-    case by_id[base_id] do
-      %Component{derives_from: nil, rate: base_rate, per: base_per}
-      when is_number(base_rate) and base_rate >= 0 and is_number(base_per) and base_per > 0 ->
-        per = component.per || base_per
-
-        if is_number(per) and per > 0,
-          do: {:ok, base_rate * multiplier * per / base_per, per},
-          else: :error
-
-      _ ->
-        :error
+    with false <- base_id in visited,
+         {:ok, base_rate, base_per} <- resolve_rate(by_id[base_id], by_id, [base_id | visited]),
+         per <- component.per || base_per,
+         true <- is_number(per) and per > 0 do
+      {:ok, base_rate * multiplier * per / base_per, per}
+    else
+      _ -> :error
     end
   end
 
-  defp resolve_rate(_, _), do: :error
+  defp resolve_rate(_, _, _), do: :error
 
   defp apply_modifiers(component, rate, modifiers) do
     id = Component.id_string(component)
