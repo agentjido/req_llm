@@ -1,0 +1,289 @@
+---
+title: ReqLLM V2 execution plan
+status: active
+last-reviewed: 2026-12-09
+---
+
+# ReqLLM V2 execution plan
+
+## Purpose
+
+Show how the V2 architecture consolidation runs on the `release/v2` branch:
+the branch and worktree model, the agent roles, the gate for each Task, the
+Task order, and the decisions that the project owner retains.
+
+This plan does not replace the V2 documents. It adds an execution model and a
+set of proposed steps.
+
+## Authority
+
+1. The [V2 direction](../decisions/2026-11-15-v2-direction.md) owns the design
+   rules and the compatibility shell.
+2. The [V2 scope](v2-scope.md) owns the delivery boundary.
+3. The [V2 roadmap](v2-roadmap.md) owns steps V2-00 to V2-12 and their
+   completion checks.
+4. This plan owns how those steps run. It also owns steps V2-13 to V2-18,
+   which the owner accepted on 2026-12-09.
+
+The owner granted local commits on `v2/*` branches and merges into
+`release/v2` on 2026-12-09. No step in this plan authorizes a push, GitHub
+change, live provider call, publication, or release.
+
+## Evidence on 2026-12-09
+
+| Fact | Evidence |
+| --- | --- |
+| `release/v2` exists at `origin/main` commit `56a74261`. | `git for-each-ref refs/heads/release/v2` |
+| The integration worktree is `.claude/worktrees/release-v2`. | `git worktree list` |
+| The default suite passes on `roadmap/llmdb-calver-2027`: 6235 passed, 0 failed, 68 excluded. | `mix test` |
+| The default suite passes on `release/v2`: 6253 passed, 0 failed, 68 excluded. | `mix test` in the integration worktree |
+| A subagent with worktree isolation gets its own worktree and branch under `.claude/worktrees/`. The harness removes it when the agent ends with no change. | Probe agent, 2026-12-09 |
+| V2-00 documents merge into `origin/main` without conflict. | `git merge-tree` |
+| The V2-03 candidate `refactor/v2-03-model-resolver` merges into `origin/main` without conflict. | `git merge-tree` |
+| The V2-03 candidate conflicts with `roadmap/llmdb-calver-2027` in `lib/req_llm.ex`. | `git merge-tree` |
+| `lib/` has 101,566 lines. Providers have 47,828 lines. | `wc -l` |
+| The sandbox blocks `git worktree add` and writes to `.git/config`. | Write probe failed with "Operation not permitted" |
+| GitHub access from this session failed with a TLS certificate error. | `gh pr list` |
+
+The architecture review of 2026-12-09 supplies the line references for the
+proposed steps. Three read-only agents produced them. Only a small sample was
+checked a second time. Each Task must confirm its own source facts before it
+changes code.
+
+## Branch and worktree model
+
+```text
+origin/main
+  └─ release/v2                 integration branch, one commit per Task
+       ├─ v2/01a-router-contracts     Task branch, own worktree
+       ├─ v2/03-model-resolver        Task branch, own worktree
+       └─ ...
+```
+
+- `release/v2` starts at `origin/main`. It receives one commit for each
+  accepted Task. Do not rebase it after the first Task lands.
+- Each Task has one branch named `v2/<step>-<slug>` and one worktree. The
+  Task branch starts at the current `release/v2` commit.
+- The lead agent merges `origin/main` into `release/v2` at each gate, and
+  before a Task that touches a file changed on `main`. A merge keeps Task
+  commits stable.
+- Two Tasks run at the same time only when their write scopes do not share a
+  file. Confirm this with `git merge-tree` before the second Task starts.
+- Run at most three writer Tasks at the same time.
+
+### How worktrees are made
+
+The sandbox blocks `git worktree add`. The lead uses two harness tools:
+
+- The session worktree tool made the integration worktree. Its branch was
+  renamed to `release/v2`.
+- The subagent tool with worktree isolation makes one worktree for each Task
+  agent.
+
+A Task worktree starts on a branch with a generated name. The probe could not
+show its base, because `origin/main` and `release/v2` were the same commit.
+The documented default base is `origin/main`. Thus each brief starts with
+these steps, and the lead confirms them at the first Task:
+
+1. `git merge --ff-only release/v2`
+2. `git branch -m v2/<step>-<slug>`
+3. Bootstrap the worktree.
+
+`.git/config` is read-only in the sandbox. A branch cannot get an upstream
+setting from this session. A push needs an explicit refspec and GitHub
+access that this session did not have.
+
+### Worktree bootstrap
+
+A new worktree has no `deps/` or `_build/`. Copy both from the primary
+checkout with `cp -Rc`. This is correct only while `mix.lock` is equal on both
+branches. If `mix.lock` differs, run `mix deps.get`. Do not set
+`LLMDB_CHECKOUT` unless the Task says so.
+
+## Roles
+
+| Role | Who | Responsibility |
+| --- | --- | --- |
+| Owner and acceptor of gates | Project owner | Scope, grants, reserved decisions, gate acceptance, release. |
+| Lead, assigner, integrator | Fable session | Write each Task brief. Create worktrees. Check each diff and gate result. Merge to `release/v2`. Keep the ledger in this file. |
+| Assignee, design work | Opus subagent | Steps with a new internal boundary or protocol reduction. |
+| Assignee, bounded work | Sonnet subagent | Steps with a clear pattern: caller migration, code moves, contract tests from a matrix. |
+| Verifier | A second Opus subagent | An independent verdict at each risk gate. It receives the diff and criteria, not the assignee's conclusion. |
+
+An assignee report is a claim. The lead reads the diff and runs the gate
+before a Task is accepted.
+
+## Task gate
+
+Each Task passes all of these checks in its own worktree before it merges:
+
+1. `mix format --check-formatted`
+2. `mix compile --warnings-as-errors`
+3. `mix test`
+4. `mix test test/coverage/ --include coverage` for each provider the Task
+   touches
+5. `mix quality`
+6. `git diff release/v2 --stat` shows only files in the Task write scope.
+7. No public function, struct field, option, callback, default, or telemetry
+   name changed. The contract suites from V2-01 are the evidence.
+8. No comment in a function body. No change to `CHANGELOG.md`.
+
+The checks use recorded fixtures only. A Task that needs a new recording
+stops, because a recording needs a live provider call.
+
+## Task brief
+
+Each brief gives the assignee:
+
+- the step ID, the goal, and the roadmap completion check;
+- the write scope as a list of files, and files it must not change;
+- the source facts to confirm first, with file and line;
+- the old path that must stay until the check passes;
+- the gate commands; and
+- the stop conditions from this plan.
+
+## Task order
+
+Model: O is Opus, S is Sonnet. "Roadmap" steps come from the V2 roadmap
+without change. "Added" steps are defined below.
+
+| Wave | Step | Source | Model | Write scope | Starts when |
+| --- | --- | --- | --- | --- | --- |
+| 0 | V2-00 documents on `release/v2` | Roadmap | Lead | `docs/` | G0 |
+| 1 | V2-01A Router contracts | Roadmap | S | New files in `test/contracts/` | V2-00 |
+| 1 | V2-01B Wrapper platform contracts | Roadmap | O | New files in `test/contracts/` | V2-00 |
+| 1 | V2-01C Value-shape contracts | Roadmap | S | New files in `test/contracts/` | V2-00 |
+| 1 | V2-01D Stream contracts, with buffered and streamed parity | Roadmap | O | New files in `test/contracts/` | V2-00 |
+| 1 | V2-01E Telemetry contracts | Roadmap | S | New files in `test/contracts/` | V2-00 |
+| 1 | V2-01F Ledger reconciliation | Roadmap | Lead | `priv/deprecations.json`, guide | V2-00 |
+| 2 | V2-02 Operation descriptor | Roadmap | O | `model_operation.ex` and its readers | G1 |
+| 2 | V2-03 Model resolver | Roadmap | S | `req_llm.ex`, `model_resolver.ex` | G1 and the LLMDB branch on `main` |
+| 2 | V2-07 Split `Provider.Defaults` | Roadmap | O | `provider/defaults.ex`, new `provider/defaults/*` | G1 |
+| 3 | V2-10 Context accessors | Roadmap | S | Context readers in `lib/` | V2-07 |
+| 3 | V2-04 Router-aware planning | Roadmap | O | `request_plan*`, `runtime.ex`, one operation | V2-02, V2-03 |
+| 4 | V2-05A to V2-05J Operation planning | Roadmap | S | One operation module for each step | G2 |
+| 5 | V2-06 `ResolvedExecution` | Roadmap | O | `provider/adapter.ex`, `provider_dispatch.ex`, `runtime.ex` | V2-05J |
+| 6 | V2-14A Reasoning rules leave `telemetry.ex` | Added | O | See below | G3 |
+| 6 | V2-15A Wrapper platforms use shared Anthropic helpers | Added | O | See below | G3 |
+| 6 | V2-08 Reduction contract | Roadmap | O | `provider/response_builder.ex`, `chunk_accumulator.ex` | G3 |
+| 7 | V2-09A to V2-09D Reduction by protocol family | Roadmap | O | One protocol family for each step | V2-08 |
+| 8 | V2-14B Remaining provider branches leave core modules | Added | O | See below | G4 for all families |
+| 8 | V2-15B Wrapper platforms use shared OpenAI-compatible decode | Added | O | See below | G4 for all families |
+| 8 | V2-13 One owner for each cross-cutting concern | Added | O | See below | G4 for all families |
+| 8 | V2-16 Split large provider modules | Added | S | One provider module for each step | G4 for that family |
+| 8 | V2-18 Remove small duplicates | Added | S | See below | V2-05J |
+| 9 | V2-17 Reduce `StreamServer` to queue and lifecycle | Added | O | `stream_server.ex`, `streaming/*` | V2-13 |
+| 10 | V2-11 Remove old branches | Roadmap | S | One old branch for each step | G5 |
+| 11 | V2-12 Release candidate evidence | Roadmap | Lead | Release notes | G6 |
+
+Wave 1 Tasks add new test files only. They can run at the same time.
+
+Wave 4 follows the roadmap order. Two V2-05 steps can run at the same time
+only when `git merge-tree` shows no shared file.
+
+## Added steps
+
+These steps come from the 2026-12-09 review. Each one stays inside the
+compatibility shell. Each one follows the expand, migrate, and remove rule.
+
+| Step | Change | Direct completion check | Old path and rollback | Depends on |
+| --- | --- | --- | --- | --- |
+| V2-13A | One usage and cost path for buffered and streamed results. Today `step/usage.ex` and `stream_server.ex` each have one. | Usage and cost values are equal on both paths for each protocol family. | Keep the stream copy until parity passes. Revert the stream caller. | V2-06, V2-09D |
+| V2-13B | One retry policy and one error mapping. Today `step/{retry,error}.ex` and `streaming/{retry,failure}.ex` each have one. | Retry count, delay, and error structs are equal on both paths. | Keep both callers on their old module until parity passes. | V2-09D |
+| V2-13C | One telemetry emission path. | The telemetry contract from V2-01E passes with no event, metadata, or measurement change. | Revert the stream emitter to its old functions. | V2-13A |
+| V2-13D | One fixture capture path. Remove test-support lookups from runtime modules where the fixture step can own them. | Recorded fixtures replay without change. | Revert the caller group. | V2-13B |
+| V2-14A | Move reasoning rules for each provider out of `telemetry.ex` to the protocol owner. About 1,060 lines. | Reasoning telemetry is equal for each provider family and wrapper platform. | Keep the old functions until each family moves. Revert one family. | V2-06 |
+| V2-14B | Replace the remaining core branches on provider identity with values on `ResolvedExecution`. The review found about 25 sites. | A search finds no provider atom or provider module name in core modules outside dispatch. Contracts pass. | Move one site group for each pull request. Revert that group. | V2-06, V2-08 |
+| V2-15A | Azure, Vertex, and Bedrock use the shared Anthropic helpers for tools, reasoning translation, and token limits. | Fixtures for each platform pass with equal request bodies. | Where the copies differ, keep the difference as an explicit input. Revert one platform. | V2-07 |
+| V2-15B | Wrapper platforms use the shared OpenAI-compatible decode. `extract_and_set_object` has 9 definitions today. | Fixtures for each platform pass with equal responses. | Revert one platform. | V2-07, V2-09A |
+| V2-16A to V2-16E | Split `google.ex`, `openai/responses_api.ex`, `anthropic.ex`, `azure.ex`, and `amazon_bedrock.ex` by responsibility. Module names and public functions stay. | Code moves only. Provider fixtures and extension contracts pass. | Revert the move commit. | The V2-09 step for that family |
+| V2-17 | `StreamServer` keeps the queue, back pressure, and lifecycle. Decode, usage, fixture, and telemetry work move to their owners. | Stream contracts for order, terminal behavior, and cancellation pass. | Keep the old callbacks until each concern moves. | V2-13A to V2-13D |
+| V2-18 | One finish-reason normalizer and one HTTP status error handler in core modules. | Search shows one definition of each. Error messages are equal. | Revert the caller group. | V2-05J |
+
+V2-11 also depends on V2-13 to V2-18.
+
+A copy that has drifted is not always safe to merge. When two copies differ,
+the Task records the difference as a contract case first. A fix to the
+difference is a separate `fix:` change on `main`.
+
+## Changes for `main`, not for `release/v2`
+
+These are small corrections. They do not depend on V2.
+
+| Item | Change |
+| --- | --- |
+| H1 | Declare `:telemetry` in `mix.exs`. It is a transitive dependency today. |
+| H2 | Remove `ReqLLM.Model.Metadata`, `ReqLLM.Metadata`, and `ReqLLM.Capability` from the documentation groups in `mix.exs`. These modules do not exist. |
+| H3 | Correct `AGENTS.md`. It names `ReqLLM.Provider.DSL`, which does not exist. |
+| H4 | Find out if option processing differs between buffered and streamed requests. 20 of 36 files that define `attach_stream` call `Options.process`. This can be a defect. |
+
+## Gates
+
+| Gate | When | Owner decides |
+| --- | --- | --- |
+| G0 | Before any Task | Decisions D1 to D5 below. |
+| G1 | After Wave 1 | The compatibility matrix is complete enough to protect the migration. |
+| G2 | After V2-04 | The planning design is correct before ten operation migrations start. |
+| G3 | After V2-06 and V2-07 | Provider compatibility holds for wrapper platforms and custom providers. |
+| G4 | After each V2-09 step | Response and stream results are equal for that protocol family. |
+| G5 | Before V2-11 | The list of old branches to remove. |
+| G6 | Before V2-12 | The complete compatibility matrix and the release decision. |
+
+The lead stops at each gate and reports the evidence. A second Opus verifier
+gives a verdict at G2, G3, and G4.
+
+## Decisions for the owner
+
+The owner resolved these decisions on 2026-12-09.
+
+| ID | Question | Resolution |
+| --- | --- | --- |
+| D1 | Is the 2026-11-15 V2 direction still the authority? Can V2-00 land on `release/v2`? | Yes. |
+| D2 | Which lands first: `roadmap/llmdb-calver-2027` or V2-03? They conflict in `lib/req_llm.ex`. | The LLMDB branch lands on `main` first. Then `release/v2` takes `main`, and V2-03 is made again on the new code. V2-03 waits for that merge. |
+| D3 | Are steps V2-13 to V2-18 in the V2 scope? | Yes. |
+| D4 | Can the lead commit on `v2/*` branches and merge to `release/v2`? | Yes, local only. A push or pull request needs a new grant. |
+| D5 | Can a provider get a new optional callback when a core branch moves to the provider? | Yes for first-party use, marked internal. A public callback needs its own decision. |
+
+## Not in this plan
+
+The review also named these ideas. The V2 scope excludes each one. Each needs
+a separate owner decision and is a candidate for a later major version.
+
+- Hide internal modules from the documentation.
+- Move the OpenTelemetry bridge, Kino, and maintainer tools to other packages.
+- Serve thin providers from LLMDB data and remove their modules.
+- Move metadata patches for a provider from ReqLLM to LLMDB.
+- Remove deprecated functions.
+
+## Stop conditions
+
+The lead holds the affected Task and reports to the owner when:
+
+- a check needs a public contract change to pass;
+- a fixture needs a new recording;
+- the same check fails three times;
+- a Task needs a file outside its write scope;
+- `main` changes a file that an open Task also changes; or
+- a grant from G0 does not cover the next action.
+
+Independent Tasks continue.
+
+## Progress ledger
+
+Mark a step complete only when its commit is on `release/v2` and its gate
+evidence is recorded here.
+
+| Step | State | Branch | Commit on `release/v2` | Gate evidence |
+| --- | --- | --- | --- | --- |
+| G0 | Complete 2026-12-09 | | | Owner resolved D1 to D5. |
+| V2-00 | Complete 2026-12-09 | `docs/v2-architecture-consolidation` | `a87c4db1` | Merge without conflict. |
+
+## Resume
+
+A new session continues this work in this order:
+
+1. Read this file, then the V2 roadmap, scope, and direction.
+2. Run `git worktree list` and `git log --oneline origin/main..release/v2`.
+3. Compare the ledger with the commits. The commits are the authority.
+4. Run the Task gate on `release/v2`.
+5. Start the first step whose dependencies are complete.
