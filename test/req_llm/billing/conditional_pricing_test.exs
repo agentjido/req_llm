@@ -233,6 +233,154 @@ defmodule ReqLLM.ConditionalPricingTest do
     assert Enum.find(charge.line_items, &(&1.id == "token.cache_read")).rate == 0.001
   end
 
+  test "a derived rate can use another derived rate" do
+    model =
+      ReqLLM.model!(%{
+        provider: :openai,
+        id: "custom-rate-chain",
+        pricing: %{
+          components: [
+            %{id: "token.input", kind: "token", rate: 2.0, per: 1_000_000},
+            %{
+              id: "token.cache_read",
+              kind: "token",
+              derives_from: "token.input",
+              multiplier: 0.5,
+              per: 1_000
+            },
+            %{
+              id: "token.cache_write",
+              kind: "token",
+              derives_from: "token.cache_read",
+              multiplier: 3.0,
+              per: 10_000
+            },
+            %{id: "token.output", kind: "token", rate: 1.0, per: 1_000_000}
+          ]
+        }
+      })
+
+    usage = %{input_tokens: 1_000_000, output_tokens: 0, cache_write_tokens: 500_000}
+
+    assert {:ok, %{total: 2.5, line_items: items}} = Billing.calculate(usage, model)
+
+    assert %{rate: 0.03, per: 10_000, cost: 1.5} =
+             write =
+             Enum.find(items, &(&1.id == "token.cache_write"))
+
+    assert write.rate_inputs == %{rate: 2.0, per: 1_000_000, multipliers: [0.5, 3.0]}
+  end
+
+  test "a cycle of derived rates yields no cost" do
+    model = %LLMDB.Model{
+      provider: :test,
+      id: "cyclic-rates",
+      pricing: %{
+        components: [
+          %{id: "token.input", kind: "token", derives_from: "token.output", multiplier: 2.0},
+          %{id: "token.output", kind: "token", derives_from: "token.input", multiplier: 0.5}
+        ]
+      }
+    }
+
+    assert {:ok, nil} = Billing.calculate(%{input_tokens: 10, output_tokens: 1}, model)
+  end
+
+  test "line items keep the inputs that priced them" do
+    model = %LLMDB.Model{
+      provider: :test,
+      id: "line-item-inputs",
+      pricing: %{
+        currency: "USD",
+        components: [
+          %{id: "token.input", kind: "token", rate: 2.0, per: 1_000_000},
+          %{
+            id: "token.cache_read",
+            kind: "token",
+            derives_from: "token.input",
+            multiplier: 0.5,
+            per: 1_000_000
+          },
+          %{id: "token.output", kind: "token", rate: 8.0, per: 1_000_000},
+          %{
+            id: "pricing.priority",
+            kind: "other",
+            applies_to: ["token.output"],
+            applies_when: %{service_tier: "priority"},
+            multiplier: 1.5
+          }
+        ]
+      }
+    }
+
+    usage = %{input_tokens: 1_000, output_tokens: 100, cached_tokens: 400}
+
+    assert {:ok, charge} = Billing.calculate(usage, model, %{service_tier: "priority"})
+
+    assert %{
+             "token.input" => %{meter: "input", unit: "token", count: 600} = input,
+             "token.output" => %{meter: "output", unit: "token", count: 100} = output,
+             "token.cache_read" => %{meter: "cache_read", unit: "token", count: 400} = cached
+           } = Map.new(charge.line_items, &{&1.id, &1})
+
+    assert length(charge.line_items) == 3
+    assert charge.model == %{provider: :test, id: "line-item-inputs"}
+
+    assert input.rate_inputs == %{rate: 2.0, per: 1_000_000, multipliers: []}
+    assert output.rate_inputs == %{rate: 8.0, per: 1_000_000, multipliers: [1.5]}
+    assert output.rate == 12.0
+    assert cached.rate_inputs == %{rate: 2.0, per: 1_000_000, multipliers: [0.5]}
+
+    for item <- charge.line_items do
+      assert item.pricing_context == %{service_tier: "priority"}
+    end
+  end
+
+  test "line items record only the context facts that a pricing condition reads" do
+    model = %LLMDB.Model{
+      provider: :test,
+      id: "priced-facts",
+      pricing: %{
+        currency: "USD",
+        components: [
+          %{id: "token.input", kind: "token", rate: 2.0, per: 1_000_000},
+          %{id: "token.output", kind: "token", rate: 8.0, per: 1_000_000},
+          %{
+            id: "pricing.fast",
+            kind: "other",
+            applies_to: ["token.*"],
+            applies_when: %{request_body: %{speed: "fast"}, input_tokens: %{gt: 100}},
+            multiplier: 2.0
+          },
+          %{
+            id: "pricing.has_request",
+            kind: "other",
+            applies_to: ["token.*"],
+            applies_when: %{request_body: true, encoded_body: true},
+            multiplier: 1.5
+          }
+        ]
+      }
+    }
+
+    context = %{
+      service_tier: "default",
+      encoded_body: "private encoded prompt",
+      request_body: %{speed: "fast", messages: [%{role: "user", content: "private prompt"}]}
+    }
+
+    assert {:ok, charge} =
+             Billing.calculate(%{input_tokens: 1_000, output_tokens: 10}, model, context)
+
+    for item <- charge.line_items do
+      assert item.pricing_context == %{request_body: %{speed: "fast"}, input_tokens: 1_000}
+      assert item.rate_inputs.multipliers == [2.0, 1.5]
+    end
+
+    refute inspect(charge) =~ "private prompt"
+    refute inspect(charge) =~ "private encoded prompt"
+  end
+
   test "mixed cache write durations are charged through disjoint groups" do
     model = ReqLLM.model!("anthropic:claude-fable-5-1")
 
@@ -247,11 +395,16 @@ defmodule ReqLLM.ConditionalPricingTest do
 
     assert usage.cache_write_tokens_by_ttl == %{"5m" => 4_000, "1h" => 6_000}
 
-    assert {:ok, charge} =
-             Billing.calculate(usage, model, %{api: "chat", inference_geo: "global"})
+    context = %{"cache_ttl" => "1h", api: "chat", inference_geo: "global"}
+    assert {:ok, charge} = Billing.calculate(usage, model, context)
 
     writes = Enum.filter(charge.line_items, &String.starts_with?(&1.id, "token.cache_write"))
-    assert Enum.map(writes, & &1.cost) |> Enum.sort() == [0.05, 0.12]
+
+    assert Map.new(writes, &{&1.id, {&1.cost, &1.pricing_context.cache_ttl}}) == %{
+             "token.cache_write" => {0.05, "5m"},
+             "token.cache_write.1h" => {0.12, "1h"}
+           }
+
     assert charge.total == 10.17
 
     incomplete = %{usage | cache_write_tokens_by_ttl: %{"5m" => 4_000}}

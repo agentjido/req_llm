@@ -87,7 +87,12 @@ defmodule ReqLLM.Step.Usage do
       )
 
       req_llm_data = Map.get(resp.private, :req_llm, %{})
-      updated_req_llm_data = Map.put(req_llm_data, :usage, meta)
+
+      updated_req_llm_data =
+        case cost_breakdown do
+          %{cost: %{} = cost} -> Map.merge(req_llm_data, %{usage: meta, cost: cost})
+          _ -> req_llm_data |> Map.put(:usage, meta) |> Map.delete(:cost)
+        end
 
       updated_resp =
         case resp.body do
@@ -123,9 +128,14 @@ defmodule ReqLLM.Step.Usage do
 
       {req, updated_resp}
     else
-      _ -> {req, resp}
+      _ -> {req, drop_cost(resp)}
     end
   end
+
+  defp drop_cost(%Req.Response{private: %{req_llm: %{cost: _} = data}} = resp),
+    do: %{resp | private: Map.put(resp.private, :req_llm, Map.delete(data, :cost))}
+
+  defp drop_cost(resp), do: resp
 
   defp pricing_context(req, body, %LLMDB.Model{provider: :openai}) do
     metadata =
