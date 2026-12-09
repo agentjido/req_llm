@@ -5,8 +5,22 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Anthropic, async: true
 
+  alias ReqLLM.Error.API.Request, as: RequestError
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Anthropic
+  alias ReqLLM.StreamResponse
+
+  defmodule ErrorSSEPlug do
+    import Plug.Conn
+
+    def init(body), do: body
+
+    def call(conn, body) do
+      conn
+      |> put_resp_content_type("text/event-stream")
+      |> send_resp(200, body)
+    end
+  end
 
   describe "request preparation & pipeline wiring" do
     test "attach_stream adds beta header for web_fetch server tool" do
@@ -66,6 +80,66 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
   end
 
   describe "streaming response decoding" do
+    test "materializing a stream returns the provider error after partial text" do
+      body = """
+      event: content_block_delta
+      data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Partial"}}
+
+      event: error
+      data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}
+
+      """
+
+      server =
+        start_supervised!(
+          {Bandit, plug: {ErrorSSEPlug, body}, port: 0, ip: {127, 0, 0, 1}, startup_log: false}
+        )
+
+      {:ok, {_address, port}} = ThousandIsland.listener_info(server)
+      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+
+      assert {:ok, stream} =
+               ReqLLM.stream_text(model, "Say hello",
+                 api_key: "test-key",
+                 base_url: "http://127.0.0.1:#{port}/v1",
+                 max_retries: 0
+               )
+
+      assert {:error, %RequestError{provider_code: "overloaded_error", reason: "Overloaded"}} =
+               StreamResponse.to_response(stream)
+    end
+
+    test "both decoder arities mark API errors as terminal" do
+      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      state = Anthropic.init_stream_state(model)
+
+      event = %{
+        event: "error",
+        data: %{
+          "type" => "error",
+          "error" => %{"type" => "api_error", "message" => "Internal server error"}
+        }
+      }
+
+      {stateful_chunks, ^state} = Anthropic.decode_stream_event(event, model, state)
+
+      for chunks <- [Anthropic.decode_stream_event(event, model), stateful_chunks] do
+        assert [
+                 %ReqLLM.StreamChunk{
+                   type: :meta,
+                   metadata: %{
+                     finish_reason: :error,
+                     terminal?: true,
+                     error: %RequestError{
+                       provider_code: "api_error",
+                       reason: "Internal server error"
+                     }
+                   }
+                 }
+               ] = chunks
+      end
+    end
+
     test "a message_delta carries the provider's stop_reason on its terminal chunk" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
