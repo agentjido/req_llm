@@ -232,8 +232,14 @@ defmodule ReqLLM.Billing do
           cache_write: count
       }
 
-      group_context = Map.put(context, :cache_ttl, ttl)
-      group_facts = model |> priced_facts(context) |> Map.put(:cache_ttl, ttl)
+      group_context = context |> Map.delete("cache_ttl") |> Map.put(:cache_ttl, ttl)
+
+      group_facts =
+        model
+        |> priced_facts(group_context)
+        |> Map.delete("cache_ttl")
+        |> Map.put(:cache_ttl, ttl)
+
       selection = LLMDB.Pricing.components_for(model, group_context)
 
       with {:ok, rates, modifiers} <- selected_components(selection, group_meters, usage),
@@ -558,9 +564,8 @@ defmodule ReqLLM.Billing do
   defp meter_key(%Component{kind: :storage, meter: meter}), do: {:storage, meter}
   defp meter_key(component), do: component.id
 
-  # The context facts that a pricing condition of the model refers to. Facts
-  # that no condition reads, such as a request body's messages, did not take
-  # part in pricing and are not recorded.
+  # Keep scalar comparison inputs without copying request data that a condition
+  # only checks for presence, such as an entire request body.
   defp priced_facts(model, context) do
     model
     |> Pricing.components()
@@ -571,22 +576,34 @@ defmodule ReqLLM.Billing do
     |> Enum.reduce(%{}, &project_facts(&1, context, &2))
   end
 
-  defp project_facts(conditions, context, facts) when is_map(context) do
+  defp project_facts(conditions, context, facts) do
     Enum.reduce(conditions, facts, fn {key, expected}, facts ->
-      case MapAccess.get_raw(context, key) do
-        nil ->
-          facts
+      actual = Map.get(context, key, MapAccess.get_raw(context, key))
 
-        value when is_map(value) and is_map(expected) ->
-          if comparison?(expected),
-            do: Map.put(facts, key, value),
-            else: Map.put(facts, key, project_facts(expected, value, Map.get(facts, key, %{})))
-
-        value ->
-          Map.put(facts, key, value)
+      case project_fact(expected, actual, Map.get(facts, key)) do
+        value when value in [nil, %{}] -> facts
+        value -> Map.put(facts, key, value)
       end
     end)
   end
+
+  defp project_fact(expected, actual, prior) when is_map(expected) do
+    cond do
+      comparison?(expected) -> if is_number(actual), do: actual
+      is_map(actual) -> project_facts(expected, actual, prior || %{})
+      true -> nil
+    end
+  end
+
+  defp project_fact(true, actual, _prior) when not is_boolean(actual), do: nil
+
+  defp project_fact(expected, actual, _prior)
+       when (is_binary(expected) and is_binary(actual)) or
+              (is_number(expected) and is_number(actual)) or
+              (is_atom(expected) and not is_nil(expected) and is_atom(actual)),
+       do: actual
+
+  defp project_fact(_expected, _actual, _prior), do: nil
 
   defp comparison?(expected),
     do: Enum.any?(Map.keys(expected), &(&1 in [:gt, "gt", :gte, "gte", :lt, "lt", :lte, "lte"]))

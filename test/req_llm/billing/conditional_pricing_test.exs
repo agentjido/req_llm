@@ -351,6 +351,13 @@ defmodule ReqLLM.ConditionalPricingTest do
             applies_to: ["token.*"],
             applies_when: %{request_body: %{speed: "fast"}, input_tokens: %{gt: 100}},
             multiplier: 2.0
+          },
+          %{
+            id: "pricing.has_request",
+            kind: "other",
+            applies_to: ["token.*"],
+            applies_when: %{request_body: true, encoded_body: true},
+            multiplier: 1.5
           }
         ]
       }
@@ -358,6 +365,7 @@ defmodule ReqLLM.ConditionalPricingTest do
 
     context = %{
       service_tier: "default",
+      encoded_body: "private encoded prompt",
       request_body: %{speed: "fast", messages: [%{role: "user", content: "private prompt"}]}
     }
 
@@ -366,10 +374,11 @@ defmodule ReqLLM.ConditionalPricingTest do
 
     for item <- charge.line_items do
       assert item.pricing_context == %{request_body: %{speed: "fast"}, input_tokens: 1_000}
-      assert item.rate_inputs.multipliers == [2.0]
+      assert item.rate_inputs.multipliers == [2.0, 1.5]
     end
 
     refute inspect(charge) =~ "private prompt"
+    refute inspect(charge) =~ "private encoded prompt"
   end
 
   test "mixed cache write durations are charged through disjoint groups" do
@@ -386,12 +395,16 @@ defmodule ReqLLM.ConditionalPricingTest do
 
     assert usage.cache_write_tokens_by_ttl == %{"5m" => 4_000, "1h" => 6_000}
 
-    assert {:ok, charge} =
-             Billing.calculate(usage, model, %{api: "chat", inference_geo: "global"})
+    context = %{"cache_ttl" => "1h", api: "chat", inference_geo: "global"}
+    assert {:ok, charge} = Billing.calculate(usage, model, context)
 
     writes = Enum.filter(charge.line_items, &String.starts_with?(&1.id, "token.cache_write"))
-    assert Enum.map(writes, & &1.cost) |> Enum.sort() == [0.05, 0.12]
-    assert Enum.sort(Enum.map(writes, & &1.pricing_context.cache_ttl)) == ["1h", "5m"]
+
+    assert Map.new(writes, &{&1.id, {&1.cost, &1.pricing_context.cache_ttl}}) == %{
+             "token.cache_write" => {0.05, "5m"},
+             "token.cache_write.1h" => {0.12, "1h"}
+           }
+
     assert charge.total == 10.17
 
     incomplete = %{usage | cache_write_tokens_by_ttl: %{"5m" => 4_000}}
