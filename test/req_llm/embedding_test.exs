@@ -361,7 +361,9 @@ defmodule ReqLLM.EmbeddingTest do
                    ]
                )
 
-      assert_receive {:request_start, metadata}
+      assert_receive {:request_start,
+                      %{model: %{provider: :google_vertex, id: "gemini-embedding-2"}} = metadata}
+
       assert metadata.request_summary == %{input_count: 2, input_bytes: 108}
 
       assert %{input: ["Hello", ["cap", %{type: :image, media_type: "image/png", bytes: 100}]]} =
@@ -398,7 +400,8 @@ defmodule ReqLLM.EmbeddingTest do
                    ]
                )
 
-      assert_receive {:request_start, metadata}
+      assert_receive {:request_start,
+                      %{model: %{provider: :google_vertex, id: "gemini-embedding-2"}} = metadata}
 
       assert %{input: [%{type: :image_url, media_type: "image/jpeg", bytes: 100} = part]} =
                metadata.request_payload

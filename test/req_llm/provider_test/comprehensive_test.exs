@@ -13,11 +13,9 @@ defmodule ReqLLM.ProviderTest.ComprehensiveTest do
     end
 
     test "includes Anthropic models that support structured outputs" do
-      assert Comprehensive.supports_object_generation?("anthropic:claude-sonnet-4-5-20250929")
+      assert Comprehensive.supports_object_generation?("anthropic:claude-sonnet-5-5")
 
-      assert Comprehensive.supports_streaming_object_generation?(
-               "anthropic:claude-sonnet-4-5-20250929"
-             )
+      assert Comprehensive.supports_streaming_object_generation?("anthropic:claude-sonnet-5-5")
     end
   end
 end

@@ -255,7 +255,7 @@ defmodule ReqLLM.MixProject do
       {:websockex, "~> 0.5.1"},
       {:zoi, "~> 0.19.0"},
       {:jsv, "~> 0.26 and >= 0.26.2"},
-      {:llm_db, "~> 2026.11.4"},
+      {:llm_db, ">= 2026.11.4"},
       {:kino, "~> 0.14", optional: true},
 
       # Dev/test dependencies

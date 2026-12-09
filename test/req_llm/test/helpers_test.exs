@@ -3,6 +3,13 @@ defmodule ReqLLM.Test.HelpersTest do
 
   import ReqLLM.Test.Helpers
 
+  @required_reasoning_model %{
+    provider: :openai,
+    id: "test-required-reasoning",
+    capabilities: %{reasoning: %{enabled: false}},
+    extra: %{constraints: %{reasoning_effort: "required"}}
+  }
+
   describe "tool_budget_for/1" do
     test "calculates correct budget from model limits (regression test for LLMDB integration)" do
       # This test would have failed with the buggy pattern match that expected
@@ -65,20 +72,18 @@ defmodule ReqLLM.Test.HelpersTest do
     end
 
     test "applies token constraints for models with required reasoning metadata" do
-      model_spec = "openai:gpt-5-nano-2025-08-07"
       base_opts = [max_tokens: 100, temperature: 0.9]
 
-      result = reasoning_overlay(model_spec, base_opts, 2000)
+      result = reasoning_overlay(@required_reasoning_model, base_opts, 2000)
 
       assert result[:max_tokens] == 2000
       assert result[:reasoning_effort] == :low
     end
 
     test "preserves explicit reasoning effort" do
-      model_spec = "openai:gpt-5-nano-2025-08-07"
       base_opts = [max_tokens: 100, reasoning_effort: :medium]
 
-      result = reasoning_overlay(model_spec, base_opts, 2000)
+      result = reasoning_overlay(@required_reasoning_model, base_opts, 2000)
 
       assert result[:max_tokens] == 2000
       assert result[:reasoning_effort] == :medium
