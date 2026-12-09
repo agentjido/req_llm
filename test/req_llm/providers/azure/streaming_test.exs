@@ -421,7 +421,7 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
       assert chunk.metadata[:usage][:input_tokens] == 25
     end
 
-    test "Claude: error event in stream returns empty list (delegated to Anthropic handler)" do
+    test "Claude: error event terminates the stream with provider details" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
 
       event = %{
@@ -434,8 +434,17 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
         }
       }
 
-      result = Azure.decode_stream_event(event, model)
-      assert result == []
+      assert [%ReqLLM.StreamChunk{type: :meta, metadata: metadata}] =
+               Azure.decode_stream_event(event, model)
+
+      assert %{
+               finish_reason: :error,
+               terminal?: true,
+               error: %ReqLLM.Error.API.Request{
+                 provider_code: "overloaded_error",
+                 reason: "Service temporarily overloaded"
+               }
+             } = metadata
     end
 
     test "OpenAI: handles [DONE] marker as terminal meta chunk" do
