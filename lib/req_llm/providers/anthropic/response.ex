@@ -178,7 +178,11 @@ defmodule ReqLLM.Providers.Anthropic.Response do
         end
 
       %{"type" => "message_stop"} ->
-        {[ReqLLM.StreamChunk.meta(%{terminal?: true})], state}
+        complete_content_blocks([ReqLLM.StreamChunk.meta(%{terminal?: true})], state)
+
+      %{"type" => "message_delta", "delta" => %{"stop_reason" => reason} = delta}
+      when is_binary(reason) ->
+        complete_content_blocks(message_delta_chunks(data, delta), state)
 
       %{"type" => "message_delta", "delta" => delta} ->
         {message_delta_chunks(data, delta), state}
@@ -204,8 +208,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
     state = ensure_stream_state(state)
     {details, state} = drain_thinking_blocks(state)
     {server_tool_chunks, state} = drain_server_tool_blocks(state)
-    {block_chunks, state} = drain_content_blocks(state)
-    {reasoning_detail_chunks(details) ++ server_tool_chunks ++ block_chunks, state}
+    {reasoning_detail_chunks(details) ++ server_tool_chunks, clear_content_blocks(state)}
   end
 
   # Private helper functions
@@ -775,27 +778,40 @@ defmodule ReqLLM.Providers.Anthropic.Response do
   defp thinking_content_block?(%{"type" => type}), do: type in ["thinking", "redacted_thinking"]
   defp thinking_content_block?(_block), do: false
 
-  # A streamed turn's blocks are rebuilt from its events, one entry per block index. A delta this
-  # does not know how to apply (a citation, say) marks the turn incomplete, and no blocks are kept
-  # for it: a turn the response cannot rebuild exactly is not replayed.
+  # Only complete, ordered sequences of content blocks can be replayed.
   defp record_content_block(
-         state,
+         %{content_blocks: blocks} = state,
          %{"type" => "content_block_start", "index" => index, "content_block" => block}
        )
-       when is_map(block) do
-    put_in(state, [:content_blocks, index], %{block: block, fragments: []})
+       when index === map_size(blocks) and is_map(block) do
+    put_in(state, [:content_blocks, index], %{block: block, fragments: [], closed?: false})
   end
 
   defp record_content_block(
          %{content_blocks: blocks} = state,
          %{"type" => "content_block_delta", "index" => index, "delta" => delta}
-       )
-       when is_map_key(blocks, index) do
-    case apply_block_delta(blocks[index], delta) do
-      {:ok, entry} -> put_in(state, [:content_blocks, index], entry)
-      :error -> %{state | content_blocks_complete?: false}
+       ) do
+    with %{closed?: false} = entry <- blocks[index],
+         {:ok, entry} <- apply_block_delta(entry, delta) do
+      put_in(state, [:content_blocks, index], entry)
+    else
+      _ -> %{state | content_blocks_complete?: false}
     end
   end
+
+  defp record_content_block(%{content_blocks: blocks} = state, %{
+         "type" => "content_block_stop",
+         "index" => index
+       }) do
+    case blocks[index] do
+      %{closed?: false} -> put_in(state, [:content_blocks, index, :closed?], true)
+      _ -> %{state | content_blocks_complete?: false}
+    end
+  end
+
+  defp record_content_block(state, %{"type" => type})
+       when type in ["content_block_start", "content_block_delta", "content_block_stop"],
+       do: %{state | content_blocks_complete?: false}
 
   defp record_content_block(state, _data), do: state
 
@@ -822,18 +838,23 @@ defmodule ReqLLM.Providers.Anthropic.Response do
 
   defp apply_block_delta(_entry, _delta), do: :error
 
-  defp drain_content_blocks(
+  defp complete_content_blocks(
+         chunks,
          %{content_blocks: blocks, content_blocks_complete?: complete?} = state
        ) do
-    state = %{state | content_blocks: %{}, content_blocks_complete?: true}
+    replay_chunks =
+      with true <- complete?,
+           {:ok, content} <- finish_content_blocks(blocks) do
+        content_blocks_chunks(content)
+      else
+        _ -> []
+      end
 
-    with true <- complete? and map_size(blocks) > 0,
-         {:ok, content} <- finish_content_blocks(blocks) do
-      {content_blocks_chunks(content), state}
-    else
-      _ -> {[], state}
-    end
+    {replay_chunks ++ chunks, clear_content_blocks(state)}
   end
+
+  defp clear_content_blocks(state),
+    do: %{state | content_blocks: %{}, content_blocks_complete?: true}
 
   defp finish_content_blocks(blocks) do
     blocks
@@ -852,7 +873,11 @@ defmodule ReqLLM.Providers.Anthropic.Response do
 
   # A tool block's `input` streams as JSON fragments; a block that streamed none keeps the input
   # its start event carried.
-  defp finish_content_block(%{block: %{"type" => type} = block, fragments: fragments})
+  defp finish_content_block(%{
+         block: %{"type" => type} = block,
+         fragments: fragments,
+         closed?: true
+       })
        when type in ["tool_use", "server_tool_use", "mcp_tool_use"] do
     case fragments |> Enum.reverse() |> IO.iodata_to_binary() do
       "" ->
@@ -866,7 +891,8 @@ defmodule ReqLLM.Providers.Anthropic.Response do
     end
   end
 
-  defp finish_content_block(%{block: block}), do: {:ok, block}
+  defp finish_content_block(%{block: block, fragments: [], closed?: true}), do: {:ok, block}
+  defp finish_content_block(_entry), do: :error
 
   defp reasoning_detail_chunks([]), do: []
 

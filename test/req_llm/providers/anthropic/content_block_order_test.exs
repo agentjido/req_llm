@@ -7,6 +7,7 @@ defmodule ReqLLM.Providers.Anthropic.ContentBlockOrderTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Anthropic, async: true
 
+  alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.Providers.Anthropic.{Context, ResponseBuilder}
 
@@ -100,7 +101,10 @@ defmodule ReqLLM.Providers.Anthropic.ContentBlockOrderTest do
 
   defp stop(index), do: %{"type" => "content_block_stop", "index" => index}
 
-  defp streamed(events) do
+  defp streamed(events, complete? \\ true) do
+    terminal = %{"type" => "message_delta", "delta" => %{"stop_reason" => "tool_use"}}
+    events = if complete?, do: events ++ [terminal], else: events
+
     {chunks, state} =
       Enum.reduce(events, {[], Anthropic.init_stream_state(model())}, fn data, {acc, state} ->
         {next, state} = Anthropic.decode_stream_event(%{data: data}, model(), state)
@@ -120,12 +124,39 @@ defmodule ReqLLM.Providers.Anthropic.ContentBlockOrderTest do
     response
   end
 
-  defp atomized(block), do: block
+  test "an edited assistant turn encodes its current fields" do
+    for response <- [buffered(@interleaved), @interleaved |> events() |> streamed()] do
+      edits = [
+        %{content: [ContentPart.text("Replacement")]},
+        %{reasoning_details: nil},
+        %{tool_calls: nil},
+        %{content: [ContentPart.text("Replacement")], reasoning_details: nil, tool_calls: nil}
+      ]
+
+      for changes <- edits do
+        edited = struct!(response.message, changes)
+        without_replay = %{edited | metadata: %{}}
+
+        actual = encode_assistant(edited)
+        assert actual == encode_assistant(without_replay)
+
+        if map_size(changes) == 3 do
+          assert actual == %{role: "assistant", content: "Replacement"}
+        end
+      end
+    end
+  end
+
+  defp encode_assistant(message) do
+    context = ReqLLM.Context.new([ReqLLM.Context.user("go"), message])
+    [_user, assistant] = Context.encode_request(context, model())[:messages]
+    assistant
+  end
 
   describe "a buffered turn" do
     test "goes back as thinking, text, thinking and tool_use, in that order, signatures kept" do
       assert %{role: "assistant", content: content} = @interleaved |> buffered() |> encoded_turn()
-      assert Enum.map(content, &atomized/1) == @interleaved
+      assert content == @interleaved
     end
 
     test "a turn with no thinking is encoded as it was before" do
@@ -163,6 +194,15 @@ defmodule ReqLLM.Providers.Anthropic.ContentBlockOrderTest do
       assert content == @interleaved
     end
 
+    test "keeps signed thinking in the context of a tool call with no visible content" do
+      blocks = [Map.put(@thinking_1, "thinking", ""), @tool_use]
+      response = blocks |> events() |> streamed()
+
+      assert response.message.metadata.anthropic_content_blocks == blocks
+      assert List.last(response.context.messages) == response.message
+      assert %{content: ^blocks} = encoded_turn(response)
+    end
+
     test "a turn with no thinking keeps no blocks" do
       response = [@text, @tool_use] |> events() |> streamed()
 
@@ -175,6 +215,18 @@ defmodule ReqLLM.Providers.Anthropic.ContentBlockOrderTest do
       {before_text, after_text} = Enum.split(rest, 4)
 
       response = streamed([first | before_text] ++ [citation | after_text])
+
+      refute Map.has_key?(response.message.metadata, :anthropic_content_blocks)
+    end
+
+    test "a stream that ends before a terminal event keeps no blocks" do
+      response = @interleaved |> events() |> streamed(false)
+
+      refute Map.has_key?(response.message.metadata, :anthropic_content_blocks)
+    end
+
+    test "a terminal event with an open block keeps no blocks" do
+      response = @interleaved |> events() |> List.delete_at(-1) |> streamed()
 
       refute Map.has_key?(response.message.metadata, :anthropic_content_blocks)
     end

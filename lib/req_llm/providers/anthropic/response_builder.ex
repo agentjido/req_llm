@@ -20,7 +20,8 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
     {blocks, chunks} = take_content_blocks(chunks)
 
     with {:ok, response} <- DefaultBuilder.build_response(chunks, metadata, opts) do
-      {:ok, response |> ensure_non_empty_content() |> keep_content_blocks(blocks)}
+      {:ok,
+       response |> ensure_non_empty_content() |> keep_content_blocks(blocks, response.message)}
     end
   end
 
@@ -31,15 +32,14 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
     {blocks, chunks} = take_content_blocks(chunks)
 
     with {:ok, response} <- DefaultBuilder.build_buffered_response(chunks, metadata, opts) do
-      {:ok, response |> preserve_empty_message(chunks, opts) |> keep_content_blocks(blocks)}
+      {:ok,
+       response
+       |> preserve_empty_message(chunks, opts)
+       |> keep_content_blocks(blocks, response.message)}
     end
   end
 
-  # The turn's content blocks, in the order the API returned them (`Anthropic.Response` puts them
-  # on a meta chunk). They stay on the message, under `:anthropic_content_blocks`, when the turn
-  # holds a thinking block (else there is no chunk): `Anthropic.Context` sends such a message back with its blocks as
-  # they came, since the API refuses a thinking block that moved. A caller that changes the
-  # message's content or tool calls must drop the key, or the old blocks go back.
+  # Keep wire order for unedited messages that contain signed or redacted thinking.
   defp take_content_blocks(chunks) do
     {meta, rest} =
       Enum.split_with(chunks, fn
@@ -53,17 +53,21 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
     end
   end
 
-  defp keep_content_blocks(%{message: %ReqLLM.Message{} = message} = response, blocks)
+  defp keep_content_blocks(%{message: %ReqLLM.Message{} = message} = response, blocks, original)
        when is_list(blocks) do
-    kept = %{
-      message
-      | metadata: Map.put(message.metadata || %{}, :anthropic_content_blocks, blocks)
-    }
+    metadata =
+      (message.metadata || %{})
+      |> Map.put(:anthropic_content_blocks, blocks)
+      |> Map.put(
+        :anthropic_content_snapshot,
+        Map.take(message, [:content, :reasoning_details, :tool_calls])
+      )
 
-    %{response | message: kept, context: replace_message(response.context, message, kept)}
+    kept = %{message | metadata: metadata}
+    %{response | message: kept, context: replace_message(response.context, original, kept)}
   end
 
-  defp keep_content_blocks(response, _blocks), do: response
+  defp keep_content_blocks(response, _blocks, _original), do: response
 
   # `Context.merge_response/3` appended the message to the context before it got the blocks.
   defp replace_message(%ReqLLM.Context{messages: messages} = context, old, new) do
