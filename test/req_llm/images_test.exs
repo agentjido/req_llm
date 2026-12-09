@@ -4,6 +4,7 @@ defmodule ReqLLM.ImagesTest do
   @moduletag contract: :public_api
 
   alias ReqLLM.{Context, Images, Response}
+  alias ReqLLM.Test.Models
 
   setup do
     Req.Test.stub(__MODULE__, fn conn ->
@@ -19,7 +20,7 @@ defmodule ReqLLM.ImagesTest do
   test "supported_models/0 includes known image models by heuristic" do
     models = Images.supported_models()
 
-    assert "openai:gpt-image-2.5-sunburst" in models
+    assert Models.spec!(:openai_image_generation) in models
     assert Enum.any?(models, &google_image_model_spec?/1)
   end
 

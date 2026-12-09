@@ -6,6 +6,7 @@ defmodule ReqLLM.Kino.FormsTest do
   alias ReqLLM.Kino, as: Notebook
   alias ReqLLM.Kino.{Comparison, Image, ModelPicker, Prompt}
   alias ReqLLM.Response
+  alias ReqLLM.Test.Models
 
   @http_options [req_http_options: [plug: {Req.Test, __MODULE__}]]
   @jpeg <<0xFF, 0xD8, 0xFF, 0xD9>>
@@ -185,18 +186,21 @@ defmodule ReqLLM.Kino.FormsTest do
   end
 
   test "the picker lists image models separately from text models" do
+    image_model_id = Models.id!(:openai_image_generation)
+    text_model_id = Models.id!(:openai_structured_output)
+
     provider_input = ModelPicker.provider_input(operation: :image)
     assert {:google, "Google"} in provider_input.attrs.options
     refute List.keymember?(provider_input.attrs.options, :lmstudio, 0)
 
     picker = ModelPicker.new(:openai, operation: :image)
     [model_input, _manual_input] = ModelPicker.view(picker).items
-    assert List.keymember?(model_input.attrs.options, "gpt-image-2.5-sunburst", 0)
-    refute List.keymember?(model_input.attrs.options, "gpt-6.1-sol", 0)
+    assert List.keymember?(model_input.attrs.options, image_model_id, 0)
+    refute List.keymember?(model_input.attrs.options, text_model_id, 0)
 
     text_picker = ModelPicker.new(:openai, operation: :text)
     [text_model_input, _manual_input] = ModelPicker.view(text_picker).items
-    assert List.keymember?(text_model_input.attrs.options, "gpt-6.1-sol", 0)
+    assert List.keymember?(text_model_input.attrs.options, text_model_id, 0)
   end
 
   defp render_form(form) do

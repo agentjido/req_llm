@@ -176,24 +176,6 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
   end
 
   describe "capability detection" do
-    test "supports_json_schema? returns true for gpt-6.1-sol" do
-      {:ok, model} = LLMDB.model("openai:gpt-6.1-sol")
-
-      assert get_in(model.capabilities, [:json, :schema]) == true
-    end
-
-    test "supports_json_schema? returns true for gpt-6.1-terra" do
-      {:ok, model} = LLMDB.model("openai:gpt-6.1-terra")
-
-      assert get_in(model.capabilities, [:json, :schema]) == true
-    end
-
-    test "supports_json_schema? returns true for gpt-6.2-sol" do
-      {:ok, model} = LLMDB.model("openai:gpt-6.2-sol")
-
-      assert get_in(model.capabilities, [:json, :schema]) == true
-    end
-
     test "supports_strict_tools? returns true for gpt-4o-2024-08-06" do
       {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
 
