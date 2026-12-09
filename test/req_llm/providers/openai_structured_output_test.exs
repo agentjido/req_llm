@@ -5,7 +5,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
   describe "openai_json_schema_strict option" do
     test "openai_json_schema_strict defaults to true" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       schema = [name: [type: :string, required: true]]
       {:ok, compiled_schema} = ReqLLM.Schema.compile(schema)
@@ -23,7 +23,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_json_schema_strict can be set to false" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       schema = [name: [type: :string, required: true]]
       {:ok, compiled_schema} = ReqLLM.Schema.compile(schema)
@@ -42,7 +42,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_json_schema_strict: false does not enforce strict schema requirements" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       # Schema with additionalProperties: {} (like Ecto :map fields generate)
       # This would fail with strict: true because {} lacks a 'type' key
@@ -80,7 +80,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
   describe "provider options validation" do
     test "openai_structured_output_mode accepts valid modes" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       valid_modes = [:auto, :json_schema, :tool_strict]
 
@@ -96,7 +96,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_structured_output_mode rejects invalid modes" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       assert {:error, _} =
                ReqLLM.Providers.OpenAI.prepare_request(
@@ -108,7 +108,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_structured_output_mode defaults to :auto" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       {:ok, request} = ReqLLM.Providers.OpenAI.prepare_request(:chat, model, "test", [])
 
@@ -119,7 +119,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_parallel_tool_calls accepts boolean or nil" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       for value <- [true, false, nil] do
         assert {:ok, _request} =
@@ -133,7 +133,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "openai_parallel_tool_calls defaults to nil" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       {:ok, request} = ReqLLM.Providers.OpenAI.prepare_request(:chat, model, "test", [])
 
@@ -176,20 +176,20 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
   end
 
   describe "capability detection" do
-    test "supports_json_schema? returns true for gpt-4o-2024-08-06" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+    test "supports_json_schema? returns true for gpt-6.1-sol" do
+      {:ok, model} = LLMDB.model("openai:gpt-6.1-sol")
 
       assert get_in(model.capabilities, [:json, :schema]) == true
     end
 
-    test "supports_json_schema? returns true for gpt-4o-2024-11-20" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-11-20")
+    test "supports_json_schema? returns true for gpt-6.1-terra" do
+      {:ok, model} = LLMDB.model("openai:gpt-6.1-terra")
 
       assert get_in(model.capabilities, [:json, :schema]) == true
     end
 
-    test "supports_json_schema? returns true for gpt-4o-mini" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-mini")
+    test "supports_json_schema? returns true for gpt-6.2-sol" do
+      {:ok, model} = LLMDB.model("openai:gpt-6.2-sol")
 
       assert get_in(model.capabilities, [:json, :schema]) == true
     end
@@ -209,7 +209,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
   describe "mode determination logic" do
     test ":auto mode with json_schema-capable model, no tools -> :json_schema" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       opts = [
         provider_options: [openai_structured_output_mode: :auto],
@@ -229,7 +229,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test ":auto mode with json_schema-capable model, with other tools -> :tool_strict" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       opts = [
         provider_options: [openai_structured_output_mode: :auto],
@@ -291,7 +291,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "explicit :tool_strict mode on json_schema-capable model" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       opts = [
         provider_options: [openai_structured_output_mode: :tool_strict]
@@ -301,6 +301,15 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       assert mode == :tool_strict
     end
+  end
+
+  defp chat_completions_model do
+    LLMDB.Model.new!(%{
+      provider: :openai,
+      id: "test-structured-output",
+      extra: %{wire: %{protocol: "openai_chat"}},
+      capabilities: %{chat: true, json: %{schema: true}, tools: %{enabled: true, strict: true}}
+    })
   end
 
   defp determine_output_mode_test_helper(model, opts) do
@@ -446,7 +455,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "map-based schema works with provider prepare_request pipeline" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       json_schema = %{
         "type" => "object",
@@ -559,7 +568,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
     end
 
     test "enforce_strict_schema_requirements recurses into nested objects" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      model = chat_completions_model()
 
       compiled_schema = %{
         schema: %{

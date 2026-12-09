@@ -191,8 +191,12 @@ defmodule ReqLLM.Kino.FormsTest do
 
     picker = ModelPicker.new(:openai, operation: :image)
     [model_input, _manual_input] = ModelPicker.view(picker).items
-    assert List.keymember?(model_input.attrs.options, "gpt-image-2", 0)
-    refute List.keymember?(model_input.attrs.options, "gpt-4o-mini", 0)
+    assert List.keymember?(model_input.attrs.options, "gpt-image-2.5-sunburst", 0)
+    refute List.keymember?(model_input.attrs.options, "gpt-6.1-sol", 0)
+
+    text_picker = ModelPicker.new(:openai, operation: :text)
+    [text_model_input, _manual_input] = ModelPicker.view(text_picker).items
+    assert List.keymember?(text_model_input.attrs.options, "gpt-6.1-sol", 0)
   end
 
   defp render_form(form) do

@@ -19,7 +19,7 @@ defmodule ReqLLM.ImagesTest do
   test "supported_models/0 includes known image models by heuristic" do
     models = Images.supported_models()
 
-    assert "openai:gpt-image-1.5" in models
+    assert "openai:gpt-image-2.5-sunburst" in models
     assert Enum.any?(models, &google_image_model_spec?/1)
   end
 
