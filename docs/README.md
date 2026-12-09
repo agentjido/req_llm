@@ -19,6 +19,8 @@ remain under `../guides/` because the package and HexDocs use those paths.
   evidence-gated migration steps.
 - [V2 execution plan](plans/v2-execution-plan.md) defines the `release/v2`
   branch model, Task gate, added steps, and progress ledger.
+- [V2 compatibility matrix](reference/v2-compatibility-matrix/README.md) maps
+  each protected contract to its test and lists suspected defects.
 - [V2 source map](reference/v2-source-map.md) records the evidence from current
   ReqLLM, issue 830, and the experimental `reqllm_next` repository.
 
