@@ -106,6 +106,17 @@ defmodule ReqLLM.Providers.Anthropic.Context do
     end)
   end
 
+  # An assistant turn that came back from the API with thinking in it (`Anthropic.ResponseBuilder`
+  # keeps its blocks in the message's metadata) goes back with its blocks as they came: the same
+  # blocks in the same order, signatures included. The API refuses a latest assistant turn whose
+  # thinking block moved, and the three kinds of block below are encoded apart.
+  defp encode_message(%ReqLLM.Message{
+         role: :assistant,
+         metadata: %{anthropic_content_blocks: [_ | _] = blocks}
+       }) do
+    %{role: "assistant", content: blocks}
+  end
+
   defp encode_message(%ReqLLM.Message{
          role: :assistant,
          tool_calls: tool_calls,
