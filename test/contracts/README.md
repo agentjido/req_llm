@@ -13,6 +13,19 @@ mix test --only "contract:provider_extension"
 mix test --only "host_contract:true"
 ```
 
+## V2 compatibility contracts
+
+The V2 architecture consolidation added contract files for model input and
+Router behavior, wrapper platforms, value shapes, streams, and telemetry. The
+[V2 compatibility matrix](../../docs/reference/v2-compatibility-matrix/README.md)
+maps each contract to its test. These tests pin current behavior. A test with
+the tag `suspected_defect` pins behavior that a separate fix can change.
+
+```sh
+mix test test/contracts
+mix test --only suspected_defect
+```
+
 ## Stable public contracts
 
 | Contract | Primary evidence |

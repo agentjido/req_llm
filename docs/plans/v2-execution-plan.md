@@ -120,8 +120,8 @@ Each Task passes all of these checks in its own worktree before it merges:
 1. `mix format --check-formatted`
 2. `mix compile --warnings-as-errors`
 3. `mix test`
-4. `mix test test/coverage/ --include coverage` for each provider the Task
-   touches
+4. `mix test test/coverage/ --include coverage`, compared with the coverage
+   replay baseline in the progress ledger
 5. `mix quality`
 6. `git diff release/v2 --stat` shows only files in the Task write scope.
 7. No public function, struct field, option, callback, default, or telemetry
@@ -277,6 +277,35 @@ evidence is recorded here.
 | --- | --- | --- | --- | --- |
 | G0 | Complete 2026-12-09 | | | Owner resolved D1 to D5. |
 | V2-00 | Complete 2026-12-09 | `docs/v2-architecture-consolidation` | `a87c4db1` | Merge without conflict. |
+| V2-01A | Complete 2026-12-09 | `v2/01a-model-input-router-contracts` | `1b588739` | 43 tests pass. |
+| V2-01B | Complete 2026-12-09 | `v2/01b-wrapper-platform-contracts` | `93c39fe2` | 56 tests pass. |
+| V2-01C | Complete 2026-12-09 | `v2/01c-value-shape-contracts` | `04947fa8` | 156 tests pass. |
+| V2-01D | Complete 2026-12-09 | `v2/01d-stream-contracts` | `a1b21fc4` | 92 tests pass. |
+| V2-01E | Complete 2026-12-09 | `v2/01e-telemetry-contracts` | `557369a8` | 55 tests pass. |
+| V2-01F | Blocked, owner decision | | | The change makes `mix req_llm.migration_audit` exit 0 where it exits 1 today. |
+| G1 | Waiting for owner | | | `mix test`: 6655 passed, 0 failed. `mix quality`: passed. Coverage replay: 207 of 222 passed, equal to the baseline below. |
+
+### Coverage replay baseline
+
+`mix test test/coverage/ --include coverage` fails 15 tests on `origin/main`
+commit `56a74261`. Each failure is "Fixture not found". The fixture files are
+not in the repository. `release/v2` changes no file in `lib/` or
+`test/support/fixtures/` at this date, so the failures are not from V2 work.
+
+The Task gate compares the coverage replay with this baseline. A Task passes
+when it adds no failure to this list.
+
+| Test module | Failed tests | Missing fixture directory |
+| --- | --- | --- |
+| `ReqLLM.Coverage.OpenAI.LogprobsTest` | 2 | `openai/gpt_3_5_turbo` |
+| `ReqLLM.Coverage.Google.EmbeddingTest` | 3 | `google/text_embedding_004` |
+| `ReqLLM.Coverage.Azure.StreamingStructuredOutputTest` | 6 | `azure/claude_3_5_sonnet_20241022` and others |
+| `ReqLLM.Coverage.TelemetryLiveTest` | 3 | Anthropic, OpenAI, and Google reasoning fixtures |
+| `ReqLLM.Coverage.Google.ComprehensiveTest` | 1 | `google/gemini_2_0_flash` |
+
+The first Task confirmed the worktree steps in "How worktrees are made". Each
+Task worktree fast-forwarded to `release/v2` and renamed its branch. The
+rename prints a config lock error that has no effect.
 
 ## Resume
 
