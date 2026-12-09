@@ -34,6 +34,8 @@ defmodule ReqLLM.Providers.Anthropic.Response do
 
   """
 
+  alias ReqLLM.Error.API.Request, as: RequestError
+  alias ReqLLM.MapAccess
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Message.ReasoningDetails
 
@@ -117,6 +119,9 @@ defmodule ReqLLM.Providers.Anthropic.Response do
       %{"type" => "message_delta", "delta" => delta} ->
         message_delta_chunks(data, delta)
 
+      %{"type" => "error"} ->
+        [stream_error_chunk(data)]
+
       %{"type" => "ping"} ->
         [ReqLLM.StreamChunk.meta(%{keepalive?: true, provider_event: :ping})]
 
@@ -172,6 +177,9 @@ defmodule ReqLLM.Providers.Anthropic.Response do
       %{"type" => "message_delta", "delta" => delta} ->
         {message_delta_chunks(data, delta), state}
 
+      %{"type" => "error"} ->
+        {[stream_error_chunk(data)], state}
+
       %{"type" => "ping"} ->
         {[ReqLLM.StreamChunk.meta(%{keepalive?: true, provider_event: :ping})], state}
 
@@ -194,6 +202,25 @@ defmodule ReqLLM.Providers.Anthropic.Response do
   end
 
   # Private helper functions
+
+  defp stream_error_chunk(data) do
+    details = Map.get(data, "error")
+
+    reason =
+      case MapAccess.get(details, :message) do
+        message when is_binary(message) and message != "" -> message
+        _ -> "Anthropic stream error"
+      end
+
+    error =
+      RequestError.exception(
+        reason: reason,
+        provider_code: MapAccess.get(details, :type),
+        response_body: details
+      )
+
+    ReqLLM.StreamChunk.meta(%{finish_reason: :error, error: error, terminal?: true})
+  end
 
   defp decode_content([]), do: []
 
