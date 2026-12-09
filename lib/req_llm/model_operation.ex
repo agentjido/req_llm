@@ -11,6 +11,203 @@ defmodule ReqLLM.ModelOperation do
                      into: %{},
                      do: {Atom.to_string(operation), operation}
 
+  @execution_descriptors [
+    %{
+      operation: :chat,
+      model_operation: :text,
+      option_schema: {ReqLLM.Generation, :schema},
+      evidence_category: "core",
+      runtime_actions: [:prepare_execute, :stream],
+      result_owner: ReqLLM.Generation,
+      result_policy: :response,
+      stream_result_policy: :stream_response
+    },
+    %{
+      operation: :object,
+      model_operation: :text,
+      option_schema: {ReqLLM.Generation, :schema},
+      evidence_category: "core",
+      runtime_actions: [:prepare_execute, :prepare_stream],
+      result_owner: ReqLLM.Generation,
+      result_policy: :object_response,
+      stream_result_policy: :object_stream_response
+    },
+    %{
+      operation: :embedding,
+      model_operation: :embedding,
+      option_schema: {ReqLLM.Embedding, :schema},
+      evidence_category: "embedding",
+      runtime_actions: [:prepare_execute],
+      result_owner: ReqLLM.Embedding,
+      result_policy: :embedding_vectors,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :image,
+      model_operation: :image,
+      option_schema: {ReqLLM.Images, :schema},
+      evidence_category: "image",
+      runtime_actions: [:execute, :stream],
+      result_owner: ReqLLM.Images,
+      result_policy: :image_response,
+      stream_result_policy: :stream_response
+    },
+    %{
+      operation: :speech,
+      model_operation: :speech,
+      option_schema: {ReqLLM.Speech, :schema},
+      evidence_category: "speech",
+      runtime_actions: [:prepare_execute],
+      result_owner: ReqLLM.Speech,
+      result_policy: :speech_result,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :transcription,
+      model_operation: :transcription,
+      option_schema: {ReqLLM.Transcription, :schema},
+      evidence_category: "transcription",
+      runtime_actions: [:prepare_execute],
+      result_owner: ReqLLM.Transcription,
+      result_policy: :transcription_result,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :rerank,
+      model_operation: :rerank,
+      option_schema: {ReqLLM.Rerank, :schema},
+      evidence_category: "rerank",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Rerank,
+      result_policy: :rerank_response,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :ocr,
+      model_operation: :ocr,
+      option_schema: {ReqLLM.OCR, :schema},
+      evidence_category: "ocr",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.OCR,
+      result_policy: :ocr_result,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :video,
+      model_operation: :video,
+      option_schema: {ReqLLM.Video, :schema},
+      evidence_category: "video",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Video,
+      result_policy: :video_task,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :video_query,
+      model_operation: :video,
+      option_schema: {ReqLLM.Video, :schema},
+      evidence_category: "video",
+      runtime_actions: [:execute, :poll],
+      result_owner: ReqLLM.Video,
+      result_policy: :video_task,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :video_upload,
+      model_operation: :video,
+      option_schema: {ReqLLM.Video, :schema},
+      evidence_category: "video",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Video,
+      result_policy: :video_file,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :video_retrieve,
+      model_operation: :video,
+      option_schema: {ReqLLM.Video, :schema},
+      evidence_category: "video",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Video,
+      result_policy: :video_content,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :compact,
+      model_operation: :text,
+      option_schema: {ReqLLM.Compaction, :schema},
+      evidence_category: "core",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Compaction,
+      result_policy: :compaction_response,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :evaluate,
+      model_operation: nil,
+      option_schema: {ReqLLM.Evaluation, :schema},
+      evidence_category: nil,
+      runtime_actions: [:prepare_execute],
+      result_owner: ReqLLM.Evaluation,
+      result_policy: :evaluation_result,
+      stream_result_policy: nil
+    }
+  ]
+  @execution_operations Enum.map(@execution_descriptors, & &1.operation)
+  @descriptor_map Map.new(@execution_descriptors, &{&1.operation, &1})
+
+  @type runtime_action :: :execute | :prepare_execute | :stream | :prepare_stream | :poll
+
+  @type descriptor :: %{
+          operation: atom(),
+          model_operation: atom() | nil,
+          option_schema: {module(), atom()},
+          evidence_category: String.t() | nil,
+          runtime_actions: [runtime_action()],
+          result_owner: module(),
+          result_policy: atom(),
+          stream_result_policy: atom() | nil
+        }
+
+  @doc false
+  @spec execution_operations() :: [atom()]
+  def execution_operations, do: @execution_operations
+
+  @doc false
+  @spec descriptors() :: [descriptor()]
+  def descriptors, do: @execution_descriptors
+
+  @doc false
+  @spec descriptor(atom()) :: {:ok, descriptor()} | :error
+  def descriptor(operation), do: Map.fetch(@descriptor_map, operation)
+
+  @doc false
+  @spec descriptor!(atom()) :: descriptor()
+  def descriptor!(operation) when is_map_key(@descriptor_map, operation),
+    do: Map.fetch!(@descriptor_map, operation)
+
+  @doc false
+  @spec option_schema(atom()) :: term()
+  def option_schema(operation) do
+    {module, function} = descriptor!(operation).option_schema
+    apply(module, function, [])
+  end
+
+  @doc false
+  @spec evidence_category(atom()) :: String.t() | nil
+  def evidence_category(operation), do: descriptor!(operation).evidence_category
+
+  @doc false
+  @spec runtime_actions(atom()) :: [runtime_action()]
+  def runtime_actions(operation), do: descriptor!(operation).runtime_actions
+
+  @doc false
+  @spec result_policy(atom()) :: {module(), atom()}
+  def result_policy(operation) do
+    descriptor = descriptor!(operation)
+    {descriptor.result_owner, descriptor.result_policy}
+  end
+
   @spec operations() :: [atom()]
   def operations, do: @operations
 

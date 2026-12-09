@@ -36,7 +36,7 @@ defmodule ReqLLM.ModelInput do
     do: {call_opts, []}
 
   defp select_defaults(tuple_opts, operation) do
-    schema = option_schema(operation)
+    schema = ReqLLM.ModelOperation.option_schema(operation)
     fields = option_fields(schema)
     ambiguous_keys = Map.get(@ambiguous_keys, operation, [])
 
@@ -75,18 +75,6 @@ defmodule ReqLLM.ModelInput do
   defp valid_option?(key, value, %Zoi.Types.Keyword{fields: fields}) do
     match?({:ok, _validated}, Zoi.parse(Keyword.fetch!(fields, key), value))
   end
-
-  defp option_schema(:chat), do: ReqLLM.Generation.schema()
-  defp option_schema(:object), do: ReqLLM.Generation.schema()
-  defp option_schema(:embedding), do: ReqLLM.Embedding.schema()
-  defp option_schema(:image), do: ReqLLM.Images.schema()
-  defp option_schema(:transcription), do: ReqLLM.Transcription.schema()
-  defp option_schema(:speech), do: ReqLLM.Speech.schema()
-  defp option_schema(:rerank), do: ReqLLM.Rerank.schema()
-  defp option_schema(:compact), do: ReqLLM.Compaction.schema()
-  defp option_schema(:evaluate), do: ReqLLM.Evaluation.schema()
-  defp option_schema(:ocr), do: ReqLLM.OCR.schema()
-  defp option_schema(:video), do: ReqLLM.Video.schema()
 
   defp merge_defaults(defaults, call_opts) do
     Keyword.merge(defaults, call_opts)
