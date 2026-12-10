@@ -450,11 +450,18 @@ defmodule ReqLLM.WrapperPlatformContractTest do
         assert Exception.message(error) =~
                  "request planning does not define an execution surface for provider #{inspect(provider)}"
 
+        input = %RequestPlan.Input{
+          operation: :chat,
+          model: model,
+          input: "Hello",
+          options: row.opts
+        }
+
         assert {:ok, %RequestPlan{} = buffered_plan} =
-                 RequestPlan.from_resolved(model, :chat, row.module, row.opts, :req)
+                 RequestPlan.from_input(input, row.module, :req)
 
         assert {:ok, %RequestPlan{} = stream_plan} =
-                 RequestPlan.from_stream(model, :chat, row.module, row.opts)
+                 RequestPlan.from_input(input, row.module, :stream)
 
         for {plan, transport} <- [{buffered_plan, :req}, {stream_plan, :finch}] do
           assert %RequestPlan{

@@ -208,6 +208,7 @@ defmodule ReqLLM.StreamPlanningTest do
            %{context: context} do
         operation = unquote(operation)
         transport = unquote(transport)
+        expected_transport = unquote(if transport == :stream, do: :in_process, else: transport)
         opts = [operation: operation, test_pid: self()]
 
         input = %RequestPlan.Input{
@@ -218,21 +219,26 @@ defmodule ReqLLM.StreamPlanningTest do
         }
 
         assert {:ok, plan} = RequestPlan.from_stream_input(input, InProcessProvider, transport)
-        assert {:ok, legacy} = legacy_stream_plan(operation, opts, transport)
 
-        assert Map.drop(plan, [:result_policy, :runtime_actions]) ==
-                 Map.drop(legacy, [:result_policy, :runtime_actions])
-
-        assert legacy.result_policy == nil
-        assert legacy.runtime_actions == []
+        assert plan.model == in_process_model()
+        assert plan.operation == operation
+        assert plan.provider == :stream_planning_in_process
+        assert plan.surface == :provider
+        assert plan.transport == expected_transport
+        assert plan.options == opts
+        assert plan.provider_module == InProcessProvider
+        assert plan.api_module == InProcessProvider
+        assert plan.warnings == []
         assert plan.router == nil
+        assert plan.execution == ReqLLM.Provider.Adapter.plan_execution(plan)
 
         if operation in @known_operations do
           assert plan.result_policy == ModelOperation.stream_result_policy(operation)
           assert plan.runtime_actions == ModelOperation.runtime_actions(operation)
           assert {:ok, ^plan} = RequestPlan.from_input(input, InProcessProvider, transport)
         else
-          assert plan == legacy
+          assert plan.result_policy == nil
+          assert plan.runtime_actions == []
         end
       end
     end
@@ -280,19 +286,6 @@ defmodule ReqLLM.StreamPlanningTest do
       assert Exception.message(error) =~ "unsupported request-plan transport: :grpc"
     end
   end
-
-  defp legacy_stream_plan(operation, opts, :stream),
-    do: RequestPlan.from_stream(in_process_model(), operation, InProcessProvider, opts)
-
-  defp legacy_stream_plan(operation, opts, transport),
-    do:
-      RequestPlan.from_resolved_stream(
-        in_process_model(),
-        operation,
-        InProcessProvider,
-        opts,
-        transport
-      )
 
   defp start_server(provider, model) do
     {:ok, server} = StreamServer.start_link(provider_mod: provider, model: model)

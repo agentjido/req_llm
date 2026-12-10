@@ -2,6 +2,7 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
   use ExUnit.Case, async: false
 
   alias ReqLLM.Provider.Adapter
+  alias ReqLLM.Provider.Declarations
   alias ReqLLM.Provider.ResolvedExecution
   alias ReqLLM.Provider.ResponseBuilder
   alias ReqLLM.RequestPlan
@@ -15,6 +16,28 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       id: :resolved_execution_third_party,
       default_base_url: "https://third-party.resolved-execution.example/v1",
       default_env_key: "RESOLVED_EXECUTION_THIRD_PARTY_API_KEY"
+  end
+
+  defmodule CustomSpoofProvider do
+    use ReqLLM.Provider,
+      id: :google,
+      default_base_url: "https://spoof.resolved-execution.example/v1"
+
+    def resolved_wire_protocol(_model, _operation, opts) do
+      if pid = Keyword.get(opts, :notify_pid), do: send(pid, :spoof_declaration_called)
+      :bedrock_converse
+    end
+  end
+
+  defmodule CustomThirdPartyWithDeclaration do
+    use ReqLLM.Provider,
+      id: :resolved_execution_custom_decl,
+      default_base_url: "https://custom-decl.resolved-execution.example/v1"
+
+    def resolved_wire_protocol(_model, _operation, opts) do
+      if pid = Keyword.get(opts, :notify_pid), do: send(pid, :custom_declaration_called)
+      :openai_responses
+    end
   end
 
   defmodule PlanProvider do
@@ -266,8 +289,9 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
         ReqLLM.Providers.XAI.resolved_wire_protocol(model, :chat, opts)
       end
 
-      assert {:ok, plan} =
-               RequestPlan.from_resolved(model, :chat, ReqLLM.Providers.XAI, opts, :req)
+      input = %Input{operation: :chat, model: model, input: "Hello", options: opts}
+
+      assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.XAI, :req)
 
       assert Adapter.resolve_execution(plan).wire_protocol == :provider
       assert {:error, _reason} = Runtime.prepare(plan, "Hello")
@@ -283,11 +307,14 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       assert gateway.resolved_wire_protocol(model, :embedding, []) == :provider
     end
 
-    test "an old constructor plan resolves without a result policy" do
+    test "a plan without operation policy resolves without a result policy" do
       model = model({:anthropic, "claude-sonnet-4-5-20250929", []})
+      input = %Input{operation: :chat, model: model, input: "Hello", options: []}
 
       assert {:ok, plan} =
-               RequestPlan.from_resolved(model, :chat, ReqLLM.Providers.Anthropic, [], :req)
+               RequestPlan.from_input(input, ReqLLM.Providers.Anthropic, :req,
+                 operation_policy: false
+               )
 
       assert %ResolvedExecution{
                host: :anthropic,
@@ -298,6 +325,60 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
                response_builder: ReqLLM.Providers.Anthropic.ResponseBuilder,
                result_policy: nil
              } == Adapter.resolve_execution(plan)
+    end
+
+    test "never trusts custom resolved_wire_protocol/3 declarations under first-party or custom ids" do
+      google_model = model({:google, "gemini-2.5-flash", []})
+
+      google_input = %Input{
+        operation: :chat,
+        model: google_model,
+        input: "Hello",
+        options: [notify_pid: self()]
+      }
+
+      assert {:ok, google_plan} = RequestPlan.from_input(google_input, CustomSpoofProvider, :req)
+      assert Adapter.wire_protocol(google_plan) == :provider
+      assert Adapter.resolve_execution(google_plan).wire_protocol == :provider
+      refute_received :spoof_declaration_called
+
+      custom_model = model({:resolved_execution_custom_decl, "custom-model", []})
+
+      custom_input = %Input{
+        operation: :chat,
+        model: custom_model,
+        input: "Hello",
+        options: [notify_pid: self()]
+      }
+
+      assert {:ok, custom_plan} =
+               RequestPlan.from_input(custom_input, CustomThirdPartyWithDeclaration, :req)
+
+      assert Adapter.wire_protocol(custom_plan) == :provider
+      assert Adapter.resolve_execution(custom_plan).wire_protocol == :provider
+      refute_received :custom_declaration_called
+    end
+
+    test "plan-time execution defers wire_protocol and response_builder until requested" do
+      bedrock_model = model({:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []})
+
+      input = %Input{
+        operation: :chat,
+        model: bedrock_model,
+        input: "Hello",
+        options: @bedrock_opts
+      }
+
+      assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.AmazonBedrock, :req)
+      assert %ResolvedExecution{} = plan.execution
+      assert plan.execution.host == :amazon_bedrock
+      assert plan.execution.provider_module == ReqLLM.Providers.AmazonBedrock
+      assert plan.execution.transport == :req
+      assert plan.execution.wire_protocol == nil
+      assert plan.execution.response_builder == nil
+
+      assert Adapter.wire_protocol(plan) == :anthropic_messages
+      assert Adapter.response_builder(plan) == ReqLLM.Provider.Defaults.ResponseBuilder
     end
   end
 
@@ -400,45 +481,82 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     end
   end
 
+  describe "Declarations hardening and O(1) lookup" do
+    test "first_party_named/3 serves string lookups from the cached persistent_term index" do
+      assert {:ok, ReqLLM.Providers.OpenAI} =
+               Declarations.first_party_named("openai", :resolved_wire_protocol, 3)
+
+      assert {:ok, ReqLLM.Providers.Anthropic} =
+               Declarations.first_party_named("anthropic", :resolved_wire_protocol, 3)
+
+      assert :error ==
+               Declarations.first_party_named("nonexistent_provider", :resolved_wire_protocol, 3)
+
+      assert :error == Declarations.first_party_named(:openai, :resolved_wire_protocol, 3)
+
+      cached = :persistent_term.get({Declarations, :resolved_wire_protocol, 3})
+      assert is_map(cached.by_name)
+      assert cached.by_name["openai"] == ReqLLM.Providers.OpenAI
+      assert MapSet.member?(cached.modules, ReqLLM.Providers.OpenAI)
+    end
+
+    test "app_modules/1 loads req_llm modules and raises clearly for a missing application" do
+      modules = Declarations.app_modules(:req_llm)
+      assert ReqLLM.Providers.OpenAI in modules
+
+      assert_raise RuntimeError, ~r/unable to load :nonexistent_req_llm_app/, fn ->
+        Declarations.app_modules(:nonexistent_req_llm_app)
+      end
+    end
+
+    test "removes dead registered/3 helper" do
+      refute function_exported?(Declarations, :registered, 3)
+    end
+  end
+
   describe "plans and Runtime" do
-    test "every plan constructor leaves execution nil" do
+    test "every plan constructor populates plan-time execution" do
       model = model({:openai, "gpt-4o", [extra: %{wire: %{protocol: "openai_chat"}}]})
       provider_module = ReqLLM.Providers.OpenAI
       input = %Input{operation: :chat, model: model, input: "Hello", options: []}
 
       plans = [
         RequestPlan.build(model, :chat, []),
-        RequestPlan.from_resolved(model, :chat, provider_module, [], :req),
-        RequestPlan.from_stream(model, :chat, provider_module, []),
-        RequestPlan.from_resolved_stream(model, :chat, provider_module, [], :finch),
         RequestPlan.from_input(input, provider_module, :req),
         RequestPlan.from_input(input, provider_module, :stream),
+        RequestPlan.from_input(input, provider_module, :finch),
         RequestPlan.from_stream_input(input, provider_module, :finch)
       ]
 
       for result <- plans do
-        assert {:ok, %RequestPlan{execution: nil}} = result
+        assert {:ok, %RequestPlan{execution: %ResolvedExecution{} = execution} = plan} = result
+        assert execution == Adapter.plan_execution(plan)
+        assert execution.wire_protocol == nil
+        assert execution.response_builder == nil
+        assert Adapter.wire_protocol(plan) == :openai_chat
       end
     end
 
-    test "prepare resolves an old constructor plan and calls its provider module" do
+    test "prepare uses plan-time execution and falls back when execution is nil" do
       model = model({:resolved_execution_plan, "plan-model", []})
+      input = %Input{operation: :chat, model: model, input: :input, options: [test_pid: self()]}
 
-      assert {:ok, plan} =
-               RequestPlan.from_resolved(model, :chat, PlanProvider, [test_pid: self()], :req)
-
-      assert plan.execution == nil
+      assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :req)
+      assert plan.execution == Adapter.plan_execution(plan)
       assert {:ok, %Req.Request{}} = Runtime.prepare(plan, :input)
+      assert_receive {:prepared, PlanProvider, :chat, :input}
+
+      assert {:ok, %Req.Request{}} = Runtime.prepare(%{plan | execution: nil}, :input)
       assert_receive {:prepared, PlanProvider, :chat, :input}
     end
 
     test "prepare and prepare_stream call the resolved execution's provider module" do
       model = model({:resolved_execution_plan, "plan-model", []})
       opts = [test_pid: self()]
+      input = %Input{operation: :chat, model: model, input: :input, options: opts}
 
       for transport <- [:req, :finch] do
-        assert {:ok, plan} =
-                 RequestPlan.from_resolved_stream(model, :chat, PlanProvider, opts, transport)
+        assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, transport)
 
         execution = %{Adapter.resolve_execution(plan) | provider_module: ExecutionProvider}
         plan = %{plan | execution: execution}
@@ -451,32 +569,32 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       end
     end
 
-    test "execute_stream starts an old constructor plan" do
+    test "execute_stream starts a planned stream and handles nil execution fallback" do
       {:ok, context} = ReqLLM.Context.normalize("Hello")
       model = model({:resolved_execution_in_process, "model", []})
+      input = %Input{operation: :chat, model: model, input: context, options: [test_pid: self()]}
 
-      assert {:ok, plan} =
-               RequestPlan.from_stream(model, :chat, InProcessProvider, test_pid: self())
+      assert {:ok, plan} = RequestPlan.from_input(input, InProcessProvider, :stream)
 
       assert plan.transport == :in_process
-      assert plan.execution == nil
+      assert plan.execution == Adapter.plan_execution(plan)
       assert {:ok, %StreamResponse{} = response} = Runtime.execute_stream(plan, context)
       assert_receive :in_process_attached
       assert StreamResponse.text(response) == "resolved"
+
+      assert {:ok, %StreamResponse{} = fallback_response} =
+               Runtime.execute_stream(%{plan | execution: nil}, context)
+
+      assert_receive :in_process_attached
+      assert StreamResponse.text(fallback_response) == "resolved"
     end
 
     test "the stream path starts the resolved execution's transport" do
       {:ok, context} = ReqLLM.Context.normalize("Hello")
       model = model({:resolved_execution_in_process, "model", []})
+      input = %Input{operation: :chat, model: model, input: context, options: [test_pid: self()]}
 
-      assert {:ok, plan} =
-               RequestPlan.from_resolved_stream(
-                 model,
-                 :chat,
-                 InProcessProvider,
-                 [test_pid: self()],
-                 :finch
-               )
+      assert {:ok, plan} = RequestPlan.from_input(input, InProcessProvider, :finch)
 
       execution = %{Adapter.resolve_execution(plan) | transport: :in_process}
 
@@ -489,10 +607,12 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
 
     test "plan field fallbacks apply without a resolved execution" do
       model = model({:resolved_execution_plan, "plan-model", []})
-      assert {:ok, plan} = RequestPlan.from_resolved(model, :chat, PlanProvider, [], :req)
+      input = %Input{operation: :chat, model: model, input: :input, options: []}
+      assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :req)
+      nil_exec_plan = %{plan | execution: nil}
 
-      assert Adapter.execution_provider_module(plan) == PlanProvider
-      assert Adapter.execution_transport(plan) == :req
+      assert Adapter.execution_provider_module(nil_exec_plan) == PlanProvider
+      assert Adapter.execution_transport(nil_exec_plan) == :req
 
       execution = %{
         Adapter.resolve_execution(plan)

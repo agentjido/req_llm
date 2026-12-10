@@ -1,11 +1,31 @@
 defmodule ReqLLM.Provider.Adapter do
   @moduledoc false
 
+  alias ReqLLM.Provider.Declarations
   alias ReqLLM.Provider.ResolvedExecution
   alias ReqLLM.Provider.ResponseBuilder
   alias ReqLLM.RequestPlan
 
   @generation_operations [:chat, :object]
+
+  @doc """
+  Builds the plan-time execution record from values the plan already holds
+  without calling provider routing or response-builder resolution.
+
+  `wire_protocol` and `response_builder` remain nil until requested through
+  `wire_protocol/1`, `response_builder/1`, or `resolve_execution/1`, avoiding
+  unused per-request routing work.
+  """
+  @spec plan_execution(RequestPlan.t()) :: ResolvedExecution.t()
+  def plan_execution(%RequestPlan{} = plan) do
+    %ResolvedExecution{
+      host: plan.model.provider,
+      provider_module: plan.provider_module,
+      api_module: plan.api_module,
+      transport: plan.transport,
+      result_policy: plan.result_policy
+    }
+  end
 
   @doc """
   Resolves the execution of a planned request from values the plan already
@@ -19,27 +39,49 @@ defmodule ReqLLM.Provider.Adapter do
 
   `wire_protocol` names the body format. The OpenAI and Anthropic request-plan
   surfaces state it first. Otherwise a first-party provider module states it
-  through its internal `resolved_wire_protocol/3` declaration, a pure function
-  of the model, the operation, and the plan options. A module without the
-  declaration, including every third-party provider, resolves to `:provider`.
+  through its internal `resolved_wire_protocol/3` declaration looked up via
+  `ReqLLM.Provider.Declarations`, a pure function of the model, the operation,
+  and the plan options. Custom modules, including custom modules registered
+  under a first-party provider id, resolve to `:provider`.
 
-  The plan's provider module is loaded before the declaration check, because
-  the request calls that module next. The plan options have not passed the
-  provider's option validation yet, so a declaration that raises on them
-  resolves to `:provider` and the provider reports the error as before.
+  The plan options have not passed the provider's option validation yet, so a
+  declaration that raises on them resolves to `:provider` and the provider
+  reports the error as before.
   """
   @spec resolve_execution(RequestPlan.t()) :: ResolvedExecution.t()
   def resolve_execution(%RequestPlan{} = plan) do
     %ResolvedExecution{
       host: plan.model.provider,
       provider_module: plan.provider_module,
-      wire_protocol: wire_protocol(plan),
+      wire_protocol: compute_wire_protocol(plan),
       api_module: plan.api_module,
       transport: plan.transport,
-      response_builder: response_builder(plan),
+      response_builder: compute_response_builder(plan),
       result_policy: plan.result_policy
     }
   end
+
+  @doc """
+  Returns the wire protocol for a planned request, computing it lazily when the
+  plan's execution record does not already hold one.
+  """
+  @spec wire_protocol(RequestPlan.t()) :: ResolvedExecution.wire_protocol()
+  def wire_protocol(%RequestPlan{execution: %ResolvedExecution{wire_protocol: protocol}})
+      when not is_nil(protocol),
+      do: protocol
+
+  def wire_protocol(%RequestPlan{} = plan), do: compute_wire_protocol(plan)
+
+  @doc """
+  Returns the response builder for a planned request, computing it lazily when
+  the plan's execution record does not already hold one.
+  """
+  @spec response_builder(RequestPlan.t()) :: module() | nil
+  def response_builder(%RequestPlan{execution: %ResolvedExecution{response_builder: builder}})
+      when not is_nil(builder),
+      do: builder
+
+  def response_builder(%RequestPlan{} = plan), do: compute_response_builder(plan)
 
   @doc """
   Returns the provider module of a plan's resolved execution, or the plan's own
@@ -64,21 +106,25 @@ defmodule ReqLLM.Provider.Adapter do
 
   def execution_transport(%RequestPlan{transport: transport}), do: transport
 
-  defp wire_protocol(%RequestPlan{surface: :openai_chat_completions}), do: :openai_chat
-  defp wire_protocol(%RequestPlan{surface: :openai_responses}), do: :openai_responses
-  defp wire_protocol(%RequestPlan{surface: :anthropic_messages}), do: :anthropic_messages
+  defp compute_wire_protocol(%RequestPlan{surface: :openai_chat_completions}), do: :openai_chat
+  defp compute_wire_protocol(%RequestPlan{surface: :openai_responses}), do: :openai_responses
+  defp compute_wire_protocol(%RequestPlan{surface: :anthropic_messages}), do: :anthropic_messages
 
-  defp wire_protocol(%RequestPlan{provider_module: provider_module} = plan) do
-    if declares_wire_protocol?(provider_module) do
-      declared_wire_protocol(provider_module, plan)
-    else
-      :provider
+  defp compute_wire_protocol(%RequestPlan{provider_module: provider_module} = plan) do
+    case Declarations.first_party(plan.model.provider, :resolved_wire_protocol, 3) do
+      {:ok, ^provider_module} ->
+        declared_wire_protocol(provider_module, plan)
+
+      {:ok, _other_module} ->
+        :provider
+
+      :error ->
+        if Declarations.first_party_module?(provider_module, :resolved_wire_protocol, 3) do
+          declared_wire_protocol(provider_module, plan)
+        else
+          :provider
+        end
     end
-  end
-
-  defp declares_wire_protocol?(provider_module) do
-    Code.ensure_loaded?(provider_module) and
-      function_exported?(provider_module, :resolved_wire_protocol, 3)
   end
 
   defp declared_wire_protocol(provider_module, %RequestPlan{} = plan) do
@@ -87,11 +133,11 @@ defmodule ReqLLM.Provider.Adapter do
     _error -> :provider
   end
 
-  defp response_builder(%RequestPlan{operation: operation, transport: :req})
+  defp compute_response_builder(%RequestPlan{operation: operation, transport: :req})
        when operation not in @generation_operations,
        do: nil
 
-  defp response_builder(%RequestPlan{model: model}) do
+  defp compute_response_builder(%RequestPlan{model: model}) do
     ResponseBuilder.for_model(model)
   rescue
     _error -> nil

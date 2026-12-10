@@ -1,8 +1,8 @@
 defmodule ReqLLM.Provider.ResolvedExecution do
   @moduledoc false
 
-  @enforce_keys [:host, :provider_module, :wire_protocol, :api_module, :transport]
-  defstruct @enforce_keys ++ [response_builder: nil, result_policy: nil]
+  @enforce_keys [:host, :provider_module, :api_module, :transport]
+  defstruct @enforce_keys ++ [wire_protocol: nil, response_builder: nil, result_policy: nil]
 
   @typedoc """
   The body format a request uses, independent of the host that serves it.
@@ -31,7 +31,7 @@ defmodule ReqLLM.Provider.ResolvedExecution do
   @type t :: %__MODULE__{
           host: atom(),
           provider_module: module(),
-          wire_protocol: wire_protocol(),
+          wire_protocol: wire_protocol() | nil,
           api_module: module(),
           transport: ReqLLM.RequestPlan.transport(),
           response_builder: module() | nil,

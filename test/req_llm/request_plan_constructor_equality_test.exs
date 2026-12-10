@@ -327,7 +327,17 @@ defmodule ReqLLM.RequestPlanConstructorEqualityTest do
     |> Enum.zip(new_results)
     |> Enum.zip(cases)
     |> Enum.each(fn {{old, new}, input} ->
-      assert new == old, "build/3 differs for #{inspect(input, limit: 8)}"
+      case new do
+        {:ok, %RequestPlan{} = plan} ->
+          assert plan.execution == ReqLLM.Provider.Adapter.plan_execution(plan),
+                 "plan-time execution differs for #{inspect(input, limit: 8)}"
+
+          assert {:ok, %{plan | execution: nil}} == old,
+                 "build/3 differs for #{inspect(input, limit: 8)}"
+
+        other ->
+          assert other == old, "build/3 differs for #{inspect(input, limit: 8)}"
+      end
     end)
 
     assert new_output == old_output
@@ -389,7 +399,7 @@ defmodule ReqLLM.RequestPlanConstructorEqualityTest do
 
   defp edge_inputs do
     inline_structs = Enum.map(inline_models(), &LLMDB.Model.new!/1)
-    gpt = ReqLLM.model!("openai:gpt-4o")
+    gpt = ReqLLM.model!(%{provider: :openai, id: "gpt-4o"})
 
     inline_models() ++
       inline_structs ++
@@ -418,11 +428,11 @@ defmodule ReqLLM.RequestPlanConstructorEqualityTest do
         end)
 
       assert length(catalog) > 1000
-      assert count > 190_000
+      assert count >= length(catalog) * 75
     end
 
     test "for inline, unknown, tuple, router, and invalid inputs" do
-      gpt = ReqLLM.model!("openai:gpt-4o")
+      gpt = ReqLLM.model!(%{provider: :openai, id: "gpt-4o"})
 
       cases =
         for model_input <- edge_inputs(),

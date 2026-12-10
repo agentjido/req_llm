@@ -2,6 +2,7 @@ defmodule ReqLLM.RequestPlan do
   @moduledoc false
 
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.Provider.Adapter
   alias ReqLLM.Provider.Declarations
   alias ReqLLM.RequestPlan.Input
 
@@ -55,88 +56,19 @@ defmodule ReqLLM.RequestPlan do
          :ok <- validate_operation(operation),
          {merged_opts, input_warnings} <-
            ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
-         {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input),
-         {:ok, %Input{model: model} = input} <- Input.resolve(model, operation, nil, merged_opts),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, namespaced_opts, namespace_warnings} <-
-           ReqLLM.Provider.Options.Namespace.normalize(
-             provider_module,
-             operation,
-             model,
-             merged_opts
-           ),
-         {:ok, flat_opts} <-
-           ReqLLM.Provider.Options.normalize_flat_provider_options(
-             provider_module,
-             namespaced_opts
-           ),
-         normalized_opts <- normalize_options(flat_opts),
-         {:ok, surface, api_module, surface_warnings} <-
-           resolve_surface(model, provider_module),
-         {:ok, transport, transport_warnings} <-
-           resolve_transport(surface, normalized_opts),
-         {:ok, plan} <-
-           from_input(
-             %{input | options: canonicalize(normalized_opts)},
-             provider_module,
-             transport,
-             surface: {surface, api_module, surface_warnings},
-             operation_policy: false
-           ) do
-      {:ok,
-       %{
-         plan
-         | warnings: input_warnings ++ namespace_warnings ++ plan.warnings ++ transport_warnings
-       }}
+         {:ok, %LLMDB.Model{} = model} <- resolve_build_model(model_input),
+         {:ok, provider_module} <- ReqLLM.provider(model.provider) do
+      input = %Input{operation: operation, model: model, input: nil, options: merged_opts}
+
+      from_input(input, provider_module, :declared,
+        input_warnings: input_warnings,
+        operation_policy: false
+      )
     end
   end
 
   def build(_model_input, _operation, opts) do
     invalid_parameter("options must be a keyword list, got: #{inspect(opts)}")
-  end
-
-  @doc """
-  Describes an operation after its boundary has resolved the model, selected the
-  provider module, and merged its options.
-
-  This constructor does not resolve or enrich the model, look up a provider,
-  process options, or call transport callbacks. The caller supplies the selected
-  transport using plan values: `:req` for buffered requests, `:finch` for HTTP
-  streams, `:websocket`, or `:in_process`. Options retain their order and values.
-
-  OpenAI and Anthropic chat/object operations retain their existing surface
-  resolution and WebSocket restrictions. Other routes use `:provider` with the
-  selected provider module as `api_module`; their current callbacks still own
-  endpoint and payload selection.
-  Single and batch embeddings share `:embedding`. Video submission, polling,
-  upload and retrieval use their existing distinct provider operation atoms.
-
-  This is a description, not a capability check or an execution entry point.
-  `build/3` remains the compatibility boundary for existing chat/object callers
-  and the public diagnostic.
-  """
-  @spec from_resolved(LLMDB.Model.t(), operation(), module(), keyword(), transport()) ::
-          {:ok, t()} | {:error, term()}
-  def from_resolved(%LLMDB.Model{} = model, operation, provider_module, opts, transport) do
-    with :ok <- validate_options(opts),
-         :ok <- validate_resolved_operation(operation),
-         :ok <- validate_resolved_transport(transport),
-         {:ok, surface, api_module, warnings} <-
-           resolve_operation_surface(model, operation, provider_module),
-         :ok <- validate_resolved_surface_transport(surface, transport) do
-      {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: transport,
-         options: opts,
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: warnings
-       }}
-    end
   end
 
   @doc """
@@ -147,20 +79,21 @@ defmodule ReqLLM.RequestPlan do
   own option and input processing before it calls this constructor, so the
   input's options are the provider-facing options.
 
-  `:req` plans as `from_resolved/5`, `:stream` plans as `from_stream/4`, and an
-  explicit stream transport plans as `from_resolved_stream/5`. Their fields,
-  warnings, and errors are unchanged. The plan also records the Router, the
-  operation's runtime actions, and its result policy from
-  `ReqLLM.ModelOperation`: the buffered policy for `:req` and the stream policy
-  for a stream transport. An operation without a stream policy cannot plan a
-  stream.
+  `:req` plans a buffered request, `:stream` selects the provider's stream
+  transport, `:declared` normalizes options and resolves a provider's declared
+  chat/object surface and transport, and an explicit stream transport plans
+  that transport directly. The plan records the Router, the operation's runtime
+  actions, and its result policy from `ReqLLM.ModelOperation`: the buffered
+  policy for `:req` and the stream policy for a stream transport. An operation
+  without a stream policy cannot plan a stream.
 
-  Every constructor leaves `execution` nil. `ReqLLM.Runtime` resolves it through
-  `ReqLLM.Provider.Adapter.resolve_execution/1` before execution, so plans from
-  every constructor stay equal to each other.
+  Every constructor populates `execution` at plan time via
+  `ReqLLM.Provider.Adapter.plan_execution/1`, carrying `host`,
+  `provider_module`, `api_module`, `transport`, and `result_policy` while
+  leaving `wire_protocol` and `response_builder` lazy until requested through
+  `ReqLLM.Provider.Adapter`.
 
-  `build/3` plans through this constructor with two named options that keep its
-  existing plan:
+  Declared-surface callers plan through this constructor with named options:
 
     * `:surface` - a `{surface, api_module, warnings}` value the caller already
       resolved from the provider's declared request surface. The plan uses it
@@ -168,23 +101,62 @@ defmodule ReqLLM.RequestPlan do
       missing or invalid declaration is the caller's error, not a fallback to
       `:provider`.
     * `:operation_policy` - `false` leaves the result policy nil and the
-      runtime actions empty. The default is `true`.
+      runtime actions empty. The default is `true` (and `false` for `:declared`).
+    * `:input_warnings` - warnings gathered before `from_input/4` (such as
+      tuple-model default warnings) to prepend in deterministic order.
   """
-  @spec from_input(Input.t(), module(), transport() | :stream, keyword()) ::
+  @spec from_input(Input.t(), module(), transport() | :stream | :declared, keyword()) ::
           {:ok, t()} | {:error, term()}
-  def from_input(
-        %Input{operation: operation} = input,
-        provider_module,
-        transport,
-        plan_opts \\ []
-      ) do
+  def from_input(input, provider_module, transport, plan_opts \\ [])
+
+  def from_input(%Input{operation: operation} = input, provider_module, :declared, plan_opts) do
+    with :ok <- validate_options(input.options),
+         :ok <- validate_operation(operation),
+         {:ok, namespaced_opts, namespace_warnings} <-
+           ReqLLM.Provider.Options.Namespace.normalize(
+             provider_module,
+             operation,
+             input.model,
+             input.options
+           ),
+         {:ok, flat_opts} <-
+           ReqLLM.Provider.Options.normalize_flat_provider_options(
+             provider_module,
+             namespaced_opts
+           ),
+         normalized_opts <- normalize_options(flat_opts),
+         {:ok, surface, api_module, surface_warnings} <-
+           resolve_surface(input.model, provider_module),
+         {:ok, transport, transport_warnings} <-
+           resolve_transport(surface, normalized_opts),
+         {:ok, plan} <-
+           from_input(
+             %{input | options: canonicalize(normalized_opts)},
+             provider_module,
+             transport,
+             surface: {surface, api_module, surface_warnings},
+             operation_policy: Keyword.get(plan_opts, :operation_policy, false)
+           ) do
+      input_warnings = Keyword.get(plan_opts, :input_warnings, [])
+
+      {:ok,
+       %{
+         plan
+         | warnings: input_warnings ++ namespace_warnings ++ plan.warnings ++ transport_warnings
+       }}
+    end
+  end
+
+  def from_input(%Input{operation: operation} = input, provider_module, transport, plan_opts) do
     with :ok <- validate_resolved_operation(operation),
          {:ok, plan} <-
-           plan_input(input, provider_module, transport, Keyword.get(plan_opts, :surface)) do
-      put_operation_policy(
-        %{plan | router: input.router},
-        Keyword.get(plan_opts, :operation_policy, true)
-      )
+           plan_input(input, provider_module, transport, Keyword.get(plan_opts, :surface)),
+         {:ok, plan} <-
+           put_operation_policy(
+             %{plan | router: input.router},
+             Keyword.get(plan_opts, :operation_policy, true)
+           ) do
+      {:ok, put_execution(plan)}
     end
   end
 
@@ -201,6 +173,10 @@ defmodule ReqLLM.RequestPlan do
     end
   end
 
+  defp put_execution(%__MODULE__{} = plan) do
+    %{plan | execution: Adapter.plan_execution(plan)}
+  end
+
   @doc """
   Plans a stream started by a low-level stream entry point from a resolved
   planning input.
@@ -213,30 +189,52 @@ defmodule ReqLLM.RequestPlan do
   @spec from_stream_input(Input.t(), module(), transport() | :stream) ::
           {:ok, t()} | {:error, term()}
   def from_stream_input(%Input{operation: operation} = input, provider_module, transport)
-      when transport != :req do
+      when transport != :req and transport != :declared do
     if stream_operation?(operation) do
       from_input(input, provider_module, transport)
     else
-      plan_input(input, provider_module, transport)
+      with {:ok, plan} <- plan_input(input, provider_module, transport) do
+        {:ok, put_execution(plan)}
+      end
     end
   end
 
-  @doc false
-  @spec from_stream(LLMDB.Model.t(), operation(), module(), keyword()) ::
-          {:ok, t()} | {:error, term()}
-  def from_stream(%LLMDB.Model{} = model, operation, provider_module, opts) do
+  defp resolve_build_model(%LLMDB.Model{} = model), do: ReqLLM.model(model)
+  defp resolve_build_model(%{} = model) when not is_struct(model), do: ReqLLM.model(model)
+
+  defp resolve_build_model(model_input) do
+    with {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input) do
+      ReqLLM.model(model)
+    end
+  end
+
+  defp from_resolved(%LLMDB.Model{} = model, operation, provider_module, opts) do
+    with :ok <- validate_options(opts),
+         {:ok, surface, api_module, warnings} <-
+           resolve_operation_surface(model, operation, provider_module) do
+      {:ok,
+       %__MODULE__{
+         model: model,
+         operation: operation,
+         provider: model.provider,
+         surface: surface,
+         transport: :req,
+         options: opts,
+         provider_module: provider_module,
+         api_module: api_module,
+         warnings: warnings
+       }}
+    end
+  end
+
+  defp from_stream(%LLMDB.Model{} = model, operation, provider_module, opts) do
     with {:ok, transport} <-
-           normalize_stream_transport(
-             ReqLLM.Provider.Adapter.stream_transport(provider_module, model, opts)
-           ) do
+           normalize_stream_transport(Adapter.stream_transport(provider_module, model, opts)) do
       from_resolved_stream(model, operation, provider_module, opts, transport)
     end
   end
 
-  @doc false
-  @spec from_resolved_stream(LLMDB.Model.t(), operation(), module(), keyword(), transport()) ::
-          {:ok, t()} | {:error, term()}
-  def from_resolved_stream(%LLMDB.Model{} = model, operation, provider_module, opts, transport) do
+  defp from_resolved_stream(%LLMDB.Model{} = model, operation, provider_module, opts, transport) do
     with :ok <- validate_options(opts),
          :ok <- validate_resolved_transport(transport) do
       {surface, api_module, warnings} =
@@ -295,7 +293,7 @@ defmodule ReqLLM.RequestPlan do
   end
 
   defp plan_input(input, provider_module, :req),
-    do: from_resolved(input.model, input.operation, provider_module, input.options, :req)
+    do: from_resolved(input.model, input.operation, provider_module, input.options)
 
   defp plan_input(input, provider_module, :stream),
     do: from_stream(input.model, input.operation, provider_module, input.options)
@@ -342,11 +340,6 @@ defmodule ReqLLM.RequestPlan do
   defp normalize_stream_transport(:http), do: {:ok, :finch}
   defp normalize_stream_transport(:websocket), do: {:ok, :websocket}
   defp normalize_stream_transport(:in_process), do: {:ok, :in_process}
-
-  defp validate_resolved_surface_transport(:provider, _transport), do: :ok
-
-  defp validate_resolved_surface_transport(surface, transport),
-    do: validate_transport_surface(surface, true, transport)
 
   defp resolve_operation_surface(model, operation, provider_module)
        when operation in [:chat, :object] do

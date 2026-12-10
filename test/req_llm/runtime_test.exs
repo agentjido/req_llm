@@ -48,7 +48,9 @@ defmodule ReqLLM.RuntimeTest do
       )
 
     opts = [owner: self(), request: request, schema: schema, duplicate: 1, duplicate: 2]
-    assert {:ok, plan} = RequestPlan.from_resolved(model, :ocr, Provider, opts, :req)
+
+    input_plan = %RequestPlan.Input{operation: :ocr, model: model, input: input, options: opts}
+    assert {:ok, plan} = RequestPlan.from_input(input_plan, Provider, :req)
     result_ref = make_ref()
 
     policy = fn %Req.Response{status: 202, body: {:decoded, "wire response"}} ->
@@ -75,7 +77,9 @@ defmodule ReqLLM.RuntimeTest do
       )
 
     opts = [owner: owner, request: request, schema: schema, duplicate: 1, duplicate: 2]
-    assert {:ok, plan} = RequestPlan.from_resolved(model, :video, Provider, opts, :req)
+
+    input_plan = %RequestPlan.Input{operation: :video, model: model, input: :input, options: opts}
+    assert {:ok, plan} = RequestPlan.from_input(input_plan, Provider, :req)
     assert {:ok, ^request} = Runtime.prepare(plan, :input)
     assert_receive {:prepared, :video, ^model, :input, ^opts}
     refute_received {:sent, _}
@@ -99,8 +103,14 @@ defmodule ReqLLM.RuntimeTest do
     {:ok, context} = ReqLLM.Context.normalize("Hello")
     opts = [owner: self(), operation: :chat]
 
-    assert {:ok, plan} =
-             RequestPlan.from_resolved(model, :chat, StreamProvider, opts, :in_process)
+    input_plan = %RequestPlan.Input{
+      operation: :chat,
+      model: model,
+      input: context,
+      options: opts
+    }
+
+    assert {:ok, plan} = RequestPlan.from_input(input_plan, StreamProvider, :in_process)
 
     assert {:ok, response} = Runtime.execute_stream(plan, context)
     assert ReqLLM.StreamResponse.text(response) == "planned stream"
@@ -126,7 +136,15 @@ defmodule ReqLLM.RuntimeTest do
   test "passes preparation errors through without sending or applying the policy" do
     error = ReqLLM.Error.Invalid.Parameter.exception(parameter: "provider preparation failed")
     model = %LLMDB.Model{provider: :runtime_test, id: "outside-the-catalog"}
-    assert {:ok, plan} = RequestPlan.from_resolved(model, :speech, Provider, [error: error], :req)
+
+    input_plan = %RequestPlan.Input{
+      operation: :speech,
+      model: model,
+      input: :input,
+      options: [error: error]
+    }
+
+    assert {:ok, plan} = RequestPlan.from_input(input_plan, Provider, :req)
 
     assert Runtime.prepare(plan, :input) == {:error, error}
 
