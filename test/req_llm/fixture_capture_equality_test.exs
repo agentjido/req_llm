@@ -346,6 +346,7 @@ defmodule ReqLLM.FixtureCaptureEqualityTest do
   alias ReqLLM.FixtureCaptureEqualityTest.OldCapture
   alias ReqLLM.Streaming.Fixtures.HTTPContext
   alias ReqLLM.StreamServer
+  alias ReqLLM.Test.Billing.{Capture, Run}
 
   @moduletag :tmp_dir
 
@@ -776,6 +777,158 @@ defmodule ReqLLM.FixtureCaptureEqualityTest do
     end
   end
 
+  describe "stream_observer/3" do
+    test "returns a no-op observer when path is nil or backend is unavailable", %{path: path} do
+      context = stream_context(@header_sets[:plain], 200, [])
+      finch_request = Finch.build(:post, "https://api.example.test/v1/responses", [], "{}")
+
+      nil_observer = FixtureCapture.stream_observer(nil, context, finch_request)
+      assert :ok == nil_observer.(:request)
+      assert :ok == nil_observer.({:data, "chunk"})
+
+      missing_observer =
+        FixtureCapture.stream_observer(
+          path,
+          context,
+          finch_request,
+          ReqLLM.FixtureCaptureEqualityTest.MissingBackend
+        )
+
+      assert :ok == missing_observer.(:request)
+      assert :ok == missing_observer.(:done)
+    end
+
+    test "dispatches stream events through ReqLLM.Step.Fixture.Backend", %{tmp_dir: tmp_dir} do
+      dir = Path.join(tmp_dir, "billing_stream_observer")
+      Run.create!(dir, [], budget_micros: 1_000, max_requests: 5)
+      attempt = Run.reserve!(dir, %{case_id: "stream_observer_case"}, 100)
+      fixture_path = Path.join([dir, "transcripts", "#{attempt["fixture"]}.json"])
+
+      context =
+        HTTPContext.new("https://api.example.test/v1/responses", :post, %{
+          "authorization" => "Bearer sk-stream-secret",
+          "user-agent" => "req_llm"
+        })
+
+      finch_request =
+        Finch.build(
+          :post,
+          "https://api.example.test/v1/responses",
+          [{"content-type", "application/json"}],
+          Jason.encode!(%{"model" => "gpt-5", "stream" => true})
+        )
+
+      with_billing_run_env(dir, fn ->
+        observer = FixtureCapture.stream_observer(fixture_path, context, finch_request)
+
+        assert :ok == observer.(:request)
+        assert :ok == observer.({:status, 200})
+        assert :ok == observer.({:data, "data: ok\n\n"})
+        assert :ok == observer.(:done)
+      end)
+
+      raw_records = Run.records(dir, "raw.jsonl")
+      stream_records = Run.records(dir, "stream_events.jsonl")
+
+      assert Enum.map(raw_records, & &1["kind"]) == [
+               "request_started",
+               "transport_event",
+               "transport_event"
+             ]
+
+      [started | _] = raw_records
+      assert started["url"] == "https://api.example.test/v1/responses"
+      assert started["body"] == %{"model" => "gpt-5", "stream" => true}
+      assert started["headers"]["user-agent"] == "req_llm"
+      refute File.read!(Path.join(dir, "raw.jsonl")) =~ "sk-stream-secret"
+
+      assert [
+               %{
+                 "kind" => "wire_chunk",
+                 "sequence" => 0,
+                 "payload_b64" => payload_b64
+               }
+             ] = stream_records
+
+      assert Base.decode64!(payload_b64) == "data: ok\n\n"
+    end
+  end
+
+  describe "websocket capture" do
+    test "record(:websocket, path, frames) creates directories and writes responses_websocket_v1 JSON",
+         %{tmp_dir: tmp_dir} do
+      path = Path.join([tmp_dir, "nested", "ws", "session.json"])
+
+      frames = [
+        %{"direction" => "client", "event" => %{"type" => "response.create", "model" => "gpt-5"}},
+        %{"direction" => "server", "event" => %{"type" => "response.completed", "id" => "resp_1"}}
+      ]
+
+      assert :ok == FixtureCapture.record(:websocket, path, frames)
+      assert File.exists?(path)
+
+      raw = File.read!(path)
+      assert String.ends_with?(raw, "\n")
+
+      expected = %{
+        "format" => "responses_websocket_v1",
+        "request" => %{"url" => "wss://api.openai.com/v1/responses"},
+        "frames" => frames
+      }
+
+      assert raw == Jason.encode!(expected, pretty: true) <> "\n"
+      assert Jason.decode!(raw) == expected
+    end
+  end
+
+  describe "billing buffered_started/2 redaction" do
+    test "redacts all 14 sensitive headers before appending to raw.jsonl", %{tmp_dir: tmp_dir} do
+      dir = Path.join(tmp_dir, "billing_buffered_started")
+      Run.create!(dir, [], budget_micros: 1_000, max_requests: 5)
+      attempt = Run.reserve!(dir, %{case_id: "buffered_started_redaction"}, 100)
+      fixture_path = Path.join([dir, "transcripts", "#{attempt["fixture"]}.json"])
+      [model | _] = @models
+
+      sensitive_headers = [
+        {"Authorization", "Bearer sk-live-auth-secret"},
+        {"x-api-key", "live-secret-x-api-key"},
+        {"X-Goog-Api-Key", "live-secret-goog-key"},
+        {"x-amz-security-token", "live-secret-amz-token"},
+        {"anthropic-api-key", "live-secret-anthropic-key"},
+        {"openai-api-key", "live-secret-openai-key"},
+        {"x-auth-token", "live-secret-auth-token"},
+        {"bearer", "live-secret-bearer-token"},
+        {"api-key", "live-secret-generic-api-key"},
+        {"access-token", "live-secret-access-token"},
+        {"cookie", "session=live-secret-cookie"},
+        {"set-cookie", "session=live-secret-set-cookie"},
+        {"anthropic-organization-id", "live-secret-anthropic-org"},
+        {"openai-organization", "live-secret-openai-org"},
+        {"user-agent", "req_llm"}
+      ]
+
+      request = buffered_request(model, sensitive_headers, fixture_path, %{"model" => "m"})
+
+      with_billing_run_env(dir, fn ->
+        assert :ok == Capture.buffered_started(fixture_path, request)
+      end)
+
+      raw_text = File.read!(Path.join(dir, "raw.jsonl"))
+      assert [record] = Run.records(dir, "raw.jsonl")
+      assert record["kind"] == "request_started"
+      assert record["headers"]["user-agent"] == ["req_llm"]
+
+      for {key, secret} <- sensitive_headers, key != "user-agent" do
+        refute raw_text =~ secret
+
+        assert record["headers"][key] in [
+                 "[REDACTED]",
+                 ["[REDACTED:#{String.downcase(key)}]"]
+               ]
+      end
+    end
+  end
+
   defp assert_buffered_outcome(result, headers, resp_headers) do
     if {"content-type", "text/event-stream"} in resp_headers do
       assert {:raised, RuntimeError, "Legacy streaming path detected" <> _, _log} = result
@@ -896,6 +1049,21 @@ defmodule ReqLLM.FixtureCaptureEqualityTest do
 
   defp normalize_file(content) do
     String.replace(content, ~r/"captured_at": "[^"]*"/, ~s("captured_at": "<time>"))
+  end
+
+  defp with_billing_run_env(dir, fun) do
+    previous = System.get_env("REQ_LLM_BILLING_RUN")
+    System.put_env("REQ_LLM_BILLING_RUN", dir)
+
+    try do
+      fun.()
+    after
+      if is_nil(previous) do
+        System.delete_env("REQ_LLM_BILLING_RUN")
+      else
+        System.put_env("REQ_LLM_BILLING_RUN", previous)
+      end
+    end
   end
 
   defp normalize_log(log) do

@@ -241,9 +241,16 @@ defmodule ReqLLM.ModelInputRouterContractTest do
     end
 
     test "a catalog model does not warn" do
+      model =
+        :openai
+        |> LLMDB.models()
+        |> Enum.find(&(LLMDB.Model.effective_status(&1) == "active" and &1.catalog_only != true))
+
+      assert %LLMDB.Model{} = model
+
       output =
         capture_io(:stderr, fn ->
-          assert {:ok, %LLMDB.Model{}} = ReqLLM.model("openai:gpt-4o-mini")
+          assert {:ok, %LLMDB.Model{}} = ReqLLM.model("openai:#{model.id}")
         end)
 
       assert output == ""

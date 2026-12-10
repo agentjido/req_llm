@@ -31,6 +31,7 @@ defmodule ReqLLM.Streaming.FinchClient do
   requests with proper authentication, headers, and request body formatting.
   """
 
+  alias ReqLLM.FixtureCapture
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.Streaming.{Failure, Fixtures, Retry}
   alias ReqLLM.Streaming.Fixtures.HTTPContext
@@ -204,20 +205,8 @@ defmodule ReqLLM.Streaming.FinchClient do
     run_stream_with_options(finch_request, stream_server_pid, finch_name, stream_opts)
   end
 
-  defp fixture_observer(nil, _context, _request), do: fn _event -> :ok end
-
   defp fixture_observer(path, context, request) do
-    backend = ReqLLM.Step.Fixture.Backend
-
-    if Code.ensure_loaded?(backend) and function_exported?(backend, :observe_stream_event, 4) do
-      body = Fixtures.canonical_json_from_finch_request(request)
-
-      fn event ->
-        Function.capture(backend, :observe_stream_event, 4).(path, context, body, event)
-      end
-    else
-      fn _event -> :ok end
-    end
+    FixtureCapture.stream_observer(path, context, request)
   end
 
   defp run_stream_with_options(
