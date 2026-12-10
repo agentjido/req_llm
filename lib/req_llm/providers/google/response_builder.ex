@@ -12,30 +12,64 @@ defmodule ReqLLM.Providers.Google.ResponseBuilder do
 
   This fixes bug #271 where streaming responses with tool calls
   had `:stop` finish_reason instead of `:tool_calls`.
+
+  Both paths of the Gemini `generateContent` family (native Google and
+  Vertex Gemini) reduce into one internal `ReqLLM.Provider.Reduction` value
+  and project it with `to_response/2`. A streamed value is rendered from its
+  chunks as above. A buffered value comes from `from_buffered/3`, which
+  decodes the Gemini body through the OpenAI-format conversion, and projects
+  through `ReqLLM.Provider.Defaults.ResponseBuilder` followed by the buffered
+  Gemini steps: thought signatures, reasoning details, tool history, tool and
+  image usage, grounding metadata, the raw finish reason, and object
+  unwrapping in JSON object mode.
   """
 
   @behaviour ReqLLM.Provider.ResponseBuilder
+  @behaviour ReqLLM.Provider.Reduction
 
   alias ReqLLM.Provider.Defaults.ResponseBuilder, as: DefaultBuilder
+  alias ReqLLM.Provider.Reduction
+  alias ReqLLM.Providers.Google
   alias ReqLLM.Providers.Google.InteractionsAPI
   alias ReqLLM.Providers.Google.ToolHistory
   alias ReqLLM.StreamChunk
 
-  @impl true
+  @impl ReqLLM.Provider.ResponseBuilder
   def build_response(chunks, metadata, opts) do
-    has_tool_calls? = Enum.any?(chunks, &tool_call_chunk?/1)
+    with {:ok, reduction} <-
+           DefaultBuilder.reduce_output(
+             chunks,
+             normalize_metadata(chunks, metadata),
+             opts,
+             :stream
+           ),
+         {:ok, response} <- to_response(reduction, opts) do
+      {:ok, put_raw_finish(response, metadata)}
+    end
+  end
 
-    metadata =
-      if has_tool_calls? and finish_reason_is_stop?(metadata[:finish_reason]) do
-        Map.put(metadata, :finish_reason, :tool_calls)
-      else
-        metadata
-      end
+  @impl ReqLLM.Provider.Reduction
+  def from_buffered(body, model, opts) do
+    {chunks, metadata} = Google.buffered_output(body, model, opts)
 
+    DefaultBuilder.reduce_output(
+      chunks,
+      metadata,
+      [context: Keyword.get(opts, :context, %ReqLLM.Context{messages: []}), model: model],
+      :buffered
+    )
+  end
+
+  @impl ReqLLM.Provider.Reduction
+  def to_response(%Reduction{source: :stream} = reduction, _opts) do
+    chunks = Reduction.chunks(reduction)
+    metadata = normalize_metadata(chunks, reduction.metadata)
+    opts = [context: reduction.context, model: reduction.model]
     normalized_chunks = preserve_signed_text_parts(chunks)
 
-    with {:ok, response} <-
-           DefaultBuilder.build_response(normalized_chunks, metadata, opts) do
+    with {:ok, rendered} <-
+           DefaultBuilder.reduce_output(normalized_chunks, metadata, opts, :stream),
+         {:ok, response} <- DefaultBuilder.to_response(rendered, opts) do
       response = maybe_preserve_interactions_content_order(response, normalized_chunks, metadata)
       reasoning_details = extract_google_reasoning_details(chunks)
       response_with_reasoning = attach_reasoning_details(response, reasoning_details)
@@ -50,6 +84,219 @@ defmodule ReqLLM.Providers.Google.ResponseBuilder do
       {:ok, put_raw_finish(response, metadata)}
     end
   end
+
+  def to_response(
+        %Reduction{source: :buffered, metadata: %{google_buffered: buffered}} = reduction,
+        opts
+      ) do
+    with {:ok, response} <-
+           DefaultBuilder.to_response(%{reduction | context: %ReqLLM.Context{messages: []}}, opts) do
+      response =
+        buffered.mode
+        |> finish_buffered(response, buffered)
+        |> Google.put_raw_finish_provider_meta(buffered.body)
+
+      {:ok, ReqLLM.Context.merge_response(reduction.context, response)}
+    end
+  end
+
+  def to_response(%Reduction{} = reduction, opts), do: DefaultBuilder.to_response(reduction, opts)
+
+  defp normalize_metadata(chunks, metadata) do
+    has_tool_calls? = Enum.any?(chunks, &tool_call_chunk?/1)
+
+    if has_tool_calls? and finish_reason_is_stop?(metadata[:finish_reason]) do
+      Map.put(metadata, :finish_reason, :tool_calls)
+    else
+      metadata
+    end
+  end
+
+  defp finish_buffered(:chat, response, buffered) do
+    body = buffered.body
+    response = attach_text_thought_signatures(response, body)
+    response = attach_function_call_thought_signatures(response, body)
+
+    response_with_reasoning =
+      response
+      |> attach_buffered_reasoning_details(buffered.reasoning_details)
+      |> ToolHistory.preserve(buffered.replay_parts)
+
+    response_with_usage =
+      add_usage_details(response_with_reasoning, buffered.tool_usage, buffered.image_usage)
+
+    case buffered.grounding_metadata do
+      nil ->
+        response_with_usage
+
+      grounding_data ->
+        %{
+          response_with_usage
+          | provider_meta:
+              Map.put(
+                response_with_usage.provider_meta,
+                "google",
+                grounding_data
+              )
+        }
+    end
+  end
+
+  defp finish_buffered(:object_function_call, response, buffered) do
+    response = attach_text_thought_signatures(response, buffered.body)
+
+    attach_function_call_thought_signatures(response, buffered.body)
+  end
+
+  defp finish_buffered(:object_json, response, buffered) do
+    response = attach_text_thought_signatures(response, buffered.body)
+
+    case ReqLLM.Response.unwrap_object(response, buffered.object_options) do
+      {:ok, object} -> %{response | object: object}
+      {:error, _} -> response
+    end
+  end
+
+  defp add_usage_details(%ReqLLM.Response{} = response, tool_usage, image_usage) do
+    usage = response.usage
+
+    usage =
+      if map_size(tool_usage) > 0 do
+        Map.put(usage, :tool_usage, tool_usage)
+      else
+        usage
+      end
+
+    usage = maybe_put_image_usage(usage, image_usage)
+
+    if usage == %{} do
+      response
+    else
+      %{response | usage: usage}
+    end
+  end
+
+  defp maybe_put_image_usage(usage, image_usage) do
+    if map_size(image_usage) > 0 do
+      Map.put(usage, :image_usage, image_usage)
+    else
+      usage
+    end
+  end
+
+  defp first_candidate_parts(%{"candidates" => [%{"content" => %{"parts" => parts}} | _]})
+       when is_list(parts), do: parts
+
+  defp first_candidate_parts(_body), do: []
+
+  defp function_call_part?(%{"functionCall" => %{}}), do: true
+  defp function_call_part?(_part), do: false
+
+  defp attach_function_call_thought_signatures(%ReqLLM.Response{} = response, body) do
+    parts = body |> first_candidate_parts() |> Enum.filter(&function_call_part?/1)
+
+    case response.message do
+      %ReqLLM.Message{tool_calls: tool_calls} = message when is_list(tool_calls) ->
+        {updated_calls, _remaining} =
+          Enum.map_reduce(tool_calls, parts, fn call, remaining ->
+            {part, rest} = take_function_call_part(call, remaining)
+            {put_part_thought_signature(call, part), rest}
+          end)
+
+        %{response | message: %{message | tool_calls: updated_calls}}
+
+      _message ->
+        response
+    end
+  end
+
+  defp take_function_call_part(%ReqLLM.ToolCall{} = call, parts) do
+    index =
+      Enum.find_index(parts, &(function_call_id(&1) == call.id)) ||
+        Enum.find_index(parts, &(function_call_name(&1) == tool_call_name(call)))
+
+    case index do
+      nil -> {nil, parts}
+      index -> List.pop_at(parts, index)
+    end
+  end
+
+  defp take_function_call_part(_call, parts), do: {nil, parts}
+
+  defp function_call_id(%{"functionCall" => %{"id" => id}}) when is_binary(id) and id != "",
+    do: id
+
+  defp function_call_id(_part), do: nil
+
+  defp function_call_name(%{"functionCall" => %{"name" => name}}) when is_binary(name), do: name
+  defp function_call_name(_part), do: nil
+
+  defp tool_call_name(%ReqLLM.ToolCall{function: %{name: name}}) when is_binary(name), do: name
+
+  defp tool_call_name(%ReqLLM.ToolCall{function: %{"name" => name}}) when is_binary(name),
+    do: name
+
+  defp tool_call_name(_call), do: nil
+
+  defp put_part_thought_signature(%ReqLLM.ToolCall{} = call, %{"thoughtSignature" => signature})
+       when is_binary(signature) and signature != "" do
+    ReqLLM.ToolCall.put_metadata(call, %{thought_signature: signature})
+  end
+
+  defp put_part_thought_signature(call, _part), do: call
+
+  defp attach_text_thought_signatures(response, body) do
+    parts = first_candidate_parts(body)
+
+    if Enum.any?(parts, &signed_text_part?/1) do
+      content =
+        for %{"text" => text} = part <- parts, text != "" or signed_text_part?(part) do
+          %ReqLLM.Message.ContentPart{
+            type: if(Map.get(part, "thought", false), do: :thinking, else: :text),
+            text: text,
+            metadata: text_thought_signature_metadata(part)
+          }
+        end
+
+      message = %{response.message | content: content}
+
+      %{response | message: message}
+    else
+      response
+    end
+  end
+
+  defp signed_text_part?(%{"text" => _, "thoughtSignature" => signature} = part)
+       when is_binary(signature) and signature != "",
+       do: not Map.get(part, "thought", false)
+
+  defp signed_text_part?(_part), do: false
+
+  defp text_thought_signature_metadata(part) do
+    if signed_text_part?(part), do: %{thought_signature: part["thoughtSignature"]}, else: %{}
+  end
+
+  defp attach_buffered_reasoning_details(response, nil), do: response
+  defp attach_buffered_reasoning_details(response, []), do: response
+
+  defp attach_buffered_reasoning_details(%ReqLLM.Response{message: message} = response, details)
+       when message != nil do
+    updated_message = %{message | reasoning_details: details}
+
+    updated_context =
+      case Enum.split(ReqLLM.Context.to_list(response.context), -1) do
+        {init, [last]} when is_struct(last, ReqLLM.Message) and last.role == message.role ->
+          updated_last = %{last | reasoning_details: details}
+          %{response.context | messages: init ++ [updated_last]}
+
+        _ ->
+          response.context
+      end
+
+    %{response | message: updated_message, context: updated_context}
+  end
+
+  defp attach_buffered_reasoning_details(response, _details), do: response
 
   defp preserve_tool_history(response, %{google_tool_history: parts}, opts) do
     ReqLLM.Context.merge_response(
