@@ -645,7 +645,7 @@ defmodule ReqLLM.Telemetry.Reasoning do
   end
 
   defp declaring_provider(%LLMDB.Model{provider: provider}, name, arity) when is_atom(provider),
-    do: ReqLLM.Provider.Declarations.registered(provider, name, arity)
+    do: ReqLLM.Provider.Declarations.first_party(provider, name, arity)
 
   defp declaring_provider(_model, _name, _arity), do: :error
 
