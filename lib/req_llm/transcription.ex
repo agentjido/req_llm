@@ -170,7 +170,9 @@ defmodule ReqLLM.Transcription do
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     with {:ok, audio_data, media_type} <- resolve_audio(audio),
-         {:ok, model} <- ReqLLM.model(model_spec),
+         {:ok, planning_input} <-
+           RequestPlan.Input.resolve(model_spec, :transcription, audio_data, opts),
+         model = planning_input.model,
          {:ok, provider_module} <- Adapter.resolve(model, :transcription),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
@@ -180,11 +182,9 @@ defmodule ReqLLM.Transcription do
              opts
            ),
          {:ok, plan} <-
-           RequestPlan.from_resolved(
-             model,
-             :transcription,
+           RequestPlan.from_input(
+             %{planning_input | options: [{:media_type, media_type} | opts]},
              provider_module,
-             [{:media_type, media_type} | opts],
              :req
            ),
          {:ok, request} <- Runtime.prepare(plan, audio_data) do
