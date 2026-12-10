@@ -71,6 +71,7 @@ defmodule ReqLLM.StreamServer do
   alias ReqLLM.StreamChunk
   alias ReqLLM.Streaming.Decoder
   alias ReqLLM.Streaming.Failure
+  alias ReqLLM.Usage.Pipeline
 
   require Logger
   require ReqLLM.Debug, as: Debug
@@ -1070,28 +1071,14 @@ defmodule ReqLLM.StreamServer do
 
   defp price_stream_usage(%{usage: usage} = metadata, state) do
     context =
-      case ReqLLM.Provider.Declarations.first_party(
-             state.model.provider,
-             :resolved_pricing_context,
-             4
-           ) do
-        {:ok, provider_module} ->
-          provider_module.resolved_pricing_context(
-            state.http_context && state.http_context.url,
-            Map.get(metadata, :provider_meta),
-            state.pricing_context,
-            state.canonical_json
-          )
+      Pipeline.pricing_context(
+        state.model,
+        {:stream, Map.get(metadata, :provider_meta)},
+        state.pricing_context,
+        fn -> {state.http_context && state.http_context.url, state.canonical_json} end
+      )
 
-        :error ->
-          state.pricing_context
-      end
-
-    Map.put(
-      metadata,
-      :usage,
-      ReqLLM.Usage.Cost.apply(usage, state.model, pricing_context: context)
-    )
+    Map.put(metadata, :usage, Pipeline.price(usage, state.model, context))
   end
 
   defp price_stream_usage(metadata, _state), do: metadata
@@ -1181,12 +1168,10 @@ defmodule ReqLLM.StreamServer do
                   end
 
                 if usage do
-                  normalized_usage = ReqLLM.Usage.normalize(usage)
+                  normalized_usage = Pipeline.normalize(usage)
 
                   merged_metadata
-                  |> Map.update(:usage, normalized_usage, fn existing ->
-                    ReqLLM.Usage.merge(existing, normalized_usage)
-                  end)
+                  |> Map.update(:usage, normalized_usage, &Pipeline.merge(&1, normalized_usage))
                   |> price_stream_usage(state)
                 else
                   if returned_pricing_fact?(provider_metadata(chunk_meta), state.model.provider) do
