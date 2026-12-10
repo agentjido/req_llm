@@ -108,7 +108,7 @@ defmodule ReqLLM.ToolCallIdCompat do
   defp fetch_compat_mode(_opts), do: :auto
 
   defp maybe_validate_turn_boundary(%Context{} = context, %{enforce_turn_boundary: true}) do
-    if unresolved_tool_calls?(context.messages) do
+    if unresolved_tool_calls?(Context.to_list(context)) do
       raise ReqLLM.Error.Invalid.Parameter.exception(
               parameter:
                 "Context ends with unresolved tool calls. Switch providers only after appending tool results for all assistant tool calls."
@@ -162,7 +162,9 @@ defmodule ReqLLM.ToolCallIdCompat do
     from_tool_calls ++ from_content_parts
   end
 
-  defp validate_all_ids!(%Context{messages: messages}, policy) do
+  defp validate_all_ids!(%Context{} = context, policy) do
+    messages = Context.to_list(context)
+
     ids =
       messages
       |> Enum.flat_map(&message_ids/1)
@@ -179,7 +181,9 @@ defmodule ReqLLM.ToolCallIdCompat do
     end
   end
 
-  defp sanitize_context(%Context{messages: messages} = context, policy) do
+  defp sanitize_context(%Context{} = context, policy) do
+    messages = Context.to_list(context)
+
     {updated_messages, _state} =
       Enum.map_reduce(messages, init_state(), fn message, state ->
         sanitize_message(message, state, policy)

@@ -775,7 +775,9 @@ defmodule ReqLLM.Providers.OpenRouter do
 
   defp merge_content_metadata(base, _metadata), do: base
 
-  defp validate_openrouter_stream_content(%ReqLLM.Context{messages: messages}) do
+  defp validate_openrouter_stream_content(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     messages
     |> Stream.flat_map(&openrouter_message_content/1)
     |> Enum.find_value(:ok, &unsupported_openrouter_audio_error/1)
@@ -1073,7 +1075,9 @@ defmodule ReqLLM.Providers.OpenRouter do
 
   defp strip_reasoning_details_from_context(%Req.Request{options: options} = request) do
     case options[:context] do
-      %ReqLLM.Context{messages: messages} = context ->
+      %ReqLLM.Context{} = context ->
+        messages = ReqLLM.Context.to_list(context)
+
         stripped_messages =
           Enum.map(messages, fn
             %ReqLLM.Message{} = message -> %{message | reasoning_details: nil}
@@ -1087,7 +1091,9 @@ defmodule ReqLLM.Providers.OpenRouter do
     end
   end
 
-  defp encode_reasoning_details_in_messages(body, %ReqLLM.Context{messages: context_messages}) do
+  defp encode_reasoning_details_in_messages(body, %ReqLLM.Context{} = context) do
+    context_messages = ReqLLM.Context.to_list(context)
+
     cond do
       is_list(Map.get(body, :messages)) ->
         updated_messages = encode_messages_reasoning_details(body.messages, context_messages)
@@ -1208,7 +1214,7 @@ defmodule ReqLLM.Providers.OpenRouter do
         updated_message = Map.put(message, :reasoning_details, details)
 
         updated_context =
-          case body.context.messages do
+          case ReqLLM.Context.to_list(body.context) do
             [] ->
               %{body.context | messages: [updated_message]}
 

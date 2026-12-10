@@ -70,7 +70,9 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
   defp keep_content_blocks(response, _blocks, _original), do: response
 
   # `Context.merge_response/3` appended the message to the context before it got the blocks.
-  defp replace_message(%ReqLLM.Context{messages: messages} = context, old, new) do
+  defp replace_message(%ReqLLM.Context{} = context, old, new) do
+    messages = ReqLLM.Context.to_list(context)
+
     case List.last(messages) do
       ^old -> %{context | messages: List.replace_at(messages, -1, new)}
       _other -> context

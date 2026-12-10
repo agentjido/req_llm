@@ -60,7 +60,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.BatchJSONL do
      {:error, invalid_parameter("expected a {record_id, prompt} with a non-empty string ID")}}
   end
 
-  defp encode_input(%Context{messages: messages, tools: tools} = context, model, opts) do
+  defp encode_input(%Context{} = context, model, opts) do
+    messages = Context.to_list(context)
+    tools = Context.tools(context)
+
     if tools in [nil, []] and Enum.all?(messages, &text_message?/1) do
       body = Converse.format_request(model.provider_model_id || model.id, context, opts)
 

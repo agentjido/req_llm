@@ -541,7 +541,9 @@ defmodule ReqLLM.Providers.Minimax do
     end
   end
 
-  defp extract_image_prompt(%ReqLLM.Context{messages: messages}) do
+  defp extract_image_prompt(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     last_user =
       messages
       |> Enum.reverse()
@@ -796,7 +798,9 @@ defmodule ReqLLM.Providers.Minimax do
 
   defp strip_reasoning_details_from_context(%Req.Request{options: options} = request) do
     case options[:context] do
-      %ReqLLM.Context{messages: messages} = context ->
+      %ReqLLM.Context{} = context ->
+        messages = ReqLLM.Context.to_list(context)
+
         stripped_messages =
           Enum.map(messages, fn
             %ReqLLM.Message{} = message -> %{message | reasoning_details: nil}
@@ -810,7 +814,9 @@ defmodule ReqLLM.Providers.Minimax do
     end
   end
 
-  defp encode_minimax_reasoning_history(body, %ReqLLM.Context{messages: context_messages}) do
+  defp encode_minimax_reasoning_history(body, %ReqLLM.Context{} = context) do
+    context_messages = ReqLLM.Context.to_list(context)
+
     cond do
       is_list(Map.get(body, :messages)) ->
         %{body | messages: encode_minimax_messages_reasoning(body.messages, context_messages)}
@@ -1003,10 +1009,12 @@ defmodule ReqLLM.Providers.Minimax do
   defp attach_reasoning_details_to_response(resp, _details), do: resp
 
   defp attach_reasoning_details_to_context(
-         %ReqLLM.Context{messages: messages} = context,
+         %ReqLLM.Context{} = context,
          message,
          details
        ) do
+    messages = ReqLLM.Context.to_list(context)
+
     case messages do
       [] ->
         %{context | messages: [message]}

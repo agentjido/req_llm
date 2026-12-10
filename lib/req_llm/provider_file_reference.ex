@@ -142,7 +142,8 @@ defmodule ReqLLM.ProviderFileReference do
           :ok | {:error, ReqLLM.Error.Invalid.ProviderFileReference.t()}
   def validate_context(context, provider, opts \\ [])
 
-  def validate_context(%ReqLLM.Context{messages: messages}, provider, opts) do
+  def validate_context(%ReqLLM.Context{} = context, provider, opts) do
+    messages = ReqLLM.Context.to_list(context)
     now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
 
     messages

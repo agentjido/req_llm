@@ -69,6 +69,10 @@ defmodule ReqLLM.Context do
   @spec to_list(t()) :: [Message.t()]
   def to_list(%__MODULE__{messages: msgs}), do: msgs
 
+  @doc false
+  @spec tools(t()) :: [term()]
+  def tools(%__MODULE__{tools: tools}), do: tools
+
   @doc """
   Append one message or a list of messages to the context.
 

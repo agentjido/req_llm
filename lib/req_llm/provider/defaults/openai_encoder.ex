@@ -37,7 +37,9 @@ defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
   end
 
   @spec encode_context_to_openai_format(ReqLLM.Context.t(), String.t(), keyword()) :: map()
-  def encode_context_to_openai_format(%ReqLLM.Context{messages: messages}, _model_name, opts) do
+  def encode_context_to_openai_format(%ReqLLM.Context{} = context, _model_name, opts) do
+    messages = ReqLLM.Context.to_list(context)
+
     %{
       messages: encode_openai_messages(messages, opts)
     }
@@ -310,7 +312,9 @@ defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
   @image_mimes ~w(image/jpeg image/png image/gif image/webp)
 
   @spec validate_image_only_attachments(ReqLLM.Context.t()) :: :ok | {:error, String.t()}
-  def validate_image_only_attachments(%ReqLLM.Context{messages: messages}) do
+  def validate_image_only_attachments(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     non_image_parts =
       messages
       |> Enum.flat_map(fn msg -> msg.content || [] end)

@@ -339,7 +339,9 @@ defmodule ReqLLM.Providers.XAI do
     end
   end
 
-  defp extract_image_prompt(%ReqLLM.Context{messages: messages}) do
+  defp extract_image_prompt(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     last_user =
       messages
       |> Enum.reverse()

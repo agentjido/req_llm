@@ -292,7 +292,9 @@ defmodule ReqLLM.Providers.Zai.Shared do
     end
   end
 
-  defp encode_context_to_zai_format(%ReqLLM.Context{messages: messages}, _model_name) do
+  defp encode_context_to_zai_format(%ReqLLM.Context{} = context, _model_name) do
+    messages = ReqLLM.Context.to_list(context)
+
     %{
       messages: Enum.map(messages, &encode_zai_message/1)
     }

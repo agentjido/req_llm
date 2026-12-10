@@ -1184,7 +1184,9 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp validate_responses_api_attachments(%ReqLLM.Context{messages: messages}) do
+  defp validate_responses_api_attachments(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     unsupported =
       messages
       |> Enum.flat_map(fn msg -> msg.content || [] end)

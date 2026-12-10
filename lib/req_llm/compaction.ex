@@ -147,7 +147,9 @@ defmodule ReqLLM.Compaction do
   no compaction item.
   """
   @spec trim(Context.t()) :: Context.t()
-  def trim(%Context{messages: messages} = context) do
+  def trim(%Context{} = context) do
+    messages = Context.to_list(context)
+
     messages
     |> Enum.reverse()
     |> Enum.find_index(&compaction_message?/1)
