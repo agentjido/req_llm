@@ -60,6 +60,21 @@ defmodule ReqLLM.Providers.Anthropic.Response do
   """
   @spec decode_response(map(), LLMDB.Model.t()) :: {:ok, ReqLLM.Response.t()} | {:error, term()}
   def decode_response(data, model) when is_map(data) do
+    with {:ok, reduction} <-
+           ReqLLM.Providers.Anthropic.ResponseBuilder.from_buffered(data, model,
+             context: %ReqLLM.Context{messages: []}
+           ) do
+      ReqLLM.Providers.Anthropic.ResponseBuilder.to_response(reduction, [])
+    end
+  end
+
+  def decode_response(_data, _model) do
+    {:error, :not_implemented}
+  end
+
+  @doc false
+  @spec buffered_output(map(), LLMDB.Model.t()) :: {[ReqLLM.StreamChunk.t()], map()}
+  def buffered_output(data, model) do
     id = Map.get(data, "id", "unknown")
     model_name = Map.get(data, "model", model.id || "unknown")
     usage = parse_usage(Map.get(data, "usage"))
@@ -82,16 +97,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
         |> Map.merge(pricing_metadata(Map.get(data, "usage")))
     }
 
-    ReqLLM.Providers.Anthropic.ResponseBuilder.build_buffered_response(
-      chunks,
-      metadata,
-      context: %ReqLLM.Context{messages: []},
-      model: model
-    )
-  end
-
-  def decode_response(_data, _model) do
-    {:error, :not_implemented}
+    {chunks, metadata}
   end
 
   @doc """
