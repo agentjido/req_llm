@@ -28,6 +28,11 @@ defmodule ReqLLM.Coverage.Azure.StreamingStructuredOutputTest do
   @moduletag provider: "azure"
   @moduletag timeout: 180_000
 
+  if ReqLLM.Test.Env.fixtures_mode() != :record do
+    @moduletag skip:
+                 "Azure streaming structured output coverage has no recorded fixtures and includes retired azure:claude-3-5-sonnet-20241022 (requires REQ_LLM_FIXTURES_MODE=record)"
+  end
+
   @schema [
     name: [type: :string, required: true, doc: "Person's full name"],
     age: [type: :pos_integer, required: true, doc: "Person's age in years"],
