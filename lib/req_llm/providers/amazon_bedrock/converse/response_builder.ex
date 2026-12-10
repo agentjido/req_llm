@@ -23,6 +23,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse.ResponseBuilder do
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.Defaults.ResponseBuilder, as: DefaultBuilder
+  alias ReqLLM.Provider.ObjectExtraction
   alias ReqLLM.Provider.Reduction
   alias ReqLLM.Providers.AmazonBedrock.Converse
   alias ReqLLM.Providers.Anthropic.AdapterHelpers
@@ -67,7 +68,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse.ResponseBuilder do
           AdapterHelpers.extract_object_from_text(response, opts)
 
         opts[:operation] == :object ->
-          extract_and_set_object(response, opts)
+          ObjectExtraction.put_tool_call_object(response, opts)
 
         true ->
           response
@@ -108,15 +109,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse.ResponseBuilder do
     do: details
 
   defp reasoning_details(_chunk), do: nil
-
-  defp extract_and_set_object(response, opts) do
-    extracted_object =
-      response
-      |> Response.tool_calls()
-      |> ToolCall.find_args("structured_output", opts)
-
-    %{response | object: extracted_object}
-  end
 
   defp input_context(opts), do: opts[:context] || %Context{messages: []}
 
