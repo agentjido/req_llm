@@ -110,7 +110,9 @@ defmodule ReqLLM.Providers.Google do
       GOOGLE_API_KEY=AIza...
   """
 
+  alias ReqLLM.Provider.Defaults.OpenAIDecoder
   alias ReqLLM.Providers.Google.InteractionsAPI
+  alias ReqLLM.Providers.Google.ResponseBuilder
   alias ReqLLM.Providers.Google.ToolHistory
 
   use ReqLLM.Provider,
@@ -2184,89 +2186,13 @@ defmodule ReqLLM.Providers.Google do
             {req, %{resp | body: merged_response}}
 
           :object when not is_streaming ->
-            model_name = ReqLLM.ModelId.normalize(req.options[:model], "google")
-            model = LLMDB.Model.new!(%{id: model_name, provider: :google})
-            body = ensure_parsed_body(resp.body)
-
-            response =
-              if object_response_has_function_call?(body) do
-                decode_object_function_call_response(body, model)
-              else
-                decode_object_json_response(body, model, req.options)
-              end
-
-            merged_response =
-              ReqLLM.Context.merge_response(
-                req.options[:context] || %ReqLLM.Context{messages: []},
-                put_raw_finish_provider_meta(response, body)
-              )
-
-            {req, %{resp | body: merged_response}}
+            {req, %{resp | body: decode_buffered_generation(req, resp, :object)}}
 
           _ when is_streaming ->
             ReqLLM.Provider.Defaults.default_decode_response({req, resp})
 
           _ ->
-            model_name = ReqLLM.ModelId.normalize(req.options[:model], "google")
-            model = LLMDB.Model.new!(%{id: model_name, provider: :google})
-
-            body = ensure_parsed_body(resp.body)
-
-            grounding_metadata = extract_grounding_metadata(body)
-
-            openai_format = convert_google_to_openai_format(body)
-
-            reasoning_details = extract_reasoning_details_from_openai_format(openai_format)
-
-            {:ok, response} =
-              ReqLLM.Provider.Defaults.decode_response_body_openai_format(openai_format, model)
-
-            response = attach_text_thought_signatures(response, body)
-
-            response = attach_function_call_thought_signatures(response, body)
-
-            replay_parts =
-              if gemini_3_or_later?(model),
-                do: ToolHistory.replay_parts(first_candidate_parts(body))
-
-            response_with_reasoning =
-              response
-              |> attach_reasoning_details(reasoning_details)
-              |> ToolHistory.preserve(replay_parts)
-
-            tool_usage = google_tool_usage(body, model)
-            image_usage = google_image_usage(body)
-
-            response_with_usage =
-              add_usage_details(response_with_reasoning, tool_usage, image_usage)
-
-            response_with_grounding =
-              case grounding_metadata do
-                nil ->
-                  response_with_usage
-
-                grounding_data ->
-                  %{
-                    response_with_usage
-                    | provider_meta:
-                        Map.put(
-                          response_with_usage.provider_meta,
-                          "google",
-                          grounding_data
-                        )
-                  }
-              end
-
-            response_with_raw_finish =
-              put_raw_finish_provider_meta(response_with_grounding, body)
-
-            merged_response =
-              ReqLLM.Context.merge_response(
-                req.options[:context] || %ReqLLM.Context{messages: []},
-                response_with_raw_finish
-              )
-
-            {req, %{resp | body: merged_response}}
+            {req, %{resp | body: decode_buffered_generation(req, resp, :chat)}}
         end
 
       status ->
@@ -2279,6 +2205,73 @@ defmodule ReqLLM.Providers.Google do
 
         {req, err}
     end
+  end
+
+  defp decode_buffered_generation(req, resp, operation) do
+    model_name = ReqLLM.ModelId.normalize(req.options[:model], "google")
+    model = LLMDB.Model.new!(%{id: model_name, provider: :google})
+    body = ensure_parsed_body(resp.body)
+
+    opts = [
+      context: req.options[:context] || %ReqLLM.Context{messages: []},
+      operation: operation,
+      request_options: req.options
+    ]
+
+    {:ok, reduction} = ResponseBuilder.from_buffered(body, model, opts)
+    {:ok, response} = ResponseBuilder.to_response(reduction, opts)
+    response
+  end
+
+  @doc false
+  @spec buffered_output(term(), LLMDB.Model.t(), keyword()) :: {[ReqLLM.StreamChunk.t()], map()}
+  def buffered_output(body, model, opts) do
+    case Keyword.get(opts, :operation) do
+      :object -> object_buffered_output(body, model, Keyword.get(opts, :request_options, %{}))
+      _operation -> chat_buffered_output(body, model)
+    end
+  end
+
+  defp chat_buffered_output(body, model) do
+    grounding_metadata = extract_grounding_metadata(body)
+    openai_format = convert_google_to_openai_format(body)
+    reasoning_details = extract_reasoning_details_from_openai_format(openai_format)
+    {chunks, metadata} = OpenAIDecoder.buffered_output(openai_format, model)
+
+    replay_parts =
+      if gemini_3_or_later?(model),
+        do: ToolHistory.replay_parts(first_candidate_parts(body))
+
+    google_buffered = %{
+      mode: :chat,
+      body: body,
+      reasoning_details: reasoning_details,
+      replay_parts: replay_parts,
+      tool_usage: google_tool_usage(body, model),
+      image_usage: google_image_usage(body),
+      grounding_metadata: grounding_metadata
+    }
+
+    {chunks, Map.put(metadata, :google_buffered, google_buffered)}
+  end
+
+  defp object_buffered_output(body, model, request_options) do
+    {mode, openai_format} =
+      if object_response_has_function_call?(body) do
+        {:object_function_call, convert_google_to_openai_format(body)}
+      else
+        {:object_json, convert_google_json_mode_to_openai_format(body)}
+      end
+
+    {chunks, metadata} = OpenAIDecoder.buffered_output(openai_format, model)
+
+    google_buffered = %{
+      mode: mode,
+      body: body,
+      object_options: request_options
+    }
+
+    {chunks, Map.put(metadata, :google_buffered, google_buffered)}
   end
 
   defp decode_image_response(req, model_name, %{} = body) do
@@ -2399,25 +2392,6 @@ defmodule ReqLLM.Providers.Google do
 
   defp image_response_id do
     "img_" <> (:crypto.strong_rand_bytes(12) |> Base.url_encode64(padding: false))
-  end
-
-  defp add_usage_details(%ReqLLM.Response{} = response, tool_usage, image_usage) do
-    usage = response.usage
-
-    usage =
-      if map_size(tool_usage) > 0 do
-        Map.put(usage, :tool_usage, tool_usage)
-      else
-        usage
-      end
-
-    usage = maybe_put_image_usage(usage, image_usage)
-
-    if usage == %{} do
-      response
-    else
-      %{response | usage: usage}
-    end
   end
 
   defp enable_server_tool_history(%{functionCallingConfig: %{mode: "NONE"}} = tool_config),
@@ -2614,7 +2588,8 @@ defmodule ReqLLM.Providers.Google do
   # so without this the caller cannot tell UNEXPECTED_TOOL_CALL from any other
   # failure on this path — the streaming path has carried the raw value since
   # the finish-reason-preservation commit.
-  defp put_raw_finish_provider_meta(%ReqLLM.Response{} = response, body) when is_map(body) do
+  @doc false
+  def put_raw_finish_provider_meta(%ReqLLM.Response{} = response, body) when is_map(body) do
     case body do
       %{"candidates" => [%{"finishReason" => raw} | _]} when is_binary(raw) ->
         meta = Map.put(response.provider_meta, "finish_reason_raw", raw)
@@ -2677,31 +2652,6 @@ defmodule ReqLLM.Providers.Google do
   defp convert_google_json_mode_to_openai_format(body) when is_map(body), do: body
   defp convert_google_json_mode_to_openai_format(_body), do: %{}
 
-  defp decode_object_json_response(body, model, opts) do
-    openai_format = convert_google_json_mode_to_openai_format(body)
-
-    {:ok, response} =
-      ReqLLM.Provider.Defaults.decode_response_body_openai_format(openai_format, model)
-
-    response = attach_text_thought_signatures(response, body)
-
-    case ReqLLM.Response.unwrap_object(response, opts) do
-      {:ok, object} -> %{response | object: object}
-      {:error, _} -> response
-    end
-  end
-
-  defp decode_object_function_call_response(body, model) do
-    openai_format = convert_google_to_openai_format(body)
-
-    {:ok, response} =
-      ReqLLM.Provider.Defaults.decode_response_body_openai_format(openai_format, model)
-
-    response = attach_text_thought_signatures(response, body)
-
-    attach_function_call_thought_signatures(response, body)
-  end
-
   defp object_response_has_function_call?(body) do
     body
     |> first_candidate_parts()
@@ -2715,80 +2665,6 @@ defmodule ReqLLM.Providers.Google do
 
   defp function_call_part?(%{"functionCall" => %{}}), do: true
   defp function_call_part?(_part), do: false
-
-  defp attach_function_call_thought_signatures(%ReqLLM.Response{} = response, body) do
-    parts = body |> first_candidate_parts() |> Enum.filter(&function_call_part?/1)
-
-    case response.message do
-      %ReqLLM.Message{tool_calls: tool_calls} = message when is_list(tool_calls) ->
-        {updated_calls, _remaining} =
-          Enum.map_reduce(tool_calls, parts, fn call, remaining ->
-            {part, rest} = take_function_call_part(call, remaining)
-            {put_part_thought_signature(call, part), rest}
-          end)
-
-        %{response | message: %{message | tool_calls: updated_calls}}
-
-      _message ->
-        response
-    end
-  end
-
-  defp take_function_call_part(%ReqLLM.ToolCall{} = call, parts) do
-    index =
-      Enum.find_index(parts, &(function_call_id(&1) == call.id)) ||
-        Enum.find_index(parts, &(function_call_name(&1) == tool_call_name(call)))
-
-    case index do
-      nil -> {nil, parts}
-      index -> List.pop_at(parts, index)
-    end
-  end
-
-  defp take_function_call_part(_call, parts), do: {nil, parts}
-
-  defp function_call_id(%{"functionCall" => %{"id" => id}}) when is_binary(id) and id != "",
-    do: id
-
-  defp function_call_id(_part), do: nil
-
-  defp function_call_name(%{"functionCall" => %{"name" => name}}) when is_binary(name), do: name
-  defp function_call_name(_part), do: nil
-
-  defp tool_call_name(%ReqLLM.ToolCall{function: %{name: name}}) when is_binary(name), do: name
-
-  defp tool_call_name(%ReqLLM.ToolCall{function: %{"name" => name}}) when is_binary(name),
-    do: name
-
-  defp tool_call_name(_call), do: nil
-
-  defp put_part_thought_signature(%ReqLLM.ToolCall{} = call, %{"thoughtSignature" => signature})
-       when is_binary(signature) and signature != "" do
-    ReqLLM.ToolCall.put_metadata(call, %{thought_signature: signature})
-  end
-
-  defp put_part_thought_signature(call, _part), do: call
-
-  defp attach_text_thought_signatures(response, body) do
-    parts = first_candidate_parts(body)
-
-    if Enum.any?(parts, &signed_text_part?/1) do
-      content =
-        for %{"text" => text} = part <- parts, text != "" or signed_text_part?(part) do
-          %ReqLLM.Message.ContentPart{
-            type: if(Map.get(part, "thought", false), do: :thinking, else: :text),
-            text: text,
-            metadata: text_thought_signature_metadata(part)
-          }
-        end
-
-      message = %{response.message | content: content}
-
-      %{response | message: message}
-    else
-      response
-    end
-  end
 
   defp signed_text_part?(%{"text" => _, "thoughtSignature" => signature} = part)
        when is_binary(signature) and signature != "",
@@ -2868,28 +2744,6 @@ defmodule ReqLLM.Providers.Google do
   end
 
   defp extract_reasoning_details_from_openai_format(_), do: nil
-
-  defp attach_reasoning_details(response, nil), do: response
-  defp attach_reasoning_details(response, []), do: response
-
-  defp attach_reasoning_details(%ReqLLM.Response{message: message} = response, details)
-       when message != nil do
-    updated_message = %{message | reasoning_details: details}
-
-    updated_context =
-      case Enum.split(ReqLLM.Context.to_list(response.context), -1) do
-        {init, [last]} when is_struct(last, ReqLLM.Message) and last.role == message.role ->
-          updated_last = %{last | reasoning_details: details}
-          %{response.context | messages: init ++ [updated_last]}
-
-        _ ->
-          response.context
-      end
-
-    %{response | message: updated_message, context: updated_context}
-  end
-
-  defp attach_reasoning_details(response, _details), do: response
 
   # Preserve the provider's original finishReason (and finishMessage, when
   # present) alongside the normalized value. Normalization collapses every
