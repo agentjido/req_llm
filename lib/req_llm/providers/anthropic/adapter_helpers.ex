@@ -304,12 +304,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   Used for :object operations to get the final structured output.
   """
   def extract_and_set_object(response) do
-    extracted_object =
-      response
-      |> ReqLLM.Response.tool_calls()
-      |> ReqLLM.ToolCall.find_args("structured_output")
-
-    %{response | object: extracted_object}
+    ReqLLM.Provider.ObjectExtraction.put_tool_call_object(response, [])
   end
 
   @doc """
