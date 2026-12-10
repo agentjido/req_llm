@@ -3,7 +3,9 @@ defmodule ReqLLM.Test.SharedDecode.OldExtract do
   The `extract_and_set_object` definitions that roadmap step V2-15B replaced
   with `ReqLLM.Provider.ObjectExtraction.put_tool_call_object/2`, copied
   verbatim as the reference for the equality test. Roadmap step V2-11
-  replaced the Bedrock Converse builder copy, `amazon_bedrock_converse/2`.
+  replaced the Bedrock Converse builder copy, `amazon_bedrock_converse/2`,
+  and the default decoder helper, `defaults_extract_from_tool_calls/2`, which
+  now call `put_tool_call_object/2` and `tool_call_object/2`.
   """
 
   def azure_openai(response, opts) do
@@ -40,6 +42,12 @@ defmodule ReqLLM.Test.SharedDecode.OldExtract do
       |> ReqLLM.ToolCall.find_args("structured_output", opts)
 
     %{response | object: extracted_object}
+  end
+
+  def defaults_extract_from_tool_calls(response, opts) do
+    response
+    |> ReqLLM.Response.tool_calls()
+    |> ReqLLM.ToolCall.find_args("structured_output", opts)
   end
 
   def anthropic_adapter_helpers(response) do
@@ -354,7 +362,9 @@ defmodule ReqLLM.Providers.SharedDecodeEqualityTest do
     {:amazon_bedrock_openai, &OldExtract.amazon_bedrock_openai/2,
      &ObjectExtraction.put_tool_call_object/2},
     {:amazon_bedrock_converse, &OldExtract.amazon_bedrock_converse/2,
-     &ObjectExtraction.put_tool_call_object/2}
+     &ObjectExtraction.put_tool_call_object/2},
+    {:defaults_extract_from_tool_calls, &OldExtract.defaults_extract_from_tool_calls/2,
+     &ObjectExtraction.tool_call_object/2}
   ]
 
   describe "extract_and_set_object replacements" do
@@ -379,7 +389,7 @@ defmodule ReqLLM.Providers.SharedDecodeEqualityTest do
             acc + length(@extract_pairs) + 1
         end
 
-      assert count >= 5 * length(responses()) * length(extract_options())
+      assert count >= 6 * length(responses()) * length(extract_options())
     end
 
     test "the response table reaches each kind of result" do

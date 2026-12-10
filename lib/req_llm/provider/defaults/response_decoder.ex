@@ -174,7 +174,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseDecoder do
           extract_from_json_schema_content(response, req.options)
 
         _ ->
-          extract_from_tool_calls(response, req.options)
+          ReqLLM.Provider.ObjectExtraction.tool_call_object(response, req.options)
       end
 
     %{response | object: extracted_object}
@@ -200,12 +200,6 @@ defmodule ReqLLM.Provider.Defaults.ResponseDecoder do
           {:error, _} -> nil
         end
     end
-  end
-
-  defp extract_from_tool_calls(response, opts) do
-    response
-    |> ReqLLM.Response.tool_calls()
-    |> ReqLLM.ToolCall.find_args("structured_output", opts)
   end
 
   defp merge_response_with_context(req, response) do
