@@ -11,6 +11,7 @@ defmodule ReqLLM.Streaming.Retry do
 
   require Logger
 
+  alias ReqLLM.RetryPolicy
   alias ReqLLM.Streaming.Failure
 
   @type callback_acc :: term()
@@ -28,7 +29,7 @@ defmodule ReqLLM.Streaming.Retry do
           stream_fun()
         ) :: {:ok, callback_acc()} | {:error, term(), callback_acc()}
   def stream(request, finch_name, acc, callback, opts, stream_fun \\ &Finch.stream/5) do
-    max_retries = Keyword.get(opts, :max_retries, 3)
+    max_retries = Keyword.get(opts, :max_retries, RetryPolicy.default_max_retries())
 
     stream_opts =
       Keyword.take(opts, [:pool_timeout, :receive_timeout, :request_timeout, :pool_strategy])
@@ -55,8 +56,7 @@ defmodule ReqLLM.Streaming.Retry do
            acc: acc,
            callback: callback,
            stream_opts: stream_opts,
-           stream_fun: stream_fun,
-           max_retries: max_retries
+           stream_fun: stream_fun
          } = params,
          attempt
        ) do
@@ -83,66 +83,55 @@ defmodule ReqLLM.Streaming.Retry do
       when is_integer(status) and status >= 400 ->
         handle_http_failure(params, attempt, reason, state, started_at)
 
-      {:error, reason, %{data_received?: false, callback_acc: callback_acc} = state}
-      when attempt < max_retries ->
-        maybe_retry(params, attempt, callback_acc, reason, state, started_at)
+      {:error, reason, %{data_received?: false, callback_acc: callback_acc} = state} ->
+        case decide(params, attempt, reason, state) do
+          {:retry, delay_ms} -> retry(params, attempt, reason, state, started_at, delay_ms)
+          :halt -> {:error, reason, callback_acc}
+        end
 
       {:error, reason, %{callback_acc: callback_acc}} ->
         {:error, reason, callback_acc}
     end
   end
 
-  defp handle_http_failure(
-         %{max_retries: max_retries} = params,
-         attempt,
-         reason,
-         %{status: 429} = state,
-         started_at
-       )
-       when attempt < max_retries do
-    maybe_retry(params, attempt, state.callback_acc, reason, state, started_at)
-  end
-
-  defp handle_http_failure(%{callback: callback}, _attempt, _reason, state, _started_at) do
-    deliver_http_failure(state, callback)
-  end
-
-  defp maybe_retry(
-         %{max_retries: max_retries} = params,
-         attempt,
-         callback_acc,
-         reason,
-         state,
-         started_at
-       ) do
-    case classify_error(reason, state) do
-      {:retry, delay_ms} ->
-        log_retry(reason, attempt + 1, max_retries, delay_ms, state.status)
-        emit_retry(params, attempt, max_retries, delay_ms, state.status, started_at)
-
-        if delay_ms > 0 do
-          Process.sleep(delay_ms)
-        end
-
-        do_stream(params, attempt + 1)
-
-      :no_retry ->
-        {:error, reason, callback_acc}
+  defp handle_http_failure(%{callback: callback} = params, attempt, reason, state, started_at) do
+    case decide(params, attempt, reason, state) do
+      {:retry, delay_ms} -> retry(params, attempt, reason, state, started_at, delay_ms)
+      :halt -> deliver_http_failure(state, callback)
     end
+  end
+
+  defp decide(%{max_retries: max_retries}, attempt, reason, state) do
+    RetryPolicy.decide(:stream, attempt, reason, state.headers,
+      status: state.status,
+      max_retries: max_retries
+    )
+  end
+
+  defp retry(%{max_retries: max_retries} = params, attempt, reason, state, started_at, delay_ms) do
+    log_retry(reason, attempt + 1, max_retries, delay_ms, state.status)
+    emit_retry(params, attempt, max_retries, delay_ms, state.status, started_at)
+
+    if delay_ms > 0 do
+      Process.sleep(delay_ms)
+    end
+
+    do_stream(params, attempt + 1)
   end
 
   defp emit_retry(%{on_retry: nil}, _attempt, _max_retries, _delay, _status, _started_at),
     do: :ok
 
   defp emit_retry(%{on_retry: on_retry}, attempt, max_retries, delay, status, started_at) do
-    on_retry.(%{
-      attempt: attempt + 1,
-      next_attempt: attempt + 2,
-      max_retries: max_retries,
-      delay: delay,
-      duration: System.monotonic_time() - started_at,
-      http_status: status
-    })
+    on_retry.(
+      RetryPolicy.retry_event(
+        attempt,
+        max_retries,
+        delay,
+        System.monotonic_time() - started_at,
+        status
+      )
+    )
   end
 
   defp apply_callback({:status, status}, wrapped_acc, _callback)
@@ -190,59 +179,6 @@ defmodule ReqLLM.Streaming.Retry do
   defp apply_callback(event, %{callback_acc: callback_acc} = wrapped_acc, callback) do
     %{wrapped_acc | callback_acc: callback.(event, callback_acc)}
   end
-
-  defp classify_error(_reason, %{status: 429} = state) do
-    {:retry, extract_retry_after_delay(state.headers)}
-  end
-
-  defp classify_error(reason, _state) do
-    case Failure.classify(reason) do
-      {:transport, :pool_not_available, true} ->
-        {:retry, 250}
-
-      {:transport, _reason, true} ->
-        {:retry, 0}
-
-      _classification ->
-        :no_retry
-    end
-  end
-
-  defp extract_retry_after_delay(headers) when is_list(headers) do
-    retry_after =
-      Enum.find_value(headers, fn
-        {name, value} when is_binary(name) or is_list(name) ->
-          name_str = if is_list(name), do: List.first(name), else: name
-
-          if String.downcase(name_str) == "retry-after" do
-            if is_list(value), do: List.first(value), else: value
-          else
-            nil
-          end
-
-        _ ->
-          nil
-      end)
-
-    case retry_after do
-      nil ->
-        1000
-
-      value when is_binary(value) ->
-        case Integer.parse(value) do
-          {seconds, _} -> seconds * 1000
-          :error -> 1000
-        end
-
-      value when is_integer(value) and value > 0 ->
-        value * 1000
-
-      _ ->
-        1000
-    end
-  end
-
-  defp extract_retry_after_delay(_), do: 1000
 
   defp deliver_http_failure(state, callback) do
     callback_acc =

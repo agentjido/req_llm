@@ -46,8 +46,9 @@ defmodule ReqLLM.Step.Retry do
       |> Req.request()
   """
 
-  @transient_reasons [:closed, :timeout, :econnrefused]
-  @transient_statuses [408, 429, 500, 502, 503, 504, 529]
+  alias ReqLLM.RetryPolicy
+
+  @transient_statuses RetryPolicy.default_retry_statuses()
 
   @doc """
   Attaches the Retry configuration to a Req request struct.
@@ -127,45 +128,33 @@ defmodule ReqLLM.Step.Retry do
   """
   @spec should_retry?(Req.Request.t(), Req.Response.t() | Exception.t()) ::
           boolean() | {:delay, non_neg_integer()}
-  def should_retry?(request, %Req.TransportError{reason: reason})
-      when reason in @transient_reasons do
-    retry(request, 0, nil)
-  end
+  def should_retry?(request, response_or_exception) do
+    retry_count = Req.Request.get_private(request, :req_retry_count, 0)
 
-  def should_retry?(request, %Req.Response{status: status} = response)
-      when is_integer(status) do
-    retry_status(request, status, fn -> retry_after(response) end)
-  end
-
-  def should_retry?(request, %ReqLLM.Error.API.Request{status: status, headers: headers})
-      when is_integer(status) do
-    retry_status(request, status, fn -> retry_after(headers) end)
-  end
-
-  # ReqLLM.Step.Error wraps a transport error that hits a stale pooled connection.
-  def should_retry?(request, %ReqLLM.Error.API.Request{
-        cause: %{__struct__: mod, reason: reason}
-      })
-      when mod in [Finch.TransportError, Mint.TransportError, Req.TransportError] and
-             reason in @transient_reasons do
-    retry(request, 0, nil)
-  end
-
-  def should_retry?(_request, _response_or_exception), do: false
-
-  defp retry_status(request, status, delay_fun) do
-    if status in Req.Request.get_private(request, :req_llm_retry_statuses, @transient_statuses) do
-      retry(request, delay_fun.(), status)
-    else
-      false
+    case RetryPolicy.decide(
+           :buffered,
+           retry_count,
+           response_or_exception,
+           retry_after_source(response_or_exception),
+           retry_statuses:
+             Req.Request.get_private(request, :req_llm_retry_statuses, @transient_statuses)
+         ) do
+      {:retry, delay} -> retry(request, retry_count, delay, http_status(response_or_exception))
+      :halt -> false
     end
   end
 
-  defp retry(request, delay, http_status) do
-    retry_count = Req.Request.get_private(request, :req_retry_count, 0)
+  defp retry_after_source(%Req.Response{} = response), do: response
+  defp retry_after_source(%ReqLLM.Error.API.Request{headers: headers}), do: headers
+  defp retry_after_source(_response_or_exception), do: nil
+
+  defp http_status(%Req.Response{status: status}), do: status
+  defp http_status(%ReqLLM.Error.API.Request{status: status}) when is_integer(status), do: status
+  defp http_status(_response_or_exception), do: nil
+
+  defp retry(request, retry_count, delay, http_status) do
     max_retries = Req.Request.get_option(request, :max_retries, 3)
     started_at = Req.Request.get_private(request, :req_llm_attempt_started_at)
-    delay = delay || backoff(retry_count)
 
     duration =
       if is_integer(started_at) do
@@ -174,32 +163,13 @@ defmodule ReqLLM.Step.Retry do
         0
       end
 
-    if retry_count < max_retries do
-      ReqLLM.Telemetry.retry_request(ReqLLM.Telemetry.request_context(request), %{
-        attempt: retry_count + 1,
-        next_attempt: retry_count + 2,
-        max_retries: max_retries,
-        delay: delay,
-        duration: duration,
-        http_status: http_status
-      })
+    if RetryPolicy.within_budget?(retry_count, max_retries) do
+      ReqLLM.Telemetry.retry_request(
+        ReqLLM.Telemetry.request_context(request),
+        RetryPolicy.retry_event(retry_count, max_retries, delay, duration, http_status)
+      )
     end
 
     {:delay, delay}
   end
-
-  # Req's own curve: about 0.95 s, 1.9 s, 3.8 s.
-  defp backoff(retry_count) do
-    trunc(Integer.pow(2, retry_count) * 1000 * (1 - 0.1 * :rand.uniform()))
-  end
-
-  defp retry_after(nil), do: nil
-
-  defp retry_after(%Req.Response{} = response) do
-    Req.Response.get_retry_after(response)
-  rescue
-    _exception in [ArgumentError, CaseClauseError] -> nil
-  end
-
-  defp retry_after(headers), do: retry_after(Req.Response.new(headers: headers))
 end
