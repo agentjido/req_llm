@@ -144,7 +144,7 @@ Adding a new LLM provider requires implementing the `ReqLLM.Provider` behavior a
 
 ✅ **Provider implementation complete**
 - Implement all required callbacks in `lib/req_llm/providers/your_provider.ex`
-- Use `ReqLLM.Provider.DSL` for provider registration
+- Use `use ReqLLM.Provider` for provider registration
 - Follow existing provider patterns (see [Adding a Provider Guide](guides/adding_a_provider.md))
 
 ✅ **Model metadata configured**

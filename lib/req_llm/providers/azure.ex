@@ -204,9 +204,12 @@ defmodule ReqLLM.Providers.Azure do
 
   1. Create a formatter module under `ReqLLM.Providers.Azure.*` (see `Azure.OpenAI`
      or `Azure.Anthropic` as examples)
-  2. Add the model prefix to `@model_families` map in this module
-  3. Handle any family-specific endpoint paths in `get_chat_endpoint_path/3`
-  4. Add family-specific headers in `get_anthropic_headers/2` if needed
+  2. Add the model prefix to the `@model_families` map in
+     `lib/req_llm/providers/azure/model_family.ex`
+  3. Handle any family-specific endpoint paths in `get_chat_endpoint_path/5` in
+     `lib/req_llm/providers/azure/endpoints.ex`
+  4. Add family-specific headers in `get_anthropic_headers/2` in
+     `lib/req_llm/providers/azure/auth.ex` if needed
   """
 
   use ReqLLM.Provider,

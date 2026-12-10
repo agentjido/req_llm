@@ -355,6 +355,71 @@ The first Task confirmed the worktree steps in "How worktrees are made". Each
 Task worktree fast-forwarded to `release/v2` and renamed its branch. The
 rename prints a config lock error that has no effect.
 
+## V2-11 inventory
+
+Branch `v2/11-remove-old-paths`, from `release/v2` commit `8c70f147`. The
+search read every exported function in the compiled `lib/` modules, kept those
+that no `lib/` module calls by name (static calls, captures, and calls in
+module attribute values), and checked each one by name in `lib/`, `test/`, and
+the guides. Dynamic calls through `Provider.Declarations`, behaviour callbacks,
+and `apply/3` count as callers.
+
+Classes: A is internal with no caller; B is an exact copy of a shared function;
+C is a live old path that needs a migration; D is public or reachable by third
+parties.
+
+### Removed or folded
+
+| Class | Item | Commit | Lines removed in `lib/` |
+| --- | --- | --- | --- |
+| A | `Google.InteractionsAPI.StepHistory.slice_latest_turn_steps_with_index/1`. Dead since it was added. | `0e448432` | 5 |
+| A | `Usage.Normalize.tool_usage/1` | `c7623b02` | 3 |
+| A | `Usage.Tool.count/3` and `unit_match?/2`, its only caller. The test "count respects unit matching" tested only `count/3` and is removed. | `5edec125` | 20 |
+| A | `GoogleVertex.GothAdapter.dependency_error/0` | `8618e999` | 2 |
+| A | `AmazonBedrock.AWSAuthAdapter.dependency_error/0` | `2053e8a6` | 2 |
+| B | `extract_and_set_object/2` in `amazon_bedrock/converse/response_builder.ex` now calls `ObjectExtraction.put_tool_call_object/2`. | `df40f245` | 8 net |
+| B | `extract_from_tool_calls/2` in `provider/defaults/response_decoder.ex` now calls `ObjectExtraction.tool_call_object/2`. | `54461c89` | 6 net |
+| B | `find_structured_output/2` in `anthropic/structured_output.ex` now calls `ObjectExtraction.tool_call_object/2`. | `60f4ddd6` | 4 net |
+
+Each B fold adds a verbatim copy of the old helper to
+`test/req_llm/providers/shared_decode_equality_test.exs`, compared over every
+response and option set of that test.
+
+### Stays: live old paths (C)
+
+| Item | Callers today | What a migration needs |
+| --- | --- | --- |
+| `RequestPlan.build/3` (V2-06) | `providers/openai.ex` (3), `anthropic/request.ex` (2), `request_plan/diagnostic.ex` for the public `ReqLLM.plan/3`; many tests | Plan through `Input.resolve/4` and `from_input/3` with equal warnings, errors, option normalization, and surface warnings. |
+| Plan constructors leave `execution` nil (V2-06) | `Runtime` fills it | Fill it in the constructor after tests stop comparing plans across constructors. |
+| `RequestPlan.from_resolved/5`, `from_stream/4`, `from_resolved_stream/5` | `from_input/3` and `from_stream_input/3` | Internal to the new path; fold when `build/3` leaves. |
+| Late builder selection `ResponseBuilder.for_model/1` | `stream_response.ex:701`, `providers/openai_codex.ex:848` | Carry the resolved builder into the stream result. Needs the owner decision recorded at V2-08 (the metadata map is a returned value). |
+| `build_buffered_response/3` in `Provider.Defaults.ResponseBuilder`, `Anthropic.ResponseBuilder`, `OpenAI.ResponsesAPI.ResponseBuilder` | No `lib/` caller. The V2-09A and V2-09B equality tests call it, and the Anthropic reference copy calls the default one. | Change the equality tests to compare `from_buffered/3` or `Reduction` values, then remove. |
+| `Reduction.builder_response/2` | `test/support/reduction_parity.ex`, `reduction_test.exs` | Remove with the parity support when the stream path calls `to_response/2` directly. |
+| Generation paths outside `Reduction` (V2-09D) | `amazon_bedrock/openai.ex`, `providers/meta/llama.ex` (the V2-09D row says `amazon_bedrock/meta/llama.ex`, which does not exist) | Give equal responses first; the Bedrock OpenAI decode differs today (H11). |
+| `extract_and_set_object` in ZAI, xAI, Anthropic native, and the default decoder (V2-15B) | Live decode paths | They differ from the shared function; record each difference as a contract case first. |
+| Finish reason tables in `telemetry.ex`, Google Interactions, `openai/realtime/event_projector.ex`, `openai/responses/background.ex`; Codex retry policy; seven provider error readers (V2-18) | Live | Each table differs; move one with an explicit vocabulary clause. |
+| Direct `:telemetry.execute` in `provider/chunk_accumulator.ex` (V2-13C) | Live | A `Telemetry` builder for `tool_call_args_lost`. |
+| Billing stream observer in `streaming/finch_client.ex`, `test/support/web_socket_fixture.ex` (V2-13D) | Live | Move to `FixtureCapture`. |
+| `flush_stream_state` in `stream_server.ex` (V2-17) | Live | Keep the order of protocol flush, enqueue, and provider flush. |
+| Advisory rules in `provider/reasoning.ex` (V2-14A); `Map.get(context, :tools, ...)` reads (V2-10) | Live | Separate steps. |
+| `ModelOperation.descriptors/0`, `evidence_category/1`, `ResolvedExecution.wire_protocols/0` | Tests only | New V2 accessors, not old paths. Keep. |
+
+### Stays: public or reachable (D)
+
+- `@doc false` delegation heads that V2-16 kept on public provider modules
+  so that their exported functions stay equal: `Anthropic.has_prompt_caching?/1`,
+  `cache_control_meta/1`, `determine_output_mode/2`, `has_other_tools?/1`;
+  `OpenAI.ResponsesAPI.build_responses_body_from_chunks/2` (no caller since
+  before V2) and its module `ResponsesAPI.StreamBody`, `encode_input_items/4`,
+  `encode_text_format/1`; the `Google.InteractionsAPI` heads; `Azure.uses_foundry_format?/1`,
+  `uses_v1_ga_format?/1`.
+- `StreamServer.start_http/6` and `start_in_process/5`: low-level stream
+  entry points.
+- `ResponseBuilder.for_model/1`, `Provider.Defaults` functions, and every
+  `ReqLLM.Provider` callback implementation.
+- `model_helpers.ex` reads `LLMDB.model(:anthropic, id)` for the public
+  `anthropic_*` helpers.
+
 ## Resume
 
 A new session continues this work in this order:

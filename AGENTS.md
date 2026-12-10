@@ -55,7 +55,21 @@ ReqLLM uses structured key/value tags for precise test filtering:
 ### Core Structure
 - `lib/req_llm.ex` - Main API facade with generate_text/3, stream_text/3, generate_object/4
 - `lib/req_llm/` - Core modules (Model, Provider, Error structures)
+  - Operation modules (`generation.ex`, `embedding.ex`, `images.ex`, `speech.ex`, `transcription.ex`, `rerank.ex`, `ocr.ex`, `video.ex`, `compaction.ex`, `evaluation.ex`) resolve their input with `ReqLLM.RequestPlan.Input.resolve/4` and plan with `ReqLLM.RequestPlan.from_input/3`
+  - `ReqLLM.ModelResolver` resolves model input; `ReqLLM.ModelOperation` holds one descriptor for each execution operation
+  - `ReqLLM.Runtime` executes a plan; `ReqLLM.Provider.Adapter.resolve_execution/1` resolves the internal `ReqLLM.Provider.ResolvedExecution` (host, provider module, wire protocol, transport, response builder) once for each request
+  - `ReqLLM.StreamServer` owns the stream queue, back pressure, and lifecycle; decode, usage, fixture, and telemetry work live in `stream_server/*`, `ReqLLM.Usage.StreamMerge`, and the owners below
 - `lib/req_llm/providers/` - Provider-specific implementations (Anthropic, OpenAI, etc.)
+  - Each large provider has one main module (`anthropic.ex`, `google.ex`, `azure.ex`, `amazon_bedrock.ex`, `openai/responses_api.ex`) that keeps the public functions and callbacks, and internal modules in its directory split by responsibility (options, request preparation, request encoding, response decoding, stream decoding, usage, response builder)
+- One internal owner for each cross-cutting concern:
+  - `ReqLLM.Provider.Reduction` - the value that buffered and streamed generation output reduce into; response builders implement its `from_buffered/3` and `to_response/2` callbacks
+  - `ReqLLM.Usage.Pipeline` - usage normalization, pricing context, and cost for both paths
+  - `ReqLLM.RetryPolicy` and `ReqLLM.HTTPErrorMapping` - retry decisions and HTTP status errors for buffered, streamed, and operation requests
+  - `ReqLLM.Provider.FinishReason` - finish reason normalization for each wire vocabulary
+  - `ReqLLM.Provider.ObjectExtraction` - structured object extraction from tool calls
+  - `ReqLLM.FixtureCapture` - buffered, streamed, and billing fixture capture
+  - `ReqLLM.Telemetry` - the one telemetry emitter; callers pass facts to it, and `ReqLLM.Telemetry.Reasoning` holds the reasoning rules
+  - Where the buffered and streamed paths differ, the owner keeps one explicit clause for each source (`:buffered` or `:stream`); each difference is public behavior
 - `test/` - Canonical v1.x test layout (see `test/AGENTS.md` for the detailed testing guide):
   - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
   - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.
@@ -89,16 +103,17 @@ Run `mix test` to include existing top-level tests and Mix task tests in `test/m
   - `encode_body/1` - Transform context to provider JSON (non-streaming only)
   - `decode_response/1` - Parse API responses (non-streaming only)
   - `attach_stream/4` - Build complete Finch streaming request (streaming only, optional)
-  - `decode_sse_event/2` - Decode provider SSE events to StreamChunk structs (streaming only, optional)
+  - `decode_stream_event/2` or `/3` - Decode provider stream events to StreamChunk structs (streaming only, optional)
   - `extract_usage/2` - Extract usage/cost data (optional)
   - `translate_options/3` - Provider-specific parameter translation (optional)
 - **Response Assembly**: `ReqLLM.Provider.ResponseBuilder` behaviour centralizes response construction from StreamChunks
-  - `ResponseBuilder.for_model/1` routes to provider-specific builders (Anthropic, Google, OpenAI Responses API)
-  - `Provider.Defaults.ResponseBuilder` handles OpenAI-compatible providers
-  - Custom builders ensure streaming and non-streaming produce identical Response structs
-- Providers use `ReqLLM.Provider.DSL` macro for registration and metadata loading
+  - `ResponseBuilder.for_model/1` asks the first-party provider module for its builder through the internal `resolved_response_builder/1` declaration; other models use the wire protocol rules
+  - `Provider.Defaults.ResponseBuilder` handles OpenAI-compatible providers; Anthropic, Google, OpenAI Responses API, xAI, MiniMax, Reflection, and Bedrock Converse have their own builders
+  - Each builder implements the internal `ReqLLM.Provider.Reduction` callbacks, so streaming and non-streaming produce identical Response structs through one `to_response/2`
+- Providers use `use ReqLLM.Provider` for registration and metadata loading, with defaults from `ReqLLM.Provider.Defaults`
+- **Internal declarations**: A first-party provider states provider-specific facts (wire protocol, response builder, reasoning rules, pricing, surfaces, and similar) in `@doc false` functions named `resolved_*`. Core modules find them through `ReqLLM.Provider.Declarations`, which indexes only ReqLLM's own modules, and do not name provider atoms. These functions are not callbacks; a custom provider gets the default behavior without them
 - **Non-streaming**: Core API uses provider's `attach/3` to compose Req requests with provider-specific steps
-- **Streaming**: Uses Finch with provider's `attach_stream/4` to build streaming requests and `decode_sse_event/2` to parse SSE events
+- **Streaming**: Uses Finch with provider's `attach_stream/4` to build streaming requests and `decode_stream_event/2` or `/3` to parse stream events
 - **Options Translation**: Providers can implement `translate_options/3` to handle model-specific parameter requirements (e.g., OpenAI o1 models require `max_completion_tokens` instead of `max_tokens`)
 
 ### Encoding/Decoding System

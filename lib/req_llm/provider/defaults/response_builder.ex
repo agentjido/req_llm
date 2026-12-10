@@ -30,7 +30,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
   ## Reduction
 
   Both the streamed path (`build_response/3`) and the buffered path
-  (`build_buffered_response/3` and the OpenAI Chat Completions body decoder)
+  (`from_buffered/3`, which the OpenAI Chat Completions body decoder calls)
   reduce their chunks and metadata into one internal
   `ReqLLM.Provider.Reduction` value and project it with one assembly
   function. The differences between the two paths are selected by the
