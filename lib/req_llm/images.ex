@@ -239,7 +239,9 @@ defmodule ReqLLM.Images do
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     with :ok <- reject_stream_options(opts),
-         {:ok, model} <- ReqLLM.model(model_spec),
+         {:ok, planning_input} <-
+           RequestPlan.Input.resolve(model_spec, :image, prompt_or_messages, opts),
+         model = planning_input.model,
          {:ok, provider_module} <- Adapter.resolve(model, :image),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
@@ -248,7 +250,8 @@ defmodule ReqLLM.Images do
              model,
              opts
            ),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :image, provider_module, opts, :req) do
+         {:ok, plan} <-
+           RequestPlan.from_input(%{planning_input | options: opts}, provider_module, :req) do
       Runtime.execute(plan, prompt_or_messages, deadline, fn
         %Req.Response{status: status, body: response} when status in 200..299 ->
           {:ok, response}
@@ -278,7 +281,9 @@ defmodule ReqLLM.Images do
   def stream_image(model_spec, prompt_or_messages, opts \\ []) do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :image, opts)
 
-    with {:ok, model} <- ReqLLM.model(model_spec),
+    with {:ok, planning_input} <-
+           RequestPlan.Input.resolve(model_spec, :image, prompt_or_messages, opts),
+         model = planning_input.model,
          :ok <- validate_streaming_model(model),
          :ok <- ReqLLM.Images.OpenAICompatible.validate_stream_options(opts),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
@@ -293,7 +298,11 @@ defmodule ReqLLM.Images do
            ReqLLM.Images.OpenAICompatible.image_context(prompt_or_messages, opts),
          stream_opts = stream_opts(opts),
          {:ok, plan} <-
-           RequestPlan.from_stream(model, :image, provider_module, stream_opts),
+           RequestPlan.from_input(
+             %{planning_input | options: stream_opts},
+             provider_module,
+             :stream
+           ),
          {:ok, stream_response} <- Runtime.execute_stream(plan, context) do
       {:ok, stream_response}
     else
