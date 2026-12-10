@@ -174,7 +174,8 @@ defmodule ReqLLM.Speech do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :speech, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- ReqLLM.model(model_spec),
+    with {:ok, planning_input} <- RequestPlan.Input.resolve(model_spec, :speech, text, opts),
+         model = planning_input.model,
          {:ok, provider_module} <- Adapter.resolve(model, :speech),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
@@ -183,7 +184,8 @@ defmodule ReqLLM.Speech do
              model,
              opts
            ),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :speech, provider_module, opts, :req),
+         {:ok, plan} <-
+           RequestPlan.from_input(%{planning_input | options: opts}, provider_module, :req),
          {:ok, request} <- Runtime.prepare(plan, text) do
       request = maybe_attach_usage(request, model, return_mode)
       started_at = request_started_at(return_mode)
