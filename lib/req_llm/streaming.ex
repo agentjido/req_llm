@@ -112,7 +112,9 @@ defmodule ReqLLM.Streaming do
   def start_stream(provider_mod, model, context, opts \\ []) do
     operation = Keyword.get(opts, :operation, :chat)
 
-    with {:ok, plan} <- RequestPlan.from_stream(model, operation, provider_mod, opts) do
+    input = %RequestPlan.Input{operation: operation, model: model, input: context, options: opts}
+
+    with {:ok, plan} <- RequestPlan.from_stream_input(input, provider_mod, :stream) do
       Runtime.execute_stream(plan, context)
     end
   end
