@@ -37,7 +37,7 @@ latest tagged release.
 `target_major: 2` identifies the next major in which a removal could be
 compatible; it is not approval by itself. Only records with
 `v2_scope: "approved"` belong to the breaking scope accepted by the V2
-roadmap. The V2 roadmap accepts no removal and no default change, so every
+plan. The V2 plan accepts no removal and no default change, so every
 shipped record is `unapproved`. An `unapproved` record remains an active
 deprecation and must not be removed in V2 without a separate scope decision. The audit reports those
 records as non-blocking advisories so they remain visible without expanding the
@@ -215,9 +215,9 @@ as `azure` or `google_vertex`, as the outer key.
 
 ## Raw stream assumptions
 
-`StreamResponse.stream` remains stable throughout V1. V2 may make canonical
-events the primary raw stream, so code that explicitly matches the struct field
-should choose a named projection now.
+`StreamResponse.stream` remains stable throughout V1 and V2. A future breaking
+major release may make canonical events the primary raw stream, so code that
+explicitly matches the struct field can choose a named projection now.
 
 Before:
 
@@ -251,8 +251,9 @@ reports exit successfully.
 
 ## Structured-output validation default
 
-V1 preserves compatible validation. V2 may make strict final validation the
-default. Set the intended policy explicitly on statically structured calls.
+V1 and V2 preserve compatible validation by default. A future breaking major
+release may make strict final validation the default. Set the intended policy
+explicitly on statically structured calls if you want to opt in now.
 
 Before:
 
@@ -271,7 +272,7 @@ ReqLLM.generate_text(model, prompt,
 )
 ```
 
-After, opting into the proposed V2 safety default now:
+After, opting into strict final validation now:
 
 ```elixir
 ReqLLM.generate_text(model, prompt,

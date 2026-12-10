@@ -1,7 +1,7 @@
 ---
 title: V2 compatibility matrix for streams and buffered parity
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-10
 ---
 
 # V2 compatibility matrix for streams and buffered parity
@@ -110,8 +110,8 @@ The tests also pin these projection differences in one path:
 
 One internal reduction value must hold all of these items. Then it can
 project without loss to `Response`, `StreamResponse`, `StreamChunk`, and
-`StreamEvent`. This list answers open decision 2 in the
-[V2 direction](../../decisions/2026-11-15-v2-direction.md).
+`StreamEvent`. This list defined the requirements for
+`ReqLLM.Provider.Reduction` in the [V2 plan](../../plans/v2-plan.md).
 
 - The arrival order of every output delta across text, thinking, tool
   calls, and metadata.
