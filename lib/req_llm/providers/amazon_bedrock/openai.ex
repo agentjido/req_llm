@@ -9,8 +9,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   """
 
   alias ReqLLM.Provider.Defaults
-  alias ReqLLM.Provider.ObjectExtraction
   alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Providers.AmazonBedrock.OpenAI.ResponseBuilder
   alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
   @doc """
@@ -130,48 +130,66 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   For :object operations, extracts the structured output from the tool call.
   """
   def parse_response(body, opts) when is_map(body) do
-    # OpenAI response format has choices array with message object
+    with {:ok, reduction} <- ResponseBuilder.from_buffered(body, opts[:model], opts) do
+      ResponseBuilder.to_response(reduction, opts)
+    end
+  end
+
+  @doc false
+  @spec buffered_output(map(), term()) ::
+          {:ok, {[ReqLLM.StreamChunk.t()], map()}} | {:error, String.t()}
+  def buffered_output(body, opts) do
     with {:ok, choices} <- Map.fetch(body, "choices"),
          [choice | _] <- choices,
          {:ok, message_data} <- Map.fetch(choice, "message") do
-      # Parse the message content
       message = parse_message(message_data)
 
-      # Extract usage if present
       usage = Map.get(body, "usage", %{})
 
-      # Extract finish reason
-      finish_reason =
-        ReqLLM.Provider.FinishReason.normalize(
-          :openai_chat_stop_default,
-          Map.get(choice, "finish_reason")
-        )
+      raw_finish_reason = Map.get(choice, "finish_reason")
 
-      response = %ReqLLM.Response{
-        id: Map.get(body, "id", "unknown"),
-        model: Map.get(body, "model", opts[:model] || "openai.gpt-oss-20b-1:0"),
-        context: %ReqLLM.Context{messages: [message]},
-        message: message,
-        stream?: false,
-        stream: nil,
+      finish_reason =
+        ReqLLM.Provider.FinishReason.normalize(:openai_chat_stop_default, raw_finish_reason)
+
+      metadata = %{
+        response_id: Map.get(body, "id", "unknown"),
+        response_model: Map.get(body, "model", opts[:model] || "openai.gpt-oss-20b-1:0"),
         usage: parse_usage(usage),
         finish_reason: finish_reason,
-        provider_meta: Map.drop(body, ["choices", "usage", "id", "model"])
+        raw_finish_reason: raw_finish_reason,
+        provider_meta: Map.drop(body, ["choices", "usage", "id", "model"]),
+        message_role: message.role,
+        tool_calls?: not is_nil(message.tool_calls)
       }
 
-      # For :object operation, extract structured output from tool call
-      final_response =
-        if opts[:operation] == :object do
-          ObjectExtraction.put_tool_call_object(response, opts)
-        else
-          response
-        end
+      chunks =
+        message_chunks(message) ++
+          [ReqLLM.StreamChunk.meta(%{finish_reason: finish_reason, terminal?: true})]
 
-      {:ok, final_response}
+      {:ok, {chunks, metadata}}
     else
       :error -> {:error, "Invalid OpenAI response format"}
       [] -> {:error, "Empty choices array"}
     end
+  end
+
+  defp message_chunks(%ReqLLM.Message{} = message) do
+    content_chunks =
+      Enum.map(message.content, fn %ReqLLM.Message.ContentPart{type: :text, text: text} ->
+        %ReqLLM.StreamChunk{type: :content, text: text, metadata: %{}}
+      end)
+
+    tool_call_chunks =
+      Enum.map(message.tool_calls || [], fn %ReqLLM.ToolCall{} = call ->
+        %ReqLLM.StreamChunk{
+          type: :tool_call,
+          name: call.function.name,
+          arguments: %{},
+          metadata: %{id: call.id, buffered_arguments: call.function.arguments}
+        }
+      end)
+
+    content_chunks ++ tool_call_chunks
   end
 
   defp parse_message(%{"role" => role, "content" => content} = data) do

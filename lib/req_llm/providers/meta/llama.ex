@@ -7,6 +7,8 @@ defmodule ReqLLM.Providers.Meta.Llama do
   Model API envelope.
   """
 
+  alias ReqLLM.Providers.Meta.Llama.ResponseBuilder
+
   @doc """
   Formats a ReqLLM context into Meta's native Llama request format.
   """
@@ -30,33 +32,42 @@ defmodule ReqLLM.Providers.Meta.Llama do
   Parses a native Llama response into a ReqLLM response.
   """
   def parse_response(body, opts) when is_map(body) do
+    with {:ok, reduction} <- ResponseBuilder.from_buffered(body, opts[:model], opts) do
+      ResponseBuilder.to_response(reduction, opts)
+    end
+  end
+
+  @doc false
+  @spec buffered_output(map(), term()) ::
+          {:ok, {[ReqLLM.StreamChunk.t()], map()}} | {:error, String.t()}
+  def buffered_output(body, opts) do
     with {:ok, generation} <- Map.fetch(body, "generation"),
          {:ok, usage} <- extract_usage(body) do
-      message = %ReqLLM.Message{
-        role: :assistant,
-        content: [%ReqLLM.Message.ContentPart{type: :text, text: generation}]
+      response_id = generate_id()
+      response_model = opts[:model] || "meta.llama"
+      finish_reason = parse_stop_reason(body["stop_reason"])
+
+      metadata = %{
+        response_id: response_id,
+        response_model: response_model,
+        usage: usage,
+        finish_reason: finish_reason,
+        stop_reason: body["stop_reason"],
+        provider_meta:
+          Map.drop(body, [
+            "generation",
+            "prompt_token_count",
+            "generation_token_count",
+            "stop_reason"
+          ])
       }
 
-      context = %ReqLLM.Context{messages: [message]}
+      chunks = [
+        %ReqLLM.StreamChunk{type: :content, text: generation, metadata: %{}},
+        ReqLLM.StreamChunk.meta(%{finish_reason: finish_reason, terminal?: true})
+      ]
 
-      {:ok,
-       %ReqLLM.Response{
-         id: generate_id(),
-         model: opts[:model] || "meta.llama",
-         context: context,
-         message: message,
-         stream?: false,
-         stream: nil,
-         usage: usage,
-         finish_reason: parse_stop_reason(body["stop_reason"]),
-         provider_meta:
-           Map.drop(body, [
-             "generation",
-             "prompt_token_count",
-             "generation_token_count",
-             "stop_reason"
-           ])
-       }}
+      {:ok, {chunks, metadata}}
     else
       :error -> {:error, "Invalid response format: missing required fields"}
       {:error, _reason} -> {:error, "Invalid response format"}
