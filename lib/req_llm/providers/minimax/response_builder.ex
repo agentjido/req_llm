@@ -4,19 +4,39 @@ defmodule ReqLLM.Providers.Minimax.ResponseBuilder do
 
   Assembles progressive streamed reasoning detail fragments into the same
   normalized shape produced by non-streaming responses.
+
+  Both paths reduce into one internal `ReqLLM.Provider.Reduction` value. A
+  streamed value projects through `ReqLLM.Provider.Defaults.ResponseBuilder`
+  and then joins the reasoning detail fragments. A buffered value projects
+  through the default builder unchanged, because the buffered MiniMax decode
+  attaches its reasoning details itself.
   """
 
   @behaviour ReqLLM.Provider.ResponseBuilder
+  @behaviour ReqLLM.Provider.Reduction
 
   alias ReqLLM.Message
   alias ReqLLM.Provider.Defaults.ResponseBuilder, as: DefaultBuilder
+  alias ReqLLM.Provider.Reduction
 
-  @impl true
+  @impl ReqLLM.Provider.ResponseBuilder
   def build_response(chunks, metadata, opts) do
-    with {:ok, response} <- DefaultBuilder.build_response(chunks, metadata, opts) do
+    with {:ok, reduction} <- DefaultBuilder.reduce_output(chunks, metadata, opts, :stream) do
+      to_response(reduction, opts)
+    end
+  end
+
+  @impl ReqLLM.Provider.Reduction
+  def from_buffered(body, model, opts), do: DefaultBuilder.from_buffered(body, model, opts)
+
+  @impl ReqLLM.Provider.Reduction
+  def to_response(%Reduction{source: :stream} = reduction, opts) do
+    with {:ok, response} <- DefaultBuilder.to_response(reduction, opts) do
       {:ok, assemble_response_reasoning_details(response)}
     end
   end
+
+  def to_response(%Reduction{} = reduction, opts), do: DefaultBuilder.to_response(reduction, opts)
 
   defp assemble_response_reasoning_details(%{message: %{reasoning_details: details}} = response)
        when is_list(details) do
