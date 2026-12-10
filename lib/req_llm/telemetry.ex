@@ -526,7 +526,7 @@ defmodule ReqLLM.Telemetry do
         response_summary: response_summary(context.response_summary_state, context.operation),
         response_payload: nil,
         builtin_tool_timing: Keyword.get(opts, :builtin_tool_timing),
-        error: error
+        error: sanitize_telemetry_error(error, context)
       })
     )
 
@@ -1245,4 +1245,34 @@ defmodule ReqLLM.Telemetry do
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   defp include_payloads?(context), do: context.payload_mode == :raw
+
+  defp sanitize_telemetry_error(error, context) do
+    if include_payloads?(context) do
+      error
+    else
+      scrub_error_request_body(error)
+    end
+  end
+
+  defp scrub_error_request_body(%ReqLLM.Error.API.Request{cause: cause} = error) do
+    %{error | request_body: nil, cause: scrub_error_request_body(cause)}
+  end
+
+  defp scrub_error_request_body(%_{} = error) do
+    error
+    |> maybe_clear_struct_field(:request_body)
+    |> maybe_scrub_struct_cause()
+  end
+
+  defp scrub_error_request_body(error), do: error
+
+  defp maybe_clear_struct_field(struct, field) do
+    if Map.has_key?(struct, field), do: Map.put(struct, field, nil), else: struct
+  end
+
+  defp maybe_scrub_struct_cause(%{cause: cause} = struct) when is_struct(cause) do
+    Map.put(struct, :cause, scrub_error_request_body(cause))
+  end
+
+  defp maybe_scrub_struct_cause(struct), do: struct
 end
