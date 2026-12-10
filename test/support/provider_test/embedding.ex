@@ -22,8 +22,9 @@ defmodule ReqLLM.ProviderTest.Embedding do
   defmacro __using__(opts) do
     provider = Keyword.fetch!(opts, :provider)
     integration? = Keyword.get(opts, :integration, false)
+    skip = Keyword.get(opts, :skip)
 
-    quote bind_quoted: [provider: provider, integration?: integration?] do
+    quote bind_quoted: [provider: provider, integration?: integration?, skip: skip] do
       use ExUnit.Case, async: false
 
       import ExUnit.Case
@@ -36,6 +37,7 @@ defmodule ReqLLM.ProviderTest.Embedding do
       @moduletag category: :embedding
       @moduletag provider: provider
       if integration?, do: @moduletag(:integration)
+      if skip, do: @moduletag(skip: skip)
 
       @provider provider
       @models ModelMatrix.models_for_provider(provider, operation: :embedding)
