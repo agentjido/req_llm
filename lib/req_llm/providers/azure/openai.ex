@@ -41,6 +41,7 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.ObjectExtraction
   alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
   require Logger
@@ -303,21 +304,12 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
 
     final_response =
       if operation == :object do
-        extract_and_set_object(merged_response, opts)
+        ObjectExtraction.put_tool_call_object(merged_response, opts)
       else
         merged_response
       end
 
     {:ok, final_response}
-  end
-
-  defp extract_and_set_object(response, opts) do
-    extracted_object =
-      response
-      |> ReqLLM.Response.tool_calls()
-      |> ReqLLM.ToolCall.find_args("structured_output", opts)
-
-    %{response | object: extracted_object}
   end
 
   @doc """

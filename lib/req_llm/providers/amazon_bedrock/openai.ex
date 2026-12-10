@@ -9,6 +9,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   """
 
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.ObjectExtraction
   alias ReqLLM.Providers.AmazonBedrock
   alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
@@ -157,7 +158,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
       # For :object operation, extract structured output from tool call
       final_response =
         if opts[:operation] == :object do
-          extract_and_set_object(response, opts)
+          ObjectExtraction.put_tool_call_object(response, opts)
         else
           response
         end
@@ -167,16 +168,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
       :error -> {:error, "Invalid OpenAI response format"}
       [] -> {:error, "Empty choices array"}
     end
-  end
-
-  # Extract structured output from tool call (same logic as native Anthropic provider)
-  defp extract_and_set_object(response, opts) do
-    extracted_object =
-      response
-      |> ReqLLM.Response.tool_calls()
-      |> ReqLLM.ToolCall.find_args("structured_output", opts)
-
-    %{response | object: extracted_object}
   end
 
   defp parse_message(%{"role" => role, "content" => content} = data) do
