@@ -217,6 +217,7 @@ These are small corrections. They do not depend on V2.
 | H3 | Correct `AGENTS.md`. It names `ReqLLM.Provider.DSL`, which does not exist. |
 | H4 | Find out if option processing differs between buffered and streamed requests. 20 of 36 files that define `attach_stream` call `Options.process`. This can be a defect. |
 | H5 | `test/req_llm/embedding_test.exs:471` fails at random. Its telemetry handler receives `[:req_llm, :request, :start]` events from other async tests and reads `request_payload` from the first one. Filter the event by request, or make the test synchronous. |
+| H6 | `Streaming.start_stream/4` accepts any `:operation` atom. For an operation other than `:chat`, `:object`, or `:image`, the `StreamServer` stops with `KeyError :text_bytes` (`telemetry.ex:364`) on the first text chunk. Refuse the operation at the start, or make the telemetry summary total. |
 
 ## Gates
 
@@ -229,6 +230,7 @@ These are small corrections. They do not depend on V2.
 | V2-05B to V2-05E | Complete 2026-12-10 | `v2/05b-e-operation-planning` | `974f87ec`, `7e962bfb`, `15690931`, `54078259` | Embedding, rerank, image, speech, transcription. 7 tests added. |
 | V2-05F to V2-05I | Complete 2026-12-10 | `v2/05f-i-operation-planning` | `656e3f0f`, `5d648d1d`, `cfb7eff4`, `3b67e81a` | OCR, video, compaction, evaluation. 6 tests added. Video upload and evaluation build the input struct directly because their model is already resolved. |
 | V2-05A to V2-05I gate | Passed 2026-12-10 on `db8a3ace` | | | `mix test`: 6718 passed in 2 of 2 runs. `mix quality`: passed. Coverage replay equal to the baseline. Old constructors still have callers in `streaming.ex`, `stream_server.ex`, `providers/openai.ex`, `providers/anthropic.ex`, and `request_plan/diagnostic.ex`. |
+| V2-05J | Complete 2026-12-10 | `v2/05j-stream-operation-planning` | `03454590` | `Streaming.start_stream/4` and the two `StreamServer` start functions plan through the new internal `RequestPlan.from_stream_input/3`. An operation with no stream result policy, or an unknown operation atom, plans as before, because such calls start a stream today. 62 tests added. `mix test`: 6780 passed in 2 of 2 runs. `mix quality`: passed. Coverage replay equal to the baseline. `RequestPlan.build` still has callers in `providers/openai.ex`, `providers/anthropic.ex`, and `request_plan/diagnostic.ex`. |
 | G3 | After V2-06 and V2-07 | Provider compatibility holds for wrapper platforms and custom providers. |
 | G4 | After each V2-09 step | Response and stream results are equal for that protocol family. |
 | G5 | Before V2-11 | The list of old branches to remove. |
