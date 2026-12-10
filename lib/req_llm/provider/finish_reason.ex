@@ -11,6 +11,7 @@ defmodule ReqLLM.Provider.FinishReason do
           | :llama
           | :chunk_metadata
           | :canonical
+          | :public_stream
 
   @canonical_strings %{
     "stop" => :stop,
@@ -117,6 +118,13 @@ defmodule ReqLLM.Provider.FinishReason do
     "OTHER" => "error"
   }
 
+  @public_stream_strings %{
+    "stop" => :stop,
+    "length" => :length,
+    "cancelled" => :cancelled,
+    "incomplete" => :incomplete
+  }
+
   @llama_strings %{
     "stop" => :stop,
     "length" => :length
@@ -144,6 +152,8 @@ defmodule ReqLLM.Provider.FinishReason do
       pass through, an unknown string or other value gives `:unknown`
     * `:canonical` - the public value; always one of ReqLLM's atoms, with
       `:unknown` for any unknown input
+    * `:public_stream` - the `:finish_reason` in final stream metadata; four
+      strings become atoms, any other value passes through
   """
   @spec normalize(vocabulary(), term()) :: atom() | String.t() | nil
   def normalize(:openai_chat, reason) when is_binary(reason),
@@ -182,4 +192,6 @@ defmodule ReqLLM.Provider.FinishReason do
     do: Map.get(@canonical_strings, reason, :unknown)
 
   def normalize(:canonical, _reason), do: :unknown
+
+  def normalize(:public_stream, reason), do: Map.get(@public_stream_strings, reason, reason)
 end
