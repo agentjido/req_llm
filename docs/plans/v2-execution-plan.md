@@ -225,6 +225,10 @@ These are small corrections. They do not depend on V2.
 | G0 | Before any Task | Decisions D1 to D5 below. |
 | G1 | After Wave 1 | The compatibility matrix is complete enough to protect the migration. |
 | G2 | After V2-04 | The planning design is correct before ten operation migrations start. |
+| V2-05A | Complete 2026-12-10 | `v2/05a-generation-planning` | `db8a3ace` | Object, text stream, and object stream use `Input.resolve` and `from_input`. `generation.ex` calls no old constructor. 11 tests added. |
+| V2-05B to V2-05E | Complete 2026-12-10 | `v2/05b-e-operation-planning` | `974f87ec`, `7e962bfb`, `15690931`, `54078259` | Embedding, rerank, image, speech, transcription. 7 tests added. |
+| V2-05F to V2-05I | Complete 2026-12-10 | `v2/05f-i-operation-planning` | `656e3f0f`, `5d648d1d`, `cfb7eff4`, `3b67e81a` | OCR, video, compaction, evaluation. 6 tests added. Video upload and evaluation build the input struct directly because their model is already resolved. |
+| V2-05A to V2-05I gate | Passed 2026-12-10 on `db8a3ace` | | | `mix test`: 6718 passed in 2 of 2 runs. `mix quality`: passed. Coverage replay equal to the baseline. Old constructors still have callers in `streaming.ex`, `stream_server.ex`, `providers/openai.ex`, `providers/anthropic.ex`, and `request_plan/diagnostic.ex`. |
 | G3 | After V2-06 and V2-07 | Provider compatibility holds for wrapper platforms and custom providers. |
 | G4 | After each V2-09 step | Response and stream results are equal for that protocol family. |
 | G5 | Before V2-11 | The list of old branches to remove. |
@@ -283,7 +287,7 @@ evidence is recorded here.
 | V2-01C | Complete 2026-12-09 | `v2/01c-value-shape-contracts` | `04947fa8` | 156 tests pass. |
 | V2-01D | Complete 2026-12-09 | `v2/01d-stream-contracts` | `a1b21fc4` | 92 tests pass. |
 | V2-01E | Complete 2026-12-09 | `v2/01e-telemetry-contracts` | `557369a8` | 55 tests pass. |
-| V2-01F | Blocked, owner decision | | | The change makes `mix req_llm.migration_audit` exit 0 where it exits 1 today. |
+| V2-01F | Complete 2026-12-10 | | `2f3c8744` | The owner said to proceed. The 4 bang streaming deprecations and the 4 migration checks are `unapproved` and not actionable. `mix req_llm.migration_audit` now exits 0 for them. Two test files and the audit guide changed to match. |
 | G1 | Accepted 2026-12-09. The owner said to proceed with the next batch. | | | `mix test`: 6655 passed, 0 failed. `mix quality`: passed. Coverage replay: 207 of 222 passed, equal to the baseline below. |
 | V2-07 | Complete 2026-12-09 | `v2/07-split-provider-defaults` | `dc99f3ed` | `defaults.ex` 2,257 to 550 lines, 7 internal modules. Public functions, docs status, specs, and `__using__` output equal to before. Line compare shows a verbatim move. |
 | V2-02 | Complete 2026-12-09 | `v2/02-operation-descriptor` | `f0eff601` | 14 execution operations in the descriptor. `ModelInput` and `RequestPlan` read it. 20 tests added. |
