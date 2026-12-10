@@ -18,6 +18,11 @@ defmodule ReqLLM.Coverage.OpenAI.LogprobsTest do
   @moduletag provider: "openai"
   @moduletag timeout: 60_000
 
+  if ReqLLM.Test.Env.fixtures_mode() != :record do
+    @moduletag skip:
+                 "OpenAI logprobs coverage uses retired openai:gpt-3.5-turbo without recorded fixtures (requires REQ_LLM_FIXTURES_MODE=record)"
+  end
+
   @model_spec "openai:gpt-3.5-turbo"
 
   @tag ReqLLM.Test.CompatibilityScenario.tag!(:logprobs_non_streaming)

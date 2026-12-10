@@ -371,7 +371,15 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
           end
 
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:context_append)
-          if :context_append in @integration_scenarios, do: @tag(:integration)
+
+          if :context_append in @integration_scenarios do
+            @tag :integration
+
+            if ReqLLM.Test.Env.fixtures_mode() != :record do
+              @tag skip:
+                     "Scenario :context_append requires live fixture recording (REQ_LLM_FIXTURES_MODE=record)"
+            end
+          end
 
           test "context append continues conversation" do
             ctx = ReqLLM.Context.new([user("Respond with a single word 'Hi'.")])

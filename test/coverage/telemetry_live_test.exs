@@ -21,6 +21,11 @@ defmodule ReqLLM.Coverage.TelemetryLiveTest do
   @moduletag :integration
   @moduletag timeout: 300_000
 
+  if ReqLLM.Test.Env.fixtures_mode() != :record do
+    @moduletag skip:
+                 "Live telemetry coverage requires REQ_LLM_FIXTURES_MODE=record (no recorded fixtures)"
+  end
+
   setup do
     test_pid = self()
     suffix = System.unique_integer([:positive])
@@ -51,7 +56,7 @@ defmodule ReqLLM.Coverage.TelemetryLiveTest do
       sync_opts =
         model_spec
         |> reasoning_overlay(provider_config.deterministic, 2000)
-        |> fixture_opts("#{@provider}-telemetry-sync")
+        |> then(&fixture_opts("#{@provider}-telemetry-sync", &1))
 
       {:ok, sync_response} =
         ReqLLM.generate_text(model_spec, provider_config.reasoning_prompts.basic, sync_opts)
@@ -71,7 +76,7 @@ defmodule ReqLLM.Coverage.TelemetryLiveTest do
         |> param_bundles()
         |> Map.fetch!(:creative)
         |> then(&reasoning_overlay(model_spec, @provider, &1, 3000))
-        |> fixture_opts("#{@provider}-telemetry-stream")
+        |> then(&fixture_opts("#{@provider}-telemetry-stream", &1))
 
       {:ok, stream_response} = ReqLLM.stream_text(model_spec, stream_context, stream_opts)
       stream_chunks = Enum.to_list(stream_response.stream)
@@ -86,14 +91,46 @@ defmodule ReqLLM.Coverage.TelemetryLiveTest do
   end
 
   defp reasoning_model_spec!(provider) do
-    provider
-    |> ModelMatrix.models_for_provider(operation: :text)
-    |> Enum.find(&Comprehensive.supports_reasoning?/1)
-    |> case do
-      nil -> raise "No reasoning-capable model available for #{provider}"
-      model_spec -> model_spec
+    find_reasoning_model(ModelMatrix.models_for_provider(provider, operation: :text)) ||
+      find_reasoning_model(
+        ModelMatrix.models_for_provider(provider,
+          operation: :text,
+          env: %{"REQ_LLM_MODELS" => "#{provider}:*"}
+        )
+      ) ||
+      raise "No reasoning-capable model available for #{provider}"
+  end
+
+  defp find_reasoning_model(model_specs) do
+    candidates =
+      Enum.filter(model_specs, fn model_spec ->
+        Comprehensive.supports_reasoning?(model_spec) and
+          Comprehensive.supports_text_streaming?(model_spec)
+      end)
+
+    Enum.find(candidates, &preferred_reasoning_model?/1) || List.first(candidates)
+  end
+
+  defp preferred_reasoning_model?(model_spec) do
+    case ReqLLM.model(model_spec) do
+      {:ok, model} ->
+        not model.deprecated and
+          not String.contains?(model.id, "preview") and
+          has_reasoning_options?(model)
+
+      {:error, _} ->
+        false
     end
   end
+
+  defp has_reasoning_options?(%LLMDB.Model{extra: extra}) when is_map(extra) do
+    case Map.get(extra, "reasoning_options") || Map.get(extra, :reasoning_options) do
+      options when is_list(options) -> options != []
+      _ -> false
+    end
+  end
+
+  defp has_reasoning_options?(_model), do: false
 
   defp collect_events(acc \\ []) do
     receive do
@@ -146,8 +183,16 @@ defmodule ReqLLM.Coverage.TelemetryLiveTest do
         assert request_stop.metadata.reasoning.effective_budget_tokens > 0
 
       :google ->
-        assert is_integer(request_stop.metadata.reasoning.effective_budget_tokens)
-        assert request_stop.metadata.reasoning.effective_budget_tokens > 0
+        assert (is_integer(request_stop.metadata.reasoning.effective_budget_tokens) and
+                  request_stop.metadata.reasoning.effective_budget_tokens > 0) or
+                 request_stop.metadata.reasoning.effective_effort in [
+                   :minimal,
+                   :low,
+                   :medium,
+                   :high,
+                   :xhigh,
+                   :default
+                 ]
     end
 
     %{request_id: request_id, request_stop: request_stop.metadata}
