@@ -2396,10 +2396,27 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
 
   defp decode_responses_success({req, resp}) do
     body = ReqLLM.Provider.Utils.ensure_parsed_body(resp.body)
-    usage_data = response_usage(body)
-
-    output_segments = body["output"] || []
     model = response_materialization_model(req, body)
+
+    with {:ok, reduction} <-
+           ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder.from_buffered(body, model,
+             request: req,
+             context: req.options[:context] || %ReqLLM.Context{messages: []}
+           ),
+         {:ok, response} <-
+           ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder.to_response(reduction, []) do
+      {req, %{resp | body: response}}
+    else
+      {:error, error} -> {req, error}
+    end
+  end
+
+  @doc false
+  @spec buffered_output(map(), LLMDB.Model.t(), Req.Request.t()) ::
+          {[ReqLLM.StreamChunk.t()], map()}
+  def buffered_output(body, model, req) do
+    usage_data = response_usage(body)
+    output_segments = body["output"] || []
 
     text = aggregate_output_segments(body, output_segments)
 
@@ -2449,7 +2466,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
       |> put_annotations_meta(extract_annotations_from_segments(output_segments))
       |> put_refusals_meta(refusals)
 
-    ctx = req.options[:context] || %ReqLLM.Context{messages: []}
     text_chunks = buffered_text_chunks(text, output_segments)
 
     chunks =
@@ -2470,15 +2486,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
       provider_meta: provider_meta
     }
 
-    case ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder.build_buffered_response(
-           chunks,
-           metadata,
-           context: ctx,
-           model: model
-         ) do
-      {:ok, response} -> {req, %{resp | body: response}}
-      {:error, error} -> {req, error}
-    end
+    {chunks, metadata}
   end
 
   defp tool_search_item?(%{"type" => type}), do: type in @tool_search_item_types
