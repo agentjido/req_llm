@@ -62,13 +62,6 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
   end
 
   @doc false
-  @spec build_buffered_response([StreamChunk.t()], map(), keyword()) ::
-          {:ok, Response.t()} | {:error, term()}
-  def build_buffered_response(chunks, metadata, opts) do
-    build(chunks, metadata, opts, :buffered)
-  end
-
-  @doc false
   @spec reduce_output([StreamChunk.t()], map(), keyword(), Reduction.source()) ::
           {:ok, Reduction.t()} | {:error, term()}
   def reduce_output(chunks, nil, opts, :stream), do: reduce_output(chunks, %{}, opts, :stream)

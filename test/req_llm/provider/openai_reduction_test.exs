@@ -654,7 +654,7 @@ defmodule ReqLLM.Provider.OpenAIReductionTest do
           {builder, old} <- @builders,
           fun <- [:build_response, :build_buffered_response] do
         assert_same(
-          outcome(fn -> apply(builder, fun, [chunks, metadata, @opts]) end),
+          outcome(fn -> new_path(builder, fun, [chunks, metadata, @opts]) end),
           outcome(fn -> apply(old, fun, [chunks, metadata, @opts]) end),
           {builder, fun, name}
         )
@@ -666,7 +666,7 @@ defmodule ReqLLM.Provider.OpenAIReductionTest do
           fun <- [:build_response, :build_buffered_response],
           opts <- [[], [context: @context], [model: @model]] do
         assert_same(
-          apply(builder, fun, [[StreamChunk.text("Hi")], %{}, opts]),
+          new_path(builder, fun, [[StreamChunk.text("Hi")], %{}, opts]),
           apply(old, fun, [[StreamChunk.text("Hi")], %{}, opts]),
           {builder, fun, opts}
         )
@@ -898,6 +898,14 @@ defmodule ReqLLM.Provider.OpenAIReductionTest do
         LLMDB.Model.new!(%{provider: :openai, id: spec |> String.split(":") |> List.last()})
     end
   end
+
+  defp new_path(builder, :build_buffered_response, [chunks, metadata, opts]) do
+    with {:ok, reduction} <- DefaultBuilder.reduce_output(chunks, metadata, opts, :buffered) do
+      builder.to_response(reduction, opts)
+    end
+  end
+
+  defp new_path(builder, fun, args), do: apply(builder, fun, args)
 
   defp outcome(fun) do
     fun.()

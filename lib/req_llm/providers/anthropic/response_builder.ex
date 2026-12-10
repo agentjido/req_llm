@@ -32,13 +32,6 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
     build(chunks, metadata, opts, :stream)
   end
 
-  @doc false
-  @spec build_buffered_response([ReqLLM.StreamChunk.t()], map(), keyword()) ::
-          {:ok, ReqLLM.Response.t()} | {:error, term()}
-  def build_buffered_response(chunks, metadata, opts) do
-    build(chunks, metadata, opts, :buffered)
-  end
-
   @impl ReqLLM.Provider.Reduction
   def from_buffered(body, model, opts) do
     {chunks, metadata} = ReqLLM.Providers.Anthropic.Response.buffered_output(body, model)
