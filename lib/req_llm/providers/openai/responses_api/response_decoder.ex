@@ -32,11 +32,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
       status ->
         err =
-          ReqLLM.Error.API.Response.exception(
-            reason: "OpenAI Responses API error",
-            status: status,
-            response_body: resp.body
-          )
+          ReqLLM.HTTPErrorMapping.api_response("OpenAI Responses API error", status, resp.body)
 
         {req, err}
     end

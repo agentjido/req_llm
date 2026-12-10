@@ -722,12 +722,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
         {request, %{response | body: normalized}}
 
       {:error, reason} ->
-        {request,
-         ReqLLM.Error.API.Response.exception(
-           reason: reason,
-           status: status,
-           response_body: body
-         )}
+        {request, ReqLLM.HTTPErrorMapping.api_response(reason, status, body)}
     end
   end
 
@@ -1171,11 +1166,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
   def decode_response({request, %Req.Response{status: status} = response})
       when status not in 200..299 do
     error =
-      ReqLLM.Error.API.Response.exception(
-        reason: "Google Vertex API error",
-        status: status,
-        response_body: response.body
-      )
+      ReqLLM.HTTPErrorMapping.api_response("Google Vertex API error", status, response.body)
 
     {request, error}
   end

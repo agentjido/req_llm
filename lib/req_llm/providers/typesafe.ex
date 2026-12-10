@@ -110,20 +110,20 @@ defmodule ReqLLM.Providers.TypeSafe do
 
       _ ->
         {request,
-         ReqLLM.Error.API.Response.exception(
-           reason: "Invalid TypeSafe evaluation response",
-           status: status,
-           response_body: body
+         ReqLLM.HTTPErrorMapping.api_response(
+           "Invalid TypeSafe evaluation response",
+           status,
+           body
          )}
     end
   end
 
   def decode_response({request, %Req.Response{status: status} = response}) do
     {request,
-     ReqLLM.Error.API.Response.exception(
-       reason: "TypeSafe evaluation failed",
-       status: status,
-       response_body: ensure_parsed_body(response.body)
+     ReqLLM.HTTPErrorMapping.api_response(
+       "TypeSafe evaluation failed",
+       status,
+       ensure_parsed_body(response.body)
      )}
   end
 

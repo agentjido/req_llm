@@ -61,10 +61,10 @@ defmodule ReqLLM.Providers.Azure.ResponseDecoder do
 
         {:error, reason} ->
           {request,
-           ReqLLM.Error.API.Response.exception(
-             reason: "Failed to parse Azure response: #{inspect(reason)}",
-             status: response.status,
-             response_body: response.body
+           ReqLLM.HTTPErrorMapping.api_response(
+             "Failed to parse Azure response: #{inspect(reason)}",
+             response.status,
+             response.body
            )}
       end
     end
@@ -73,12 +73,7 @@ defmodule ReqLLM.Providers.Azure.ResponseDecoder do
   def decode_response({request, response}) do
     reason = extract_error_message(response.body)
 
-    {request,
-     ReqLLM.Error.API.Response.exception(
-       reason: reason,
-       status: response.status,
-       response_body: response.body
-     )}
+    {request, ReqLLM.HTTPErrorMapping.api_response(reason, response.status, response.body)}
   end
 
   defp decode_evaluation_response(request, response) do
@@ -90,10 +85,10 @@ defmodule ReqLLM.Providers.Azure.ResponseDecoder do
 
       :error ->
         {request,
-         ReqLLM.Error.API.Response.exception(
-           reason: "Invalid Azure evaluation response",
-           status: response.status,
-           response_body: body
+         ReqLLM.HTTPErrorMapping.api_response(
+           "Invalid Azure evaluation response",
+           response.status,
+           body
          )}
     end
   end

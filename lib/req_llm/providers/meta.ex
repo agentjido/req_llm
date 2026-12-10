@@ -123,10 +123,10 @@ defmodule ReqLLM.Providers.Meta do
 
   def decode_response({request, response}) do
     error =
-      ReqLLM.Error.API.Response.exception(
-        reason: "Meta Model API error",
-        status: response.status,
-        response_body: response.body
+      ReqLLM.HTTPErrorMapping.api_response(
+        "Meta Model API error",
+        response.status,
+        response.body
       )
 
     {request, error}
