@@ -201,8 +201,14 @@ defmodule ReqLLM.Rerank do
     model_id = to_string(model.provider_model_id || model.id || "")
     capabilities = model.capabilities || %{}
 
-    (model.provider == :cohere and String.contains?(model_id, "rerank")) or
-      rerank_enabled?(capabilities)
+    declared_rerank_model?(model.provider, model_id) or rerank_enabled?(capabilities)
+  end
+
+  defp declared_rerank_model?(provider, model_id) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_rerank_model?, 1) do
+      {:ok, provider_module} -> provider_module.resolved_rerank_model?(model_id)
+      :error -> false
+    end
   end
 
   defp rerank_enabled?(capabilities) when is_map(capabilities) do

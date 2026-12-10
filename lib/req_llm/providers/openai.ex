@@ -376,6 +376,34 @@ defmodule ReqLLM.Providers.OpenAI do
   def resolved_request_reasoning_contract(_model_family, body),
     do: ReqLLM.Telemetry.Reasoning.body_contract(body, openai_reasoning: :openai_effort)
 
+  @doc false
+  @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
+  def resolved_reasoning_advisory_rules, do: [budget: {:effort_controls, "OpenAI"}]
+
+  @doc false
+  @spec resolved_pricing_fact_keys() :: [atom()]
+  def resolved_pricing_fact_keys, do: [:service_tier]
+
+  @doc false
+  @spec resolved_pricing_metadata(term()) :: map() | nil
+  def resolved_pricing_metadata(%ReqLLM.Response{provider_meta: meta}), do: meta
+  def resolved_pricing_metadata(data) when is_map(data), do: data
+  def resolved_pricing_metadata(_body), do: nil
+
+  @doc false
+  @spec resolved_pricing_context(String.t() | URI.t() | nil, map() | nil, term(), term()) ::
+          map()
+  def resolved_pricing_context(url, metadata, pricing_context, _request_body),
+    do: ReqLLM.PricingContext.from_openai(url, metadata, pricing_context)
+
+  @doc false
+  @spec resolved_image_streaming?() :: true
+  def resolved_image_streaming?, do: true
+
+  @doc false
+  @spec resolved_anonymous_auth?() :: true
+  def resolved_anonymous_auth?, do: true
+
   defp responses_api?(model) do
     case ReqLLM.RequestPlan.openai_surface(model) do
       {:ok, surface, _api_module, _warnings} -> surface == :openai_responses

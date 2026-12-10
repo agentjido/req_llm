@@ -30,7 +30,6 @@ defmodule ReqLLM.Images do
   @gpt_image_qualities [:auto, :low, :medium, :high, :xhigh, :max]
   @dall_e_qualities [:standard, :hd]
   @openai_only_options [:background, :moderation, :output_compression, :input_fidelity]
-  @image_streaming_providers [:openai, :azure]
 
   @base_schema NimbleOptions.new!(
                  n: [
@@ -335,7 +334,7 @@ defmodule ReqLLM.Images do
   end
 
   defp validate_streaming_model(%Model{provider: provider} = model) do
-    if provider in @image_streaming_providers and
+    if image_streaming_provider?(provider) and
          ReqLLM.Images.OpenAICompatible.gpt_image_model?(model) do
       :ok
     else
@@ -344,6 +343,13 @@ defmodule ReqLLM.Images do
          parameter:
            "model: image streaming is only supported for OpenAI and Azure gpt-image models, got #{LLMDB.Model.spec(model)}"
        )}
+    end
+  end
+
+  defp image_streaming_provider?(provider) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_image_streaming?, 0) do
+      {:ok, provider_module} -> provider_module.resolved_image_streaming?()
+      :error -> false
     end
   end
 

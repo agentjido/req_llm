@@ -18,12 +18,10 @@ defmodule ReqLLM.Provider.Reasoning do
     "default" => :default
   }
 
-  @budget_ignored_providers %{
-    openai: "OpenAI",
-    openrouter: "OpenRouter",
-    groq: "Groq",
-    xai: "xAI"
-  }
+  @type advisory_rules :: [
+          {:budget, {:effort_controls, String.t()} | :thinking_budget}
+          | {:effort, :gemini_thinking_level}
+        ]
 
   @google_thinking_levels [:minimal, :low, :medium, :high, :xhigh]
 
@@ -48,11 +46,11 @@ defmodule ReqLLM.Provider.Reasoning do
 
   @spec advisories(module(), LLMDB.Model.t(), keyword(), keyword()) :: [advisory()]
   def advisories(provider_module, model, canonical_opts, translated_opts) do
-    provider = provider_id(provider_module, model)
+    rules = advisory_rules(provider_id(provider_module, model))
 
     [
-      ignored_budget_advisory(provider, canonical_opts, translated_opts),
-      google_effort_advisory(provider, canonical_opts, translated_opts)
+      ignored_budget_advisory(Keyword.get(rules, :budget), canonical_opts, translated_opts),
+      effort_advisory(Keyword.get(rules, :effort), canonical_opts, translated_opts)
     ]
     |> Enum.reject(&is_nil/1)
   end
@@ -96,19 +94,29 @@ defmodule ReqLLM.Provider.Reasoning do
     end
   end
 
-  defp ignored_budget_advisory(provider, canonical_opts, translated_opts) do
+  defp advisory_rules(provider) do
+    case ReqLLM.Provider.Declarations.first_party(
+           provider,
+           :resolved_reasoning_advisory_rules,
+           0
+         ) do
+      {:ok, provider_module} -> provider_module.resolved_reasoning_advisory_rules()
+      :error -> []
+    end
+  end
+
+  defp ignored_budget_advisory(budget_rule, canonical_opts, translated_opts) do
     case Keyword.fetch(canonical_opts, :reasoning_token_budget) do
       {:ok, budget} ->
-        if !budget_consumed?(provider, budget, translated_opts), do: ignored_budget(provider)
+        if !budget_consumed?(budget_rule, budget, translated_opts),
+          do: ignored_budget(budget_rule)
 
       :error ->
         nil
     end
   end
 
-  defp ignored_budget(provider) when is_map_key(@budget_ignored_providers, provider) do
-    provider_name = Map.fetch!(@budget_ignored_providers, provider)
-
+  defp ignored_budget({:effort_controls, provider_name}) do
     %{
       kind: :ignored,
       option: :reasoning_token_budget,
@@ -117,7 +125,7 @@ defmodule ReqLLM.Provider.Reasoning do
     }
   end
 
-  defp ignored_budget(:anthropic) do
+  defp ignored_budget(:thinking_budget) do
     %{
       kind: :ignored,
       option: :reasoning_token_budget,
@@ -126,13 +134,10 @@ defmodule ReqLLM.Provider.Reasoning do
     }
   end
 
-  defp ignored_budget(_provider), do: nil
+  defp budget_consumed?({:effort_controls, _provider_name}, _budget, _translated_opts),
+    do: false
 
-  defp budget_consumed?(provider, _budget, _translated_opts)
-       when provider in [:openai, :openrouter, :groq, :xai],
-       do: false
-
-  defp budget_consumed?(:anthropic, budget, translated_opts) do
+  defp budget_consumed?(:thinking_budget, budget, translated_opts) do
     case Keyword.get(translated_opts, :thinking) do
       %{budget_tokens: ^budget} -> true
       %{"budget_tokens" => ^budget} -> true
@@ -140,10 +145,9 @@ defmodule ReqLLM.Provider.Reasoning do
     end
   end
 
-  defp budget_consumed?(_provider, _budget, _translated_opts), do: true
+  defp budget_consumed?(_budget_rule, _budget, _translated_opts), do: true
 
-  defp google_effort_advisory(provider, canonical_opts, translated_opts)
-       when provider in [:google, :google_vertex] do
+  defp effort_advisory(:gemini_thinking_level, canonical_opts, translated_opts) do
     effort = canonical_opts |> Keyword.get(:reasoning_effort) |> normalize_effort()
     level = translated_opts |> Keyword.get(:google_thinking_level) |> normalize_effort()
 
@@ -171,5 +175,5 @@ defmodule ReqLLM.Provider.Reasoning do
     end
   end
 
-  defp google_effort_advisory(_provider, _canonical_opts, _translated_opts), do: nil
+  defp effort_advisory(_effort_rule, _canonical_opts, _translated_opts), do: nil
 end

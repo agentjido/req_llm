@@ -1761,6 +1761,10 @@ defmodule ReqLLM.Providers.Azure do
     )
   end
 
+  @doc false
+  @spec resolved_image_streaming?() :: true
+  def resolved_image_streaming?, do: true
+
   defp formatter_wire_protocol(__MODULE__.ResponsesAPI), do: :openai_responses
   defp formatter_wire_protocol(__MODULE__.OpenAI), do: :openai_chat
   defp formatter_wire_protocol(__MODULE__.Anthropic), do: :anthropic_messages

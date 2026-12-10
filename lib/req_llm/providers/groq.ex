@@ -409,4 +409,8 @@ defmodule ReqLLM.Providers.Groq do
           ReqLLM.Telemetry.reasoning_contract() | nil
   def resolved_request_reasoning_contract(_model_family, body),
     do: ReqLLM.Telemetry.Reasoning.body_contract(body, openai_reasoning: :openai_effort)
+
+  @doc false
+  @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
+  def resolved_reasoning_advisory_rules, do: [budget: {:effort_controls, "Groq"}]
 end

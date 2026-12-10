@@ -519,11 +519,7 @@ defmodule ReqLLM.StreamServer do
 
   @impl GenServer
   def handle_call({:set_fixture_context, http_context, canonical_json}, _from, state) do
-    is_google = state.model.provider == :google
-
-    json_mode? =
-      is_google and
-        get_in(canonical_json, ["generationConfig", "responseMimeType"]) == "application/json"
+    json_mode? = declared_object_json_mode?(state.model.provider, canonical_json)
 
     new_state = %{
       state
@@ -748,11 +744,15 @@ defmodule ReqLLM.StreamServer do
   defp stream_client(:finch), do: ReqLLM.Streaming.FinchClient
   defp stream_client(:websocket), do: ReqLLM.Streaming.WebSocketClient
 
-  defp object_json_mode?(%LLMDB.Model{provider: :google}, canonical_json) do
-    get_in(canonical_json, ["generationConfig", "responseMimeType"]) == "application/json"
-  end
+  defp object_json_mode?(%LLMDB.Model{provider: provider}, canonical_json),
+    do: declared_object_json_mode?(provider, canonical_json)
 
-  defp object_json_mode?(_model, _canonical_json), do: false
+  defp declared_object_json_mode?(provider, canonical_json) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_object_json_mode?, 1) do
+      {:ok, provider_module} -> provider_module.resolved_object_json_mode?(canonical_json)
+      :error -> false
+    end
+  end
 
   defp validate_high_watermark!(high_watermark)
        when is_integer(high_watermark) and high_watermark > 0,
@@ -1070,23 +1070,20 @@ defmodule ReqLLM.StreamServer do
 
   defp price_stream_usage(%{usage: usage} = metadata, state) do
     context =
-      case state.model.provider do
-        :openai ->
-          ReqLLM.PricingContext.from_openai(
-            state.http_context && state.http_context.url,
-            Map.get(metadata, :provider_meta),
-            state.pricing_context
-          )
-
-        :anthropic ->
-          ReqLLM.PricingContext.from_anthropic(
+      case ReqLLM.Provider.Declarations.first_party(
+             state.model.provider,
+             :resolved_pricing_context,
+             4
+           ) do
+        {:ok, provider_module} ->
+          provider_module.resolved_pricing_context(
             state.http_context && state.http_context.url,
             Map.get(metadata, :provider_meta),
             state.pricing_context,
             state.canonical_json
           )
 
-        _ ->
+        :error ->
           state.pricing_context
       end
 
@@ -1106,9 +1103,15 @@ defmodule ReqLLM.StreamServer do
     end
   end
 
-  defp pricing_fact_keys(:openai), do: [:service_tier]
-  defp pricing_fact_keys(:anthropic), do: [:service_tier, :inference_geo, :speed]
-  defp pricing_fact_keys(_provider), do: []
+  defp pricing_fact_keys(provider) do
+    case pricing_facts_module(provider) do
+      {:ok, provider_module} -> provider_module.resolved_pricing_fact_keys()
+      :error -> []
+    end
+  end
+
+  defp pricing_facts_module(provider),
+    do: ReqLLM.Provider.Declarations.first_party(provider, :resolved_pricing_fact_keys, 0)
 
   defp returned_pricing_fact?(provider_meta, provider) do
     Enum.any?(pricing_fact_keys(provider), fn key ->
@@ -1162,7 +1165,7 @@ defmodule ReqLLM.StreamServer do
                   )
 
                 merged_metadata =
-                  if state.model.provider in [:openai, :anthropic] do
+                  if match?({:ok, _}, pricing_facts_module(state.model.provider)) do
                     provider_meta =
                       merge_provider_metadata(
                         provider_metadata(metadata),

@@ -2145,4 +2145,24 @@ defmodule ReqLLM.Providers.Anthropic do
   @doc false
   @spec resolved_response_builder(LLMDB.Model.t()) :: module()
   def resolved_response_builder(_model), do: ReqLLM.Providers.Anthropic.ResponseBuilder
+
+  @doc false
+  @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
+  def resolved_reasoning_advisory_rules, do: [budget: :thinking_budget]
+
+  @doc false
+  @spec resolved_pricing_fact_keys() :: [atom()]
+  def resolved_pricing_fact_keys, do: [:service_tier, :inference_geo, :speed]
+
+  @doc false
+  @spec resolved_pricing_metadata(term()) :: map() | nil
+  def resolved_pricing_metadata(%ReqLLM.Response{provider_meta: meta}), do: meta
+  def resolved_pricing_metadata(%{"usage" => usage}), do: usage
+  def resolved_pricing_metadata(_body), do: nil
+
+  @doc false
+  @spec resolved_pricing_context(String.t() | URI.t() | nil, map() | nil, term(), term()) ::
+          map()
+  def resolved_pricing_context(url, metadata, pricing_context, request_body),
+    do: ReqLLM.PricingContext.from_anthropic(url, metadata, pricing_context, request_body)
 end

@@ -1153,14 +1153,24 @@ defmodule ReqLLM.Provider.Options do
 
   defp base_url_from_provider_metadata(provider) do
     case LLMDB.provider(provider) do
-      {:ok, %{base_url: "https://api.uberllm.dev/v1"}} when provider == :uberllm ->
-        nil
-
       {:ok, provider_data} ->
-        provider_data.base_url
+        if ignored_catalog_base_url?(provider, provider_data),
+          do: nil,
+          else: provider_data.base_url
 
       {:error, _} ->
         nil
+    end
+  end
+
+  defp ignored_catalog_base_url?(provider, %{base_url: base_url}) do
+    case ReqLLM.Provider.Declarations.first_party(
+           provider,
+           :resolved_ignored_catalog_base_url,
+           0
+         ) do
+      {:ok, provider_module} -> provider_module.resolved_ignored_catalog_base_url() == base_url
+      :error -> false
     end
   end
 

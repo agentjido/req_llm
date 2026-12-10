@@ -432,6 +432,15 @@ defmodule ReqLLM.Providers.Google do
   @spec resolved_response_builder(LLMDB.Model.t()) :: module()
   def resolved_response_builder(_model), do: ReqLLM.Providers.Google.ResponseBuilder
 
+  @doc false
+  @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
+  def resolved_reasoning_advisory_rules, do: [effort: :gemini_thinking_level]
+
+  @doc false
+  @spec resolved_object_json_mode?(term()) :: boolean()
+  def resolved_object_json_mode?(canonical_json),
+    do: get_in(canonical_json, ["generationConfig", "responseMimeType"]) == "application/json"
+
   @doc """
   Custom prepare_request for chat operations to use Google's specific endpoints.
 

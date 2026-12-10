@@ -138,4 +138,8 @@ defmodule ReqLLM.Providers.Cohere do
           ReqLLM.Provider.ResolvedExecution.wire_protocol()
   def resolved_wire_protocol(_model, :rerank, _opts), do: :cohere_rerank
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_rerank_model?(String.t()) :: boolean()
+  def resolved_rerank_model?(model_id), do: String.contains?(model_id, "rerank")
 end

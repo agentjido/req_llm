@@ -58,4 +58,8 @@ defmodule ReqLLM.Providers.UberLLM do
     do: :openai_chat
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_ignored_catalog_base_url() :: String.t()
+  def resolved_ignored_catalog_base_url, do: "https://api.uberllm.dev/v1"
 end

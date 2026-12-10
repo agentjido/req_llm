@@ -398,6 +398,10 @@ defmodule ReqLLM.Providers.XAI do
   @spec resolved_response_builder(LLMDB.Model.t()) :: module()
   def resolved_response_builder(_model), do: ReqLLM.Providers.XAI.ResponseBuilder
 
+  @doc false
+  @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
+  def resolved_reasoning_advisory_rules, do: [budget: {:effort_controls, "xAI"}]
+
   # `xai_api` (and `xai_tools`) can sit either at the top level (when the
   # caller passes them directly) or nested under `:provider_options` (which
   # is how `ReqLLM.Provider.Options.process!/4` re-shapes provider-schema
