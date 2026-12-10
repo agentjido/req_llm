@@ -110,7 +110,7 @@ defmodule ReqLLM.TelemetryContractTest do
     assert exception.metadata.request_id == start.metadata.request_id
     assert exception.metadata.operation == :evaluate
     assert exception.metadata.http_status == 200
-    assert exception.metadata.error == error
+    assert exception.metadata.error == %{error | request_body: nil}
     refute Enum.any?(events, &(&1.name == [:req_llm, :request, :stop]))
   end
 
