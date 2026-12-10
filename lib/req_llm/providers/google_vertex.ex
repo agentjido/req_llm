@@ -882,6 +882,25 @@ defmodule ReqLLM.Providers.GoogleVertex do
     )
   end
 
+  @doc false
+  @spec resolved_response_builder(LLMDB.Model.t()) :: module()
+  def resolved_response_builder(%LLMDB.Model{} = model) do
+    if response_builder_claude_model?(model) do
+      ReqLLM.Providers.Anthropic.ResponseBuilder
+    else
+      ReqLLM.Providers.Google.ResponseBuilder
+    end
+  end
+
+  defp response_builder_claude_model?(%LLMDB.Model{} = model) do
+    model_id = model.provider_model_id || model.id || ""
+    extra = model.extra || %{}
+    extra_family = extra[:family]
+
+    String.starts_with?(model_id, "claude-") or
+      (is_binary(extra_family) and String.starts_with?(extra_family, "claude"))
+  end
+
   defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.Anthropic), do: :anthropic_messages
   defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.Gemini), do: :google_gemini
   defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.OpenAICompat), do: :openai_chat

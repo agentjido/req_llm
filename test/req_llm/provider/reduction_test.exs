@@ -1,0 +1,105 @@
+defmodule ReqLLM.Provider.ReductionTest do
+  use ExUnit.Case, async: true
+
+  alias ReqLLM.Provider.ChunkAccumulator
+  alias ReqLLM.Provider.Defaults.ResponseBuilder, as: DefaultBuilder
+  alias ReqLLM.Provider.Reduction
+  alias ReqLLM.StreamChunk
+
+  @model LLMDB.Model.new!(%{provider: :openai, id: "gpt-4o"})
+  @context ReqLLM.Context.new([ReqLLM.Context.user("Hi")])
+
+  defp chunks do
+    [
+      StreamChunk.meta(%{usage: %{input_tokens: 3}}),
+      StreamChunk.text("Hel"),
+      StreamChunk.thinking("Think"),
+      StreamChunk.text("lo"),
+      StreamChunk.tool_call("lookup", %{}, %{id: "call_1", index: 0, start: true}),
+      StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: "{\"q\":"}}),
+      StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: "\"x\"}"}}),
+      StreamChunk.meta(%{finish_reason: "tool_calls", terminal?: true}),
+      StreamChunk.meta(%{usage: %{output_tokens: 2}, terminal?: true})
+    ]
+  end
+
+  defp reduction do
+    [model: @model, context: @context]
+    |> Reduction.new()
+    |> Reduction.reduce(chunks())
+  end
+
+  test "new/1 starts an open stream value" do
+    reduction = Reduction.new()
+
+    assert reduction.source == :stream
+    assert reduction.terminal == :open
+    assert reduction.chunk_count == 0
+    assert Reduction.chunks(reduction) == []
+    assert reduction.accumulator == ChunkAccumulator.new()
+    assert Reduction.new(source: :buffered).source == :buffered
+  end
+
+  test "reduce/2 keeps arrival order and reuses ChunkAccumulator" do
+    reduction = reduction()
+
+    assert Reduction.chunks(reduction) == chunks()
+    assert reduction.chunk_count == 9
+    assert reduction.accumulator == ChunkAccumulator.reduce(ChunkAccumulator.new(), chunks())
+    assert reduction.terminal_positions == [7, 8]
+    assert reduction.usage_reports == [%{input_tokens: 3}, %{output_tokens: 2}]
+    assert reduction.finish_reason == %{raw: nil, carried: "tool_calls", normalized: nil}
+  end
+
+  test "finish/2 records the builder metadata and the terminal state" do
+    metadata = %{
+      usage: %{input_tokens: 3, output_tokens: 2},
+      finish_reason: :tool_calls,
+      response_id: "resp_1",
+      response_model: "gpt-4o-2024",
+      provider_meta: %{"object" => "x"},
+      status: 200,
+      headers: [{"content-type", "text/event-stream"}]
+    }
+
+    finished = Reduction.finish(reduction(), metadata)
+
+    assert finished.metadata == metadata
+    assert finished.usage == metadata.usage
+    assert finished.usage_source == :stream
+    assert finished.response_id == "resp_1"
+    assert finished.response_model == "gpt-4o-2024"
+    assert finished.provider_meta == %{"object" => "x"}
+    assert finished.message_metadata == %{}
+    assert finished.http == %{status: 200, headers: metadata.headers}
+    assert finished.terminal == :complete
+    assert finished.finish_reason.carried == "tool_calls"
+
+    assert Reduction.finish(Reduction.new(), %{finish_reason: :stop}).finish_reason.carried ==
+             :stop
+
+    assert Reduction.finish(Reduction.new(), %{}).usage_source == nil
+    assert Reduction.finish(Reduction.new(), %{error: :boom}).terminal == {:error, :boom}
+    assert Reduction.finish(Reduction.new(), %{finish_reason: :cancelled}).terminal == :cancelled
+
+    assert Reduction.finish(Reduction.new(), %{finish_reason: :incomplete}).terminal ==
+             :incomplete
+  end
+
+  test "builder_response/2 equals the builder called with the same inputs" do
+    metadata = %{usage: %{input_tokens: 3, output_tokens: 2}, finish_reason: :tool_calls}
+    finished = Reduction.finish(reduction(), metadata)
+
+    {:ok, expected} =
+      DefaultBuilder.build_response(chunks(), metadata, context: @context, model: @model)
+
+    assert {:ok, response} = Reduction.builder_response(finished, DefaultBuilder)
+    assert response.id =~ ~r/^resp_[0-9a-f]{16}$/
+    assert %{response | id: expected.id} == expected
+  end
+
+  test "builder_response/2 returns the error of an error terminal state" do
+    finished = Reduction.finish(reduction(), %{error: :closed})
+    assert Reduction.builder_response(finished, DefaultBuilder) == {:error, :closed}
+  end
+end
