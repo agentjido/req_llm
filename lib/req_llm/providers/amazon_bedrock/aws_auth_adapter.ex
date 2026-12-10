@@ -11,8 +11,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter do
   Please add {:ex_aws_auth, "~> 1.6"} to your mix.exs dependencies.
   """
 
-  def dependency_error, do: @dependency_error
-
   def ensure_available! do
     ensure_loaded!(@credentials_module)
     ensure_loaded!(@aws_auth_module)
