@@ -93,29 +93,7 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
 
     extracted_object =
       if is_map(output_format) and output_format[:type] == "json_schema" do
-        # JSON Schema mode: parse text content
-        case response.message do
-          %ReqLLM.Message{content: content} ->
-            text_content =
-              Enum.find(content, fn
-                %ReqLLM.Message.ContentPart{type: :text} -> true
-                _ -> false
-              end)
-
-            case text_content do
-              %ReqLLM.Message.ContentPart{text: text} ->
-                case ReqLLM.JSON.decode(text, opts) do
-                  {:ok, json} -> json
-                  _ -> ObjectExtraction.tool_call_object(response, opts)
-                end
-
-              _ ->
-                ObjectExtraction.tool_call_object(response, opts)
-            end
-
-          _ ->
-            ObjectExtraction.tool_call_object(response, opts)
-        end
+        ObjectExtraction.tool_call_object(response, opts, text: :first_text_part)
       else
         ObjectExtraction.tool_call_object(response, opts)
       end
