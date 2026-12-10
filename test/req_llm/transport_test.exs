@@ -131,7 +131,8 @@ defmodule ReqLLM.TransportTest do
       assert {:error, %ReqLLM.Error.API.Request{cause: %RuntimeError{}} = error} = result
       assert error.reason =~ "Finch was unable to provide a connection"
       assert is_binary(error.request_body)
-      assert_receive {:queue_exception, measurements, %{error: ^error}}
+      expected_telemetry_error = %{error | request_body: nil}
+      assert_receive {:queue_exception, measurements, %{error: ^expected_telemetry_error}}
       assert System.convert_time_unit(measurements.duration, :native, :millisecond) >= 15
       refute_received {:provider_call, _, "queued"}
     end
