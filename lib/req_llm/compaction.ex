@@ -93,7 +93,8 @@ defmodule ReqLLM.Compaction do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :compact, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, %Model{} = model} <- ReqLLM.model(model_spec),
+    with {:ok, %RequestPlan.Input{model: %Model{} = model} = planning_input} <-
+           RequestPlan.Input.resolve(model_spec, :compact, messages, opts),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
@@ -105,11 +106,9 @@ defmodule ReqLLM.Compaction do
          {:ok, context} <- Context.normalize(messages || [], opts),
          :ok <- validate_input(context, opts),
          {:ok, plan} <-
-           RequestPlan.from_resolved(
-             model,
-             :compact,
+           RequestPlan.from_input(
+             %{planning_input | options: Keyword.put(opts, :operation, :compact)},
              provider_module,
-             Keyword.put(opts, :operation, :compact),
              :req
            ),
          {:ok, response} <- Runtime.execute(plan, context, deadline, &handle_response/1) do
