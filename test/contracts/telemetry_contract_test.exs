@@ -661,7 +661,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
       assert streamed.response_body == %{"message" => "contract-failure"}
       assert %ReqLLM.Error.API.Response{} = buffered.cause
       assert streamed.cause == nil
-      assert is_list(buffered.request_body)
+      assert buffered.request_body == nil
       assert streamed.request_body == nil
       assert is_map(buffered.headers)
       assert is_list(streamed.headers)
@@ -767,13 +767,62 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
       end
     end
 
-    @tag suspected_defect: true
-    test "the exception error term of a buffered failure retains the encoded request body" do
+    test "the exception error term of a buffered failure does not retain the request body" do
       events = run_buffered(:fail)
+      error = event(events, @exception).metadata.error
+
+      assert error.request_body == nil
+      assert_secret_absent(events, @prompt)
+      assert_secret_absent(events, @api_key)
+    end
+
+    test "raw capture preserves the encoded request body on a buffered failure error" do
+      events = run_buffered(:fail, telemetry: [payloads: :raw])
       error = event(events, @exception).metadata.error
 
       assert IO.iodata_to_binary(error.request_body) =~ @prompt
       assert_secret_absent(events, @api_key)
+    end
+
+    test "nested cause request bodies are scrubbed when payloads are disabled and preserved when raw" do
+      inner =
+        ReqLLM.Error.API.Request.exception(
+          reason: "inner failure",
+          request_body: ~s({"prompt":"#{@prompt}"})
+        )
+
+      outer =
+        ReqLLM.Error.API.Request.exception(
+          reason: "outer failure",
+          status: 500,
+          request_body: ~s({"prompt":"#{@prompt}"}),
+          cause: inner
+        )
+
+      default_context =
+        ReqLLM.Telemetry.new_context(model(), [], operation: :chat, mode: :sync, transport: :req)
+
+      ReqLLM.Telemetry.exception_request(default_context, outer)
+      default_events = finish(collect_events(), [default_context.request_id])
+      default_error = event(default_events, @exception).metadata.error
+
+      assert default_error.request_body == nil
+      assert default_error.cause.request_body == nil
+      assert_secret_absent(default_events, @prompt)
+
+      raw_context =
+        ReqLLM.Telemetry.new_context(model(), [telemetry: [payloads: :raw]],
+          operation: :chat,
+          mode: :sync,
+          transport: :req
+        )
+
+      ReqLLM.Telemetry.exception_request(raw_context, outer)
+      raw_events = finish(collect_events(), [raw_context.request_id])
+      raw_error = event(raw_events, @exception).metadata.error
+
+      assert raw_error.request_body =~ @prompt
+      assert raw_error.cause.request_body =~ @prompt
     end
 
     test "the exception error term of a streamed failure does not retain the request body" do
