@@ -27,6 +27,16 @@ defmodule ReqLLM.Providers.Google.ResponseBuilder do
   @behaviour ReqLLM.Provider.ResponseBuilder
   @behaviour ReqLLM.Provider.Reduction
 
+  import ReqLLM.Providers.Google.ResponseDecoder,
+    only: [
+      first_candidate_parts: 1,
+      function_call_part?: 1,
+      signed_text_part?: 1,
+      text_thought_signature_metadata: 1
+    ]
+
+  import ReqLLM.Providers.Google.Usage, only: [maybe_put_image_usage: 2]
+
   alias ReqLLM.Provider.Defaults.ResponseBuilder, as: DefaultBuilder
   alias ReqLLM.Provider.Reduction
   alias ReqLLM.Providers.Google
@@ -176,22 +186,6 @@ defmodule ReqLLM.Providers.Google.ResponseBuilder do
     end
   end
 
-  defp maybe_put_image_usage(usage, image_usage) do
-    if map_size(image_usage) > 0 do
-      Map.put(usage, :image_usage, image_usage)
-    else
-      usage
-    end
-  end
-
-  defp first_candidate_parts(%{"candidates" => [%{"content" => %{"parts" => parts}} | _]})
-       when is_list(parts), do: parts
-
-  defp first_candidate_parts(_body), do: []
-
-  defp function_call_part?(%{"functionCall" => %{}}), do: true
-  defp function_call_part?(_part), do: false
-
   defp attach_function_call_thought_signatures(%ReqLLM.Response{} = response, body) do
     parts = body |> first_candidate_parts() |> Enum.filter(&function_call_part?/1)
 
@@ -264,16 +258,6 @@ defmodule ReqLLM.Providers.Google.ResponseBuilder do
     else
       response
     end
-  end
-
-  defp signed_text_part?(%{"text" => _, "thoughtSignature" => signature} = part)
-       when is_binary(signature) and signature != "",
-       do: not Map.get(part, "thought", false)
-
-  defp signed_text_part?(_part), do: false
-
-  defp text_thought_signature_metadata(part) do
-    if signed_text_part?(part), do: %{thought_signature: part["thoughtSignature"]}, else: %{}
   end
 
   defp attach_buffered_reasoning_details(response, nil), do: response
