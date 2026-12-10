@@ -1,6 +1,106 @@
 defmodule ReqLLM.Provider.Adapter do
   @moduledoc false
 
+  alias ReqLLM.Provider.ResolvedExecution
+  alias ReqLLM.Provider.ResponseBuilder
+  alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Providers.CatalogGateway
+  alias ReqLLM.RequestPlan
+
+  @generation_operations [:chat, :object]
+
+  @doc """
+  Resolves the execution of a planned request from values the plan already
+  holds. It calls no provider callback and does not load a provider module that
+  the request does not already use.
+
+  `host` is the model's hosting provider and `provider_module` the module the
+  operation boundary selected. `api_module` and `transport` are the plan's.
+  `response_builder` is the module `ResponseBuilder.for_model/1` selects for a
+  chat, object, or streamed request, and nil for other buffered operations.
+  `result_policy` is the plan's.
+
+  `wire_protocol` names the body format only where an existing decision states
+  it: the OpenAI and Anthropic request-plan surfaces, the catalog gateway's
+  OpenAI Chat contract for chat and object, and the Amazon Bedrock compatible
+  routes selected by `AmazonBedrock.compatible_api?/1` and
+  `AmazonBedrock.mantle_wire/1`. Every other request uses `:provider`, because
+  its provider module selects the format privately.
+  """
+  @spec resolve_execution(RequestPlan.t()) :: ResolvedExecution.t()
+  def resolve_execution(%RequestPlan{} = plan) do
+    %ResolvedExecution{
+      host: plan.model.provider,
+      provider_module: plan.provider_module,
+      wire_protocol: wire_protocol(plan),
+      api_module: plan.api_module,
+      transport: plan.transport,
+      response_builder: response_builder(plan),
+      result_policy: plan.result_policy
+    }
+  end
+
+  @doc """
+  Returns the provider module of a plan's resolved execution, or the plan's own
+  provider module when the plan has no resolved execution.
+  """
+  @spec execution_provider_module(RequestPlan.t()) :: module()
+  def execution_provider_module(%RequestPlan{
+        execution: %ResolvedExecution{provider_module: provider_module}
+      }),
+      do: provider_module
+
+  def execution_provider_module(%RequestPlan{provider_module: provider_module}),
+    do: provider_module
+
+  @doc """
+  Returns the transport of a plan's resolved execution, or the plan's own
+  transport when the plan has no resolved execution.
+  """
+  @spec execution_transport(RequestPlan.t()) :: RequestPlan.transport()
+  def execution_transport(%RequestPlan{execution: %ResolvedExecution{transport: transport}}),
+    do: transport
+
+  def execution_transport(%RequestPlan{transport: transport}), do: transport
+
+  defp wire_protocol(%RequestPlan{surface: :openai_chat_completions}), do: :openai_chat
+  defp wire_protocol(%RequestPlan{surface: :openai_responses}), do: :openai_responses
+  defp wire_protocol(%RequestPlan{surface: :anthropic_messages}), do: :anthropic_messages
+
+  defp wire_protocol(%RequestPlan{provider_module: CatalogGateway, operation: operation})
+       when operation in @generation_operations,
+       do: :openai_chat
+
+  defp wire_protocol(%RequestPlan{provider_module: AmazonBedrock, operation: operation} = plan)
+       when operation in @generation_operations,
+       do: bedrock_wire_protocol(plan)
+
+  defp wire_protocol(%RequestPlan{}), do: :provider
+
+  defp bedrock_wire_protocol(%RequestPlan{model: model, options: opts}) do
+    if AmazonBedrock.compatible_api?(opts) do
+      model |> AmazonBedrock.mantle_wire() |> bedrock_compatible_wire_protocol()
+    else
+      :provider
+    end
+  rescue
+    _error -> :provider
+  end
+
+  defp bedrock_compatible_wire_protocol(:messages), do: :anthropic_messages
+  defp bedrock_compatible_wire_protocol(:responses), do: :openai_responses
+  defp bedrock_compatible_wire_protocol(:chat_completions), do: :openai_chat
+
+  defp response_builder(%RequestPlan{operation: operation, transport: :req})
+       when operation not in @generation_operations,
+       do: nil
+
+  defp response_builder(%RequestPlan{model: model}) do
+    ResponseBuilder.for_model(model)
+  rescue
+    _error -> nil
+  end
+
   @doc """
   Selects the existing provider for an already resolved model. Chat, object,
   rerank, and evaluation requests can use the catalog gateway fallback; other operations retain

@@ -14,7 +14,8 @@ defmodule ReqLLM.RequestPlan do
     :provider_module,
     :api_module
   ]
-  defstruct @enforce_keys ++ [warnings: [], router: nil, result_policy: nil, runtime_actions: []]
+  defstruct @enforce_keys ++
+              [warnings: [], router: nil, result_policy: nil, runtime_actions: [], execution: nil]
 
   @type operation :: atom()
   @type result_policy :: {module(), atom()}
@@ -40,7 +41,8 @@ defmodule ReqLLM.RequestPlan do
           warnings: [binary()],
           router: ReqLLM.Router.t() | nil,
           result_policy: result_policy() | nil,
-          runtime_actions: [ReqLLM.ModelOperation.runtime_action()]
+          runtime_actions: [ReqLLM.ModelOperation.runtime_action()],
+          execution: ReqLLM.Provider.ResolvedExecution.t() | nil
         }
 
   @doc false
@@ -149,6 +151,10 @@ defmodule ReqLLM.RequestPlan do
   `ReqLLM.ModelOperation`: the buffered policy for `:req` and the stream policy
   for a stream transport. An operation without a stream policy cannot plan a
   stream.
+
+  Every constructor leaves `execution` nil. `ReqLLM.Runtime` resolves it through
+  `ReqLLM.Provider.Adapter.resolve_execution/1` before execution, so plans from
+  every constructor stay equal to each other.
   """
   @spec from_input(Input.t(), module(), transport() | :stream) :: {:ok, t()} | {:error, term()}
   def from_input(%Input{operation: operation} = input, provider_module, transport) do

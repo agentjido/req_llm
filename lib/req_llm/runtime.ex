@@ -37,12 +37,18 @@ defmodule ReqLLM.Runtime do
   The operation can inspect or transform the provider's request before execution.
   The existing provider callback receives the plan's model, input, and options
   unchanged, and preparation errors pass through unchanged.
+
+  Runtime resolves a plan without an execution through
+  `Provider.Adapter.resolve_execution/1` before preparation or stream start, and
+  calls the resolved provider module. Stream start passes the resolved plan on.
   """
   @spec prepare(RequestPlan.t(), term()) :: {:ok, Req.Request.t()} | {:error, term()}
   def prepare(%RequestPlan{transport: :req} = plan, input) do
+    plan = with_execution(plan)
+
     with {:ok, request} <-
            Adapter.prepare_request(
-             plan.provider_module,
+             plan.execution.provider_module,
              plan.operation,
              plan.model,
              input,
@@ -62,8 +68,10 @@ defmodule ReqLLM.Runtime do
           {:ok, Req.Request.t()} | {:error, term()}
   def prepare_stream(%RequestPlan{transport: transport} = plan, input)
       when transport in [:finch, :websocket, :in_process] do
+    plan = with_execution(plan)
+
     Adapter.prepare_request(
-      plan.provider_module,
+      plan.execution.provider_module,
       plan.operation,
       plan.model,
       input,
@@ -76,7 +84,9 @@ defmodule ReqLLM.Runtime do
           {:ok, ReqLLM.StreamResponse.t()} | {:error, term()}
   def execute_stream(%RequestPlan{transport: transport} = plan, %ReqLLM.Context{} = context)
       when transport in [:finch, :websocket, :in_process] do
-    ReqLLM.Streaming.start_planned_stream(plan, context)
+    plan
+    |> with_execution()
+    |> ReqLLM.Streaming.start_planned_stream(context)
   end
 
   @doc """
@@ -98,4 +108,9 @@ defmodule ReqLLM.Runtime do
       result_policy.(response)
     end
   end
+
+  defp with_execution(%RequestPlan{execution: nil} = plan),
+    do: %{plan | execution: Adapter.resolve_execution(plan)}
+
+  defp with_execution(%RequestPlan{} = plan), do: plan
 end
