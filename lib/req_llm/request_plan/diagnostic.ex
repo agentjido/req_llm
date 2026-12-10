@@ -32,10 +32,13 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
          :ok <- validate_operation(operation),
          {merged_opts, input_warnings} <-
            ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
-         {:ok, %Input{} = input} <- Input.resolve(model_input, operation, nil, merged_opts),
-         {:ok, provider_module} <- ReqLLM.provider(input.model.provider),
+         {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input),
+         {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, plan} <-
-           RequestPlan.from_input(input, provider_module, :declared,
+           RequestPlan.from_input(
+             %Input{operation: operation, model: model, input: nil, options: merged_opts},
+             provider_module,
+             :declared,
              input_warnings: input_warnings,
              operation_policy: false
            ),
