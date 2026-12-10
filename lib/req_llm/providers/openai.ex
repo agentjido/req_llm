@@ -610,12 +610,10 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   def prepare_request(:chat, model_spec, prompt, opts) do
-    operation = Keyword.get(opts, :operation, :chat)
-
-    with {:ok, input} <- ReqLLM.RequestPlan.Input.resolve(model_spec, operation, prompt, opts),
-         model = input.model,
+    with {:ok, model} <- ReqLLM.model(model_spec),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
-         {:ok, plan} <- plan_declared_request(%{input | input: context}),
+         operation = Keyword.get(opts, :operation, :chat),
+         {:ok, plan} <- plan_declared_request(model, operation, context, opts),
          :ok <- validate_attachments(context, plan),
          opts_with_context = Keyword.put(opts, :context, context),
          http_opts = Keyword.get(opts, :req_http_options, []),
@@ -1013,9 +1011,8 @@ defmodule ReqLLM.Providers.OpenAI do
   defp attach_planned_stream(model, context, opts, finch_name, operation) do
     stream_opts = Keyword.put(opts, :stream, true)
 
-    with {:ok, input} <-
-           ReqLLM.RequestPlan.Input.resolve(model, operation, context, stream_opts),
-         {:ok, plan} <- plan_declared_request(input) do
+    with {:ok, resolved_model} <- ReqLLM.model(model),
+         {:ok, plan} <- plan_declared_request(resolved_model, operation, context, stream_opts) do
       processed_opts =
         ReqLLM.Provider.Options.process_stream!(
           __MODULE__,
@@ -1068,13 +1065,20 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   defp plan_declared_websocket_request(model, operation, context, plan_opts) do
-    with {:ok, input} <- ReqLLM.RequestPlan.Input.resolve(model, operation, context, plan_opts) do
-      plan_declared_request(input)
+    with {:ok, resolved_model} <- ReqLLM.model(model) do
+      plan_declared_request(resolved_model, operation, context, plan_opts)
     end
   end
 
-  defp plan_declared_request(%ReqLLM.RequestPlan.Input{} = input) do
-    with {:ok, provider_module} <- ReqLLM.provider(input.model.provider) do
+  defp plan_declared_request(%LLMDB.Model{} = model, operation, context, opts) do
+    with {:ok, provider_module} <- ReqLLM.provider(model.provider) do
+      input = %ReqLLM.RequestPlan.Input{
+        operation: operation,
+        model: model,
+        input: context,
+        options: opts
+      }
+
       ReqLLM.RequestPlan.from_input(input, provider_module, :declared, operation_policy: false)
     end
   end
