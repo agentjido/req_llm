@@ -252,4 +252,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
     # Delegate to native Anthropic extract_usage
     Anthropic.extract_usage(body, model)
   end
+
+  @doc false
+  @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract, do: :platform_anthropic
 end

@@ -114,4 +114,8 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
   def decode_stream_event(event, model) do
     Google.decode_stream_event(event, model)
   end
+
+  @doc false
+  @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract, do: :google_budget
 end
