@@ -122,6 +122,19 @@ defmodule ReqLLM.Rerank do
     end
   end
 
+  defp resolve_planning_input(%Model{} = model, input, opts) do
+    with {:ok, model} <- validate_resolved_model(model) do
+      {:ok, %RequestPlan.Input{operation: :rerank, model: model, input: input, options: opts}}
+    end
+  end
+
+  defp resolve_planning_input(model_spec, input, opts) do
+    with {:ok, planning_input} <- RequestPlan.Input.resolve(model_spec, :rerank, input, opts),
+         {:ok, _model} <- validate_resolved_model(planning_input.model) do
+      {:ok, planning_input}
+    end
+  end
+
   @doc """
   Reranks documents against a query.
 
@@ -138,7 +151,13 @@ defmodule ReqLLM.Rerank do
     with :ok <- validate_query(Keyword.get(opts, :query)),
          :ok <- validate_documents(Keyword.get(opts, :documents)),
          :ok <- validate_batch_size(Keyword.get(opts, :batch_size)),
-         {:ok, model} <- validate_model(model_spec),
+         {:ok, planning_input} <-
+           resolve_planning_input(
+             model_spec,
+             %{query: Keyword.fetch!(opts, :query), documents: Keyword.fetch!(opts, :documents)},
+             opts
+           ),
+         model = planning_input.model,
          {:ok, provider_module} <- ReqLLM.Provider.Adapter.resolve(model, :rerank),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
@@ -150,7 +169,7 @@ defmodule ReqLLM.Rerank do
          {:ok, batch_responses} <-
            rerank_batches(
              provider_module,
-             model,
+             planning_input,
              Keyword.fetch!(opts, :query),
              Keyword.fetch!(opts, :documents),
              opts,
@@ -246,7 +265,7 @@ defmodule ReqLLM.Rerank do
      )}
   end
 
-  defp rerank_batches(provider_module, model, query, documents, opts, deadline) do
+  defp rerank_batches(provider_module, planning_input, query, documents, opts, deadline) do
     batch_size = effective_batch_size(documents, Keyword.get(opts, :batch_size))
     batched_documents = batch_documents(documents, batch_size)
     single_batch? = length(batched_documents) == 1
@@ -254,7 +273,11 @@ defmodule ReqLLM.Rerank do
     request_opts = maybe_delete_top_n(request_opts, single_batch?)
 
     with {:ok, plan} <-
-           RequestPlan.from_resolved(model, :rerank, provider_module, request_opts, :req) do
+           RequestPlan.from_input(
+             %{planning_input | options: request_opts},
+             provider_module,
+             :req
+           ) do
       Enum.reduce_while(batched_documents, {:ok, []}, fn {batch_docs, offset}, {:ok, acc} ->
         input = %{query: query, documents: batch_docs}
 

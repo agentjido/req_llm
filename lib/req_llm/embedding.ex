@@ -145,8 +145,21 @@ defmodule ReqLLM.Embedding do
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
   def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
+    with {:ok, model} <- ReqLLM.model(model_spec) do
+      validate_resolved_model(model)
+    end
+  end
+
+  defp resolve_planning_input(model_spec, input, opts) do
+    with {:ok, planning_input} <-
+           RequestPlan.Input.resolve(model_spec, :embedding, input, opts),
+         {:ok, _model} <- validate_resolved_model(planning_input.model) do
+      {:ok, planning_input}
+    end
+  end
+
+  defp validate_resolved_model(model) do
+    with {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
       model_string = LLMDB.Model.spec(model)
 
       if embedding_capable_model?(model) do
@@ -251,7 +264,8 @@ defmodule ReqLLM.Embedding do
     {return_usage, request_opts} = Keyword.pop(opts, :return_usage, false)
     deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
 
-    with {:ok, model} <- validate_model(model_spec),
+    with {:ok, planning_input} <- resolve_planning_input(model_spec, text, request_opts),
+         model = planning_input.model,
          :ok <- validate_input(text),
          {:ok, provider_module} <- Adapter.resolve(model, :embedding),
          :ok <- validate_input_support(provider_module, model, text),
@@ -263,7 +277,11 @@ defmodule ReqLLM.Embedding do
              request_opts
            ),
          {:ok, plan} <-
-           RequestPlan.from_resolved(model, :embedding, provider_module, provider_opts, :req),
+           RequestPlan.from_input(
+             %{planning_input | options: provider_opts},
+             provider_module,
+             :req
+           ),
          {:ok, request} <- Runtime.prepare(plan, text) do
       Runtime.execute_prepared(request, deadline, fn
         %Req.Response{status: status} = response when status in 200..299 ->
@@ -288,7 +306,8 @@ defmodule ReqLLM.Embedding do
     {return_usage, request_opts} = Keyword.pop(opts, :return_usage, false)
     deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
 
-    with {:ok, model} <- validate_model(model_spec),
+    with {:ok, planning_input} <- resolve_planning_input(model_spec, texts, request_opts),
+         model = planning_input.model,
          :ok <- validate_input(texts),
          {:ok, provider_module} <- Adapter.resolve(model, :embedding),
          :ok <- validate_input_support(provider_module, model, texts),
@@ -300,7 +319,11 @@ defmodule ReqLLM.Embedding do
              request_opts
            ),
          {:ok, plan} <-
-           RequestPlan.from_resolved(model, :embedding, provider_module, provider_opts, :req),
+           RequestPlan.from_input(
+             %{planning_input | options: provider_opts},
+             provider_module,
+             :req
+           ),
          {:ok, request} <- Runtime.prepare(plan, texts) do
       Runtime.execute_prepared(request, deadline, fn
         %Req.Response{status: status} = response when status in 200..299 ->
