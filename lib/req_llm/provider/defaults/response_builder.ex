@@ -70,6 +70,8 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
   @doc false
   @spec reduce_output([StreamChunk.t()], map(), keyword(), Reduction.source()) ::
           {:ok, Reduction.t()} | {:error, term()}
+  def reduce_output(chunks, nil, opts, :stream), do: reduce_output(chunks, %{}, opts, :stream)
+
   def reduce_output(chunks, metadata, opts, source) do
     context = Keyword.fetch!(opts, :context)
     model = Keyword.fetch!(opts, :model)
