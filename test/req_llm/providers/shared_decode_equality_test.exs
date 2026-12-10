@@ -7,6 +7,15 @@ defmodule ReqLLM.Test.SharedDecode.OldExtract do
   the default decoder helper, `defaults_extract_from_tool_calls/2`, and the
   Anthropic structured output helper, `anthropic_find_structured_output/2`,
   which now call `put_tool_call_object/2` and `tool_call_object/2`.
+
+  Roadmap step V2-19A replaced three provider rules with named rules of
+  `tool_call_object/3`: the Z.AI tool call reader, `zai_extract_from_tool_calls/2`
+  (`pick: :first`); the xAI `extract_and_set_object/2` with its text reader,
+  `xai_extract_and_set_object/2` (`text: :without_tool_calls`); and the JSON
+  schema branch of the native Anthropic `StructuredOutput.extract_and_set_object/2`,
+  `anthropic_structured_output_extract_and_set_object/2`
+  (`text: :first_text_part`). Inline comments in function bodies were removed;
+  the code is unchanged.
   """
 
   def azure_openai(response, opts) do
@@ -65,6 +74,124 @@ defmodule ReqLLM.Test.SharedDecode.OldExtract do
 
     %{response | object: extracted_object}
   end
+
+  def zai_extract_from_tool_calls(response, opts) do
+    case response.message do
+      %ReqLLM.Message{tool_calls: [%ReqLLM.ToolCall{function: %{arguments: args_json}} | _]}
+      when is_binary(args_json) ->
+        case ReqLLM.JSON.decode(args_json, opts) do
+          {:ok, args} -> args
+          {:error, _} -> nil
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  def xai_extract_and_set_object(response, opts) do
+    extracted_object =
+      case ReqLLM.Response.tool_calls(response) do
+        [] ->
+          xai_extract_from_content(response, opts)
+
+        tool_calls ->
+          ReqLLM.ToolCall.find_args(tool_calls, "structured_output", opts)
+      end
+
+    %{response | object: extracted_object}
+  end
+
+  defp xai_extract_from_content(response, opts) do
+    %ReqLLM.Message{content: content_parts} = response.message
+
+    content_parts
+    |> Enum.find_value(fn
+      %ReqLLM.Message.ContentPart{type: :text, text: text} when is_binary(text) ->
+        xai_parse_json_defensively(text, opts)
+
+      _ ->
+        nil
+    end)
+  end
+
+  defp xai_parse_json_defensively(text, opts) when is_binary(text) do
+    case ReqLLM.JSON.decode(text, opts) do
+      {:ok, parsed_object} when is_map(parsed_object) -> parsed_object
+      _ -> nil
+    end
+  end
+
+  def anthropic_structured_output_extract_and_set_object(response, opts) do
+    provider_opts = anthropic_normalize_provider_opts(opts)
+    output_format = anthropic_get_output_format(provider_opts)
+
+    extracted_object =
+      if is_map(output_format) and output_format[:type] == "json_schema" do
+        case response.message do
+          %ReqLLM.Message{content: content} ->
+            text_content =
+              Enum.find(content, fn
+                %ReqLLM.Message.ContentPart{type: :text} -> true
+                _ -> false
+              end)
+
+            case text_content do
+              %ReqLLM.Message.ContentPart{text: text} ->
+                case ReqLLM.JSON.decode(text, opts) do
+                  {:ok, json} -> json
+                  _ -> ReqLLM.Provider.ObjectExtraction.tool_call_object(response, opts)
+                end
+
+              _ ->
+                ReqLLM.Provider.ObjectExtraction.tool_call_object(response, opts)
+            end
+
+          _ ->
+            ReqLLM.Provider.ObjectExtraction.tool_call_object(response, opts)
+        end
+      else
+        ReqLLM.Provider.ObjectExtraction.tool_call_object(response, opts)
+      end
+
+    %{response | object: extracted_object}
+  end
+
+  defp anthropic_normalize_provider_opts(opts) when is_list(opts) do
+    Keyword.get(opts, :provider_options, [])
+  end
+
+  defp anthropic_normalize_provider_opts(opts) when is_map(opts) do
+    provider_opts = Map.get(opts, :provider_options, [])
+
+    cond do
+      Keyword.keyword?(provider_opts) -> provider_opts
+      is_map(provider_opts) -> Map.to_list(provider_opts)
+      true -> provider_opts
+    end
+  end
+
+  defp anthropic_get_output_format(provider_opts) when is_list(provider_opts) do
+    Keyword.get(provider_opts, :output_format)
+  end
+
+  defp anthropic_get_output_format(provider_opts) when is_map(provider_opts) do
+    provider_opts[:output_format]
+  end
+end
+
+defmodule ReqLLM.Test.SharedDecode.NewRule do
+  @moduledoc """
+  The calls that replaced the provider rules in roadmap step V2-19A.
+  """
+
+  alias ReqLLM.Provider.ObjectExtraction
+
+  def zai_tool_calls(response, opts),
+    do: ObjectExtraction.tool_call_object(response, opts, pick: :first)
+
+  def xai(response, opts),
+    do: ObjectExtraction.put_tool_call_object(response, opts, text: :without_tool_calls)
 end
 
 defmodule ReqLLM.Test.SharedDecode.OldAzureOpenAI do
@@ -347,6 +474,7 @@ defmodule ReqLLM.Providers.SharedDecodeEqualityTest do
   alias ReqLLM.Providers.GoogleVertex.OpenAICompat
   alias ReqLLM.Response
   alias ReqLLM.StreamChunk
+  alias ReqLLM.Test.SharedDecode.NewRule
   alias ReqLLM.Test.SharedDecode.OldAnthropicAdapterHelpers
   alias ReqLLM.Test.SharedDecode.OldAzureOpenAI
   alias ReqLLM.Test.SharedDecode.OldBedrockOpenAI
@@ -373,7 +501,13 @@ defmodule ReqLLM.Providers.SharedDecodeEqualityTest do
     {:defaults_extract_from_tool_calls, &OldExtract.defaults_extract_from_tool_calls/2,
      &ObjectExtraction.tool_call_object/2},
     {:anthropic_find_structured_output, &OldExtract.anthropic_find_structured_output/2,
-     &ObjectExtraction.tool_call_object/2}
+     &ObjectExtraction.tool_call_object/2},
+    {:zai_extract_from_tool_calls, &OldExtract.zai_extract_from_tool_calls/2,
+     &NewRule.zai_tool_calls/2},
+    {:xai_extract_and_set_object, &OldExtract.xai_extract_and_set_object/2, &NewRule.xai/2},
+    {:anthropic_structured_output_extract_and_set_object,
+     &OldExtract.anthropic_structured_output_extract_and_set_object/2,
+     &ReqLLM.Providers.Anthropic.StructuredOutput.extract_and_set_object/2}
   ]
 
   describe "extract_and_set_object replacements" do

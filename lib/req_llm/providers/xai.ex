@@ -1322,7 +1322,9 @@ defmodule ReqLLM.Providers.XAI do
         final_response =
           case operation do
             :object ->
-              extract_and_set_object(response, req.options)
+              ReqLLM.Provider.ObjectExtraction.put_tool_call_object(response, req.options,
+                text: :without_tool_calls
+              )
 
             _ ->
               response
@@ -1339,41 +1341,6 @@ defmodule ReqLLM.Providers.XAI do
           )
 
         {req, error}
-    end
-  end
-
-  defp extract_and_set_object(response, opts) do
-    extracted_object =
-      case ReqLLM.Response.tool_calls(response) do
-        [] ->
-          extract_from_content(response, opts)
-
-        tool_calls ->
-          ReqLLM.ToolCall.find_args(tool_calls, "structured_output", opts)
-      end
-
-    %{response | object: extracted_object}
-  end
-
-  defp extract_from_content(response, opts) do
-    %ReqLLM.Message{content: content_parts} = response.message
-
-    content_parts
-    |> Enum.find_value(fn
-      %ReqLLM.Message.ContentPart{type: :text, text: text} when is_binary(text) ->
-        parse_json_defensively(text, opts)
-
-      _ ->
-        nil
-    end)
-  end
-
-  @dialyzer {:nowarn_function, parse_json_defensively: 2}
-  @spec parse_json_defensively(term(), keyword()) :: map() | nil
-  defp parse_json_defensively(text, opts) when is_binary(text) do
-    case ReqLLM.JSON.decode(text, opts) do
-      {:ok, parsed_object} when is_map(parsed_object) -> parsed_object
-      _ -> nil
     end
   end
 

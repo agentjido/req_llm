@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.Zai.Shared do
   @moduledoc false
 
+  alias ReqLLM.Provider.ObjectExtraction
   alias ReqLLM.Provider.Utils
 
   def provider_schema do
@@ -196,7 +197,7 @@ defmodule ReqLLM.Providers.Zai.Shared do
           extract_from_json_schema_content(response, req.options)
 
         _ ->
-          extract_from_tool_calls(response, req.options)
+          ObjectExtraction.tool_call_object(response, req.options, pick: :first)
       end
 
     %{response | object: extracted_object}
@@ -221,20 +222,6 @@ defmodule ReqLLM.Providers.Zai.Shared do
           {:ok, parsed_object} -> parsed_object
           {:error, _} -> nil
         end
-    end
-  end
-
-  defp extract_from_tool_calls(response, opts) do
-    case response.message do
-      %ReqLLM.Message{tool_calls: [%ReqLLM.ToolCall{function: %{arguments: args_json}} | _]}
-      when is_binary(args_json) ->
-        case ReqLLM.JSON.decode(args_json, opts) do
-          {:ok, args} -> args
-          {:error, _} -> nil
-        end
-
-      _ ->
-        nil
     end
   end
 
