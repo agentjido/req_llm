@@ -289,6 +289,7 @@ evidence is recorded here.
 | V2-02 | Complete 2026-12-09 | `v2/02-operation-descriptor` | `f0eff601` | 14 execution operations in the descriptor. `ModelInput` and `RequestPlan` read it. 20 tests added. |
 | Wave 2 gate | Passed 2026-12-09 on `f0eff601` | | | `mix test`: 6675 passed, 0 failed. `mix quality`: passed. Coverage replay: 207 of 222, same failed tests as the baseline. |
 | V2-10 | Complete in part 2026-12-09 | `v2/10-context-accessors` | `51924969` | About 43 read sites that assert the struct use `Context.to_list/1` or the internal `Context.tools/1`. Sites with no struct assertion, clause-selecting patterns, and `Map.get(context, :tools, ...)` reads stay. `mix test`: 6675 passed in 4 of 6 runs; the other 2 runs failed the test in H5 only. `mix quality`: passed. Coverage replay equal to the baseline. |
+| V2-03 | Complete 2026-12-09 | `refactor/v2-03-model-resolver` (cherry-pick of `4d3bb4d6`) | `9f7ab8a3` | The owner changed D2 on 2026-12-09: V2-03 starts before the LLMDB branch lands. `lib/req_llm.ex` 1,929 to 1,375 lines; `model_resolver.ex` 617 lines. Line compare shows a move with a provider lookup argument and returned warnings. `mix test`: 6680 passed in 2 of 2 runs. `mix quality`: passed. Coverage replay equal to the baseline. The LLMDB branch must be reconciled with `model_resolver.ex` when it lands. |
 
 ### Coverage replay baseline
 
