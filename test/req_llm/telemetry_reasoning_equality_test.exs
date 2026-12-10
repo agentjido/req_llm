@@ -9,6 +9,12 @@ defmodule ReqLLM.TelemetryReasoningEqualityTest do
       default_base_url: "https://third-party.telemetry-reasoning.example/v1"
   end
 
+  defmodule CustomOpenAIProvider do
+    use ReqLLM.Provider,
+      id: :openai,
+      default_base_url: "https://custom-openai.telemetry-reasoning.example/v1"
+  end
+
   defmodule ReferenceContract do
     @moduledoc false
 
@@ -503,6 +509,57 @@ defmodule ReqLLM.TelemetryReasoningEqualityTest do
       end
     end
 
+    test "a custom provider registered under a first-party id keeps the first-party reasoning contract" do
+      {:ok, original_openai} = ReqLLM.Providers.get(:openai)
+      {:ok, :openai} = ReqLLM.Providers.register(CustomOpenAIProvider)
+      on_exit(fn -> {:ok, :openai} = ReqLLM.Providers.register(original_openai) end)
+
+      assert {:ok, CustomOpenAIProvider} = ReqLLM.provider(:openai)
+
+      model =
+        LLMDB.Model.new!(%{
+          id: "o3-mini",
+          provider: :openai,
+          capabilities: %{reasoning: %{enabled: true}}
+        })
+
+      assert Telemetry.reasoning_contract_for(model) == :openai_effort
+
+      assert Telemetry.reasoning_contract_for(model, [], %{"reasoning_effort" => "high"}) ==
+               :openai_effort
+
+      handler_id = {__MODULE__, make_ref()}
+
+      :ok =
+        :telemetry.attach(
+          handler_id,
+          [:req_llm, :request, :start],
+          &__MODULE__.forward_telemetry_event/4,
+          self()
+        )
+
+      on_exit(fn -> :telemetry.detach(handler_id) end)
+
+      context =
+        Telemetry.new_context(model, [reasoning_effort: :high],
+          operation: :chat,
+          mode: :sync,
+          transport: :req
+        )
+
+      assert context.reasoning_contract == :openai_effort
+      assert context.requested_reasoning.requested_effort == :high
+
+      started = Telemetry.start_request(context, %{"reasoning_effort" => "high"})
+      assert started.reasoning_contract == :openai_effort
+      assert started.requested_reasoning.requested_effort == :high
+      assert started.effective_reasoning.effective_effort == :high
+
+      assert_receive {:telemetry_start, metadata}
+      assert metadata.reasoning.requested_effort == :high
+      assert metadata.reasoning.effective_effort == :high
+    end
+
     test "an unknown provider gets the generic fallback" do
       model = model(:telemetry_reasoning_unknown_provider, "claude-sonnet-4-5", nil)
       assert Telemetry.reasoning_contract_for(model) == :unsupported
@@ -537,6 +594,10 @@ defmodule ReqLLM.TelemetryReasoningEqualityTest do
                ReqLLM.Providers.AmazonBedrock.Anthropic
              ]
     end
+  end
+
+  def forward_telemetry_event(_event, _measurements, metadata, parent) do
+    send(parent, {:telemetry_start, metadata})
   end
 
   defp assert_same(model, source) do
