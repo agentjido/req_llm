@@ -90,6 +90,13 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     provider_options: [runtime_api: :compatible]
   ]
 
+  @weather_tool ReqLLM.Tool.new!(
+                  name: "get_weather",
+                  description: "Get the weather",
+                  parameter_schema: [city: [type: :string, required: true]],
+                  callback: &__MODULE__.weather/1
+                )
+
   @rows [
     {"OpenAI Chat", {:openai, "gpt-4o", [extra: %{wire: %{protocol: "openai_chat"}}]}, [],
      :openai_chat},
@@ -98,25 +105,47 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     {"OpenAI inferred Responses", {:openai, "gpt-4o-mini", []}, [], :openai_responses},
     {"Anthropic Messages", {:anthropic, "claude-sonnet-4-5-20250929", []}, [],
      :anthropic_messages},
-    {"Google Gemini", {:google, "gemini-2.5-flash", []}, [], :provider},
-    {"Azure OpenAI Chat", {:azure, "gpt-4o", []}, @azure_openai_opts, :provider},
+    {"Google Gemini", {:google, "gemini-2.5-flash", []}, [], :google_gemini},
+    {"Google Interactions", {:google, "gemini-2.5-flash", []},
+     [provider_options: [google_api: :interactions]], :google_interactions},
+    {"Google Interactions from an Interactions-only option", {:google, "gemini-2.5-flash", []},
+     [provider_options: [previous_interaction_id: "interaction-1"]], :google_interactions},
+    {"Azure OpenAI Chat", {:azure, "gpt-4o", []}, @azure_openai_opts, :openai_chat},
     {"Azure OpenAI Responses",
      {:azure, "gpt-5", [extra: %{wire: %{protocol: "openai_responses"}}]}, @azure_openai_opts,
-     :provider},
+     :openai_responses},
+    {"Azure Codex Responses",
+     {:azure, "gpt-5-codex", [extra: %{wire: %{protocol: "openai_codex_responses"}}]},
+     @azure_openai_opts, :openai_responses},
     {"Azure Anthropic Messages on Foundry", {:azure, "claude-sonnet-4-5", []},
-     @azure_foundry_opts, :provider},
-    {"Google Vertex Gemini", {:google_vertex, "gemini-2.5-flash", []}, @vertex_opts, :provider},
+     @azure_foundry_opts, :anthropic_messages},
+    {"Google Vertex Gemini", {:google_vertex, "gemini-2.5-flash", []}, @vertex_opts,
+     :google_gemini},
     {"Google Vertex Anthropic", {:google_vertex, "claude-sonnet-4-5@20250929", []}, @vertex_opts,
-     :provider},
+     :anthropic_messages},
     {"Google Vertex OpenAI-compatible MaaS",
      {:google_vertex, "meta/llama-3.3-70b-instruct-maas", [extra: %{family: "llama-3.3"}]},
-     @vertex_opts, :provider},
+     @vertex_opts, :openai_chat},
+    {"Google Vertex Mistral", {:google_vertex, "mistral-medium-3", []}, @vertex_opts,
+     :openai_chat},
     {"Amazon Bedrock Anthropic on InvokeModel",
-     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []}, @bedrock_opts, :provider},
+     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []}, @bedrock_opts,
+     :anthropic_messages},
+    {"Amazon Bedrock Anthropic with forced Converse",
+     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []},
+     @bedrock_opts ++ [provider_options: [use_converse: true]], :bedrock_converse},
+    {"Amazon Bedrock Anthropic with tools",
+     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []},
+     @bedrock_opts ++ [tools: [@weather_tool]], :bedrock_converse},
     {"Amazon Bedrock Converse", {:amazon_bedrock, "mistral.mistral-large-2402-v1:0", []},
-     @bedrock_opts, :provider},
+     @bedrock_opts, :bedrock_converse},
     {"Amazon Bedrock Meta formatter on InvokeModel",
-     {:amazon_bedrock, "meta.llama3-1-8b-instruct-v1:0", []}, @bedrock_opts, :provider},
+     {:amazon_bedrock, "meta.llama3-1-8b-instruct-v1:0", []}, @bedrock_opts, :bedrock_meta_llama},
+    {"Amazon Bedrock OpenAI on InvokeModel", {:amazon_bedrock, "openai.gpt-oss-120b", []},
+     @bedrock_opts, :openai_chat},
+    {"Amazon Bedrock Converse fallback forced onto InvokeModel",
+     {:amazon_bedrock, "mistral.mistral-large-2402-v1:0", []},
+     @bedrock_opts ++ [provider_options: [use_converse: false]], :provider},
     {"Amazon Bedrock mantle OpenAI Chat", {:amazon_bedrock, "openai.gpt-oss-120b", []},
      @mantle_opts, :openai_chat},
     {"Amazon Bedrock mantle OpenAI Responses", {:amazon_bedrock, "openai.gpt-5.4", []},
@@ -126,15 +155,24 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
      :anthropic_messages},
     {"Amazon Bedrock runtime compatible OpenAI Chat",
      {:amazon_bedrock, "openai.gpt-oss-120b", []}, @bedrock_compatible_opts, :openai_chat},
-    {"OpenRouter", {:openrouter, "anthropic/claude-sonnet-4.5", []}, [], :provider},
-    {"Groq", {:groq, "llama-3.3-70b-versatile", []}, [], :provider},
-    {"xAI", {:xai, "grok-4", []}, [], :provider},
-    {"Meta", {:meta, "muse-spark-1.3", []}, [], :provider},
+    {"Amazon Bedrock runtime compatible OpenAI Responses",
+     {:amazon_bedrock, "openai.gpt-5.4", []}, @bedrock_compatible_opts, :openai_responses},
+    {"Amazon Bedrock runtime compatible Anthropic Messages",
+     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []}, @bedrock_compatible_opts,
+     :anthropic_messages},
+    {"OpenRouter", {:openrouter, "anthropic/claude-sonnet-4.5", []}, [], :openai_chat},
+    {"Groq", {:groq, "llama-3.3-70b-versatile", []}, [], :openai_chat},
+    {"xAI Chat", {:xai, "grok-4", []}, [], :openai_chat},
+    {"xAI Responses", {:xai, "grok-4", []}, [provider_options: [xai_api: :responses]],
+     :openai_responses},
+    {"xAI Responses for built-in tools", {:xai, "grok-4", []},
+     [provider_options: [xai_tools: [%{type: "web_search"}]]], :openai_responses},
+    {"Meta", {:meta, "muse-spark-1.3", []}, [], :openai_responses},
     {"OpenAI Codex",
      {:openai_codex, "gpt-5-codex", [extra: %{wire: %{protocol: "openai_codex_responses"}}]}, [],
-     :provider},
-    {"MiniMax", {:minimax, "MiniMax-M2", []}, [], :provider},
-    {"Reflection", {:reflection, "resolved-execution-model", []}, [], :provider},
+     :openai_responses},
+    {"MiniMax", {:minimax, "MiniMax-M2", []}, [], :openai_chat},
+    {"Reflection", {:reflection, "resolved-execution-model", []}, [], :openai_chat},
     {"Third-party provider", {:resolved_execution_third_party, "third-party-model", []}, [],
      :provider},
     {"Third-party provider with Responses metadata",
@@ -149,6 +187,8 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     reflection stepfun stepfun_ai superlinked typesafe uberllm venice vllm xai zai zai_coder
     zai_coding_plan zenmux
   )a
+
+  def weather(_args), do: {:ok, "sunny"}
 
   setup do
     ReqLLM.Test.ProviderRegistration.register_provider(ThirdPartyProvider)
@@ -211,6 +251,36 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       execution = buffered_execution(model, :chat, @mantle_opts)
       assert execution.wire_protocol == :provider
       assert execution.response_builder == nil
+
+      for opts <- [@mantle_opts, @bedrock_opts, @bedrock_compatible_opts] do
+        assert ReqLLM.Providers.AmazonBedrock.resolved_wire_protocol(model, :chat, opts) ==
+                 :provider
+      end
+    end
+
+    test "a declaration that raises on unvalidated options resolves to :provider" do
+      model = model({:xai, "grok-4", []})
+      opts = [provider_options: [xai_tools: ["web_search"]]]
+
+      assert_raise BadMapError, fn ->
+        ReqLLM.Providers.XAI.resolved_wire_protocol(model, :chat, opts)
+      end
+
+      assert {:ok, plan} =
+               RequestPlan.from_resolved(model, :chat, ReqLLM.Providers.XAI, opts, :req)
+
+      assert Adapter.resolve_execution(plan).wire_protocol == :provider
+      assert {:error, _reason} = Runtime.prepare(plan, "Hello")
+    end
+
+    test "the catalog gateway declares Cohere rerank for rerank" do
+      %{model: model} = ReqLLM.Test.CatalogGatewayCatalog.install!()
+      gateway = ReqLLM.Providers.CatalogGateway
+
+      assert gateway.resolved_wire_protocol(model, :chat, []) == :openai_chat
+      assert gateway.resolved_wire_protocol(model, :object, []) == :openai_chat
+      assert gateway.resolved_wire_protocol(model, :rerank, []) == :cohere_rerank
+      assert gateway.resolved_wire_protocol(model, :embedding, []) == :provider
     end
 
     test "an old constructor plan resolves without a result policy" do
@@ -228,6 +298,105 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
                response_builder: ReqLLM.Providers.Anthropic.ResponseBuilder,
                result_policy: nil
              } == Adapter.resolve_execution(plan)
+    end
+  end
+
+  describe "resolved_wire_protocol/3 declarations" do
+    test "every registered first-party provider declares a protocol for catalog models" do
+      protocols = ResolvedExecution.wire_protocols()
+
+      for provider <- ReqLLM.Providers.list() do
+        {:ok, provider_module} = ReqLLM.provider(provider)
+
+        if first_party?(provider_module) do
+          assert function_exported?(provider_module, :resolved_wire_protocol, 3),
+                 "#{inspect(provider_module)} does not declare a wire protocol"
+
+          generic = model({provider, generic_model_id(provider), []})
+          assert provider_module.resolved_wire_protocol(generic, :chat, []) in protocols
+
+          for catalog_model <- LLMDB.models(provider),
+              {:ok, catalog_model} = ReqLLM.model(catalog_model),
+              operation <- [:chat, :object] do
+            protocol = provider_module.resolved_wire_protocol(catalog_model, operation, [])
+
+            assert protocol in protocols,
+                   "#{inspect(provider_module)} declared #{inspect(protocol)} for #{catalog_model.id}"
+          end
+        end
+      end
+    end
+
+    test "operations outside generation resolve to :provider unless the format is named" do
+      for provider <- ReqLLM.Providers.list(),
+          {:ok, provider_module} = ReqLLM.provider(provider),
+          first_party?(provider_module),
+          operation <- [:embedding, :image, :speech, :transcription, :evaluate] do
+        generic = model({provider, generic_model_id(provider), []})
+        assert provider_module.resolved_wire_protocol(generic, operation, []) == :provider
+      end
+
+      cohere = model({:cohere, "rerank-v3.5", []})
+      assert ReqLLM.Providers.Cohere.resolved_wire_protocol(cohere, :rerank, []) == :cohere_rerank
+    end
+
+    test "a third-party provider gets no declaration and resolves to :provider" do
+      refute function_exported?(ThirdPartyProvider, :resolved_wire_protocol, 3)
+      refute Keyword.has_key?(ThirdPartyProvider.__info__(:functions), :resolved_wire_protocol)
+
+      model = model({:resolved_execution_third_party, "third-party-model", []})
+
+      for operation <- [:chat, :object, :embedding] do
+        execution = buffered_execution(model, operation, [])
+        assert execution.provider_module == ThirdPartyProvider
+        assert execution.wire_protocol == :provider
+      end
+    end
+
+    @prepared_rows [
+      {{:openai, "gpt-4o", [extra: %{wire: %{protocol: "openai_chat"}}]}, [api_key: "k"]},
+      {{:openai, "gpt-5", [extra: %{wire: %{protocol: "openai_responses"}}]}, [api_key: "k"]},
+      {{:anthropic, "claude-sonnet-4-5-20250929", []}, [api_key: "k"]},
+      {{:google, "gemini-2.5-flash", []}, [api_key: "k"]},
+      {{:google, "gemini-2.5-flash", []},
+       [api_key: "k", provider_options: [google_api: :interactions]]},
+      {{:groq, "llama-3.3-70b-versatile", []}, [api_key: "k"]},
+      {{:openrouter, "anthropic/claude-sonnet-4.5", []}, [api_key: "k"]},
+      {{:xai, "grok-4", []}, [api_key: "k"]},
+      {{:xai, "grok-4", []}, [api_key: "k", provider_options: [xai_api: :responses]]},
+      {{:xai, "grok-4", []},
+       [api_key: "k", provider_options: [xai_tools: [%{type: "web_search"}]]]},
+      {{:meta, "muse-spark-1.3", []}, [api_key: "k"]},
+      {{:minimax, "MiniMax-M2", []}, [api_key: "k"]},
+      {{:azure, "gpt-4o", []}, @azure_openai_opts},
+      {{:azure, "gpt-5", [extra: %{wire: %{protocol: "openai_responses"}}]}, @azure_openai_opts},
+      {{:azure, "claude-sonnet-4-5", []}, @azure_foundry_opts},
+      {{:google_vertex, "gemini-2.5-flash", []}, @vertex_opts},
+      {{:google_vertex, "claude-sonnet-4-5@20250929", []}, @vertex_opts},
+      {{:google_vertex, "meta/llama-3.3-70b-instruct-maas", [extra: %{family: "llama-3.3"}]},
+       @vertex_opts},
+      {{:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []}, @bedrock_opts},
+      {{:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []},
+       @bedrock_opts ++ [provider_options: [use_converse: true]]},
+      {{:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []},
+       @bedrock_opts ++ [tools: [@weather_tool]]},
+      {{:amazon_bedrock, "mistral.mistral-large-2402-v1:0", []}, @bedrock_opts},
+      {{:amazon_bedrock, "meta.llama3-1-8b-instruct-v1:0", []}, @bedrock_opts},
+      {{:amazon_bedrock, "openai.gpt-oss-120b", []}, @bedrock_opts},
+      {{:amazon_bedrock, "openai.gpt-oss-120b", []}, @mantle_opts},
+      {{:amazon_bedrock, "openai.gpt-5.4", []}, @mantle_opts},
+      {{:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []}, @mantle_opts}
+    ]
+
+    test "the declared protocol matches the prepared request" do
+      for {spec, opts} <- @prepared_rows do
+        model = model(spec)
+        {:ok, provider_module} = Adapter.resolve(model, :chat)
+        protocol = provider_module.resolved_wire_protocol(model, :chat, opts)
+        assert {:ok, request} = provider_module.prepare_request(:chat, model, "Hello", opts)
+
+        assert_wire_shape(protocol, request_path(request), prepared_body(request), spec)
+      end
     end
   end
 
@@ -378,12 +547,81 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     Adapter.resolve_execution(plan)
   end
 
+  defp first_party?(module), do: String.starts_with?(inspect(module), "ReqLLM.Providers.")
+
+  defp request_path(%Req.Request{url: url}),
+    do: url |> URI.to_string() |> URI.parse() |> Map.get(:path)
+
+  defp prepared_body(%Req.Request{} = request) do
+    request =
+      case Keyword.fetch(request.request_steps, :llm_encode_body) do
+        {:ok, step} -> step.(request)
+        :error -> request
+      end
+
+    if is_binary(request.body) do
+      Jason.decode!(request.body)
+    else
+      request.options |> Map.fetch!(:json) |> Jason.encode!() |> Jason.decode!()
+    end
+  end
+
+  defp assert_wire_shape(:openai_chat, path, body, spec) do
+    assert String.ends_with?(path, "/chat/completions") or String.ends_with?(path, "/invoke"),
+           inspect(spec)
+
+    assert Map.has_key?(body, "messages") and not Map.has_key?(body, "input"), inspect(spec)
+    refute Map.has_key?(body, "anthropic_version"), inspect(spec)
+  end
+
+  defp assert_wire_shape(:openai_responses, path, body, spec) do
+    assert String.ends_with?(path, "/responses"), inspect(spec)
+    assert Map.has_key?(body, "input") and not Map.has_key?(body, "messages"), inspect(spec)
+  end
+
+  defp assert_wire_shape(:anthropic_messages, path, body, spec) do
+    assert String.ends_with?(path, "/messages") or String.ends_with?(path, ":rawPredict") or
+             String.ends_with?(path, "/invoke"),
+           inspect(spec)
+
+    assert Map.has_key?(body, "messages") and Map.has_key?(body, "max_tokens"), inspect(spec)
+  end
+
+  defp assert_wire_shape(:google_gemini, path, body, spec) do
+    assert String.ends_with?(path, ":generateContent"), inspect(spec)
+    assert Map.has_key?(body, "contents"), inspect(spec)
+  end
+
+  defp assert_wire_shape(:google_interactions, path, body, spec) do
+    assert String.ends_with?(path, "/interactions"), inspect(spec)
+    assert Map.has_key?(body, "input"), inspect(spec)
+  end
+
+  defp assert_wire_shape(:bedrock_converse, path, body, spec) do
+    assert String.ends_with?(path, "/converse"), inspect(spec)
+    assert [%{"content" => [%{"text" => _} | _]} | _] = body["messages"]
+  end
+
+  defp assert_wire_shape(:bedrock_meta_llama, path, body, spec) do
+    assert String.ends_with?(path, "/invoke"), inspect(spec)
+    assert is_binary(body["prompt"]) and not Map.has_key?(body, "messages"), inspect(spec)
+  end
+
   defp generic_model_id(:amazon_bedrock), do: "mistral.mistral-large-2402-v1:0"
   defp generic_model_id(_provider), do: "resolved-execution-model"
 
-  defp expected_generic_wire(:openai), do: :openai_chat
   defp expected_generic_wire(:anthropic), do: :anthropic_messages
-  defp expected_generic_wire(_provider), do: :provider
+  defp expected_generic_wire(:amazon_bedrock), do: :bedrock_converse
+  defp expected_generic_wire(:google), do: :google_gemini
+
+  defp expected_generic_wire(provider) when provider in [:meta, :openai_codex],
+    do: :openai_responses
+
+  defp expected_generic_wire(provider)
+       when provider in [:azure, :google_vertex, :cohere, :elevenlabs, :typesafe],
+       do: :provider
+
+  defp expected_generic_wire(_provider), do: :openai_chat
 
   defp stream_transport(:http), do: :finch
   defp stream_transport(transport), do: transport

@@ -1643,7 +1643,7 @@ defmodule ReqLLM.Providers.Azure do
   # Determines the model family (claude, gpt-4o, o1, etc.) from a model ID.
   # Uses longest-prefix matching to handle overlapping prefixes correctly.
   defp get_model_family(model_id) do
-    case Enum.find(@model_family_prefixes, &String.starts_with?(model_id, &1)) do
+    case model_family(model_id) do
       nil ->
         supported = @model_family_prefixes |> Enum.join(", ")
 
@@ -1659,6 +1659,9 @@ defmodule ReqLLM.Providers.Azure do
         family
     end
   end
+
+  defp model_family(model_id),
+    do: Enum.find(@model_family_prefixes, &String.starts_with?(model_id, &1))
 
   # Validates that a model supports embeddings (must be text-embedding-* family).
   defp validate_embedding_model(model_id) do
@@ -1715,6 +1718,26 @@ defmodule ReqLLM.Providers.Azure do
          )}
     end
   end
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(%LLMDB.Model{} = model, operation, _opts)
+      when operation in [:chat, :object] do
+    model_id = effective_model_id(model)
+
+    if is_binary(model_id) and model_family(model_id) do
+      model_id |> get_formatter(model) |> formatter_wire_protocol()
+    else
+      :provider
+    end
+  end
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  defp formatter_wire_protocol(__MODULE__.ResponsesAPI), do: :openai_responses
+  defp formatter_wire_protocol(__MODULE__.OpenAI), do: :openai_chat
+  defp formatter_wire_protocol(__MODULE__.Anthropic), do: :anthropic_messages
 
   # Returns the formatter module for a model.
   # Responses API models use Azure.ResponsesAPI adapter, others use family-specific formatters.

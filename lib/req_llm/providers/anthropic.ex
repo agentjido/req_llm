@@ -2119,4 +2119,12 @@ defmodule ReqLLM.Providers.Anthropic do
         end)
     end
   end
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
+    do: :anthropic_messages
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

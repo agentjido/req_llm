@@ -130,4 +130,9 @@ defmodule ReqLLM.Providers.TypeSafe do
   @impl ReqLLM.Provider
   def extract_usage(%{"usage" => usage}, _model) when is_map(usage), do: {:ok, usage}
   def extract_usage(_, _), do: {:error, :no_usage_found}
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

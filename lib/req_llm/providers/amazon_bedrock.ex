@@ -1162,6 +1162,56 @@ defmodule ReqLLM.Providers.AmazonBedrock do
       else: "application/vnd.amazon.eventstream"
   end
 
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(%LLMDB.Model{} = model, operation, opts)
+      when operation in [:chat, :object] do
+    model_id = request_model_id(model)
+    opts = flatten_provider_options(opts)
+
+    if routable_model_id?(model_id) do
+      use_converse = determine_use_converse(model_id, opts)
+
+      {_path, formatter, model_family} =
+        route(endpoint(opts), model, use_converse, opts[:stream] == true, opts)
+
+      route_wire_protocol(formatter, model_family)
+    else
+      :provider
+    end
+  end
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  defp flatten_provider_options(opts) do
+    case Keyword.get(opts, :provider_options) do
+      provider_opts when is_list(provider_opts) -> Keyword.merge(opts, provider_opts)
+      provider_opts when is_map(provider_opts) -> Keyword.merge(opts, Map.to_list(provider_opts))
+      _provider_opts -> opts
+    end
+  end
+
+  defp routable_model_id?("arn:" <> _), do: true
+  defp routable_model_id?(model_id) when is_binary(model_id), do: model_family(model_id) != nil
+  defp routable_model_id?(_model_id), do: false
+
+  defp route_wire_protocol(_formatter, :converse), do: :bedrock_converse
+
+  defp route_wire_protocol(ReqLLM.Providers.AmazonBedrock.Anthropic, _model_family),
+    do: :anthropic_messages
+
+  defp route_wire_protocol(ReqLLM.Providers.AmazonBedrock.OpenAI, _model_family),
+    do: :openai_chat
+
+  defp route_wire_protocol(ReqLLM.Providers.AmazonBedrock.Responses, _model_family),
+    do: :openai_responses
+
+  defp route_wire_protocol(ReqLLM.Providers.AmazonBedrock.Meta, _model_family),
+    do: :bedrock_meta_llama
+
+  defp route_wire_protocol(_formatter, _model_family), do: :provider
+
   defp route(:mantle, model, _use_converse, _stream?, opts) do
     compatible_route(model, mantle_base_path(request_model_id(model), opts))
   end
@@ -1342,6 +1392,14 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   defp get_model_family("arn:" <> _), do: nil
 
   defp get_model_family(model_id) do
+    model_family(model_id) ||
+      raise ArgumentError, """
+      Unsupported model family for: #{model_id}
+      Currently supported: #{Map.keys(@model_families) |> Enum.join(", ")} (and others via Converse API)
+      """
+  end
+
+  defp model_family(model_id) do
     normalized_id = strip_region_prefix(model_id)
 
     found_family =
@@ -1358,11 +1416,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
         _ -> nil
       end
 
-    found_family || family_from_prefix ||
-      raise ArgumentError, """
-      Unsupported model family for: #{model_id}
-      Currently supported: #{Map.keys(@model_families) |> Enum.join(", ")} (and others via Converse API)
-      """
+    found_family || family_from_prefix
   end
 
   defp get_embedding_formatter(model_id) do
