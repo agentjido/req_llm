@@ -626,6 +626,19 @@ defmodule ReqLLM.Telemetry do
     )
   end
 
+  @doc false
+  @spec tool_call_args_lost(map(), atom()) :: map()
+  def tool_call_args_lost(tool_call, reason) do
+    metadata = %{
+      tool_name: tool_call.name,
+      tool_call_id: tool_call.id,
+      reason: reason
+    }
+
+    :telemetry.execute(@tool_call_args_lost_event, %{count: 1}, metadata)
+    metadata
+  end
+
   @doc """
   Reads telemetry context from a Req request.
   """
