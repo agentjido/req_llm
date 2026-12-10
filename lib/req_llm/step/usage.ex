@@ -22,9 +22,7 @@ defmodule ReqLLM.Step.Usage do
   * Metadata: `%{model: %LLMDB.Model{}}`
   """
 
-  alias ReqLLM.Usage.Cost
-
-  @telemetry_cost_keys [:input_cost, :output_cost, :reasoning_cost, :total_cost]
+  alias ReqLLM.Usage.Pipeline
 
   @doc """
   Attaches the Usage step to a Req request.
@@ -69,12 +67,10 @@ defmodule ReqLLM.Step.Usage do
   @spec handle({Req.Request.t(), Req.Response.t()}) :: {Req.Request.t(), Req.Response.t()}
   def handle({req, resp}) do
     with {:ok, model} <- fetch_model(req),
-         provider_module = provider_module_from_model(model),
-         {:ok, usage} <- extract_usage(resp.body, provider_module, model),
-         usage <- complete_operation_usage(usage, req.options[:operation]),
+         {:ok, usage} <- Pipeline.extract(resp.body, model, req.options[:operation]),
          {:ok, cost_breakdown} <-
-           Cost.breakdown(usage, model, pricing_context(req, resp.body, model)) do
-      meta = usage |> Cost.merge(cost_breakdown) |> telemetry_measurements(usage)
+           Pipeline.cost(usage, model, pricing_context(req, resp.body, model)) do
+      meta = usage |> Pipeline.price(cost_breakdown) |> Pipeline.buffered_measurements(usage)
 
       ReqLLM.Telemetry.emit_token_usage(
         model,
@@ -97,25 +93,10 @@ defmodule ReqLLM.Step.Usage do
       updated_resp =
         case resp.body do
           %ReqLLM.Response{usage: response_usage} when is_map(response_usage) ->
-            cached_read_tokens = usage[:cached_input] || 0
-            cache_creation_tokens = usage[:cache_creation] || 0
-
             augmented_usage =
-              response_usage
-              |> Map.put_new(:input_tokens, usage.input)
-              |> Map.put_new(:output_tokens, usage.output)
-              |> maybe_put_total_tokens(usage.total_tokens)
-              |> Map.put(:reasoning_tokens, usage.reasoning)
-              |> Map.put(:tool_use_input_tokens, usage.tool_use_input_tokens)
-              |> Map.put(:cached_tokens, cached_read_tokens)
-              |> Map.put(:cache_creation_tokens, cache_creation_tokens)
-              |> Map.put(:tool_usage, usage.tool_usage)
-              |> Map.put(:image_usage, usage.image_usage)
-              |> Map.merge(Map.take(usage, [:provider_cost]))
-              |> Cost.merge(cost_breakdown)
+              Pipeline.buffered_response_usage(response_usage, usage, cost_breakdown)
 
-            updated_body = %{resp.body | usage: augmented_usage}
-            %{resp | body: updated_body}
+            %{resp | body: %{resp.body | usage: augmented_usage}}
 
           _ ->
             resp
@@ -137,84 +118,13 @@ defmodule ReqLLM.Step.Usage do
 
   defp drop_cost(resp), do: resp
 
-  defp pricing_context(req, body, %LLMDB.Model{provider: provider}) do
-    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_pricing_context, 4) do
-      {:ok, provider_module} ->
-        provider_module.resolved_pricing_context(
-          req.url,
-          provider_module.resolved_pricing_metadata(body),
-          req.private[:req_llm_pricing_context],
-          req.body || req.options[:json]
-        )
-
-      :error ->
-        req.private[:req_llm_pricing_context]
-    end
-  end
-
-  defp complete_operation_usage(%{usage_reported: reported} = usage, operation)
-       when operation in [:rerank, :embedding] do
-    %{usage | usage_reported: Map.put(reported, :output, true)}
-  end
-
-  defp complete_operation_usage(usage, _operation), do: usage
-
-  @spec provider_module_from_model(LLMDB.Model.t()) :: module() | nil
-  defp provider_module_from_model(%LLMDB.Model{provider: provider_id}) do
-    case ReqLLM.provider(provider_id) do
-      {:ok, module} -> module
-      _ -> nil
-    end
-  end
-
-  @spec extract_usage(any, module() | nil, LLMDB.Model.t() | nil) :: {:ok, map()} | :error
-  defp extract_usage(body, provider_module, model) do
-    case provider_module do
-      nil -> fallback_extract_usage(body)
-      module -> provider_extract_usage(body, module, model) || fallback_extract_usage(body)
-    end
-  end
-
-  defp provider_extract_usage(body, module, model) when is_atom(module) do
-    if function_exported?(module, :extract_usage, 2) do
-      case module.extract_usage(body, model) do
-        {:ok, usage} -> {:ok, ReqLLM.Usage.normalize(usage)}
-        _ -> nil
-      end
-    end
-  end
-
-  @spec fallback_extract_usage(any) :: {:ok, map()} | :error
-  defp fallback_extract_usage(%{"usage" => usage}) when is_map(usage) do
-    {:ok, ReqLLM.Usage.normalize(usage)}
-  end
-
-  defp fallback_extract_usage(%{"prompt_tokens" => input, "completion_tokens" => output}) do
-    {:ok, ReqLLM.Usage.normalize(%{input: input, output: output})}
-  end
-
-  defp fallback_extract_usage(%{"input_tokens" => input, "output_tokens" => output}) do
-    {:ok, ReqLLM.Usage.normalize(%{input: input, output: output})}
-  end
-
-  defp fallback_extract_usage(%ReqLLM.Response{usage: usage}) when is_map(usage) do
-    {:ok, ReqLLM.Usage.normalize(usage)}
-  end
-
-  defp fallback_extract_usage(_), do: :error
-
-  defp maybe_put_total_tokens(map, total) when is_number(total) do
-    Map.put_new(map, :total_tokens, total)
-  end
-
-  defp maybe_put_total_tokens(map, _total), do: map
-
-  defp telemetry_measurements(priced_usage, tokens) do
-    priced_usage
-    |> Map.take(@telemetry_cost_keys)
-    |> Map.put(:tokens, tokens)
-    |> Map.put(:cost, Map.get(priced_usage, :total_cost))
-    |> Map.put(:pricing, priced_usage.pricing)
+  defp pricing_context(req, body, model) do
+    Pipeline.pricing_context(
+      model,
+      {:buffered, body},
+      req.private[:req_llm_pricing_context],
+      fn -> {req.url, req.body || req.options[:json]} end
+    )
   end
 
   @spec fetch_model(Req.Request.t()) :: {:ok, LLMDB.Model.t()} | :error
