@@ -404,6 +404,53 @@ defmodule ReqLLM.Providers.OpenAI do
   @spec resolved_anonymous_auth?() :: true
   def resolved_anonymous_auth?, do: true
 
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:image, :speech, :transcription]
+
+  @doc false
+  @spec resolved_openai_surface?() :: true
+  def resolved_openai_surface?, do: true
+
+  @doc false
+  @spec resolved_request_surface(term(), LLMDB.Model.t()) ::
+          {:ok, :openai_responses | :openai_chat_completions, module(), [String.t()]} | :error
+  def resolved_request_surface("openai_responses", _model),
+    do: {:ok, :openai_responses, ReqLLM.Providers.OpenAI.ResponsesAPI, []}
+
+  def resolved_request_surface("openai_chat", _model),
+    do: {:ok, :openai_chat_completions, ReqLLM.Providers.OpenAI.ChatAPI, []}
+
+  def resolved_request_surface(nil, model) do
+    if ReqLLM.Providers.OpenAI.AdapterHelpers.responses_model?(
+         model.provider_model_id || model.id
+       ) do
+      {:ok, :openai_responses, ReqLLM.Providers.OpenAI.ResponsesAPI,
+       ["Inferred OpenAI Responses because model wire metadata is absent"]}
+    else
+      {:ok, :openai_chat_completions, ReqLLM.Providers.OpenAI.ChatAPI,
+       ["Defaulted to OpenAI Chat Completions because model wire metadata is absent"]}
+    end
+  end
+
+  def resolved_request_surface(_protocol, _model), do: :error
+
+  @doc false
+  @spec resolved_model_normalization(LLMDB.Model.t()) :: {:wire_protocol, String.t()} | :none
+  def resolved_model_normalization(model) do
+    protocol =
+      get_in(model, [Access.key(:extra, %{}), :wire, :protocol]) ||
+        get_in(model, [Access.key(:extra, %{}), "wire", "protocol"])
+
+    model_id = model.provider_model_id || model.id || model.model
+
+    if is_nil(protocol) and ReqLLM.Providers.OpenAI.AdapterHelpers.responses_model?(model_id) do
+      {:wire_protocol, "openai_responses"}
+    else
+      :none
+    end
+  end
+
   defp responses_api?(model) do
     case ReqLLM.RequestPlan.openai_surface(model) do
       {:ok, surface, _api_module, _warnings} -> surface == :openai_responses

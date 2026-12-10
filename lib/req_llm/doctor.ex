@@ -18,27 +18,13 @@ defmodule ReqLLM.Doctor do
   status when used from a command-line tool.
   """
 
+  alias ReqLLM.Provider.Declarations
+
   @schema_version 1
   @status_order %{"ok" => 0, "warning" => 1, "error" => 2}
   @operations [:chat, :object]
   @version_apps [:req_llm, :llm_db, :req, :finch]
-  @azure_api_key_env_vars [
-    "AZURE_API_KEY",
-    "AZURE_OPENAI_API_KEY",
-    "AZURE_ANTHROPIC_API_KEY",
-    "AZURE_DEEPSEEK_API_KEY",
-    "AZURE_MAI_API_KEY"
-  ]
-  @azure_base_url_env_vars [
-    "AZURE_BASE_URL",
-    "AZURE_OPENAI_BASE_URL",
-    "AZURE_ANTHROPIC_BASE_URL",
-    "AZURE_DEEPSEEK_BASE_URL",
-    "AZURE_MAI_BASE_URL"
-  ]
   @oauth_default_files ["oauth.json", "auth.json"]
-  @credential_free_providers [:lmstudio, :ollama]
-  @credential_free_provider_names Enum.map(@credential_free_providers, &Atom.to_string/1)
 
   @type status :: String.t()
   @type check :: %{
@@ -402,7 +388,7 @@ defmodule ReqLLM.Doctor do
           "Configure a provider credential when you are ready to make provider requests.",
           %{
             "configured_providers" => [],
-            "credential_free_providers" => @credential_free_provider_names
+            "credential_free_providers" => credential_free_provider_names()
           }
         )
       ]
@@ -479,55 +465,41 @@ defmodule ReqLLM.Doctor do
 
   defp configured_credential_providers do
     ReqLLM.Providers.list()
-    |> Enum.reject(&(&1 in @credential_free_providers))
+    |> Enum.reject(&credential_free?/1)
     |> Enum.filter(&configured_provider?/1)
   end
 
-  defp configured_provider?(:amazon_bedrock) do
-    present?(System.get_env("AWS_BEARER_TOKEN_BEDROCK")) or
-      (present?(System.get_env("AWS_ACCESS_KEY_ID")) and
-         present?(System.get_env("AWS_SECRET_ACCESS_KEY")))
+  defp credential_free?(provider), do: declared_credential_requirement(provider) == {:ok, :none}
+
+  defp credential_free_provider_names do
+    :resolved_credential_requirement
+    |> Declarations.first_party_ids(0)
+    |> Enum.filter(&credential_free?/1)
+    |> Enum.map(&Atom.to_string/1)
+    |> Enum.sort()
   end
-
-  defp configured_provider?(:azure) do
-    azure_config = Application.get_env(:req_llm, :azure, [])
-
-    key_present? =
-      present?(Application.get_env(:req_llm, :azure_api_key)) or
-        any_env_present?(@azure_api_key_env_vars)
-
-    base_url_present? =
-      present?(config_value(azure_config, :base_url)) or
-        any_env_present?(@azure_base_url_env_vars)
-
-    key_present? and base_url_present?
-  end
-
-  defp configured_provider?(:github_copilot) do
-    present?(Application.get_env(:req_llm, :github_copilot_api_key)) or
-      any_env_present?(["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"])
-  end
-
-  defp configured_provider?(:google_vertex) do
-    config = Application.get_env(:req_llm, :google_vertex, [])
-
-    project_present? =
-      present?(config_value(config, :project_id)) or
-        present?(System.get_env("GOOGLE_CLOUD_PROJECT"))
-
-    credential_present? =
-      present?(config_value(config, :service_account_json)) or
-        present?(config_value(config, :access_token)) or
-        ReqLLM.Providers.GoogleVertex.Auth.adc_credentials_present?()
-
-    project_present? and credential_present?
-  end
-
-  defp configured_provider?(:ollama), do: true
-
-  defp configured_provider?(:openai_codex), do: oauth_credential_present?(:openai_codex)
 
   defp configured_provider?(provider) do
+    case Declarations.first_party(provider, :resolved_doctor_requirement, 0) do
+      {:ok, provider_module} ->
+        requirement_met?(provider, provider_module.resolved_doctor_requirement())
+
+      :error ->
+        credential_configured?(provider)
+    end
+  end
+
+  defp requirement_met?(provider, {:all, requirements}),
+    do: Enum.all?(requirements, &requirement_met?(provider, &1))
+
+  defp requirement_met?(provider, {:any, requirements}),
+    do: Enum.any?(requirements, &requirement_met?(provider, &1))
+
+  defp requirement_met?(_provider, {:value, value}), do: present?(value)
+  defp requirement_met?(_provider, {:check, check}), do: check.()
+  defp requirement_met?(provider, :oauth_credential), do: oauth_credential_present?(provider)
+
+  defp credential_configured?(provider) do
     api_key_present?(provider) or
       (default_oauth_mode?(provider) and oauth_credential_present?(provider))
   rescue
@@ -624,10 +596,21 @@ defmodule ReqLLM.Doctor do
     end
   end
 
-  defp credential_requirement(provider) when provider in @credential_free_providers, do: :none
-  defp credential_requirement(:openai_codex), do: :required
-
   defp credential_requirement(provider) do
+    case declared_credential_requirement(provider) do
+      {:ok, requirement} -> requirement
+      :error -> inspected_credential_requirement(provider)
+    end
+  end
+
+  defp declared_credential_requirement(provider) do
+    case Declarations.first_party(provider, :resolved_credential_requirement, 0) do
+      {:ok, provider_module} -> {:ok, provider_module.resolved_credential_requirement()}
+      :error -> :error
+    end
+  end
+
+  defp inspected_credential_requirement(provider) do
     case ReqLLM.provider(provider) do
       {:ok, module} ->
         if function_exported?(module, :default_env_key, 0) or oauth_supported?(provider),
@@ -639,26 +622,19 @@ defmodule ReqLLM.Doctor do
     end
   end
 
-  defp credential_remediation(:openai_codex) do
-    "Configure an openai-codex entry in oauth.json, auth.json, or REQ_LLM_OAUTH_FILE."
+  defp credential_remediation(provider) do
+    case Declarations.first_party(provider, :resolved_credential_remediation, 0) do
+      {:ok, provider_module} -> provider_module.resolved_credential_remediation()
+      :error -> generic_credential_remediation(provider)
+    end
   end
 
-  defp credential_remediation(provider) do
+  defp generic_credential_remediation(provider) do
     env_var = ReqLLM.Keys.env_var_name(provider)
     config_key = ReqLLM.Keys.config_key(provider)
 
     "Configure #{env_var} or config :req_llm, :#{config_key}; provider-specific auth may require additional settings."
   end
-
-  defp any_env_present?(names), do: Enum.any?(names, &present?(System.get_env(&1)))
-
-  defp config_value(config, key) when is_list(config), do: Keyword.get(config, key)
-
-  defp config_value(config, key) when is_map(config) do
-    Map.get(config, key) || Map.get(config, Atom.to_string(key))
-  end
-
-  defp config_value(_config, _key), do: nil
 
   defp present?(value) when is_binary(value), do: String.trim(value) != ""
   defp present?(value) when is_map(value), do: map_size(value) > 0
@@ -667,8 +643,14 @@ defmodule ReqLLM.Doctor do
   defp surface_checks(nil, _opts, _application_state), do: []
   defp surface_checks(_model, _opts, application_state) when application_state != :running, do: []
 
-  defp surface_checks(%LLMDB.Model{provider: provider} = model, opts, :running)
-       when provider in [:openai, :anthropic] do
+  defp surface_checks(%LLMDB.Model{provider: provider} = model, opts, :running) do
+    case Declarations.first_party(provider, :resolved_request_surface, 2) do
+      {:ok, _provider_module} -> planned_surface_checks(model, opts)
+      :error -> unplanned_surface_checks(model, opts)
+    end
+  end
+
+  defp planned_surface_checks(model, opts) do
     operation = Keyword.get(opts, :operation, :chat)
 
     case ReqLLM.plan(model, operation) do
@@ -701,7 +683,7 @@ defmodule ReqLLM.Doctor do
     end
   end
 
-  defp surface_checks(%LLMDB.Model{provider: provider}, opts, :running) do
+  defp unplanned_surface_checks(%LLMDB.Model{provider: provider}, opts) do
     operation = Keyword.get(opts, :operation, :chat)
 
     case ReqLLM.provider(provider) do

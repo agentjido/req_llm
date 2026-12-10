@@ -895,4 +895,34 @@ defmodule ReqLLM.Providers.OpenAICodex do
     do: :openai_responses
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_model_normalization(LLMDB.Model.t()) :: {:wire_protocol, String.t()}
+  def resolved_model_normalization(_model), do: {:wire_protocol, "openai_codex_responses"}
+
+  @doc false
+  @spec resolved_uncataloged_model(String.t()) :: {:ok, LLMDB.Model.t()} | {:inline, map()}
+  def resolved_uncataloged_model(model_id) do
+    case LLMDB.model(:openai, model_id) do
+      {:ok, %LLMDB.Model{} = model} ->
+        provider_model_id = model.provider_model_id || model.id || model.model
+        {:ok, %{model | provider: :openai_codex, provider_model_id: provider_model_id}}
+
+      {:error, _reason} ->
+        {:inline, %{provider: :openai_codex, id: model_id}}
+    end
+  end
+
+  @doc false
+  @spec resolved_doctor_requirement() :: :oauth_credential
+  def resolved_doctor_requirement, do: :oauth_credential
+
+  @doc false
+  @spec resolved_credential_requirement() :: :required
+  def resolved_credential_requirement, do: :required
+
+  @doc false
+  @spec resolved_credential_remediation() :: String.t()
+  def resolved_credential_remediation,
+    do: "Configure an openai-codex entry in oauth.json, auth.json, or REQ_LLM_OAUTH_FILE."
 end

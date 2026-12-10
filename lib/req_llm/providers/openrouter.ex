@@ -1266,4 +1266,8 @@ defmodule ReqLLM.Providers.OpenRouter do
   @doc false
   @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
   def resolved_reasoning_advisory_rules, do: [budget: {:effort_controls, "OpenRouter"}]
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:transcription]
 end

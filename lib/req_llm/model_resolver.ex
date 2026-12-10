@@ -2,6 +2,7 @@ defmodule ReqLLM.ModelResolver do
   @moduledoc false
 
   alias ReqLLM.MapAccess
+  alias ReqLLM.Provider.Declarations
 
   @type input ::
           String.t()
@@ -18,18 +19,6 @@ defmodule ReqLLM.ModelResolver do
                        |> Map.from_struct()
                        |> Map.keys()
   @inline_model_field_strings Enum.map(@inline_model_fields, &Atom.to_string/1)
-  @google_long_context_threshold 200_000
-  @google_tiered_token_pricing %{
-    "gemini-2.5-computer-use-preview-10-2025" => %{
-      input: {1.25, 2.5},
-      output: {10.0, 15.0}
-    },
-    "gemini-2.5-pro" => %{
-      input: {1.25, 2.5},
-      output: {10.0, 15.0},
-      cache_read: {0.125, 0.25}
-    }
-  }
 
   @spec resolve(input(), provider_lookup()) :: result()
   def resolve(%LLMDB.Model{} = model, _provider_lookup) do
@@ -155,47 +144,25 @@ defmodule ReqLLM.ModelResolver do
 
   defp normalize_catalog_wire(extra), do: extra
 
-  defp do_normalize_model_metadata(%LLMDB.Model{provider: :openai} = model) do
-    protocol =
-      get_in(model, [Access.key(:extra, %{}), :wire, :protocol]) ||
-        get_in(model, [Access.key(:extra, %{}), "wire", "protocol"])
+  defp do_normalize_model_metadata(%LLMDB.Model{provider: provider} = model) do
+    case Declarations.first_party(provider, :resolved_model_normalization, 1) do
+      {:ok, provider_module} ->
+        apply_model_normalization(model, provider_module.resolved_model_normalization(model))
 
-    model_id = model.provider_model_id || model.id || model.model
-
-    if is_nil(protocol) and ReqLLM.Providers.OpenAI.AdapterHelpers.responses_model?(model_id) do
-      extra = model.extra || %{}
-
-      updated_extra =
-        cond do
-          Map.has_key?(extra, :wire) ->
-            wire = if is_map(extra[:wire]), do: extra[:wire], else: %{}
-            Map.put(extra, :wire, Map.put(wire, :protocol, "openai_responses"))
-
-          Map.has_key?(extra, "wire") ->
-            wire = if is_map(extra["wire"]), do: extra["wire"], else: %{}
-            Map.put(extra, "wire", Map.put(wire, "protocol", "openai_responses"))
-
-          true ->
-            Map.put(extra, :wire, %{protocol: "openai_responses"})
-        end
-
-      %{model | extra: updated_extra}
-    else
-      model
+      :error ->
+        model
     end
   end
 
-  defp do_normalize_model_metadata(%LLMDB.Model{provider: :openai_codex} = model) do
-    extra = model.extra || %{}
-    updated_extra = put_wire_protocol(extra, "openai_codex_responses")
-    %{model | extra: updated_extra}
+  defp apply_model_normalization(model, {:wire_protocol, protocol}) do
+    %{model | extra: put_wire_protocol(model.extra || %{}, protocol)}
   end
 
-  defp do_normalize_model_metadata(%LLMDB.Model{provider: :google} = model) do
-    normalize_google_pricing(model)
+  defp apply_model_normalization(model, {:tiered_token_pricing, threshold, tiered_rates}) do
+    normalize_tiered_pricing(model, threshold, tiered_rates)
   end
 
-  defp do_normalize_model_metadata(%LLMDB.Model{} = model), do: model
+  defp apply_model_normalization(model, :none), do: model
 
   defp sync_legacy_model_field(%LLMDB.Model{id: id, model: nil} = model) when is_binary(id) do
     %{model | model: id}
@@ -203,41 +170,35 @@ defmodule ReqLLM.ModelResolver do
 
   defp sync_legacy_model_field(%LLMDB.Model{} = model), do: model
 
-  defp normalize_google_pricing(%LLMDB.Model{id: model_id} = model) do
-    case Map.get(@google_tiered_token_pricing, model_id) do
-      nil ->
-        model
+  defp normalize_tiered_pricing(model, threshold, tiered_rates) do
+    pricing = model.pricing || %{currency: "USD"}
+    components = ReqLLM.Pricing.components(model)
 
-      tiered_rates ->
-        pricing = model.pricing || %{currency: "USD"}
-        components = ReqLLM.Pricing.components(model)
+    updated_components =
+      components
+      |> Enum.reject(&tiered_component?/1)
+      |> Kernel.++(tiered_components(threshold, tiered_rates))
 
-        updated_components =
-          components
-          |> Enum.reject(&google_tiered_component?/1)
-          |> Kernel.++(google_tiered_components(tiered_rates))
+    updated_cost = normalize_tiered_cost(model.cost, tiered_rates)
 
-        updated_cost = normalize_google_cost(model.cost, tiered_rates)
-
-        %{model | pricing: Map.put(pricing, :components, updated_components), cost: updated_cost}
-    end
+    %{model | pricing: Map.put(pricing, :components, updated_components), cost: updated_cost}
   end
 
-  defp google_tiered_components(tiered_rates) do
+  defp tiered_components(threshold, tiered_rates) do
     [:input, :output, :cache_read]
     |> Enum.flat_map(fn key ->
       case Map.get(tiered_rates, key) do
         {standard_rate, long_context_rate} ->
           [
-            google_tiered_component(
+            tiered_component(
               "#{token_component_id(key)}.standard_context",
               standard_rate,
-              %{input_tokens: %{lte: @google_long_context_threshold}}
+              %{input_tokens: %{lte: threshold}}
             ),
-            google_tiered_component(
+            tiered_component(
               "#{token_component_id(key)}.long_context",
               long_context_rate,
-              %{input_tokens: %{gt: @google_long_context_threshold}}
+              %{input_tokens: %{gt: threshold}}
             )
           ]
 
@@ -247,7 +208,7 @@ defmodule ReqLLM.ModelResolver do
     end)
   end
 
-  defp google_tiered_component(id, rate, applies_when) do
+  defp tiered_component(id, rate, applies_when) do
     %{
       id: id,
       kind: "token",
@@ -259,14 +220,14 @@ defmodule ReqLLM.ModelResolver do
     }
   end
 
-  defp normalize_google_cost(cost, tiered_rates) do
+  defp normalize_tiered_cost(cost, tiered_rates) do
     baseline_cost =
       Map.new(tiered_rates, fn {key, {standard_rate, _}} -> {key, standard_rate} end)
 
     if is_map(cost), do: Map.merge(cost, baseline_cost), else: baseline_cost
   end
 
-  defp google_tiered_component?(component) do
+  defp tiered_component?(component) do
     case pricing_component_id(component) do
       id when is_binary(id) ->
         Enum.any?([:input, :output, :cache_read], fn key ->
@@ -349,58 +310,25 @@ defmodule ReqLLM.ModelResolver do
 
   defp resolve_string_model_fallback(_spec, original_error, _provider_lookup), do: original_error
 
-  defp resolve_provider_model_fallback(
-         :openai_codex,
-         model_id,
-         _original_error,
-         provider_lookup
-       ) do
-    case LLMDB.model(:openai, model_id) do
-      {:ok, %LLMDB.Model{} = model} ->
-        provider_model_id = model.provider_model_id || model.id || model.model
-        {:ok, %{model | provider: :openai_codex, provider_model_id: provider_model_id}}
+  defp resolve_provider_model_fallback(provider, model_id, _original_error, provider_lookup) do
+    case Declarations.first_party(provider, :resolved_uncataloged_model, 1) do
+      {:ok, provider_module} ->
+        resolve_uncataloged_model(
+          provider_module.resolved_uncataloged_model(model_id),
+          provider_lookup
+        )
 
-      {:error, _reason} ->
-        resolve(%{provider: :openai_codex, id: model_id}, provider_lookup)
+      :error ->
+        resolve_unverified_model(provider, model_id, provider_lookup)
     end
   end
 
-  defp resolve_provider_model_fallback(
-         :github_copilot,
-         model_id,
-         _original_error,
-         provider_lookup
-       ) do
-    resolve(
-      %{
-        provider: :github_copilot,
-        id: model_id,
-        extra: %{wire: %{protocol: "openai_chat"}}
-      },
-      provider_lookup
-    )
-  end
+  defp resolve_uncataloged_model({:ok, %LLMDB.Model{}} = resolved, _provider_lookup), do: resolved
 
-  defp resolve_provider_model_fallback(:mistral, model_id, _original_error, provider_lookup) do
-    resolve(mistral_inline_model_attrs(model_id), provider_lookup)
-  end
+  defp resolve_uncataloged_model({:inline, attrs}, provider_lookup),
+    do: resolve(attrs, provider_lookup)
 
-  defp resolve_provider_model_fallback(:minimax, model_id, _original_error, provider_lookup) do
-    resolve(minimax_inline_model_attrs(model_id), provider_lookup)
-  end
-
-  defp resolve_provider_model_fallback(:typesafe, model_id, _original_error, provider_lookup) do
-    resolve(
-      %{
-        provider: :typesafe,
-        id: model_id,
-        capabilities: %{chat: false, streaming: %{text: false, tool_calls: false}}
-      },
-      provider_lookup
-    )
-  end
-
-  defp resolve_provider_model_fallback(provider, model_id, _original_error, provider_lookup) do
+  defp resolve_unverified_model(provider, model_id, provider_lookup) do
     case provider_lookup.(provider) do
       {:ok, _provider_module} ->
         with {:ok, model, warnings} <-
@@ -467,44 +395,10 @@ defmodule ReqLLM.ModelResolver do
     end
   end
 
-  defp mistral_inline_model_attrs(model_id) do
-    base_attrs = %{
-      provider: :mistral,
-      id: model_id,
-      model: model_id,
-      provider_model_id: model_id
-    }
-
-    if mistral_embedding_model?(model_id) do
-      Map.put(base_attrs, :capabilities, %{embeddings: true})
-    else
-      Map.merge(base_attrs, %{
-        capabilities: %{chat: true, tools: %{enabled: true}},
-        extra: %{wire: %{protocol: "openai_chat"}}
-      })
-    end
-  end
-
-  defp mistral_embedding_model?(model_id) when is_binary(model_id) do
-    String.contains?(model_id, "embed")
-  end
-
-  defp minimax_inline_model_attrs(model_id) do
-    %{
-      provider: :minimax,
-      id: model_id,
-      model: model_id,
-      provider_model_id: model_id,
-      capabilities: %{chat: true, tools: %{enabled: true}},
-      limits: %{context: 204_800, output: 2048},
-      extra: %{wire: %{protocol: "openai_chat"}}
-    }
-  end
-
   defp normalize_inline_model_attrs(attrs) do
     attrs = atomize_inline_model_keys(attrs)
     attrs = sync_inline_model_id_and_model(attrs)
-    attrs = disable_typesafe_generation(attrs)
+    attrs = disable_declared_generation(attrs)
 
     cond do
       not valid_inline_model_provider?(attrs[:provider]) ->
@@ -526,20 +420,32 @@ defmodule ReqLLM.ModelResolver do
     end
   end
 
-  defp disable_typesafe_generation(%{provider: provider} = attrs)
-       when provider in [:typesafe, "typesafe"] do
-    capabilities = Map.get(attrs, :capabilities) || %{}
-    streaming = Map.get(capabilities, :streaming) || %{}
+  defp disable_declared_generation(%{provider: provider} = attrs) do
+    if generation_disabled?(provider) do
+      capabilities = Map.get(attrs, :capabilities) || %{}
+      streaming = Map.get(capabilities, :streaming) || %{}
 
-    capabilities =
-      capabilities
-      |> Map.put(:chat, false)
-      |> Map.put(:streaming, Map.merge(streaming, %{text: false, tool_calls: false}))
+      capabilities =
+        capabilities
+        |> Map.put(:chat, false)
+        |> Map.put(:streaming, Map.merge(streaming, %{text: false, tool_calls: false}))
 
-    Map.put(attrs, :capabilities, capabilities)
+      Map.put(attrs, :capabilities, capabilities)
+    else
+      attrs
+    end
   end
 
-  defp disable_typesafe_generation(attrs), do: attrs
+  defp disable_declared_generation(attrs), do: attrs
+
+  defp generation_disabled?(provider) do
+    with :error <- Declarations.first_party(provider, :resolved_generation_disabled?, 0),
+         :error <- Declarations.first_party_named(provider, :resolved_generation_disabled?, 0) do
+      false
+    else
+      {:ok, provider_module} -> provider_module.resolved_generation_disabled?()
+    end
+  end
 
   defp atomize_inline_model_keys(attrs) do
     Enum.reduce(attrs, attrs, fn

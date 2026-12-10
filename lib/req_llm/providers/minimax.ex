@@ -1060,4 +1060,28 @@ defmodule ReqLLM.Providers.Minimax do
   @doc false
   @spec resolved_response_builder(LLMDB.Model.t()) :: module()
   def resolved_response_builder(_model), do: ReqLLM.Providers.Minimax.ResponseBuilder
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:image, :video]
+
+  @doc false
+  @spec resolved_uncataloged_model(String.t()) :: {:inline, map()}
+  def resolved_uncataloged_model(model_id) do
+    {:inline,
+     %{
+       provider: :minimax,
+       id: model_id,
+       model: model_id,
+       provider_model_id: model_id,
+       capabilities: %{chat: true, tools: %{enabled: true}},
+       limits: %{context: 204_800, output: 2048},
+       extra: %{wire: %{protocol: "openai_chat"}}
+     }}
+  end
+
+  @doc false
+  @spec resolved_video_upload_references?(LLMDB.Model.t()) :: boolean()
+  def resolved_video_upload_references?(model),
+    do: video_api_mod(model) == ReqLLM.Providers.Minimax.VideoAPI
 end

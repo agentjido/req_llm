@@ -32,6 +32,7 @@ defmodule ReqLLM.Video do
   """
 
   alias LLMDB.Model
+  alias ReqLLM.Provider.Declarations
   alias ReqLLM.RequestPlan
   alias ReqLLM.Runtime
 
@@ -426,7 +427,7 @@ defmodule ReqLLM.Video do
 
   defp maybe_upload_content(model, content, opts, deadline) do
     upload_opts = Keyword.take(opts, @upload_opts)
-    v2? = ReqLLM.Providers.Minimax.video_api_mod(model) == ReqLLM.Providers.Minimax.VideoAPI
+    v2? = upload_references?(model)
 
     Enum.reduce_while(@media_keys, {:ok, content}, fn key, {:ok, acc} ->
       case Keyword.fetch(acc, key) do
@@ -440,6 +441,13 @@ defmodule ReqLLM.Video do
           {:cont, {:ok, acc}}
       end
     end)
+  end
+
+  defp upload_references?(model) do
+    case Declarations.first_party(model.provider, :resolved_video_upload_references?, 1) do
+      {:ok, provider_module} -> provider_module.resolved_video_upload_references?(model)
+      :error -> false
+    end
   end
 
   defp resolve_media_value(model, v2?, values, upload_opts, deadline) when is_list(values) do

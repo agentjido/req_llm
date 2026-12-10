@@ -1,12 +1,9 @@
 defmodule ReqLLM.ModelOperation do
   @moduledoc false
 
+  alias ReqLLM.Provider.Declarations
+
   @operations ~w(text embedding image speech transcription rerank ocr video all)a
-  @image_providers ~w(openai google xai minimax azure)a
-  @speech_providers ~w(openai elevenlabs stepfun stepfun_ai)a
-  @transcription_providers ~w(openai groq elevenlabs openrouter stepfun stepfun_ai)a
-  @rerank_providers ~w(cohere)a
-  @video_providers ~w(minimax)a
   @operation_map for operation <- @operations,
                      into: %{},
                      do: {Atom.to_string(operation), operation}
@@ -300,42 +297,40 @@ defmodule ReqLLM.ModelOperation do
   end
 
   defp image?(model) do
-    provider?(model, @image_providers) and image_model?(model)
+    provider?(model, :image) and image_model?(model)
   end
 
   defp speech?(model) do
-    provider?(model, @speech_providers) and speech_model?(model) and
-      stepfun_operation?(model, :speech)
+    provider?(model, :speech) and speech_model?(model) and
+      operation_model?(model, :speech)
   end
 
   defp transcription?(model) do
-    provider?(model, @transcription_providers) and transcription_model?(model) and
-      stepfun_operation?(model, :transcription)
+    provider?(model, :transcription) and transcription_model?(model) and
+      operation_model?(model, :transcription)
   end
 
-  defp stepfun_operation?(model, operation) do
-    if provider?(model, [:stepfun, :stepfun_ai]) do
-      id = field(model, :provider_model_id) || field(model, :id)
+  defp operation_model?(model, operation) do
+    case declaring_module(model, :resolved_operation_model_ids, 1) do
+      {:ok, provider_module} ->
+        id = field(model, :provider_model_id) || field(model, :id)
+        id in provider_module.resolved_operation_model_ids(operation)
 
-      case operation do
-        :speech -> id in ~w(stepaudio-3-tts stepaudio-2.5-tts)
-        :transcription -> id in ~w(stepaudio-3-asr-max stepaudio-2.5-asr)
-      end
-    else
-      true
+      :error ->
+        true
     end
   end
 
   defp rerank?(model) do
-    provider?(model, @rerank_providers) and rerank_model?(model)
+    provider?(model, :rerank) and rerank_model?(model)
   end
 
   defp ocr?(model) do
-    field(model, :provider) == :google_vertex and ocr_model?(model)
+    ocr_host?(field(model, :provider)) and ocr_model?(model)
   end
 
   defp video?(model) do
-    provider?(model, @video_providers) and video_model?(model)
+    provider?(model, :video) and video_model?(model)
   end
 
   defp image_model?(model) do
@@ -414,9 +409,25 @@ defmodule ReqLLM.ModelOperation do
     Enum.any?(needles, &String.contains?(id, &1))
   end
 
-  defp provider?(model, providers) do
-    provider = field(model, :provider)
-    provider in providers or to_string(provider) in Enum.map(providers, &Atom.to_string/1)
+  defp provider?(model, operation) do
+    case declaring_module(model, :resolved_model_operations, 0) do
+      {:ok, provider_module} -> operation in provider_module.resolved_model_operations()
+      :error -> false
+    end
+  end
+
+  defp declaring_module(model, name, arity) do
+    model
+    |> field(:provider)
+    |> to_string()
+    |> Declarations.first_party_named(name, arity)
+  end
+
+  defp ocr_host?(provider) do
+    case Declarations.first_party(provider, :resolved_ocr_host?, 0) do
+      {:ok, provider_module} -> provider_module.resolved_ocr_host?()
+      :error -> false
+    end
   end
 
   defp get_path(nil, _path), do: nil

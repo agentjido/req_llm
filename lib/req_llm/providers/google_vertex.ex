@@ -900,6 +900,67 @@ defmodule ReqLLM.Providers.GoogleVertex do
   @spec resolved_ocr_host?() :: true
   def resolved_ocr_host?, do: true
 
+  @doc false
+  @spec resolved_availability_requirement((atom() -> term())) :: tuple()
+  def resolved_availability_requirement(option) do
+    config = Application.get_env(:req_llm, :google_vertex, [])
+
+    service_account_json =
+      option.(:service_account_json) ||
+        config_value(config, :service_account_json)
+
+    access_token = option.(:access_token) || config_value(config, :access_token)
+
+    project_id =
+      option.(:project_id) ||
+        config_value(config, :project_id) ||
+        System.get_env("GOOGLE_CLOUD_PROJECT")
+
+    {:all,
+     [
+       {:value, project_id},
+       {:any,
+        [
+          {:value, service_account_json},
+          {:value, access_token},
+          {:check, &adc_hint_available?/0}
+        ]}
+     ]}
+  end
+
+  @doc false
+  @spec resolved_doctor_requirement() :: tuple()
+  def resolved_doctor_requirement do
+    config = Application.get_env(:req_llm, :google_vertex, [])
+
+    {:all,
+     [
+       {:any,
+        [
+          {:value, config_value(config, :project_id)},
+          {:value, System.get_env("GOOGLE_CLOUD_PROJECT")}
+        ]},
+       {:any,
+        [
+          {:value, config_value(config, :service_account_json)},
+          {:value, config_value(config, :access_token)},
+          {:check, &ReqLLM.Providers.GoogleVertex.Auth.adc_credentials_present?/0}
+        ]}
+     ]}
+  end
+
+  # Local ADC credentials, or env hints that a GCP metadata server is
+  # reachable. Plain GCE VMs and GKE pods set none of these env vars, so
+  # this under-reports availability there even though the metadata-server
+  # fallback in Auth would succeed at request time — we accept that rather
+  # than probing the metadata server over the network here.
+  defp adc_hint_available? do
+    ReqLLM.Providers.GoogleVertex.Auth.adc_credentials_present?() or
+      present_env("GCE_METADATA_HOST") != nil or
+      present_env("K_SERVICE") != nil or
+      present_env("GAE_ENV") != nil
+  end
+
   defp response_builder_claude_model?(%LLMDB.Model{} = model) do
     model_id = model.provider_model_id || model.id || ""
     extra = model.extra || %{}

@@ -142,4 +142,8 @@ defmodule ReqLLM.Providers.Cohere do
   @doc false
   @spec resolved_rerank_model?(String.t()) :: boolean()
   def resolved_rerank_model?(model_id), do: String.contains?(model_id, "rerank")
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:rerank]
 end

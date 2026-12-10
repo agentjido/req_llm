@@ -413,4 +413,8 @@ defmodule ReqLLM.Providers.Groq do
   @doc false
   @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
   def resolved_reasoning_advisory_rules, do: [budget: {:effort_controls, "Groq"}]
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:transcription]
 end

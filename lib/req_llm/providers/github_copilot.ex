@@ -249,4 +249,28 @@ defmodule ReqLLM.Providers.GitHubCopilot do
     do: :openai_chat
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_uncataloged_model(String.t()) :: {:inline, map()}
+  def resolved_uncataloged_model(model_id) do
+    {:inline,
+     %{
+       provider: :github_copilot,
+       id: model_id,
+       extra: %{wire: %{protocol: "openai_chat"}}
+     }}
+  end
+
+  @doc false
+  @spec resolved_doctor_requirement() :: tuple()
+  def resolved_doctor_requirement do
+    {:any,
+     [
+       {:value, Application.get_env(:req_llm, :github_copilot_api_key)}
+       | Enum.map(
+           ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"],
+           &{:value, System.get_env(&1)}
+         )
+     ]}
+  end
 end

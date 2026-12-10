@@ -250,4 +250,8 @@ defmodule ReqLLM.Providers.ElevenLabs do
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
           ReqLLM.Provider.ResolvedExecution.wire_protocol()
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:speech, :transcription]
 end
