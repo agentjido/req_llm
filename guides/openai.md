@@ -1185,7 +1185,7 @@ encrypted agent messages and per-agent compaction items. Continue through the
 returned context after the response completes. Live WebSocket tool injection
 uses the native session interface and requires handling acknowledgement events.
 
-See the [rollout checklist](openai-devday-rollout.md) and
+See the [rollout checklist](https://github.com/agentjido/req_llm/blob/main/guides/openai-devday-rollout.md) and
 [OpenAI multi-agent guide](https://developers.openai.com/api/docs/guides/responses-multi-agent).
 
 ## Decisions API
