@@ -65,6 +65,7 @@ defmodule ReqLLM.StreamServer do
 
   use GenServer
 
+  alias ReqLLM.FixtureCapture
   alias ReqLLM.MapAccess
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.RequestPlan
@@ -1028,20 +1029,10 @@ defmodule ReqLLM.StreamServer do
   end
 
   defp process_data_chunk(chunk, state) do
-    state =
-      if state.fixture_path && is_binary(chunk) do
-        new_bytes = state.raw_bytes + byte_size(chunk)
+    {raw_iodata, raw_bytes} =
+      FixtureCapture.capture_chunk(state.fixture_path, state.raw_iodata, state.raw_bytes, chunk)
 
-        if new_bytes > 100_000_000 and state.raw_bytes <= 100_000_000 do
-          Logger.warning(
-            "Streaming fixture exceeded 100MB at #{state.fixture_path} - consider reviewing test data size"
-          )
-        end
-
-        %{state | raw_iodata: [chunk | state.raw_iodata], raw_bytes: new_bytes}
-      else
-        state
-      end
+    state = %{state | raw_iodata: raw_iodata, raw_bytes: raw_bytes}
 
     {stream_chunks, terminated?, decoder} =
       case Decoder.decode(chunk, state.decoder) do
@@ -1394,71 +1385,21 @@ defmodule ReqLLM.StreamServer do
   end
 
   defp finalize_stream_with_fixture(state) do
-    Debug.dbug(
-      fn ->
-        "finalize_stream_with_fixture: fixture_path=#{inspect(state.fixture_path)}, has_http_context=#{inspect(state.http_context != nil)}, has_canonical_json=#{inspect(state.canonical_json != nil)}, already_saved=#{state.fixture_saved?}"
-      end,
-      component: :stream_server
-    )
+    fixture_saved? =
+      state
+      |> Map.take([
+        :fixture_path,
+        :fixture_backend,
+        :http_context,
+        :canonical_json,
+        :model,
+        :raw_iodata,
+        :raw_bytes,
+        :fixture_saved?
+      ])
+      |> FixtureCapture.save_stream()
 
-    # Only save once - guard against multiple finalization calls
-    if state.fixture_path && state.http_context && state.canonical_json && !state.fixture_saved? do
-      Debug.dbug(
-        fn ->
-          "Attempting to save streaming fixture to #{Path.relative_to_cwd(state.fixture_path)}"
-        end,
-        component: :stream_server
-      )
-
-      try do
-        fixture_backend = state.fixture_backend
-
-        case Code.ensure_loaded(fixture_backend) do
-          {:module, ^fixture_backend} ->
-            Debug.dbug(
-              fn -> "Calling save_streaming_fixture with #{state.raw_bytes} bytes..." end,
-              component: :stream_server
-            )
-
-            iodata = Enum.reverse(state.raw_iodata)
-
-            fixture_backend.save_streaming_fixture(
-              state.http_context,
-              state.fixture_path,
-              state.canonical_json,
-              state.model,
-              iodata
-            )
-
-            Debug.dbug("save_streaming_fixture completed", component: :stream_server)
-
-          {:error, _} ->
-            Debug.dbug("Could not load ReqLLM.Step.Fixture.Backend", component: :stream_server)
-            :ok
-        end
-      rescue
-        error ->
-          Debug.dbug(fn -> "Error saving fixture: #{inspect(error)}" end,
-            component: :stream_server
-          )
-
-          Logger.warning("Failed to save streaming fixture: #{inspect(error)}")
-          reraise error, __STACKTRACE__
-      end
-
-      # Mark as saved to prevent duplicate saves
-      state = %{state | fixture_saved?: true}
-      Debug.dbug("Fixture marked as saved", component: :stream_server)
-      # Continue with normal finalization
-      finalize_stream(state)
-    else
-      Debug.dbug("Skipping fixture save - missing requirements or already saved",
-        component: :stream_server
-      )
-
-      # Continue with normal finalization
-      finalize_stream(state)
-    end
+    finalize_stream(%{state | fixture_saved?: fixture_saved?})
   end
 
   defp extract_final_metadata(state) do
