@@ -4,6 +4,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
   alias ReqLLM.Context
   alias ReqLLM.Error.API.Response, as: ResponseError
   alias ReqLLM.Message.ContentPart
+  alias ReqLLM.Provider.FinishReason
   alias ReqLLM.Providers.Google.InteractionsAPI.Helpers
   alias ReqLLM.Providers.Google.InteractionsAPI.StepHistory
   alias ReqLLM.Providers.Google.ResponseBuilder
@@ -40,18 +41,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
     "code_execution" => :code_execution,
     "computer_use" => :computer_use,
     "mcp_server" => :mcp_server
-  }
-
-  @status_finish_reasons %{
-    "completed" => :stop,
-    "requires_action" => :tool_calls,
-    "incomplete" => :incomplete,
-    "requires_continuation" => :incomplete,
-    "budget_exceeded" => :length,
-    "cancelled" => :cancelled,
-    "failed" => :error,
-    "in_progress" => nil,
-    "queued" => nil
   }
 
   def decode_interaction_body(
@@ -342,11 +331,10 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
           not MapSet.member?(resolved_call_ids, Map.get(step, "id"))
       end)
 
-    cond do
-      status == "requires_action" or (status == "completed" and has_fc?) -> :tool_calls
-      is_nil(status) -> nil
-      Map.has_key?(@status_finish_reasons, status) -> Map.fetch!(@status_finish_reasons, status)
-      true -> :unknown
+    if status == "completed" and has_fc? do
+      :tool_calls
+    else
+      FinishReason.normalize(:google_interactions_status, status)
     end
   end
 

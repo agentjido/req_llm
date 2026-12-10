@@ -5,6 +5,7 @@ defmodule ReqLLM.HTTPErrorMapping do
 
   @type source :: :buffered | :stream | :operation
   @type api_error :: %ReqLLM.Error.API.Request{}
+  @type api_response_error :: %ReqLLM.Error.API.Response{}
 
   @buffered_messages %{
     400 => "Bad Request - Invalid parameters or malformed request",
@@ -60,6 +61,20 @@ defmodule ReqLLM.HTTPErrorMapping do
       status: status,
       response_body: body
     )
+  end
+
+  @doc """
+  Builds a `ReqLLM.Error.API.Response` with the given reason, status, response
+  body, and optional extra fields (`:headers`).
+  """
+  @spec api_response(term(), term(), term(), keyword()) :: api_response_error()
+  def api_response(reason, status \\ nil, response_body \\ nil, opts \\ [])
+      when is_list(opts) do
+    fields =
+      [reason: reason, status: status, response_body: response_body]
+      |> maybe_put_field(:headers, Keyword.get(opts, :headers))
+
+    ReqLLM.Error.API.Response.exception(fields)
   end
 
   @doc """
@@ -168,4 +183,7 @@ defmodule ReqLLM.HTTPErrorMapping do
   end
 
   defp context_length_message?(_message), do: false
+
+  defp maybe_put_field(fields, _key, nil), do: fields
+  defp maybe_put_field(fields, key, value), do: Keyword.put(fields, key, value)
 end
