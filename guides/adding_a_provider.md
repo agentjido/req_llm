@@ -709,11 +709,15 @@ builder = ResponseBuilder.for_model(model)
 
 ### Routing Logic
 
-`ResponseBuilder.for_model/1` routes to provider-specific builders:
+`ResponseBuilder.for_model/1` routes to provider-specific builders. A built-in
+provider module states its builder in an internal `resolved_response_builder/1`
+function; other models use the wire protocol rules:
 
-- Anthropic models → `Anthropic.ResponseBuilder`
-- Google/Vertex models → `Google.ResponseBuilder`
-- OpenAI Responses API models → `OpenAI.ResponsesAPI.ResponseBuilder`
+- Anthropic models, and Claude models on Vertex → `Anthropic.ResponseBuilder`
+- Google and other Vertex models → `Google.ResponseBuilder`
+- xAI, MiniMax, and Reflection models → their own builders
+- OpenAI Responses API models, Meta models, and Bedrock Mantle Responses
+  models → `OpenAI.ResponsesAPI.ResponseBuilder`
 - All others → `Provider.Defaults.ResponseBuilder`
 
 ### When to Implement a Custom ResponseBuilder
@@ -755,7 +759,7 @@ defmodule ReqLLM.Providers.Zephyr.ResponseBuilder do
 end
 ```
 
-Then register the builder by adding a clause to `ResponseBuilder.for_model/1` (for built-in providers) or by pattern matching on your model in your provider's streaming/non-streaming paths.
+Then register the builder by adding a `resolved_response_builder/1` function to the provider module (for built-in providers) or by pattern matching on your model in your provider's streaming/non-streaming paths.
 
 ## Step-by-Step Example
 

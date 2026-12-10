@@ -6,9 +6,11 @@ defmodule ReqLLM.Provider.Reduction do
   # reduction onto it. The streamed path still calls the selected
   # `ReqLLM.Provider.ResponseBuilder` with the chunk list and the stream
   # metadata; a migrated builder wraps them into this value and projects it
-  # with `to_response/2`. Migrated (V2-09A): `Provider.Defaults.ResponseBuilder`
-  # (OpenAI Chat Completions and OpenAI-compatible hosts) and
-  # `OpenAI.ResponsesAPI.ResponseBuilder`, on both paths.
+  # with `to_response/2`. Migrated (V2-09A to V2-09D), on both paths:
+  # `Provider.Defaults.ResponseBuilder` (OpenAI Chat Completions and
+  # OpenAI-compatible hosts), `OpenAI.ResponsesAPI.ResponseBuilder`,
+  # `Anthropic.ResponseBuilder`, `Google.ResponseBuilder`, the MiniMax,
+  # Reflection, and xAI builders, and `AmazonBedrock.Converse.ResponseBuilder`.
   #
   # Shape. The value keeps the ordered `ReqLLM.StreamChunk` list as the
   # lossless record and a `ReqLLM.Provider.ChunkAccumulator` as the running

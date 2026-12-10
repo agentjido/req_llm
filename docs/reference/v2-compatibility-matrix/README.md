@@ -1,7 +1,7 @@
 ---
 title: V2 compatibility matrix
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-10
 ---
 
 # V2 compatibility matrix
@@ -33,6 +33,30 @@ Run the V2 contract tests with:
 ```sh
 mix test test/contracts
 ```
+
+## Source references
+
+The file and line references on these pages come from `origin/main` commit
+`56a74261`, before the V2 steps moved code. The contract tests do not depend on
+them. The moved code is now here:
+
+| Old location | Current location | Step |
+| --- | --- | --- |
+| Model resolution in `lib/req_llm.ex` | `model_resolver.ex` | V2-03 |
+| `provider/defaults.ex` | `provider/defaults/*` | V2-07 |
+| `providers/google.ex` | `providers/google/*` | V2-16A |
+| `providers/openai/responses_api.ex` | `providers/openai/responses_api/*` | V2-16B |
+| `providers/anthropic.ex` | `providers/anthropic/*` | V2-16C |
+| `providers/azure.ex` | `providers/azure/*` | V2-16D |
+| `providers/amazon_bedrock.ex` | `providers/amazon_bedrock/*` | V2-16E |
+| Tools, token limits, and reasoning in `azure/anthropic.ex`, `google_vertex/anthropic.ex`, and `amazon_bedrock/anthropic.ex` | `providers/anthropic/adapter_helpers.ex`, `providers/anthropic/platform_reasoning.ex` | V2-15A |
+| Reasoning rules in `telemetry.ex` | `telemetry/reasoning.ex` | V2-14A |
+| Payload and summary builders in `telemetry.ex` | `telemetry/payload.ex`, `telemetry/summary.ex` | V2-13C |
+| Usage and cost in `step/usage.ex` and `stream_server.ex` | `usage/pipeline.ex`, `usage/stream_merge.ex` | V2-13A, V2-17 |
+| Retry and error rules in `step/retry.ex`, `step/error.ex`, `streaming/retry.ex`, and `streaming/failure.ex` | `retry_policy.ex`, `http_error_mapping.ex` | V2-13B |
+| Finish reason tables | `provider/finish_reason.ex` | V2-18, V2-17 |
+| Fixture capture in `stream_server.ex` and test support | `fixture_capture.ex` | V2-13D |
+| Decode, chunk, and metadata work in `stream_server.ex` | `stream_server/*` | V2-17 |
 
 ## Suspected defects
 
