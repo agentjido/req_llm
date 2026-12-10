@@ -108,7 +108,13 @@ defmodule ReqLLM.Evaluation do
              model,
              opts
            ),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :evaluate, provider, opts, :req),
+         planning_input = %RequestPlan.Input{
+           operation: :evaluate,
+           model: model,
+           input: %{state: state, questions: questions},
+           options: opts
+         },
+         {:ok, plan} <- RequestPlan.from_input(planning_input, provider, :req),
          {:ok, request} <- Runtime.prepare(plan, %{state: state, questions: questions}) do
       request
       |> AnswerValidation.attach(opts[:answer_validation], questions)
