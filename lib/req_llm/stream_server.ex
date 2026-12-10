@@ -66,16 +66,19 @@ defmodule ReqLLM.StreamServer do
   use GenServer
 
   alias ReqLLM.FixtureCapture
-  alias ReqLLM.MapAccess
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.RequestPlan
   alias ReqLLM.StreamChunk
   alias ReqLLM.Streaming.Decoder
   alias ReqLLM.Streaming.Failure
-  alias ReqLLM.Usage.Pipeline
-
-  require Logger
-  require ReqLLM.Debug, as: Debug
+  alias ReqLLM.StreamServer.BuiltinToolTiming
+  alias ReqLLM.StreamServer.Decode
+  alias ReqLLM.StreamServer.FinalMetadata
+  alias ReqLLM.StreamServer.Message
+  alias ReqLLM.StreamServer.ObjectJSON
+  alias ReqLLM.StreamServer.PublicChunk
+  alias ReqLLM.Telemetry.StreamHooks
+  alias ReqLLM.Usage.StreamMerge
 
   @type server :: GenServer.server()
   @type status :: :init | :streaming | :done | {:error, any()}
@@ -521,7 +524,7 @@ defmodule ReqLLM.StreamServer do
 
   @impl GenServer
   def handle_call({:set_fixture_context, http_context, canonical_json}, _from, state) do
-    json_mode? = declared_object_json_mode?(state.model.provider, canonical_json)
+    json_mode? = ObjectJSON.mode?(state.model.provider, canonical_json)
 
     new_state = %{
       state
@@ -564,13 +567,11 @@ defmodule ReqLLM.StreamServer do
   end
 
   @impl GenServer
-  def handle_cast({:retry_event, retry}, %{telemetry: nil} = state) do
-    {:noreply, %{state | pending_retry_events: [retry | state.pending_retry_events]}}
-  end
-
   def handle_cast({:retry_event, retry}, state) do
-    ReqLLM.Telemetry.retry_request(state.telemetry, retry)
-    {:noreply, state}
+    pending_retry_events =
+      StreamHooks.retry_event(state.telemetry, state.pending_retry_events, retry)
+
+    {:noreply, %{state | pending_retry_events: pending_retry_events}}
   end
 
   @impl GenServer
@@ -747,14 +748,7 @@ defmodule ReqLLM.StreamServer do
   defp stream_client(:websocket), do: ReqLLM.Streaming.WebSocketClient
 
   defp object_json_mode?(%LLMDB.Model{provider: provider}, canonical_json),
-    do: declared_object_json_mode?(provider, canonical_json)
-
-  defp declared_object_json_mode?(provider, canonical_json) do
-    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_object_json_mode?, 1) do
-      {:ok, provider_module} -> provider_module.resolved_object_json_mode?(canonical_json)
-      :error -> false
-    end
-  end
+    do: ObjectJSON.mode?(provider, canonical_json)
 
   defp validate_high_watermark!(high_watermark)
        when is_integer(high_watermark) and high_watermark > 0,
@@ -1034,15 +1028,7 @@ defmodule ReqLLM.StreamServer do
 
     state = %{state | raw_iodata: raw_iodata, raw_bytes: raw_bytes}
 
-    {stream_chunks, terminated?, decoder} =
-      case Decoder.decode(chunk, state.decoder) do
-        {:ok, chunks, terminated?, decoder} ->
-          {chunks, terminated?, decoder}
-
-        {:error, reason, decoder} ->
-          Logger.warning("Protocol parse error: #{inspect(reason)}")
-          {[], false, decoder}
-      end
+    {stream_chunks, terminated?, decoder} = Decode.decode(chunk, state.decoder)
 
     new_state =
       enqueue_chunks(stream_chunks, %{state | decoder: decoder})
@@ -1060,63 +1046,16 @@ defmodule ReqLLM.StreamServer do
     {:reply, :ok, new_state}
   end
 
-  defp price_stream_usage(%{usage: usage} = metadata, state) do
-    context =
-      Pipeline.pricing_context(
-        state.model,
-        {:stream, Map.get(metadata, :provider_meta)},
-        state.pricing_context,
-        fn -> {state.http_context && state.http_context.url, state.canonical_json} end
-      )
-
-    Map.put(metadata, :usage, Pipeline.price(usage, state.model, context))
-  end
-
-  defp price_stream_usage(metadata, _state), do: metadata
-
-  defp provider_metadata(metadata) do
-    case ReqLLM.MapAccess.get_raw(metadata, :provider_meta) do
-      provider_meta when is_map(provider_meta) -> provider_meta
-      _ -> %{}
-    end
-  end
-
-  defp pricing_fact_keys(provider) do
-    case pricing_facts_module(provider) do
-      {:ok, provider_module} -> provider_module.resolved_pricing_fact_keys()
-      :error -> []
-    end
-  end
-
-  defp pricing_facts_module(provider),
-    do: ReqLLM.Provider.Declarations.first_party(provider, :resolved_pricing_fact_keys, 0)
-
-  defp returned_pricing_fact?(provider_meta, provider) do
-    Enum.any?(pricing_fact_keys(provider), fn key ->
-      Map.has_key?(provider_meta, key) or Map.has_key?(provider_meta, Atom.to_string(key))
-    end)
-  end
-
-  defp merge_provider_metadata(existing, incoming, provider) do
-    Enum.reduce(pricing_fact_keys(provider), Map.merge(existing, incoming), fn key, merged ->
-      string_key = Atom.to_string(key)
-
-      cond do
-        Map.has_key?(incoming, key) -> Map.delete(merged, string_key)
-        Map.has_key?(incoming, string_key) -> Map.delete(merged, key)
-        true -> merged
-      end
-    end)
-  end
-
   defp enqueue_chunks(chunks, state) do
+    pricing = Map.take(state, [:model, :pricing_context, :http_context, :canonical_json])
+
     {new_queue, updated_metadata, new_obj_acc, telemetry, message_acc, builtin_timing} =
       Enum.reduce(
         chunks,
         {state.queue, state.metadata, state.object_acc, state.telemetry, state.message_acc,
          state.builtin_tool_timing},
         fn chunk, {queue, metadata, obj_acc, telemetry, msg_acc, timing} ->
-          public_chunk = public_stream_chunk(chunk)
+          public_chunk = PublicChunk.from(chunk)
 
           new_queue =
             case public_chunk do
@@ -1124,73 +1063,10 @@ defmodule ReqLLM.StreamServer do
               chunk -> :queue.in(chunk, queue)
             end
 
-          updated_metadata =
-            case chunk.type do
-              :meta ->
-                chunk_meta = chunk.metadata || %{}
-
-                usage = Map.get(chunk_meta, :usage)
-
-                merged_metadata =
-                  Map.merge(
-                    metadata,
-                    Map.drop(chunk_meta, [
-                      :usage,
-                      "usage",
-                      :builtin_tool_started,
-                      "builtin_tool_started"
-                    ])
-                  )
-
-                merged_metadata =
-                  if match?({:ok, _}, pricing_facts_module(state.model.provider)) do
-                    provider_meta =
-                      merge_provider_metadata(
-                        provider_metadata(metadata),
-                        provider_metadata(chunk_meta),
-                        state.model.provider
-                      )
-
-                    merged_metadata
-                    |> Map.delete("provider_meta")
-                    |> Map.put(:provider_meta, provider_meta)
-                  else
-                    merged_metadata
-                  end
-
-                if usage do
-                  normalized_usage = Pipeline.normalize(usage)
-
-                  merged_metadata
-                  |> Map.update(:usage, normalized_usage, &Pipeline.merge(&1, normalized_usage))
-                  |> price_stream_usage(state)
-                else
-                  if returned_pricing_fact?(provider_metadata(chunk_meta), state.model.provider) do
-                    price_stream_usage(merged_metadata, state)
-                  else
-                    merged_metadata
-                  end
-                end
-
-              _ ->
-                metadata
-            end
-
-          timing = update_builtin_timing(timing, chunk)
-
-          obj_acc =
-            if state.object_json_mode? and content_chunk?(public_chunk) do
-              [obj_acc, chunk.text]
-            else
-              obj_acc
-            end
-
-          msg_acc =
-            case public_chunk do
-              nil -> msg_acc
-              chunk -> ReqLLM.Provider.ChunkAccumulator.push(msg_acc, chunk)
-            end
-
+          updated_metadata = StreamMerge.merge_chunk(metadata, chunk, pricing)
+          timing = BuiltinToolTiming.update(timing, chunk)
+          obj_acc = ObjectJSON.push(obj_acc, state.object_json_mode?, public_chunk, chunk)
+          msg_acc = Message.push(msg_acc, public_chunk)
           telemetry = ReqLLM.Telemetry.observe_public_chunk(telemetry, public_chunk)
 
           {new_queue, updated_metadata, obj_acc, telemetry, msg_acc, timing}
@@ -1208,95 +1084,6 @@ defmodule ReqLLM.StreamServer do
     }
   end
 
-  # The start of a server-side builtin tool call (e.g. a web search) stays
-  # visible to stream consumers as `builtin_tool_started: %{id, name, index}`
-  # so they can say what the model is doing while the call runs; the
-  # timestamp is telemetry-internal and never leaves the server.
-  defp public_stream_chunk(%ReqLLM.StreamChunk{type: :meta, metadata: meta} = chunk)
-       when is_map(meta) do
-    started = MapAccess.get(meta, :builtin_tool_started)
-    metadata = Map.drop(meta, [:builtin_tool_started, "builtin_tool_started"])
-
-    metadata =
-      if is_map(started) do
-        Map.put(metadata, :builtin_tool_started, %{
-          id: MapAccess.get(started, :id),
-          name: MapAccess.get(started, :name),
-          index: MapAccess.get(started, :index)
-        })
-      else
-        metadata
-      end
-
-    if map_size(metadata) == 0 do
-      nil
-    else
-      %{chunk | metadata: metadata}
-    end
-  end
-
-  defp public_stream_chunk(%ReqLLM.StreamChunk{type: :tool_call, metadata: meta} = chunk)
-       when is_map(meta) do
-    %{chunk | metadata: Map.drop(meta, [:done_at_unix_nano, "done_at_unix_nano"])}
-  end
-
-  defp public_stream_chunk(chunk), do: chunk
-
-  defp content_chunk?(%ReqLLM.StreamChunk{type: :content, text: text}) when is_binary(text),
-    do: true
-
-  defp content_chunk?(_chunk), do: false
-
-  # Captures `:added → :done` wall-clock timestamps for server-side
-  # builtin tool calls (e.g. web_search_call on the Responses API).
-  # Paired chunks carry the same call id: the `:meta` chunk with
-  # `builtin_tool_started.id` records the start, the `:tool_call` chunk
-  # with `builtin? == true` records the end.
-  defp update_builtin_timing(timing, %ReqLLM.StreamChunk{type: :meta, metadata: meta})
-       when is_map(meta) do
-    case MapAccess.get(meta, :builtin_tool_started) do
-      started when is_map(started) ->
-        id = MapAccess.get(started, :id)
-        t = MapAccess.get(started, :started_at_unix_nano)
-
-        if not is_nil(id) and is_integer(t) do
-          Map.update(timing, id, %{start_unix_nano: t}, &Map.put(&1, :start_unix_nano, t))
-        else
-          timing
-        end
-
-      _ ->
-        timing
-    end
-  end
-
-  defp update_builtin_timing(timing, %ReqLLM.StreamChunk{type: :tool_call, metadata: meta})
-       when is_map(meta) do
-    id = MapAccess.get(meta, :id)
-    t = MapAccess.get(meta, :done_at_unix_nano)
-
-    if MapAccess.get(meta, :builtin?) == true and not is_nil(id) and is_integer(t) do
-      Map.update(timing, id, %{end_unix_nano: t}, &Map.put(&1, :end_unix_nano, t))
-    else
-      timing
-    end
-  end
-
-  defp update_builtin_timing(timing, _chunk), do: timing
-
-  # Synthesizes a partial assistant `%Message{}` from the accumulated stream
-  # chunks for OTel content capture (`gen_ai.output.messages`). The canonical
-  # response message — with reasoning_details, provider metadata, and object
-  # extraction — is still built by `ReqLLM.Provider.Defaults.ResponseBuilder`
-  # from the full chunk list. Reasoning is intentionally `nil` here because
-  # OTel content capture redacts reasoning text anyway.
-  defp finalize_message_metadata(state) do
-    case ReqLLM.Provider.ChunkAccumulator.finalize_message(state.message_acc) do
-      nil -> state
-      message -> %{state | metadata: Map.put(state.metadata, :message, message)}
-    end
-  end
-
   defp dequeue_chunk(state) do
     case :queue.out(state.queue) do
       {{:value, chunk}, new_queue} ->
@@ -1311,30 +1098,7 @@ defmodule ReqLLM.StreamServer do
   defp finalize_stream(state) do
     state = flush_stream_state(state)
 
-    extra_flush_chunks =
-      if state.object_json_mode? do
-        full = state.object_acc |> IO.iodata_to_binary() |> String.trim()
-
-        Debug.dbug(fn -> "JSON mode finalize: accumulated=#{inspect(full)}" end,
-          component: :stream_server
-        )
-
-        case Jason.decode(full) do
-          {:ok, obj} ->
-            Debug.dbug(fn -> "Parsed object: #{inspect(obj)}" end, component: :stream_server)
-
-            [ReqLLM.StreamChunk.tool_call("structured_output", obj)]
-
-          {:error, reason} ->
-            Debug.dbug(fn -> "Failed to parse JSON: #{inspect(reason)}" end,
-              component: :stream_server
-            )
-
-            []
-        end
-      else
-        []
-      end
+    extra_flush_chunks = ObjectJSON.final_chunks(state.object_json_mode?, state.object_acc)
 
     state =
       state
@@ -1403,31 +1167,19 @@ defmodule ReqLLM.StreamServer do
   end
 
   defp extract_final_metadata(state) do
-    meta =
-      state.metadata
-      |> Map.put(:status, state.http_status)
-      |> Map.put(:headers, state.headers)
-      |> maybe_put_request_id(state.telemetry)
-      |> normalize_public_stream_finish_reason()
-
-    cleanly_terminated? =
-      state.terminated? or Map.get(state.metadata, :terminal?) == true
-
-    meta =
-      if cleanly_terminated? do
-        Map.put_new(meta, :finish_reason, :stop)
-      else
-        Map.put_new(meta, :finish_reason, :incomplete)
-      end
-
-    Map.delete(meta, :terminal?)
+    FinalMetadata.build(
+      state.metadata,
+      state.http_status,
+      state.headers,
+      state.telemetry,
+      state.terminated?
+    )
   end
 
   defp error_metadata(state, reason) do
     state
     |> extract_final_metadata()
-    |> Map.put(:finish_reason, :error)
-    |> Map.put(:error, reason)
+    |> FinalMetadata.error(reason)
   end
 
   defp finalize_failed_stream(state, reason) do
@@ -1617,11 +1369,10 @@ defmodule ReqLLM.StreamServer do
   end
 
   defp drain_pending_retry_events(state) do
-    state.pending_retry_events
-    |> Enum.reverse()
-    |> Enum.each(&ReqLLM.Telemetry.retry_request(state.telemetry, &1))
+    pending_retry_events =
+      StreamHooks.drain_retry_events(state.telemetry, state.pending_retry_events)
 
-    %{state | pending_retry_events: []}
+    %{state | pending_retry_events: pending_retry_events}
   end
 
   defp start_timeout_budgets(state) do
@@ -1735,51 +1486,29 @@ defmodule ReqLLM.StreamServer do
     Failure.api_error(status, chunk, headers)
   end
 
-  defp maybe_emit_stream_stop(%{telemetry: nil} = state, _finish_reason), do: state
-
-  # Partial assistant messages are attached on stream stop only — not on
-  # exception. This matches the OTel GenAI spec: errors do not populate
-  # `gen_ai.output.messages` because the response is not well-formed.
-  defp maybe_emit_stream_stop(%{telemetry: telemetry} = state, finish_reason) do
-    state = finalize_message_metadata(state)
-
-    telemetry =
-      ReqLLM.Telemetry.stop_stream(telemetry, state.metadata, finish_reason,
-        http_status: state.http_status,
-        builtin_tool_timing: state.builtin_tool_timing
+  defp maybe_emit_stream_stop(state, finish_reason) do
+    {telemetry, metadata} =
+      StreamHooks.stop(
+        state.telemetry,
+        state.metadata,
+        state.message_acc,
+        finish_reason,
+        telemetry_facts(state)
       )
+
+    %{state | telemetry: telemetry, metadata: metadata}
+  end
+
+  defp maybe_emit_stream_exception(state, reason) do
+    telemetry =
+      StreamHooks.exception(state.telemetry, reason, state.metadata, telemetry_facts(state))
 
     %{state | telemetry: telemetry}
   end
 
-  defp maybe_emit_stream_exception(%{telemetry: nil} = state, _reason), do: state
-
-  defp maybe_emit_stream_exception(%{telemetry: telemetry} = state, reason) do
-    telemetry =
-      ReqLLM.Telemetry.exception_stream(telemetry, reason, state.metadata,
-        http_status: state.http_status,
-        builtin_tool_timing: state.builtin_tool_timing
-      )
-
-    %{state | telemetry: telemetry}
+  defp telemetry_facts(state) do
+    [http_status: state.http_status, builtin_tool_timing: state.builtin_tool_timing]
   end
-
-  defp maybe_put_request_id(meta, nil), do: meta
-  defp maybe_put_request_id(meta, telemetry), do: Map.put(meta, :request_id, telemetry.request_id)
-
-  defp normalize_public_stream_finish_reason(%{finish_reason: "stop"} = meta),
-    do: %{meta | finish_reason: :stop}
-
-  defp normalize_public_stream_finish_reason(%{finish_reason: "length"} = meta),
-    do: %{meta | finish_reason: :length}
-
-  defp normalize_public_stream_finish_reason(%{finish_reason: "cancelled"} = meta),
-    do: %{meta | finish_reason: :cancelled}
-
-  defp normalize_public_stream_finish_reason(%{finish_reason: "incomplete"} = meta),
-    do: %{meta | finish_reason: :incomplete}
-
-  defp normalize_public_stream_finish_reason(meta), do: meta
 
   defp normalize_in_process_event({:chunk, chunk}), do: {:canonical_chunk, chunk}
   defp normalize_in_process_event({:error, reason}), do: {:error, reason}
