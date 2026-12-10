@@ -8,10 +8,10 @@ last-reviewed: 2026-12-10
 
 ## 1. Status at a glance
 
-- **Branch and base:** `release/v2` at `514ecf5e` (85 commits, 84 non-merge, ahead of `origin/main` `56a74261`).
-- **Package metadata:** `mix.exs` is still at version `1.32.0`, Elixir `~> 1.15`, `llm_db >= 2026.11.4` (locked `2026.11.6`).
-- **Current state:** Core consolidation steps `V2-00` through `V2-19C` and initial release-candidate evidence (`V2-12`) are on `release/v2`. Gate **G6** (release decision) and owner decisions **O1–O6** are open. Nothing is pushed, tagged, or published.
-- **Next action:** The project owner resolves **O1–O6**, lands `roadmap/llmdb-calver-2027` and selected `main` fixes, merges `origin/main` into `release/v2`, re-runs the full offline gate (`mix test`, `mix quality`, `mix docs`, `mix hex.build --unpack`, coverage baseline), opens a draft PR so GitHub CI runs, completes or waives independent full-diff review, and records **G6**.
+- **Branch and base:** `release/v2` at `51f8c33a` (106 commits, 102 non-merge, ahead of `origin/main` `56a74261`).
+- **Package metadata:** `mix.exs` version `1.33.0`, Elixir `~> 1.15`, `telemetry ~> 1.0`, `llm_db >= 2026.11.4 and < 2028.0.0` (locked `2026.11.6`), `zoi ~> 0.19.0 or ~> 0.20.0`.
+- **Current state:** Core consolidation steps (`V2-00` through `V2-19C`), the `roadmap/llmdb-calver-2027` merge (`0f492d4b`), Stage 2 pre-RC fixes (`B1`, `SD1`, `H13`, `H1`–`H3`, `1.33.0`, `SD6` and retired-model coverage quarantine), the full offline **G6** gate, and independent full-diff and delta code reviews are complete on `release/v2`. Owner decisions **O1–O6** are resolved (2026-12-10). Nothing is pushed, tagged, or published.
+- **Next action:** The project owner grants push and PR authority so a draft PR runs `.github/workflows/ci.yml` across the supported Elixir/OTP matrix, reviews release notes, and records final **G6** sign-off.
 
 ## 2. Authority, grants, and product boundary
 
@@ -29,11 +29,12 @@ last-reviewed: 2026-12-10
 | ID | Decision or grant | Resolution |
 | --- | --- | --- |
 | D1 | Is the 2026-11-15 stable-API V2 direction the authority, and can V2-00 land on `release/v2`? | Yes (2026-12-09). |
-| D2 | Ordering between `roadmap/llmdb-calver-2027` and V2-03 (conflicted in `lib/req_llm.ex`). | Initially LLMDB first (2026-12-09); **amended 2026-12-09** so V2-03 landed first (`9f7ab8a3`). `roadmap/llmdb-calver-2027` (`2df63c84`) must reconcile against `lib/req_llm/model_resolver.ex` when it lands on `main`. |
+| D2 | Ordering between `roadmap/llmdb-calver-2027` and V2-03 (conflicted in `lib/req_llm.ex`). | Initially LLMDB first (2026-12-09); **amended 2026-12-09** so V2-03 landed first (`9f7ab8a3`). `roadmap/llmdb-calver-2027` (`2df63c84`) was merged into `release/v2` in `0f492d4b` and reconciled in `lib/req_llm/model_resolver.ex`, `lib/req_llm/providers/openai_codex.ex`, and `lib/req_llm/billing.ex`. |
 | D3 | Are added consolidation steps V2-13 to V2-18 in V2 scope? | Yes (2026-12-09). |
 | D4 | Can the lead commit on `v2/*` branches and merge into `release/v2`? | Yes, local only (2026-12-09). Pushes, PRs, tags, and releases require a separate grant. |
 | D5 | Can first-party providers add internal declarations when core branches move to providers? | Yes, marked internal (`@doc false` `resolved_*` functions, 2026-12-09). Public callbacks need a separate decision. |
 | G2-grant | Proceed through remaining consolidation steps without stopping at intermediate gates G3–G5. | Granted 2026-12-10. Covers V2-06B, V2-14C, and V2-19A–C in addition to V2-05–V2-18. |
+| O1–O6 grant | Finish the V2 plan locally per O1–O6 recommendations (version `1.33.0`, LLMDB merge, pre-RC fixes, retired-model coverage quarantine, independent full-diff review). | Granted 2026-12-10, local commits and merges only. No push, PR, tag, publish, or live APIs. See Section 12. |
 
 **Not authorized by this plan:** pushes, GitHub PR/issue changes, tags, Hex publication, releases, live or paid provider API calls, public breaking changes, or edits to `CHANGELOG.md`.
 
@@ -80,10 +81,7 @@ No public contract leaves this compatibility shell without a separate accepted o
 
 ### Completion criteria (reconciled)
 
-The original Nov 15 scope required removing every superseded internal branch before release. As built on `release/v2`, all core concerns now have one internal owner and all public contract suites pass, while 8 non-breaking internal residual paths remain (Section 8). **Owner Decision O1** determines whether V2 "done" is defined as:
-
-- **Recommended:** public contracts preserved, one internal owner per cross-cutting concern, full release-candidate exit checklist (Section 9) green, and the remaining 8 internal Class-C paths accepted as non-breaking post-release minor work; or
-- **Strict:** finish all remaining Class-C internal paths before G6.
+The original Nov 15 scope required removing every superseded internal branch before release. On 2026-12-10 the project owner resolved **O1** to define V2 completion as: public contracts preserved, one internal owner per cross-cutting concern, full release-candidate exit checklist (Section 9) green, and the remaining internal Class-C paths plus non-blocking review notes `N1`–`N5` (Section 8) accepted as non-breaking post-release minor work.
 
 ## 4. Target vs. as-built architecture
 
@@ -117,18 +115,18 @@ Public operation
 | Fixture capture | `ReqLLM.FixtureCapture` | Explicit clauses for buffered, streamed, and billing capture. |
 | Stream lifecycle | `ReqLLM.StreamServer` + `stream_server/*` | Owns GenServer queue, back pressure, timeouts, and lifecycle; decode, chunk shaping, object JSON, message, and metadata moved to `stream_server/*`. |
 
-### Module size reductions (`origin/main` `56a74261` -> `release/v2` `514ecf5e`)
+### Module size reductions (`origin/main` `56a74261` -> `release/v2` `51f8c33a`)
 
 | File | `origin/main` | `release/v2` | Notes |
 | --- | --- | --- | --- |
-| `lib/req_llm.ex` | 1,929 | 1,375 | Extracted `lib/req_llm/model_resolver.ex` (523 lines). |
-| `lib/req_llm/provider/defaults.ex` | 2,257 | 550 | 7 internal modules under `provider/defaults/`. |
+| `lib/req_llm.ex` | 1,929 | 1,375 | Extracted `lib/req_llm/model_resolver.ex` (579 lines after `0f492d4b` LLMDB merge). |
+| `lib/req_llm/provider/defaults.ex` | 2,257 | 549 | 7 internal modules under `provider/defaults/` (`H3` moduledoc fixed in `e7573dcc`). |
 | `lib/req_llm/providers/google.ex` | 4,369 | 418 | 11 internal modules under `providers/google/`. |
 | `lib/req_llm/providers/openai/responses_api.ex` | 3,471 | 175 | 10 internal modules under `providers/openai/responses_api/`. |
 | `lib/req_llm/providers/anthropic.ex` | 2,123 | 364 | 10 internal modules under `providers/anthropic/`. |
 | `lib/req_llm/providers/azure.ex` | 1,943 | 617 | 8 internal modules under `providers/azure/`. |
 | `lib/req_llm/providers/amazon_bedrock.ex` | 1,700 | 501 | 9 internal modules under `providers/amazon_bedrock/`. |
-| `lib/req_llm/telemetry.ex` | 2,562 | 1,248 | Extracted `telemetry/{reasoning,payload,summary}.ex`. |
+| `lib/req_llm/telemetry.ex` | 2,562 | 1,278 | Extracted `telemetry/{reasoning,payload,summary}.ex`; added `sanitize_telemetry_error/2` (`b7eac61d`). |
 | `lib/req_llm/stream_server.ex` | 1,883 | 1,516 | Includes 414 lines of public docs/specs; extracted `stream_server/*` and `usage/stream_merge.ex`. |
 
 ## 5. Execution rules, Task gate, and stop conditions
@@ -170,7 +168,7 @@ Hold the affected Task and report to the owner when: a check requires a public c
 | G3 | After `V2-06` and `V2-07` | Wrapper platform and custom provider compatibility. | **Waived** by 2026-12-10 owner instruction (contracts green; no separate second-Opus verifier verdict recorded). |
 | G4 | After each `V2-09` family | Buffered/streamed reduction parity per family. | **Waived** by 2026-12-10 owner instruction (fixtures green; no separate second-Opus verifier verdict recorded). |
 | G5 | Before `V2-11` | Approved list of old paths to remove. | **Waived** by 2026-12-10 owner instruction; V2-11 removed only verified dead/exact-duplicate code. |
-| G6 | Before release (`V2-12`) | Complete compatibility matrix, O1–O6, and release decision. | **Open.** Waiting for owner decisions O1–O6 and RC exit checklist (Section 9). |
+| G6 | Before release (`V2-12`) | Complete compatibility matrix, O1–O6, and release decision. | **Open (offline ready).** O1–O6 resolved, offline gate green at `51f8c33a`, independent full-diff and delta reviews complete. Waiting for owner push/PR grant for CI, release notes review, and final release sign-off. |
 
 ## 7. Step and progress ledger
 
@@ -217,24 +215,38 @@ Commits on `release/v2` are the authority for completion. Every completed step p
 | V2-19A | 10 | Complete (2026-12-10) | `fe2bc567`, `98ba8f18`, `8cd5ba72` | Moved Bedrock OpenAI-format and Meta Llama to `Reduction` (`AmazonBedrock.OpenAI.ResponseBuilder`, `Meta.Llama.ResponseBuilder`); removed `build_buffered_response/3` from all 3 builders; expressed ZAI/xAI/Anthropic rules via `ObjectExtraction` options. |
 | V2-19B | 10 | Partial (2026-12-10) | `64403dc7` | Routed `RequestPlan.build/3` through `Input.resolve/4` and `from_input/4` (201,299 equal comparisons). Stopped before populating `execution` at plan time because 32 internal tests pin `nil` (see O4). |
 | V2-19C | 10 | Complete (2026-12-10) | `3c37a53f`, `0d1f490c`, `52b6bd07` | Moved `tool_call_args_lost` emit to `ReqLLM.Telemetry` (with structure guard), moved both `telemetry.ex` finish-reason tables to `FinishReason`, and moved Codex retry to `RetryPolicy.decide(:codex, ...)` (~325,000 comparisons; 7,148 passed across V2-19A–C). |
-| V2-12 | 11 | Evidence collected (2026-12-10) | `8e80f5bd`, `514ecf5e` | Offline test/quality/prod checks refreshed at `514ecf5e`; `mix docs` and `mix hex.build --unpack` collected at `17f3d345` (must re-run before G6). Gate G6 open. |
+| Plan consolidation | 11 | Complete (2026-12-10) | `57c5f745` | Consolidated 7 superseded V2 docs into `docs/plans/v2-plan.md`, updated `docs/README.md`, matrix, inbox, `README.md`, and `guides/v2-migration-audit.md`. |
+| LLMDB merge | 11 | Complete (2026-12-10) | `0f492d4b` | Merged `roadmap/llmdb-calver-2027` (`2df63c84`, including `H5` fix `f46564a2` and fixture migration `c3f1895f`) with `--no-ff`; reconciled `model_resolver.ex`, `openai_codex.ex`, and `billing.ex`; widened `llm_db` (`>= 2026.11.4 and < 2028.0.0`) and `zoi` (`~> 0.19.0 or ~> 0.20.0`); 7,153 passed. |
+| Full-diff review | 11 | Complete (2026-12-10) | `56a74261..514ecf5e` | Independent 4-way Opus review plus automated compiled parity checks (270 -> 350 modules, 0 public exports/callbacks/visibility changed, 0 new function-body comments). Found 1 blocking regression (`B1`) and 5 non-blocking notes (`N1`–`N5`). |
+| Pre-RC core fixes | 11 | Complete (2026-12-10) | `995a697a`, `b7eac61d`, `e999401c`, `e7573dcc`, `ede205f8`, `04f0a76c` | Fixed `B1` (`telemetry/reasoning.ex:648`), `SD1` (scrubbed `request_body` on default buffered exception telemetry and updated `sequences.term` + tests), `H13` (billing capture and `Transcript` 14-header redaction), `H1`–`H3` (`:telemetry ~> 1.0`, `mix.exs` doc groups, `defaults.ex:13`), and bumped version to `1.33.0` (`O2`). |
+| Pre-RC coverage | 11 | Complete (2026-12-10) | `49e7d655`, `24a15818`, `51f8c33a` | Fixed `SD6` (`TelemetryLiveTest` `fixture_opts/2` pipes and reasoning model lookup; widened Google assertion to accept `:effective_effort`) and quarantined all 15 unrecorded/retired coverage tests offline (`fixtures_mode() != :record`); coverage replay `207 passed, 18 skipped, 0 failed`. |
+| Delta review | 11 | Complete (2026-12-10) | `514ecf5e..51f8c33a` | Independent delta review verdict: **APPROVED WITH MINOR NOTES** (zero blocking findings; verified `B1`, `SD1` + `sequences.term`, `H13`, `H1`–`H3`, `1.33.0`, LLMDB merge, and coverage quarantine). |
+| V2-12 | 11 | Offline gate green (2026-12-10) | `8e80f5bd`, `514ecf5e`, `51f8c33a` | Full offline G6 gate passed at `51f8c33a` (`mix test` 7,157 passed ×2, coverage 207/18 skipped/0 failed, `mix quality` clean, `MIX_ENV=prod` compile green, `mix docs -f html -f markdown` 18 warnings, `mix hex.build --unpack` 419 files / 0 test files). Remaining: push grant for draft PR CI and final G6 sign-off. |
 
 ## 8. Remaining work and residual inventory (post-V2-19)
 
 V2-19A–C closed 6 of the original 14 Class-C paths from the V2-11 inventory (`build_buffered_response/3`, Bedrock OpenAI and Meta Llama reduction, ZAI/xAI/Anthropic `ObjectExtraction` rules, `chunk_accumulator.ex` direct telemetry emit, both `telemetry.ex` finish-reason tables, and the Codex retry policy).
 
-### Remaining internal paths (Class C — proposed post-release minor work per O1)
+### Remaining internal paths (Class C — accepted post-release minor work per O1)
 
 | Item | Current location / callers | What closure needs | Disposition |
 | --- | --- | --- | --- |
-| 1. `RequestPlan.build/3` callers and internal helpers | 6 callers (`providers/openai.ex` x3, `providers/anthropic/request.ex` x2, `request_plan/diagnostic.ex` x1); internal `from_resolved/5`, `from_stream/4`, `from_resolved_stream/5` | Already delegates through `Input.resolve` + `from_input/4` (`64403dc7`). Move callers and fold helpers when ready. | Post-release (O1) |
-| 2. Plan-time `execution` and V2-06 auth/route | `request_plan.ex:158` leaves `execution` `nil` (32 tests pin `nil`); auth and route stay in provider Req pipelines | Update 32 internal tests (O4); add credential-source and route declarations on `ResolvedExecution`. | Post-release (O1, O4) |
-| 3. Late `ResponseBuilder.for_model/1` | `lib/req_llm/stream_response.ex:701`, `lib/req_llm/providers/openai_codex.ex:838` | Would require changing `MetadataHandle.await/2` public map shape. Late call picks the same builder. | Recommend **won't-do** (O3) |
-| 4. `Reduction.builder_response/2` | `test/support/reduction_parity.ex:100`, `test/req_llm/provider/reduction_test.exs` | Test/parity helper only; remove only if stream path stops needing parity helper. | Post-release (O1) |
+| 1. `RequestPlan.build/3` callers and internal helpers | 6 callers (`providers/openai.ex` x3, `providers/anthropic/request.ex` x2, `request_plan/diagnostic.ex` x1); internal `from_resolved/5`, `from_stream/4`, `from_resolved_stream/5` | Already delegates through `Input.resolve` + `from_input/4` (`64403dc7`). Move callers and fold helpers when ready. | Post-release (O1 accepted) |
+| 2. Plan-time `execution` and V2-06 auth/route | `request_plan.ex:158` leaves `execution` `nil` (32 tests pin `nil`); auth and route stay in provider Req pipelines | Update 32 internal tests (O4); add credential-source and route declarations on `ResolvedExecution`. | Post-release (O1, O4 accepted) |
+| 3. Late `ResponseBuilder.for_model/1` | `lib/req_llm/stream_response.ex:701`, `lib/req_llm/providers/openai_codex.ex:838` | Would require changing `MetadataHandle.await/2` public map shape. Late call picks the same builder. | **Closed won't-do** (O3 resolved) |
+| 4. `Reduction.builder_response/2` | `test/support/reduction_parity.ex:100`, `test/req_llm/provider/reduction_test.exs` | Test/parity helper only; remove only if stream path stops needing parity helper. | Post-release (O1 accepted) |
 | 5. Bedrock hand-written OpenAI decode and thin wrappers | `providers/amazon_bedrock/openai.ex`; thin `ObjectExtraction` wrappers in `defaults/response_decoder.ex`, `anthropic/{structured_output,adapter_helpers}.ex`, `zai/shared.ex` | Bedrock decode differs from shared OpenAI decode (H11); align behavior on `main` first. | Post-release / `main` (H11) |
-| 6. V2-18 status finish mappers and provider error readers | Google Interactions, `openai/realtime/event_projector.ex`, `openai/responses/background.ex`; 7 provider error readers returning `API.Response` | Move one vocabulary or error reader at a time with explicit clauses. | Post-release (O1) |
-| 7. V2-13D billing stream observer and V2-17 `flush_stream_state` | `streaming/finch_client.ex`, `test/support/web_socket_fixture.ex`; `stream_server.ex` (1,516 lines) | Move observer/WebSocket fixture capture to `FixtureCapture`; keep strict flush ordering in `StreamServer`. | Post-release (O1) |
-| 8. V2-14A reasoning advisories and V2-10 Context map reads | `lib/req_llm/provider/reasoning.ex`; non-struct-asserted `Map.get(context, :tools, ...)` reads | Separate internal refactor after O5 clarifies plain-map `Context` policy. | Post-release (O1, O5) |
+| 6. V2-18 status finish mappers and provider error readers | Google Interactions, `openai/realtime/event_projector.ex`, `openai/responses/background.ex`; 7 provider error readers returning `API.Response` | Move one vocabulary or error reader at a time with explicit clauses. | Post-release (O1 accepted) |
+| 7. V2-13D billing stream observer and V2-17 `flush_stream_state` | `streaming/finch_client.ex`, `test/support/web_socket_fixture.ex`; `stream_server.ex` (1,516 lines) | Move observer/WebSocket fixture capture to `FixtureCapture`; keep strict flush ordering in `StreamServer`. | Post-release (O1 accepted) |
+| 8. V2-14A reasoning advisories and V2-10 Context map reads | `lib/req_llm/provider/reasoning.ex`; non-struct-asserted `Map.get(context, :tools, ...)` reads | Separate internal refactor; keep plain-map `Context` compatibility (O5). | Post-release (O1, O5 accepted) |
+
+### Post-release cleanup notes from independent full-diff review (`N1`–`N5`)
+
+- **N1 (`provider/adapter.ex:32-42,68-97`, `runtime.ex:112`):** `ResolvedExecution.wire_protocol` and `response_builder` are computed per request without active readers (paying `Code.ensure_loaded?`, `resolved_wire_protocol/3`, and Bedrock `route/5` on unvalidated options, and checking `function_exported?` directly on `plan.provider_module`). Compute lazily, drop unused fields, or route through `Declarations`.
+- **N2 (`provider/declarations.ex:71-86`, `model_operation.ex:409-424`):** When `:application.get_key(:req_llm, :modules)` returns `:undefined`, the index degrades silently to `%{}` without caching; first lookup loads all modules on the calling process; `first_party_named/3` scans the index per capability check. Load app spec explicitly or raise on missing app metadata, and optimize lookup.
+- **N3 (`provider/reduction.ex:95-151,249-289`, builders):** Test-only reduction fields use `++ [x]` appends (`O(n^2)`), and several streamed builders (Google, xAI, Responses, Anthropic) reduce twice with identical output.
+- **N4 (`request_plan.ex:118,227,239`):** `from_resolved/5`, `from_stream/4`, and `from_resolved_stream/5` remain public with ~45 test call sites; `build/3` resolves the model twice (same as V1); `from_stream_input/3` rejects `transport: :req`.
+- **N5 (internal only):** `Google.ResponseBuilder.build_response/3` now requires a list rather than any `Enumerable`; `ModelOperation.option_schema/1` accepts more video operations than before.
 
 ### Intentionally retained public or reachable surfaces (Class D)
 
@@ -248,26 +260,40 @@ V2-19A–C closed 6 of the original 14 Class-C paths from the V2-11 inventory (`
 
 ### Collected verification evidence
 
+Toolchain for `51f8c33a` offline gate: `Elixir 1.20.5` / `Erlang/OTP 29 [erts-17.1.1]`, locked `llm_db 2026.11.6`.
+
 | Check | Result | Commit verified | Status for G6 |
 | --- | --- | --- | --- |
-| `mix test` | 7,148 passed, 68 excluded, 0 failed (2/2 runs) | `514ecf5e` | Re-run after `origin/main` merge |
-| `mix test test/coverage/ --include coverage` | 207/222 passed, 3 skipped, 15 failed (matches `56a74261` baseline) | `514ecf5e` | Re-baseline after `roadmap/llmdb-calver-2027` and `SD6` fix |
-| `mix quality` | Format, `compile --warnings-as-errors`, `credo --strict`, `dialyzer` (0 errors); `.dialyzer_ignore.exs` unchanged | `514ecf5e` | Re-run after `origin/main` merge |
-| `MIX_ENV=prod mix compile --warnings-as-errors` | Passed | `514ecf5e` | Re-run after `origin/main` merge |
-| `mix docs` | Built with 10 pre-existing warnings | `17f3d345` | **Stale** — re-run as `mix docs -f html -f markdown` after V2-19 and doc cleanup |
-| `mix hex.build --unpack` | Built 417 files, 0 test files, not published | `17f3d345` | **Stale** — V2-19A added new modules; re-run |
-| Live provider APIs | Not run; no fixture recorded | N/A | Only if owner authorizes (O6) |
+| `mix format --check-formatted` | Passed | `51f8c33a` | Green |
+| `mix compile --warnings-as-errors` | Passed | `51f8c33a` | Green |
+| `mix test` | 7,157 passed, 68 excluded, 0 failed in 2 of 2 runs | `51f8c33a` | Green |
+| `mix test test/coverage/ --include coverage` | 207 passed, 18 skipped, 0 failed (15 quarantined offline plus 3 pre-existing skipped; not live-verified) | `51f8c33a` | Green (quarantined) |
+| `mix quality` | Format, `compile --warnings-as-errors`, `credo --strict` (15,014 mods/funs, 0 issues), `dialyzer` (0 errors); `.dialyzer_ignore.exs` unchanged | `51f8c33a` | Green |
+| `MIX_ENV=prod mix compile --warnings-as-errors` | Passed | `51f8c33a` | Green |
+| `mix docs -f html -f markdown` | Passed with 18 warnings across both formats (2 Earmark warnings in `guides/configuration.md` plus 8 reference warnings × 2 formats; 0 missing doc-group or `Provider.DSL` warnings) | `51f8c33a` | Green |
+| `mix hex.build --unpack` | Passed: `req_llm 1.33.0`, 419 files, 0 test files, not published (deps: `telemetry ~> 1.0`, `llm_db >= 2026.11.4 and < 2028.0.0`, `zoi ~> 0.19.0 or ~> 0.20.0`) | `51f8c33a` | Green |
+| Independent code review | Full diff `56a74261..514ecf5e` (`B1` fixed in `995a697a`) plus delta `514ecf5e..51f8c33a` **APPROVED WITH MINOR NOTES** | `51f8c33a` | Green |
+| Live provider APIs | Not run; no fixture recorded | N/A | Out of scope without live grant |
 | GitHub CI (`.github/workflows/ci.yml`) | Not run (`release/v2` is local) | N/A | **Required** via draft PR (`ci.yml` does not run on branch push) |
 
-### Coverage replay baseline breakdown (15 pre-existing failures on `origin/main` `56a74261`)
+### Scratch local LLMDB 2027 integration evidence
 
-| Test module | Failures | Root cause | Resolution path |
+Ran in an isolated scratch clone against local `llmdb` 2027 (`05cbb82`, `zoi 0.20.0`) without modifying `release/v2` `mix.lock` (local integration evidence only; does not prove a published package version):
+
+- `LLMDB_CHECKOUT=... mix test test/coverage/ --include coverage`: **170 passed, 14 skipped, 0 failed**.
+- `LLMDB_CHECKOUT=... mix test`: **7,112 / 7,120 passed, 64 excluded, 8 failed**. All `ModelResolver`, `Billing` (`conditional_pricing_test.exs`), `OpenAICodex`, `IndexedLookupTest`, `Evaluation`, and `Availability` production code paths passed. All 8 failures are V2-era test assertions pinned to the `2026.11.6` catalog or an inline `OldModelResolver` helper calling removed `LLMDB.Enrich.enrich_model/1` (`model_resolver_test.exs:48,80`, `request_plan_constructor_equality_test.exs:414`, `model_input_router_contract_test.exs:243`, `telemetry_path_equality_test.exs:149`, `provider_identity_remainder_equality_test.exs:2454,2471,2487`). See `R-LLMDB` in Section 11.
+
+### Coverage replay quarantine breakdown (15 quarantined plus 3 pre-existing skipped = 18 skipped)
+
+Zero coverage failures on `51f8c33a` come from quarantining unrecorded/retired tests offline when `ReqLLM.Test.Env.fixtures_mode() != :record`, not from recording new fixtures against live APIs. Release notes must describe these 15 tests as quarantined.
+
+| Test module | Quarantined | Root cause | Current offline status (`51f8c33a`) |
 | --- | --- | --- | --- |
-| `ReqLLM.Coverage.OpenAI.LogprobsTest` | 2 | Missing fixtures for retired `openai/gpt_3_5_turbo` | Retarget to current model + authorized live record, or tag/quarantine |
-| `ReqLLM.Coverage.Google.EmbeddingTest` | 3 | Missing fixtures for retired `google/text_embedding_004` | Retarget to current model + authorized live record, or tag/quarantine |
-| `ReqLLM.Coverage.Azure.StreamingStructuredOutputTest` | 6 | Missing fixtures for retired `azure/claude_3_5_sonnet_20241022` and others | Retarget to current model + authorized live record, or tag/quarantine |
-| `ReqLLM.Coverage.Google.ComprehensiveTest` | 1 | Missing fixture for retired `google/gemini_2_0_flash` | Retarget to current model + authorized live record, or tag/quarantine |
-| `ReqLLM.Coverage.TelemetryLiveTest` | 3 | **Test-code bugs** failing before fixture read (`No reasoning-capable model available` x2; `FunctionClauseError` in `Keyword.put/3` x1) | **Fix offline on `main`** (`SD6`) |
+| `ReqLLM.Coverage.OpenAI.LogprobsTest` | 2 | Missing fixtures for retired `openai/gpt_3_5_turbo` | Quarantined (`@moduletag skip:` when not recording, `24a15818`) |
+| `ReqLLM.Coverage.Google.EmbeddingTest` | 3 | Missing fixtures for retired `google/text_embedding_004` | Quarantined via `ProviderTest.Embedding` `skip:` option (`24a15818`) |
+| `ReqLLM.Coverage.Azure.StreamingStructuredOutputTest` | 6 | Missing fixtures (`gpt_4o`, retired `claude_3_5_sonnet_20241022`) | Quarantined (`@moduletag skip:` when not recording, `24a15818`) |
+| `ReqLLM.Coverage.Google.ComprehensiveTest` | 1 | Missing fixture for retired `google/gemini_2_0_flash` `:context_append` | Only `:context_append` quarantined (`@tag skip:`, `24a15818`); other 8 tests still run and pass |
+| `ReqLLM.Coverage.TelemetryLiveTest` | 3 | Offline test-code bugs (`SD6`) and no recorded `*-telemetry-{sync,stream}` fixtures | Code bugs fixed offline (`49e7d655`, including widened Google `:effective_effort` assertion) and quarantined (`@moduletag skip:`); remains unverified until a live recording run |
 
 ### Observable changes that are not public contract
 
@@ -278,14 +304,14 @@ V2-19A–C closed 6 of the original 14 Class-C paths from the V2-11 inventory (`
 
 ### G6 release-candidate exit checklist
 
-- [ ] Owner resolves open decisions **O1–O6**.
-- [ ] `roadmap/llmdb-calver-2027` (`2df63c84`, including H5 fix `f46564a2` and fixture migration `c3f1895f`) and the fixes selected under **O6** land on `main` (recommended: `H1`, `H2`, `H3`, `SD1`, `H13` privacy redaction, and `SD6`).
-- [ ] `origin/main` is merged into `release/v2` and reconciled in `lib/req_llm/model_resolver.ex`.
-- [ ] Full offline gate passes on the merged head: `mix test`, `mix quality`, `MIX_ENV=prod mix compile --warnings-as-errors`, `mix docs -f html -f markdown`, `mix hex.build --unpack`, and updated coverage replay baseline. Record local Elixir/OTP version.
-- [ ] Independent full-diff review of `origin/main..release/v2` is completed (or explicitly waived by the owner, since G3–G5 skipped second-Opus verdicts).
-- [ ] Owner grants push/PR authority; a draft PR triggers `.github/workflows/ci.yml` across the supported Elixir/OTP matrix (`~> 1.15`) and turns green.
-- [ ] Version bump in `mix.exs` and all version-coupled docs (`COMPATIBILITY.md`, `priv/deprecations.json`, `guides/v2-migration-audit.md`, `ReqLLM.plan/3` doc, `README.md`) align with **O2**.
-- [ ] Release notes document preserved public contracts, internal architecture changes, known residual risks, and classify `991ea75d` as an internal V2 restoration (not a V1 bug fix).
+- [x] Owner resolves open decisions **O1–O6** (resolved 2026-12-10; see Section 12).
+- [x] `roadmap/llmdb-calver-2027` (`2df63c84`, including `H5` fix `f46564a2` and fixture migration `c3f1895f`) merged into `release/v2` (`0f492d4b`) and reconciled in `lib/req_llm/model_resolver.ex`, `lib/req_llm/providers/openai_codex.ex`, and `lib/req_llm/billing.ex`.
+- [x] Stage 2 fixes selected under **O6** (`B1`, `SD1`, `H13` billing capture and transcript redaction, `H1`–`H3`, `SD6`, and retired-model coverage quarantine) landed on `release/v2` (`51f8c33a`).
+- [x] Full offline gate passes on `51f8c33a` (`Elixir 1.20.5` / `Erlang/OTP 29 [erts-17.1.1]`): `mix test` (7,157 passed ×2), `mix quality`, `MIX_ENV=prod mix compile --warnings-as-errors`, `mix docs -f html -f markdown` (18 warnings), `mix hex.build --unpack` (419 files, 0 test files), and coverage replay (207 passed, 18 skipped, 0 failed).
+- [x] Independent full-diff review (`56a74261..514ecf5e`, `B1` fixed) and incremental delta review (`514ecf5e..51f8c33a`, **APPROVED WITH MINOR NOTES**) completed.
+- [x] Version bumped to `1.33.0` in `mix.exs` (`ede205f8`), aligned with **O2** (`1.x` minor release; `COMPATIBILITY.md` and `priv/deprecations.json` stay valid for `1.x`).
+- [ ] Owner grants push and PR authority; a draft PR triggers `.github/workflows/ci.yml` across the supported Elixir/OTP matrix (`~> 1.15`) and turns green (re-merge `origin/main` first if `main` advances past `56a74261`).
+- [ ] Owner reviews release notes (documenting preserved public contracts, internal architecture changes, quarantined coverage tests, residual risks, and classifying `991ea75d` as an internal V2 restoration rather than a V1 bug fix) and records final **G6** sign-off.
 
 ## 10. Defect register (`H1`–`H13` and matrix suspected defects)
 
@@ -295,11 +321,12 @@ These items are pre-existing V1 behaviors or housekeeping defects discovered dur
 
 | ID | Area | Summary | Status | Destination | Protecting test / source |
 | --- | --- | --- | --- | --- | --- |
-| H1 | Packaging | Declare `:telemetry` explicitly in `mix.exs` (currently transitive). | Open | `main` (recommended before RC) | `mix.exs` |
-| H2 | Docs | Remove missing modules (`ReqLLM.Model.Metadata`, `ReqLLM.Metadata`, `ReqLLM.Capability`) from `mix.exs` doc groups. | Open | `main` (recommended before RC) | `mix.exs:162-169` |
-| H3 | Docs | `ReqLLM.Provider.DSL` (does not exist): fixed in `AGENTS.md` (`17f3d345`), **still open** in `lib/req_llm/provider/defaults.ex:13` `@moduledoc`. | Partial | `main` (recommended before RC) | `lib/req_llm/provider/defaults.ex:13` |
+| B1 | Telemetry (V2 regression) | `declaring_provider/3` used `Declarations.registered/3`, losing first-party reasoning contracts when a custom module registered under a first-party provider id. | **Fixed** (`995a697a`) | `release/v2` | `lib/req_llm/telemetry/reasoning.ex:648`, `test/req_llm/telemetry_reasoning_equality_test.exs` |
+| H1 | Packaging | Declare `{:telemetry, "~> 1.0"}` explicitly in `mix.exs`. | **Fixed** (`e7573dcc`) | `release/v2` | `mix.exs` |
+| H2 | Docs | Remove missing modules (`ReqLLM.Model.Metadata`, `ReqLLM.Metadata`, `ReqLLM.Capability`) from `mix.exs` doc groups. | **Fixed** (`e7573dcc`) | `release/v2` | `mix.exs` |
+| H3 | Docs | Remove non-existent `ReqLLM.Provider.DSL` references in `AGENTS.md` (`17f3d345`) and `lib/req_llm/provider/defaults.ex:13` (`e7573dcc`). | **Fixed** (`17f3d345`, `e7573dcc`) | `release/v2` | `AGENTS.md`, `lib/req_llm/provider/defaults.ex` |
 | H4 | Streaming | Only 20 of 36 files defining `attach_stream` call `Options.process`; investigate buffered vs streamed option parity. | Open | `main` | `lib/req_llm/providers/*` |
-| H5 | Tests | Flaky `test/req_llm/embedding_test.exs:471` receives async telemetry events from other tests. | Fix ready on LLMDB branch (`f46564a2`) | `main` (recommended before RC) | `test/req_llm/embedding_test.exs:471` |
+| H5 | Tests | Flaky `test/req_llm/embedding_test.exs:471` received async telemetry events from other tests. | **Fixed** (`f46564a2` via `0f492d4b`) | `release/v2` | `test/req_llm/embedding_test.exs:471` |
 | H6 | Streaming | `Streaming.start_stream/4` accepts any `:operation` atom, crashing `StreamServer` with `KeyError :text_bytes` outside `:chat`/`:object`/`:image`. | Open | `main` | `telemetry.ex` / `streaming.ex` |
 | H7 | Wrapper routing | `ResponseBuilder.for_model/1` disagrees with wire protocol on Azure Responses flat `"wire_protocol"`, Azure/Bedrock Anthropic, Bedrock InvokeModel/Converse, Vertex OpenAI-compat/Mistral, and Google Interactions. | Open | `main` | `wrapper_platform_contract_test.exs` |
 | H8 | Wrapper Anthropic | Azure/Vertex `reasoning_effort: "none"` crashes (`nil + 201`), send raw `tool_choice: "auto"` instead of `%{"type" => "auto"}`; Vertex retains reasoning opts on non-reasoning models; Bedrock `:low` sends thinking budget > `max_tokens`. | Open | `main` | `wrapper_platform_contract_test.exs` (`@tag suspected_defect`) |
@@ -307,13 +334,13 @@ These items are pre-existing V1 behaviors or housekeeping defects discovered dur
 | H10 | Usage | Buffered reads pricing from body while streamed reads `provider_meta` (misses Anthropic `service_tier`); buffered keeps builder `input_tokens`; stream ending before late usage chunk emits stop with `usage: nil`. | Open | `main` | `usage/pipeline.ex`, `stream_contract_test.exs` |
 | H11 | Object and decode | Azure sends `json_schema` `response_format` but object extraction ignores JSON text (`nil`); ZAI takes first tool call of any name; Bedrock OpenAI decode maps `content_filter` to `:stop` and drops reasoning tokens/thinking text. | Open | `main` | `wrapper_platform_contract_test.exs` (`@tag suspected_defect`) |
 | H12 | Codex and telemetry | **Confirmed** in V2-19C: Codex retry always waits 1000 ms (reads `options[:retry_count]` instead of `private[:req_retry_count]`). Buffered vs streamed telemetry differ in `usage` shape, `token_usage` order/`pricing` key, `response_summary.finish_reason`, `request_options.max_tokens`, and `finalize_message_metadata`. | Confirmed / Open | `main` | `telemetry_contract_test.exs` (`@tag suspected_defect`), `openai_codex.ex` |
-| H13 | Privacy and edge cases | **Privacy:** Billing buffered fixture capture writes `x-amz-security-token`, `x-auth-token`, `access-token` unredacted (`Transcript` redacts a shorter list). Failed (>=400)/cancelled streams never saved as fixtures. `ReqLLM.model/1` / `ModelResolver.resolve(42, lookup)` raises `KeyError`; `model!/1` raises `UndefinedFunctionError` on malformed string. `Availability` raises when `:azure` config is a map. | Open | `main` (privacy recommended before RC) | `model_input_router_contract_test.exs` (`@tag suspected_defect`), `fixture_capture.ex` |
-| SD1 | Privacy (telemetry) | Buffered exception telemetry keeps encoded `request_body` (containing prompt text) even when payload capture is off. | Open | `main` (recommended before RC) | `telemetry_contract_test.exs` (`@tag suspected_defect`), `step/error.ex` |
+| H13 | Privacy and edge cases | **Billing capture/transcript privacy fixed** (`e999401c`: `request_meta(:billing)` uses `mapify_headers/1`, `Transcript` redacts all 14 sensitive headers). **Residuals open:** live-only `test/support/billing/capture.ex:21` (`buffered_started` writes raw `request.headers` to `raw.jsonl` under `REQ_LLM_BILLING_RUN`); failed (>=400)/cancelled streams never saved as fixtures; `ReqLLM.model/1` raises `KeyError` and `model!/1` raises `UndefinedFunctionError` on malformed inputs; `Availability` raises when `:azure` config is a map. | **Partial** (billing/transcript fixed; residuals open) | `release/v2` + `main` | `fixture_capture.ex`, `test/support/{transcript,billing/capture}.ex`, `model_input_router_contract_test.exs` (`@tag suspected_defect`) |
+| SD1 | Privacy (telemetry) | Buffered exception telemetry scrubbed `request_body` to `nil` when payload capture is off (`sanitize_telemetry_error/2`), while preserving raw mode and returned error structs. | **Fixed** (`b7eac61d`, `04f0a76c`) | `release/v2` | `telemetry.ex`, `telemetry_contract_test.exs`, `telemetry_path_equality_test.exs` |
 | SD2 | Wrapper Azure | Azure Foundry Claude emits two `"model"` JSON keys (atom model id + string deployment). | Open | `main` | `wrapper_platform_contract_test.exs` (`@tag suspected_defect`) |
 | SD3 | Wrapper Vertex | Vertex ignores `google_vertex:` namespace for `region` and credentials (flat/top-level work). | Open | `main` | `wrapper_platform_contract_test.exs` (`@tag suspected_defect`) |
 | SD4 | Streams | Gemini ignores stream error events (`:incomplete` + `{:ok, response}`); Responses/Gemini tool-call `finish_reason` differs across projections; streamed response orders text before thinking; events after first terminal chunk survive only in same transport read. | Open | `main` | `stream_contract_test.exs` (table-driven; see `streams.md`) |
 | SD5 | Value shapes | `Enumerable.slice/1` for `ReqLLM.Context` returns a 2-arity function (warns on `Enum.slice/3` and `Enum.at/2`). | Open | `main` | `value_shape_contract_test.exs` |
-| SD6 | Coverage tests | 3 `TelemetryLiveTest` failures are offline test-code bugs (`No reasoning-capable model available` x2; `FunctionClauseError` in `Keyword.put/3` x1). | Open | `main` (recommended before RC) | `test/coverage/` |
+| SD6 | Coverage tests | `TelemetryLiveTest` `fixture_opts/2` pipes and reasoning model lookup fixed offline (`49e7d655`, Google assertion widened to accept `:effective_effort`), but skipped when `fixtures_mode() != :record` so unverified until a live recording run. | **Fixed offline, skipped in replay** (`49e7d655`) | `release/v2` | `test/coverage/telemetry_live_test.exs` |
 
 *Minor provider oddities preserved verbatim during V2-16 splits (candidates for later `main` cleanup):* `google.ex` runs `reject_object_tools_before_gemini_3` twice on `:object`, documents `google_api_version` default `"v1"` while code uses `"v1beta"`, and `tool_result_call_id/1` has no catch-all; `anthropic.ex` sets `:req_llm_model` twice in `attach`, `prepare_request(:object)` raises `MatchError` on a bad model, and `default_max_tokens` ignores the model.
 
@@ -321,26 +348,28 @@ These items are pre-existing V1 behaviors or housekeeping defects discovered dur
 
 | ID | Risk | Severity | Control / mitigation |
 | --- | --- | --- | --- |
-| R-Version | Releasing as `2.0.0` with zero breaking changes conflicts with `COMPATIBILITY.md` ("1.x release line"), leaves 15 `unapproved` `target_major: 2` deprecations in `priv/deprecations.json` (deferring removal to 3.0), requires doc updates, and `~> 1.x` dependents (such as Jido) do not resolve `2.0.0` until they change their requirement. | High | Resolve **O2** before G6; recommend shipping as `1.x` minor unless `2.0.0` is an explicit milestone decision with all coupled doc updates. |
-| R-LLMDB | `roadmap/llmdb-calver-2027` (`2df63c84`) is unmerged; conflict moved from `req_llm.ex` to `model_resolver.ex`. No `origin/main` merge has occurred since `56a74261`. Open `llm_db >= 2026.11.4` lower bound adds downstream drift risk. | High | Land LLMDB branch on `main`, merge `origin/main` into `release/v2`, reconcile `model_resolver.ex`, and re-run full gate + coverage baseline before G6. |
+| R-Version | Releasing as `2.0.0` with zero breaking changes would conflict with `COMPATIBILITY.md` and leave `~> 1.x` dependents unable to resolve `2.0.0` without changing their requirement. | Mitigated | **O2 resolved (2026-12-10):** shipping as `1.33.0` (`ede205f8`), aligned with SemVer and `COMPATIBILITY.md`. |
+| R-LLMDB | `mix.exs` permits `llm_db >= 2026.11.4 and < 2028.0.0`, so consumers can resolve `2027.x`. Scratch integration testing against local `llmdb` 2027 (`05cbb82`) passed all production paths, but 8 V2-era test assertions failed (pinned to `2026.11.6` catalog models, comparison-count threshold, telemetry snapshot, and inline `OldModelResolver` calling removed `LLMDB.Enrich.enrich_model/1`). | Medium | Fix those 8 test pins before the next `llm_db` lock bump or before CI runs against `2027.x`; re-merge `origin/main` before PR if `main` advances past `56a74261`. |
 | R-CI | `.github/workflows/ci.yml` runs only on `pull_request`, `merge_group`, and `push` to `main`. Pushing `release/v2` alone runs no CI. | High | Open a draft PR (with owner grant) to run full CI across the Elixir `~> 1.15` matrix before G6. |
-| R-Verification | Intermediate gates G3–G5 were waived by owner instruction, leaving zero recorded independent second-Opus verifier verdicts for G2–G4. | Medium | Require one independent review of the full `origin/main..release/v2` diff before G6, or record an explicit owner waiver. |
-| R-Contract-Coverage | V2-01 contract suites focus on `:chat`. Non-chat operations (embedding, image, speech, transcription, rerank, OCR, video, compaction, evaluation), WebSocket/in-process transports, parallel tools, media parts, and cloud credential flows rely on smaller unit suites and coverage replay. | Medium | Track as explicit residual risk in release notes, or add a pre-RC contract-gap step if owner requests. |
-| R-Privacy | Pre-existing V1 leaks: `SD1` (buffered exception telemetry includes `request_body` prompt with payload capture off) and `H13` (billing capture writes sensitive auth headers unredacted). | High | Recommend fixing `SD1` and `H13` privacy redaction on `main` before G6 (see **O6**). |
-| R-Fixture-Blindspots | Equality proofs cover only recorded fixtures; behaviors without fixtures (e.g., Vertex OpenAI-compatible, native Llama streaming) lack fixture proof. | Medium | Document explicitly in release notes; expand fixtures only when live recording is authorized. |
+| R-Verification | Intermediate gates G3–G5 were waived by owner instruction. | Mitigated | Independent full-diff review (`56a74261..514ecf5e`, `B1` fixed in `995a697a`) and incremental delta review (`514ecf5e..51f8c33a`, **APPROVED WITH MINOR NOTES**) completed; non-blocking notes `N1`–`N5` recorded in Section 8. |
+| R-Contract-Coverage | V2-01 contract suites focus on `:chat`. Non-chat operations (embedding, image, speech, transcription, rerank, OCR, video, compaction, evaluation), WebSocket/in-process transports, parallel tools, media parts, and cloud credential flows rely on smaller unit suites and coverage replay. | Medium | Track as explicit residual risk in release notes; expand contracts in post-release work. |
+| R-Privacy | Default buffered telemetry (`SD1`) and billing capture/transcripts (`H13`) are fixed (`b7eac61d`, `e999401c`). Live-only `test/support/billing/capture.ex:21` (`buffered_started`) still writes raw `request.headers` to `raw.jsonl` when `REQ_LLM_BILLING_RUN` is set. | Low | Track live-only billing capture residual in Section 10 (`H13`); sanitize before any live billing capture run. |
+| R-Fixture-Blindspots | Equality proofs cover only recorded fixtures; behaviors without fixtures (such as Vertex OpenAI-compatible and native Llama streaming) and the 15 quarantined coverage tests (including `SD6` `TelemetryLiveTest`) lack live verification. | Medium | Document explicitly in release notes; expand or re-record fixtures only when live recording is authorized. |
 | R-Extension-Parity | Third-party providers may call `ReqLLM.Provider` / `Provider.Defaults` helpers or depend on callback details. | Medium | Public delegates preserved; survey known provider authors before any internal callback removal; `test/contracts/provider_extension_contract_test.exs` and `wrapper_platform_contract_test.exs` guard all steps. |
-| R-Dual-Paths | Leaving 8 Class-C residual paths can drift if not tracked cleanly. | Low | Bounded inventory in Section 8; resolve scope disposition via **O1** and close remaining internal paths in focused follow-up PRs. |
+| R-Dual-Paths | Leaving 8 Class-C residual paths can drift if not tracked cleanly. | Low | Bounded inventory in Section 8; **O1** resolved to close remaining internal paths in focused post-release PRs. |
 
-## 12. Open owner decisions (`O1`–`O6`)
+## 12. Owner decisions (`O1`–`O6` — resolved 2026-12-10)
 
-| ID | Question | Recommendation | Consequence |
+The project owner resolved **O1–O6** on 2026-12-10 (local commits and merges only; no push, PR, tag, publication, or live APIs). Only final **G6** release sign-off and push/PR authorization remain open.
+
+| ID | Decision | Resolution (2026-12-10) | Consequence |
 | --- | --- | --- | --- |
-| O1 | **V2 "Done" definition:** Accept the 8 remaining Class-C internal paths and partial steps as post-release minor work, or make them release-blocking? | **Accept as post-release work.** | Allows shipping the verified architecture now without blocking on internal-only cleanups; zero public contract impact. |
-| O2 | **Release version:** Ship as a `1.x` minor (e.g., `1.33.0`) or `2.0.0`? | **Ship as `1.x` minor** unless `2.0.0` is desired as an intentional signal. | `1.x` minor matches SemVer (zero breaks) and updates `~> 1.x` dependents automatically. `2.0.0` requires updating `COMPATIBILITY.md`, `priv/deprecations.json`, `guides/v2-migration-audit.md`, `ReqLLM.plan/3` doc, and `README.md`, and pushes deprecation removal to 3.0. |
-| O3 | **V2-08 late ResponseBuilder selection:** May `MetadataHandle.await/2` add the resolved builder to its returned metadata map? | **No — close as won't-do.** | Preserves the public map shape required by `COMPATIBILITY.md`; late `ResponseBuilder.for_model/1` is proven to select the identical builder. |
-| O4 | **V2-19B plan-time `execution`:** May the 32 internal tests asserting `execution == nil` at plan time (and `request_plan.ex:158` doc) be updated? | **Yes, post-release.** | `RequestPlan` is `@moduledoc false` (internal); updating tests post-release keeps RC diff tight. |
-| O5 | **V2-10 plain-map `Context` input:** Keep compatibility for non-struct-asserted `Context` map reads (`Map.get(context, :tools, ...)`) left in `51924969`, or tighten later? *(Note: prior RC doc mislabeled this as "plain-map model input"; plain-map model input is a protected V1/V2 contract.)* | **Keep current compatibility for V2.** | Avoids accidental breakage for callers passing plain maps as context; revisit post-release only with explicit contract tests. |
-| O6 | **Pre-RC `main` fixes, coverage baseline, and independent review:** Which `H`/`SD` items land on `main` before G6, how to resolve the 12 retired-model coverage failures, and whether to run or waive the independent full-diff review? | **Land `roadmap/llmdb-calver-2027` (including H5) + `H1`, `H2`, `H3`, `SD1`, `H13` privacy, and `SD6` on `main`; quarantine or retarget the 12 retired-model tests; run one independent full-diff review and draft PR CI before G6.** | Closes known privacy/packaging/test defects and restores independent verification before release. |
+| O1 | **V2 "Done" definition:** Accept the 8 remaining Class-C internal paths and partial steps as post-release minor work, or make them release-blocking? | **Accepted as post-release minor work.** | Ships the verified architecture cleanly without blocking on internal-only cleanups; zero public contract impact. |
+| O2 | **Release version:** Ship as a `1.x` minor (`1.33.0`) or `2.0.0`? | **Ship as `1.33.0` minor** (`ede205f8`). | Matches SemVer (zero public breaks), keeps `COMPATIBILITY.md` and `priv/deprecations.json` aligned, and updates `~> 1.x` dependents automatically. |
+| O3 | **V2-08 late ResponseBuilder selection:** May `MetadataHandle.await/2` add the resolved builder to its returned metadata map? | **No — closed as won't-do.** | Preserves the public map shape required by `COMPATIBILITY.md`; late `ResponseBuilder.for_model/1` is proven to select the identical builder. |
+| O4 | **V2-19B plan-time `execution`:** May the 32 internal tests asserting `execution == nil` at plan time (and `request_plan.ex:158` doc) be updated? | **Deferred post-release.** | `RequestPlan` is `@moduledoc false` (internal); keeping the RC diff tight. |
+| O5 | **V2-10 plain-map `Context` input:** Keep compatibility for non-struct-asserted `Context` map reads (`Map.get(context, :tools, ...)`) left in `51924969`, or tighten later? | **Preserve current compatibility for V2.** | Avoids accidental breakage for callers passing plain maps as context; revisit post-release only with explicit contract tests. |
+| O6 | **Pre-RC fixes, LLMDB merge, coverage quarantine, and independent review:** Which items land before G6? | **Completed locally on `release/v2` (`51f8c33a`):** merged `roadmap/llmdb-calver-2027` (including `H5`), fixed `B1`, `SD1`, `H13` billing/transcript redaction, `H1`–`H3`, `SD6`, quarantined 15 retired/unrecorded coverage tests offline, and completed independent full-diff + delta reviews. | Closes blocking/privacy/packaging defects and verifies full diff before G6; draft PR CI awaits push grant. |
 
 ## 13. Deferred scope and post-V2 candidates
 
@@ -418,5 +447,5 @@ origin/main
 1. Read this plan (`docs/plans/v2-plan.md`).
 2. Run `git worktree list` and `git log --oneline origin/main..release/v2`.
 3. Confirm ledger entries match commits on `release/v2` (commits are the authority).
-4. Check Section 9 (G6 exit checklist) and Section 12 (open decisions O1–O6).
+4. Check Section 9 (G6 exit checklist) and Section 12 (resolved owner decisions O1–O6).
 5. Run the Task gate on `release/v2` before starting any new work or preparing the release PR.
