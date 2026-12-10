@@ -131,7 +131,22 @@ defmodule ReqLLM.Auth do
   defp resolve_anonymous(%LLMDB.Model{provider: provider}, opts),
     do: resolve_anonymous(provider, opts)
 
-  defp resolve_anonymous(:openai, opts) do
+  defp resolve_anonymous(provider, opts) do
+    if anonymous_auth_provider?(provider) do
+      resolve_anonymous_request(opts)
+    else
+      {:error, "Anonymous authentication is supported only by the OpenAI provider"}
+    end
+  end
+
+  defp anonymous_auth_provider?(provider) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_anonymous_auth?, 0) do
+      {:ok, provider_module} -> provider_module.resolved_anonymous_auth?()
+      :error -> false
+    end
+  end
+
+  defp resolve_anonymous_request(opts) do
     http_opts = get_option(opts, :req_http_options) || []
 
     if authenticated_http_options?(opts) or authenticated_http_options?(http_opts) do
@@ -141,9 +156,6 @@ defmodule ReqLLM.Auth do
       {:ok, :none}
     end
   end
-
-  defp resolve_anonymous(_provider, _opts),
-    do: {:error, "Anonymous authentication is supported only by the OpenAI provider"}
 
   defp authenticated_http_options?(opts) do
     get_option(opts, :auth) != nil or authorization_headers?(get_option(opts, :headers))

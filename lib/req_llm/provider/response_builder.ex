@@ -106,7 +106,7 @@ defmodule ReqLLM.Provider.ResponseBuilder do
   """
   @spec for_model(LLMDB.Model.t()) :: module()
   def for_model(%LLMDB.Model{provider: provider} = model) do
-    case Map.fetch(declaring_modules(), provider) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_response_builder, 1) do
       {:ok, provider_module} -> provider_module.resolved_response_builder(model)
       :error -> wire_builder(model)
     end
@@ -115,41 +115,10 @@ defmodule ReqLLM.Provider.ResponseBuilder do
   def for_model(_model), do: ReqLLM.Provider.Defaults.ResponseBuilder
 
   # A first-party provider module states its builder through the internal
-  # `resolved_response_builder/1` declaration. The index maps each declaring
-  # module's provider id to the module. It holds only ReqLLM's own modules, so
-  # a custom provider registered under a first-party id does not change the
-  # builder that id selects. Models of other providers use the wire rules.
-  @declaring_modules_key {__MODULE__, :declaring_modules}
-
-  defp declaring_modules do
-    case :persistent_term.get(@declaring_modules_key, nil) do
-      nil -> index_declaring_modules()
-      modules -> modules
-    end
-  end
-
-  defp index_declaring_modules do
-    case :application.get_key(:req_llm, :modules) do
-      {:ok, modules} ->
-        index =
-          for module <- modules,
-              declares_response_builder?(module),
-              into: %{},
-              do: {module.provider_id(), module}
-
-        :persistent_term.put(@declaring_modules_key, index)
-        index
-
-      :undefined ->
-        %{}
-    end
-  end
-
-  defp declares_response_builder?(module) do
-    Code.ensure_loaded?(module) and function_exported?(module, :resolved_response_builder, 1) and
-      function_exported?(module, :provider_id, 0)
-  end
-
+  # `resolved_response_builder/1` declaration. `Provider.Declarations` indexes
+  # only ReqLLM's own modules, so a custom provider registered under a
+  # first-party id does not change the builder that id selects. Models of
+  # other providers use the wire rules.
   defp wire_builder(%LLMDB.Model{extra: %{wire: %{protocol: "openai_responses"}}}),
     do: ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
 

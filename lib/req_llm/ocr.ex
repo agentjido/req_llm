@@ -268,7 +268,20 @@ defmodule ReqLLM.OCR do
   end
 
   @doc false
-  def ocr_capable_model?(%Model{provider: :google_vertex} = model) do
+  def ocr_capable_model?(%Model{provider: provider} = model) do
+    ocr_host?(provider) and ocr_capable_hosted_model?(model)
+  end
+
+  def ocr_capable_model?(_), do: false
+
+  defp ocr_host?(provider) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_ocr_host?, 0) do
+      {:ok, provider_module} -> provider_module.resolved_ocr_host?()
+      :error -> false
+    end
+  end
+
+  defp ocr_capable_hosted_model?(model) do
     model_id = to_string(model.provider_model_id || model.id || "")
     family = model.family || get_extra_family(model.extra)
 
@@ -276,8 +289,6 @@ defmodule ReqLLM.OCR do
       ocr_enabled?(model.capabilities) or
       family == "mistral-ocr"
   end
-
-  def ocr_capable_model?(_), do: false
 
   defp handle_response(%Req.Response{status: status, body: response}) when status in 200..299 do
     {:ok, normalize_response(response)}

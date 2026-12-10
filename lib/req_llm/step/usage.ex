@@ -137,38 +137,20 @@ defmodule ReqLLM.Step.Usage do
 
   defp drop_cost(resp), do: resp
 
-  defp pricing_context(req, body, %LLMDB.Model{provider: :openai}) do
-    metadata =
-      case body do
-        %ReqLLM.Response{provider_meta: meta} -> meta
-        data when is_map(data) -> data
-        _ -> nil
-      end
+  defp pricing_context(req, body, %LLMDB.Model{provider: provider}) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_pricing_context, 4) do
+      {:ok, provider_module} ->
+        provider_module.resolved_pricing_context(
+          req.url,
+          provider_module.resolved_pricing_metadata(body),
+          req.private[:req_llm_pricing_context],
+          req.body || req.options[:json]
+        )
 
-    ReqLLM.PricingContext.from_openai(
-      req.url,
-      metadata,
-      req.private[:req_llm_pricing_context]
-    )
+      :error ->
+        req.private[:req_llm_pricing_context]
+    end
   end
-
-  defp pricing_context(req, body, %LLMDB.Model{provider: :anthropic}) do
-    metadata =
-      case body do
-        %ReqLLM.Response{provider_meta: meta} -> meta
-        %{"usage" => usage} -> usage
-        _ -> nil
-      end
-
-    ReqLLM.PricingContext.from_anthropic(
-      req.url,
-      metadata,
-      req.private[:req_llm_pricing_context],
-      req.body || req.options[:json]
-    )
-  end
-
-  defp pricing_context(req, _body, _model), do: req.private[:req_llm_pricing_context]
 
   defp complete_operation_usage(%{usage_reported: reported} = usage, operation)
        when operation in [:rerank, :embedding] do

@@ -644,15 +644,8 @@ defmodule ReqLLM.Telemetry.Reasoning do
     end
   end
 
-  defp declaring_provider(%LLMDB.Model{provider: provider}, name, arity) when is_atom(provider) do
-    with {:ok, provider_module} <- ReqLLM.Providers.get(provider),
-         true <- Code.ensure_loaded?(provider_module),
-         true <- function_exported?(provider_module, name, arity) do
-      {:ok, provider_module}
-    else
-      _ -> :error
-    end
-  end
+  defp declaring_provider(%LLMDB.Model{provider: provider}, name, arity) when is_atom(provider),
+    do: ReqLLM.Provider.Declarations.registered(provider, name, arity)
 
   defp declaring_provider(_model, _name, _arity), do: :error
 

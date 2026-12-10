@@ -892,6 +892,14 @@ defmodule ReqLLM.Providers.GoogleVertex do
     end
   end
 
+  @doc false
+  @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
+  def resolved_reasoning_advisory_rules, do: [effort: :gemini_thinking_level]
+
+  @doc false
+  @spec resolved_ocr_host?() :: true
+  def resolved_ocr_host?, do: true
+
   defp response_builder_claude_model?(%LLMDB.Model{} = model) do
     model_id = model.provider_model_id || model.id || ""
     extra = model.extra || %{}
