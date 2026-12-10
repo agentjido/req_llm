@@ -30,7 +30,7 @@ defmodule ReqLLM.Step.Fixture.Backend do
       ) do
     if path do
       encode_info = %{canonical_json: canonical_json}
-      save_fixture_with_chunks(path, encode_info, http_context, model, chunks)
+      ReqLLM.FixtureCapture.record(:stream, path, encode_info, http_context, model, chunks)
     else
       :ok
     end
@@ -132,25 +132,6 @@ defmodule ReqLLM.Step.Fixture.Backend do
   defp real_time_streaming?(%Req.Request{} = request) do
     request.private[:real_time_stream] != nil
   end
-
-  defp streaming_response?(%Req.Response{headers: headers, body: body}) do
-    content_type_streaming =
-      Enum.any?(headers, fn {k, v} ->
-        k_lower = String.downcase(k)
-        v_string = if is_list(v), do: Enum.join(v, "; "), else: v
-        k_lower == "content-type" and String.contains?(v_string, "text/event-stream")
-      end)
-
-    body_streaming = match?(%Stream{}, body) or is_function(body)
-
-    content_type_streaming or body_streaming
-  end
-
-  defp buffered_response?(%Req.Request{options: %{decode_body: false}}, %Req.Response{body: body})
-       when is_binary(body),
-       do: true
-
-  defp buffered_response?(_req, _resp), do: false
 
   defp insert_save_step(%Req.Request{} = req) do
     steps = req.response_steps
@@ -391,7 +372,7 @@ defmodule ReqLLM.Step.Fixture.Backend do
         encode_info = capture_request_body(request)
 
         # Do not consume the stream here; our tap step has already captured raw chunks
-        save_fixture(path, encode_info, request, response)
+        ReqLLM.FixtureCapture.record(:buffered, path, encode_info, request, response)
         {request, response}
     end
   end
@@ -487,199 +468,6 @@ defmodule ReqLLM.Step.Fixture.Backend do
       Req.Request.put_private(request, :llm_canonical_json, capture_request_body_payload(request))
     end
   end
-
-  # ---------------------------------------------------------------------------
-  # Record branch - Use VCR/Transcript format (non-streaming only)
-  # ---------------------------------------------------------------------------
-  defp save_fixture(path, encode_info, %Req.Request{} = req, %Req.Response{} = resp) do
-    dbug(fn -> "[Fixture] Saving to #{Path.relative_to_cwd(path)}" end, component: :fixtures)
-    Logger.debug("Fixture saving: path=#{Path.relative_to_cwd(path)}")
-
-    model = req.private[:req_llm_model]
-    model_spec = "#{model.provider}:#{model.provider_model_id || model.id}"
-
-    dbug(fn -> "[Fixture] Model: #{model_spec}" end, component: :fixtures)
-    Logger.debug("Fixture model_spec: #{model_spec}")
-
-    if streaming_response?(resp) and req.private[:real_time_stream] == nil and
-         not buffered_response?(req, resp) do
-      raise """
-      Legacy streaming path detected in RECORD mode for #{path}
-      This should not happen - all streaming should use :real_time_stream/StreamServer.
-      If you see this, there's a code path that still uses Req SSE streaming.
-      """
-    end
-
-    request_meta = %{
-      method: to_string(req.method),
-      url: URI.to_string(req.url),
-      headers: mapify_headers(req.headers),
-      canonical_json: encode_info.canonical_json
-    }
-
-    response_meta = %{
-      status: resp.status,
-      headers: resp.headers |> Enum.to_list()
-    }
-
-    Logger.debug("Fixture request: method=#{request_meta.method}, url=#{request_meta.url}")
-    Logger.debug("Fixture response: status=#{response_meta.status}")
-
-    body = Jason.encode!(encode_body(resp.body))
-    body_size = byte_size(body)
-
-    Logger.debug("Fixture recording non-streaming response, body_size=#{body_size}")
-
-    result =
-      try do
-        ReqLLM.Test.VCR.record(path,
-          provider: model.provider,
-          model: model_spec,
-          request: request_meta,
-          response: response_meta,
-          body: body
-        )
-      rescue
-        e ->
-          Logger.error("VCR.record exception: #{Exception.format(:error, e, __STACKTRACE__)}")
-          reraise e, __STACKTRACE__
-      end
-
-    case result do
-      :ok ->
-        dbug(
-          fn ->
-            "[Fixture] Saved successfully (non-streaming) → #{Path.relative_to_cwd(path)}"
-          end,
-          component: :fixtures
-        )
-
-        Logger.debug("Fixture saved successfully → #{Path.relative_to_cwd(path)}")
-
-      {:error, reason} ->
-        dbug(
-          fn -> "[Fixture] ERROR saving (non-streaming): #{inspect(reason)}" end,
-          component: :fixtures
-        )
-
-        case reason do
-          %FunctionClauseError{} = e ->
-            Logger.error("FunctionClauseError in VCR.record: #{Exception.message(e)}")
-            Logger.error("Module: #{e.module}, Function: #{e.function}, Arity: #{e.arity}")
-
-          _ ->
-            Logger.error("Fixture save failed: #{inspect(reason)}")
-        end
-
-        raise "Fixture save failed for #{Path.relative_to_cwd(path)}: #{inspect(reason)}"
-    end
-  end
-
-  defp save_fixture_with_chunks(
-         path,
-         encode_info,
-         %ReqLLM.Streaming.Fixtures.HTTPContext{} = http_context,
-         model,
-         chunks
-       )
-       when is_list(chunks) do
-    model_spec = "#{model.provider}:#{model.provider_model_id || model.id}"
-
-    request_meta = %{
-      method: String.upcase(to_string(http_context.method)),
-      url: http_context.url,
-      headers: http_context.req_headers || %{},
-      canonical_json: encode_info.canonical_json
-    }
-
-    headers =
-      case http_context.resp_headers do
-        h when is_map(h) -> Enum.to_list(h)
-        h when is_list(h) -> h
-        _ -> []
-      end
-
-    response_meta = %{
-      status: http_context.status || 200,
-      headers: headers
-    }
-
-    if chunks in [nil, []] do
-      raise "Fixture save failed for #{Path.relative_to_cwd(path)}: no chunks provided"
-    else
-      {:ok, collector} = ReqLLM.Test.ChunkCollector.start_link()
-
-      Enum.each(chunks, fn chunk ->
-        binary = if is_binary(chunk), do: chunk, else: inspect(chunk)
-        ReqLLM.Test.ChunkCollector.add_chunk(collector, binary)
-      end)
-
-      case ReqLLM.Test.VCR.record(path,
-             provider: model.provider,
-             model: model_spec,
-             request: request_meta,
-             response: response_meta,
-             collector: collector
-           ) do
-        :ok ->
-          dbug(
-            fn -> "[Fixture] Saved successfully (streaming) → #{Path.relative_to_cwd(path)}" end,
-            component: :fixtures
-          )
-
-          Logger.debug("Saved Transcript fixture (chunks) → #{Path.relative_to_cwd(path)}")
-
-        {:error, reason} ->
-          dbug(fn -> "[Fixture] ERROR saving: #{inspect(reason)}" end, component: :fixtures)
-          Logger.error("Fixture save failed: #{inspect(reason)}")
-          raise "Fixture save failed for #{Path.relative_to_cwd(path)}: #{inspect(reason)}"
-      end
-    end
-  end
-
-  # ---------------------------------------------------------------------------
-  # (De)serialisation helpers
-  # ---------------------------------------------------------------------------
-  # Always keep headers as map for readability, sanitizing sensitive data
-  defp mapify_headers(headers) do
-    headers
-    |> Map.new(fn {k, v} -> {k, v} end)
-    |> sanitize_headers()
-  end
-
-  # Remove sensitive headers that might contain API keys or secrets
-  defp sanitize_headers(headers) do
-    sensitive_keys = [
-      "authorization",
-      "x-api-key",
-      "x-goog-api-key",
-      "x-amz-security-token",
-      "anthropic-api-key",
-      "openai-api-key",
-      "x-auth-token",
-      "bearer",
-      "api-key",
-      "access-token",
-      "cookie",
-      "set-cookie",
-      "anthropic-organization-id",
-      "openai-organization"
-    ]
-
-    Enum.reduce(headers, %{}, fn {key, value}, acc ->
-      normalized_key = String.downcase(to_string(key))
-
-      sanitized_value =
-        if normalized_key in sensitive_keys, do: ["[REDACTED:#{normalized_key}]"], else: value
-
-      Map.put(acc, key, sanitized_value)
-    end)
-  end
-
-  # Body → JSON-friendly encoding
-  defp encode_body(bin) when is_binary(bin), do: %{"b64" => Base.encode64(bin)}
-  # JSON already
-  defp encode_body(other), do: other
 
   # ---------------------------------------------------------------------------
   # Credential fallback handler
