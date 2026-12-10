@@ -46,8 +46,8 @@ defmodule ReqLLM.Provider.ReductionTest do
     assert Reduction.chunks(reduction) == chunks()
     assert reduction.chunk_count == 9
     assert reduction.accumulator == ChunkAccumulator.reduce(ChunkAccumulator.new(), chunks())
-    assert reduction.terminal_positions == [7, 8]
-    assert reduction.usage_reports == [%{input_tokens: 3}, %{output_tokens: 2}]
+    assert Reduction.terminal_positions(reduction) == [7, 8]
+    assert Reduction.usage_reports(reduction) == [%{input_tokens: 3}, %{output_tokens: 2}]
     assert reduction.finish_reason == %{raw: nil, carried: "tool_calls", normalized: nil}
   end
 
@@ -58,8 +58,8 @@ defmodule ReqLLM.Provider.ReductionTest do
     assert List.last(Reduction.chunks(reduction)) == item
     assert reduction.chunk_count == 10
     assert reduction.accumulator == ChunkAccumulator.reduce(ChunkAccumulator.new(), chunks())
-    assert reduction.terminal_positions == [7, 8]
-    assert reduction.usage_reports == [%{input_tokens: 3}, %{output_tokens: 2}]
+    assert Reduction.terminal_positions(reduction) == [7, 8]
+    assert Reduction.usage_reports(reduction) == [%{input_tokens: 3}, %{output_tokens: 2}]
   end
 
   test "finish/2 records the builder metadata and the terminal state" do
@@ -84,7 +84,16 @@ defmodule ReqLLM.Provider.ReductionTest do
     assert finished.message_metadata == %{}
     assert finished.http == %{status: 200, headers: metadata.headers}
     assert finished.terminal == :complete
+    assert finished.terminal_positions == [7, 8]
+    assert finished.usage_reports == [%{input_tokens: 3}, %{output_tokens: 2}]
+    assert Reduction.terminal_positions(finished) == [7, 8]
+    assert Reduction.usage_reports(finished) == [%{input_tokens: 3}, %{output_tokens: 2}]
     assert finished.finish_reason.carried == "tool_calls"
+
+    refinished = Reduction.finish(finished, Map.put(metadata, :response_id, "resp_2"))
+    assert refinished.terminal_positions == [7, 8]
+    assert refinished.usage_reports == [%{input_tokens: 3}, %{output_tokens: 2}]
+    assert refinished.response_id == "resp_2"
 
     assert Reduction.finish(Reduction.new(), %{finish_reason: :stop}).finish_reason.carried ==
              :stop
@@ -123,5 +132,50 @@ defmodule ReqLLM.Provider.ReductionTest do
   test "builder_response/2 returns the error of an error terminal state" do
     finished = Reduction.finish(reduction(), %{error: :closed})
     assert Reduction.builder_response(finished, DefaultBuilder) == {:error, :closed}
+  end
+
+  test "finish/2 preserves arrival order across many terminal positions and usage reports" do
+    many_chunks =
+      Enum.flat_map(1..5, fn n ->
+        [
+          StreamChunk.meta(%{usage: %{step: n}}),
+          StreamChunk.meta(%{terminal?: true})
+        ]
+      end)
+
+    finished =
+      [model: @model, context: @context]
+      |> Reduction.new()
+      |> Reduction.reduce(many_chunks)
+      |> Reduction.finish(%{finish_reason: :stop})
+
+    assert finished.terminal_positions == [1, 3, 5, 7, 9]
+    assert finished.usage_reports == Enum.map(1..5, &%{step: &1})
+  end
+
+  test "Google.ResponseBuilder.build_response/3 accepts any Enumerable of chunks" do
+    google_model = LLMDB.Model.new!(%{provider: :google, id: "gemini-2.5-flash"})
+
+    google_chunks = [
+      StreamChunk.thinking("Step 1", %{signature: "sig_1"}),
+      StreamChunk.text("Hel", %{thought_signature: "txt_sig"}),
+      StreamChunk.text("lo"),
+      StreamChunk.tool_call("lookup", %{"q" => "elixir"}, %{id: "fc_1"})
+    ]
+
+    metadata = %{finish_reason: :stop, finish_reason_raw: "STOP"}
+    opts = [context: @context, model: google_model]
+
+    stream_input = Stream.map(google_chunks, & &1)
+
+    assert {:ok, from_list} =
+             ReqLLM.Providers.Google.ResponseBuilder.build_response(google_chunks, metadata, opts)
+
+    assert {:ok, from_stream} =
+             ReqLLM.Providers.Google.ResponseBuilder.build_response(stream_input, metadata, opts)
+
+    assert %{from_stream | id: from_list.id} == from_list
+    assert from_stream.finish_reason == :tool_calls
+    assert from_stream.provider_meta["finish_reason_raw"] == "STOP"
   end
 end

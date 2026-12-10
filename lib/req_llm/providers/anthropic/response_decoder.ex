@@ -35,12 +35,7 @@ defmodule ReqLLM.Providers.Anthropic.ResponseDecoder do
         _ -> "Anthropic API error"
       end
 
-    err =
-      ReqLLM.Error.API.Response.exception(
-        reason: reason,
-        status: status,
-        response_body: resp.body
-      )
+    err = ReqLLM.HTTPErrorMapping.api_response(reason, status, resp.body)
 
     {req, err}
   end

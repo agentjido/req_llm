@@ -5,9 +5,12 @@ defmodule ReqLLM.Provider.FinishReason do
           :openai_chat
           | :openai_chat_stop_default
           | :openai_responses
+          | :openai_responses_background
+          | :openai_realtime_incomplete
           | :anthropic_messages
           | :bedrock_converse
           | :gemini
+          | :google_interactions_status
           | :llama
           | :chunk_metadata
           | :canonical
@@ -160,6 +163,23 @@ defmodule ReqLLM.Provider.FinishReason do
     "length" => :length
   }
 
+  @google_interactions_status_strings %{
+    "completed" => :stop,
+    "requires_action" => :tool_calls,
+    "incomplete" => :incomplete,
+    "requires_continuation" => :incomplete,
+    "budget_exceeded" => :length,
+    "cancelled" => :cancelled,
+    "failed" => :error,
+    "in_progress" => nil,
+    "queued" => nil
+  }
+
+  @openai_realtime_incomplete_strings %{
+    "max_output_tokens" => :length,
+    "content_filter" => :content_filter
+  }
+
   @doc """
   Maps a finish or stop reason in the given vocabulary to ReqLLM's value.
 
@@ -171,12 +191,24 @@ defmodule ReqLLM.Provider.FinishReason do
       for every value outside `stop`, `length`, and `tool_calls`
     * `:openai_responses` - OpenAI Responses `incomplete_details.reason`; any
       other value gives `:error`
+    * `:openai_responses_background` - OpenAI Background Responses `{status,
+      reason}` (or `status`); `"queued"` and `"in_progress"` give `nil`,
+      `"failed"` gives `:error`, `"cancelled"` gives `:cancelled`, `"completed"`
+      and `"incomplete"` pass through `reason`, and any other status gives
+      `:unknown`
+    * `:openai_realtime_incomplete` - OpenAI Realtime `status_details.reason`
+      for an incomplete response; `"max_output_tokens"` gives `:length`,
+      `"content_filter"` gives `:content_filter`, any other value gives
+      `:incomplete`
     * `:anthropic_messages` - Anthropic Messages `stop_reason`; an unknown
       string gives `:unknown`, any other value gives `nil`
     * `:bedrock_converse` - Converse `stopReason`; any other value gives
       `:unknown`
     * `:gemini` - Gemini `finishReason`; gives a string, `"error"` for any
       other value
+    * `:google_interactions_status` - Google Interactions `status`; `nil`,
+      `"in_progress"`, and `"queued"` give `nil`, known terminal statuses map to
+      atoms, and any other value gives `:unknown`
     * `:llama` - Llama `stop_reason`; any other value gives `:stop`
     * `:chunk_metadata` - the value a stream chunk carries; `nil` and atoms
       pass through, an unknown string or other value gives `:unknown`
@@ -201,6 +233,24 @@ defmodule ReqLLM.Provider.FinishReason do
 
   def normalize(:openai_responses, reason), do: Map.get(@openai_strings, reason, :error)
 
+  def normalize(:openai_responses_background, {status, reason})
+      when status in ["completed", "incomplete"],
+      do: reason
+
+  def normalize(:openai_responses_background, {status, _reason}),
+    do: normalize(:openai_responses_background, status)
+
+  def normalize(:openai_responses_background, status)
+      when status in ["queued", "in_progress"],
+      do: nil
+
+  def normalize(:openai_responses_background, "failed"), do: :error
+  def normalize(:openai_responses_background, "cancelled"), do: :cancelled
+  def normalize(:openai_responses_background, _status), do: :unknown
+
+  def normalize(:openai_realtime_incomplete, reason),
+    do: Map.get(@openai_realtime_incomplete_strings, reason, :incomplete)
+
   def normalize(:anthropic_messages, reason) when is_binary(reason),
     do: Map.get(@anthropic_strings, reason, :unknown)
 
@@ -210,6 +260,11 @@ defmodule ReqLLM.Provider.FinishReason do
     do: Map.get(@bedrock_converse_strings, reason, :unknown)
 
   def normalize(:gemini, reason), do: Map.get(@gemini_strings, reason, "error")
+
+  def normalize(:google_interactions_status, nil), do: nil
+
+  def normalize(:google_interactions_status, status),
+    do: Map.get(@google_interactions_status_strings, status, :unknown)
 
   def normalize(:llama, reason), do: Map.get(@llama_strings, reason, :stop)
 

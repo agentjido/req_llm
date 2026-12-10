@@ -955,20 +955,20 @@ defmodule ReqLLM.Providers.OpenRouter do
 
       :error ->
         {req,
-         ReqLLM.Error.API.Response.exception(
-           reason: "Invalid OpenRouter evaluation response",
-           status: status,
-           response_body: body
+         ReqLLM.HTTPErrorMapping.api_response(
+           "Invalid OpenRouter evaluation response",
+           status,
+           body
          )}
     end
   end
 
   defp decode_evaluation_response(req, %Req.Response{status: status} = resp) do
     {req,
-     ReqLLM.Error.API.Response.exception(
-       reason: "OpenRouter evaluation failed",
-       status: status,
-       response_body: ensure_parsed_body(resp.body)
+     ReqLLM.HTTPErrorMapping.api_response(
+       "OpenRouter evaluation failed",
+       status,
+       ensure_parsed_body(resp.body)
      )}
   end
 
