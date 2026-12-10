@@ -386,4 +386,8 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
   def decode_stream_event(event, model) do
     ReqLLM.Provider.Defaults.default_decode_stream_event(event, model)
   end
+
+  @doc false
+  @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract, do: :openai_or_thinking
 end

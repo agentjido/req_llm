@@ -859,6 +859,29 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(%LLMDB.Model{} = model) do
+    case ReqLLM.Telemetry.Reasoning.hosted_model_family(model) do
+      :claude -> :platform_anthropic
+      :gemini -> :google_budget
+      _ -> :unsupported
+    end
+  end
+
+  @doc false
+  @spec resolved_request_reasoning_contract(term(), term()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
+  def resolved_request_reasoning_contract("gemini", _body), do: :google_budget
+  def resolved_request_reasoning_contract("claude", _body), do: :platform_anthropic
+
+  def resolved_request_reasoning_contract(_model_family, body) do
+    ReqLLM.Telemetry.Reasoning.body_contract(body,
+      google_reasoning: :google_budget,
+      anthropic_thinking: :platform_anthropic
+    )
+  end
+
   defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.Anthropic), do: :anthropic_messages
   defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.Gemini), do: :google_gemini
   defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.OpenAICompat), do: :openai_chat

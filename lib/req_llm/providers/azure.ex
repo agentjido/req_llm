@@ -1735,6 +1735,32 @@ defmodule ReqLLM.Providers.Azure do
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(%LLMDB.Model{} = model) do
+    case ReqLLM.Telemetry.Reasoning.hosted_model_family(model) do
+      :claude -> :platform_anthropic
+      :openai -> :openai_or_thinking
+      _ -> :unsupported
+    end
+  end
+
+  @doc false
+  @spec resolved_request_reasoning_contract(term(), term()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
+  def resolved_request_reasoning_contract(model_family, _body)
+      when model_family in ["gpt", "text-embedding", "o1", "o3", "o4", "deepseek", "mai-ds"],
+      do: :openai_or_thinking
+
+  def resolved_request_reasoning_contract("claude", _body), do: :platform_anthropic
+
+  def resolved_request_reasoning_contract(_model_family, body) do
+    ReqLLM.Telemetry.Reasoning.body_contract(body,
+      openai_reasoning: :openai_or_thinking,
+      anthropic_thinking: :platform_anthropic
+    )
+  end
+
   defp formatter_wire_protocol(__MODULE__.ResponsesAPI), do: :openai_responses
   defp formatter_wire_protocol(__MODULE__.OpenAI), do: :openai_chat
   defp formatter_wire_protocol(__MODULE__.Anthropic), do: :anthropic_messages

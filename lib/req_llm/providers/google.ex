@@ -418,6 +418,16 @@ defmodule ReqLLM.Providers.Google do
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(_model), do: :google_budget
+
+  @doc false
+  @spec resolved_request_reasoning_contract(term(), term()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
+  def resolved_request_reasoning_contract(_model_family, body),
+    do: ReqLLM.Telemetry.Reasoning.body_contract(body, google_reasoning: :google_budget)
+
   @doc """
   Custom prepare_request for chat operations to use Google's specific endpoints.
 

@@ -1184,6 +1184,23 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(%LLMDB.Model{} = model) do
+    case ReqLLM.Telemetry.Reasoning.hosted_model_family(model) do
+      :claude -> :platform_anthropic
+      _ -> :unsupported
+    end
+  end
+
+  @doc false
+  @spec resolved_request_reasoning_contract(term(), term()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
+  def resolved_request_reasoning_contract("anthropic", _body), do: :platform_anthropic
+
+  def resolved_request_reasoning_contract(_model_family, body),
+    do: ReqLLM.Telemetry.Reasoning.body_contract(body, anthropic_thinking: :platform_anthropic)
+
   defp flatten_provider_options(opts) do
     case Keyword.get(opts, :provider_options) do
       provider_opts when is_list(provider_opts) -> Keyword.merge(opts, provider_opts)

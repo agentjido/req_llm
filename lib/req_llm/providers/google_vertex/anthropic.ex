@@ -238,4 +238,8 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   def maybe_clean_thinking_after_translation(opts, operation) do
     PlatformReasoning.maybe_clean_thinking_after_translation(opts, operation)
   end
+
+  @doc false
+  @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract, do: :platform_anthropic
 end

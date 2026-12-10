@@ -348,4 +348,8 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
     min_tokens = budget_tokens + 201
     Keyword.update(opts, :max_tokens, min_tokens, fn current -> max(current, min_tokens) end)
   end
+
+  @doc false
+  @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract, do: :platform_anthropic
 end
