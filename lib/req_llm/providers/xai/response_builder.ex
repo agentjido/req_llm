@@ -19,7 +19,7 @@ defmodule ReqLLM.Providers.XAI.ResponseBuilder do
   def build_response(chunks, metadata, opts) do
     with {:ok, reduction} <-
            DefaultBuilder.reduce_output(chunks, put_watermark(metadata), opts, :stream) do
-      to_response(reduction, opts)
+      DefaultBuilder.to_response(reduction, opts)
     end
   end
 
