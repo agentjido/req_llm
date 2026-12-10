@@ -269,8 +269,9 @@ defmodule ReqLLM.StreamServer do
     opts =
       if finch_name == ReqLLM.Finch, do: opts, else: Keyword.put(opts, :finch_name, finch_name)
 
-    with {:ok, plan} <-
-           RequestPlan.from_resolved_stream(model, operation, provider_module, opts, transport) do
+    input = %RequestPlan.Input{operation: operation, model: model, input: context, options: opts}
+
+    with {:ok, plan} <- RequestPlan.from_stream_input(input, provider_module, transport) do
       start_stream(server, plan, context)
     end
   end
@@ -281,14 +282,9 @@ defmodule ReqLLM.StreamServer do
   def start_in_process(server, provider_module, model, context, opts) do
     operation = Keyword.get(opts, :operation, :chat)
 
-    with {:ok, plan} <-
-           RequestPlan.from_resolved_stream(
-             model,
-             operation,
-             provider_module,
-             opts,
-             :in_process
-           ) do
+    input = %RequestPlan.Input{operation: operation, model: model, input: context, options: opts}
+
+    with {:ok, plan} <- RequestPlan.from_stream_input(input, provider_module, :in_process) do
       start_stream(server, plan, context)
     end
   end

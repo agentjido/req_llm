@@ -165,6 +165,26 @@ defmodule ReqLLM.RequestPlan do
     end
   end
 
+  @doc """
+  Plans a stream started by a low-level stream entry point from a resolved
+  planning input.
+
+  The caller chooses the operation atom. An operation with a stream result
+  policy plans as `from_input/3`. Any other atom, including one without an
+  execution descriptor, keeps the existing stream constructor behavior: the
+  plan has no Router, result policy, or runtime actions.
+  """
+  @spec from_stream_input(Input.t(), module(), transport() | :stream) ::
+          {:ok, t()} | {:error, term()}
+  def from_stream_input(%Input{operation: operation} = input, provider_module, transport)
+      when transport != :req do
+    if stream_operation?(operation) do
+      from_input(input, provider_module, transport)
+    else
+      plan_input(input, provider_module, transport)
+    end
+  end
+
   @doc false
   @spec from_stream(LLMDB.Model.t(), operation(), module(), keyword()) ::
           {:ok, t()} | {:error, term()}
@@ -228,6 +248,13 @@ defmodule ReqLLM.RequestPlan do
         input.options,
         transport
       )
+
+  defp stream_operation?(operation) do
+    case ReqLLM.ModelOperation.descriptor(operation) do
+      {:ok, %{stream_result_policy: policy}} -> not is_nil(policy)
+      :error -> false
+    end
+  end
 
   defp operation_result_policy(operation, :req),
     do: {:ok, ReqLLM.ModelOperation.result_policy(operation)}
