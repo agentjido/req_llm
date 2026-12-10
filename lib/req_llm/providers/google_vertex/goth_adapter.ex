@@ -10,8 +10,6 @@ defmodule ReqLLM.Providers.GoogleVertex.GothAdapter do
   Please add {:goth, "~> 1.4"} to your mix.exs dependencies.
   """
 
-  def dependency_error, do: @dependency_error
-
   def fetch_token(config) do
     case call(@token_module, :fetch, [config]) do
       {:ok, %{__struct__: @token_module, token: token, expires: expires_at}} ->
