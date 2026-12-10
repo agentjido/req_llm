@@ -39,15 +39,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
     end
   end
 
-  @doc false
-  @spec build_buffered_response([StreamChunk.t()], map(), keyword()) ::
-          {:ok, ReqLLM.Response.t()} | {:error, term()}
-  def build_buffered_response(chunks, metadata, opts) do
-    with {:ok, reduction} <- DefaultBuilder.reduce_output(chunks, metadata, opts, :buffered) do
-      to_response(reduction, opts)
-    end
-  end
-
   @impl ReqLLM.Provider.Reduction
   def from_buffered(body, model, opts) do
     {chunks, metadata} = ResponsesAPI.buffered_output(body, model, Keyword.fetch!(opts, :request))

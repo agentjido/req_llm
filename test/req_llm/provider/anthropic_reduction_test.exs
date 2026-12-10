@@ -22,7 +22,8 @@ defmodule ReqLLM.Test.AnthropicReduction.OldBuilder do
   def build_buffered_response(chunks, metadata, opts) do
     {blocks, chunks} = take_content_blocks(chunks)
 
-    with {:ok, response} <- DefaultBuilder.build_buffered_response(chunks, metadata, opts) do
+    with {:ok, reduction} <- DefaultBuilder.reduce_output(chunks, metadata, opts, :buffered),
+         {:ok, response} <- DefaultBuilder.to_response(reduction, opts) do
       {:ok,
        response
        |> preserve_empty_message(chunks, opts)
@@ -175,7 +176,7 @@ defmodule ReqLLM.Provider.AnthropicReductionTest do
       for {name, chunks, metadata} <- edge_cases(),
           fun <- [:build_response, :build_buffered_response] do
         assert_same(
-          outcome(fn -> apply(Builder, fun, [chunks, metadata, @opts]) end),
+          outcome(fn -> new_path(fun, [chunks, metadata, @opts]) end),
           outcome(fn -> apply(OldBuilder, fun, [chunks, metadata, @opts]) end),
           {fun, name}
         )
@@ -200,7 +201,7 @@ defmodule ReqLLM.Provider.AnthropicReductionTest do
       for {chunks, metadata, opts} <- inputs,
           fun <- [:build_response, :build_buffered_response] do
         assert_same(
-          outcome(fn -> apply(Builder, fun, [chunks, metadata, opts]) end),
+          outcome(fn -> new_path(fun, [chunks, metadata, opts]) end),
           outcome(fn -> apply(OldBuilder, fun, [chunks, metadata, opts]) end),
           {fun, chunks, metadata, opts}
         )
@@ -443,6 +444,20 @@ defmodule ReqLLM.Provider.AnthropicReductionTest do
         LLMDB.Model.new!(%{provider: String.to_existing_atom(provider), id: id})
     end
   end
+
+  defp new_path(:build_buffered_response, [chunks, metadata, opts]) do
+    with {:ok, reduction} <-
+           ReqLLM.Provider.Defaults.ResponseBuilder.reduce_output(
+             Enum.to_list(chunks),
+             metadata,
+             opts,
+             :buffered
+           ) do
+      Builder.to_response(reduction, opts)
+    end
+  end
+
+  defp new_path(fun, args), do: apply(Builder, fun, args)
 
   defp outcome(fun) do
     fun.()
