@@ -2,10 +2,19 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
   @moduledoc false
 
   alias ReqLLM.Provider.Defaults.OpenAIUsage
+  alias ReqLLM.Provider.Defaults.ResponseBuilder
 
   @spec decode_response_body_openai_format(map(), LLMDB.Model.t()) ::
           {:ok, ReqLLM.Response.t()} | {:error, term()}
   def decode_response_body_openai_format(data, model) when is_map(data) do
+    with {:ok, reduction} <- ResponseBuilder.from_buffered(data, model, []) do
+      ResponseBuilder.to_response(reduction, [])
+    end
+  end
+
+  @doc false
+  @spec buffered_output(map(), LLMDB.Model.t()) :: {[ReqLLM.StreamChunk.t()], map()}
+  def buffered_output(data, model) when is_map(data) do
     id = Map.get(data, "id", "unknown")
     model_name = Map.get(data, "model", model.id || "unknown")
     choices = Map.get(data, "choices", [])
@@ -46,12 +55,7 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
       provider_meta: provider_meta
     }
 
-    ReqLLM.Provider.Defaults.ResponseBuilder.build_buffered_response(
-      chunks,
-      metadata,
-      context: %ReqLLM.Context{messages: []},
-      model: model
-    )
+    {chunks, metadata}
   end
 
   @spec default_decode_stream_event(map(), LLMDB.Model.t()) :: [ReqLLM.StreamChunk.t()]

@@ -3,10 +3,12 @@ defmodule ReqLLM.Provider.Reduction do
 
   # The one internal value that buffered and streamed generation output reduce
   # into. Roadmap V2-08 defines it; V2-09A to V2-09D move each protocol family's
-  # reduction onto it. No request is routed through it yet: the streamed path
-  # still calls the selected `ReqLLM.Provider.ResponseBuilder` with the chunk
-  # list and the stream metadata, and each buffered decoder still builds its
-  # `ReqLLM.Response` its own way.
+  # reduction onto it. The streamed path still calls the selected
+  # `ReqLLM.Provider.ResponseBuilder` with the chunk list and the stream
+  # metadata; a migrated builder wraps them into this value and projects it
+  # with `to_response/2`. Migrated (V2-09A): `Provider.Defaults.ResponseBuilder`
+  # (OpenAI Chat Completions and OpenAI-compatible hosts) and
+  # `OpenAI.ResponsesAPI.ResponseBuilder`, on both paths.
   #
   # Shape. The value keeps the ordered `ReqLLM.StreamChunk` list as the
   # lossless record and a `ReqLLM.Provider.ChunkAccumulator` as the running
@@ -174,10 +176,12 @@ defmodule ReqLLM.Provider.Reduction do
   end
 
   @doc """
-  Adds one chunk in arrival order.
+  Adds one chunk in arrival order. A list item that is not a
+  `ReqLLM.StreamChunk` is kept in `chunks` and ignored by the readers, as the
+  response builders have always ignored it.
   """
-  @spec push(t(), StreamChunk.t()) :: t()
-  def push(%__MODULE__{} = reduction, %StreamChunk{} = chunk) do
+  @spec push(t(), StreamChunk.t() | term()) :: t()
+  def push(%__MODULE__{} = reduction, chunk) do
     position = reduction.chunk_count
 
     %{

@@ -51,6 +51,17 @@ defmodule ReqLLM.Provider.ReductionTest do
     assert reduction.finish_reason == %{raw: nil, carried: "tool_calls", normalized: nil}
   end
 
+  test "push/2 keeps a list item that is not a chunk and the readers ignore it" do
+    item = %{type: :content, text: "ignored"}
+    reduction = Reduction.push(reduction(), item)
+
+    assert List.last(Reduction.chunks(reduction)) == item
+    assert reduction.chunk_count == 10
+    assert reduction.accumulator == ChunkAccumulator.reduce(ChunkAccumulator.new(), chunks())
+    assert reduction.terminal_positions == [7, 8]
+    assert reduction.usage_reports == [%{input_tokens: 3}, %{output_tokens: 2}]
+  end
+
   test "finish/2 records the builder metadata and the terminal state" do
     metadata = %{
       usage: %{input_tokens: 3, output_tokens: 2},
@@ -96,6 +107,17 @@ defmodule ReqLLM.Provider.ReductionTest do
     assert {:ok, response} = Reduction.builder_response(finished, DefaultBuilder)
     assert response.id =~ ~r/^resp_[0-9a-f]{16}$/
     assert %{response | id: expected.id} == expected
+  end
+
+  test "to_response/2 of a migrated builder equals builder_response/2" do
+    metadata = %{usage: %{input_tokens: 3, output_tokens: 2}, finish_reason: :tool_calls}
+    finished = Reduction.finish(reduction(), metadata)
+
+    for builder <- [DefaultBuilder, ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder] do
+      assert {:ok, response} = builder.to_response(finished, [])
+      assert {:ok, expected} = Reduction.builder_response(finished, builder)
+      assert %{response | id: expected.id} == expected
+    end
   end
 
   test "builder_response/2 returns the error of an error terminal state" do
