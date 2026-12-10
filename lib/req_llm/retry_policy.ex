@@ -10,8 +10,10 @@ defmodule ReqLLM.RetryPolicy do
   @wrapped_transport_modules [Finch.TransportError, Mint.TransportError, Req.TransportError]
   @stream_default_delay 1000
   @stream_pool_delay 250
+  @codex_transport_reasons [:closed, :timeout, :econnrefused]
+  @codex_statuses [429, 500, 502, 503, 504]
 
-  @type source :: :buffered | :stream
+  @type source :: :buffered | :stream | :codex
   @type decision :: :halt | {:retry, integer()}
 
   @doc """
@@ -29,9 +31,17 @@ defmodule ReqLLM.RetryPolicy do
     * `:random` - a zero-arity function returning a float in `(0, 1]`,
       defaults to `:rand.uniform/0`
 
+    * `:request` - the `Req.Request` on the `:codex` path
+
   The `:buffered` path leaves the budget to Req, so it answers `{:retry, delay}`
   for a retryable failure at any attempt. The `:stream` path answers `:halt`
   once `attempt` reaches `:max_retries`.
+
+  The `:codex` path is the OpenAI Codex rule: it retries a `Req.TransportError`
+  for `:closed`, `:timeout`, or `:econnrefused` and a `Req.Response` with status
+  429, 500, 502, 503, or 504, after `min(1000 * 2^n, 8000)` ms without jitter.
+  It ignores `attempt` and `headers`; `n` is the `:retry_count` option of the
+  `:request`, read only for a retried failure, or 0 when unset.
   """
   @spec decide(source(), non_neg_integer(), term(), term(), keyword()) :: decision()
   def decide(:buffered, attempt, error, headers, opts) do
@@ -59,6 +69,14 @@ defmodule ReqLLM.RetryPolicy do
       status == 429 -> {:retry, stream_retry_after(headers)}
       is_integer(status) and status >= 400 -> :halt
       true -> stream_transport_decision(reason)
+    end
+  end
+
+  def decide(:codex, _attempt, error, _headers, opts) do
+    if codex_retryable?(error) do
+      {:retry, codex_delay(Keyword.fetch!(opts, :request))}
+    else
+      :halt
     end
   end
 
@@ -100,6 +118,17 @@ defmodule ReqLLM.RetryPolicy do
        do: {:transport, reason}
 
   defp buffered_failure(_error), do: :other
+
+  defp codex_retryable?(%Req.TransportError{reason: reason}),
+    do: reason in @codex_transport_reasons
+
+  defp codex_retryable?(%Req.Response{status: status}), do: status in @codex_statuses
+  defp codex_retryable?(_error), do: false
+
+  defp codex_delay(request) do
+    retry_count = request.options[:retry_count] || 0
+    min(1_000 * trunc(:math.pow(2, retry_count)), 8_000)
+  end
 
   defp random(opts), do: Keyword.get(opts, :random, &:rand.uniform/0).()
 

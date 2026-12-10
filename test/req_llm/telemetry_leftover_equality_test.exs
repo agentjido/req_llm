@@ -156,6 +156,27 @@ defmodule ReqLLM.TelemetryLeftoverEqualityTest.OldTelemetryFinishReason do
   def normalize_finish_reason(_), do: nil
 end
 
+defmodule ReqLLM.TelemetryLeftoverEqualityTest.OldCodexRetry do
+  @moduledoc false
+
+  def should_retry?(request, %Req.TransportError{reason: reason})
+      when reason in [:closed, :timeout, :econnrefused] do
+    delay_for_retry(request)
+  end
+
+  def should_retry?(request, %Req.Response{status: status})
+      when status in [429, 500, 502, 503, 504] do
+    delay_for_retry(request)
+  end
+
+  def should_retry?(_request, _response_or_exception), do: false
+
+  defp delay_for_retry(request) do
+    retry_count = request.options[:retry_count] || 0
+    {:delay, min(1_000 * trunc(:math.pow(2, retry_count)), 8_000)}
+  end
+end
+
 defmodule ReqLLM.TelemetryLeftoverEqualityTest do
   use ExUnit.Case, async: false
 
@@ -164,8 +185,9 @@ defmodule ReqLLM.TelemetryLeftoverEqualityTest do
   alias ReqLLM.Provider.ChunkAccumulator
   alias ReqLLM.Provider.FinishReason
   alias ReqLLM.StreamChunk
-  alias ReqLLM.TelemetryLeftoverEqualityTest.OldTelemetryFinishReason
   alias ReqLLM.TelemetryLeftoverEqualityTest.OldChunkAccumulatorFinalize
+  alias ReqLLM.TelemetryLeftoverEqualityTest.OldCodexRetry
+  alias ReqLLM.TelemetryLeftoverEqualityTest.OldTelemetryFinishReason
 
   require Logger
 
@@ -411,6 +433,98 @@ defmodule ReqLLM.TelemetryLeftoverEqualityTest do
             do: input
 
       assert mismatches == []
+    end
+  end
+
+  describe "Codex retry rule" do
+    defp codex_errors do
+      statuses = Enum.to_list(100..599) ++ [0, 600, 999, nil, "503", 503.0, :too_many]
+
+      headers = [
+        [],
+        [{"retry-after", "0"}],
+        [{"retry-after", "2"}],
+        [{"retry-after", "-5"}],
+        [{"retry-after", "Wed, 21 Oct 2015 07:28:00 GMT"}],
+        [{"retry-after", "soon"}]
+      ]
+
+      responses =
+        for status <- statuses, header <- headers do
+          %Req.Response{status: status, headers: Map.new(header, fn {k, v} -> {k, [v]} end)}
+        end
+
+      transports =
+        for reason <- [
+              :closed,
+              :timeout,
+              :econnrefused,
+              :nxdomain,
+              :pool_not_available,
+              nil,
+              "closed"
+            ],
+            do: %Req.TransportError{reason: reason}
+
+      wrapped = [
+        %ReqLLM.Error.API.Request{status: 503, reason: "x"},
+        %ReqLLM.Error.API.Request{status: 429, reason: "x"},
+        %ReqLLM.Error.API.Request{reason: "x", cause: %Req.TransportError{reason: :closed}},
+        %Mint.TransportError{reason: :closed},
+        %RuntimeError{message: "boom"},
+        :timeout,
+        {:error, :closed},
+        nil,
+        %{status: 503}
+      ]
+
+      responses ++ transports ++ wrapped
+    end
+
+    defp codex_requests do
+      retry_counts = [nil, false, 0, 1, 2, 3, 4, 5, 6, 10, 64, 2000, -1, 1.5, "2"]
+
+      for retry_count <- retry_counts, attempt <- 0..6 do
+        options = if is_nil(retry_count), do: %{}, else: %{retry_count: retry_count}
+
+        %Req.Request{options: options}
+        |> Req.Request.put_private(:req_retry_count, attempt)
+      end
+    end
+
+    defp observe_retry(fun) do
+      fun.()
+    rescue
+      error -> {:raised, error.__struct__}
+    end
+
+    test "OpenAICodex.should_retry?/2 equals the old rule for every input" do
+      requests = codex_requests()
+      errors = codex_errors()
+
+      results =
+        for request <- requests, error <- errors do
+          {request.options, error,
+           observe_retry(fn -> OldCodexRetry.should_retry?(request, error) end),
+           observe_retry(fn -> ReqLLM.Providers.OpenAICodex.should_retry?(request, error) end)}
+        end
+
+      assert Enum.reject(results, fn {_, _, old, new} -> old === new end) == []
+
+      outcomes = results |> Enum.map(&elem(&1, 2)) |> Enum.uniq() |> Enum.sort()
+
+      assert false in outcomes
+      assert {:delay, 1000} in outcomes
+      assert {:delay, 8000} in outcomes
+      assert {:raised, ArithmeticError} in outcomes
+      assert length(requests) * length(errors) > 300_000
+    end
+
+    test "a request without options raises only for a retried failure, as before" do
+      for error <- [%Req.Response{status: 503}, %Req.Response{status: 404}, :other] do
+        assert observe_retry(fn -> OldCodexRetry.should_retry?(%{}, error) end) ===
+                 observe_retry(fn -> ReqLLM.Providers.OpenAICodex.should_retry?(%{}, error) end)
+      end
     end
   end
 

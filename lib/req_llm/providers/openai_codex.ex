@@ -733,21 +733,11 @@ defmodule ReqLLM.Providers.OpenAICodex do
     )
   end
 
-  def should_retry?(request, %Req.TransportError{reason: reason})
-      when reason in [:closed, :timeout, :econnrefused] do
-    delay_for_retry(request)
-  end
-
-  def should_retry?(request, %Req.Response{status: status})
-      when status in [429, 500, 502, 503, 504] do
-    delay_for_retry(request)
-  end
-
-  def should_retry?(_request, _response_or_exception), do: false
-
-  defp delay_for_retry(request) do
-    retry_count = request.options[:retry_count] || 0
-    {:delay, min(1_000 * trunc(:math.pow(2, retry_count)), 8_000)}
+  def should_retry?(request, response_or_exception) do
+    case ReqLLM.RetryPolicy.decide(:codex, 0, response_or_exception, nil, request: request) do
+      {:retry, delay} -> {:delay, delay}
+      :halt -> false
+    end
   end
 
   defp prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
