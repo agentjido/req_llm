@@ -452,7 +452,7 @@ defmodule ReqLLM.Provider.OtherReductionTest do
   shape.
   """
 
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias ReqLLM.Context
   alias ReqLLM.Message

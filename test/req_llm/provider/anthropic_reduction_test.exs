@@ -131,7 +131,7 @@ defmodule ReqLLM.Provider.AnthropicReductionTest do
   Generated response ids and tool call ids are compared by shape.
   """
 
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias ReqLLM.Context
   alias ReqLLM.Message.ContentPart
