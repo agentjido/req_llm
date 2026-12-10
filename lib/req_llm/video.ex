@@ -180,7 +180,8 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- validate_model(model_spec),
+    with {:ok, planning_input} <- RequestPlan.Input.resolve(model_spec, :video, content, opts),
+         {:ok, model} <- validate_resolved_model(planning_input.model),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
@@ -191,7 +192,8 @@ defmodule ReqLLM.Video do
            ),
          {:ok, content} <- validate_content(content),
          {:ok, content} <- maybe_upload_content(model, content, opts, deadline),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :video, provider_module, opts, :req) do
+         {:ok, plan} <-
+           RequestPlan.from_input(%{planning_input | options: opts}, provider_module, :req) do
       Runtime.execute(plan, content, deadline, &handle_task_response/1)
     end
   end
@@ -208,10 +210,12 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- validate_model(model_spec),
+    with {:ok, planning_input} <-
+           RequestPlan.Input.resolve(model_spec, :video_query, task_id, opts),
+         {:ok, model} <- validate_resolved_model(planning_input.model),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, plan} <-
-           RequestPlan.from_resolved(model, :video_query, provider_module, opts, :req) do
+           RequestPlan.from_input(%{planning_input | options: opts}, provider_module, :req) do
       Runtime.execute(plan, task_id, deadline, &handle_task_response/1)
     end
   end
@@ -240,10 +244,16 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
 
     with {:ok, wait_opts, request_opts} <- validate_wait_options(opts),
-         {:ok, model} <- validate_model(model_spec),
+         {:ok, planning_input} <-
+           RequestPlan.Input.resolve(model_spec, :video_query, task_id, request_opts),
+         {:ok, model} <- validate_resolved_model(planning_input.model),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, plan} <-
-           RequestPlan.from_resolved(model, :video_query, provider_module, request_opts, :req),
+           RequestPlan.from_input(
+             %{planning_input | options: request_opts},
+             provider_module,
+             :req
+           ),
          {:ok, request} <- Runtime.prepare(plan, task_id) do
       wait_deadline = ReqLLM.TimeoutBudget.deadline(total_timeout: wait_opts[:timeout])
 
@@ -355,10 +365,12 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- validate_model(model_spec),
+    with {:ok, planning_input} <-
+           RequestPlan.Input.resolve(model_spec, :video_retrieve, file_id, opts),
+         {:ok, model} <- validate_resolved_model(planning_input.model),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, plan} <-
-           RequestPlan.from_resolved(model, :video_retrieve, provider_module, opts, :req) do
+           RequestPlan.from_input(%{planning_input | options: opts}, provider_module, :req) do
       Runtime.execute(plan, file_id, deadline, &handle_retrieve_response/1)
     end
   end
@@ -501,8 +513,13 @@ defmodule ReqLLM.Video do
 
   defp upload_file_with_deadline(model, file_binary, opts, deadline) do
     with {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(model, :video_upload, provider_module, opts, :req) do
+         planning_input = %RequestPlan.Input{
+           operation: :video_upload,
+           model: model,
+           input: file_binary,
+           options: opts
+         },
+         {:ok, plan} <- RequestPlan.from_input(planning_input, provider_module, :req) do
       Runtime.execute(plan, file_binary, deadline, &handle_upload_response/1)
     end
   end
@@ -580,8 +597,13 @@ defmodule ReqLLM.Video do
   """
   @spec validate_model(ReqLLM.model_input()) :: {:ok, Model.t()} | {:error, term()}
   def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
+    with {:ok, model} <- ReqLLM.model(model_spec) do
+      validate_resolved_model(model)
+    end
+  end
+
+  defp validate_resolved_model(model) do
+    with {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
       model_string = LLMDB.Model.spec(model)
 
       if video_capable_model?(model) do
