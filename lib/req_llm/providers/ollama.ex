@@ -268,4 +268,12 @@ defmodule ReqLLM.Providers.Ollama do
     do: :openai_chat
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_doctor_requirement() :: {:all, []}
+  def resolved_doctor_requirement, do: {:all, []}
+
+  @doc false
+  @spec resolved_credential_requirement() :: :none
+  def resolved_credential_requirement, do: :none
 end

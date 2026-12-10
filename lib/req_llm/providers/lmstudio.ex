@@ -234,4 +234,8 @@ defmodule ReqLLM.Providers.LMStudio do
     do: :openai_chat
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_credential_requirement() :: :none
+  def resolved_credential_requirement, do: :none
 end

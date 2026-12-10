@@ -304,9 +304,36 @@ defmodule ReqLLM.Providers.Google do
   def resolved_reasoning_advisory_rules, do: [effort: :gemini_thinking_level]
 
   @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:image]
+
+  @doc false
   @spec resolved_object_json_mode?(term()) :: boolean()
   def resolved_object_json_mode?(canonical_json),
     do: get_in(canonical_json, ["generationConfig", "responseMimeType"]) == "application/json"
+
+  @long_context_threshold 200_000
+  @tiered_token_pricing %{
+    "gemini-2.5-computer-use-preview-10-2025" => %{
+      input: {1.25, 2.5},
+      output: {10.0, 15.0}
+    },
+    "gemini-2.5-pro" => %{
+      input: {1.25, 2.5},
+      output: {10.0, 15.0},
+      cache_read: {0.125, 0.25}
+    }
+  }
+
+  @doc false
+  @spec resolved_model_normalization(LLMDB.Model.t()) ::
+          {:tiered_token_pricing, pos_integer(), map()} | :none
+  def resolved_model_normalization(%LLMDB.Model{id: model_id}) do
+    case Map.get(@tiered_token_pricing, model_id) do
+      nil -> :none
+      tiered_rates -> {:tiered_token_pricing, @long_context_threshold, tiered_rates}
+    end
+  end
 
   @doc """
   Custom prepare_request for chat operations to use Google's specific endpoints.

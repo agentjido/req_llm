@@ -35,4 +35,13 @@ defmodule ReqLLM.Providers.StepFunAI do
     do: :openai_chat
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:speech, :transcription]
+
+  @doc false
+  @spec resolved_operation_model_ids(:speech | :transcription) :: [String.t()]
+  def resolved_operation_model_ids(:speech), do: ~w(stepaudio-3-tts stepaudio-2.5-tts)
+  def resolved_operation_model_ids(:transcription), do: ~w(stepaudio-3-asr-max stepaudio-2.5-asr)
 end

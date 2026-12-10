@@ -135,4 +135,19 @@ defmodule ReqLLM.Providers.TypeSafe do
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
           ReqLLM.Provider.ResolvedExecution.wire_protocol()
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_uncataloged_model(String.t()) :: {:inline, map()}
+  def resolved_uncataloged_model(model_id) do
+    {:inline,
+     %{
+       provider: :typesafe,
+       id: model_id,
+       capabilities: %{chat: false, streaming: %{text: false, tool_calls: false}}
+     }}
+  end
+
+  @doc false
+  @spec resolved_generation_disabled?() :: true
+  def resolved_generation_disabled?, do: true
 end

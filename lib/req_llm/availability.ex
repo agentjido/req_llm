@@ -1,25 +1,9 @@
 defmodule ReqLLM.Availability do
   @moduledoc false
 
-  import ReqLLM.Provider.Utils, only: [present_env: 1]
+  alias ReqLLM.Provider.Declarations
 
   @query_opts [:scope, :prefer, :require, :forbid]
-
-  @azure_api_key_env_vars [
-    "AZURE_API_KEY",
-    "AZURE_OPENAI_API_KEY",
-    "AZURE_ANTHROPIC_API_KEY",
-    "AZURE_DEEPSEEK_API_KEY",
-    "AZURE_MAI_API_KEY"
-  ]
-
-  @azure_base_url_env_vars [
-    "AZURE_BASE_URL",
-    "AZURE_OPENAI_BASE_URL",
-    "AZURE_ANTHROPIC_BASE_URL",
-    "AZURE_DEEPSEEK_BASE_URL",
-    "AZURE_MAI_BASE_URL"
-  ]
 
   @spec available_models(keyword()) :: [String.t()]
   def available_models(opts \\ []) do
@@ -46,10 +30,21 @@ defmodule ReqLLM.Availability do
     end
   end
 
-  defp configured_provider?(:amazon_bedrock, opts), do: amazon_bedrock_configured?(opts)
-  defp configured_provider?(:azure, opts), do: azure_configured?(opts)
-  defp configured_provider?(:google_vertex, opts), do: google_vertex_configured?(opts)
-  defp configured_provider?(provider, opts), do: auth_resolvable?(provider, opts)
+  defp configured_provider?(provider, opts) do
+    case Declarations.first_party(provider, :resolved_availability_requirement, 1) do
+      {:ok, provider_module} ->
+        provider_module.resolved_availability_requirement(&option_value(opts, &1))
+        |> requirement_met?()
+
+      :error ->
+        auth_resolvable?(provider, opts)
+    end
+  end
+
+  defp requirement_met?({:all, requirements}), do: Enum.all?(requirements, &requirement_met?/1)
+  defp requirement_met?({:any, requirements}), do: Enum.any?(requirements, &requirement_met?/1)
+  defp requirement_met?({:value, value}), do: present?(value)
+  defp requirement_met?({:check, check}), do: check.()
 
   defp auth_resolvable?(provider, opts) do
     provider
@@ -70,69 +65,9 @@ defmodule ReqLLM.Availability do
     end
   end
 
-  defp amazon_bedrock_configured?(opts) do
-    api_key =
-      option_value(opts, :api_key) ||
-        System.get_env("AWS_BEARER_TOKEN_BEDROCK")
-
-    access_key_id =
-      option_value(opts, :access_key_id) ||
-        System.get_env("AWS_ACCESS_KEY_ID")
-
-    secret_access_key =
-      option_value(opts, :secret_access_key) ||
-        System.get_env("AWS_SECRET_ACCESS_KEY")
-
-    present?(api_key) or (present?(access_key_id) and present?(secret_access_key))
-  end
-
-  defp azure_configured?(opts) do
-    api_key =
-      option_value(opts, :api_key) ||
-        Application.get_env(:req_llm, :azure_api_key) ||
-        first_present_env(@azure_api_key_env_vars)
-
-    base_url =
-      option_value(opts, :base_url) ||
-        Application.get_env(:req_llm, :azure, []) |> Keyword.get(:base_url) ||
-        first_present_env(@azure_base_url_env_vars)
-
-    present?(api_key) and present?(base_url)
-  end
-
-  defp google_vertex_configured?(opts) do
-    config = Application.get_env(:req_llm, :google_vertex, [])
-
-    service_account_json =
-      option_value(opts, :service_account_json) ||
-        config_value(config, :service_account_json)
-
-    access_token = option_value(opts, :access_token) || config_value(config, :access_token)
-
-    project_id =
-      option_value(opts, :project_id) ||
-        config_value(config, :project_id) ||
-        System.get_env("GOOGLE_CLOUD_PROJECT")
-
-    present?(project_id) and
-      (present?(service_account_json) or present?(access_token) or google_adc_available?())
-  end
-
-  defp first_present_env(vars) do
-    Enum.find_value(vars, &present_env/1)
-  end
-
   defp option_value(opts, key) do
     Keyword.get(opts, key) || provider_option_value(opts, key)
   end
-
-  defp config_value(config, key) when is_list(config), do: Keyword.get(config, key)
-
-  defp config_value(config, key) when is_map(config) do
-    Map.get(config, key) || Map.get(config, Atom.to_string(key))
-  end
-
-  defp config_value(_config, _key), do: nil
 
   defp provider_option_value(opts, key) do
     case Keyword.get(opts, :provider_options, []) do
@@ -173,16 +108,4 @@ defmodule ReqLLM.Availability do
 
   defp present?(value) when is_binary(value), do: value != ""
   defp present?(value), do: not is_nil(value)
-
-  defp google_adc_available? do
-    # Local ADC credentials, or env hints that a GCP metadata server is
-    # reachable. Plain GCE VMs and GKE pods set none of these env vars, so
-    # this under-reports availability there even though the metadata-server
-    # fallback in Auth would succeed at request time — we accept that rather
-    # than probing the metadata server over the network here.
-    ReqLLM.Providers.GoogleVertex.Auth.adc_credentials_present?() or
-      present_env("GCE_METADATA_HOST") != nil or
-      present_env("K_SERVICE") != nil or
-      present_env("GAE_ENV") != nil
-  end
 end

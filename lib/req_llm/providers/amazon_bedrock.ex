@@ -432,6 +432,30 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   end
 
   @doc false
+  @spec resolved_availability_requirement((atom() -> term())) :: tuple()
+  def resolved_availability_requirement(option) do
+    api_key = option.(:api_key) || System.get_env("AWS_BEARER_TOKEN_BEDROCK")
+    access_key_id = option.(:access_key_id) || System.get_env("AWS_ACCESS_KEY_ID")
+    secret_access_key = option.(:secret_access_key) || System.get_env("AWS_SECRET_ACCESS_KEY")
+
+    {:any, [{:value, api_key}, {:all, [{:value, access_key_id}, {:value, secret_access_key}]}]}
+  end
+
+  @doc false
+  @spec resolved_doctor_requirement() :: tuple()
+  def resolved_doctor_requirement do
+    {:any,
+     [
+       {:value, System.get_env("AWS_BEARER_TOKEN_BEDROCK")},
+       {:all,
+        [
+          {:value, System.get_env("AWS_ACCESS_KEY_ID")},
+          {:value, System.get_env("AWS_SECRET_ACCESS_KEY")}
+        ]}
+     ]}
+  end
+
+  @doc false
 
   def mantle_wire(model), do: Routing.mantle_wire(model)
 

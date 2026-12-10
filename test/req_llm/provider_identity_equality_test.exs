@@ -787,7 +787,12 @@ defmodule ReqLLM.ProviderIdentityEqualityTest do
       "lib/req_llm/provider/response_builder.ex",
       "lib/req_llm/rerank.ex",
       "lib/req_llm/step/usage.ex",
-      "lib/req_llm/stream_server.ex"
+      "lib/req_llm/stream_server.ex",
+      "lib/req_llm/availability.ex",
+      "lib/req_llm/doctor.ex",
+      "lib/req_llm/model_operation.ex",
+      "lib/req_llm/request_plan.ex",
+      "lib/req_llm/video.ex"
     ]
 
     @allowlist [

@@ -2,6 +2,7 @@ defmodule ReqLLM.RequestPlan do
   @moduledoc false
 
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.Provider.Declarations
   alias ReqLLM.RequestPlan.Input
 
   @enforce_keys [
@@ -231,12 +232,16 @@ defmodule ReqLLM.RequestPlan do
   @spec openai_surface(LLMDB.Model.t()) ::
           {:ok, :openai_responses | :openai_chat_completions, module(), [binary()]}
           | {:error, term()}
-  def openai_surface(%LLMDB.Model{provider: :openai} = model) do
-    resolve_openai_surface(model)
-  end
+  def openai_surface(%LLMDB.Model{provider: provider} = model) do
+    case Declarations.first_party(provider, :resolved_openai_surface?, 0) do
+      {:ok, provider_module} ->
+        declared_surface(model, provider_module)
 
-  def openai_surface(%LLMDB.Model{provider: provider}) do
-    invalid_parameter("OpenAI surface resolution does not support provider #{inspect(provider)}")
+      :error ->
+        invalid_parameter(
+          "OpenAI surface resolution does not support provider #{inspect(provider)}"
+        )
+    end
   end
 
   defp plan_input(input, provider_module, :req),
@@ -294,9 +299,12 @@ defmodule ReqLLM.RequestPlan do
     do: validate_transport_surface(surface, true, transport)
 
   defp resolve_operation_surface(model, operation, provider_module)
-       when operation in [:chat, :object] and
-              provider_module in [ReqLLM.Providers.OpenAI, ReqLLM.Providers.Anthropic] do
-    resolve_surface(model, provider_module)
+       when operation in [:chat, :object] do
+    if Declarations.first_party_module?(provider_module, :resolved_request_surface, 2) do
+      resolve_surface(model, provider_module)
+    else
+      {:ok, :provider, provider_module, []}
+    end
   end
 
   defp resolve_operation_surface(_model, _operation, provider_module),
@@ -331,66 +339,29 @@ defmodule ReqLLM.RequestPlan do
     end
   end
 
-  defp resolve_surface(%LLMDB.Model{provider: :openai} = model, provider_module) do
-    if provider_module == ReqLLM.Providers.OpenAI do
-      openai_surface(model)
-    else
-      invalid_parameter(
-        "provider :openai resolves to unsupported request-plan module #{inspect(provider_module)}"
-      )
+  defp resolve_surface(%LLMDB.Model{provider: provider} = model, provider_module) do
+    case Declarations.first_party(provider, :resolved_request_surface, 2) do
+      {:ok, ^provider_module} ->
+        declared_surface(model, provider_module)
+
+      {:ok, _declaring_module} ->
+        invalid_parameter(
+          "provider #{inspect(provider)} resolves to unsupported request-plan module #{inspect(provider_module)}"
+        )
+
+      :error ->
+        invalid_parameter(
+          "request planning does not define an execution surface for provider #{inspect(provider)}"
+        )
     end
   end
 
-  defp resolve_surface(%LLMDB.Model{provider: :anthropic} = model, provider_module) do
-    if provider_module == ReqLLM.Providers.Anthropic do
-      case wire_protocol(model) do
-        nil ->
-          {:ok, :anthropic_messages, ReqLLM.Providers.Anthropic, []}
+  defp declared_surface(model, provider_module) do
+    protocol = wire_protocol(model)
 
-        "anthropic_messages" ->
-          {:ok, :anthropic_messages, ReqLLM.Providers.Anthropic, []}
-
-        protocol ->
-          invalid_surface(model, protocol)
-      end
-    else
-      invalid_parameter(
-        "provider :anthropic resolves to unsupported request-plan module #{inspect(provider_module)}"
-      )
-    end
-  end
-
-  defp resolve_surface(%LLMDB.Model{provider: provider}, _provider_module) do
-    invalid_parameter(
-      "request planning does not define an execution surface for provider #{inspect(provider)}"
-    )
-  end
-
-  defp resolve_openai_surface(model) do
-    case wire_protocol(model) do
-      "openai_responses" ->
-        {:ok, :openai_responses, ReqLLM.Providers.OpenAI.ResponsesAPI, []}
-
-      "openai_chat" ->
-        {:ok, :openai_chat_completions, ReqLLM.Providers.OpenAI.ChatAPI, []}
-
-      nil ->
-        infer_openai_surface(model)
-
-      protocol ->
-        invalid_surface(model, protocol)
-    end
-  end
-
-  defp infer_openai_surface(model) do
-    model_id = model.provider_model_id || model.id
-
-    if ReqLLM.Providers.OpenAI.AdapterHelpers.responses_model?(model_id) do
-      {:ok, :openai_responses, ReqLLM.Providers.OpenAI.ResponsesAPI,
-       ["Inferred OpenAI Responses because model wire metadata is absent"]}
-    else
-      {:ok, :openai_chat_completions, ReqLLM.Providers.OpenAI.ChatAPI,
-       ["Defaulted to OpenAI Chat Completions because model wire metadata is absent"]}
+    case provider_module.resolved_request_surface(protocol, model) do
+      {:ok, _surface, _api_module, _warnings} = surface -> surface
+      :error -> invalid_surface(model, protocol)
     end
   end
 

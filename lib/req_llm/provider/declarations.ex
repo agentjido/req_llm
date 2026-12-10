@@ -16,6 +16,37 @@ defmodule ReqLLM.Provider.Declarations do
   end
 
   @doc """
+  Finds the first-party module that states the internal declaration
+  `name/arity` for a provider id given as a string, such as the name in a
+  model map. The string must equal the provider id's atom name.
+  """
+  @spec first_party_named(term(), atom(), non_neg_integer()) :: {:ok, module()} | :error
+  def first_party_named(provider_name, name, arity) when is_binary(provider_name) do
+    Enum.find_value(index(name, arity), :error, fn {provider_id, module} ->
+      if is_atom(provider_id) and Atom.to_string(provider_id) == provider_name,
+        do: {:ok, module}
+    end)
+  end
+
+  def first_party_named(_provider_name, _name, _arity), do: :error
+
+  @doc """
+  Lists the provider ids whose first-party module states the internal
+  declaration `name/arity`.
+  """
+  @spec first_party_ids(atom(), non_neg_integer()) :: [term()]
+  def first_party_ids(name, arity), do: Map.keys(index(name, arity))
+
+  @doc """
+  Whether a module is the first-party module that states the internal
+  declaration `name/arity` for its provider id.
+  """
+  @spec first_party_module?(term(), atom(), non_neg_integer()) :: boolean()
+  def first_party_module?(module, name, arity) do
+    module in Map.values(index(name, arity))
+  end
+
+  @doc """
   Finds the module registered for a provider id in the live registry when it
   states the internal declaration `name/arity`.
   """

@@ -549,6 +549,63 @@ defmodule ReqLLM.Providers.Azure do
   @spec resolved_image_streaming?() :: true
   def resolved_image_streaming?, do: true
 
+  @api_key_env_vars [
+    "AZURE_API_KEY",
+    "AZURE_OPENAI_API_KEY",
+    "AZURE_ANTHROPIC_API_KEY",
+    "AZURE_DEEPSEEK_API_KEY",
+    "AZURE_MAI_API_KEY"
+  ]
+
+  @base_url_env_vars [
+    "AZURE_BASE_URL",
+    "AZURE_OPENAI_BASE_URL",
+    "AZURE_ANTHROPIC_BASE_URL",
+    "AZURE_DEEPSEEK_BASE_URL",
+    "AZURE_MAI_BASE_URL"
+  ]
+
+  @doc false
+  @spec resolved_availability_requirement((atom() -> term())) :: tuple()
+  def resolved_availability_requirement(option) do
+    api_key =
+      option.(:api_key) ||
+        Application.get_env(:req_llm, :azure_api_key) ||
+        Enum.find_value(@api_key_env_vars, &ReqLLM.Provider.Utils.present_env/1)
+
+    base_url =
+      option.(:base_url) ||
+        Application.get_env(:req_llm, :azure, []) |> Keyword.get(:base_url) ||
+        Enum.find_value(@base_url_env_vars, &ReqLLM.Provider.Utils.present_env/1)
+
+    {:all, [{:value, api_key}, {:value, base_url}]}
+  end
+
+  @doc false
+  @spec resolved_doctor_requirement() :: tuple()
+  def resolved_doctor_requirement do
+    base_url =
+      case Application.get_env(:req_llm, :azure, []) do
+        config when is_list(config) -> Keyword.get(config, :base_url)
+        config when is_map(config) -> Map.get(config, :base_url) || Map.get(config, "base_url")
+        _config -> nil
+      end
+
+    {:all,
+     [
+       {:any,
+        [
+          {:value, Application.get_env(:req_llm, :azure_api_key)}
+          | Enum.map(@api_key_env_vars, &{:value, System.get_env(&1)})
+        ]},
+       {:any, [{:value, base_url} | Enum.map(@base_url_env_vars, &{:value, System.get_env(&1)})]}
+     ]}
+  end
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:image]
+
   @doc false
   def uses_foundry_format?(base_url), do: Endpoints.uses_foundry_format?(base_url)
 

@@ -353,4 +353,12 @@ defmodule ReqLLM.Providers.Anthropic do
           map()
   def resolved_pricing_context(url, metadata, pricing_context, request_body),
     do: ReqLLM.PricingContext.from_anthropic(url, metadata, pricing_context, request_body)
+
+  @doc false
+  @spec resolved_request_surface(term(), LLMDB.Model.t()) ::
+          {:ok, :anthropic_messages, module(), []} | :error
+  def resolved_request_surface(protocol, _model) when protocol in [nil, "anthropic_messages"],
+    do: {:ok, :anthropic_messages, __MODULE__, []}
+
+  def resolved_request_surface(_protocol, _model), do: :error
 end

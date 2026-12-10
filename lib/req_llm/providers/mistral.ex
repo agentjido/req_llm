@@ -240,4 +240,25 @@ defmodule ReqLLM.Providers.Mistral do
     do: :openai_chat
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_uncataloged_model(String.t()) :: {:inline, map()}
+  def resolved_uncataloged_model(model_id) do
+    base_attrs = %{
+      provider: :mistral,
+      id: model_id,
+      model: model_id,
+      provider_model_id: model_id
+    }
+
+    if String.contains?(model_id, "embed") do
+      {:inline, Map.put(base_attrs, :capabilities, %{embeddings: true})}
+    else
+      {:inline,
+       Map.merge(base_attrs, %{
+         capabilities: %{chat: true, tools: %{enabled: true}},
+         extra: %{wire: %{protocol: "openai_chat"}}
+       })}
+    end
+  end
 end
