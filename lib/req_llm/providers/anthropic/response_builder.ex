@@ -9,7 +9,7 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
   This fixes bug #269 where streaming tool-call-only responses
   produced empty content blocks that Anthropic's API rejected.
 
-  Both paths reduce into one internal `ReqLLM.Provider.Reduction` value and
+  Both paths reduce into one internal ReqLLM.Provider.Reduction value and
   project it with `to_response/2`: the streamed path from the stream chunks
   and metadata, the buffered path from the Messages body that
   `ReqLLM.Providers.Anthropic.Response` decodes. The projection takes the
@@ -29,15 +29,23 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
 
   @impl ReqLLM.Provider.ResponseBuilder
   def build_response(chunks, metadata, opts) do
-    build(chunks, metadata, opts, :stream)
+    {blocks, rest, _rereduce?} = take_content_blocks(chunks)
+
+    with {:ok, reduction} <- DefaultBuilder.reduce_output(rest, metadata, opts, :stream),
+         {:ok, response} <- DefaultBuilder.to_response(reduction, opts) do
+      {:ok,
+       response
+       |> ensure_non_empty_content()
+       |> keep_content_blocks(blocks, response.message)}
+    end
   end
 
   @impl ReqLLM.Provider.Reduction
   def from_buffered(body, model, opts) do
     {chunks, metadata} = ReqLLM.Providers.Anthropic.Response.buffered_output(body, model)
 
-    reduce_output(
-      chunks,
+    DefaultBuilder.reduce_output(
+      Enum.to_list(chunks),
       metadata,
       [context: Keyword.get(opts, :context, %ReqLLM.Context{messages: []}), model: model],
       :buffered
@@ -46,9 +54,9 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
 
   @impl ReqLLM.Provider.Reduction
   def to_response(%Reduction{} = reduction, opts) do
-    {blocks, rest} = take_content_blocks(Reduction.chunks(reduction))
+    {blocks, rest, rereduce?} = take_content_blocks(Reduction.chunks(reduction))
 
-    with {:ok, projected} <- without_content_blocks(reduction, blocks, rest),
+    with {:ok, projected} <- without_content_blocks(reduction, rereduce?, rest),
          {:ok, response} <- DefaultBuilder.to_response(projected, opts) do
       {:ok,
        reduction.source
@@ -57,19 +65,9 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
     end
   end
 
-  defp build(chunks, metadata, opts, source) do
-    with {:ok, reduction} <- reduce_output(chunks, metadata, opts, source) do
-      to_response(reduction, opts)
-    end
-  end
+  defp without_content_blocks(reduction, false, _rest), do: {:ok, reduction}
 
-  defp reduce_output(chunks, metadata, opts, source) do
-    DefaultBuilder.reduce_output(Enum.to_list(chunks), metadata, opts, source)
-  end
-
-  defp without_content_blocks(reduction, nil, _rest), do: {:ok, reduction}
-
-  defp without_content_blocks(reduction, _blocks, rest) do
+  defp without_content_blocks(reduction, true, rest) do
     DefaultBuilder.reduce_output(
       rest,
       reduction.metadata,
@@ -92,9 +90,14 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
         _chunk -> false
       end)
 
+    rereduce? = Enum.any?(meta, &(map_size(&1.metadata) > 1))
+
     case List.last(meta) do
-      %ReqLLM.StreamChunk{metadata: %{anthropic_content_blocks: blocks}} -> {blocks, rest}
-      nil -> {nil, rest}
+      %ReqLLM.StreamChunk{metadata: %{anthropic_content_blocks: blocks}} ->
+        {blocks, rest, rereduce?}
+
+      nil ->
+        {nil, rest, false}
     end
   end
 

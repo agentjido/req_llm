@@ -32,7 +32,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
   Both the streamed path (`build_response/3`) and the buffered path
   (`from_buffered/3`, which the OpenAI Chat Completions body decoder calls)
   reduce their chunks and metadata into one internal
-  `ReqLLM.Provider.Reduction` value and project it with one assembly
+  ReqLLM.Provider.Reduction value and project it with one assembly
   function. The differences between the two paths are selected by the
   value's `source`: a buffered value keeps the provider block order, the
   decoder's message metadata, object, model, and response id, and only the

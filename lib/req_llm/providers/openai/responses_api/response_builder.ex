@@ -11,7 +11,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
   - Bug #270: streaming responses lost the `response_id` needed for multi-turn
   - Streaming finish_reason parity: API returns "completed" even with tool calls
 
-  Both paths reduce into one internal `ReqLLM.Provider.Reduction` value and
+  Both paths reduce into one internal ReqLLM.Provider.Reduction value and
   project it with `to_response/2`. A streamed value is rendered first: only
   root multi-agent items are kept, reasoning summary parts are separated, the
   finish reason becomes `:tool_calls` for actionable tool calls, and the
@@ -34,8 +34,13 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
 
   @impl ReqLLM.Provider.ResponseBuilder
   def build_response(chunks, metadata, opts) do
-    with {:ok, reduction} <- DefaultBuilder.reduce_output(chunks, metadata, opts, :stream) do
-      to_response(reduction, opts)
+    rendered_chunks = render_summary_boundaries(MultiAgent.rendered_chunks(chunks))
+    normalized_metadata = normalize_metadata(chunks, metadata)
+
+    with {:ok, rendered} <-
+           DefaultBuilder.reduce_output(rendered_chunks, normalized_metadata, opts, :stream),
+         {:ok, response} <- DefaultBuilder.to_response(rendered, opts) do
+      {:ok, preserve_compaction_replay(response, chunks, metadata, rendered.context)}
     end
   end
 
@@ -54,20 +59,35 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
   @impl ReqLLM.Provider.Reduction
   def to_response(%Reduction{source: :stream} = reduction, opts) do
     chunks = Reduction.chunks(reduction)
+    rendered_chunks = render_summary_boundaries(MultiAgent.rendered_chunks(chunks))
+    normalized_metadata = normalize_metadata(chunks, reduction.metadata)
 
     with {:ok, rendered} <-
-           DefaultBuilder.reduce_output(
-             render_summary_boundaries(MultiAgent.rendered_chunks(chunks)),
-             normalize_metadata(chunks, reduction.metadata),
-             [context: reduction.context, model: reduction.model],
-             :stream
-           ),
+           maybe_rereduce_stream(reduction, chunks, rendered_chunks, normalized_metadata),
          {:ok, response} <- DefaultBuilder.to_response(rendered, opts) do
       {:ok, preserve_compaction_replay(response, chunks, reduction.metadata, reduction.context)}
     end
   end
 
   def to_response(%Reduction{} = reduction, opts), do: DefaultBuilder.to_response(reduction, opts)
+
+  defp maybe_rereduce_stream(reduction, chunks, rendered_chunks, normalized_metadata) do
+    cond do
+      rendered_chunks != chunks ->
+        DefaultBuilder.reduce_output(
+          rendered_chunks,
+          normalized_metadata,
+          [context: reduction.context, model: reduction.model],
+          :stream
+        )
+
+      normalized_metadata != reduction.metadata ->
+        {:ok, Reduction.finish(reduction, normalized_metadata)}
+
+      true ->
+        {:ok, reduction}
+    end
+  end
 
   defp render_summary_boundaries(chunks) do
     {rendered, _last_part} =

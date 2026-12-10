@@ -14,7 +14,7 @@ defmodule ReqLLM.Providers.Google.ResponseBuilder do
   had `:stop` finish_reason instead of `:tool_calls`.
 
   Both paths of the Gemini `generateContent` family (native Google and
-  Vertex Gemini) reduce into one internal `ReqLLM.Provider.Reduction` value
+  Vertex Gemini) reduce into one internal ReqLLM.Provider.Reduction value
   and project it with `to_response/2`. A streamed value is rendered from its
   chunks as above. A buffered value comes from `from_buffered/3`, which
   decodes the Gemini body through the OpenAI-format conversion, and projects
@@ -46,15 +46,14 @@ defmodule ReqLLM.Providers.Google.ResponseBuilder do
 
   @impl ReqLLM.Provider.ResponseBuilder
   def build_response(chunks, metadata, opts) do
-    with {:ok, reduction} <-
-           DefaultBuilder.reduce_output(
-             chunks,
-             normalize_metadata(chunks, metadata),
-             opts,
-             :stream
-           ),
-         {:ok, response} <- to_response(reduction, opts) do
-      {:ok, put_raw_finish(response, metadata)}
+    chunks = Enum.to_list(chunks)
+    metadata = normalize_metadata(chunks, metadata)
+    normalized_chunks = preserve_signed_text_parts(chunks)
+
+    with {:ok, rendered} <-
+           DefaultBuilder.reduce_output(normalized_chunks, metadata, opts, :stream),
+         {:ok, response} <- DefaultBuilder.to_response(rendered, opts) do
+      {:ok, finalize_stream_response(response, chunks, normalized_chunks, metadata, opts)}
     end
   end
 
@@ -78,20 +77,9 @@ defmodule ReqLLM.Providers.Google.ResponseBuilder do
     normalized_chunks = preserve_signed_text_parts(chunks)
 
     with {:ok, rendered} <-
-           DefaultBuilder.reduce_output(normalized_chunks, metadata, opts, :stream),
+           maybe_rereduce_stream(reduction, chunks, normalized_chunks, metadata, opts),
          {:ok, response} <- DefaultBuilder.to_response(rendered, opts) do
-      response = maybe_preserve_interactions_content_order(response, normalized_chunks, metadata)
-      reasoning_details = extract_google_reasoning_details(chunks)
-      response_with_reasoning = attach_reasoning_details(response, reasoning_details)
-
-      response =
-        response_with_reasoning
-        |> preserve_tool_history(metadata, opts)
-        |> maybe_put_metadata_object(metadata)
-        |> maybe_put_metadata_error(metadata)
-        |> maybe_put_response_model(metadata)
-
-      {:ok, put_raw_finish(response, metadata)}
+      {:ok, finalize_stream_response(response, chunks, normalized_chunks, metadata, opts)}
     end
   end
 
@@ -111,6 +99,32 @@ defmodule ReqLLM.Providers.Google.ResponseBuilder do
   end
 
   def to_response(%Reduction{} = reduction, opts), do: DefaultBuilder.to_response(reduction, opts)
+
+  defp maybe_rereduce_stream(reduction, chunks, normalized_chunks, metadata, opts) do
+    cond do
+      normalized_chunks != chunks ->
+        DefaultBuilder.reduce_output(normalized_chunks, metadata, opts, :stream)
+
+      metadata != reduction.metadata ->
+        {:ok, Reduction.finish(reduction, metadata)}
+
+      true ->
+        {:ok, reduction}
+    end
+  end
+
+  defp finalize_stream_response(response, chunks, normalized_chunks, metadata, opts) do
+    response = maybe_preserve_interactions_content_order(response, normalized_chunks, metadata)
+    reasoning_details = extract_google_reasoning_details(chunks)
+    response_with_reasoning = attach_reasoning_details(response, reasoning_details)
+
+    response_with_reasoning
+    |> preserve_tool_history(metadata, opts)
+    |> maybe_put_metadata_object(metadata)
+    |> maybe_put_metadata_error(metadata)
+    |> maybe_put_response_model(metadata)
+    |> put_raw_finish(metadata)
+  end
 
   defp normalize_metadata(chunks, metadata) do
     has_tool_calls? = Enum.any?(chunks, &tool_call_chunk?/1)

@@ -5,7 +5,7 @@ defmodule ReqLLM.Providers.Minimax.ResponseBuilder do
   Assembles progressive streamed reasoning detail fragments into the same
   normalized shape produced by non-streaming responses.
 
-  Both paths reduce into one internal `ReqLLM.Provider.Reduction` value. A
+  Both paths reduce into one internal ReqLLM.Provider.Reduction value. A
   streamed value projects through `ReqLLM.Provider.Defaults.ResponseBuilder`
   and then joins the reasoning detail fragments. A buffered value projects
   through the default builder unchanged, because the buffered MiniMax decode
