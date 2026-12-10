@@ -2,6 +2,7 @@ defmodule ReqLLM.RequestPlan do
   @moduledoc false
 
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.RequestPlan.Input
 
   @enforce_keys [
     :model,
@@ -13,9 +14,10 @@ defmodule ReqLLM.RequestPlan do
     :provider_module,
     :api_module
   ]
-  defstruct @enforce_keys ++ [warnings: []]
+  defstruct @enforce_keys ++ [warnings: [], router: nil, result_policy: nil, runtime_actions: []]
 
   @type operation :: atom()
+  @type result_policy :: {module(), atom()}
 
   @operations ReqLLM.ModelOperation.execution_operations()
 
@@ -35,7 +37,10 @@ defmodule ReqLLM.RequestPlan do
           options: keyword(),
           provider_module: module(),
           api_module: module(),
-          warnings: [binary()]
+          warnings: [binary()],
+          router: ReqLLM.Router.t() | nil,
+          result_policy: result_policy() | nil,
+          runtime_actions: [ReqLLM.ModelOperation.runtime_action()]
         }
 
   @doc false
@@ -129,6 +134,37 @@ defmodule ReqLLM.RequestPlan do
     end
   end
 
+  @doc """
+  Plans one execution operation from a resolved planning input.
+
+  `ReqLLM.RequestPlan.Input.resolve/4` produces the input for a direct model or a
+  Router. The operation boundary selects the provider module and finishes its
+  own option and input processing before it calls this constructor, so the
+  input's options are the provider-facing options.
+
+  `:req` plans as `from_resolved/5`, `:stream` plans as `from_stream/4`, and an
+  explicit stream transport plans as `from_resolved_stream/5`. Their fields,
+  warnings, and errors are unchanged. The plan also records the Router, the
+  operation's runtime actions, and its result policy from
+  `ReqLLM.ModelOperation`: the buffered policy for `:req` and the stream policy
+  for a stream transport. An operation without a stream policy cannot plan a
+  stream.
+  """
+  @spec from_input(Input.t(), module(), transport() | :stream) :: {:ok, t()} | {:error, term()}
+  def from_input(%Input{operation: operation} = input, provider_module, transport) do
+    with :ok <- validate_resolved_operation(operation),
+         {:ok, plan} <- plan_input(input, provider_module, transport),
+         {:ok, result_policy} <- operation_result_policy(operation, plan.transport) do
+      {:ok,
+       %{
+         plan
+         | router: input.router,
+           result_policy: result_policy,
+           runtime_actions: ReqLLM.ModelOperation.runtime_actions(operation)
+       }}
+    end
+  end
+
   @doc false
   @spec from_stream(LLMDB.Model.t(), operation(), module(), keyword()) ::
           {:ok, t()} | {:error, term()}
@@ -175,6 +211,32 @@ defmodule ReqLLM.RequestPlan do
 
   def openai_surface(%LLMDB.Model{provider: provider}) do
     invalid_parameter("OpenAI surface resolution does not support provider #{inspect(provider)}")
+  end
+
+  defp plan_input(input, provider_module, :req),
+    do: from_resolved(input.model, input.operation, provider_module, input.options, :req)
+
+  defp plan_input(input, provider_module, :stream),
+    do: from_stream(input.model, input.operation, provider_module, input.options)
+
+  defp plan_input(input, provider_module, transport),
+    do:
+      from_resolved_stream(
+        input.model,
+        input.operation,
+        provider_module,
+        input.options,
+        transport
+      )
+
+  defp operation_result_policy(operation, :req),
+    do: {:ok, ReqLLM.ModelOperation.result_policy(operation)}
+
+  defp operation_result_policy(operation, _stream_transport) do
+    case ReqLLM.ModelOperation.stream_result_policy(operation) do
+      nil -> invalid_parameter("request-plan operation #{inspect(operation)} cannot stream")
+      result_policy -> {:ok, result_policy}
+    end
   end
 
   defp validate_resolved_operation(operation) when operation in @operations, do: :ok
