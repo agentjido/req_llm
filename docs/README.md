@@ -1,7 +1,7 @@
 ---
 title: ReqLLM project documentation
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-12-10
 ---
 
 # ReqLLM project documentation
@@ -9,20 +9,13 @@ last-reviewed: 2026-11-15
 This directory is the project knowledge base for contributors. User guides
 remain under `../guides/` because the package and HexDocs use those paths.
 
-## Current V2 direction
+## Current V2 plan and reference
 
-- [V2 direction](decisions/2026-11-15-v2-direction.md) records the accepted
-  architecture consolidation strategy and stable public compatibility shell.
-- [V2 scope](plans/v2-scope.md) defines the delivery boundary, risks, and
-  explicit exclusions.
-- [V2 roadmap](plans/v2-roadmap.md) turns that direction into small,
-  evidence-gated migration steps.
-- [V2 execution plan](plans/v2-execution-plan.md) defines the `release/v2`
-  branch model, Task gate, added steps, and progress ledger.
+- [V2 scope and execution plan](plans/v2-plan.md) is the single authoritative
+  document for V2 direction, scope, architecture, step ledger, defect and risk
+  registers, release-candidate evidence, and open owner decisions.
 - [V2 compatibility matrix](reference/v2-compatibility-matrix/README.md) maps
-  each protected contract to its test and lists suspected defects.
-- [V2 source map](reference/v2-source-map.md) records the evidence from current
-  ReqLLM, issue 830, and the experimental `reqllm_next` repository.
+  each protected contract to its test in `test/contracts/`.
 
 ## Fixed-path project documents
 

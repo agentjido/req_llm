@@ -752,7 +752,7 @@ This approach gives you full control over the Req pipeline, allowing you to add 
 
 ReqLLM has reached v1.0.0. Its [compatibility policy](COMPATIBILITY.md)
 protects the stable core API while the library continues to improve.
-The [V2 roadmap](https://github.com/agentjido/req_llm/blob/main/docs/plans/v2-roadmap.md)
+The [V2 plan](https://github.com/agentjido/req_llm/blob/main/docs/plans/v2-plan.md)
 consolidates the internal architecture while it preserves the public API and
 observable behavior.
 If you run into anything or have suggestions, please open an issue or PR.
