@@ -87,21 +87,6 @@ defmodule ReqLLM.RetryPolicy do
   def retryable_transport?(:buffered, reason), do: reason in @buffered_transport_reasons
   def retryable_transport?(:stream, reason), do: reason in @stream_transport_reasons
 
-  @doc """
-  The measurements both paths report for a retry.
-  """
-  @spec retry_event(non_neg_integer(), term(), integer(), integer(), term()) :: map()
-  def retry_event(attempt, max_retries, delay, duration, http_status) do
-    %{
-      attempt: attempt + 1,
-      next_attempt: attempt + 2,
-      max_retries: max_retries,
-      delay: delay,
-      duration: duration,
-      http_status: http_status
-    }
-  end
-
   defp buffered_failure(%Req.TransportError{reason: reason}), do: {:transport, reason}
 
   defp buffered_failure(%Req.Response{status: status}) when is_integer(status),

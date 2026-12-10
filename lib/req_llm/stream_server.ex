@@ -1200,12 +1200,7 @@ defmodule ReqLLM.StreamServer do
               chunk -> ReqLLM.Provider.ChunkAccumulator.push(msg_acc, chunk)
             end
 
-          telemetry =
-            case {telemetry, public_chunk} do
-              {nil, _chunk} -> nil
-              {context, nil} -> context
-              {context, chunk} -> ReqLLM.Telemetry.observe_stream_chunk(context, chunk)
-            end
+          telemetry = ReqLLM.Telemetry.observe_public_chunk(telemetry, public_chunk)
 
           {new_queue, updated_metadata, obj_acc, telemetry, msg_acc, timing}
         end
@@ -1806,17 +1801,11 @@ defmodule ReqLLM.StreamServer do
   # `gen_ai.output.messages` because the response is not well-formed.
   defp maybe_emit_stream_stop(%{telemetry: telemetry} = state, finish_reason) do
     state = finalize_message_metadata(state)
-    usage = state.metadata[:usage]
 
     telemetry =
-      ReqLLM.Telemetry.stop_request(
-        telemetry,
-        state.metadata,
-        finish_reason: normalize_telemetry_stream_finish_reason(finish_reason),
+      ReqLLM.Telemetry.stop_stream(telemetry, state.metadata, finish_reason,
         http_status: state.http_status,
-        usage: usage,
-        builtin_tool_timing: state.builtin_tool_timing,
-        emit_token_usage?: is_map(usage)
+        builtin_tool_timing: state.builtin_tool_timing
       )
 
     %{state | telemetry: telemetry}
@@ -1825,14 +1814,10 @@ defmodule ReqLLM.StreamServer do
   defp maybe_emit_stream_exception(%{telemetry: nil} = state, _reason), do: state
 
   defp maybe_emit_stream_exception(%{telemetry: telemetry} = state, reason) do
-    usage = state.metadata[:usage]
-
     telemetry =
-      ReqLLM.Telemetry.exception_request(telemetry, reason,
+      ReqLLM.Telemetry.exception_stream(telemetry, reason, state.metadata,
         http_status: state.http_status,
-        usage: usage,
-        builtin_tool_timing: state.builtin_tool_timing,
-        emit_token_usage?: is_map(usage)
+        builtin_tool_timing: state.builtin_tool_timing
       )
 
     %{state | telemetry: telemetry}
@@ -1854,14 +1839,6 @@ defmodule ReqLLM.StreamServer do
     do: %{meta | finish_reason: :incomplete}
 
   defp normalize_public_stream_finish_reason(meta), do: meta
-
-  defp normalize_telemetry_stream_finish_reason("stop"), do: :stop
-  defp normalize_telemetry_stream_finish_reason("length"), do: :length
-  defp normalize_telemetry_stream_finish_reason("tool_use"), do: :tool_calls
-  defp normalize_telemetry_stream_finish_reason("tool_calls"), do: :tool_calls
-  defp normalize_telemetry_stream_finish_reason("cancelled"), do: :cancelled
-  defp normalize_telemetry_stream_finish_reason("incomplete"), do: :incomplete
-  defp normalize_telemetry_stream_finish_reason(finish_reason), do: finish_reason
 
   defp normalize_in_process_event({:chunk, chunk}), do: {:canonical_chunk, chunk}
   defp normalize_in_process_event({:error, reason}), do: {:error, reason}

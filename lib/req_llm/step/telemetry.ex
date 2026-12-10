@@ -19,16 +19,7 @@ defmodule ReqLLM.Step.Telemetry do
 
     original_opts = Keyword.get(opts, :telemetry_original_opts, opts)
 
-    context =
-      Telemetry.new_context(
-        model,
-        original_opts,
-        Keyword.put(
-          extra,
-          :reasoning_contract,
-          Telemetry.reasoning_contract_for(model, original_opts, req)
-        )
-      )
+    context = Telemetry.lifecycle_context(model, original_opts, extra, req)
 
     req
     |> Telemetry.put_request_context(context)
@@ -76,13 +67,10 @@ defmodule ReqLLM.Step.Telemetry do
 
       context ->
         context =
-          if context.request_started? do
-            context
-          else
-            Telemetry.start_request(context, req)
-          end
+          context
+          |> Telemetry.start_request(req)
+          |> Telemetry.exception_request(error)
 
-        context = Telemetry.exception_request(context, error)
         req = Telemetry.put_request_context(req, context)
         {req, error}
     end

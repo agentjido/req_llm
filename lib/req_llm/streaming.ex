@@ -160,21 +160,13 @@ defmodule ReqLLM.Streaming do
            ),
          :ok <- set_fixture_context_if_needed(server_pid, http_context, canonical_json) do
       stream_context =
-        plan.model
-        |> ReqLLM.Telemetry.new_context(
+        ReqLLM.Telemetry.start_stream(
+          plan.model,
           Keyword.put_new(opts, :context, context),
-          mode: :stream,
-          transport: telemetry_transport(Adapter.execution_transport(plan)),
-          operation: plan.operation,
-          reasoning_contract:
-            ReqLLM.Telemetry.reasoning_contract_for(
-              plan.model,
-              Keyword.put_new(opts, :context, context),
-              canonical_json
-            )
+          [transport: Adapter.execution_transport(plan), operation: plan.operation],
+          canonical_json,
+          http_context
         )
-        |> ReqLLM.Telemetry.put_server_from_source(http_context)
-        |> ReqLLM.Telemetry.start_request(canonical_json)
 
       :ok = StreamServer.set_telemetry_context(server_pid, stream_context)
 
@@ -326,10 +318,6 @@ defmodule ReqLLM.Streaming do
 
   defp stream_next_timeout({:configured, _timeout}, _receive_timeout), do: :infinity
   defp stream_next_timeout(:legacy, receive_timeout), do: receive_timeout
-
-  defp telemetry_transport(:websocket), do: :websocket
-  defp telemetry_transport(:in_process), do: :in_process
-  defp telemetry_transport(:finch), do: :finch
 
   defp protocol_parser_for_transport(:websocket),
     do: &ReqLLM.Streaming.WebSocketProtocol.parse_message/2
