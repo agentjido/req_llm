@@ -67,6 +67,7 @@ defmodule ReqLLM.Telemetry do
   - `ReqLLM.Telemetry.OpenTelemetry` — dependency-free OTel mapper
   """
 
+  alias ReqLLM.Provider.FinishReason
   alias ReqLLM.Response
   alias ReqLLM.Telemetry.Payload
   alias ReqLLM.Telemetry.Summary
@@ -544,7 +545,7 @@ defmodule ReqLLM.Telemetry do
     usage = metadata[:usage]
 
     stop_request(context, metadata,
-      finish_reason: stream_finish_reason(finish_reason),
+      finish_reason: FinishReason.normalize(:telemetry_stream, finish_reason),
       http_status: facts[:http_status],
       usage: usage,
       builtin_tool_timing: facts[:builtin_tool_timing],
@@ -564,14 +565,6 @@ defmodule ReqLLM.Telemetry do
       emit_token_usage?: is_map(usage)
     )
   end
-
-  defp stream_finish_reason("stop"), do: :stop
-  defp stream_finish_reason("length"), do: :length
-  defp stream_finish_reason("tool_use"), do: :tool_calls
-  defp stream_finish_reason("tool_calls"), do: :tool_calls
-  defp stream_finish_reason("cancelled"), do: :cancelled
-  defp stream_finish_reason("incomplete"), do: :incomplete
-  defp stream_finish_reason(finish_reason), do: finish_reason
 
   @doc false
   @spec buffered_token_usage(Req.Request.t(), LLMDB.Model.t(), map(), map()) :: map()
@@ -1188,11 +1181,10 @@ defmodule ReqLLM.Telemetry do
   end
 
   defp finish_reason_from_response(%Response{} = response),
-    do: normalize_finish_reason(response.finish_reason)
+    do: FinishReason.normalize(:telemetry_summary, response.finish_reason)
 
   defp finish_reason_from_response(body) when is_map(body) do
-    fetch_value(body, :finish_reason)
-    |> normalize_finish_reason()
+    FinishReason.normalize(:telemetry_summary, fetch_value(body, :finish_reason))
   end
 
   defp finish_reason_from_response(_), do: nil
@@ -1203,29 +1195,6 @@ defmodule ReqLLM.Telemetry do
 
   defp http_status_from_error(%{status: status}) when is_integer(status), do: status
   defp http_status_from_error(_), do: nil
-
-  defp normalize_finish_reason(reason)
-       when reason in [
-              :stop,
-              :length,
-              :tool_calls,
-              :content_filter,
-              :error,
-              :cancelled,
-              :incomplete,
-              :unknown
-            ],
-       do: reason
-
-  defp normalize_finish_reason("stop"), do: :stop
-  defp normalize_finish_reason("length"), do: :length
-  defp normalize_finish_reason("tool_calls"), do: :tool_calls
-  defp normalize_finish_reason("tool_use"), do: :tool_calls
-  defp normalize_finish_reason("content_filter"), do: :content_filter
-  defp normalize_finish_reason("cancelled"), do: :cancelled
-  defp normalize_finish_reason("incomplete"), do: :incomplete
-  defp normalize_finish_reason("error"), do: :error
-  defp normalize_finish_reason(_), do: nil
 
   defp extract_reasoning_tokens(nil), do: nil
 

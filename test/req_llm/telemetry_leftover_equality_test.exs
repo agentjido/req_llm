@@ -121,13 +121,50 @@ defmodule ReqLLM.TelemetryLeftoverEqualityTest.OldChunkAccumulatorFinalize do
   end
 end
 
+defmodule ReqLLM.TelemetryLeftoverEqualityTest.OldTelemetryFinishReason do
+  @moduledoc false
+
+  def stream_finish_reason("stop"), do: :stop
+  def stream_finish_reason("length"), do: :length
+  def stream_finish_reason("tool_use"), do: :tool_calls
+  def stream_finish_reason("tool_calls"), do: :tool_calls
+  def stream_finish_reason("cancelled"), do: :cancelled
+  def stream_finish_reason("incomplete"), do: :incomplete
+  def stream_finish_reason(finish_reason), do: finish_reason
+
+  def normalize_finish_reason(reason)
+      when reason in [
+             :stop,
+             :length,
+             :tool_calls,
+             :content_filter,
+             :error,
+             :cancelled,
+             :incomplete,
+             :unknown
+           ],
+      do: reason
+
+  def normalize_finish_reason("stop"), do: :stop
+  def normalize_finish_reason("length"), do: :length
+  def normalize_finish_reason("tool_calls"), do: :tool_calls
+  def normalize_finish_reason("tool_use"), do: :tool_calls
+  def normalize_finish_reason("content_filter"), do: :content_filter
+  def normalize_finish_reason("cancelled"), do: :cancelled
+  def normalize_finish_reason("incomplete"), do: :incomplete
+  def normalize_finish_reason("error"), do: :error
+  def normalize_finish_reason(_), do: nil
+end
+
 defmodule ReqLLM.TelemetryLeftoverEqualityTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
 
   alias ReqLLM.Provider.ChunkAccumulator
+  alias ReqLLM.Provider.FinishReason
   alias ReqLLM.StreamChunk
+  alias ReqLLM.TelemetryLeftoverEqualityTest.OldTelemetryFinishReason
   alias ReqLLM.TelemetryLeftoverEqualityTest.OldChunkAccumulatorFinalize
 
   require Logger
@@ -302,6 +339,78 @@ defmodule ReqLLM.TelemetryLeftoverEqualityTest do
         assert log == []
         assert old == new, "#{name}: old and new differ"
       end
+    end
+  end
+
+  describe "telemetry finish reasons" do
+    @vocabulary_strings ~w(
+      stop length tool_calls tool_use content_filter cancelled incomplete error unknown
+      completed end_turn max_tokens max_output_tokens stop_sequence
+      model_context_window_exceeded pause_turn refusal content_filtered
+      guardrail_intervened malformed_model_output malformed_tool_use
+      STOP MAX_TOKENS SAFETY RECITATION BLOCKLIST PROHIBITED_CONTENT SPII LANGUAGE
+      IMAGE_SAFETY IMAGE_PROHIBITED_CONTENT IMAGE_RECITATION OTHER
+      requires_action requires_continuation budget_exceeded failed in_progress queued
+      tool_call function_call
+    )
+
+    defp finish_reason_inputs do
+      strings =
+        Enum.flat_map(@vocabulary_strings, fn string ->
+          [string, String.upcase(string), String.downcase(string), String.capitalize(string)]
+        end)
+
+      atoms =
+        Enum.map(@vocabulary_strings, &String.to_atom/1) ++
+          [:stop, :length, :tool_calls, :content_filter, :error, :cancelled, :incomplete] ++
+          [:unknown, :tool_use, :end_turn, :max_tokens, :completed, true, false, nil]
+
+      others = [
+        "",
+        " stop",
+        "stop ",
+        0,
+        1,
+        200,
+        -1,
+        1.0,
+        %{},
+        %{"finish_reason" => "stop"},
+        %{finish_reason: :stop},
+        [],
+        ["stop"],
+        {:stop},
+        {"stop", nil},
+        <<255>>,
+        make_ref()
+      ]
+
+      Enum.uniq(strings ++ atoms ++ others)
+    end
+
+    test "the stream stop table equals FinishReason.normalize(:telemetry_stream, _)" do
+      inputs = finish_reason_inputs()
+
+      mismatches =
+        for input <- inputs,
+            OldTelemetryFinishReason.stream_finish_reason(input) !==
+              FinishReason.normalize(:telemetry_stream, input),
+            do: input
+
+      assert mismatches == []
+      assert length(inputs) > 150
+    end
+
+    test "the response table equals FinishReason.normalize(:telemetry_summary, _)" do
+      inputs = finish_reason_inputs()
+
+      mismatches =
+        for input <- inputs,
+            OldTelemetryFinishReason.normalize_finish_reason(input) !==
+              FinishReason.normalize(:telemetry_summary, input),
+            do: input
+
+      assert mismatches == []
     end
   end
 
