@@ -398,7 +398,7 @@ defmodule ReqLLM.TelemetryPathEqualityTest do
          }}
       ])
 
-    ReqLLM.embed("openai:text-embedding-3-small", "hello",
+    ReqLLM.embed(%{provider: :openai, id: "text-embedding-3-small"}, "hello",
       base_url: peer.url,
       api_key: "contract-key"
     )
