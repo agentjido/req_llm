@@ -5,13 +5,6 @@ defmodule ReqLLM.UsageHelpersTest do
     test "build defaults to call unit" do
       assert ReqLLM.Usage.Tool.build(:web_search, 2) == %{web_search: %{count: 2, unit: :call}}
     end
-
-    test "count respects unit matching" do
-      usage = %{tool_usage: %{web_search: %{count: 3, unit: "query"}}}
-
-      assert ReqLLM.Usage.Tool.count(usage, :web_search, :query) == 3
-      assert ReqLLM.Usage.Tool.count(usage, :web_search, :call) == 0
-    end
   end
 
   describe "ReqLLM.Usage.Image" do

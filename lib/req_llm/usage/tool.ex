@@ -33,21 +33,6 @@ defmodule ReqLLM.Usage.Tool do
 
   def entry(_, _), do: %{}
 
-  @spec count(map(), atom() | String.t(), any()) :: number()
-  def count(usage, tool, component_unit) do
-    tool_usage = MapAccess.get(usage, :tool_usage, %{}) |> normalize()
-    entry = entry(tool_usage, tool)
-    count = MapAccess.get(entry, :count, 0)
-    component_unit = normalize_unit(component_unit)
-    usage_unit = normalize_unit(MapAccess.get(entry, :unit))
-
-    if unit_match?(component_unit, usage_unit) do
-      count
-    else
-      0
-    end
-  end
-
   @spec build(atom() | String.t(), number(), any()) :: map()
   def build(tool, count, unit \\ nil)
 
@@ -63,11 +48,6 @@ defmodule ReqLLM.Usage.Tool do
   def normalize_unit(unit) when is_atom(unit), do: Atom.to_string(unit)
   def normalize_unit(unit) when is_binary(unit), do: unit
   def normalize_unit(_), do: nil
-
-  @spec unit_match?(String.t() | nil, String.t() | nil) :: boolean()
-  def unit_match?(component_unit, usage_unit) do
-    component_unit == nil or usage_unit == nil or component_unit == usage_unit
-  end
 
   defp ensure_map(value) when is_map(value), do: value
   defp ensure_map(_), do: %{}
