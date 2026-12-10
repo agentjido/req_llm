@@ -63,7 +63,7 @@ defmodule ReqLLM.Providers.ResponsesToolSchemaTest do
   end
 
   defp provider_config(:azure) do
-    {ReqLLM.model!("azure:gpt-5"),
+    {ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4"),
      [api_key: "test-key", base_url: "https://example.openai.azure.com/openai/v1"]}
   end
 

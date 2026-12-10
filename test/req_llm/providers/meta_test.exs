@@ -28,11 +28,11 @@ defmodule ReqLLM.Providers.MetaTest do
 
     test "provider is discoverable and Muse resolves from LLMDB" do
       assert {:ok, Meta} = ReqLLM.provider(:meta)
-      assert {:ok, model} = ReqLLM.model("meta:muse-spark-1.1")
+      assert {:ok, model} = ReqLLM.model("meta:muse-wonder-1.0")
       assert model.provider == :meta
-      assert model.id == "muse-spark-1.1"
-      assert model.cost.input == 1.25
-      assert model.cost.output == 4.25
+      assert model.id == "muse-wonder-1.0"
+      assert model.cost.input == 4.0
+      assert model.cost.output == 20.0
     end
 
     test "Meta models use the Responses response builder" do

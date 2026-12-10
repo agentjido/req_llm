@@ -248,7 +248,8 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
 
   for model_id <- ["claude-haiku-4-5@20251001", "mistral-small-2503", "zai-org/glm-4.7-maas"] do
     test "Vertex keeps assistant prefill for #{model_id}" do
-      model = ReqLLM.model!("google_vertex:" <> unquote(model_id))
+      model = vertex_model(unquote(model_id))
+
       context = Context.new([Context.user("Translate hello"), Context.assistant("Translation:")])
       opts = [access_token: "test-token", project_id: "test-project", region: "us-central1"]
 
@@ -256,6 +257,11 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
       assert {:ok, %Finch.Request{}} = GoogleVertex.attach_stream(model, context, opts, nil)
     end
   end
+
+  defp vertex_model("zai-org/glm-4.7-maas" = id),
+    do: ReqLLM.Test.ModelFixtures.vertex_openai(id, "glm")
+
+  defp vertex_model(id), do: ReqLLM.model!(%{provider: :google_vertex, id: id})
 
   defp tool_context do
     Context.new([

@@ -262,7 +262,7 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
     end
 
     test "prepare_request(:compact) targets the v1 GA compaction endpoint" do
-      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
       {:ok, request} =
@@ -281,7 +281,7 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
     end
 
     test "prepare_request(:compact) appends api-version on the legacy base URL" do
-      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
       {:ok, request} =

@@ -1,29 +1,12 @@
 defmodule ReqLLM.CatalogGatewayRerankTest do
   use ExUnit.Case, async: false
 
-  alias LLMDB.{Catalog, Model, Provider, Store}
+  alias LLMDB.Model
   alias ReqLLM.Providers.CatalogGateway
 
   @moduletag contract: :public_api
 
   setup_all do
-    snapshot = Store.snapshot()
-    opts = Store.last_opts()
-
-    ExUnit.Callbacks.on_exit(fn ->
-      if snapshot, do: Store.put!(snapshot, opts), else: Store.clear!()
-    end)
-
-    provider =
-      Provider.new!(%{
-        id: :albert,
-        name: "Albert API",
-        runtime: %{
-          base_url: "https://api.albert.etalab.gouv.fr/v1",
-          auth: %{type: "bearer", env: ["ALBERT_API_KEY"]}
-        }
-      })
-
     model = %Model{
       provider: :albert,
       id: "bge-reranker-v2-m3",
@@ -42,14 +25,6 @@ defmodule ReqLLM.CatalogGatewayRerankTest do
       catalog_only: false
     }
 
-    catalog =
-      Catalog.build([provider], [model], [model],
-        filters: %{allow: :all, deny: %{}},
-        loaded_at: nil,
-        digest: "catalog-gateway-rerank-test"
-      )
-
-    Store.put!(catalog, [])
     %{model: model}
   end
 

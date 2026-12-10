@@ -7,8 +7,6 @@ defmodule ReqLLM.Coverage.OpenAI.WebSearchTest do
   @moduletag provider: "openai"
   @moduletag timeout: 180_000
 
-  @model_spec "openai:gpt-5-mini"
-
   # Chat Completions serves web search only on `*-search-preview` models, and
   # enables it through the `web_search_options` body field rather than a tool.
   # This is the surface that returns citations in the nested `url_citation`
@@ -26,7 +24,7 @@ defmodule ReqLLM.Coverage.OpenAI.WebSearchTest do
 
     {:ok, response} =
       ReqLLM.generate_text(
-        @model_spec,
+        ReqLLM.Test.ModelFixtures.openai_gpt5("gpt-5-mini"),
         "Use web search to find one recent AI model announcement and cite the source.",
         opts
       )
@@ -53,7 +51,7 @@ defmodule ReqLLM.Coverage.OpenAI.WebSearchTest do
 
     {:ok, stream_response} =
       ReqLLM.stream_text(
-        @model_spec,
+        ReqLLM.Test.ModelFixtures.openai_gpt5("gpt-5-mini"),
         "Use web search to find one recent AI model announcement and cite the source.",
         opts
       )

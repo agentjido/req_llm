@@ -1,5 +1,18 @@
 defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
+
+  setup_all do
+    if ReqLLM.Test.CatalogFixture.installed_models?() do
+      models =
+        ~w(gpt-4o gpt-4o-mini gpt-4o-2024-08-06 gpt-4o-2024-11-20)
+        |> Enum.map(&ReqLLM.Test.ModelFixtures.openai_4o/1)
+        |> Enum.reject(&LLMDB.allowed?/1)
+
+      ReqLLM.Test.CatalogFixture.install!(:req_llm_openai_capability_fixtures, models)
+    end
+
+    :ok
+  end
 
   alias ReqLLM.Tool
 
@@ -177,13 +190,13 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
   describe "capability detection" do
     test "supports_strict_tools? returns true for gpt-4o-2024-08-06" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      assert {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
 
       assert get_in(model.capabilities, [:tools, :strict]) == true
     end
 
-    test "supports_strict_tools? returns true for gpt-4o alias" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
+    test "supports_strict_tools? returns true for the gpt-4o model" do
+      assert {:ok, model} = ReqLLM.model("openai:gpt-4o")
 
       assert get_in(model.capabilities, [:tools, :strict]) == true
     end

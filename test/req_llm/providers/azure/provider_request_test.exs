@@ -70,7 +70,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRequestTest do
     end
 
     test "warns and ignores logprobs options on Responses API requests" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-4o")
       {{:ok, request}, log} = with_log(fn -> prepare_chat_with_logprobs(model) end)
 
       assert log =~ "openai_logprobs"

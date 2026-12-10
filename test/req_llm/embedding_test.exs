@@ -51,6 +51,22 @@ defmodule ReqLLM.EmbeddingTest do
     :ok
   end
 
+  defp capture_request_start do
+    handler_id = make_ref()
+
+    :ok =
+      :telemetry.attach(
+        handler_id,
+        [:req_llm, :request, :start],
+        fn _name, _measurements, metadata, test_pid ->
+          if self() == test_pid, do: send(test_pid, {:request_start, metadata})
+        end,
+        self()
+      )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+  end
+
   describe "supported_models/0" do
     test "returns list of available embedding models" do
       models = Embedding.supported_models()
@@ -135,8 +151,8 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "accepts mistral embedding models via provider fallback" do
-      assert {:ok, %LLMDB.Model{provider: :mistral, id: "mistral-embed"}} =
-               Embedding.validate_model("mistral:mistral-embed")
+      assert {:ok, %LLMDB.Model{provider: :mistral, id: "fixture-embed"}} =
+               Embedding.validate_model("mistral:fixture-embed")
     end
   end
 
@@ -332,17 +348,7 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "summarizes content parts in request telemetry without their bytes" do
-      test_pid = self()
-      handler_id = "embedding-request-start-#{System.unique_integer([:positive])}"
-
-      :telemetry.attach(
-        handler_id,
-        [:req_llm, :request, :start],
-        fn _name, _measurements, metadata, _ -> send(test_pid, {:request_start, metadata}) end,
-        nil
-      )
-
-      on_exit(fn -> :telemetry.detach(handler_id) end)
+      capture_request_start()
 
       Req.Test.stub(__MODULE__.VertexTelemetry, fn conn ->
         Req.Test.json(conn, %{"embeddings" => [%{"values" => [1.0]}, %{"values" => [1.0]}]})
@@ -371,17 +377,7 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "reports a data URL in request telemetry by media type and size only" do
-      test_pid = self()
-      handler_id = "embedding-data-url-start-#{System.unique_integer([:positive])}"
-
-      :telemetry.attach(
-        handler_id,
-        [:req_llm, :request, :start],
-        fn _name, _measurements, metadata, _ -> send(test_pid, {:request_start, metadata}) end,
-        nil
-      )
-
-      on_exit(fn -> :telemetry.detach(handler_id) end)
+      capture_request_start()
 
       Req.Test.stub(__MODULE__.VertexDataUrlTelemetry, fn conn ->
         Req.Test.json(conn, %{"embedding" => %{"values" => [1.0]}})
@@ -469,17 +465,7 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "reports a mixed-case data URL in request telemetry by media type and size only" do
-      test_pid = self()
-      handler_id = "embedding-mixed-case-data-url-#{System.unique_integer([:positive])}"
-
-      :telemetry.attach(
-        handler_id,
-        [:req_llm, :request, :start],
-        fn _name, _measurements, metadata, _ -> send(test_pid, {:request_start, metadata}) end,
-        nil
-      )
-
-      on_exit(fn -> :telemetry.detach(handler_id) end)
+      capture_request_start()
 
       Req.Test.stub(__MODULE__.VertexMixedCaseDataUrl, fn conn ->
         assert %{"content" => %{"parts" => [%{"inlineData" => %{"mimeType" => "image/jpeg"}}]}} =

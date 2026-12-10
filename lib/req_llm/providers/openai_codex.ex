@@ -893,13 +893,22 @@ defmodule ReqLLM.Providers.OpenAICodex do
   @doc false
   @spec resolved_uncataloged_model(String.t()) :: {:ok, LLMDB.Model.t()} | {:inline, map()}
   def resolved_uncataloged_model(model_id) do
-    case LLMDB.model(:openai, model_id) do
+    case resolve_openai_model(model_id) do
       {:ok, %LLMDB.Model{} = model} ->
         provider_model_id = model.provider_model_id || model.id || model.model
         {:ok, %{model | provider: :openai_codex, provider_model_id: provider_model_id}}
 
       {:error, _reason} ->
         {:inline, %{provider: :openai_codex, id: model_id}}
+    end
+  end
+
+  defp resolve_openai_model(model_id) do
+    with {:module, llmdb} <- Code.ensure_loaded(LLMDB),
+         true <- function_exported?(llmdb, :model, 3) do
+      Function.capture(llmdb, :model, 2).({:openai, model_id}, request: true)
+    else
+      _ -> LLMDB.model(:openai, model_id)
     end
   end
 

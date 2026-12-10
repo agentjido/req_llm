@@ -26,8 +26,7 @@ defmodule ReqLLM.ModelResolver do
     |> Map.from_struct()
     |> Enum.reject(fn {_key, value} -> is_nil(value) end)
     |> Map.new()
-    |> LLMDB.Enrich.enrich_model()
-    |> LLMDB.Model.new()
+    |> new_inline_model()
     |> normalize_model_result()
   end
 
@@ -35,8 +34,7 @@ defmodule ReqLLM.ModelResolver do
     case normalize_inline_model_attrs(attrs) do
       {:ok, normalized_attrs} ->
         normalized_attrs
-        |> LLMDB.Enrich.enrich_model()
-        |> LLMDB.Model.new()
+        |> new_inline_model()
         |> normalize_inline_model_result(normalized_attrs)
 
       {:error, _} = error ->
@@ -64,10 +62,40 @@ defmodule ReqLLM.ModelResolver do
   end
 
   def resolve(spec, provider_lookup) when is_binary(spec) do
-    case parse_string_model_spec(spec, provider_lookup) do
-      {:ok, {provider, model_id}} ->
+    format = string_model_spec_format(spec, provider_lookup)
+
+    case resolve_request_model(spec, format) do
+      {:ok, model} ->
+        normalize_model_result({:ok, model})
+
+      {:error, {:not_found, provider, model_id}} ->
         provider
-        |> resolve_catalog_model(model_id, provider_lookup)
+        |> resolve_provider_model_fallback(model_id, {:error, :not_found}, provider_lookup)
+        |> normalize_model_result()
+
+      {:error, :unknown_provider} ->
+        spec
+        |> resolve_string_model_fallback({:error, :unknown_provider}, provider_lookup)
+        |> normalize_model_result()
+
+      :use_catalog ->
+        resolve_string_model(spec, format, provider_lookup)
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  def resolve(other, _provider_lookup) do
+    {:error,
+     ReqLLM.Error.Validation.Error.exception(message: "Invalid model spec: #{inspect(other)}")}
+  end
+
+  defp resolve_string_model(spec, format, provider_lookup) do
+    case LLMDB.parse(spec, format) do
+      {:ok, {provider, model_id}} ->
+        {provider, model_id}
+        |> resolve_loaded_catalog_model(provider_lookup)
         |> normalize_model_result()
 
       {:error, _reason} = error ->
@@ -75,11 +103,6 @@ defmodule ReqLLM.ModelResolver do
         |> resolve_string_model_fallback(error, provider_lookup)
         |> normalize_model_result()
     end
-  end
-
-  def resolve(other, _provider_lookup) do
-    {:error,
-     ReqLLM.Error.Validation.Error.exception(message: "Invalid model spec: #{inspect(other)}")}
   end
 
   defp normalize_model_result({:ok, %LLMDB.Model{} = model}) do
@@ -101,6 +124,18 @@ defmodule ReqLLM.ModelResolver do
         api_id = model.provider_model_id || resolved_id
         {base_api_id, _api_prefix} = LLMDB.Spec.strip_prefix(provider, api_id)
         {:ok, %{model | provider_model_id: prefix <> base_api_id}}
+    end
+  end
+
+  defp new_inline_model(attrs) do
+    with {:module, model_module} <- Code.ensure_loaded(LLMDB.Model),
+         true <- function_exported?(model_module, :new_inline, 1) do
+      Function.capture(model_module, :new_inline, 1).(attrs)
+    else
+      _ ->
+        legacy_enrich = Module.concat(LLMDB, "Enrich")
+        enriched = Function.capture(legacy_enrich, :enrich_model, 1).(attrs)
+        LLMDB.Model.new(enriched)
     end
   end
 
@@ -258,7 +293,22 @@ defmodule ReqLLM.ModelResolver do
   defp token_component_id(:cache_read), do: "token.cache_read"
 
   defp resolve_catalog_model(provider, model_id, provider_lookup) do
-    case LLMDB.Spec.resolve({provider, model_id}) do
+    spec = {provider, model_id}
+
+    case resolve_request_model(spec, []) do
+      {:ok, model} ->
+        {:ok, model}
+
+      {:error, reason} ->
+        resolve_provider_model_fallback(provider, model_id, {:error, reason}, provider_lookup)
+
+      :use_catalog ->
+        resolve_loaded_catalog_model(spec, provider_lookup)
+    end
+  end
+
+  defp resolve_loaded_catalog_model({provider, model_id} = spec, provider_lookup) do
+    case LLMDB.Spec.resolve(spec) do
       {:ok, {resolved_provider, resolved_id, %LLMDB.Model{} = model}} ->
         apply_resolved_route(resolved_provider, resolved_id, model)
 
@@ -267,20 +317,26 @@ defmodule ReqLLM.ModelResolver do
     end
   end
 
-  defp parse_string_model_spec(spec, provider_lookup) do
-    format =
-      case String.split(spec, "@", parts: 2) do
-        [_model_id, provider_name] ->
-          case provider_atom_from_string(String.trim(provider_name), provider_lookup) do
-            {:ok, _provider} -> [format: :at]
-            _ -> []
-          end
+  defp resolve_request_model(spec, format) do
+    with {:module, llmdb} <- Code.ensure_loaded(LLMDB),
+         true <- function_exported?(llmdb, :model, 3) do
+      Function.capture(llmdb, :model, 2).(spec, Keyword.put(format, :request, true))
+    else
+      _ -> :use_catalog
+    end
+  end
 
-        _ ->
-          []
-      end
+  defp string_model_spec_format(spec, provider_lookup) do
+    case String.split(spec, "@", parts: 2) do
+      [_model_id, provider_name] ->
+        case provider_atom_from_string(String.trim(provider_name), provider_lookup) do
+          {:ok, _provider} -> [format: :at]
+          _ -> []
+        end
 
-    LLMDB.Spec.parse_spec(spec, format)
+      _ ->
+        []
+    end
   end
 
   defp resolve_string_model_fallback(
