@@ -216,6 +216,7 @@ These are small corrections. They do not depend on V2.
 | H2 | Remove `ReqLLM.Model.Metadata`, `ReqLLM.Metadata`, and `ReqLLM.Capability` from the documentation groups in `mix.exs`. These modules do not exist. |
 | H3 | Correct `AGENTS.md`. It names `ReqLLM.Provider.DSL`, which does not exist. |
 | H4 | Find out if option processing differs between buffered and streamed requests. 20 of 36 files that define `attach_stream` call `Options.process`. This can be a defect. |
+| H5 | `test/req_llm/embedding_test.exs:471` fails at random. Its telemetry handler receives `[:req_llm, :request, :start]` events from other async tests and reads `request_payload` from the first one. Filter the event by request, or make the test synchronous. |
 
 ## Gates
 
@@ -287,6 +288,7 @@ evidence is recorded here.
 | V2-07 | Complete 2026-12-09 | `v2/07-split-provider-defaults` | `dc99f3ed` | `defaults.ex` 2,257 to 550 lines, 7 internal modules. Public functions, docs status, specs, and `__using__` output equal to before. Line compare shows a verbatim move. |
 | V2-02 | Complete 2026-12-09 | `v2/02-operation-descriptor` | `f0eff601` | 14 execution operations in the descriptor. `ModelInput` and `RequestPlan` read it. 20 tests added. |
 | Wave 2 gate | Passed 2026-12-09 on `f0eff601` | | | `mix test`: 6675 passed, 0 failed. `mix quality`: passed. Coverage replay: 207 of 222, same failed tests as the baseline. |
+| V2-10 | Complete in part 2026-12-09 | `v2/10-context-accessors` | `51924969` | About 43 read sites that assert the struct use `Context.to_list/1` or the internal `Context.tools/1`. Sites with no struct assertion, clause-selecting patterns, and `Map.get(context, :tools, ...)` reads stay. `mix test`: 6675 passed in 4 of 6 runs; the other 2 runs failed the test in H5 only. `mix quality`: passed. Coverage replay equal to the baseline. |
 
 ### Coverage replay baseline
 
