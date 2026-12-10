@@ -86,7 +86,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.Usage do
 
       "incomplete" ->
         reason = get_in(body, ["incomplete_details", "reason"]) || "length"
-        normalize_finish_reason(reason)
+        ReqLLM.Provider.FinishReason.normalize(:openai_responses, reason)
 
       _ ->
         :stop
@@ -257,13 +257,4 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.Usage do
   end
 
   defp update_tool_count(counts, _tool, _count), do: counts
-
-  @doc false
-  def normalize_finish_reason("stop"), do: :stop
-  def normalize_finish_reason("length"), do: :length
-  def normalize_finish_reason("max_tokens"), do: :length
-  def normalize_finish_reason("max_output_tokens"), do: :length
-  def normalize_finish_reason("tool_calls"), do: :tool_calls
-  def normalize_finish_reason("content_filter"), do: :content_filter
-  def normalize_finish_reason(_), do: :error
 end

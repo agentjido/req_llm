@@ -88,9 +88,7 @@ defmodule ReqLLM.Providers.Meta.Llama do
   @doc """
   Normalizes Meta's native stop reason.
   """
-  def parse_stop_reason("stop"), do: :stop
-  def parse_stop_reason("length"), do: :length
-  def parse_stop_reason(_reason), do: :stop
+  def parse_stop_reason(reason), do: ReqLLM.Provider.FinishReason.normalize(:llama, reason)
 
   defp format_message(%{role: role, content: content}) when is_binary(content) do
     "<|start_header_id|>#{role}<|end_header_id|>\n\n#{content}<|eot_id|>"

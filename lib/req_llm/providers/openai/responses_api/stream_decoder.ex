@@ -37,7 +37,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
 
   import ReqLLM.Providers.OpenAI.ResponsesAPI.Usage,
     only: [
-      normalize_finish_reason: 1,
       normalize_responses_usage: 2,
       response_token_usage: 1,
       response_usage: 1,
@@ -217,7 +216,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
       data,
       %{
         terminal?: true,
-        finish_reason: normalize_finish_reason(reason)
+        finish_reason: ReqLLM.Provider.FinishReason.normalize(:openai_responses, reason)
       },
       model.provider,
       state

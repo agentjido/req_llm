@@ -219,10 +219,8 @@ defmodule ReqLLM.Compaction do
 
   defp handle_response(%Req.Response{status: status, body: body}) do
     {:error,
-     ReqLLM.Error.API.Request.exception(
-       reason: "HTTP #{status}: compaction request failed",
-       status: status,
-       response_body: body
+     ReqLLM.HTTPErrorMapping.from_response(:operation, status, nil, body,
+       failure: "compaction request failed"
      )}
   end
 

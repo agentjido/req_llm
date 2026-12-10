@@ -201,10 +201,8 @@ defmodule ReqLLM.Transcription do
 
         %Req.Response{status: status, body: body} ->
           {:error,
-           ReqLLM.Error.API.Request.exception(
-             reason: "HTTP #{status}: Transcription request failed",
-             status: status,
-             response_body: body
+           ReqLLM.HTTPErrorMapping.from_response(:operation, status, nil, body,
+             failure: "Transcription request failed"
            )}
       end)
     end

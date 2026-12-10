@@ -301,7 +301,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
     stop_reason = response_body["stopReason"]
     usage = response_body["usage"]
     message = parse_message(message_data)
-    finish_reason = map_stop_reason(stop_reason)
+    finish_reason = ReqLLM.Provider.FinishReason.normalize(:bedrock_converse, stop_reason)
 
     metadata = %{
       response_id: get_in(response_body, ["output", "messageId"]) || "unknown",
@@ -608,7 +608,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
       %{"messageStop" => stop_data} ->
         # End of message with stop reason
         stop_reason = stop_data["stopReason"]
-        {:ok, ReqLLM.StreamChunk.meta(%{finish_reason: map_stop_reason(stop_reason)})}
+
+        {:ok,
+         ReqLLM.StreamChunk.meta(%{
+           finish_reason: ReqLLM.Provider.FinishReason.normalize(:bedrock_converse, stop_reason)
+         })}
 
       %{"metadata" => metadata} ->
         provider_meta =
@@ -1497,15 +1501,4 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
       input_includes_cached: false
     }
   end
-
-  defp map_stop_reason("end_turn"), do: :stop
-  defp map_stop_reason("tool_use"), do: :tool_calls
-  defp map_stop_reason("max_tokens"), do: :length
-  defp map_stop_reason("model_context_window_exceeded"), do: :length
-  defp map_stop_reason("stop_sequence"), do: :stop
-  defp map_stop_reason("content_filtered"), do: :content_filter
-  defp map_stop_reason("guardrail_intervened"), do: :content_filter
-  defp map_stop_reason("malformed_model_output"), do: :error
-  defp map_stop_reason("malformed_tool_use"), do: :error
-  defp map_stop_reason(_), do: :unknown
 end

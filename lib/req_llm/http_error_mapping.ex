@@ -3,7 +3,7 @@ defmodule ReqLLM.HTTPErrorMapping do
 
   alias ReqLLM.MapAccess
 
-  @type source :: :buffered | :stream
+  @type source :: :buffered | :stream | :operation
   @type api_error :: %ReqLLM.Error.API.Request{}
 
   @buffered_messages %{
@@ -22,6 +22,9 @@ defmodule ReqLLM.HTTPErrorMapping do
     * `:request_body` - the `:buffered` request body
     * `:use_body_as_reason?` - on the `:stream` path, a non-empty plain-text
       body becomes the reason, defaults to `false`
+    * `:failure` - on the `:operation` path, the text after `"HTTP <status>: "`
+      in the reason; the `:operation` path keeps the body as given and ignores
+      the headers
   """
   @spec from_response(source(), term(), term(), term(), keyword()) :: api_error()
   def from_response(:buffered, status, headers, body, context) do
@@ -48,6 +51,14 @@ defmodule ReqLLM.HTTPErrorMapping do
       provider_code: provider_code(error_body),
       kind: error_kind(error_body),
       retryable: retryable_status?(status)
+    )
+  end
+
+  def from_response(:operation, status, _headers, body, context) do
+    ReqLLM.Error.API.Request.exception(
+      reason: "HTTP #{status}: #{Keyword.fetch!(context, :failure)}",
+      status: status,
+      response_body: body
     )
   end
 

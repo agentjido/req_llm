@@ -3,6 +3,7 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
 
   alias ReqLLM.Provider.Defaults.OpenAIUsage
   alias ReqLLM.Provider.Defaults.ResponseBuilder
+  alias ReqLLM.Provider.FinishReason
 
   @spec decode_response_body_openai_format(map(), LLMDB.Model.t()) ::
           {:ok, ReqLLM.Response.t()} | {:error, term()}
@@ -21,7 +22,7 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
     usage = OpenAIUsage.parse_openai_usage(Map.get(data, "usage"), choices)
     first_choice = Enum.at(choices, 0, %{})
 
-    finish_reason = parse_openai_finish_reason(Map.get(first_choice, "finish_reason"))
+    finish_reason = FinishReason.normalize(:openai_chat, Map.get(first_choice, "finish_reason"))
 
     {content_chunks, raw_message} =
       case first_choice do
@@ -115,7 +116,7 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
             finish_reason = Map.get(choice, "finish_reason")
 
             if finish_reason do
-              normalized_reason = parse_openai_finish_reason(finish_reason)
+              normalized_reason = FinishReason.normalize(:openai_chat, finish_reason)
 
               meta_chunk =
                 ReqLLM.StreamChunk.meta(
@@ -487,13 +488,4 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
        decoded_arguments: arguments
      }}
   end
-
-  defp parse_openai_finish_reason("stop"), do: :stop
-  defp parse_openai_finish_reason("length"), do: :length
-  defp parse_openai_finish_reason("tool_calls"), do: :tool_calls
-  defp parse_openai_finish_reason("content_filter"), do: :content_filter
-  defp parse_openai_finish_reason("max_tokens"), do: :length
-  defp parse_openai_finish_reason("max_output_tokens"), do: :length
-  defp parse_openai_finish_reason(reason) when is_binary(reason), do: :error
-  defp parse_openai_finish_reason(_), do: nil
 end

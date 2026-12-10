@@ -7,7 +7,6 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
     only: [
       extract_grounding_metadata: 1,
       first_candidate_parts: 1,
-      normalize_google_finish_reason: 1,
       signed_text_part?: 1,
       text_thought_signature_metadata: 1
     ]
@@ -151,7 +150,7 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
         meta =
           %{
             usage: convert_google_usage_for_streaming(usage),
-            finish_reason: normalize_google_finish_reason(finish_reason),
+            finish_reason: ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason),
             model: model.id,
             terminal?: true
           }
@@ -168,7 +167,7 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
 
         meta =
           %{
-            finish_reason: normalize_google_finish_reason(finish_reason),
+            finish_reason: ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason),
             terminal?: true
           }
           |> put_raw_finish_meta(finish_reason, data)
@@ -204,7 +203,7 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
         meta =
           %{
             usage: convert_google_usage_for_streaming(usage),
-            finish_reason: normalize_google_finish_reason(finish_reason),
+            finish_reason: ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason),
             model: model.id,
             terminal?: true
           }
@@ -217,7 +216,7 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
       when finish_reason != nil ->
         meta =
           %{
-            finish_reason: normalize_google_finish_reason(finish_reason),
+            finish_reason: ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason),
             terminal?: true
           }
           |> put_raw_finish_meta(finish_reason, data)

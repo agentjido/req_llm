@@ -9,6 +9,7 @@ defmodule ReqLLM.Response.Stream do
   alias ReqLLM.{Message, Response}
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.ChunkAccumulator
+  alias ReqLLM.Provider.FinishReason
 
   @typedoc """
   Summary of accumulated stream data.
@@ -63,28 +64,13 @@ defmodule ReqLLM.Response.Stream do
       thinking: ChunkAccumulator.finalize_thinking(acc),
       content_parts: ChunkAccumulator.finalize_content_parts(acc),
       tool_calls: ChunkAccumulator.finalize_tool_calls_for_response(acc),
-      finish_reason: normalize_finish_reason(ChunkAccumulator.finalize_finish_reason(acc)),
+      finish_reason:
+        FinishReason.normalize(:chunk_metadata, ChunkAccumulator.finalize_finish_reason(acc)),
       usage: ChunkAccumulator.finalize_usage(acc)
     }
 
     {summary, acc}
   end
-
-  defp normalize_finish_reason(nil), do: nil
-  defp normalize_finish_reason(reason) when is_atom(reason), do: reason
-  defp normalize_finish_reason("stop"), do: :stop
-  defp normalize_finish_reason("completed"), do: :stop
-  defp normalize_finish_reason("tool_calls"), do: :tool_calls
-  defp normalize_finish_reason("length"), do: :length
-  defp normalize_finish_reason("max_tokens"), do: :length
-  defp normalize_finish_reason("max_output_tokens"), do: :length
-  defp normalize_finish_reason("content_filter"), do: :content_filter
-  defp normalize_finish_reason("tool_use"), do: :tool_calls
-  defp normalize_finish_reason("end_turn"), do: :stop
-  defp normalize_finish_reason("error"), do: :error
-  defp normalize_finish_reason("cancelled"), do: :cancelled
-  defp normalize_finish_reason("incomplete"), do: :incomplete
-  defp normalize_finish_reason(_other), do: :unknown
 
   @doc """
   Join a stream of chunks into a complete response.

@@ -296,10 +296,8 @@ defmodule ReqLLM.OCR do
 
   defp handle_response(%Req.Response{status: status, body: body}) do
     {:error,
-     ReqLLM.Error.API.Request.exception(
-       reason: "HTTP #{status}: OCR request failed",
-       status: status,
-       response_body: body
+     ReqLLM.HTTPErrorMapping.from_response(:operation, status, nil, body,
+       failure: "OCR request failed"
      )}
   end
 
