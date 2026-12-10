@@ -240,6 +240,8 @@ defmodule ReqLLM.TelemetryPathEqualityTest do
   defp process_tag(caller, caller, _index), do: :caller
   defp process_tag(_pid, _caller, index), do: "process:#{index}"
 
+  defp normalize(%Splode.Stacktrace{}, _ids), do: :stacktrace
+
   defp normalize(map, ids) when is_map(map) do
     map
     |> Map.to_list()
@@ -293,8 +295,23 @@ defmodule ReqLLM.TelemetryPathEqualityTest do
 
   defp read_snapshot do
     {snapshot, _binding} = @snapshot_path |> File.read!() |> Code.eval_string()
-    snapshot
+    drop_stacktraces(snapshot)
   end
+
+  defp drop_stacktraces(%Splode.Stacktrace{}), do: :stacktrace
+
+  defp drop_stacktraces(%_{} = struct),
+    do: struct |> Map.from_struct() |> drop_stacktraces() |> then(&struct(struct.__struct__, &1))
+
+  defp drop_stacktraces(map) when is_map(map),
+    do: Map.new(map, fn {key, value} -> {key, drop_stacktraces(value)} end)
+
+  defp drop_stacktraces([head | tail]), do: [drop_stacktraces(head) | drop_stacktraces(tail)]
+
+  defp drop_stacktraces(tuple) when is_tuple(tuple),
+    do: tuple |> Tuple.to_list() |> Enum.map(&drop_stacktraces/1) |> List.to_tuple()
+
+  defp drop_stacktraces(value), do: value
 
   defp write_snapshot(sequences) do
     File.mkdir_p!(Path.dirname(@snapshot_path))
