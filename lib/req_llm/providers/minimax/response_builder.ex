@@ -28,7 +28,9 @@ defmodule ReqLLM.Providers.Minimax.ResponseBuilder do
 
   defp assemble_response_reasoning_details(response), do: response
 
-  defp update_context_message(%ReqLLM.Context{messages: messages} = context, message, details) do
+  defp update_context_message(%ReqLLM.Context{} = context, message, details) do
+    messages = ReqLLM.Context.to_list(context)
+
     case messages do
       [] ->
         context

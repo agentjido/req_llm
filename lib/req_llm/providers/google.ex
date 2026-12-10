@@ -342,7 +342,9 @@ defmodule ReqLLM.Providers.Google do
 
   @doc false
   @spec validate_no_prefill(LLMDB.Model.t(), ReqLLM.Context.t()) :: :ok | {:error, struct()}
-  def validate_no_prefill(model, %ReqLLM.Context{messages: messages}) do
+  def validate_no_prefill(model, %ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     if prefill_forbidden?(model) do
       last_message =
         Enum.reduce(messages, nil, fn message, last ->
@@ -1456,7 +1458,9 @@ defmodule ReqLLM.Providers.Google do
 
   defp image_candidate_count(_), do: nil
 
-  defp imagen_prompt(%ReqLLM.Context{messages: messages}) do
+  defp imagen_prompt(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     messages
     |> Enum.map(&imagen_message_prompt/1)
     |> Enum.reject(&(&1 in [nil, ""]))
@@ -2837,7 +2841,7 @@ defmodule ReqLLM.Providers.Google do
     updated_message = %{message | reasoning_details: details}
 
     updated_context =
-      case Enum.split(response.context.messages, -1) do
+      case Enum.split(ReqLLM.Context.to_list(response.context), -1) do
         {init, [last]} when is_struct(last, ReqLLM.Message) and last.role == message.role ->
           updated_last = %{last | reasoning_details: details}
           %{response.context | messages: init ++ [updated_last]}
@@ -3264,9 +3268,9 @@ defmodule ReqLLM.Providers.Google do
     end)
   end
 
-  defp preserve_provider_file_metadata_in_messages(messages, %ReqLLM.Context{
-         messages: context_messages
-       }) do
+  defp preserve_provider_file_metadata_in_messages(messages, %ReqLLM.Context{} = context) do
+    context_messages = ReqLLM.Context.to_list(context)
+
     owned_files =
       context_messages
       |> Enum.flat_map(fn message -> List.wrap(message.content) end)
@@ -3302,9 +3306,9 @@ defmodule ReqLLM.Providers.Google do
 
   defp preserve_provider_file(part, _owned_files), do: part
 
-  defp preserve_tool_call_metadata_in_messages(messages, %ReqLLM.Context{
-         messages: context_messages
-       }) do
+  defp preserve_tool_call_metadata_in_messages(messages, %ReqLLM.Context{} = context) do
+    context_messages = ReqLLM.Context.to_list(context)
+
     metadata_by_id =
       context_messages
       |> Enum.flat_map(fn
@@ -3796,7 +3800,9 @@ defmodule ReqLLM.Providers.Google do
     end)
   end
 
-  defp normalize_context_video_urls(%ReqLLM.Context{messages: messages} = context) do
+  defp normalize_context_video_urls(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     %{
       context
       | messages: Enum.map(messages, &normalize_message_video_urls/1)

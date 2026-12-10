@@ -547,7 +547,9 @@ defmodule ReqLLM.Images.OpenAICompatible do
 
   @doc false
   @spec prompt_from_context(Context.t()) :: {:ok, String.t()} | {:error, Exception.t()}
-  def prompt_from_context(%Context{messages: messages}) do
+  def prompt_from_context(%Context{} = context) do
+    messages = Context.to_list(context)
+
     last_user =
       messages
       |> Enum.reverse()

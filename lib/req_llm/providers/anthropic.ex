@@ -316,7 +316,9 @@ defmodule ReqLLM.Providers.Anthropic do
     end
   end
 
-  defp last_non_system_message(%ReqLLM.Context{messages: messages}) do
+  defp last_non_system_message(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     messages
     |> Enum.reject(&(&1.role == :system))
     |> List.last()
@@ -1018,7 +1020,8 @@ defmodule ReqLLM.Providers.Anthropic do
     |> context_has_files_api_reference?()
   end
 
-  defp context_has_files_api_reference?(%ReqLLM.Context{messages: messages}) do
+  defp context_has_files_api_reference?(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
     Enum.any?(messages, &message_has_files_api_reference?/1)
   end
 

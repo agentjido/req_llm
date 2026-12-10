@@ -256,7 +256,7 @@ defmodule ReqLLM.Providers.Groq do
         body: %ReqLLM.Response{stream?: false, message: %ReqLLM.Message{} = msg, context: ctx} = r
       } ->
         new_msg = normalize_msg_think_tags(msg)
-        new_ctx = %{ctx | messages: List.replace_at(ctx.messages, -1, new_msg)}
+        new_ctx = %{ctx | messages: List.replace_at(ReqLLM.Context.to_list(ctx), -1, new_msg)}
         {req, %{decoded | body: %{r | message: new_msg, context: new_ctx}}}
 
       %Req.Response{} ->

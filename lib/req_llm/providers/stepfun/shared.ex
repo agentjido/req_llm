@@ -249,7 +249,8 @@ defmodule ReqLLM.Providers.StepFun.Shared do
     end
   end
 
-  defp encode_media_context(%Context{messages: messages} = context) do
+  defp encode_media_context(%Context{} = context) do
+    messages = Context.to_list(context)
     %{context | messages: Enum.map(messages, &encode_media_message/1)}
   end
 
@@ -267,7 +268,10 @@ defmodule ReqLLM.Providers.StepFun.Shared do
   defp encode_media_message(message), do: message
 
   defp restore_media_content(%{messages: messages} = body, %Context{} = context) do
-    %{body | messages: Enum.zip_with(messages, context.messages, &restore_media_message/2)}
+    %{
+      body
+      | messages: Enum.zip_with(messages, Context.to_list(context), &restore_media_message/2)
+    }
   end
 
   defp restore_media_message(encoded, %Message{content: content}) when is_list(content) do

@@ -582,7 +582,9 @@ defmodule ReqLLM.Providers.OpenAICodex do
     end)
   end
 
-  defp extract_instructions(%ReqLLM.Context{messages: messages}) do
+  defp extract_instructions(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     messages
     |> Enum.filter(&(&1.role == :system))
     |> Enum.map(&message_text/1)

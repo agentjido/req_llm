@@ -825,7 +825,9 @@ defmodule ReqLLM.Telemetry do
 
   defp summarize_request(_operation, _input), do: %{}
 
-  defp context_summary(%Context{messages: messages}) do
+  defp context_summary(%Context{} = context) do
+    messages = Context.to_list(context)
+
     Enum.reduce(
       messages,
       %{message_count: length(messages), text_bytes: 0, image_part_count: 0, tool_call_count: 0},
@@ -955,10 +957,10 @@ defmodule ReqLLM.Telemetry do
 
   defp response_payload(_operation, body, :raw), do: sanitize_generic_payload(body)
 
-  defp sanitize_context(%Context{messages: messages, tools: tools}) do
+  defp sanitize_context(%Context{} = context) do
     %{
-      messages: Enum.map(messages, &sanitize_message/1),
-      tools: Enum.map(List.wrap(tools), &sanitize_tool/1)
+      messages: Enum.map(Context.to_list(context), &sanitize_message/1),
+      tools: Enum.map(List.wrap(Context.tools(context)), &sanitize_tool/1)
     }
   end
 

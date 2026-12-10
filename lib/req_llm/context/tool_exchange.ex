@@ -206,7 +206,9 @@ defmodule ReqLLM.Context.ToolExchange do
 
   defp duplicates(ids), do: (ids -- Enum.uniq(ids)) |> Enum.uniq()
 
-  defp exchange_messages(%Context{messages: messages}, assistant, ordered_results) do
+  defp exchange_messages(%Context{} = context, assistant, ordered_results) do
+    messages = Context.to_list(context)
+
     case List.last(messages) do
       ^assistant ->
         {:ok, ordered_results}

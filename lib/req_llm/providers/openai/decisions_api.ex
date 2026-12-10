@@ -109,7 +109,9 @@ defmodule ReqLLM.Providers.OpenAI.DecisionsAPI do
   defp compile_state(%ReqLLM.Context{messages: []}),
     do: invalid("OpenAI Decisions context state must contain at least one message")
 
-  defp compile_state(%ReqLLM.Context{messages: messages}) do
+  defp compile_state(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     messages
     |> Enum.reduce_while({:ok, []}, fn message, {:ok, compiled} ->
       case compile_message(message) do

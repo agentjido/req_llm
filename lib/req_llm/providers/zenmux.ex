@@ -324,7 +324,7 @@ defmodule ReqLLM.Providers.Zenmux do
         updated_message = Map.put(message, :reasoning_details, details)
 
         updated_context =
-          case body.context.messages do
+          case ReqLLM.Context.to_list(body.context) do
             [] ->
               %{body.context | messages: [updated_message]}
 
