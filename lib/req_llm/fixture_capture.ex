@@ -303,7 +303,7 @@ defmodule ReqLLM.FixtureCapture do
     %{
       method: to_string(request.method),
       url: URI.to_string(request.url),
-      headers: request.headers,
+      headers: mapify_headers(request.headers),
       canonical_json: canonical_json
     }
   end

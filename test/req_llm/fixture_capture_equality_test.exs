@@ -499,24 +499,86 @@ defmodule ReqLLM.FixtureCaptureEqualityTest do
       assert old == new
     end
 
-    test "billing capture writes equal files", %{path: path} do
+    test "billing capture writes redacted files", %{path: path} do
       count =
         for model <- @models,
-            {_name, headers} <- @header_sets,
+            {header_set, headers} <- @header_sets,
             {_bname, {status, body}} <- @buffered_bodies,
             reduce: 0 do
           acc ->
             request = buffered_request(model, headers, path, %{"model" => "m"})
             response = %Req.Response{status: status, headers: %{}, body: body}
 
-            old = run(path, fn -> OldCapture.buffered_response({request, response}) end)
-            new = run(path, fn -> FixtureCapture.record(:billing, request, response) end)
+            assert {:ok, {^request, ^response}, _log, file} =
+                     run(path, fn -> FixtureCapture.record(:billing, request, response) end)
 
-            assert old == new
+            assert is_binary(file)
+            decoded = Jason.decode!(file)
+
+            if header_set == :secrets do
+              request_headers = decoded["request"]["headers"]
+
+              for {key, secret} <- headers, key != "user-agent" do
+                assert request_headers[key] == "[REDACTED:#{key}]"
+                refute file =~ secret
+              end
+
+              assert request_headers["user-agent"] == ["req_llm"]
+            end
+
             acc + 1
         end
 
       assert count == 24
+    end
+
+    test "billing capture redacts all sensitive headers in request_meta and written fixtures", %{
+      path: path
+    } do
+      [model | _] = @models
+
+      sensitive_headers = [
+        {"Authorization", "Bearer sk-secret"},
+        {"x-api-key", "secret-api-key"},
+        {"X-Goog-Api-Key", "secret-goog-key"},
+        {"x-amz-security-token", "secret-amz-token"},
+        {"anthropic-api-key", "secret-anthropic-key"},
+        {"openai-api-key", "secret-openai-key"},
+        {"x-auth-token", "secret-auth-token"},
+        {"bearer", "secret-bearer-token"},
+        {"api-key", "secret-generic-api-key"},
+        {"access-token", "secret-access-token"},
+        {"cookie", "session=secret-cookie"},
+        {"set-cookie", "session=secret-set-cookie"},
+        {"anthropic-organization-id", "secret-anthropic-org"},
+        {"openai-organization", "secret-openai-org"},
+        {"user-agent", "req_llm"}
+      ]
+
+      request = buffered_request(model, sensitive_headers, path, %{"model" => "m"})
+      response = %Req.Response{status: 200, headers: %{}, body: %{"ok" => true}}
+
+      meta = FixtureCapture.request_meta(:billing, request, %{"model" => "m"})
+
+      for {key, secret} <- sensitive_headers, key != "user-agent" do
+        assert meta.headers[key] == ["[REDACTED:#{String.downcase(key)}]"]
+        refute inspect(meta.headers) =~ secret
+      end
+
+      assert meta.headers["user-agent"] == ["req_llm"]
+
+      assert {:ok, {^request, ^response}, _log, file} =
+               run(path, fn -> FixtureCapture.record(:billing, request, response) end)
+
+      decoded = Jason.decode!(file)
+      request_headers = decoded["request"]["headers"]
+
+      for {key, secret} <- sensitive_headers, key != "user-agent" do
+        assert request_headers[key] == "[REDACTED:#{key}]"
+        refute file =~ secret
+      end
+
+      assert request_headers["user-agent"] == ["req_llm"]
     end
   end
 
