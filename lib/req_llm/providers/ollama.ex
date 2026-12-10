@@ -260,4 +260,12 @@ defmodule ReqLLM.Providers.Ollama do
   defp endpoint_url(base_url, path) do
     String.trim_trailing(base_url, "/") <> path
   end
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
+    do: :openai_chat
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

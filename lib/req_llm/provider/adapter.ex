@@ -3,16 +3,13 @@ defmodule ReqLLM.Provider.Adapter do
 
   alias ReqLLM.Provider.ResolvedExecution
   alias ReqLLM.Provider.ResponseBuilder
-  alias ReqLLM.Providers.AmazonBedrock
-  alias ReqLLM.Providers.CatalogGateway
   alias ReqLLM.RequestPlan
 
   @generation_operations [:chat, :object]
 
   @doc """
   Resolves the execution of a planned request from values the plan already
-  holds. It calls no provider callback and does not load a provider module that
-  the request does not already use.
+  holds. It calls no documented provider callback.
 
   `host` is the model's hosting provider and `provider_module` the module the
   operation boundary selected. `api_module` and `transport` are the plan's.
@@ -20,12 +17,16 @@ defmodule ReqLLM.Provider.Adapter do
   chat, object, or streamed request, and nil for other buffered operations.
   `result_policy` is the plan's.
 
-  `wire_protocol` names the body format only where an existing decision states
-  it: the OpenAI and Anthropic request-plan surfaces, the catalog gateway's
-  OpenAI Chat contract for chat and object, and the Amazon Bedrock compatible
-  routes selected by `AmazonBedrock.compatible_api?/1` and
-  `AmazonBedrock.mantle_wire/1`. Every other request uses `:provider`, because
-  its provider module selects the format privately.
+  `wire_protocol` names the body format. The OpenAI and Anthropic request-plan
+  surfaces state it first. Otherwise a first-party provider module states it
+  through its internal `resolved_wire_protocol/3` declaration, a pure function
+  of the model, the operation, and the plan options. A module without the
+  declaration, including every third-party provider, resolves to `:provider`.
+
+  The plan's provider module is loaded before the declaration check, because
+  the request calls that module next. The plan options have not passed the
+  provider's option validation yet, so a declaration that raises on them
+  resolves to `:provider` and the provider reports the error as before.
   """
   @spec resolve_execution(RequestPlan.t()) :: ResolvedExecution.t()
   def resolve_execution(%RequestPlan{} = plan) do
@@ -67,29 +68,24 @@ defmodule ReqLLM.Provider.Adapter do
   defp wire_protocol(%RequestPlan{surface: :openai_responses}), do: :openai_responses
   defp wire_protocol(%RequestPlan{surface: :anthropic_messages}), do: :anthropic_messages
 
-  defp wire_protocol(%RequestPlan{provider_module: CatalogGateway, operation: operation})
-       when operation in @generation_operations,
-       do: :openai_chat
-
-  defp wire_protocol(%RequestPlan{provider_module: AmazonBedrock, operation: operation} = plan)
-       when operation in @generation_operations,
-       do: bedrock_wire_protocol(plan)
-
-  defp wire_protocol(%RequestPlan{}), do: :provider
-
-  defp bedrock_wire_protocol(%RequestPlan{model: model, options: opts}) do
-    if AmazonBedrock.compatible_api?(opts) do
-      model |> AmazonBedrock.mantle_wire() |> bedrock_compatible_wire_protocol()
+  defp wire_protocol(%RequestPlan{provider_module: provider_module} = plan) do
+    if declares_wire_protocol?(provider_module) do
+      declared_wire_protocol(provider_module, plan)
     else
       :provider
     end
+  end
+
+  defp declares_wire_protocol?(provider_module) do
+    Code.ensure_loaded?(provider_module) and
+      function_exported?(provider_module, :resolved_wire_protocol, 3)
+  end
+
+  defp declared_wire_protocol(provider_module, %RequestPlan{} = plan) do
+    provider_module.resolved_wire_protocol(plan.model, plan.operation, plan.options)
   rescue
     _error -> :provider
   end
-
-  defp bedrock_compatible_wire_protocol(:messages), do: :anthropic_messages
-  defp bedrock_compatible_wire_protocol(:responses), do: :openai_responses
-  defp bedrock_compatible_wire_protocol(:chat_completions), do: :openai_chat
 
   defp response_builder(%RequestPlan{operation: operation, transport: :req})
        when operation not in @generation_operations,

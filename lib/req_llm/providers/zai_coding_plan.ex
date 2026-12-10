@@ -94,4 +94,12 @@ defmodule ReqLLM.Providers.ZaiCodingPlan do
   defdelegate extract_usage(data, model), to: ReqLLM.Providers.ZaiCoder
 
   defdelegate decode_stream_event(event, model), to: ReqLLM.Providers.ZaiCoder
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
+    do: :openai_chat
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

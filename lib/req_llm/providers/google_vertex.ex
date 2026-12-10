@@ -797,11 +797,15 @@ defmodule ReqLLM.Providers.GoogleVertex do
     do: classify_model_family(model_id, %{})
 
   defp classify_model_family(model_id, model) when is_binary(model_id) do
+    model_family(model_id, model) || raise ArgumentError, "Unknown model family for: #{model_id}"
+  end
+
+  defp model_family(model_id, model) do
     cond do
       String.starts_with?(model_id, "claude-") -> "claude"
       String.starts_with?(model_id, "gemini-") -> "gemini"
       mistral_model?(model_id) -> "mistral"
-      true -> resolve_family_from_metadata(model, model_id)
+      true -> resolve_family_from_metadata(model)
     end
   end
 
@@ -814,7 +818,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
     String.starts_with?(model_id, "mistral-") or String.starts_with?(model_id, "codestral")
   end
 
-  defp resolve_family_from_metadata(model, model_id) do
+  defp resolve_family_from_metadata(model) do
     extra = model.extra || %{}
     extra_family = extra[:family]
 
@@ -834,9 +838,30 @@ defmodule ReqLLM.Providers.GoogleVertex do
         "openai_compat"
 
       true ->
-        raise ArgumentError, "Unknown model family for: #{model_id}"
+        nil
     end
   end
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(%LLMDB.Model{} = model, operation, _opts)
+      when operation in [:chat, :object] do
+    model_id = model.provider_model_id || model.id
+
+    with true <- is_binary(model_id),
+         family when is_binary(family) <- model_family(model_id, model) do
+      family |> get_formatter_module() |> formatter_wire_protocol()
+    else
+      _unclassified -> :provider
+    end
+  end
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.Anthropic), do: :anthropic_messages
+  defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.Gemini), do: :google_gemini
+  defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.OpenAICompat), do: :openai_chat
 
   # Get formatter module for model family
   defp get_formatter_module(model_family) do

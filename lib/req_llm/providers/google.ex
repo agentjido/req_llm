@@ -405,6 +405,19 @@ defmodule ReqLLM.Providers.Google do
 
   defp nonempty_gemini_part?(_), do: false
 
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, operation, opts) when operation in [:chat, :object] do
+    case InteractionsAPI.resolve_mode(opts) do
+      {:ok, :interactions} -> :google_interactions
+      {:ok, :generate_content} -> :google_gemini
+      {:error, _error} -> :provider
+    end
+  end
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
   @doc """
   Custom prepare_request for chat operations to use Google's specific endpoints.
 

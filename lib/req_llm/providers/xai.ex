@@ -375,6 +375,15 @@ defmodule ReqLLM.Providers.XAI do
     end
   end
 
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, operation, opts) when operation in [:chat, :object] do
+    if use_responses_api?(opts), do: :openai_responses, else: :openai_chat
+  end
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
   # `xai_api` (and `xai_tools`) can sit either at the top level (when the
   # caller passes them directly) or nested under `:provider_options` (which
   # is how `ReqLLM.Provider.Options.process!/4` re-shapes provider-schema

@@ -352,6 +352,20 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @compile {:no_warn_undefined, [{nil, :path, 0}, {nil, :attach_stream, 4}]}
 
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(%LLMDB.Model{} = model, operation, _opts)
+      when operation in [:chat, :object] do
+    case ReqLLM.RequestPlan.openai_surface(model) do
+      {:ok, :openai_responses, _api_module, _warnings} -> :openai_responses
+      {:ok, :openai_chat_completions, _api_module, _warnings} -> :openai_chat
+      {:error, _error} -> :provider
+    end
+  end
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
   defp responses_api?(model) do
     case ReqLLM.RequestPlan.openai_surface(model) do
       {:ok, surface, _api_module, _warnings} -> surface == :openai_responses

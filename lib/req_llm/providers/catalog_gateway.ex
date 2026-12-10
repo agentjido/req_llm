@@ -150,6 +150,15 @@ defmodule ReqLLM.Providers.CatalogGateway do
   end
 
   @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
+    do: :openai_chat
+
+  def resolved_wire_protocol(_model, :rerank, _opts), do: :cohere_rerank
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
   @spec contract(LLMDB.Model.t(), :chat | :object | :rerank | :evaluate, keyword()) ::
           {:ok, map()} | {:error, Exception.t()}
   def contract(%LLMDB.Model{} = model, operation, opts) do

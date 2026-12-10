@@ -132,4 +132,10 @@ defmodule ReqLLM.Providers.Cohere do
 
   @impl ReqLLM.Provider
   def extract_usage(body, _model), do: ReqLLM.Providers.CohereRerank.extract_usage(body)
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, :rerank, _opts), do: :cohere_rerank
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end
