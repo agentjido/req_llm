@@ -24,6 +24,9 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   alias ReqLLM.Providers.Anthropic.AdapterHelpers
   alias ReqLLM.Providers.Anthropic.PlatformReasoning
 
+  @tools [stub_tools: false, tool_choice: :raw, tool_format: :any]
+  @reasoning [unsupported: :keep, warn_on_temperature: false]
+
   @doc """
   Pre-validates and transforms options for Claude models on Vertex AI.
   Handles reasoning_effort/reasoning_token_budget translation to thinking config.
@@ -32,7 +35,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
     if ModelHelpers.adaptive_thinking_required?(model) do
       PlatformReasoning.prepare_adaptive_options(operation, model, opts)
     else
-      {maybe_translate_reasoning_params(model, opts), []}
+      {PlatformReasoning.translate_budget_reasoning(model, opts, @reasoning), []}
     end
   end
 
@@ -51,64 +54,22 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
       forces tool choice, relying on Claude's best-effort tool calling.
   """
   def format_request(_model_id, context, opts) do
-    operation = opts[:operation]
-    mode = AdapterHelpers.structured_output_mode(opts)
+    mode = AdapterHelpers.platform_structured_output_mode(opts, true)
 
     {context, opts} =
-      if operation == :object and mode != :json_schema do
-        AdapterHelpers.prepare_structured_output_context(context, opts)
-      else
-        {context, opts}
-      end
+      AdapterHelpers.maybe_prepare_structured_output_context(context, opts, mode)
 
-    # Create a fake model struct for Anthropic.Context.encode_request
-    model = %{model: opts[:model] || "claude-3-sonnet"}
-
-    # Delegate to native Anthropic context encoding
-    body = Anthropic.Context.encode_request(context, model)
-
-    # Remove model field - Vertex specifies model in URL, not body
-    body = Map.delete(body, :model)
-
-    # Add parameters
-    # Use 4096 for :object operations (need more tokens for structured output), 1024 otherwise
-    default_max_tokens = if operation == :object, do: 4096, else: 1024
-
-    # Note: temperature/top_p conflict is already handled by Anthropic.translate_options
-    body
+    context
+    |> Anthropic.Context.encode_request(%{model: opts[:model] || "claude-3-sonnet"})
+    |> Map.delete(:model)
     |> Map.put(:anthropic_version, "vertex-2023-10-16")
-    |> AdapterHelpers.maybe_add_param(:max_tokens, opts[:max_tokens] || default_max_tokens)
+    |> AdapterHelpers.put_sampling_params(opts)
     |> AdapterHelpers.maybe_add_param(:stream, opts[:stream])
-    |> AdapterHelpers.maybe_add_param(:temperature, opts[:temperature])
-    |> AdapterHelpers.maybe_add_param(:top_p, opts[:top_p])
-    |> AdapterHelpers.maybe_add_param(:top_k, opts[:top_k])
-    |> AdapterHelpers.maybe_add_param(:stop_sequences, opts[:stop_sequences])
     |> AdapterHelpers.maybe_add_thinking(opts)
     |> AdapterHelpers.maybe_add_output_config(opts)
-    |> maybe_add_tools(opts)
-    |> AdapterHelpers.maybe_add_output_format(operation, mode, opts)
+    |> AdapterHelpers.maybe_add_platform_tools(opts, @tools)
+    |> AdapterHelpers.maybe_add_output_format(opts[:operation], mode, opts)
     |> Anthropic.maybe_apply_prompt_caching(opts)
-  end
-
-  # Add tools from opts to request body
-  defp maybe_add_tools(body, opts) do
-    tools = Keyword.get(opts, :tools, [])
-
-    case tools do
-      [] ->
-        body
-
-      tools when is_list(tools) ->
-        # Convert tools to Anthropic format using public helper
-        anthropic_tools = Enum.map(tools, &Anthropic.tool_to_anthropic_format/1)
-        body = Map.put(body, :tools, anthropic_tools)
-
-        # Add tool_choice if specified
-        case Keyword.get(opts, :tool_choice) do
-          nil -> body
-          choice -> Map.put(body, :tool_choice, choice)
-        end
-    end
   end
 
   @doc """
@@ -123,31 +84,10 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   (see `decode_response/1`).
   """
   def parse_response(body, %LLMDB.Model{} = vertex_model, opts) when is_map(body) do
-    # Create an Anthropic model struct for decode_response
-    # Use the model ID from the response body, or fall back to the Vertex model
     model_id =
       ReqLLM.ModelId.normalize(Map.get(body, "model") || vertex_model, "vertex-anthropic")
 
-    anthropic_model = LLMDB.Model.new!(%{id: model_id, provider: :anthropic})
-
-    {:ok, response} = Anthropic.Response.decode_response(body, anthropic_model)
-    input_context = opts[:context] || %ReqLLM.Context{messages: []}
-    merged_response = ReqLLM.Context.merge_response(input_context, response)
-
-    final_response =
-      cond do
-        opts[:operation] == :object and
-            AdapterHelpers.structured_output_mode(opts) == :json_schema ->
-          AdapterHelpers.extract_object_from_text(merged_response, opts)
-
-        opts[:operation] == :object ->
-          AdapterHelpers.extract_and_set_object(merged_response)
-
-        true ->
-          merged_response
-      end
-
-    {:ok, final_response}
+    AdapterHelpers.decode_platform_response(body, model_id, opts, true)
   end
 
   @doc """
@@ -186,47 +126,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   Delegates to the native Anthropic provider.
   """
   def extract_usage(body, model) do
-    # Delegate to native Anthropic extract_usage
     Anthropic.extract_usage(body, model)
-  end
-
-  # Translate reasoning_effort/reasoning_token_budget to Vertex additionalModelRequestFields
-  # Only for Claude models that support extended thinking
-  defp maybe_translate_reasoning_params(model, opts) do
-    has_reasoning =
-      ModelHelpers.reasoning_enabled?(model) or ModelHelpers.adaptive_thinking_required?(model)
-
-    if has_reasoning do
-      {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-      {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
-
-      cond do
-        reasoning_budget && is_integer(reasoning_budget) ->
-          opts
-          |> PlatformReasoning.add_reasoning_to_additional_fields(reasoning_budget, model)
-          |> ensure_min_max_tokens(reasoning_budget)
-          |> Keyword.put(:temperature, 1.0)
-
-        reasoning_effort && reasoning_effort != :none ->
-          budget = Anthropic.map_reasoning_effort_to_budget(reasoning_effort)
-
-          opts
-          |> PlatformReasoning.add_reasoning_to_additional_fields(budget, model)
-          |> ensure_min_max_tokens(budget)
-          |> Keyword.put(:temperature, 1.0)
-
-        true ->
-          opts
-      end
-    else
-      opts
-    end
-  end
-
-  # Ensure max_tokens is at least budget + 201 (Anthropic requirement for thinking)
-  defp ensure_min_max_tokens(opts, budget_tokens) do
-    min_tokens = budget_tokens + 201
-    Keyword.update(opts, :max_tokens, min_tokens, fn current -> max(current, min_tokens) end)
   end
 
   @doc """
