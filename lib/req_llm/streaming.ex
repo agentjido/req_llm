@@ -164,7 +164,7 @@ defmodule ReqLLM.Streaming do
         |> ReqLLM.Telemetry.new_context(
           Keyword.put_new(opts, :context, context),
           mode: :stream,
-          transport: telemetry_transport(plan.transport),
+          transport: telemetry_transport(Adapter.execution_transport(plan)),
           operation: plan.operation,
           reasoning_contract:
             ReqLLM.Telemetry.reasoning_contract_for(
@@ -191,7 +191,12 @@ defmodule ReqLLM.Streaming do
       cancel_fn = fn -> cancel_stream(server_pid, metadata_handle) end
 
       stream =
-        create_lazy_stream(server_pid, next_timeout, cancel_fn, plan.transport == :in_process)
+        create_lazy_stream(
+          server_pid,
+          next_timeout,
+          cancel_fn,
+          Adapter.execution_transport(plan) == :in_process
+        )
 
       stream_response = %StreamResponse{
         stream: stream,
@@ -236,17 +241,21 @@ defmodule ReqLLM.Streaming do
     opts = plan.options
 
     server_opts = [
-      provider_mod: plan.provider_module,
+      provider_mod: Adapter.execution_provider_module(plan),
       model: plan.model,
       pricing_context: Keyword.get(opts, :pricing_context),
       protocol_parser:
-        protocol_parser_for_transport(plan.transport) ||
-          Adapter.stream_protocol_parser(plan.provider_module, plan.model, opts),
+        protocol_parser_for_transport(Adapter.execution_transport(plan)) ||
+          Adapter.stream_protocol_parser(
+            Adapter.execution_provider_module(plan),
+            plan.model,
+            opts
+          ),
       fixture_path: maybe_capture_fixture(plan.model, opts),
       total_timeout: total_timeout,
       total_timeout_deadline: total_timeout_deadline,
       stream_idle_timeout: configured_stream_idle_timeout(stream_idle_timeout),
-      canonical_stream?: plan.transport == :in_process,
+      canonical_stream?: Adapter.execution_transport(plan) == :in_process,
       completion_cleanup_after:
         Keyword.get(
           opts,
@@ -284,7 +293,7 @@ defmodule ReqLLM.Streaming do
         {:ok, task_pid, http_context, canonical_json}
 
       {:error, reason} ->
-        transport_start_error(plan.transport, reason)
+        transport_start_error(Adapter.execution_transport(plan), reason)
     end
   end
 

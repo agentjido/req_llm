@@ -66,6 +66,7 @@ defmodule ReqLLM.StreamServer do
   use GenServer
 
   alias ReqLLM.MapAccess
+  alias ReqLLM.Provider.Adapter
   alias ReqLLM.RequestPlan
   alias ReqLLM.StreamChunk
   alias ReqLLM.Streaming.Decoder
@@ -699,18 +700,24 @@ defmodule ReqLLM.StreamServer do
 
   ## Private Functions
 
-  defp start_transport(
-         %RequestPlan{transport: transport} = plan,
-         context,
-         opts,
-         stream_server_pid
-       )
+  defp start_transport(%RequestPlan{} = plan, context, opts, stream_server_pid) do
+    start_transport(
+      Adapter.execution_transport(plan),
+      Adapter.execution_provider_module(plan),
+      plan,
+      context,
+      opts,
+      stream_server_pid
+    )
+  end
+
+  defp start_transport(transport, provider_module, plan, context, opts, stream_server_pid)
        when transport in [:finch, :websocket] do
     finch_name = Keyword.get(opts, :finch_name, ReqLLM.Finch)
     client = stream_client(transport)
 
     case client.start_stream(
-           plan.provider_module,
+           provider_module,
            plan.model,
            context,
            opts,
@@ -725,14 +732,9 @@ defmodule ReqLLM.StreamServer do
     end
   end
 
-  defp start_transport(
-         %RequestPlan{transport: :in_process} = plan,
-         context,
-         opts,
-         stream_server_pid
-       ) do
+  defp start_transport(:in_process, provider_module, plan, context, opts, stream_server_pid) do
     case ReqLLM.Streaming.InProcessClient.start_stream(
-           plan.provider_module,
+           provider_module,
            plan.model,
            context,
            opts,
