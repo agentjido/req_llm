@@ -93,8 +93,13 @@ defmodule ReqLLM.OCR do
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
   def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
+    with {:ok, model} <- ReqLLM.model(model_spec) do
+      validate_resolved_model(model)
+    end
+  end
+
+  defp validate_resolved_model(model) do
+    with {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
       model_string = LLMDB.Model.spec(model)
 
       if ocr_capable_model?(model) do
@@ -136,7 +141,9 @@ defmodule ReqLLM.OCR do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :ocr, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- validate_model(model_spec),
+    with {:ok, planning_input} <-
+           RequestPlan.Input.resolve(model_spec, :ocr, document_binary, opts),
+         {:ok, model} <- validate_resolved_model(planning_input.model),
          {:ok, provider_module} <- Adapter.resolve(model, :ocr),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
@@ -145,7 +152,8 @@ defmodule ReqLLM.OCR do
              model,
              opts
            ),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :ocr, provider_module, opts, :req) do
+         {:ok, plan} <-
+           RequestPlan.from_input(%{planning_input | options: opts}, provider_module, :req) do
       Runtime.execute(plan, document_binary, deadline, &handle_response/1)
     end
   end
