@@ -55,7 +55,8 @@ defmodule ReqLLM.RequestPlan do
          :ok <- validate_operation(operation),
          {merged_opts, input_warnings} <-
            ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
-         {:ok, model} <- resolve_model(model_input),
+         {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input),
+         {:ok, %Input{model: model} = input} <- Input.resolve(model, operation, nil, merged_opts),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, namespaced_opts, namespace_warnings} <-
            ReqLLM.Provider.Options.Namespace.normalize(
@@ -73,18 +74,19 @@ defmodule ReqLLM.RequestPlan do
          {:ok, surface, api_module, surface_warnings} <-
            resolve_surface(model, provider_module),
          {:ok, transport, transport_warnings} <-
-           resolve_transport(surface, normalized_opts) do
+           resolve_transport(surface, normalized_opts),
+         {:ok, plan} <-
+           from_input(
+             %{input | options: canonicalize(normalized_opts)},
+             provider_module,
+             transport,
+             surface: {surface, api_module, surface_warnings},
+             operation_policy: false
+           ) do
       {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: transport,
-         options: canonicalize(normalized_opts),
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: input_warnings ++ namespace_warnings ++ surface_warnings ++ transport_warnings
+       %{
+         plan
+         | warnings: input_warnings ++ namespace_warnings ++ plan.warnings ++ transport_warnings
        }}
     end
   end
@@ -156,17 +158,44 @@ defmodule ReqLLM.RequestPlan do
   Every constructor leaves `execution` nil. `ReqLLM.Runtime` resolves it through
   `ReqLLM.Provider.Adapter.resolve_execution/1` before execution, so plans from
   every constructor stay equal to each other.
+
+  `build/3` plans through this constructor with two named options that keep its
+  existing plan:
+
+    * `:surface` - a `{surface, api_module, warnings}` value the caller already
+      resolved from the provider's declared request surface. The plan uses it
+      for every transport instead of resolving the operation surface, so a
+      missing or invalid declaration is the caller's error, not a fallback to
+      `:provider`.
+    * `:operation_policy` - `false` leaves the result policy nil and the
+      runtime actions empty. The default is `true`.
   """
-  @spec from_input(Input.t(), module(), transport() | :stream) :: {:ok, t()} | {:error, term()}
-  def from_input(%Input{operation: operation} = input, provider_module, transport) do
+  @spec from_input(Input.t(), module(), transport() | :stream, keyword()) ::
+          {:ok, t()} | {:error, term()}
+  def from_input(
+        %Input{operation: operation} = input,
+        provider_module,
+        transport,
+        plan_opts \\ []
+      ) do
     with :ok <- validate_resolved_operation(operation),
-         {:ok, plan} <- plan_input(input, provider_module, transport),
-         {:ok, result_policy} <- operation_result_policy(operation, plan.transport) do
+         {:ok, plan} <-
+           plan_input(input, provider_module, transport, Keyword.get(plan_opts, :surface)) do
+      put_operation_policy(
+        %{plan | router: input.router},
+        Keyword.get(plan_opts, :operation_policy, true)
+      )
+    end
+  end
+
+  defp put_operation_policy(plan, false), do: {:ok, plan}
+
+  defp put_operation_policy(%__MODULE__{operation: operation} = plan, true) do
+    with {:ok, result_policy} <- operation_result_policy(operation, plan.transport) do
       {:ok,
        %{
          plan
-         | router: input.router,
-           result_policy: result_policy,
+         | result_policy: result_policy,
            runtime_actions: ReqLLM.ModelOperation.runtime_actions(operation)
        }}
     end
@@ -241,6 +270,27 @@ defmodule ReqLLM.RequestPlan do
         invalid_parameter(
           "OpenAI surface resolution does not support provider #{inspect(provider)}"
         )
+    end
+  end
+
+  defp plan_input(input, provider_module, transport, nil),
+    do: plan_input(input, provider_module, transport)
+
+  defp plan_input(input, provider_module, transport, {surface, api_module, warnings}) do
+    with :ok <- validate_options(input.options),
+         :ok <- validate_resolved_transport(transport) do
+      {:ok,
+       %__MODULE__{
+         model: input.model,
+         operation: input.operation,
+         provider: input.model.provider,
+         surface: surface,
+         transport: transport,
+         options: input.options,
+         provider_module: provider_module,
+         api_module: api_module,
+         warnings: warnings
+       }}
     end
   end
 
@@ -331,12 +381,6 @@ defmodule ReqLLM.RequestPlan do
     invalid_parameter(
       "request planning supports only :chat and :object operations, got: #{inspect(operation)}"
     )
-  end
-
-  defp resolve_model(model_input) do
-    with {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input) do
-      ReqLLM.model(model)
-    end
   end
 
   defp resolve_surface(%LLMDB.Model{provider: provider} = model, provider_module) do
