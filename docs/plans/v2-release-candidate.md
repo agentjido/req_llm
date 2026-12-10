@@ -1,6 +1,7 @@
 # V2 release-candidate evidence
 
-Status: evidence collected on `release/v2` at `17f3d345` on 2026-12-10. The
+Status: evidence collected on `release/v2` on 2026-12-10, first at `17f3d345`
+and again after V2-19A to V2-19C. The
 release decision (gate G6) belongs to the owner. Nothing is pushed, tagged, or
 published. `mix.exs` still says version 1.32.0.
 
@@ -8,7 +9,7 @@ published. `mix.exs` still says version 1.32.0.
 
 | Check | Result |
 | --- | --- |
-| `mix test` | 7131 passed, 68 excluded, in 2 of 2 runs. |
+| `mix test` | 7148 passed, 68 excluded, in 2 of 2 runs (after V2-19). |
 | `mix test test/coverage/ --include coverage` | 207/222 passed, 3 skipped. The 15 failures equal the baseline from before V2-01 (fixtures missing or stale: Azure streaming structured output 6, Google embedding 3, telemetry live 3, OpenAI logprobs 2, Google comprehensive 1). |
 | `mix quality` | Format, compile with warnings as errors, Dialyzer (0 errors), Credo strict (no issues) pass. `.dialyzer_ignore.exs` is unchanged. |
 | `MIX_ENV=prod mix compile --warnings-as-errors` | Passes. |
@@ -75,4 +76,6 @@ model, and every recorded fixture.
 - V2-08: may the stream metadata map returned by `MetadataHandle.await/2`
   carry the builder?
 - V2-10: plain-map model input.
+- V2-19B: may the 32 tests that expect `execution` to be nil at plan time
+  change, so that the execution is resolved when the plan is built?
 - G6: release decision, version, and whether H6 to H13 go to `main` first.
