@@ -552,13 +552,7 @@ defmodule ReqLLM.Provider.ChunkAccumulator do
   end
 
   defp args_lost(tool_call, reason, json \\ nil) do
-    metadata = %{
-      tool_name: tool_call.name,
-      tool_call_id: tool_call.id,
-      reason: reason
-    }
-
-    :telemetry.execute([:req_llm, :tool_call_args_lost], %{count: 1}, metadata)
+    metadata = ReqLLM.Telemetry.tool_call_args_lost(tool_call, reason)
     Logger.warning(args_lost_message(metadata, json), Map.to_list(metadata))
 
     tool_call
