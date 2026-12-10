@@ -32,6 +32,8 @@ defmodule ReqLLM.Step.Error do
 
   """
 
+  alias ReqLLM.HTTPErrorMapping
+
   require ReqLLM.Debug, as: Debug
 
   @type api_error :: %ReqLLM.Error.API.Request{}
@@ -66,15 +68,12 @@ defmodule ReqLLM.Step.Error do
 
   @spec convert_response_to_error(Req.Request.t(), Req.Response.t()) :: api_error()
   defp convert_response_to_error(request, response) do
-    reason = determine_error_reason(response)
-
-    ReqLLM.Error.API.Request.exception(
-      reason: reason,
-      status: response.status,
-      response_body: response.body,
-      request_body: request.body,
-      cause: nil,
-      headers: response.headers
+    HTTPErrorMapping.from_response(
+      :buffered,
+      response.status,
+      response.headers,
+      response.body,
+      request_body: request.body
     )
   end
 
@@ -83,7 +82,7 @@ defmodule ReqLLM.Step.Error do
     api_message =
       case exception.response_body do
         nil -> nil
-        body -> extract_api_error_message(body)
+        body -> HTTPErrorMapping.api_message(body)
       end
 
     reason =
@@ -134,57 +133,4 @@ defmodule ReqLLM.Step.Error do
       cause: exception
     )
   end
-
-  @error_messages %{
-    400 => "Bad Request - Invalid parameters or malformed request",
-    401 => "Unauthorized - Invalid or missing API key",
-    403 => "Forbidden - Insufficient permissions or quota exceeded",
-    404 => "Not Found - Endpoint or resource not found",
-    429 => "Rate Limited - Too many requests"
-  }
-
-  @spec determine_error_reason(Req.Response.t()) :: String.t()
-  defp determine_error_reason(%{status: status, body: body}) do
-    api_message = extract_api_error_message(body)
-
-    cond do
-      api_message -> api_message
-      status >= 500 -> "Server Error - Internal API error"
-      true -> Map.get(@error_messages, status, "HTTP Error #{status}")
-    end
-  end
-
-  @spec extract_api_error_message(any()) :: String.t() | nil
-  defp extract_api_error_message(body) when is_binary(body) do
-    case Jason.decode(body) do
-      {:ok, decoded} -> extract_api_error_message(decoded)
-      {:error, _} -> nil
-    end
-  end
-
-  defp extract_api_error_message(%{"error" => %{"message" => message}}) when is_binary(message) do
-    message
-  end
-
-  defp extract_api_error_message(%{"error" => message}) when is_binary(message) do
-    message
-  end
-
-  defp extract_api_error_message(%{"message" => message}) when is_binary(message) do
-    message
-  end
-
-  defp extract_api_error_message(%{"detail" => message}) when is_binary(message) do
-    message
-  end
-
-  defp extract_api_error_message(%{"details" => message}) when is_binary(message) do
-    message
-  end
-
-  defp extract_api_error_message(%{"error_description" => message}) when is_binary(message) do
-    message
-  end
-
-  defp extract_api_error_message(_), do: nil
 end
