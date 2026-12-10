@@ -4,8 +4,9 @@ defmodule ReqLLM.Test.SharedDecode.OldExtract do
   with `ReqLLM.Provider.ObjectExtraction.put_tool_call_object/2`, copied
   verbatim as the reference for the equality test. Roadmap step V2-11
   replaced the Bedrock Converse builder copy, `amazon_bedrock_converse/2`,
-  and the default decoder helper, `defaults_extract_from_tool_calls/2`, which
-  now call `put_tool_call_object/2` and `tool_call_object/2`.
+  the default decoder helper, `defaults_extract_from_tool_calls/2`, and the
+  Anthropic structured output helper, `anthropic_find_structured_output/2`,
+  which now call `put_tool_call_object/2` and `tool_call_object/2`.
   """
 
   def azure_openai(response, opts) do
@@ -45,6 +46,12 @@ defmodule ReqLLM.Test.SharedDecode.OldExtract do
   end
 
   def defaults_extract_from_tool_calls(response, opts) do
+    response
+    |> ReqLLM.Response.tool_calls()
+    |> ReqLLM.ToolCall.find_args("structured_output", opts)
+  end
+
+  def anthropic_find_structured_output(response, opts) do
     response
     |> ReqLLM.Response.tool_calls()
     |> ReqLLM.ToolCall.find_args("structured_output", opts)
@@ -364,6 +371,8 @@ defmodule ReqLLM.Providers.SharedDecodeEqualityTest do
     {:amazon_bedrock_converse, &OldExtract.amazon_bedrock_converse/2,
      &ObjectExtraction.put_tool_call_object/2},
     {:defaults_extract_from_tool_calls, &OldExtract.defaults_extract_from_tool_calls/2,
+     &ObjectExtraction.tool_call_object/2},
+    {:anthropic_find_structured_output, &OldExtract.anthropic_find_structured_output/2,
      &ObjectExtraction.tool_call_object/2}
   ]
 
@@ -389,7 +398,7 @@ defmodule ReqLLM.Providers.SharedDecodeEqualityTest do
             acc + length(@extract_pairs) + 1
         end
 
-      assert count >= 6 * length(responses()) * length(extract_options())
+      assert count >= 7 * length(responses()) * length(extract_options())
     end
 
     test "the response table reaches each kind of result" do
