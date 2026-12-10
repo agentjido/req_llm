@@ -37,7 +37,8 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
   end
 
   test "registered default and bare providers resolve without catalog execution metadata" do
-    for provider <- [DefaultProvider, BareProvider], operation <- [:chat, :object, :rerank] do
+    for provider <- [DefaultProvider, BareProvider],
+        operation <- [:chat, :object, :rerank, :transcription] do
       model = %LLMDB.Model{provider: provider.provider_id(), id: "not-in-the-catalog"}
 
       assert Adapter.resolve(model, operation, stream: true) == {:ok, provider}
@@ -77,7 +78,6 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
           :embedding,
           :image,
           :speech,
-          :transcription,
           :ocr,
           :video,
           :video_query,

@@ -441,52 +441,23 @@ defmodule ReqLLM.Provider.Defaults do
           {:ok, Req.Request.t()} | {:error, Exception.t()}
   def prepare_transcription_request(provider_mod, model_spec, audio_data, opts) do
     with {:ok, model} <- ReqLLM.model(model_spec) do
-      http_opts = Keyword.get(opts, :req_http_options, [])
-      media_type = Keyword.get(opts, :media_type, "audio/mpeg")
-      language = Keyword.get(opts, :language)
-      provider_options = Keyword.get(opts, :provider_options, [])
-      timeout = Keyword.get(opts, :receive_timeout, 120_000)
-
-      ext = media_type_to_extension(media_type)
-      filename = "audio.#{ext}"
-
-      # Build multipart form fields using Req's form_multipart format:
-      # field_name: value or field_name: {value, filename: ..., content_type: ...}
-      form_parts =
-        [
-          file: {audio_data, filename: filename, content_type: media_type},
-          model: model.id,
-          response_format: "verbose_json"
-        ]
-        |> maybe_add_part(:language, language)
-        |> maybe_add_provider_parts(provider_options)
+      endpoint = %{
+        base_url: Keyword.get(opts, :base_url, provider_mod.default_base_url()),
+        path: "/audio/transcriptions",
+        provider_model_id: model.id,
+        response_format: "verbose_json"
+      }
 
       api_key = ReqLLM.Keys.get!(model, opts)
 
-      request =
-        Req.new(
-          [
-            url: "/audio/transcriptions",
-            method: :post,
-            base_url: Keyword.get(opts, :base_url, provider_mod.default_base_url()),
-            receive_timeout: timeout,
-            form_multipart: form_parts,
-            auth: {:bearer, api_key}
-          ] ++ merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.put_header("authorization", "Bearer #{api_key}")
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> ReqLLM.Step.Error.attach()
-        |> ReqLLM.Step.Telemetry.attach(
-          model,
-          opts
-          |> Keyword.put(:operation, :transcription)
-          |> Keyword.put(:audio_bytes, byte_size(audio_data))
-          |> Keyword.put(:media_type, media_type)
-        )
-        |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
-
-      {:ok, request}
+      {:ok,
+       ReqLLM.Transcription.OpenAICompatible.build_request(
+         model,
+         audio_data,
+         opts,
+         endpoint,
+         api_key
+       )}
     end
   end
 
@@ -502,24 +473,6 @@ defmodule ReqLLM.Provider.Defaults do
   def media_type_to_extension("audio/flac"), do: "flac"
   def media_type_to_extension("audio/opus"), do: "opus"
   def media_type_to_extension(_), do: "mp3"
-
-  defp maybe_add_part(parts, _key, nil), do: parts
-  defp maybe_add_part(parts, key, value), do: parts ++ [{key, to_string(value)}]
-
-  defp maybe_add_provider_parts(parts, opts) when is_list(opts) do
-    Enum.reduce(opts, parts, fn {key, value}, acc ->
-      case value do
-        nil -> acc
-        val -> acc ++ [{key, to_string(val)}]
-      end
-    end)
-  end
-
-  defp maybe_add_provider_parts(parts, opts) when is_map(opts) do
-    maybe_add_provider_parts(parts, Map.to_list(opts))
-  end
-
-  defp maybe_add_provider_parts(parts, _), do: parts
 
   @doc """
   Prepares a text-to-speech request.
