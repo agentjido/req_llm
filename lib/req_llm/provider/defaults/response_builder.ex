@@ -48,6 +48,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.ChunkAccumulator
   alias ReqLLM.Provider.Defaults.OpenAIDecoder
+  alias ReqLLM.Provider.FinishReason
   alias ReqLLM.Provider.Reduction
   alias ReqLLM.Response
   alias ReqLLM.StreamChunk
@@ -153,7 +154,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
       stream?: false,
       stream: nil,
       usage: normalize_usage_fields(reduction.usage),
-      finish_reason: normalize_finish_reason(metadata[:finish_reason]),
+      finish_reason: FinishReason.normalize(:chunk_metadata, metadata[:finish_reason]),
       provider_meta: provider_meta,
       error: nil
     })
@@ -489,25 +490,6 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     |> Map.put_new(:cached_tokens, Map.get(usage, :cached_input, 0))
     |> Map.put_new(:reasoning_tokens, Map.get(usage, :reasoning, 0))
   end
-
-  # Normalize finish_reason to atoms (providers may emit strings)
-  # Uses explicit mapping to avoid atom table exhaustion from untrusted input
-  defp normalize_finish_reason(nil), do: nil
-  defp normalize_finish_reason(reason) when is_atom(reason), do: reason
-  defp normalize_finish_reason("stop"), do: :stop
-  defp normalize_finish_reason("completed"), do: :stop
-  defp normalize_finish_reason("tool_calls"), do: :tool_calls
-  defp normalize_finish_reason("length"), do: :length
-  defp normalize_finish_reason("max_tokens"), do: :length
-  defp normalize_finish_reason("max_output_tokens"), do: :length
-  defp normalize_finish_reason("content_filter"), do: :content_filter
-  defp normalize_finish_reason("tool_use"), do: :tool_calls
-  defp normalize_finish_reason("end_turn"), do: :stop
-  defp normalize_finish_reason("error"), do: :error
-  defp normalize_finish_reason("cancelled"), do: :cancelled
-  defp normalize_finish_reason("incomplete"), do: :incomplete
-  # Fallback to :unknown for any unrecognized values to prevent atom table exhaustion
-  defp normalize_finish_reason(_other), do: :unknown
 
   defp extract_reasoning_from_thinking_chunks(chunks, provider) do
     thinking_chunks =

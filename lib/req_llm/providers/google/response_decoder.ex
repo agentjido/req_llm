@@ -241,7 +241,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
           finish_reason =
             case {tool_calls, candidate["finishReason"]} do
               {[_ | _], "STOP"} -> "tool_calls"
-              {_, reason} -> normalize_google_finish_reason(reason)
+              {_, reason} -> ReqLLM.Provider.FinishReason.normalize(:gemini, reason)
             end
 
           %{
@@ -252,13 +252,13 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
         %{"content" => content, "finishReason" => finish_reason} when is_map(content) ->
           %{
             "message" => %{"role" => "assistant", "content" => ""},
-            "finish_reason" => normalize_google_finish_reason(finish_reason)
+            "finish_reason" => ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason)
           }
 
         %{"finishReason" => finish_reason} when is_binary(finish_reason) ->
           %{
             "message" => %{"role" => "assistant", "content" => ""},
-            "finish_reason" => normalize_google_finish_reason(finish_reason)
+            "finish_reason" => ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason)
           }
 
         _ ->
@@ -320,13 +320,14 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
               "role" => "assistant",
               "content" => json_text
             },
-            "finish_reason" => normalize_google_finish_reason(candidate["finishReason"])
+            "finish_reason" =>
+              ReqLLM.Provider.FinishReason.normalize(:gemini, candidate["finishReason"])
           }
 
         %{"finishReason" => finish_reason} when is_binary(finish_reason) ->
           %{
             "message" => %{"role" => "assistant", "content" => ""},
-            "finish_reason" => normalize_google_finish_reason(finish_reason)
+            "finish_reason" => ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason)
           }
 
         _ ->
@@ -442,41 +443,4 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
   end
 
   defp extract_reasoning_details_from_openai_format(_), do: nil
-
-  @doc false
-  def normalize_google_finish_reason("STOP"), do: "stop"
-  def normalize_google_finish_reason("MAX_TOKENS"), do: "length"
-  def normalize_google_finish_reason("SAFETY"), do: "content_filter"
-  def normalize_google_finish_reason("RECITATION"), do: "content_filter"
-
-  # Gemini flags generated content under several names beyond SAFETY. The proto
-  # describes this whole group in the same words — "the response candidate
-  # content was flagged for ..." — so they are one outcome wearing different
-  # labels and normalize the same way. Collapsing them into "error" instead
-  # makes a deterministic, non-retryable stop look like a transient provider
-  # fault, which callers then retry pointlessly.
-  #
-  # Source of truth is the FinishReason enum in googleapis/googleapis
-  # (google/ai/generativelanguage/v1beta/generative_service.proto). Cross-check
-  # both generated clients before adding names: the public REST reference omits
-  # the IMAGE_* values, and google-genai's Python types omit
-  # TOO_MANY_TOOL_CALLS, so neither is complete on its own.
-  #
-  # Deliberately NOT mapped here, because they are not content flags and want
-  # different handling than "the model refused": UNEXPECTED_TOOL_CALL (a tool
-  # call with no tools enabled in the request — a request-construction fault),
-  # TOO_MANY_TOOL_CALLS (the system aborted a tool-call runaway), NO_IMAGE /
-  # IMAGE_OTHER, and OTHER. Retrying most of these is equally futile, but they
-  # need a non-retryable non-refusal classification that does not exist yet, so
-  # they keep the existing "error" behaviour rather than borrow the wrong one.
-  def normalize_google_finish_reason("BLOCKLIST"), do: "content_filter"
-  def normalize_google_finish_reason("PROHIBITED_CONTENT"), do: "content_filter"
-  def normalize_google_finish_reason("SPII"), do: "content_filter"
-  def normalize_google_finish_reason("LANGUAGE"), do: "content_filter"
-  def normalize_google_finish_reason("IMAGE_SAFETY"), do: "content_filter"
-  def normalize_google_finish_reason("IMAGE_PROHIBITED_CONTENT"), do: "content_filter"
-  def normalize_google_finish_reason("IMAGE_RECITATION"), do: "content_filter"
-
-  def normalize_google_finish_reason("OTHER"), do: "error"
-  def normalize_google_finish_reason(_), do: "error"
 end

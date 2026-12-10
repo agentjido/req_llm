@@ -199,10 +199,8 @@ defmodule ReqLLM.Speech do
           error_body = parse_error_body(body)
 
           {:error,
-           ReqLLM.Error.API.Request.exception(
-             reason: "HTTP #{status}: Speech generation failed",
-             status: status,
-             response_body: error_body
+           ReqLLM.HTTPErrorMapping.from_response(:operation, status, nil, error_body,
+             failure: "Speech generation failed"
            )}
       end)
     end

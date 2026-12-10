@@ -372,9 +372,10 @@ defmodule ReqLLM.Response do
       |> Map.get(:finish_reason)
 
     normalized_finish_reason =
-      raw_finish_reason
-      |> reason_to_string_for_classify()
-      |> normalize_finish_reason_for_classify()
+      ReqLLM.Provider.FinishReason.normalize(
+        :chunk_metadata,
+        reason_to_string_for_classify(raw_finish_reason)
+      )
 
     actionable_tool_calls = Enum.reject(normalized_tool_calls, &ToolCall.flagged_builtin?/1)
 
@@ -849,20 +850,4 @@ defmodule ReqLLM.Response do
   defp reason_to_string_for_classify(reason) when is_binary(reason), do: reason
   defp reason_to_string_for_classify(reason) when is_atom(reason), do: Atom.to_string(reason)
   defp reason_to_string_for_classify(_), do: "__unknown__"
-
-  defp normalize_finish_reason_for_classify(nil), do: nil
-  defp normalize_finish_reason_for_classify("stop"), do: :stop
-  defp normalize_finish_reason_for_classify("completed"), do: :stop
-  defp normalize_finish_reason_for_classify("tool_calls"), do: :tool_calls
-  defp normalize_finish_reason_for_classify("tool_use"), do: :tool_calls
-  defp normalize_finish_reason_for_classify("length"), do: :length
-  defp normalize_finish_reason_for_classify("max_tokens"), do: :length
-  defp normalize_finish_reason_for_classify("max_output_tokens"), do: :length
-  defp normalize_finish_reason_for_classify("content_filter"), do: :content_filter
-  defp normalize_finish_reason_for_classify("end_turn"), do: :stop
-  defp normalize_finish_reason_for_classify("error"), do: :error
-  defp normalize_finish_reason_for_classify("cancelled"), do: :cancelled
-  defp normalize_finish_reason_for_classify("incomplete"), do: :incomplete
-  defp normalize_finish_reason_for_classify("unknown"), do: :unknown
-  defp normalize_finish_reason_for_classify(_), do: :unknown
 end

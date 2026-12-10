@@ -141,7 +141,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
       usage = Map.get(body, "usage", %{})
 
       # Extract finish reason
-      finish_reason = parse_finish_reason(Map.get(choice, "finish_reason"))
+      finish_reason =
+        ReqLLM.Provider.FinishReason.normalize(
+          :openai_chat_stop_default,
+          Map.get(choice, "finish_reason")
+        )
 
       response = %ReqLLM.Response{
         id: Map.get(body, "id", "unknown"),
@@ -223,11 +227,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   end
 
   defp parse_usage(_), do: nil
-
-  defp parse_finish_reason("stop"), do: :stop
-  defp parse_finish_reason("length"), do: :length
-  defp parse_finish_reason("tool_calls"), do: :tool_calls
-  defp parse_finish_reason(_), do: :stop
 
   @doc """
   Parses a streaming chunk for OpenAI models.

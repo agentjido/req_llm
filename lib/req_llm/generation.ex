@@ -497,10 +497,8 @@ defmodule ReqLLM.Generation do
 
   defp handle_generation_response(%Req.Response{status: status, body: body}, _success_policy) do
     {:error,
-     ReqLLM.Error.API.Request.exception(
-       reason: "HTTP #{status}: Request failed",
-       status: status,
-       response_body: body
+     ReqLLM.HTTPErrorMapping.from_response(:operation, status, nil, body,
+       failure: "Request failed"
      )}
   end
 
