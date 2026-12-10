@@ -12,6 +12,8 @@ defmodule ReqLLM.Provider.FinishReason do
           | :chunk_metadata
           | :canonical
           | :public_stream
+          | :telemetry_stream
+          | :telemetry_summary
 
   @canonical_strings %{
     "stop" => :stop,
@@ -125,6 +127,34 @@ defmodule ReqLLM.Provider.FinishReason do
     "incomplete" => :incomplete
   }
 
+  @telemetry_stream_strings %{
+    "stop" => :stop,
+    "length" => :length,
+    "tool_use" => :tool_calls,
+    "tool_calls" => :tool_calls,
+    "cancelled" => :cancelled,
+    "incomplete" => :incomplete
+  }
+
+  @telemetry_summary_reasons %{
+    :stop => :stop,
+    :length => :length,
+    :tool_calls => :tool_calls,
+    :content_filter => :content_filter,
+    :error => :error,
+    :cancelled => :cancelled,
+    :incomplete => :incomplete,
+    :unknown => :unknown,
+    "stop" => :stop,
+    "length" => :length,
+    "tool_calls" => :tool_calls,
+    "tool_use" => :tool_calls,
+    "content_filter" => :content_filter,
+    "cancelled" => :cancelled,
+    "incomplete" => :incomplete,
+    "error" => :error
+  }
+
   @llama_strings %{
     "stop" => :stop,
     "length" => :length
@@ -154,6 +184,11 @@ defmodule ReqLLM.Provider.FinishReason do
       `:unknown` for any unknown input
     * `:public_stream` - the `:finish_reason` in final stream metadata; four
       strings become atoms, any other value passes through
+    * `:telemetry_stream` - the stream finish reason on request stop
+      telemetry; six strings become atoms, any other value passes through
+    * `:telemetry_summary` - the finish reason telemetry reads from a response
+      or a stream meta chunk; eight atoms pass, eight strings become atoms, any
+      other value gives `nil`
   """
   @spec normalize(vocabulary(), term()) :: atom() | String.t() | nil
   def normalize(:openai_chat, reason) when is_binary(reason),
@@ -194,4 +229,9 @@ defmodule ReqLLM.Provider.FinishReason do
   def normalize(:canonical, _reason), do: :unknown
 
   def normalize(:public_stream, reason), do: Map.get(@public_stream_strings, reason, reason)
+
+  def normalize(:telemetry_stream, reason),
+    do: Map.get(@telemetry_stream_strings, reason, reason)
+
+  def normalize(:telemetry_summary, reason), do: Map.get(@telemetry_summary_reasons, reason)
 end
