@@ -46,18 +46,27 @@ defmodule ReqLLM.ModelResolverTest do
   end
 
   test "resolves every supported static input form" do
-    {:ok, catalog_model, []} = resolve("openai:gpt-4o")
+    active_model =
+      :openai
+      |> LLMDB.models()
+      |> Enum.find(fn candidate ->
+        candidate.retired != true and candidate.catalog_only != true and
+          match?({:ok, %LLMDB.Model{provider: :openai}, []}, resolve("openai:#{candidate.id}"))
+      end)
+
+    assert %LLMDB.Model{provider: :openai, id: model_id} = active_model
+    {:ok, catalog_model, []} = resolve("openai:#{model_id}")
 
     inputs = [
-      {:openai, id: "gpt-4o"},
-      {:openai, "gpt-4o", temperature: 0.2},
-      %{provider: :openai, id: "gpt-4o"},
-      %{"provider" => "openai", "id" => "gpt-4o"},
+      {:openai, id: model_id},
+      {:openai, model_id, temperature: 0.2},
+      %{provider: :openai, id: model_id},
+      %{"provider" => "openai", "id" => model_id},
       catalog_model
     ]
 
     for input <- inputs do
-      assert {:ok, %LLMDB.Model{provider: :openai, id: "gpt-4o"}, []} =
+      assert {:ok, %LLMDB.Model{provider: :openai, id: ^model_id}, []} =
                resolve(input)
     end
   end
@@ -79,7 +88,7 @@ defmodule ReqLLM.ModelResolverTest do
 
   test "keeps Google pricing normalization idempotent" do
     assert {:ok, first, []} =
-             resolve("google:gemini-2.5-computer-use-preview-10-2025")
+             resolve(%{provider: :google, id: "gemini-2.5-computer-use-preview-10-2025"})
 
     assert {:ok, second, []} = resolve(first)
     assert second.cost == first.cost
