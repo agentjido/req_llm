@@ -8,6 +8,7 @@ defmodule ReqLLM.FixtureCapture do
 
   @vcr ReqLLM.Test.VCR
   @chunk_collector ReqLLM.Test.ChunkCollector
+  @fixture_backend ReqLLM.Step.Fixture.Backend
 
   @sensitive_keys [
     "authorization",
@@ -36,6 +37,29 @@ defmodule ReqLLM.FixtureCapture do
           required(:raw_bytes) => non_neg_integer(),
           required(:fixture_saved?) => boolean()
         }
+
+  @doc false
+  @spec stream_observer(Path.t() | nil, term(), Finch.Request.t(), module()) :: (term() -> term())
+  def stream_observer(path, context, request, backend \\ @fixture_backend)
+  def stream_observer(nil, _context, _request, _backend), do: fn _event -> :ok end
+
+  def stream_observer(path, context, request, backend) do
+    case Code.ensure_loaded(backend) do
+      {:module, loaded} ->
+        if function_exported?(loaded, :observe_stream_event, 4) do
+          body = ReqLLM.Streaming.Fixtures.canonical_json_from_finch_request(request)
+
+          fn event ->
+            Function.capture(loaded, :observe_stream_event, 4).(path, context, body, event)
+          end
+        else
+          fn _event -> :ok end
+        end
+
+      {:error, _} ->
+        fn _event -> :ok end
+    end
+  end
 
   @doc false
   @spec capture_chunk(Path.t() | nil, list(), non_neg_integer(), term()) ::
@@ -259,6 +283,7 @@ defmodule ReqLLM.FixtureCapture do
 
   @doc false
   @spec record(:billing, Req.Request.t(), Req.Response.t()) :: {Req.Request.t(), Req.Response.t()}
+  @spec record(:websocket, Path.t(), list()) :: :ok
   def record(:billing, request, response) do
     path = request.private[:llm_fixture_path]
 
@@ -277,6 +302,18 @@ defmodule ReqLLM.FixtureCapture do
     end
 
     {request, response}
+  end
+
+  def record(:websocket, path, frames) when is_binary(path) and is_list(frames) do
+    File.mkdir_p!(Path.dirname(path))
+
+    fixture = %{
+      "format" => "responses_websocket_v1",
+      "request" => %{"url" => "wss://api.openai.com/v1/responses"},
+      "frames" => frames
+    }
+
+    File.write!(path, Jason.encode!(fixture, pretty: true) <> "\n")
   end
 
   @doc false
