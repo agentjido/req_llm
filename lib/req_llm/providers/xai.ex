@@ -1302,12 +1302,18 @@ defmodule ReqLLM.Providers.XAI do
     {req, %{resp | body: response}}
   end
 
+  defp decode_buffered_body(body, model) do
+    with {:ok, reduction} <- ReqLLM.Providers.XAI.ResponseBuilder.from_buffered(body, model, []) do
+      ReqLLM.Providers.XAI.ResponseBuilder.to_response(reduction, [])
+    end
+  end
+
   defp decode_non_streaming_response(req, resp, model, operation) do
     body = ensure_parsed_body(resp.body)
 
     case body do
       body when is_map(body) ->
-        {:ok, response} = ReqLLM.Provider.Defaults.decode_response_body_openai_format(body, model)
+        {:ok, response} = decode_buffered_body(body, model)
 
         final_response =
           case operation do

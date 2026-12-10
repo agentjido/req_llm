@@ -86,6 +86,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Message.ReasoningDetails
+  alias ReqLLM.Providers.AmazonBedrock.Converse.ResponseBuilder
   alias ReqLLM.Providers.AmazonBedrock.PromptCache
   alias ReqLLM.Providers.Anthropic.AdapterHelpers
   alias ReqLLM.ToolCall
@@ -185,11 +186,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
     |> add_output_config(opts)
     |> add_guardrail_config(opts)
     |> PromptCache.apply_converse(PromptCache.resolve(opts), model_id)
-  end
-
-  defp json_schema_output?(opts) do
-    opts[:operation] == :object and
-      AdapterHelpers.structured_output_mode(opts) == :json_schema
   end
 
   defp define_history_tools(%{"toolConfig" => _} = request, _opts), do: request
@@ -293,49 +289,74 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
   from the message text in `:json_schema` mode.
   """
   def parse_response(response_body, opts) do
+    with {:ok, reduction} <- ResponseBuilder.from_buffered(response_body, opts[:model], opts) do
+      ResponseBuilder.to_response(reduction, opts)
+    end
+  end
+
+  @doc false
+  @spec buffered_output(term(), term()) :: {[ReqLLM.StreamChunk.t()], map()}
+  def buffered_output(response_body, opts) do
     message_data = get_in(response_body, ["output", "message"])
     stop_reason = response_body["stopReason"]
     usage = response_body["usage"]
-
-    # Parse message (includes reasoning content if present)
     message = parse_message(message_data)
+    finish_reason = map_stop_reason(stop_reason)
 
-    # Build initial response with minimal context
-    initial_response = %ReqLLM.Response{
-      id: get_in(response_body, ["output", "messageId"]) || "unknown",
-      model: opts[:model] || "bedrock-converse",
-      context: %ReqLLM.Context{messages: []},
-      message: message,
-      finish_reason: map_stop_reason(stop_reason),
+    metadata = %{
+      response_id: get_in(response_body, ["output", "messageId"]) || "unknown",
+      response_model: opts[:model] || "bedrock-converse",
+      finish_reason: finish_reason,
+      stop_reason: stop_reason,
       usage: parse_usage(usage),
       provider_meta:
         response_body |> response_provider_meta() |> put_annotations(citations(message_data)),
-      stream?: false
+      message_role: message && message.role
     }
 
-    # Merge with original context, persisting tools
-    original_context = opts[:context] || %ReqLLM.Context{messages: []}
-    merge_opts = [tools: opts[:tools]]
-    response = ReqLLM.Context.merge_response(original_context, initial_response, merge_opts)
+    chunks =
+      message_chunks(message) ++
+        [ReqLLM.StreamChunk.meta(%{finish_reason: finish_reason, terminal?: true})]
 
-    final_response =
-      cond do
-        json_schema_output?(opts) -> AdapterHelpers.extract_object_from_text(response, opts)
-        opts[:operation] == :object -> extract_and_set_object(response, opts)
-        true -> response
-      end
-
-    {:ok, final_response}
+    {chunks, metadata}
   end
 
-  # Extract structured output from tool call (same logic as native Anthropic provider)
-  defp extract_and_set_object(response, opts) do
-    extracted_object =
-      response
-      |> ReqLLM.Response.tool_calls()
-      |> ReqLLM.ToolCall.find_args("structured_output", opts)
+  @doc false
+  @spec json_schema_output?(term()) :: boolean()
+  def json_schema_output?(opts) do
+    opts[:operation] == :object and
+      AdapterHelpers.structured_output_mode(opts) == :json_schema
+  end
 
-    %{response | object: extracted_object}
+  defp message_chunks(nil), do: []
+
+  defp message_chunks(%Message{} = message) do
+    content_chunks =
+      Enum.map(message.content, fn
+        %ContentPart{type: :thinking, text: text} ->
+          %ReqLLM.StreamChunk{type: :thinking, text: text, metadata: %{}}
+
+        %ContentPart{type: :text, text: text} ->
+          %ReqLLM.StreamChunk{type: :content, text: text, metadata: %{}}
+      end)
+
+    tool_call_chunks =
+      Enum.map(message.tool_calls || [], fn %ToolCall{} = call ->
+        %ReqLLM.StreamChunk{
+          type: :tool_call,
+          name: call.function.name,
+          arguments: %{},
+          metadata: %{id: call.id, buffered_arguments: call.function.arguments}
+        }
+      end)
+
+    reasoning_chunks =
+      case message.reasoning_details do
+        nil -> []
+        details -> [ReqLLM.StreamChunk.meta(%{reasoning_details: details})]
+      end
+
+    content_chunks ++ tool_call_chunks ++ reasoning_chunks
   end
 
   def init_stream_state,
