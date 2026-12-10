@@ -9,8 +9,7 @@ defmodule ReqLLM.Provider.Defaults do
   ## Usage
 
       defmodule MyProvider do
-        @behaviour ReqLLM.Provider
-        use ReqLLM.Provider.DSL, [...]
+        use ReqLLM.Provider, id: :my_provider
         use ReqLLM.Provider.Defaults
 
         # All default implementations are available and overridable
