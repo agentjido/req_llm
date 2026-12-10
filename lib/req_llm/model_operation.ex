@@ -208,6 +208,15 @@ defmodule ReqLLM.ModelOperation do
     {descriptor.result_owner, descriptor.result_policy}
   end
 
+  @doc false
+  @spec stream_result_policy(atom()) :: {module(), atom()} | nil
+  def stream_result_policy(operation) do
+    case descriptor!(operation) do
+      %{stream_result_policy: nil} -> nil
+      descriptor -> {descriptor.result_owner, descriptor.stream_result_policy}
+    end
+  end
+
   @spec operations() :: [atom()]
   def operations, do: @operations
 

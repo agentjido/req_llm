@@ -112,24 +112,25 @@ defmodule ReqLLM.Generation do
   end
 
   defp generate_text_response(model_input, messages, opts) do
-    with {:ok, model, messages, opts} <-
-           resolve_model_input(model_input, messages, opts),
+    with {:ok, %RequestPlan.Input{model: model} = planning_input} <-
+           RequestPlan.Input.resolve(model_input, :chat, messages, opts),
          {:ok, provider_module} <- Adapter.resolve(model, :chat),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,
              :chat,
              model,
-             opts
+             planning_input.options
            ),
-         {:ok, context} <- ReqLLM.Context.normalize(messages, opts),
+         {:ok, context} <- ReqLLM.Context.normalize(planning_input.input, opts),
          :ok <- ReqLLM.ProviderFileReference.validate_context(context, model.provider) do
       case ReqLLM.Cache.fetch(model, :chat, context, opts) do
         {:hit, response, _cache_ref} ->
           {:ok, response}
 
         {:miss, cache_ref} ->
-          execute_generation(provider_module, model, :chat, context, opts, fn response ->
+          %{planning_input | input: context, options: opts}
+          |> execute_planned_generation(provider_module, fn response ->
             {:ok, ReqLLM.Cache.store(cache_ref, response, opts)}
           end)
       end
@@ -504,6 +505,24 @@ defmodule ReqLLM.Generation do
              :req
            ),
          {:ok, request} <- Runtime.prepare(plan, context) do
+      request
+      |> Req.Request.put_private(:req_llm_pricing_context, request_opts[:pricing_context])
+      |> Runtime.execute_prepared(deadline, &handle_generation_response(&1, success_policy))
+    end
+  end
+
+  defp execute_planned_generation(
+         %RequestPlan.Input{} = planning_input,
+         provider_module,
+         success_policy
+       ) do
+    request_opts = ReqLLM.Cache.request_opts(planning_input.options)
+    deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
+    plan_opts = Keyword.delete(request_opts, :pricing_context)
+
+    with {:ok, plan} <-
+           RequestPlan.from_input(%{planning_input | options: plan_opts}, provider_module, :req),
+         {:ok, request} <- Runtime.prepare(plan, planning_input.input) do
       request
       |> Req.Request.put_private(:req_llm_pricing_context, request_opts[:pricing_context])
       |> Runtime.execute_prepared(deadline, &handle_generation_response(&1, success_policy))
