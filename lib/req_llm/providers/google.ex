@@ -428,6 +428,10 @@ defmodule ReqLLM.Providers.Google do
   def resolved_request_reasoning_contract(_model_family, body),
     do: ReqLLM.Telemetry.Reasoning.body_contract(body, google_reasoning: :google_budget)
 
+  @doc false
+  @spec resolved_response_builder(LLMDB.Model.t()) :: module()
+  def resolved_response_builder(_model), do: ReqLLM.Providers.Google.ResponseBuilder
+
   @doc """
   Custom prepare_request for chat operations to use Google's specific endpoints.
 

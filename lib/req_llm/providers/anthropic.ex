@@ -2141,4 +2141,8 @@ defmodule ReqLLM.Providers.Anthropic do
           ReqLLM.Telemetry.reasoning_contract() | nil
   def resolved_request_reasoning_contract(_model_family, body),
     do: ReqLLM.Telemetry.Reasoning.body_contract(body, anthropic_thinking: :anthropic_thinking)
+
+  @doc false
+  @spec resolved_response_builder(LLMDB.Model.t()) :: module()
+  def resolved_response_builder(_model), do: ReqLLM.Providers.Anthropic.ResponseBuilder
 end

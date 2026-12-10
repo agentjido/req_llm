@@ -1201,6 +1201,16 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   def resolved_request_reasoning_contract(_model_family, body),
     do: ReqLLM.Telemetry.Reasoning.body_contract(body, anthropic_thinking: :platform_anthropic)
 
+  @doc false
+  @spec resolved_response_builder(LLMDB.Model.t()) :: module()
+  def resolved_response_builder(%LLMDB.Model{} = model) do
+    if mantle_wire(model) == :responses do
+      ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
+    else
+      ReqLLM.Provider.Defaults.ResponseBuilder
+    end
+  end
+
   defp flatten_provider_options(opts) do
     case Keyword.get(opts, :provider_options) do
       provider_opts when is_list(provider_opts) -> Keyword.merge(opts, provider_opts)

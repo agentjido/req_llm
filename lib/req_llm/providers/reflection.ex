@@ -201,4 +201,8 @@ defmodule ReqLLM.Providers.Reflection do
     do: :openai_chat
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_response_builder(LLMDB.Model.t()) :: module()
+  def resolved_response_builder(_model), do: ReqLLM.Providers.Reflection.ResponseBuilder
 end
