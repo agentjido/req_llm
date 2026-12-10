@@ -232,29 +232,26 @@ defmodule ReqLLM.Generation do
   end
 
   defp stream_text_response(model_input, messages, opts) do
-    with {:ok, model, messages, opts} <-
-           resolve_model_input(model_input, messages, opts),
+    with {:ok, %RequestPlan.Input{model: model} = planning_input} <-
+           RequestPlan.Input.resolve(model_input, :chat, messages, opts),
          {:ok, provider_module} <- ReqLLM.ProviderDispatch.get(model, :chat, stream: true),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,
              :chat,
              model,
-             opts
+             planning_input.options
            ),
-         {:ok, context} <- ReqLLM.Context.normalize(messages, opts),
+         {:ok, context} <- ReqLLM.Context.normalize(planning_input.input, opts),
          :ok <- ReqLLM.ProviderFileReference.validate_context(context, model.provider) do
       case ReqLLM.Cache.fetch(model, :chat, context, opts) do
         {:hit, response, _cache_ref} ->
           {:ok, ReqLLM.Cache.stream_response(response, model, context)}
 
         {:miss, _cache_ref} ->
-          execute_stream(
-            provider_module,
-            model,
-            :chat,
-            context,
-            ReqLLM.Cache.request_opts(opts)
+          execute_planned_stream(
+            %{planning_input | input: context, options: ReqLLM.Cache.request_opts(opts)},
+            provider_module
           )
       end
     end
@@ -387,17 +384,17 @@ defmodule ReqLLM.Generation do
          descriptor,
          runtime_config
        ) do
-    with {:ok, model, messages, opts} <-
-           resolve_model_input(model_input, messages, opts),
+    with {:ok, %RequestPlan.Input{model: model} = planning_input} <-
+           RequestPlan.Input.resolve(model_input, :object, messages, opts),
          {:ok, provider_module} <- Adapter.resolve(model, :object),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,
              :object,
              model,
-             opts
+             planning_input.options
            ),
-         {:ok, context} <- ReqLLM.Context.normalize(messages, opts),
+         {:ok, context} <- ReqLLM.Context.normalize(planning_input.input, opts),
          :ok <- ReqLLM.ProviderFileReference.validate_context(context, model.provider),
          {:ok, compiled_schema} <- compile_schema_source(schema_source) do
       compiled_opts = Keyword.put(opts, :compiled_schema, compiled_schema)
@@ -409,12 +406,9 @@ defmodule ReqLLM.Generation do
             {:ok, response}
 
           {:miss, cache_ref} ->
-            execute_generation(
+            %{planning_input | input: context, options: compiled_opts}
+            |> execute_planned_generation(
               provider_module,
-              model,
-              :object,
-              context,
-              compiled_opts,
               fn decoded_response ->
                 response =
                   if ReqLLM.ModelHelpers.json_strict?(model) do
@@ -429,20 +423,6 @@ defmodule ReqLLM.Generation do
         end
 
       ReqLLM.Output.Validation.finalize_result(result, contract, runtime_config)
-    end
-  end
-
-  defp resolve_model_input(model_input, messages, opts) do
-    if ReqLLM.Router.implementation?(model_input) do
-      with {:ok, request, request_opts} <-
-             ReqLLM.Router.Request.build(messages, opts),
-           {:ok, model} <- ReqLLM.Router.resolve(model_input, request) do
-        {:ok, model, request.context, request_opts}
-      end
-    else
-      with {:ok, model} <- ReqLLM.model(model_input) do
-        {:ok, model, messages, opts}
-      end
     end
   end
 
@@ -491,25 +471,6 @@ defmodule ReqLLM.Generation do
   end
 
   defp coerce_object_types(response, _schema), do: response
-
-  defp execute_generation(provider_module, model, operation, context, opts, success_policy) do
-    request_opts = ReqLLM.Cache.request_opts(opts)
-    deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
-
-    with {:ok, plan} <-
-           RequestPlan.from_resolved(
-             model,
-             operation,
-             provider_module,
-             Keyword.delete(request_opts, :pricing_context),
-             :req
-           ),
-         {:ok, request} <- Runtime.prepare(plan, context) do
-      request
-      |> Req.Request.put_private(:req_llm_pricing_context, request_opts[:pricing_context])
-      |> Runtime.execute_prepared(deadline, &handle_generation_response(&1, success_policy))
-    end
-  end
 
   defp execute_planned_generation(
          %RequestPlan.Input{} = planning_input,
@@ -708,24 +669,28 @@ defmodule ReqLLM.Generation do
          descriptor,
          runtime_config
        ) do
-    with {:ok, model, messages, opts} <-
-           resolve_model_input(model_input, messages, opts),
+    with {:ok, %RequestPlan.Input{model: model} = planning_input} <-
+           RequestPlan.Input.resolve(model_input, :object, messages, opts),
          {:ok, provider_module} <- ReqLLM.ProviderDispatch.get(model, :object, stream: true),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,
              :object,
              model,
-             opts
+             planning_input.options
            ),
-         {:ok, context} <- ReqLLM.Context.normalize(messages, opts),
+         {:ok, context} <- ReqLLM.Context.normalize(planning_input.input, opts),
          :ok <- ReqLLM.ProviderFileReference.validate_context(context, model.provider),
          {:ok, compiled_schema} <- compile_schema_source(schema_source),
          preparation_opts = Keyword.put(opts, :compiled_schema, compiled_schema),
          {:ok, preparation_plan} <-
-           RequestPlan.from_stream(model, :object, provider_module, preparation_opts),
+           RequestPlan.from_input(
+             %{planning_input | options: preparation_opts},
+             provider_module,
+             :stream
+           ),
          {:ok, prepared_req} <-
-           Runtime.prepare_stream(preparation_plan, messages) do
+           Runtime.prepare_stream(preparation_plan, planning_input.input) do
       prepared_context = prepared_req.options[:context] || %ReqLLM.Context{messages: []}
 
       stream_opts =
@@ -738,11 +703,9 @@ defmodule ReqLLM.Generation do
       contract = ReqLLM.Output.Validation.validation_contract(descriptor, compiled_schema)
 
       with {:ok, execution_plan} <-
-             RequestPlan.from_resolved_stream(
-               model,
-               :object,
+             RequestPlan.from_input(
+               %{planning_input | options: stream_opts},
                provider_module,
-               stream_opts,
                preparation_plan.transport
              ) do
         execution_plan
@@ -752,9 +715,9 @@ defmodule ReqLLM.Generation do
     end
   end
 
-  defp execute_stream(provider_module, model, operation, context, opts) do
-    with {:ok, plan} <- RequestPlan.from_stream(model, operation, provider_module, opts) do
-      Runtime.execute_stream(plan, context)
+  defp execute_planned_stream(%RequestPlan.Input{} = planning_input, provider_module) do
+    with {:ok, plan} <- RequestPlan.from_input(planning_input, provider_module, :stream) do
+      Runtime.execute_stream(plan, planning_input.input)
     end
   end
 
