@@ -3,6 +3,8 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
 
   import ReqLLM.Providers.Anthropic, only: [prepare_request: 4]
 
+  alias ReqLLM.Provider.ObjectExtraction
+
   @doc false
   def prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
     json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
@@ -104,18 +106,18 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
               %ReqLLM.Message.ContentPart{text: text} ->
                 case ReqLLM.JSON.decode(text, opts) do
                   {:ok, json} -> json
-                  _ -> find_structured_output(response, opts)
+                  _ -> ObjectExtraction.tool_call_object(response, opts)
                 end
 
               _ ->
-                find_structured_output(response, opts)
+                ObjectExtraction.tool_call_object(response, opts)
             end
 
           _ ->
-            find_structured_output(response, opts)
+            ObjectExtraction.tool_call_object(response, opts)
         end
       else
-        find_structured_output(response, opts)
+        ObjectExtraction.tool_call_object(response, opts)
       end
 
     %{response | object: extracted_object}
@@ -141,12 +143,6 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
 
   defp get_output_format(provider_opts) when is_map(provider_opts) do
     provider_opts[:output_format]
-  end
-
-  defp find_structured_output(response, opts) do
-    response
-    |> ReqLLM.Response.tool_calls()
-    |> ReqLLM.ToolCall.find_args("structured_output", opts)
   end
 
   @doc false
