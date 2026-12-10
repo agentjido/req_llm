@@ -14,7 +14,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
 
   describe "endpoint routing" do
     test "openai_compat model routes to endpoints/openapi/chat/completions" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      model = ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm")
       context = context_fixture()
 
       opts = [
@@ -34,7 +34,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
     end
 
     test "openai_compat streaming routes to endpoints/openapi/chat/completions" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      model = ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm")
       context = context_fixture()
 
       opts = [
@@ -51,7 +51,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
     end
 
     test "openai_compat model includes project and region in path" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      model = ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm")
       context = context_fixture()
 
       opts = [
@@ -70,7 +70,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
 
   describe "provider_options validation" do
     test "response_format is accepted and included in request body for openai_compat models" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      model = ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm")
       context = context_fixture()
 
       opts = [
@@ -170,7 +170,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
 
   describe "model family resolution" do
     test "GLM model resolves to openai_compat formatter via extra.family" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      model = ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm")
 
       assert model.extra[:family] == "glm"
 
@@ -181,7 +181,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
     end
 
     test "GPT-OSS model resolves to openai_compat formatter via extra.family" do
-      {:ok, model} = ReqLLM.model("google_vertex:openai/gpt-oss-120b-maas")
+      model = ReqLLM.Test.ModelFixtures.vertex_openai("openai/gpt-oss-120b-maas", "gpt-oss")
 
       assert model.extra[:family] == "gpt-oss"
 

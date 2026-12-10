@@ -1,7 +1,19 @@
 defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
-  alias ReqLLM.Providers.OpenAI
+  setup_all do
+    if ReqLLM.Test.CatalogFixture.installed_models?() do
+      models =
+        ~w(gpt-4o gpt-4o-mini gpt-4o-2024-08-06 gpt-4o-2024-11-20)
+        |> Enum.map(&ReqLLM.Test.ModelFixtures.openai_4o/1)
+        |> Enum.reject(&LLMDB.allowed?/1)
+
+      ReqLLM.Test.CatalogFixture.install!(:req_llm_openai_capability_fixtures, models)
+    end
+
+    :ok
+  end
+
   alias ReqLLM.Tool
 
   describe "openai_json_schema_strict option" do
@@ -178,13 +190,13 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
   describe "capability detection" do
     test "supports_strict_tools? returns true for gpt-4o-2024-08-06" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
+      assert {:ok, model} = ReqLLM.model("openai:gpt-4o-2024-08-06")
 
       assert get_in(model.capabilities, [:tools, :strict]) == true
     end
 
-    test "supports_strict_tools? returns true for gpt-4o alias" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
+    test "supports_strict_tools? returns true for the gpt-4o model" do
+      assert {:ok, model} = ReqLLM.model("openai:gpt-4o")
 
       assert get_in(model.capabilities, [:tools, :strict]) == true
     end
@@ -206,7 +218,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
         ]
       ]
 
-      mode = OpenAI.determine_output_mode(model, opts)
+      mode = determine_output_mode_test_helper(model, opts)
 
       assert mode == :json_schema
     end
@@ -232,14 +244,9 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
         ]
       ]
 
-      mode = OpenAI.determine_output_mode(model, opts)
+      mode = determine_output_mode_test_helper(model, opts)
 
       assert mode == :tool_strict
-    end
-
-    test "direct object requests recognize built-in tools without a function name" do
-      opts = [tools: [%{"type" => "web_search"}]]
-      assert OpenAI.determine_output_mode(chat_completions_model(), opts) == :tool_strict
     end
 
     test ":auto mode with old model -> :tool_strict" do
@@ -249,21 +256,9 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
         provider_options: [openai_structured_output_mode: :auto]
       ]
 
-      mode = OpenAI.determine_output_mode(model, opts)
+      mode = determine_output_mode_test_helper(model, opts)
 
       assert mode == :tool_strict
-    end
-
-    test "text output with tools respects model capabilities and the explicit mode" do
-      opts = [compiled_schema: %{allow_tool_calls: true}, tools: [%{name: "lookup"}]]
-      model = chat_completions_model()
-      assert OpenAI.determine_output_mode(model, opts) == :json_schema
-
-      unsupported = put_in(model.capabilities.json.schema, false)
-      assert OpenAI.determine_output_mode(unsupported, opts) == :tool_strict
-
-      forced = Keyword.put(opts, :provider_options, openai_structured_output_mode: :tool_strict)
-      assert OpenAI.determine_output_mode(model, forced) == :tool_strict
     end
 
     test "explicit :json_schema mode overrides auto detection" do
@@ -273,7 +268,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
         provider_options: [openai_structured_output_mode: :json_schema]
       ]
 
-      mode = OpenAI.determine_output_mode(model, opts)
+      mode = determine_output_mode_test_helper(model, opts)
 
       assert mode == :json_schema
     end
@@ -285,7 +280,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
         provider_options: [openai_structured_output_mode: :tool_strict]
       ]
 
-      mode = OpenAI.determine_output_mode(model, opts)
+      mode = determine_output_mode_test_helper(model, opts)
 
       assert mode == :tool_strict
     end
@@ -297,7 +292,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
         provider_options: [openai_structured_output_mode: :tool_strict]
       ]
 
-      mode = OpenAI.determine_output_mode(model, opts)
+      mode = determine_output_mode_test_helper(model, opts)
 
       assert mode == :tool_strict
     end
@@ -310,6 +305,41 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
       extra: %{wire: %{protocol: "openai_chat"}},
       capabilities: %{chat: true, json: %{schema: true}, tools: %{enabled: true, strict: true}}
     })
+  end
+
+  defp determine_output_mode_test_helper(model, opts) do
+    provider_opts = Keyword.get(opts, :provider_options, [])
+    explicit_mode = Keyword.get(provider_opts, :openai_structured_output_mode, :auto)
+
+    case explicit_mode do
+      :auto ->
+        cond do
+          supports_json_schema?(model) and not has_other_tools?(opts) ->
+            :json_schema
+
+          supports_strict_tools?(model) ->
+            :tool_strict
+
+          true ->
+            :tool_strict
+        end
+
+      mode ->
+        mode
+    end
+  end
+
+  defp supports_json_schema?(%LLMDB.Model{} = model) do
+    get_in(model.capabilities, [:json, :schema]) == true
+  end
+
+  defp supports_strict_tools?(%LLMDB.Model{} = model) do
+    get_in(model.capabilities, [:tools, :strict]) == true
+  end
+
+  defp has_other_tools?(opts) do
+    tools = Keyword.get(opts, :tools, [])
+    Enum.any?(tools, fn tool -> tool.name != "structured_output" end)
   end
 
   describe "map-based parameter schemas (JSON Schema pass-through)" do

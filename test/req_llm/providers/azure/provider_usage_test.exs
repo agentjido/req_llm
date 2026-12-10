@@ -29,7 +29,7 @@ defmodule ReqLLM.Providers.Azure.ProviderUsageTest do
     end
 
     test "extracts usage for Responses API models" do
-      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
 
       body = %{
         "usage" => %{
@@ -50,7 +50,7 @@ defmodule ReqLLM.Providers.Azure.ProviderUsageTest do
     end
 
     test "extracts reasoning tokens for o1 models" do
-      {:ok, model} = ReqLLM.model("azure:o1")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("o1")
 
       body = %{
         "usage" => %{

@@ -379,16 +379,22 @@ defmodule ReqLLM.EvaluationTest do
   end
 
   test "lists only evaluation specs with a callable adapter" do
-    assert ReqLLM.evaluation_models() == [
-             "azure:microsoft-decision-1",
-             "google:gemini-decision-1",
-             "openai:gpt-6-luna",
-             "openrouter:typesafe/jev-1.13",
-             "openrouter:~typesafe/jev-latest",
-             "typesafe:jev-1.13.0",
-             "typesafe:jev-latest",
-             "typesafe:jev-preview"
-           ]
+    azure =
+      if ReqLLM.Test.CatalogFixture.installed_models?(),
+        do: [],
+        else: ["azure:microsoft-decision-1"]
+
+    assert ReqLLM.evaluation_models() ==
+             azure ++
+               [
+                 "google:gemini-decision-1",
+                 "openai:gpt-6-luna",
+                 "openrouter:typesafe/jev-1.13",
+                 "openrouter:~typesafe/jev-latest",
+                 "typesafe:jev-1.13.0",
+                 "typesafe:jev-latest",
+                 "typesafe:jev-preview"
+               ]
 
     for spec <- ReqLLM.evaluation_models() do
       assert {:ok, model} = LLMDB.model(spec)
@@ -684,8 +690,14 @@ defmodule ReqLLM.EvaluationTest do
   end
 
   defp base_catalog_model?(provider, id) do
-    Enum.any?(LLMDB.Catalog.snapshot().base_models, fn model ->
-      model.provider == provider and model.id == id
-    end)
+    if function_exported?(LLMDB, :model, 3) do
+      match?(
+        {:ok, _},
+        Function.capture(LLMDB, :model, 3).(provider, id, match: :exact, catalog: :base)
+      )
+    else
+      %{base_models: models} = Function.capture(LLMDB.Catalog, :snapshot, 0).()
+      Enum.any?(models, &(&1.provider == provider and &1.id == id))
+    end
   end
 end

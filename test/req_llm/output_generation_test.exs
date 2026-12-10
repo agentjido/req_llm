@@ -82,7 +82,7 @@ defmodule ReqLLM.OutputGenerationTest do
 
       assert {:ok, response} =
                ReqLLM.generate_text(
-                 "openai:gpt-4o-2024-08-06",
+                 ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06"),
                  "Generate a person",
                  output: output,
                  req_http_options: [plug: {Req.Test, stub}]
@@ -144,7 +144,7 @@ defmodule ReqLLM.OutputGenerationTest do
 
       assert {:ok, response} =
                ReqLLM.generate_text(
-                 "openai:gpt-4o-2024-08-06",
+                 ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06"),
                  "Generate a person",
                  output: output,
                  req_http_options: [plug: {Req.Test, stub}]
@@ -161,7 +161,7 @@ defmodule ReqLLM.OutputGenerationTest do
 
       assert {:ok, response} =
                ReqLLM.generate_text(
-                 "openai:gpt-4o-2024-08-06",
+                 ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06"),
                  "Generate people",
                  output: output,
                  req_http_options: [plug: {Req.Test, stub}]

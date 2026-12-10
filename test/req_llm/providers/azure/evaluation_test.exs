@@ -5,6 +5,7 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
 
   alias ReqLLM.Providers.Azure
   alias ReqLLM.Response
+  alias ReqLLM.Test.CatalogFixture
 
   @base_url "https://decision-resource.services.ai.azure.com"
   @model %{
@@ -14,7 +15,13 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
     aliases: ["Microsoft-Decision-1"],
     catalog_only: true,
     capabilities: %{chat: false, evaluate: true},
-    cost: %{input: 0.042, output: 0.0},
+    pricing: %{
+      currency: "USD",
+      components: [
+        %{id: "token.input", kind: "token", per: 1_000_000, rate: 0.042},
+        %{id: "token.output", kind: "token", per: 1_000_000, rate: 0.0}
+      ]
+    },
     execution: %{
       evaluate: %{
         supported: true,
@@ -39,21 +46,33 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
     }
   }
 
-  test "discovers the catalog model with its Azure evaluation contract" do
+  test "discovers the Azure evaluation offer when it is available locally" do
+    if CatalogFixture.installed_models?() do
+      refute "azure:microsoft-decision-1" in ReqLLM.evaluation_models()
+      CatalogFixture.install!(:req_llm_azure_evaluation_fixture, [@model])
+    end
+
     assert "azure:microsoft-decision-1" in ReqLLM.evaluation_models()
     assert {:ok, model} = ReqLLM.model("azure:Microsoft-Decision-1")
     assert model.id == "microsoft-decision-1"
     assert model.catalog_only
   end
 
-  test "respects catalog filters even when the Azure adapter is installed" do
-    ReqLLM.Test.CatalogFilter.allow_providers!([:typesafe])
+  test "rejects an unavailable Azure offer even when the Azure adapter is installed" do
+    expected =
+      if CatalogFixture.installed_models?() do
+        "Unknown evaluation model"
+      else
+        ReqLLM.Test.CatalogFilter.allow_legacy_providers!([:typesafe])
+        "unavailable under the current catalog filter"
+      end
+
     refute "azure:microsoft-decision-1" in ReqLLM.evaluation_models()
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
              ReqLLM.evaluate("azure:microsoft-decision-1", "text", @questions, no_http_options())
 
-    assert message =~ "unavailable under the current catalog filter"
+    assert message =~ expected
   end
 
   test "evaluates all question types with deployment routing, API key auth, and usage" do
@@ -75,7 +94,7 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
 
     assert {:ok, result} =
              ReqLLM.evaluate(
-               "azure:Microsoft-Decision-1",
+               @model,
                %{ticket: "Checkout is down"},
                @questions,
                api_key: "test-key",

@@ -355,7 +355,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
 
   describe "attach_stream/4" do
     setup do
-      {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
+      model =
+        ReqLLM.model!(%{
+          provider: :amazon_bedrock,
+          id: "anthropic.claude-3-haiku-20240307-v1:0"
+        })
+
       context = Context.new([Context.user("Hello")])
 
       opts = [

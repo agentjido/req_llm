@@ -101,6 +101,9 @@ defmodule ReqLLM.CompactionTest do
     end
   end
 
+  defp compaction_model(:azure), do: ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
+  defp compaction_model(:openai), do: "openai:gpt-5.4"
+
   for provider <- [:openai, :azure] do
     test "#{provider} compaction replays the complete returned window" do
       provider = unquote(provider)
@@ -163,12 +166,14 @@ defmodule ReqLLM.CompactionTest do
               else: []
           )
 
-      assert {:ok, compacted} = ReqLLM.compact_context("#{provider}:gpt-5.4", "Old", opts)
+      model = compaction_model(provider)
+
+      assert {:ok, compacted} = ReqLLM.compact_context(model, "Old", opts)
       assert compacted.message.metadata.responses_replay == %{provider: provider, items: output}
       assert Compaction.trim(compacted.context) == compacted.context
 
       next = Context.append(compacted.context, Context.user("Continue"))
-      assert {:ok, response} = ReqLLM.generate_text("#{provider}:gpt-5.4", next, opts)
+      assert {:ok, response} = ReqLLM.generate_text(model, next, opts)
       assert ReqLLM.Response.text(response) == "Continued"
     end
   end

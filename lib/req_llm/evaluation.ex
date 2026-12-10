@@ -138,8 +138,8 @@ defmodule ReqLLM.Evaluation do
     catalog_specs =
       LLMDB.candidates(require: [evaluate: true])
       |> Enum.filter(fn spec ->
-        case LLMDB.Spec.resolve(spec) do
-          {:ok, {_provider, _id, model}} -> callable?(model)
+        case LLMDB.model(spec) do
+          {:ok, model} -> callable?(model)
           _ -> false
         end
       end)
@@ -171,7 +171,7 @@ defmodule ReqLLM.Evaluation do
         ReqLLM.model(model)
 
       _ ->
-        case LLMDB.Spec.parse_spec(model_spec) do
+        case LLMDB.parse(model_spec) do
           {:ok, {provider, id}} -> unavailable_model(provider, id)
           _ -> {:error, unknown_model(model_spec)}
         end
@@ -183,16 +183,16 @@ defmodule ReqLLM.Evaluation do
   end
 
   defp resolve_model({provider, id} = spec) when is_atom(provider) and is_binary(id) do
-    case LLMDB.Spec.resolve(spec) do
-      {:ok, {_provider, _id, model}} -> ReqLLM.model(model)
+    case LLMDB.model(spec) do
+      {:ok, model} -> ReqLLM.model(model)
       _ -> unavailable_model(provider, id)
     end
   end
 
   defp resolve_model(model_spec) do
     with {:ok, model} <- ReqLLM.model(model_spec) do
-      case LLMDB.Spec.resolve({model.provider, model.id}) do
-        {:ok, {_provider, _id, catalog_model}} ->
+      case LLMDB.model(model.provider, model.id) do
+        {:ok, catalog_model} ->
           ReqLLM.model(catalog_model)
 
         _ ->
@@ -222,9 +222,23 @@ defmodule ReqLLM.Evaluation do
   end
 
   defp base_catalog_model(provider, id) do
-    LLMDB.Catalog.ensure_loaded!()
+    with {:module, llmdb} <- Code.ensure_loaded(LLMDB),
+         true <- function_exported?(llmdb, :model, 3) do
+      case Function.capture(llmdb, :model, 3).(provider, id, match: :exact, catalog: :base) do
+        {:ok, model} -> {:ok, model}
+        {:error, :not_found} -> :error
+        {:error, reason} -> raise LLMDB.LoadError, reason: reason
+      end
+    else
+      _ -> legacy_base_catalog_model(provider, id)
+    end
+  end
 
-    case LLMDB.Catalog.snapshot() do
+  defp legacy_base_catalog_model(provider, id) do
+    catalog = Module.concat(LLMDB, "Catalog")
+    Function.capture(catalog, :ensure_loaded!, 0).()
+
+    case Function.capture(catalog, :snapshot, 0).() do
       %{base_models: models} when is_list(models) ->
         case Enum.find(models, &(&1.provider == provider and &1.id == id)) do
           nil -> :error

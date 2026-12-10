@@ -85,8 +85,10 @@ defmodule ReqLLM.Providers.ContractTest do
   ]
 
   @object_token_limit_contracts [
-    {ReqLLM.Providers.Google, :google, "google:gemini-1.5-flash"},
-    {ReqLLM.Providers.Groq, :groq, "groq:llama-3.1-8b-instant"},
+    {ReqLLM.Providers.Google, :google,
+     %{provider: :google, id: "gemini-1.5-flash", limits: %{output: 8192}}},
+    {ReqLLM.Providers.Groq, :groq,
+     %{provider: :groq, id: "llama-3.1-8b-instant", limits: %{output: 8192}}},
     {ReqLLM.Providers.OpenRouter, :openrouter, "openrouter:openai/gpt-4"}
   ]
 

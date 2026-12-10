@@ -11,24 +11,41 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
     assert File.exists?(ReqLLM.Compatibility.Evidence.default_path())
   end
 
-  test "checks the deterministic evidence and reference artifacts" do
-    Mix.Task.reenable("req_llm.model_support")
-    expected = ReqLLM.Compatibility.Evidence.load!(ModelSupport.evidence_path())
-    loaded_resolver = LLMDB.Store.snapshot() |> ModelSupport.catalog_resolver()
+  test "the checked-in evidence and reference use the canonical format" do
+    evidence = ReqLLM.Compatibility.Evidence.load!(ModelSupport.evidence_path())
 
-    catalog_resolver = fn model_spec ->
-      case get_in(expected, ["models", model_spec, "catalog_status"]) do
-        "missing" -> {:error, :unknown_model}
-        _status -> loaded_resolver.(model_spec)
-      end
+    assert File.read!(ModelSupport.evidence_path()) ==
+             ReqLLM.Compatibility.Evidence.canonical_json(evidence)
+
+    assert File.read!(ModelSupport.reference_path()) ==
+             ReqLLM.Compatibility.SupportReference.render(evidence)
+  end
+
+  @tag :tmp_dir
+  test "checks generated artifacts against a fixed catalog fixture", %{tmp_dir: tmp_dir} do
+    evidence = File.read!(ModelSupport.evidence_path())
+
+    resolver = fn
+      "openai:gpt-4o-mini" -> {:ok, ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-mini")}
+      _ -> {:error, :unknown_model}
     end
 
-    output =
-      capture_io(fn ->
-        ModelSupport.run(["--check"], catalog_resolver: catalog_resolver)
-      end)
+    File.cd!(tmp_dir, fn ->
+      for directory <- ["priv", "guides"], do: File.mkdir_p!(directory)
+      File.write!(ModelSupport.evidence_path(), evidence)
+      capture_io(fn -> ModelSupport.run(["--generate"], catalog_resolver: resolver) end)
 
-    assert output =~ "Compatibility evidence and support reference are current"
+      output = capture_io(fn -> ModelSupport.run(["--check"], catalog_resolver: resolver) end)
+      assert output =~ "Compatibility evidence and support reference are current"
+
+      File.write!(ModelSupport.reference_path(), "out of date")
+
+      assert_raise Mix.Error,
+                   ~r/Compatibility evidence or support reference is not generated/,
+                   fn ->
+                     ModelSupport.run(["--check"], catalog_resolver: resolver)
+                   end
+    end)
   end
 
   test "refreshes catalog declarations and fixture-backed surfaces before checking" do

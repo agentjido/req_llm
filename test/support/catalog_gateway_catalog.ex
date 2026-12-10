@@ -1,33 +1,14 @@
 defmodule ReqLLM.Test.CatalogGatewayCatalog do
   @moduledoc false
 
-  alias LLMDB.{Catalog, Model, Provider, Store}
+  alias ReqLLM.Test.CatalogFixture
 
   def install! do
-    snapshot = Store.snapshot()
-    opts = Store.last_opts()
-
-    ExUnit.Callbacks.on_exit(fn ->
-      if snapshot, do: Store.put!(snapshot, opts), else: Store.clear!()
-    end)
-
-    providers = [
-      Provider.new!(%{
-        id: :llmapi,
-        name: "LLM API",
-        runtime: %{
-          base_url: "https://api.llmapi.ai/v1",
-          auth: %{type: "bearer", env: ["LLM_API_KEY", "LLMAPI_API_KEY"]}
-        }
-      }),
-      Provider.new!(%{id: :missing_gateway_runtime}),
-      Provider.new!(%{id: :openai})
-    ]
-
     model =
-      Model.new!(%{
+      %{
         provider: :llmapi,
         id: "vendor/chat-model",
+        catalog_only: false,
         capabilities: %{chat: true, streaming: %{text: true}, tools: %{enabled: true}},
         execution: %{
           text: %{
@@ -45,25 +26,18 @@ defmodule ReqLLM.Test.CatalogGatewayCatalog do
             %{id: "token.output", kind: "token", per: 1_000_000, rate: 20.0}
           ]
         }
-      })
+      }
 
     models = [
       model,
       %{model | id: "catalog-only", catalog_only: true},
       %{model | id: "missing-contract", execution: %{}},
-      %{model | provider: :missing_gateway_runtime},
-      Model.new!(%{provider: :openai, id: "registered-model"})
+      %{model | provider: :vercel},
+      %{provider: :openai, id: "registered-model", capabilities: %{chat: true}}
     ]
 
-    catalog =
-      Catalog.build(providers, models, models,
-        filters: %{allow: :all, deny: %{}},
-        loaded_at: nil,
-        digest: "reqllm-catalog-gateway-test"
-      )
-
-    Store.put!(catalog, [])
-    %{model: model, registry: registry(models)}
+    CatalogFixture.install!(:req_llm_gateway_fixtures, models)
+    %{model: ReqLLM.model!("llmapi:vendor/chat-model"), registry: registry(models)}
   end
 
   defp registry(models) do

@@ -67,6 +67,22 @@ defmodule ReqLLM.EmbeddingTest do
     :ok
   end
 
+  defp capture_request_start do
+    handler_id = make_ref()
+
+    :ok =
+      :telemetry.attach(
+        handler_id,
+        [:req_llm, :request, :start],
+        fn _name, _measurements, metadata, test_pid ->
+          if self() == test_pid, do: send(test_pid, {:request_start, metadata})
+        end,
+        self()
+      )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+  end
+
   describe "supported_models/0" do
     test "returns list of available embedding models" do
       models = Embedding.supported_models()
@@ -151,8 +167,8 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "accepts mistral embedding models via provider fallback" do
-      assert {:ok, %LLMDB.Model{provider: :mistral, id: "mistral-embed"}} =
-               Embedding.validate_model("mistral:mistral-embed")
+      assert {:ok, %LLMDB.Model{provider: :mistral, id: "fixture-embed"}} =
+               Embedding.validate_model("mistral:fixture-embed")
     end
   end
 

@@ -525,16 +525,18 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
       }
 
       {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 200, body: body}})
-      {:ok, model} = ReqLLM.model("azure:gpt-image-1")
 
-      model = %{
-        model
-        | pricing: %{
-            components: [
-              %{id: "token.input", kind: "token", per: 1_000_000, rate: 5.0},
-              %{id: "token.output", kind: "token", per: 1_000_000, rate: 40.0}
-            ]
-          }
+      model = %LLMDB.Model{
+        provider: :azure,
+        id: "gpt-image-1",
+        modalities: %{input: [:text, :image], output: [:image]},
+        pricing: %{
+          currency: "USD",
+          components: [
+            %{id: "token.input", kind: "token", per: 1_000_000, rate: 5.0},
+            %{id: "token.output", kind: "token", per: 1_000_000, rate: 40.0}
+          ]
+        }
       }
 
       assert {:ok, breakdown} = ReqLLM.Billing.calculate(decoded.body.usage, model)

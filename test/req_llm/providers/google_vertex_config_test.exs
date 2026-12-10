@@ -47,7 +47,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
         "region" => "europe-west4"
       })
 
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      model = ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm")
       {:ok, finch_request} = GoogleVertex.attach_stream(model, context_fixture(), [], nil)
 
       assert finch_request.path =~ "projects/map-project"

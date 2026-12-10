@@ -3,8 +3,19 @@ defmodule ReqLLM.OpenRouterCatalogBillingTest do
 
   alias ReqLLM.Usage.Cost
 
-  test "released Mistral Medium 3.5 metadata prices cached prompt tokens" do
-    model = ReqLLM.model!("openrouter:mistralai/mistral-medium-3-5")
+  test "Mistral Medium 3.5 pricing prices cached prompt tokens" do
+    model = %LLMDB.Model{
+      provider: :openrouter,
+      id: "mistralai/mistral-medium-3-5",
+      pricing: %{
+        currency: "USD",
+        components: [
+          %{id: "token.input", kind: "token", per: 1_000_000, rate: 1.5},
+          %{id: "token.output", kind: "token", per: 1_000_000, rate: 7.5},
+          %{id: "token.cache_read", kind: "token", per: 1_000_000, rate: 1.5}
+        ]
+      }
+    }
 
     for {input, cached, output, expected} <- [
           {3357, 0, 887, 0.011688},

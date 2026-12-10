@@ -7,8 +7,6 @@ defmodule ReqLLM.Coverage.Anthropic.WebSearchTest do
   @moduletag provider: "anthropic"
   @moduletag timeout: 180_000
 
-  @model_spec "anthropic:claude-sonnet-4-5"
-
   @tag ReqLLM.Test.CompatibilityScenario.tag!(:web_search_basic)
   @tag model: "claude-sonnet-4-5"
   test "web search reports tool usage and cost" do
@@ -21,7 +19,7 @@ defmodule ReqLLM.Coverage.Anthropic.WebSearchTest do
 
     {:ok, response} =
       ReqLLM.generate_text(
-        @model_spec,
+        ReqLLM.Test.ModelFixtures.anthropic_sonnet_45(),
         "Use web search to find one recent AI model announcement and cite the source.",
         opts
       )

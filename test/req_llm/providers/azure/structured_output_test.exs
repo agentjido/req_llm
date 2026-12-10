@@ -24,7 +24,20 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
   - Cross-family option warnings
   """
 
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
+
+  setup_all do
+    if ReqLLM.Test.CatalogFixture.installed_models?() do
+      models =
+        ~w(gpt-4o gpt-4o-mini gpt-4.1 o1)
+        |> Enum.map(&ReqLLM.Test.AzureModelHelpers.responses_model/1)
+        |> Enum.reject(&LLMDB.allowed?/1)
+
+      ReqLLM.Test.CatalogFixture.install!(:req_llm_azure_capability_fixtures, models)
+    end
+
+    :ok
+  end
 
   import ExUnit.CaptureLog
 
@@ -424,22 +437,22 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
 
   describe "capability detection for OpenAI models on Azure" do
     test "gpt-4o has tools enabled" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
+      assert {:ok, model} = ReqLLM.model("azure:gpt-4o")
       assert get_in(model.capabilities, [:tools, :enabled]) == true
     end
 
     test "gpt-4o-mini has tools enabled" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o-mini")
+      assert {:ok, model} = ReqLLM.model("azure:gpt-4o-mini")
       assert get_in(model.capabilities, [:tools, :enabled]) == true
     end
 
     test "gpt-4.1 has tools enabled" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4.1")
+      assert {:ok, model} = ReqLLM.model("azure:gpt-4.1")
       assert get_in(model.capabilities, [:tools, :enabled]) == true
     end
 
     test "o1 supports reasoning" do
-      {:ok, model} = ReqLLM.model("azure:o1")
+      assert {:ok, model} = ReqLLM.model("azure:o1")
       assert get_in(model.capabilities, [:reasoning, :enabled]) == true
     end
 

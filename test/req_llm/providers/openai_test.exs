@@ -248,7 +248,7 @@ defmodule ReqLLM.Providers.OpenAITest do
     end
 
     test "attach_stream defaults responses max_output_tokens from model output limit" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o")
       context = context_fixture()
 
       {:ok, request} = OpenAI.attach_stream(model, context, [api_key: "test-key"], nil)
@@ -392,7 +392,7 @@ defmodule ReqLLM.Providers.OpenAITest do
     end
 
     test "prepare_request for :object defaults token limit from model output limit" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o-mini")
+      model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-mini")
       context = context_fixture()
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
 

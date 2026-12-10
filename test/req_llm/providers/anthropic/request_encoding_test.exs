@@ -10,7 +10,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
 
   describe "request preparation & pipeline wiring" do
     test "prepare_request creates configured request" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       prompt = "Hello world"
       opts = [temperature: 0.7, max_tokens: 100]
 
@@ -22,7 +22,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "attach adds beta header for web_fetch server tool" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       request =
         Req.new()
@@ -32,7 +32,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "attach supports manual anthropic beta headers through public provider options" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       request =
         Req.new()
@@ -42,7 +42,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "prepare_request adds files beta header for uploaded file references" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
         ReqLLM.Context.new([
@@ -58,7 +58,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "prepare_request combines files beta header with manual beta headers" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
         ReqLLM.Context.new([
@@ -81,7 +81,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "prepare_request for :object defaults max_tokens from model output limit" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Generate a person")])
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
 
@@ -92,7 +92,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "error handling for invalid configurations" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       prompt = "Hello world"
 
       # Unsupported operation
@@ -110,7 +110,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
 
   describe "body encoding & context translation" do
     test "encode_body converts file_id content parts to Anthropic file sources" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       document_part =
         ContentPart.file_id("file_011CNha8iCJcU1wXNR6q4V8w", "application/pdf", %{
@@ -165,7 +165,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "encode_body consumes explicitly owned Anthropic file references" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       file_part =
         ContentPart.owned_file_id("file_owned", :anthropic,
@@ -194,7 +194,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "encode_body without tools" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = context_fixture()
 
       # Create a mock request with the expected structure
@@ -228,7 +228,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "encode_request encodes multiple system messages as non-empty blocks" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
         ReqLLM.Context.new([
@@ -248,7 +248,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "encode_request drops whitespace-only system text blocks" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
         ReqLLM.Context.new([
@@ -277,7 +277,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
 
   describe "option translation" do
     test "translate_options converts stop to stop_sequences" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       # Test single stop string
       {translated_opts, []} = Anthropic.translate_options(:chat, model, stop: "STOP")
@@ -291,7 +291,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "translate_options removes unsupported parameters" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       opts = [
         temperature: 0.7,

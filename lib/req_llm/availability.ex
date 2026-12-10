@@ -11,7 +11,7 @@ defmodule ReqLLM.Availability do
 
     opts
     |> Keyword.take(@query_opts)
-    |> LLMDB.Query.candidates()
+    |> LLMDB.candidates()
     |> Enum.filter(fn {provider, _model_id} -> MapSet.member?(configured_providers, provider) end)
     |> Enum.map(&LLMDB.format/1)
   end

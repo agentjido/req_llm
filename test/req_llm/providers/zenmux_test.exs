@@ -183,7 +183,9 @@ defmodule ReqLLM.Providers.ZenmuxTest do
     end
 
     test "prepare_request for :object sets default max_tokens" do
-      {:ok, model} = ReqLLM.model("zenmux:xiaomi/mimo-v2-flash")
+      {:ok, model} =
+        ReqLLM.model(%{provider: :zenmux, id: "xiaomi/mimo-v2-flash", limits: %{output: 8192}})
+
       context = context_fixture()
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string])
 

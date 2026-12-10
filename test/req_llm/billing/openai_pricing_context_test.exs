@@ -95,7 +95,7 @@ defmodule ReqLLM.OpenAIPricingContextTest do
   end
 
   test "buffered client functions retain arguments and ordinary token charges" do
-    model = ReqLLM.model!("openai:gpt-5-nano")
+    model = ReqLLM.Test.ModelFixtures.openai_gpt5("gpt-5-nano")
     response = buffered(model, responses_body(100, "default", [function_item()]))
 
     assert [%ReqLLM.ToolCall{id: "call_read", function: function}] =
@@ -111,7 +111,7 @@ defmodule ReqLLM.OpenAIPricingContextTest do
   end
 
   test "streamed client functions retain arguments and ordinary token charges" do
-    model = ReqLLM.model!("openai:gpt-5-nano")
+    model = ReqLLM.Test.ModelFixtures.openai_gpt5("gpt-5-nano")
     {chunks, metadata} = streamed(model, responses_body(100, "default", [function_item()]))
 
     assert metadata.usage.tool_usage == %{}
@@ -130,7 +130,7 @@ defmodule ReqLLM.OpenAIPricingContextTest do
   end
 
   test "known hosted calls remain separately charged beside client functions" do
-    model = ReqLLM.model!("openai:gpt-5-nano")
+    model = ReqLLM.Test.ModelFixtures.openai_gpt5("gpt-5-nano")
     hosted = %{"type" => "web_search_call", "id" => "search_123", "status" => "completed"}
     body = responses_body(100, "default", [function_item(), hosted])
     response = buffered(model, body)
@@ -145,7 +145,7 @@ defmodule ReqLLM.OpenAIPricingContextTest do
   end
 
   test "genuinely unknown hosted calls stay metered and unpriced in both paths" do
-    model = ReqLLM.model!("openai:gpt-5-nano")
+    model = ReqLLM.Test.ModelFixtures.openai_gpt5("gpt-5-nano")
     item = %{"type" => "future_hosted_call", "id" => "hosted_123", "status" => "completed"}
     body = responses_body(100, "default", [item])
     response = buffered(model, body)

@@ -32,7 +32,6 @@ defmodule ReqLLM.Integration.BedrockEmptyContentTest do
   @bedrock_model "amazon-bedrock:anthropic.claude-haiku-4-5-20251001-v1:0"
 
   setup_all do
-    LLMDB.load(allow: :all, custom: %{})
     :ok
   end
 

@@ -248,12 +248,12 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
     test "does not emit unverified-model warnings when the request uses the id field" do
       warning =
         ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          request = build_request([])
+          request = build_request(id: "gpt-5.4")
 
           encoded = ResponsesAPI.encode_body(request)
           body = ReqLLM.Test.Helpers.json_body(encoded)
 
-          assert body["model"] == "gpt-5"
+          assert body["model"] == "gpt-5.4"
         end)
 
       assert warning == ""

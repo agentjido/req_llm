@@ -13,7 +13,18 @@ defmodule ReqLLM.Coverage.AmazonBedrock.ConverseReasoningTest do
   @moduletag provider: "amazon_bedrock"
   @moduletag timeout: 180_000
 
-  @model "amazon_bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0"
+  @model %LLMDB.Model{
+    provider: :amazon_bedrock,
+    id: "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+    capabilities: %{
+      chat: true,
+      reasoning: %{enabled: true, thinking: %{supported: true, types: ["enabled", "disabled"]}}
+    },
+    extra: %{
+      family: "claude-haiku",
+      reasoning_options: [%{type: "budget_tokens", min: 1024}]
+    }
+  }
   @opts [
     max_tokens: 2048,
     reasoning_token_budget: 1024,
