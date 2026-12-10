@@ -87,12 +87,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
         end
 
       status ->
-        err =
-          ReqLLM.Error.API.Response.exception(
-            reason: "Google API error",
-            status: status,
-            response_body: resp.body
-          )
+        err = ReqLLM.HTTPErrorMapping.api_response("Google API error", status, resp.body)
 
         {req, err}
     end

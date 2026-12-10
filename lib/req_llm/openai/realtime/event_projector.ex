@@ -3,6 +3,7 @@ defmodule ReqLLM.OpenAI.Realtime.EventProjector do
 
   alias ReqLLM.Context
   alias ReqLLM.OpenAI.Realtime.Event
+  alias ReqLLM.Provider.FinishReason
   alias ReqLLM.Response.Projection
   alias ReqLLM.StreamEvent
 
@@ -203,11 +204,7 @@ defmodule ReqLLM.OpenAI.Realtime.EventProjector do
   end
 
   defp incomplete_finish_reason(response) do
-    case status_reason(response) do
-      "max_output_tokens" -> :length
-      "content_filter" -> :content_filter
-      _reason -> :incomplete
-    end
+    FinishReason.normalize(:openai_realtime_incomplete, status_reason(response))
   end
 
   defp status_reason(response) do

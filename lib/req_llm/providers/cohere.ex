@@ -121,10 +121,10 @@ defmodule ReqLLM.Providers.Cohere do
 
   def decode_response({req, %Req.Response{status: status} = resp}) do
     error =
-      ReqLLM.Error.API.Response.exception(
-        reason: "Cohere API error",
-        status: status,
-        response_body: ensure_parsed_body(resp.body)
+      ReqLLM.HTTPErrorMapping.api_response(
+        "Cohere API error",
+        status,
+        ensure_parsed_body(resp.body)
       )
 
     {req, error}

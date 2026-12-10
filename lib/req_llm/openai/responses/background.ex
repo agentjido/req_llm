@@ -16,7 +16,7 @@ defmodule ReqLLM.OpenAI.Responses.Background do
 
   alias LLMDB.Model
   alias ReqLLM.{Context, Error, Pricing, PricingContext, Response, TimeoutBudget}
-  alias ReqLLM.Provider.{Defaults, Options}
+  alias ReqLLM.Provider.{Defaults, FinishReason, Options}
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
   alias ReqLLM.Usage.Cost
@@ -264,16 +264,14 @@ defmodule ReqLLM.OpenAI.Responses.Background do
       response
       | provider_meta: meta,
         error: body["error"],
-        finish_reason: finish_reason(body["status"], response.finish_reason),
+        finish_reason:
+          FinishReason.normalize(
+            :openai_responses_background,
+            {body["status"], response.finish_reason}
+          ),
         usage: usage
     }
   end
-
-  defp finish_reason(status, _reason) when status in ["queued", "in_progress"], do: nil
-  defp finish_reason("failed", _reason), do: :error
-  defp finish_reason("cancelled", _reason), do: :cancelled
-  defp finish_reason(status, reason) when status in ["completed", "incomplete"], do: reason
-  defp finish_reason(_status, _reason), do: :unknown
 
   defp returned_window(%{"background_options" => %{"completion_window" => window}}, _requested)
        when window in @windows, do: window

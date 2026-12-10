@@ -93,8 +93,12 @@ defmodule ReqLLM.Provider.Reduction do
       thinking buffers, ordered content events, tool calls with joined
       argument fragments, reasoning details, logprobs, and annotations.
     * `terminal_positions` - the zero-based positions of chunks with
-      `terminal?: true`. A stream can have none, one, or two.
+      `terminal?: true`. A stream can have none, one, or two. Stored newest
+      first while reducing and reversed in `finish/2`; read with
+      `terminal_positions/1`.
     * `usage_reports` - each usage map in arrival order, before the merge.
+      Stored newest first while reducing and reversed in `finish/2`; read with
+      `usage_reports/1`.
     * `usage` - the merged usage map that the response carries, and
       `usage_source` - `:stream`, `:buffered`, or nil when no usage arrived.
     * `response_id`, `response_model` - the provider response identity.
@@ -218,6 +222,8 @@ defmodule ReqLLM.Provider.Reduction do
     %{
       reduction
       | metadata: metadata,
+        terminal_positions: terminal_positions(reduction),
+        usage_reports: usage_reports(reduction),
         usage: usage,
         usage_source: if(is_nil(usage), do: nil, else: reduction.source),
         response_id: Map.get(metadata, :response_id),
@@ -240,6 +246,24 @@ defmodule ReqLLM.Provider.Reduction do
   def chunks(%__MODULE__{chunks: chunks}), do: Enum.reverse(chunks)
 
   @doc """
+  The terminal chunk positions in arrival order.
+  """
+  @spec terminal_positions(t()) :: [non_neg_integer()]
+  def terminal_positions(%__MODULE__{terminal: :open, terminal_positions: positions}),
+    do: Enum.reverse(positions)
+
+  def terminal_positions(%__MODULE__{terminal_positions: positions}), do: positions
+
+  @doc """
+  The usage reports in arrival order.
+  """
+  @spec usage_reports(t()) :: [map()]
+  def usage_reports(%__MODULE__{terminal: :open, usage_reports: reports}),
+    do: Enum.reverse(reports)
+
+  def usage_reports(%__MODULE__{usage_reports: reports}), do: reports
+
+  @doc """
   Projects the value through an existing `ReqLLM.Provider.ResponseBuilder`,
   with the same chunks, metadata, context, and model that the streamed path
   passes today. A value with an error terminal state returns that error, as
@@ -256,13 +280,13 @@ defmodule ReqLLM.Provider.Reduction do
   end
 
   defp terminal_positions(positions, %StreamChunk{type: :meta, metadata: %{terminal?: true}}, at),
-    do: positions ++ [at]
+    do: [at | positions]
 
   defp terminal_positions(positions, _chunk, _at), do: positions
 
   defp usage_reports(reports, %StreamChunk{type: :meta, metadata: %{usage: usage}})
        when is_map(usage),
-       do: reports ++ [usage]
+       do: [usage | reports]
 
   defp usage_reports(reports, _chunk), do: reports
 
