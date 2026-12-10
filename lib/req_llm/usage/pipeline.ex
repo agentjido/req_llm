@@ -18,8 +18,6 @@ defmodule ReqLLM.Usage.Pipeline do
   @type source :: :buffered | :stream
   @type pricing_source :: {:buffered, term()} | {:stream, term()}
 
-  @telemetry_cost_keys [:input_cost, :output_cost, :reasoning_cost, :total_cost]
-
   @doc """
   Normalizes one raw usage report into the canonical usage map.
   """
@@ -104,20 +102,6 @@ defmodule ReqLLM.Usage.Pipeline do
 
   def price(usage, model, pricing_context),
     do: Cost.apply(usage, model, pricing_context: pricing_context)
-
-  @doc """
-  The buffered usage value for response metadata and the token usage event:
-  the cost keys, the normalized token map under `:tokens`, `:cost`, and
-  `:pricing`.
-  """
-  @spec buffered_measurements(map(), map()) :: map()
-  def buffered_measurements(priced_usage, tokens) do
-    priced_usage
-    |> Map.take(@telemetry_cost_keys)
-    |> Map.put(:tokens, tokens)
-    |> Map.put(:cost, Map.get(priced_usage, :total_cost))
-    |> Map.put(:pricing, priced_usage.pricing)
-  end
 
   @doc """
   Completes the usage map a buffered response builder produced with the

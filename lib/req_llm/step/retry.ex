@@ -166,7 +166,7 @@ defmodule ReqLLM.Step.Retry do
     if RetryPolicy.within_budget?(retry_count, max_retries) do
       ReqLLM.Telemetry.retry_request(
         ReqLLM.Telemetry.request_context(request),
-        RetryPolicy.retry_event(retry_count, max_retries, delay, duration, http_status)
+        ReqLLM.Telemetry.retry_event(retry_count, max_retries, delay, duration, http_status)
       )
     end
 

@@ -70,17 +70,13 @@ defmodule ReqLLM.Step.Usage do
          {:ok, usage} <- Pipeline.extract(resp.body, model, req.options[:operation]),
          {:ok, cost_breakdown} <-
            Pipeline.cost(usage, model, pricing_context(req, resp.body, model)) do
-      meta = usage |> Pipeline.price(cost_breakdown) |> Pipeline.buffered_measurements(usage)
-
-      ReqLLM.Telemetry.emit_token_usage(
-        model,
-        meta,
-        request_id: req.private[:req_llm_request_id],
-        operation: req.options[:operation] || :chat,
-        mode: :sync,
-        provider: model.provider,
-        transport: :req
-      )
+      meta =
+        ReqLLM.Telemetry.buffered_token_usage(
+          req,
+          model,
+          Pipeline.price(usage, cost_breakdown),
+          usage
+        )
 
       req_llm_data = Map.get(resp.private, :req_llm, %{})
 

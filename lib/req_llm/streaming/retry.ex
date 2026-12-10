@@ -124,7 +124,7 @@ defmodule ReqLLM.Streaming.Retry do
 
   defp emit_retry(%{on_retry: on_retry}, attempt, max_retries, delay, status, started_at) do
     on_retry.(
-      RetryPolicy.retry_event(
+      ReqLLM.Telemetry.retry_event(
         attempt,
         max_retries,
         delay,
