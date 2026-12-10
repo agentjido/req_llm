@@ -19,7 +19,9 @@ directories. It parses source but never evaluates or rewrites it, starts ReqLLM,
 loads credentials, or makes a provider request.
 
 Exit status `0` means the report is clean or contains advisories only. Status
-`1` means actionable migration findings are present.
+`1` means actionable migration findings are present. ReqLLM V2 keeps the public
+API of V1, so the shipped ledger has no actionable record and the audit reports
+each finding as an advisory.
 Status `2` means a requested path could not be read, source could not be parsed,
 or the bundled ledger was invalid.
 
@@ -35,8 +37,9 @@ latest tagged release.
 `target_major: 2` identifies the next major in which a removal could be
 compatible; it is not approval by itself. Only records with
 `v2_scope: "approved"` belong to the breaking scope accepted by the V2
-roadmap. An `unapproved` record remains an active deprecation and must not be
-removed in V2 without a separate scope decision. The audit reports those
+roadmap. The V2 roadmap accepts no removal and no default change, so every
+shipped record is `unapproved`. An `unapproved` record remains an active
+deprecation and must not be removed in V2 without a separate scope decision. The audit reports those
 records as non-blocking advisories so they remain visible without expanding the
 approved V2 migration plan.
 
@@ -57,24 +60,24 @@ Schema version 1 has stable common fields:
 ```json
 {
   "schema_version": 1,
-  "status": "findings",
+  "status": "advisory",
   "summary": {
     "files_scanned": 12,
-    "actionable": 1,
-    "advisory": 0,
+    "actionable": 0,
+    "advisory": 1,
     "errors": 0
   },
   "findings": [
     {
       "id": "req_llm.stream_text_bang",
       "category": "deprecated_api",
-      "actionable": true,
+      "actionable": false,
       "file": "lib/client.ex",
       "line": 12,
       "column": 5,
       "contract": "ReqLLM.stream_text!/2",
       "owner": "ReqLLM core maintainers",
-      "message": "ReqLLM.stream_text!/3 is deprecated.",
+      "message": "ReqLLM.stream_text!/3 is deprecated but is not approved for removal in V2.",
       "replacement": "ReqLLM.stream_text/3 and a ReqLLM.StreamResponse projection",
       "guide": "https://hexdocs.pm/req_llm/v2-migration-audit.html#bang-streaming-apis"
     }

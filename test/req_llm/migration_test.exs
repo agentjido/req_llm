@@ -26,19 +26,14 @@ defmodule ReqLLM.MigrationTest do
     assert Jason.decode!(Jason.encode!(ledger)) == ledger
   end
 
-  test "keeps the approved removal set aligned with the V2 roadmap" do
+  test "approves no removal or default change for V2" do
     approved_deprecations =
       Migration.deprecations()
       |> Enum.filter(&(&1["v2_scope"] == "approved"))
       |> Enum.map(& &1["contract"])
       |> Enum.sort()
 
-    assert approved_deprecations == [
-             "ReqLLM.Generation.stream_object!/4",
-             "ReqLLM.Generation.stream_text!/3",
-             "ReqLLM.stream_object!/4",
-             "ReqLLM.stream_text!/3"
-           ]
+    assert approved_deprecations == []
 
     approved_checks =
       Migration.migration_checks()
@@ -46,12 +41,8 @@ defmodule ReqLLM.MigrationTest do
       |> Enum.map(& &1["id"])
       |> Enum.sort()
 
-    assert approved_checks == [
-             "v2.implicit_output_validation",
-             "v2.legacy_provider_options",
-             "v2.provider_behaviour",
-             "v2.raw_stream_field"
-           ]
+    assert approved_checks == []
+    refute Enum.any?(Migration.migration_checks(), & &1["actionable"])
   end
 
   test "records every active compiled ReqLLM deprecation" do
@@ -103,12 +94,12 @@ defmodule ReqLLM.MigrationTest do
     report = Migration.audit(directory)
     ids = Enum.map(report["findings"], & &1["id"])
 
-    assert report["status"] == "findings"
+    assert report["status"] == "advisory"
 
     assert report["summary"] == %{
              "files_scanned" => 1,
-             "actionable" => 4,
-             "advisory" => 1,
+             "actionable" => 0,
+             "advisory" => 5,
              "errors" => 0
            }
 
@@ -117,7 +108,7 @@ defmodule ReqLLM.MigrationTest do
     assert "v2.raw_stream_field" in ids
     assert "v2.provider_behaviour" in ids
     assert "v2.implicit_output_validation" in ids
-    assert Migration.exit_status(report) == 1
+    assert Migration.exit_status(report) == 0
     assert Jason.encode!(report)
   end
 
@@ -204,8 +195,8 @@ defmodule ReqLLM.MigrationTest do
 
     assert detected_ids == ledger_ids
 
-    assert report["summary"]["actionable"] == 4
-    assert report["summary"]["advisory"] == 11
+    assert report["summary"]["actionable"] == 0
+    assert report["summary"]["advisory"] == 15
   end
 
   test "ignores dynamic migration shapes it cannot prove", %{directory: directory} do

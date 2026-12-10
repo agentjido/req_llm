@@ -8,7 +8,7 @@
       "replacement": "ReqLLM.stream_text/3 and a ReqLLM.StreamResponse projection",
       "introduced_version": "0.2.10",
       "target_major": 2,
-      "v2_scope": "approved",
+      "v2_scope": "unapproved",
       "minimum_window": {"minor_releases": 2},
       "guide": "https://hexdocs.pm/req_llm/v2-migration-audit.html#bang-streaming-apis",
       "detector": {"type": "remote_call", "module": "ReqLLM", "function": "stream_text!"}
@@ -20,7 +20,7 @@
       "replacement": "ReqLLM.Generation.stream_text/3 and a ReqLLM.StreamResponse projection",
       "introduced_version": "0.2.10",
       "target_major": 2,
-      "v2_scope": "approved",
+      "v2_scope": "unapproved",
       "minimum_window": {"minor_releases": 2},
       "guide": "https://hexdocs.pm/req_llm/v2-migration-audit.html#bang-streaming-apis",
       "detector": {"type": "remote_call", "module": "ReqLLM.Generation", "function": "stream_text!"}
@@ -32,7 +32,7 @@
       "replacement": "ReqLLM.stream_object/4 and a ReqLLM.StreamResponse projection",
       "introduced_version": "0.2.10",
       "target_major": 2,
-      "v2_scope": "approved",
+      "v2_scope": "unapproved",
       "minimum_window": {"minor_releases": 2},
       "guide": "https://hexdocs.pm/req_llm/v2-migration-audit.html#bang-streaming-apis",
       "detector": {"type": "remote_call", "module": "ReqLLM", "function": "stream_object!"}
@@ -44,7 +44,7 @@
       "replacement": "ReqLLM.Generation.stream_object/4 and a ReqLLM.StreamResponse projection",
       "introduced_version": "0.2.10",
       "target_major": 2,
-      "v2_scope": "approved",
+      "v2_scope": "unapproved",
       "minimum_window": {"minor_releases": 2},
       "guide": "https://hexdocs.pm/req_llm/v2-migration-audit.html#bang-streaming-apis",
       "detector": {"type": "remote_call", "module": "ReqLLM.Generation", "function": "stream_object!"}
@@ -189,8 +189,8 @@
       "contract": "Literal flat provider_options paired with a literal provider model",
       "replacement": "Wrap provider-specific options in the selected provider namespace",
       "target_major": 2,
-      "v2_scope": "approved",
-      "actionable": true,
+      "v2_scope": "unapproved",
+      "actionable": false,
       "guide": "https://hexdocs.pm/req_llm/v2-migration-audit.html#provider-option-namespaces",
       "detector": {"type": "legacy_provider_options"}
     },
@@ -200,8 +200,8 @@
       "contract": "Explicit matching on the ReqLLM.StreamResponse.stream field",
       "replacement": "Select ReqLLM.StreamResponse.events/1, tokens/1, or another named projection",
       "target_major": 2,
-      "v2_scope": "approved",
-      "actionable": true,
+      "v2_scope": "unapproved",
+      "actionable": false,
       "guide": "https://hexdocs.pm/req_llm/v2-migration-audit.html#raw-stream-assumptions",
       "detector": {"type": "stream_response_field"}
     },
@@ -211,7 +211,7 @@
       "contract": "A module that directly uses or declares the ReqLLM.Provider behavior",
       "replacement": "No V2 replacement is frozen; inventory the extension and keep the V1 conformance suite green",
       "target_major": 2,
-      "v2_scope": "approved",
+      "v2_scope": "unapproved",
       "actionable": false,
       "guide": "https://hexdocs.pm/req_llm/v2-migration-audit.html#provider-extension-inventory",
       "detector": {"type": "provider_behavior"}
@@ -222,8 +222,8 @@
       "contract": "A statically structured output call without an explicit output_validation policy",
       "replacement": "Set output_validation to :compatible, :warn, or :strict explicitly",
       "target_major": 2,
-      "v2_scope": "approved",
-      "actionable": true,
+      "v2_scope": "unapproved",
+      "actionable": false,
       "guide": "https://hexdocs.pm/req_llm/v2-migration-audit.html#structured-output-validation-default",
       "detector": {"type": "implicit_output_validation"}
     }

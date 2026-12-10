@@ -28,21 +28,19 @@ defmodule Mix.Tasks.ReqLlm.MigrationAuditTest do
     assert output =~ "1 files, 0 actionable, 0 advisory, 0 errors"
   end
 
-  test "prints stable JSON before failing for actionable findings", %{directory: directory} do
+  test "prints stable JSON and exits successfully for deprecated calls", %{directory: directory} do
     File.write!(
       Path.join(directory, "deprecated.ex"),
       "defmodule DeprecatedTaskFixture do\n  def run, do: ReqLLM.stream_text!(\"openai:gpt-4o\", \"hello\")\nend\n"
     )
 
-    output =
-      capture_io(fn ->
-        assert catch_exit(MigrationAuditTask.run([directory, "--json"])) == {:shutdown, 1}
-      end)
+    output = capture_io(fn -> MigrationAuditTask.run([directory, "--json"]) end)
 
     report = Jason.decode!(output)
 
     assert report["schema_version"] == 1
-    assert report["status"] == "findings"
+    assert report["status"] == "advisory"
+    assert report["summary"]["actionable"] == 0
     assert hd(report["findings"])["id"] == "req_llm.stream_text_bang"
   end
 
