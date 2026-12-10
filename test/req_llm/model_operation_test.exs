@@ -276,12 +276,26 @@ defmodule ReqLLM.ModelOperationTest do
       model = model("test-model", provider: :openai_compatible_test)
 
       for operation <- @execution_operations -- [:chat, :object] do
+        input = %ReqLLM.RequestPlan.Input{
+          operation: operation,
+          model: model,
+          input: nil,
+          options: []
+        }
+
         assert {:ok, %ReqLLM.RequestPlan{operation: ^operation}} =
-                 ReqLLM.RequestPlan.from_resolved(model, operation, __MODULE__, [], :req)
+                 ReqLLM.RequestPlan.from_input(input, __MODULE__, :req)
       end
 
+      invalid_input = %ReqLLM.RequestPlan.Input{
+        operation: :text,
+        model: model,
+        input: nil,
+        options: []
+      }
+
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               ReqLLM.RequestPlan.from_resolved(model, :text, __MODULE__, [], :req)
+               ReqLLM.RequestPlan.from_input(invalid_input, __MODULE__, :req)
 
       assert message == "unsupported request-plan operation: :text"
     end

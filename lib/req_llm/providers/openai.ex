@@ -610,10 +610,12 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   def prepare_request(:chat, model_spec, prompt, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
+    operation = Keyword.get(opts, :operation, :chat)
+
+    with {:ok, input} <- ReqLLM.RequestPlan.Input.resolve(model_spec, operation, prompt, opts),
+         model = input.model,
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
-         operation = Keyword.get(opts, :operation, :chat),
-         {:ok, plan} <- ReqLLM.RequestPlan.build(model, operation, opts),
+         {:ok, plan} <- plan_declared_request(%{input | input: context}),
          :ok <- validate_attachments(context, plan),
          opts_with_context = Keyword.put(opts, :context, context),
          http_opts = Keyword.get(opts, :req_http_options, []),
@@ -1009,8 +1011,11 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   defp attach_planned_stream(model, context, opts, finch_name, operation) do
-    with {:ok, plan} <-
-           ReqLLM.RequestPlan.build(model, operation, Keyword.put(opts, :stream, true)) do
+    stream_opts = Keyword.put(opts, :stream, true)
+
+    with {:ok, input} <-
+           ReqLLM.RequestPlan.Input.resolve(model, operation, context, stream_opts),
+         {:ok, plan} <- plan_declared_request(input) do
       processed_opts =
         ReqLLM.Provider.Options.process_stream!(
           __MODULE__,
@@ -1039,7 +1044,7 @@ defmodule ReqLLM.Providers.OpenAI do
     operation = opts[:operation] || :chat
     plan_opts = opts |> Keyword.put(:stream, true) |> Keyword.put(:stream_transport, :websocket)
 
-    case ReqLLM.RequestPlan.build(model, operation, plan_opts) do
+    case plan_declared_websocket_request(model, operation, context, plan_opts) do
       {:ok, plan} ->
         if function_exported?(plan.api_module, :attach_websocket_stream, 3) do
           case Function.capture(plan.api_module, :attach_websocket_stream, 3).(
@@ -1059,6 +1064,18 @@ defmodule ReqLLM.Providers.OpenAI do
 
       {:error, error} ->
         {:error, error}
+    end
+  end
+
+  defp plan_declared_websocket_request(model, operation, context, plan_opts) do
+    with {:ok, input} <- ReqLLM.RequestPlan.Input.resolve(model, operation, context, plan_opts) do
+      plan_declared_request(input)
+    end
+  end
+
+  defp plan_declared_request(%ReqLLM.RequestPlan.Input{} = input) do
+    with {:ok, provider_module} <- ReqLLM.provider(input.model.provider) do
+      ReqLLM.RequestPlan.from_input(input, provider_module, :declared, operation_policy: false)
     end
   end
 

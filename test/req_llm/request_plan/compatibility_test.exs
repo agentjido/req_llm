@@ -43,7 +43,14 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
                   options: [stream: @stream],
                   provider_module: @provider_module,
                   api_module: @api_module,
-                  warnings: []
+                  warnings: [],
+                  execution: %ReqLLM.Provider.ResolvedExecution{
+                    host: @provider,
+                    provider_module: @provider_module,
+                    api_module: @api_module,
+                    transport: @transport,
+                    result_policy: nil
+                  }
                 }}
 
       assert ReqLLM.plan(model, @operation, stream: @stream) ==

@@ -38,8 +38,8 @@ defmodule ReqLLM.Runtime do
   The existing provider callback receives the plan's model, input, and options
   unchanged, and preparation errors pass through unchanged.
 
-  Runtime resolves a plan without an execution through
-  `Provider.Adapter.resolve_execution/1` before preparation or stream start, and
+  Runtime consumes `plan.execution` populated at plan time, falling back to
+  `Provider.Adapter.plan_execution/1` if a plan was constructed without one, and
   calls the resolved provider module. Stream start passes the resolved plan on.
   """
   @spec prepare(RequestPlan.t(), term()) :: {:ok, Req.Request.t()} | {:error, term()}
@@ -110,7 +110,7 @@ defmodule ReqLLM.Runtime do
   end
 
   defp with_execution(%RequestPlan{execution: nil} = plan),
-    do: %{plan | execution: Adapter.resolve_execution(plan)}
+    do: %{plan | execution: Adapter.plan_execution(plan)}
 
   defp with_execution(%RequestPlan{} = plan), do: plan
 end

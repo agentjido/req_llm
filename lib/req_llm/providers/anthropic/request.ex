@@ -44,10 +44,12 @@ defmodule ReqLLM.Providers.Anthropic.Request do
   )a
 
   def prepare_request(:chat, model_spec, prompt, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
+    operation = Keyword.get(opts, :operation, :chat)
+
+    with {:ok, input} <- ReqLLM.RequestPlan.Input.resolve(model_spec, operation, prompt, opts),
+         model = input.model,
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
-         operation = Keyword.get(opts, :operation, :chat),
-         {:ok, plan} <- ReqLLM.RequestPlan.build(model, operation, opts),
+         {:ok, plan} <- plan_declared_request(%{input | input: context}),
          opts_with_context = Keyword.put(opts, :context, context),
          {:ok, processed_opts} <-
            ReqLLM.Provider.Options.process(
@@ -161,9 +163,11 @@ defmodule ReqLLM.Providers.Anthropic.Request do
 
   def attach_stream(model, context, opts, _finch_name) do
     operation = opts[:operation] || :chat
+    stream_opts = Keyword.put(opts, :stream, true)
 
-    with {:ok, plan} <-
-           ReqLLM.RequestPlan.build(model, operation, Keyword.put(opts, :stream, true)) do
+    with {:ok, input} <-
+           ReqLLM.RequestPlan.Input.resolve(model, operation, context, stream_opts),
+         {:ok, plan} <- plan_declared_request(input) do
       translated_opts =
         ReqLLM.Provider.Options.process_stream!(
           ReqLLM.Providers.Anthropic,
@@ -239,6 +243,12 @@ defmodule ReqLLM.Providers.Anthropic.Request do
        ReqLLM.Error.API.Request.exception(
          reason: "Failed to build Anthropic stream request: #{inspect(error)}"
        )}
+  end
+
+  defp plan_declared_request(%ReqLLM.RequestPlan.Input{} = input) do
+    with {:ok, provider_module} <- ReqLLM.provider(input.model.provider) do
+      ReqLLM.RequestPlan.from_input(input, provider_module, :declared, operation_policy: false)
+    end
   end
 
   defp request_plan_metadata(plan) do

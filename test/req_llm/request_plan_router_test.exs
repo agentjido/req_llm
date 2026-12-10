@@ -18,7 +18,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
     end
   end
 
-  @new_fields [:router, :result_policy, :runtime_actions]
+  @new_fields [:router, :result_policy, :runtime_actions, :execution]
 
   defp old_fields(plan), do: Map.drop(plan, @new_fields)
 
@@ -157,8 +157,8 @@ defmodule ReqLLM.RequestPlanRouterTest do
     end
   end
 
-  describe "from_input/3 equals the existing constructors for a direct model" do
-    test "buffered plans equal from_resolved/5 field by field" do
+  describe "from_input/4 for a direct model" do
+    test "buffered plans carry operation policy and plan-time execution" do
       models = [
         {"openai:gpt-4o-mini", ReqLLM.Providers.OpenAI},
         {"openai:chat-latest", ReqLLM.Providers.OpenAI},
@@ -172,79 +172,65 @@ defmodule ReqLLM.RequestPlanRouterTest do
           operation <- ModelOperation.execution_operations() do
         {:ok, input} = Input.resolve(spec, operation, "input", opts)
 
-        assert {:ok, old} =
-                 RequestPlan.from_resolved(input.model, operation, provider_module, opts, :req)
+        assert {:ok, without_policy} =
+                 RequestPlan.from_input(input, provider_module, :req, operation_policy: false)
 
-        assert {:ok, new} = RequestPlan.from_input(input, provider_module, :req)
+        assert {:ok, with_policy} = RequestPlan.from_input(input, provider_module, :req)
 
-        assert old_fields(new) == old_fields(old)
-        assert old.router == nil
-        assert old.result_policy == nil
-        assert old.runtime_actions == []
+        assert old_fields(with_policy) == old_fields(without_policy)
+        assert without_policy.router == nil
+        assert without_policy.result_policy == nil
+        assert without_policy.runtime_actions == []
+        assert with_policy.execution == ReqLLM.Provider.Adapter.plan_execution(with_policy)
+        assert without_policy.execution == ReqLLM.Provider.Adapter.plan_execution(without_policy)
       end
     end
 
-    test "stream plans equal from_stream/4 and from_resolved_stream/5" do
+    test "stream plans resolve stream and explicit stream transports consistently" do
       {:ok, input} = Input.resolve("openai:gpt-4o-mini", :chat, "input", stream: true)
       provider_module = ReqLLM.Providers.OpenAI
 
-      assert {:ok, old} =
-               RequestPlan.from_stream(input.model, :chat, provider_module, input.options)
-
-      assert {:ok, new} = RequestPlan.from_input(input, provider_module, :stream)
-      assert old_fields(new) == old_fields(old)
+      assert {:ok, auto} = RequestPlan.from_input(input, provider_module, :stream)
+      assert {:ok, finch} = RequestPlan.from_input(input, provider_module, :finch)
+      assert auto == finch
+      assert auto.execution == ReqLLM.Provider.Adapter.plan_execution(auto)
 
       for transport <- [:finch, :websocket, :in_process] do
-        assert {:ok, old} =
-                 RequestPlan.from_resolved_stream(
-                   input.model,
-                   :chat,
-                   provider_module,
-                   input.options,
-                   transport
+        assert {:ok, plan} = RequestPlan.from_input(input, provider_module, transport)
+
+        assert {:ok, without_policy} =
+                 RequestPlan.from_input(input, provider_module, transport,
+                   operation_policy: false
                  )
 
-        assert {:ok, new} = RequestPlan.from_input(input, provider_module, transport)
-        assert old_fields(new) == old_fields(old)
+        assert plan.transport == transport
+        assert old_fields(plan) == old_fields(without_policy)
+        assert plan.execution == ReqLLM.Provider.Adapter.plan_execution(plan)
       end
     end
 
-    test "constructor errors are unchanged" do
+    test "constructor errors are preserved" do
       model = LLMDB.Model.new!(%{provider: :openai, id: "x", extra: %{wire: %{protocol: "bad"}}})
       input = %Input{operation: :chat, model: model, input: "input", options: []}
 
-      assert {:error, _} = new = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :req)
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
+               RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :req)
 
-      assert comparable(new) ==
-               comparable(
-                 RequestPlan.from_resolved(model, :chat, ReqLLM.Providers.OpenAI, [], :req)
-               )
+      assert parameter == "wire protocol \"bad\" is invalid for provider :openai"
 
-      assert {:error, _} = new = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :bogus)
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
+               RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :bogus)
 
-      assert comparable(new) ==
-               comparable(
-                 RequestPlan.from_resolved_stream(
-                   model,
-                   :chat,
-                   ReqLLM.Providers.OpenAI,
-                   [],
-                   :bogus
-                 )
-               )
+      assert parameter == "unsupported request-plan transport: :bogus"
 
-      assert {:error, _} =
-               new =
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
                RequestPlan.from_input(
                  %{input | operation: :translate},
                  ReqLLM.Providers.OpenAI,
                  :req
                )
 
-      assert comparable(new) ==
-               comparable(
-                 RequestPlan.from_resolved(model, :translate, ReqLLM.Providers.OpenAI, [], :req)
-               )
+      assert parameter == "unsupported request-plan operation: :translate"
     end
   end
 
@@ -273,9 +259,10 @@ defmodule ReqLLM.RequestPlanRouterTest do
       assert plan.options == []
       assert plan.result_policy == {ReqLLM.Generation, :response}
       assert plan.runtime_actions == [:prepare_execute, :stream]
+      assert plan.execution == ReqLLM.Provider.Adapter.plan_execution(plan)
 
-      assert {:ok, direct} =
-               RequestPlan.from_resolved(routed_model, :chat, ReqLLM.Providers.OpenAI, [], :req)
+      direct_input = %Input{operation: :chat, model: routed_model, input: "Hello", options: []}
+      assert {:ok, direct} = RequestPlan.from_input(direct_input, ReqLLM.Providers.OpenAI, :req)
 
       assert old_fields(plan) == old_fields(direct)
     end
