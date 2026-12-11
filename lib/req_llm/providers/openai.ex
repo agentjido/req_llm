@@ -637,53 +637,27 @@ defmodule ReqLLM.Providers.OpenAI do
 
   def prepare_request(:transcription, model_spec, audio_data, opts) do
     with {:ok, model} <- ReqLLM.model(model_spec) do
-      http_opts = Keyword.get(opts, :req_http_options, [])
-      media_type = Keyword.get(opts, :media_type, "audio/mpeg")
-      language = Keyword.get(opts, :language)
-      provider_options = Keyword.get(opts, :provider_options, [])
-      timeout = Keyword.get(opts, :receive_timeout, 120_000)
+      endpoint = %{
+        base_url: Keyword.get(opts, :base_url, base_url()),
+        path: "/audio/transcriptions",
+        provider_model_id: model.id,
+        response_format: transcription_response_format(model)
+      }
 
-      ext = ReqLLM.Provider.Defaults.media_type_to_extension(media_type)
-      filename = "audio.#{ext}"
+      token =
+        case resolve_request_credential!(model, opts) do
+          :none -> :none
+          %{token: token} -> token
+        end
 
-      response_format = transcription_response_format(model)
-
-      form_parts =
-        [
-          file: {audio_data, filename: filename, content_type: media_type},
-          model: model.id,
-          response_format: response_format
-        ]
-        |> maybe_add_transcription_part(:language, language)
-        |> maybe_add_transcription_provider_parts(provider_options)
-
-      credential = resolve_request_credential!(model, opts)
-
-      request =
-        Req.new(
-          [
-            url: "/audio/transcriptions",
-            method: :post,
-            base_url: Keyword.get(opts, :base_url, base_url()),
-            receive_timeout: timeout,
-            form_multipart: form_parts
-          ] ++
-            auth_req_options(credential) ++
-            ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> maybe_put_authorization_header(credential)
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> ReqLLM.Step.Error.attach()
-        |> ReqLLM.Step.Telemetry.attach(
-          model,
-          opts
-          |> Keyword.put(:operation, :transcription)
-          |> Keyword.put(:audio_bytes, byte_size(audio_data))
-          |> Keyword.put(:media_type, media_type)
-        )
-        |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
-
-      {:ok, request}
+      {:ok,
+       ReqLLM.Transcription.OpenAICompatible.build_request(
+         model,
+         audio_data,
+         opts,
+         endpoint,
+         token
+       )}
     end
   end
 
@@ -1222,9 +1196,6 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp maybe_add_transcription_part(parts, _key, nil), do: parts
-  defp maybe_add_transcription_part(parts, key, value), do: parts ++ [{key, to_string(value)}]
-
   defp maybe_put_authorization_header(request, :none),
     do: ReqLLM.Auth.validate_request!(request, :none)
 
@@ -1280,25 +1251,4 @@ defmodule ReqLLM.Providers.OpenAI do
   defp map_or_keyword_value(opts, key) when is_list(opts), do: Keyword.get(opts, key)
   defp map_or_keyword_value(opts, key) when is_map(opts), do: map_option_value(opts, key)
   defp map_or_keyword_value(_opts, _key), do: nil
-
-  defp maybe_add_transcription_provider_parts(parts, opts) when is_list(opts) do
-    Enum.reduce(opts, parts, fn
-      {_key, nil}, acc ->
-        acc
-
-      {:timestamp_granularities, values}, acc when is_list(values) ->
-        Enum.reduce(values, acc, fn v, inner_acc ->
-          inner_acc ++ [{:"timestamp_granularities[]", to_string(v)}]
-        end)
-
-      {key, value}, acc ->
-        acc ++ [{key, to_string(value)}]
-    end)
-  end
-
-  defp maybe_add_transcription_provider_parts(parts, opts) when is_map(opts) do
-    maybe_add_transcription_provider_parts(parts, Map.to_list(opts))
-  end
-
-  defp maybe_add_transcription_provider_parts(parts, _), do: parts
 end

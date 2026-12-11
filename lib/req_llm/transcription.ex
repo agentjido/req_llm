@@ -383,13 +383,20 @@ defmodule ReqLLM.Transcription do
   defp parse_segments(nil), do: []
 
   defp parse_segments(segments) when is_list(segments) do
-    Enum.map(segments, fn seg ->
-      %{
-        text: seg["text"] || "",
-        start_second: seg["start"] || 0.0,
-        end_second: seg["end"] || 0.0
-      }
-    end)
+    Enum.map(segments, &parse_segment/1)
+  end
+
+  defp parse_segment(seg) do
+    segment = %{
+      text: seg["text"] || "",
+      start_second: seg["start"] || 0.0,
+      end_second: seg["end"] || 0.0
+    }
+
+    case seg["speaker"] do
+      speaker when is_binary(speaker) -> Map.put(segment, :speaker, speaker)
+      _ -> segment
+    end
   end
 
   defp parse_word_segments(nil), do: []

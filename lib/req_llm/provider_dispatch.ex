@@ -4,7 +4,7 @@ defmodule ReqLLM.ProviderDispatch do
   alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Providers.CatalogGateway
 
-  @spec get(LLMDB.Model.t(), :chat | :object | :rerank | :evaluate, keyword()) ::
+  @spec get(LLMDB.Model.t(), :chat | :object | :rerank | :transcription | :evaluate, keyword()) ::
           {:ok, module()} | {:error, Exception.t()}
   def get(model, operation, opts \\ [])
 
@@ -29,8 +29,9 @@ defmodule ReqLLM.ProviderDispatch do
   @spec executable?(LLMDB.Model.t(), atom()) :: boolean()
   def executable?(model, operation \\ :text)
 
-  def executable?(%LLMDB.Model{} = model, :evaluate),
-    do: match?({:ok, _}, get(model, :evaluate))
+  def executable?(%LLMDB.Model{} = model, operation)
+      when operation in [:transcription, :evaluate],
+      do: match?({:ok, _}, get(model, operation))
 
   def executable?(%LLMDB.Model{} = model, operation) do
     case ReqLLM.Providers.get(model.provider) do

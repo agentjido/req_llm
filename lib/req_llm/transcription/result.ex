@@ -13,6 +13,7 @@ defmodule ReqLLM.Transcription.Result do
       - `:text` - The text content of this segment
       - `:start_second` - Start time in seconds
       - `:end_second` - End time in seconds
+      - `:speaker` - Speaker label, when returned by the provider
     * `:language` - The detected language in ISO-639-1 format (e.g., "en"), or `nil`
     * `:duration_in_seconds` - The total duration of the audio in seconds, or `nil`
 
@@ -31,6 +32,7 @@ defmodule ReqLLM.Transcription.Result do
   """
 
   @type segment :: %{
+          optional(:speaker) => String.t(),
           text: String.t(),
           start_second: float(),
           end_second: float()
