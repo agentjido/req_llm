@@ -8,10 +8,10 @@ last-reviewed: 2026-12-10
 
 ## 1. Status at a glance
 
-- **Branch and base:** `release/v2` at `eac38279` (118 commits, 112 non-merge, ahead of `origin/main` `56a74261`).
+- **Branch and base:** `release/v2` includes `origin/main` through `cfae953f` (catalog gateway transcription).
 - **Package metadata:** `mix.exs` version `2.0.0`, Elixir `~> 1.15`, `telemetry ~> 1.0`, `llm_db >= 2026.11.4 and < 2028.0.0` (locked `2026.11.6`), `zoi ~> 0.19.0 or ~> 0.20.0`.
-- **Current state:** Core consolidation steps (`V2-00` through `V2-19C`), the `roadmap/llmdb-calver-2027` merge (`0f492d4b`), Stage 2 pre-RC fixes (`B1`, `SD1`, `H13`, `H1`–`H3`, `1.33.0`, `SD6` and retired-model coverage quarantine), Wave 2 hardening (`N1`–`N5`, `RequestPlan` consolidation and plan-time `execution`, V2-18 finish-reason and error centralization, V2-13D stream/WebSocket capture and `H13` live billing capture redaction, 0 ExDoc warnings, LLMDB 2027 test compatibility), `B2` fix (`eac38279`), the full offline **G6** gate, and independent full-diff plus compiled parity verification (**APPROVED**, 0 blocking, 0 non-blocking) are complete on `release/v2`. Owner decisions **O1–O6** are resolved. Nothing is pushed, tagged, or published.
-- **Next action:** The project owner grants push and PR authority so a draft PR runs `.github/workflows/ci.yml` across the supported Elixir/OTP matrix, reviews release notes, and records final **G6** sign-off.
+- **Current state:** Core consolidation steps (`V2-00` through `V2-19C`), the `roadmap/llmdb-calver-2027` merge (`0f492d4b`), Stage 2 pre-RC fixes (`B1`, `SD1`, `H13`, `H1`–`H3`, `1.33.0`, `SD6` and retired-model coverage quarantine), Wave 2 hardening (`N1`–`N5`, `RequestPlan` consolidation and plan-time `execution`, V2-18 finish-reason and error centralization, V2-13D stream/WebSocket capture and `H13` live billing capture redaction, 0 ExDoc warnings, LLMDB 2027 test compatibility), `B2` fix (`eac38279`), the full offline **G6** gate, and independent full-diff plus compiled parity verification (**APPROVED**, 0 blocking, 0 non-blocking) are complete on `release/v2`. Owner decisions **O1–O6** are resolved for that baseline.
+- **2.0.0 candidate:** The Finch transport and provider extension changes follow the offline baseline above. Run the release checks on the new candidate. The release still requires a draft PR for GitHub CI, release note review, and final **G6** approval.
 
 ## 2. Authority, grants, and product boundary
 
@@ -315,7 +315,7 @@ Zero coverage failures on `eac38279` come from quarantining unrecorded/retired t
 - [x] Full offline gate passes on `eac38279` (`Elixir 1.20.5` / `Erlang/OTP 29 [erts-17.1.1]`): `mix test` (7,176 passed ×2), `mix quality`, `MIX_ENV=prod mix compile --warnings-as-errors`, `mix docs -f html -f markdown` (**0 warnings**), `mix hex.build --unpack` (419 files, 0 test files), coverage replay (207 passed, 18 skipped, 0 failed), and isolated local `llmdb` 2027 integration run (7,139 passed / 0 failed; coverage 170 passed / 0 failed).
 - [x] Independent full-diff, Stage 2 delta, Wave 2 + `B2` review, and automated compiled parity verification (`56a74261..eac38279`, 350 modules) completed: **APPROVED** (0 blocking, 0 non-blocking).
 - [x] Set the package version to `2.0.0` in `mix.exs` as specified in **O2**.
-- [ ] Owner grants push and PR authority; a draft PR triggers `.github/workflows/ci.yml` across the supported Elixir/OTP matrix (`~> 1.15`) and turns green (re-merge `origin/main` first if `main` advances past `56a74261`).
+- [ ] With PR authorization, open a draft PR and pass `.github/workflows/ci.yml` across the supported Elixir/OTP matrix (`~> 1.15`).
 - [ ] Owner reviews release notes (documenting preserved public contracts, internal architecture changes, quarantined coverage tests, residual risks, and classifying `991ea75d` as an internal V2 restoration rather than a V1 bug fix) and records final **G6** sign-off.
 
 ## 10. Defect register (`H1`–`H13` and matrix suspected defects)

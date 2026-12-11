@@ -1217,9 +1217,6 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp maybe_add_transcription_part(parts, _key, nil), do: parts
-  defp maybe_add_transcription_part(parts, key, value), do: parts ++ [{key, to_string(value)}]
-
   defp build_image_http_request(model, context, prompt, stream?, raw_opts, processed_opts) do
     api_mod = ReqLLM.Providers.OpenAI.ImagesAPI
     image_edit? = not stream? and OpenAICompatible.image_edit?(processed_opts)
@@ -1370,43 +1367,22 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   defp build_transcription_http_request(model, audio_data, opts) do
-    media_type = Keyword.get(opts, :media_type, "audio/mpeg")
-    language = Keyword.get(opts, :language)
-    provider_options = Keyword.get(opts, :provider_options, [])
+    endpoint = %{
+      base_url: Keyword.get(opts, :base_url, base_url()),
+      path: "/audio/transcriptions",
+      provider_model_id: model.id,
+      response_format: transcription_response_format(model)
+    }
 
-    ext = ReqLLM.Provider.Defaults.media_type_to_extension(media_type)
-    filename = "audio.#{ext}"
-    response_format = transcription_response_format(model)
+    headers = model |> resolve_request_credential!(opts) |> auth_header_list()
 
-    form_parts =
-      [
-        file: {audio_data, filename: filename, content_type: media_type},
-        model: model.id,
-        response_format: response_format
-      ]
-      |> maybe_add_transcription_part(:language, language)
-      |> maybe_add_transcription_provider_parts(provider_options)
-
-    telemetry_opts =
-      opts
-      |> Keyword.put(:operation, :transcription)
-      |> Keyword.put(:audio_bytes, audio_bytes_size(audio_data))
-      |> Keyword.put(:media_type, media_type)
-
-    build_openai_http_request(
-      model: model,
-      operation: :transcription,
-      url: "/audio/transcriptions",
-      opts: opts,
-      transport_opts: opts,
-      timeout: Keyword.get(opts, :receive_timeout, 120_000),
-      content_headers: [],
-      extra_options: %{
-        form_multipart: form_parts,
-        operation: :transcription,
-        model: model.provider_model_id || model.id
-      },
-      telemetry_original_opts: telemetry_opts
+    ReqLLM.Transcription.OpenAICompatible.build_request(
+      __MODULE__,
+      model,
+      audio_data,
+      opts,
+      endpoint,
+      headers
     )
   end
 
@@ -1563,9 +1539,6 @@ defmodule ReqLLM.Providers.OpenAI do
   defp maybe_put_image_field(map, _key, nil), do: map
   defp maybe_put_image_field(map, key, value), do: Map.put(map, key, value)
 
-  defp audio_bytes_size(audio_data) when is_binary(audio_data), do: byte_size(audio_data)
-  defp audio_bytes_size(_audio_data), do: 0
-
   defp allow_missing_api_key?(%LLMDB.Model{} = model, opts) do
     auth_mode(opts) == :api_key and openai_compatible_backend(model, opts) == :ollama
   end
@@ -1614,25 +1587,4 @@ defmodule ReqLLM.Providers.OpenAI do
   defp map_or_keyword_value(opts, key) when is_list(opts), do: Keyword.get(opts, key)
   defp map_or_keyword_value(opts, key) when is_map(opts), do: map_option_value(opts, key)
   defp map_or_keyword_value(_opts, _key), do: nil
-
-  defp maybe_add_transcription_provider_parts(parts, opts) when is_list(opts) do
-    Enum.reduce(opts, parts, fn
-      {_key, nil}, acc ->
-        acc
-
-      {:timestamp_granularities, values}, acc when is_list(values) ->
-        Enum.reduce(values, acc, fn v, inner_acc ->
-          inner_acc ++ [{:"timestamp_granularities[]", to_string(v)}]
-        end)
-
-      {key, value}, acc ->
-        acc ++ [{key, to_string(value)}]
-    end)
-  end
-
-  defp maybe_add_transcription_provider_parts(parts, opts) when is_map(opts) do
-    maybe_add_transcription_provider_parts(parts, Map.to_list(opts))
-  end
-
-  defp maybe_add_transcription_provider_parts(parts, _), do: parts
 end

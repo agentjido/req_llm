@@ -4,7 +4,8 @@ defmodule ReqLLM.Providers.CatalogGateway do
 
   Registered provider modules take priority. This adapter only uses explicit
   model execution data and provider bearer authentication metadata. It supports
-  OpenAI Chat Completions, Cohere-compatible reranking, and decision evaluation.
+  OpenAI Chat Completions, OpenAI-compatible transcription, Cohere-compatible
+  reranking, and decision evaluation.
   """
 
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
@@ -17,6 +18,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
   alias ReqLLM.Provider.Options
   alias ReqLLM.Provider.StructuredOutput
   alias ReqLLM.ProviderDispatch
+  alias ReqLLM.Transcription.OpenAICompatible
 
   use ReqLLM.Provider, id: :catalog_gateway, default_base_url: ""
 
@@ -95,11 +97,22 @@ defmodule ReqLLM.Providers.CatalogGateway do
     end
   end
 
+  def prepare_request(:transcription, model_spec, audio_data, opts) do
+    with {:ok, model} <- resolve_model(model_spec),
+         {:ok, contract} <- contract(model, :transcription, opts),
+         {:ok, api_key} <- credential(model.provider, contract.auth, opts) do
+      headers = [{"authorization", "Bearer " <> api_key}]
+
+      {:ok,
+       OpenAICompatible.build_request(__MODULE__, model, audio_data, opts, contract, headers)}
+    end
+  end
+
   def prepare_request(operation, model, _input, _opts) do
     ProviderDispatch.unsupported(
       model,
       operation,
-      "only chat, object, rerank, and evaluate operations are supported"
+      "only chat, object, rerank, transcription, and evaluate operations are supported"
     )
   end
 
@@ -113,7 +126,11 @@ defmodule ReqLLM.Providers.CatalogGateway do
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
   @doc false
-  @spec contract(LLMDB.Model.t(), :chat | :object | :rerank | :evaluate, keyword()) ::
+  @spec contract(
+          LLMDB.Model.t(),
+          :chat | :object | :rerank | :transcription | :evaluate,
+          keyword()
+        ) ::
           {:ok, map()} | {:error, Exception.t()}
   def contract(%LLMDB.Model{} = model, operation, opts) do
     execution_operation = if operation == :chat, do: :text, else: operation
@@ -239,12 +256,24 @@ defmodule ReqLLM.Providers.CatalogGateway do
     require_http_transport(model, :rerank, execution)
   end
 
+  defp require_execution(
+         model,
+         :transcription,
+         %{supported: true, family: "openai_transcription", wire_protocol: "openai_transcription"} =
+           execution
+       ) do
+    require_http_transport(model, :transcription, execution)
+  end
+
   defp require_execution(model, operation, _execution) do
     requirement =
       case operation do
         :rerank ->
           "rerank execution contract with family cohere_rerank_compatible and " <>
             "wire protocol cohere_rerank"
+
+        :transcription ->
+          "transcription execution contract with family and wire protocol openai_transcription"
 
         _other ->
           "#{if operation == :chat, do: :text, else: operation} execution contract with " <>
@@ -345,6 +374,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
     path =
       case operation do
         :evaluate -> opts[:evaluate_path] || Map.get(execution, :path)
+        :transcription -> Map.get(execution, :path)
         _ -> opts[:rerank_path] || Map.get(execution, :path)
       end
 

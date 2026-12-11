@@ -186,42 +186,23 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
     opts = Options.normalize_http_options!(opts)
 
     with {:ok, model} <- ReqLLM.model(model_spec) do
-      media_type = Keyword.get(opts, :media_type, "audio/mpeg")
-      language = Keyword.get(opts, :language)
-      provider_options = Keyword.get(opts, :provider_options, [])
-      timeout = Keyword.get(opts, :receive_timeout, 120_000)
+      endpoint = %{
+        base_url: Keyword.get(opts, :base_url, provider_mod.default_base_url()),
+        path: "/audio/transcriptions",
+        provider_model_id: model.id,
+        response_format: "verbose_json"
+      }
 
-      filename = "audio.#{media_type_to_extension(media_type)}"
-
-      form_parts =
-        [
-          file: {audio_data, filename: filename, content_type: media_type},
-          model: model.id,
-          response_format: "verbose_json"
-        ]
-        |> maybe_add_part(:language, language)
-        |> maybe_add_provider_parts(provider_options)
-
-      api_key = ReqLLM.Keys.get!(model, opts)
-      base_url = Keyword.get(opts, :base_url, provider_mod.default_base_url())
-
-      private =
-        HTTPRequest.base_private(provider_mod, model, :transcription, opts, %{
-          audio_bytes: byte_size(audio_data),
-          media_type: media_type
-        })
+      headers = [{"authorization", "Bearer " <> ReqLLM.Keys.get!(model, opts)}]
 
       {:ok,
-       HTTPRequest.build(
-         method: :post,
-         base_url: base_url,
-         url: "/audio/transcriptions",
-         headers: [{"authorization", "Bearer " <> api_key}],
-         opts: opts,
-         default_timeout: timeout,
-         default_pool_timeout: true,
-         request_options: %{form_multipart: form_parts},
-         private: private
+       ReqLLM.Transcription.OpenAICompatible.build_request(
+         provider_mod,
+         model,
+         audio_data,
+         opts,
+         endpoint,
+         headers
        )}
     end
   end
@@ -388,22 +369,6 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
       provider_options |> Enum.to_list() |> Keyword.put(key, value)
     end)
   end
-
-  defp maybe_add_part(parts, _key, nil), do: parts
-  defp maybe_add_part(parts, key, value), do: parts ++ [{key, to_string(value)}]
-
-  defp maybe_add_provider_parts(parts, opts) when is_list(opts) do
-    Enum.reduce(opts, parts, fn
-      {_key, nil}, acc -> acc
-      {key, val}, acc -> acc ++ [{key, to_string(val)}]
-    end)
-  end
-
-  defp maybe_add_provider_parts(parts, opts) when is_map(opts) do
-    maybe_add_provider_parts(parts, Map.to_list(opts))
-  end
-
-  defp maybe_add_provider_parts(parts, _other), do: parts
 
   defp put_speech_authorization_header(headers, :none), do: headers
 
