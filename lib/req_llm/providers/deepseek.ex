@@ -135,13 +135,15 @@ defmodule ReqLLM.Providers.Deepseek do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    provider_opts = request.options[:provider_options] || []
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    provider_opts = opts[:provider_options] || []
+    thinking = opts[:thinking] || provider_opts[:thinking]
 
-    ReqLLM.Provider.Defaults.default_build_body(request)
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
     |> ensure_assistant_reasoning_content()
-    |> maybe_put(:thinking, normalize_thinking(provider_opts[:thinking]))
-    |> maybe_put(:reasoning_effort, request.options[:reasoning_effort])
+    |> maybe_put(:thinking, normalize_thinking(thinking))
+    |> maybe_put(:reasoning_effort, opts[:reasoning_effort])
   end
 
   defp ensure_assistant_reasoning_content(body) do
@@ -186,12 +188,4 @@ defmodule ReqLLM.Providers.Deepseek do
     do: %{thinking | type: to_string(type)}
 
   defp normalize_thinking(thinking) when is_map(thinking), do: thinking
-
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_chat
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

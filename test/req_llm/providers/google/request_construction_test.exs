@@ -5,6 +5,7 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Google, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Google
 
   describe "provider contract" do
@@ -12,7 +13,6 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
       extended_schema = Google.provider_extended_generation_schema()
       extended_keys = extended_schema.schema |> Keyword.keys()
 
-      # Should include all core generation keys
       core_keys = ReqLLM.Provider.Options.all_generation_keys()
       core_without_meta = Enum.reject(core_keys, &(&1 == :provider_options))
 
@@ -21,7 +21,6 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
                "Extended schema missing core key: #{core_key}"
       end
 
-      # Should include provider-specific keys
       provider_keys = Google.provider_schema().schema |> Keyword.keys()
 
       for provider_key <- provider_keys do
@@ -39,8 +38,8 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
 
       {:ok, request} = Google.prepare_request(:chat, model, context, opts)
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/models/#{model.model}:generateContent"
+      assert %Request{} = request
+      assert request.url == "/models/#{model.id}:generateContent"
       assert request.method == :post
     end
 
@@ -51,93 +50,75 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
 
       {:ok, request} = Google.prepare_request(:chat, model, context, opts)
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/models/#{model.model}:streamGenerateContent"
+      assert %Request{} = request
+      assert request.url == "/models/#{model.id}:streamGenerateContent"
       assert request.method == :post
-      assert request.options[:params] == [alt: "sse"]
-      assert Req.Request.get_header(request, "x-goog-api-key") == ["test-key-12345"]
+      assert request.params == [alt: "sse"]
+      assert request_header(request, "x-goog-api-key") == "test-key-12345"
+      assert request_header(request, "accept") == "text/event-stream"
     end
 
-    test "attach configures authentication and pipeline" do
+    test "prepare_request configures authentication, options, and body" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
+      context = context_fixture()
       opts = [api_key: "test-key-12345", temperature: 0.5, max_tokens: 50]
 
-      request = Req.new() |> Google.attach(model, opts)
+      {:ok, request} = Google.prepare_request(:chat, model, context, opts)
 
-      # Verify core options
-      assert request.options[:model] == model.model
-      assert request.options[:temperature] == 0.5
-      assert request.options[:max_tokens] == 50
+      assert %Request{} = request
+      stored_model = Request.get_private(request, :model)
+      assert stored_model.id == model.id
+      assert stored_model.provider == model.provider
+      assert Request.get_private(request, :provider_mod) == Google
+      assert Request.get_private(request, :operation) == :chat
+      assert request_header(request, "x-goog-api-key") == "test-key-12345"
+      refute Keyword.has_key?(request.params, :key)
 
-      assert Req.Request.get_header(request, "x-goog-api-key") == ["test-key-12345"]
-      refute Keyword.has_key?(request.options[:params] || [], :key)
-
-      # Verify pipeline steps
-      request_steps = Keyword.keys(request.request_steps)
-      response_steps = Keyword.keys(request.response_steps)
-
-      assert :llm_encode_body in request_steps
-      assert :llm_decode_response in response_steps
+      body = decoded_request_body(request)
+      assert body["generationConfig"]["temperature"] == 0.5
+      assert body["generationConfig"]["maxOutputTokens"] == 50
     end
 
     test "error handling for invalid configurations" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
-      # Unsupported operation
       {:error, error} = Google.prepare_request(:unsupported, model, context, [])
       assert %ReqLLM.Error.Invalid.Parameter{} = error
 
-      # Provider mismatch
       {:ok, wrong_model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
 
-      assert_raise ReqLLM.Error.Invalid.Provider, fn ->
-        Req.new() |> Google.attach(wrong_model, [])
-      end
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               Google.prepare_request(:chat, wrong_model, context, [])
     end
   end
 
   describe "body encoding & context translation" do
-    test "encode_body without tools" do
+    test "build_body without tools" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
-      # Create a mock request with the expected structure
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
+      body = Google.build_body(:chat, model, context, stream: false)
 
-      # Test the encode_body function directly
-      updated_request = Google.encode_body(mock_request)
+      assert is_binary(IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(body)))
+      decoded = decoded_request_body(body)
 
-      assert is_binary(IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(updated_request)))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # Should have Google's structure
       assert is_list(decoded["contents"])
-      # Only user message, system is separate
       assert length(decoded["contents"]) == 1
       refute Map.has_key?(decoded, "tools")
 
-      # Check generationConfig
       assert Map.has_key?(decoded, "generationConfig")
       assert decoded["generationConfig"]["candidateCount"] == 1
 
-      # Check system instruction is separate
       assert Map.has_key?(decoded, "systemInstruction")
       assert decoded["systemInstruction"]["parts"]
 
-      # Only user message in contents now
       [user_msg] = decoded["contents"]
       assert user_msg["role"] == "user"
       assert is_list(user_msg["parts"])
     end
 
-    test "encode_body with Google-specific options" do
+    test "build_body with Google-specific options" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
@@ -148,45 +129,35 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
         }
       ]
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        :chat
+        |> Google.build_body(model, context,
           stream: false,
           google_safety_settings: safety_settings,
           google_candidate_count: 2,
           temperature: 0.8,
           max_tokens: 500
-        ]
-      }
+        )
+        |> decoded_request_body()
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # Check safety settings
       assert decoded["safetySettings"] == safety_settings
 
-      # Check generation config with Google parameter names
       gen_config = decoded["generationConfig"]
       assert gen_config["temperature"] == 0.8
       assert gen_config["maxOutputTokens"] == 500
       assert gen_config["candidateCount"] == 2
     end
 
-    test "encode_body includes thinkingLevel in generationConfig" do
+    test "build_body includes thinkingLevel in generationConfig" do
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-3-flash",
+      decoded =
+        :chat
+        |> Google.build_body("gemini-3-flash", context,
           stream: false,
           google_thinking_level: :medium
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       thinking_config = decoded["generationConfig"]["thinkingConfig"]
       assert thinking_config["thinkingLevel"] == "medium"
@@ -194,20 +165,16 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
       refute Map.has_key?(thinking_config, "thinkingBudget")
     end
 
-    test "encode_body includes thinkingBudget in generationConfig" do
+    test "build_body includes thinkingBudget in generationConfig" do
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-2.5-flash",
+      decoded =
+        :chat
+        |> Google.build_body("gemini-2.5-flash", context,
           stream: false,
           google_thinking_budget: 8_192
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       thinking_config = decoded["generationConfig"]["thinkingConfig"]
       assert thinking_config["thinkingBudget"] == 8_192
@@ -227,6 +194,7 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
 
         opts = [
           api_key: "test",
+          stream: unquote(stream),
           provider_options: [
             {:google_include_thoughts, unquote(include_thoughts)} | unquote(thinking_opts)
           ]
@@ -239,14 +207,8 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
             opts
           end
 
-        body =
-          if unquote(stream) do
-            {:ok, request} = Google.attach_stream(model, context, opts, nil)
-            Jason.decode!(request.body)
-          else
-            {:ok, request} = Google.prepare_request(:chat, model, context, opts)
-            request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
-          end
+        {:ok, request} = Google.prepare_request(:chat, model, context, opts)
+        body = decoded_request_body(request)
 
         assert body["generationConfig"]["thinkingConfig"] ==
                  Map.put(
@@ -257,38 +219,26 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
       end
     end
 
-    test "encode_body raises when both google_thinking_level and google_thinking_budget are set" do
+    test "build_body raises when both google_thinking_level and google_thinking_budget are set" do
       context = context_fixture()
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-3-flash",
-          stream: false,
-          google_thinking_level: :high,
-          google_thinking_budget: 8_192
-        ]
-      }
 
       assert_raise ArgumentError,
                    ~r/google_thinking_budget and google_thinking_level cannot be combined/,
-                   fn -> Google.encode_body(mock_request) end
+                   fn ->
+                     Google.build_body(:chat, "gemini-3-flash", context,
+                       stream: false,
+                       google_thinking_level: :high,
+                       google_thinking_budget: 8_192
+                     )
+                   end
     end
 
-    test "encode_body for embedding operation" do
-      mock_request = %Req.Request{
-        options: [
-          operation: :embedding,
-          id: "gemini-embedding-001",
-          text: "Hello, world!",
-          dimensions: 768
-        ]
-      }
+    test "build_body for embedding operation" do
+      decoded =
+        :embedding
+        |> Google.build_body("gemini-embedding-001", "Hello, world!", dimensions: 768)
+        |> decoded_request_body()
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # Check embedding-specific structure
       assert decoded["model"] == "models/gemini-embedding-001"
       assert decoded["content"]["parts"] == [%{"text" => "Hello, world!"}]
       assert decoded["outputDimensionality"] == 768
@@ -304,12 +254,14 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
       {:ok, request} = Google.prepare_request(:embedding, model, text, opts)
 
       assert request.method == :post
-      assert request.url.path == "/models/gemini-embedding-001:embedContent"
+      assert request.url == "/models/gemini-embedding-001:embedContent"
+      assert Request.get_private(request, :text) == text
+      assert Request.get_private(request, :operation) == :embedding
+      assert Request.get_private(request, :options)[:dimensions] == 768
 
-      # Check request options contain embedding-specific data
-      assert request.options[:text] == text
-      assert request.options[:operation] == :embedding
-      assert request.options[:dimensions] == 768
+      body = decoded_request_body(request)
+      assert body["content"]["parts"] == [%{"text" => text}]
+      assert body["outputDimensionality"] == 768
     end
   end
 end

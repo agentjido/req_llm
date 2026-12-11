@@ -242,23 +242,20 @@ Evaluation is a separate operation. Eligible models use the Decisions API.
 
 ### Chat Completions responsibilities
 
-The V1 provider callbacks and transports remain unchanged. Internally, Chat
-Completions responsibilities are intentionally narrow:
+Internally, Chat Completions responsibilities are intentionally narrow:
 
 | Responsibility | Before | Current owner |
 | --- | --- | --- |
-| Select Chat Completions or Responses and attach the Req pipeline | `ReqLLM.Providers.OpenAI` | `ReqLLM.Providers.OpenAI` |
-| Implement the Chat Completions driver callbacks and assemble its Finch request | `ReqLLM.Providers.OpenAI.ChatAPI` | `ReqLLM.Providers.OpenAI.ChatAPI` |
-| Build the exact request envelope used by both Req and Finch | private functions mixed into `ChatAPI` | <code>ReqLLM.Providers.OpenAI.ChatAPI.Request</code> |
+| Select Chat Completions or Responses and configure request metadata | `ReqLLM.Providers.OpenAI` | `ReqLLM.Providers.OpenAI` |
+| Implement the Chat Completions callbacks for buffered and streaming requests | `ReqLLM.Providers.OpenAI.ChatAPI` | `ReqLLM.Providers.OpenAI.ChatAPI` |
+| Build the exact request envelope used by buffered and streaming requests | private functions mixed into `ChatAPI` | <code>ReqLLM.Providers.OpenAI.ChatAPI.Request</code> |
 | Encode OpenAI-compatible messages and decode buffered/SSE wire data | `ReqLLM.Provider.Defaults` | `ReqLLM.Provider.Defaults` |
 | Accumulate chunks and materialize canonical responses | `ReqLLM.Provider.ChunkAccumulator` and response builders | unchanged shared modules |
 
 The request-envelope seam removes duplicate strict-tool and parallel-tool
-normalization by reusing `ReqLLM.Providers.OpenAI.AdapterHelpers`. SSE decoding,
-transport construction, and response handoff already have single owners, so they
-remain in place. This is an internal refactor: Req remains the buffered
-transport, Finch remains the streaming transport, and the existing
-`ReqLLM.Provider` callbacks and request/response shapes are preserved.
+normalization by reusing `ReqLLM.Providers.OpenAI.AdapterHelpers`. Buffered and
+streaming requests share `ReqLLM.HTTP.Request` preparation and execute through
+Finch via `ReqLLM.HTTP.Client`, preserving the public API and response shapes.
 
 ## Non-strict tool schemas
 
@@ -643,6 +640,11 @@ namespace. When a request chains through `previous_response_id`, the service
 already holds these items and they are not sent again.
 
 ## WebSocket Mode
+
+> **Optional dependency:** OpenAI Responses WebSocket mode, `openai_codex`
+> WebSocket streaming, and `ReqLLM.OpenAI.Realtime` require adding
+> `{:websockex, "~> 0.5.1"}` to your `mix.exs` dependencies. HTTP/SSE streaming
+> does not require `:websockex`.
 
 ReqLLM keeps SSE as the default transport for OpenAI streaming, but Responses models can opt into OpenAI WebSocket mode per request:
 

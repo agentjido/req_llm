@@ -33,7 +33,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
                    api_key: "test"
                  )
 
-        body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        body = decoded_request_body(request)
 
         assert body["toolConfig"] == %{"functionCallingConfig" => %{"mode" => "VALIDATED"}}
         assert [%{"functionDeclarations" => [%{"name" => "get_weather"}]}] = body["tools"]
@@ -46,14 +46,14 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
         context = Context.new([Context.user("Weather in Madrid?")])
 
         assert {:ok, request} =
-                 Google.attach_stream(
-                   model,
-                   context,
-                   [tools: tools, tool_choice: unquote(tool_choice), api_key: "test"],
-                   nil
+                 Google.prepare_request(:chat, model, context,
+                   tools: tools,
+                   tool_choice: unquote(tool_choice),
+                   api_key: "test",
+                   stream: true
                  )
 
-        body = Jason.decode!(request.body)
+        body = decoded_request_body(request)
 
         assert body["toolConfig"] == %{"functionCallingConfig" => %{"mode" => "VALIDATED"}}
         assert [%{"functionDeclarations" => [%{"name" => "get_weather"}]}] = body["tools"]
@@ -62,7 +62,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
   end
 
   describe "body encoding & context translation" do
-    test "encode_body with tools but no tool_choice" do
+    test "build_body with tools but no tool_choice" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
@@ -76,18 +76,10 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          tools: [tool],
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false, tools: [tool])
+        |> decoded_request_body()
 
       assert is_list(decoded["tools"])
       assert length(decoded["tools"]) == 1
@@ -97,7 +89,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
       assert is_list(tool_def["functionDeclarations"])
     end
 
-    test "encode_body strips atom-keyed forbidden fields from tool schemas" do
+    test "build_body strips atom-keyed forbidden fields from tool schemas" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
@@ -130,18 +122,11 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
           callback: fn _ -> {:ok, %{}} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          tools: [tool],
-          operation: :chat
-        ]
-      }
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false, tools: [tool])
+        |> decoded_request_body()
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
       [tool_def] = decoded["tools"]
       [function_def] = tool_def["functionDeclarations"]
       parameters = function_def["parametersJsonSchema"]
@@ -154,33 +139,22 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
       refute Map.has_key?(address, "additionalProperties")
     end
 
-    test "encode_body with empty tools list and tool_choice omits toolConfig" do
+    test "build_body with empty tools list and tool_choice omits toolConfig" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
-      # Create a mock request mimicking Jido AI's default behavior
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          tools: [],
-          tool_choice: :auto,
-          operation: :chat
-        ]
-      }
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false, tools: [], tool_choice: :auto)
+        |> decoded_request_body()
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # Ensure both tools and toolConfig are completely omitted when tools is empty
       refute Map.has_key?(decoded, "tools"), "tools array should be omitted"
 
       refute Map.has_key?(decoded, "toolConfig"),
              "toolConfig should not be attached if there are no tools"
     end
 
-    test "encode_body includes tool_result name and structured response" do
+    test "build_body includes tool_result name and structured response" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
 
       tool_result =
@@ -205,17 +179,10 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
           tool_result
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       tool_parts =
         decoded["contents"]
@@ -228,7 +195,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
       assert function_response["response"]["temperature"] == 72
     end
 
-    test "encode_body orders parallel tool results by their calls" do
+    test "build_body orders parallel tool results by their calls" do
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
 
       context =
@@ -254,11 +221,9 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
         ])
 
       decoded =
-        %Req.Request{
-          options: [context: context, model: model.model, stream: false, operation: :chat]
-        }
-        |> Google.encode_body()
-        |> ReqLLM.Test.Helpers.json_body()
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       results =
         for %{"parts" => parts} <- decoded["contents"],
@@ -268,7 +233,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
       assert results == ["alice sent", "bob rejected", "alice sent again", "carol sent"]
     end
 
-    test "encode_body emits text tool results only inside functionResponse" do
+    test "build_body emits text tool results only inside functionResponse" do
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash-lite")
 
       context =
@@ -290,16 +255,10 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
           )
         ])
 
-      request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      decoded = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       tool_result_entry =
         Enum.find(decoded["contents"], fn entry ->
@@ -316,7 +275,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
              ]
     end
 
-    test "encode_body preserves video_url media in raw tool result messages" do
+    test "build_body preserves video_url media in raw tool result messages" do
       video_url = "https://example.com/tool-result.mp4"
 
       messages = [
@@ -334,16 +293,9 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
       encode_for_model = fn model_id ->
         {:ok, model} = ReqLLM.model("google:#{model_id}")
 
-        %Req.Request{
-          options: [
-            messages: messages,
-            model: model.model,
-            stream: false,
-            operation: :chat
-          ]
-        }
-        |> Google.encode_body()
-        |> ReqLLM.Test.Helpers.json_body()
+        :chat
+        |> Google.build_body(model, nil, messages: messages, stream: false)
+        |> decoded_request_body()
       end
 
       gemini_2_5_body = encode_for_model.("gemini-2.5-flash-lite")
@@ -384,7 +336,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
              ]
     end
 
-    test "encode_body prefers explicit model-facing content over application output" do
+    test "build_body prefers explicit model-facing content over application output" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
 
       tool_result =
@@ -399,17 +351,10 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
 
       context = Context.new([tool_result])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       [tool_part] =
         decoded["contents"]
@@ -421,7 +366,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
              }
     end
 
-    test "encode_body nests file content in functionResponse.parts for Gemini 3+" do
+    test "build_body nests file content in functionResponse.parts for Gemini 3+" do
       {:ok, model} = ReqLLM.model("google:gemini-3-pro-preview")
 
       pdf_bytes = <<37, 80, 68, 70, 1, 2, 3>>
@@ -452,17 +397,10 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
           tool_result
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       tool_user_msg =
         decoded["contents"]
@@ -500,7 +438,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
              "accompanying text must survive into functionResponse.response.content"
     end
 
-    test "encode_body keeps legacy shape for Gemini 2.5 multimodal tool results" do
+    test "build_body keeps legacy shape for Gemini 2.5 multimodal tool results" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
 
       pdf_bytes = <<37, 80, 68, 70, 1, 2, 3>>
@@ -531,17 +469,10 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
           tool_result
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       tool_user_msg =
         decoded["contents"]
@@ -570,7 +501,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
              "tool result text must only appear in functionResponse.response"
     end
 
-    test "encode_body keeps text-only tool results inside functionResponse on Gemini 3+" do
+    test "build_body keeps text-only tool results inside functionResponse on Gemini 3+" do
       {:ok, model} = ReqLLM.model("google:gemini-3-pro-preview")
 
       tool_result = %ReqLLM.Message{
@@ -596,17 +527,10 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
           tool_result
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       tool_user_msg =
         decoded["contents"]
@@ -631,7 +555,7 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
              "tool result text must only appear in functionResponse.response"
     end
 
-    test "encode_body excludes id from functionCall parts" do
+    test "build_body excludes id from functionCall parts" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
 
       context =
@@ -648,17 +572,10 @@ defmodule ReqLLM.Providers.Google.ToolsTest do
           )
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       function_call_parts =
         decoded["contents"]

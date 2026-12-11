@@ -26,12 +26,16 @@ defmodule ReqLLM.Providers.GitHubCopilot do
       |> Enum.each(&IO.write/1)
   """
 
+  alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
+  alias ReqLLM.HTTP.Request
+
   use ReqLLM.Provider,
     id: :github_copilot,
     default_base_url: "https://api.githubcopilot.com",
     default_env_key: "COPILOT_GITHUB_TOKEN"
 
   @default_integration_id "vscode-chat"
+  @supported_default_operations [:chat, :object, :embedding, :transcription, :speech]
 
   @provider_schema [
     github_copilot_auth: [
@@ -52,75 +56,44 @@ defmodule ReqLLM.Providers.GitHubCopilot do
   def display_name, do: "GitHub Copilot"
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    ReqLLM.Provider.Defaults.default_build_body(request)
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
-  end
-
-  @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts) do
-    {:ok, %LLMDB.Model{} = model} = ReqLLM.model(model_input)
-
-    if model.provider != __MODULE__.provider_id() do
-      raise ReqLLM.Error.Invalid.Provider.exception(provider: model.provider)
+  def prepare_request(operation, model_spec, input, opts)
+      when operation in @supported_default_operations do
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- validate_provider_model(model),
+         {:ok, normalized_opts} <-
+           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
+             __MODULE__,
+             operation,
+             model,
+             opts
+           ),
+         token = resolve_token!(normalized_opts),
+         opts_with_token = Keyword.put(normalized_opts, :api_key, token),
+         {:ok, request} <-
+           ReqLLM.Provider.Defaults.prepare_request(
+             __MODULE__,
+             operation,
+             model,
+             input,
+             opts_with_token
+           ) do
+      {:ok,
+       Request.put_new_header(
+         request,
+         "copilot-integration-id",
+         integration_id(normalized_opts)
+       )}
     end
+  end
 
-    token = resolve_token!(user_opts)
-    extra_option_keys = ReqLLM.Provider.Defaults.extra_option_keys(__MODULE__)
-
-    request
-    |> Req.Request.put_header("content-type", "application/json")
-    |> Req.Request.put_header("authorization", "Bearer #{token}")
-    |> Req.Request.put_header("copilot-integration-id", integration_id(user_opts))
-    |> Req.Request.register_options(extra_option_keys)
-    |> Req.Request.merge_options(
-      ReqLLM.Provider.Defaults.finch_option(request) ++
-        [
-          model: model.provider_model_id || model.id,
-          auth: {:bearer, token}
-        ] ++ user_opts
-    )
-    |> ReqLLM.Step.Retry.attach(user_opts)
-    |> ReqLLM.Step.Error.attach()
-    |> Req.Request.prepend_request_steps(llm_encode_body: &encode_body/1)
-    |> Req.Request.append_response_steps(llm_decode_response: &decode_response/1)
-    |> ReqLLM.Step.Usage.attach(model)
-    |> ReqLLM.Step.Telemetry.attach(model, user_opts)
-    |> ReqLLM.Step.Fixture.maybe_attach(model, user_opts)
+  def prepare_request(operation, model_spec, input, opts) do
+    ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
   end
 
   @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name) do
-    opts = Keyword.put(opts, :api_key, resolve_token!(opts))
-
-    processed_opts =
-      ReqLLM.Provider.Options.process_stream!(
-        __MODULE__,
-        opts[:operation] || :chat,
-        model,
-        context,
-        opts
-      )
-
-    ReqLLM.Provider.Defaults.default_attach_stream(
-      __MODULE__,
-      model,
-      context,
-      processed_opts,
-      finch_name
-    )
-  end
-
-  @doc false
-  def streaming_http(_model, api_key, opts) do
-    %{
-      path: "/chat/completions",
-      headers: [
-        {"Authorization", "Bearer #{api_key}"},
-        {"Content-Type", "application/json"},
-        {"Copilot-Integration-Id", integration_id(opts)}
-      ]
-    }
+  def build_body(operation, model, input, opts) do
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
+    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
   end
 
   @doc false
@@ -139,6 +112,14 @@ defmodule ReqLLM.Providers.GitHubCopilot do
       :token -> configured_token(opts)
       :gh -> gh_token()
       :auto -> configured_token(opts) |> fallback_to_gh_token()
+    end
+  end
+
+  defp validate_provider_model(%LLMDB.Model{provider: provider}) do
+    if provider == provider_id() do
+      :ok
+    else
+      {:error, InvalidProvider.exception(provider: provider)}
     end
   end
 
@@ -164,8 +145,9 @@ defmodule ReqLLM.Providers.GitHubCopilot do
 
       true ->
         {:error,
-         "Set :api_key, config :req_llm, :github_copilot_api_key, COPILOT_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN. " <>
-           "To enable the `gh auth token` fallback, set github_copilot_auth: :auto (or :gh to use only the GitHub CLI)."}
+         "Set :api_key, config :req_llm, :github_copilot_api_key, COPILOT_GITHUB_TOKEN, " <>
+           "GH_TOKEN, or GITHUB_TOKEN. To enable the `gh auth token` fallback, set " <>
+           "github_copilot_auth: :auto (or :gh to use only the GitHub CLI)."}
     end
   end
 
@@ -191,13 +173,15 @@ defmodule ReqLLM.Providers.GitHubCopilot do
 
       {output, _status} ->
         {:error,
-         "GitHub Copilot credentials were not found and `gh auth token` failed: #{String.trim(output)}"}
+         "GitHub Copilot credentials were not found and `gh auth token` failed: " <>
+           String.trim(output)}
     end
   end
 
   defp gh_unavailable do
     {:error,
-     "GitHub Copilot credentials were not found and the `gh` executable is unavailable. Set COPILOT_GITHUB_TOKEN or pass :api_key."}
+     "GitHub Copilot credentials were not found and the `gh` executable is unavailable. " <>
+       "Set COPILOT_GITHUB_TOKEN or pass :api_key."}
   end
 
   defp auth_mode(opts, provider_opts) do

@@ -1,6 +1,8 @@
 defmodule ReqLLM.Providers.XAIWatermarkTest do
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [http_request: 1, http_response: 3]
+
   alias ReqLLM.Context
   alias ReqLLM.Providers.XAI
   alias ReqLLM.Providers.XAI.ResponseBuilder
@@ -9,51 +11,39 @@ defmodule ReqLLM.Providers.XAIWatermarkTest do
 
   describe "buffered response metadata" do
     test "normalizes the Chat Completions header and projects it to call metadata" do
-      {_request, decoded} =
-        XAI.decode_response({
-          request(:chat),
-          Req.Response.new(
-            status: 200,
-            headers: %{"X-Watermark" => ["true"]},
-            body: chat_body()
-          )
-        })
+      assert {:ok, decoded} =
+               XAI.decode_response(
+                 request(:chat),
+                 http_response(200, chat_body(), [{"X-Watermark", "true"}])
+               )
 
-      assert decoded.body.provider_meta[:watermarked] == true
-      assert Response.call_metadata(decoded.body).provider_metadata[:watermarked] == true
-      refute Map.has_key?(decoded.body.provider_meta, :headers)
-      refute Map.has_key?(decoded.body.provider_meta, "headers")
+      assert decoded.provider_meta[:watermarked] == true
+      assert Response.call_metadata(decoded).provider_metadata[:watermarked] == true
+      refute Map.has_key?(decoded.provider_meta, :headers)
+      refute Map.has_key?(decoded.provider_meta, "headers")
     end
 
     test "normalizes the Responses API header" do
-      {_request, decoded} =
-        XAI.decode_response({
-          request(:responses),
-          Req.Response.new(
-            status: 200,
-            headers: [{"x-watermark", "true"}],
-            body: responses_body()
-          )
-        })
+      assert {:ok, decoded} =
+               XAI.decode_response(
+                 request(:responses),
+                 http_response(200, responses_body(), [{"x-watermark", "true"}])
+               )
 
-      assert decoded.body.provider_meta[:watermarked] == true
-      assert Response.call_metadata(decoded.body).provider_metadata[:watermarked] == true
+      assert decoded.provider_meta[:watermarked] == true
+      assert Response.call_metadata(decoded).provider_metadata[:watermarked] == true
     end
 
     test "preserves explicit false" do
-      {_request, decoded} =
-        XAI.decode_response({
-          request(:chat),
-          Req.Response.new(
-            status: 200,
-            headers: [{"x-watermark", " false "}],
-            body: chat_body()
-          )
-        })
+      assert {:ok, decoded} =
+               XAI.decode_response(
+                 request(:chat),
+                 http_response(200, chat_body(), [{"x-watermark", " false "}])
+               )
 
-      assert Map.fetch!(decoded.body.provider_meta, :watermarked) == false
+      assert Map.fetch!(decoded.provider_meta, :watermarked) == false
 
-      assert Map.fetch!(Response.call_metadata(decoded.body).provider_metadata, :watermarked) ==
+      assert Map.fetch!(Response.call_metadata(decoded).provider_metadata, :watermarked) ==
                false
     end
 
@@ -63,13 +53,13 @@ defmodule ReqLLM.Providers.XAIWatermarkTest do
             [{"x-watermark", "unknown"}],
             [{"x-watermark", "true"}, {"X-Watermark", "false"}]
           ] do
-        {_request, decoded} =
-          XAI.decode_response({
-            request(:chat),
-            Req.Response.new(status: 200, headers: headers, body: chat_body())
-          })
+        assert {:ok, decoded} =
+                 XAI.decode_response(
+                   request(:chat),
+                   http_response(200, chat_body(), headers)
+                 )
 
-        refute Map.has_key?(decoded.body.provider_meta, :watermarked)
+        refute Map.has_key?(decoded.provider_meta, :watermarked)
       end
     end
   end
@@ -101,18 +91,16 @@ defmodule ReqLLM.Providers.XAIWatermarkTest do
   defp request(api_type) do
     model = model()
 
-    %{
-      Req.new()
-      | options: %{
-          context: Context.new(),
-          model: model.id,
-          operation: :chat,
-          stream: false,
-          xai_api_type: api_type,
-          req_llm_model: model
-        }
-    }
-    |> Req.Request.put_private(:req_llm_model, model)
+    http_request(
+      private: %{
+        model: model,
+        req_llm_model: model,
+        context: Context.new(),
+        operation: :chat,
+        stream: false,
+        xai_api_type: api_type
+      }
+    )
   end
 
   defp model, do: ReqLLM.model!("xai:grok-4.3")

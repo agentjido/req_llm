@@ -7,29 +7,22 @@ defmodule ReqLLM.Providers.Anthropic.RequestBody do
     only: [build_tool_search_tool: 1, normalize_tool_choice: 1, tool_to_anthropic_format: 1]
 
   import ReqLLM.Providers.Anthropic.PromptCaching, only: [maybe_apply_prompt_caching: 2]
-  import ReqLLM.Providers.Anthropic.Shared, only: [get_option: 2, get_option: 3]
+
+  import ReqLLM.Providers.Anthropic.Shared,
+    only: [get_api_model_id: 1, get_option: 2, get_option: 3]
+
   import ReqLLM.Providers.Anthropic.Subscription, only: [shape_subscription_body: 2]
 
   @body_options ~w(
     temperature top_p stop_sequences thinking output_config
   )a
 
-  def encode_body(request) do
-    context = request.options[:context]
-    model_name = request.options[:model]
-    opts = request.options
-    operation = request.options[:operation] || :chat
+  @doc false
+  @spec build_body(atom(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword()) :: map()
+  def build_body(operation, %LLMDB.Model{} = model, context, opts) do
+    model_name = get_api_model_id(model)
 
-    model =
-      Req.Request.get_private(request, :req_llm_model) ||
-        %{
-          id: model_name,
-          model: model_name,
-          provider: :anthropic,
-          provider_model_id: nil
-        }
-
-    context =
+    applied_context =
       ReqLLM.ToolCallIdCompat.apply_context(
         ReqLLM.Providers.Anthropic,
         operation,
@@ -38,21 +31,22 @@ defmodule ReqLLM.Providers.Anthropic.RequestBody do
         opts
       )
 
-    body =
-      context
-      |> build_request_body(model_name, opts)
-      |> shape_subscription_body(request)
+    body = build_request_body(applied_context, model_name, opts)
 
-    request
-    |> put_in([Access.key!(:options), :json], ReqLLM.Schema.apply_property_ordering(body))
+    shaped_body =
+      case Keyword.get(opts, :credential) do
+        nil -> body
+        credential -> shape_subscription_body(body, {credential, opts})
+      end
+
+    ReqLLM.Schema.apply_property_ordering(shaped_body)
   end
 
   @doc false
+  @spec build_request_body(ReqLLM.Context.t(), String.t(), keyword() | map()) :: map()
   def build_request_body(context, model_name, opts) do
-    # Use Anthropic-specific context encoding
     body_data = ReqLLM.Providers.Anthropic.Context.encode_request(context, %{model: model_name})
 
-    # Ensure max_tokens is always present (required by Anthropic)
     max_tokens =
       case get_option(opts, :max_tokens) do
         nil -> default_max_tokens(model_name)
@@ -74,7 +68,6 @@ defmodule ReqLLM.Providers.Anthropic.RequestBody do
         maybe_put(acc, key, request_options[key])
       end)
 
-    # Handle Anthropic-specific parameters with proper names
     body
     |> maybe_put(:top_k, request_options[:anthropic_top_k])
     |> maybe_put(:metadata, request_options[:anthropic_metadata])
@@ -84,7 +77,6 @@ defmodule ReqLLM.Providers.Anthropic.RequestBody do
     tools = get_option(options, :tools, [])
     provider_opts = get_option(options, :provider_options, [])
 
-    # Check for server tools in both top-level options and provider_options
     web_search_config =
       get_option(options, :web_search) || get_option(provider_opts, :web_search)
 
@@ -94,7 +86,6 @@ defmodule ReqLLM.Providers.Anthropic.RequestBody do
     tool_search_config =
       get_option(options, :tool_search) || get_option(provider_opts, :tool_search)
 
-    # Build the tools list
     formatted_tools =
       if is_list(tools) and tools != [],
         do: Enum.map(tools, &tool_to_anthropic_format/1),
@@ -107,8 +98,6 @@ defmodule ReqLLM.Providers.Anthropic.RequestBody do
       ]
       |> Enum.reject(&is_nil/1)
 
-    # The search tool leads the list, as in Anthropic's reference requests;
-    # deferred function tools follow and are expanded by the API on demand.
     search_tools =
       if is_map(tool_search_config), do: [build_tool_search_tool(tool_search_config)], else: []
 
@@ -128,21 +117,12 @@ defmodule ReqLLM.Providers.Anthropic.RequestBody do
     end
   end
 
-  # Builds a web search tool definition for Anthropic API.
-  #
-  # ## Parameters
-  #   * `config` - Map with optional keys:
-  #     * `:max_uses` - Integer limiting the number of searches per request
-  #     * `:allowed_domains` - List of domains to include in results
-  #     * `:blocked_domains` - List of domains to exclude from results
-  #     * `:user_location` - Map with keys: type, city, region, country, timezone
   defp build_web_search_tool(config) when is_map(config) do
     base_tool = %{
       type: "web_search_20250305",
       name: "web_search"
     }
 
-    # Add optional parameters if present (handle both atom and string keys)
     base_tool
     |> maybe_put_server_tool_opt(:max_uses, get_server_tool_opt(config, :max_uses))
     |> maybe_put_server_tool_opt(

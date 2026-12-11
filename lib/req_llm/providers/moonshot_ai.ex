@@ -69,14 +69,14 @@ defmodule ReqLLM.Providers.MoonshotAI do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    body = ReqLLM.Provider.Defaults.default_build_body(request)
-    model = request.private[:req_llm_model]
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    body = ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
 
-    if kimi_k3?(model) or request.options[:model] == "kimi-k3" do
+    if kimi_k3?(model) or opts[:model] == "kimi-k3" do
       body
       |> Map.drop(@fixed_sampling_options ++ [:max_tokens, :thinking])
-      |> maybe_put(:max_completion_tokens, token_limit(request.options))
+      |> maybe_put(:max_completion_tokens, token_limit(opts))
       |> Map.put(:reasoning_effort, "max")
     else
       body
@@ -211,12 +211,4 @@ defmodule ReqLLM.Providers.MoonshotAI do
   end
 
   defp kimi_k3?(_model), do: false
-
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_chat
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

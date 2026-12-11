@@ -9,7 +9,6 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
 
   describe "response decoding" do
     test "decode_response handles non-streaming responses" do
-      # Create a mock Google response
       google_response = %{
         "candidates" => [
           %{
@@ -28,48 +27,32 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
         }
       }
 
-      # Create a mock Req response
-      mock_resp = %Req.Response{
-        status: 200,
-        body: google_response
-      }
+      mock_resp = http_response(200, google_response)
 
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: false, model: model.model]
-      }
+      mock_req = http_request(private: %{model: model, context: context, operation: :chat})
 
-      # Test decode_response directly
-      {req, resp} = Google.decode_response({mock_req, mock_resp})
-
-      assert req == mock_req
-      assert %ReqLLM.Response{} = resp.body
-
-      response = resp.body
+      assert {:ok, %ReqLLM.Response{} = response} = Google.decode_response(mock_req, mock_resp)
       assert is_binary(response.id)
-      assert response.model == model.model
+      assert response.model == model.id
       assert response.stream? == false
 
-      # Verify message normalization
       assert response.message.role == :assistant
       text = ReqLLM.Response.text(response)
       assert text == "Hello there! How can I help you today?"
       assert response.finish_reason == :stop
 
-      # Verify usage normalization
       assert response.usage.input_tokens == 10
       assert response.usage.output_tokens == 15
       assert response.usage.total_tokens == 25
 
-      # Verify context advancement (original + assistant)
       assert length(response.context.messages) == 3
       assert List.last(response.context.messages).role == :assistant
     end
 
     test "decode_response extracts cached token counts" do
-      # Create a mock Google response with cached tokens
       google_response = %{
         "candidates" => [
           %{
@@ -88,24 +71,15 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
         }
       }
 
-      mock_resp = %Req.Response{
-        status: 200,
-        body: google_response
-      }
+      mock_resp = http_response(200, google_response)
 
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
       context = context_fixture()
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: false, model: model.model]
-      }
+      mock_req = http_request(private: %{model: model, context: context, operation: :chat})
 
-      {_req, resp} = Google.decode_response({mock_req, mock_resp})
+      assert {:ok, %ReqLLM.Response{} = response} = Google.decode_response(mock_req, mock_resp)
 
-      assert %ReqLLM.Response{} = resp.body
-      response = resp.body
-
-      # Verify cached tokens are extracted
       assert response.usage.cached_tokens == 1200
       assert response.usage.input_tokens == 1500
       assert response.usage.output_tokens == 50
@@ -131,22 +105,14 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
         }
       }
 
-      mock_resp = %Req.Response{
-        status: 200,
-        body: google_response
-      }
+      mock_resp = http_response(200, google_response)
 
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
       context = context_fixture()
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: false, model: model.model]
-      }
+      mock_req = http_request(private: %{model: model, context: context, operation: :chat})
 
-      {_req, resp} = Google.decode_response({mock_req, mock_resp})
-
-      assert %ReqLLM.Response{} = resp.body
-      response = resp.body
+      assert {:ok, %ReqLLM.Response{} = response} = Google.decode_response(mock_req, mock_resp)
       assert response.usage.input_tokens == 10
       assert response.usage.output_tokens == 20
       assert response.usage.total_tokens == 30
@@ -171,22 +137,14 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
         }
       }
 
-      mock_resp = %Req.Response{
-        status: 200,
-        body: google_response
-      }
+      mock_resp = http_response(200, google_response)
 
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
       context = context_fixture()
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: false, model: model.model]
-      }
+      mock_req = http_request(private: %{model: model, context: context, operation: :chat})
 
-      {_req, resp} = Google.decode_response({mock_req, mock_resp})
-
-      assert %ReqLLM.Response{} = resp.body
-      response = resp.body
+      assert {:ok, %ReqLLM.Response{} = response} = Google.decode_response(mock_req, mock_resp)
       assert response.usage.input_tokens == 0
       assert response.usage.output_tokens == 4783
       assert response.usage.total_tokens == 4783
@@ -214,22 +172,14 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
         }
       }
 
-      mock_resp = %Req.Response{
-        status: 200,
-        body: google_response
-      }
+      mock_resp = http_response(200, google_response)
 
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
       context = context_fixture()
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: false, operation: :object, model: model.model]
-      }
+      mock_req = http_request(private: %{model: model, context: context, operation: :object})
 
-      {_req, resp} = Google.decode_response({mock_req, mock_resp})
-
-      assert %ReqLLM.Response{} = resp.body
-      response = resp.body
+      assert {:ok, %ReqLLM.Response{} = response} = Google.decode_response(mock_req, mock_resp)
       assert response.object == %{"summary" => "ok"}
       assert response.usage.input_tokens == 17
       assert response.usage.output_tokens == 5
@@ -263,77 +213,43 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
         }
       }
 
-      mock_resp = %Req.Response{status: 200, body: google_response}
-
+      mock_resp = http_response(200, google_response)
+      {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: false, id: "gemini-1.5-flash"]
-      }
+      mock_req = http_request(private: %{model: model, context: context, operation: :chat})
 
-      {_req, resp} = Google.decode_response({mock_req, mock_resp})
-
-      response = resp.body
-      assert %ReqLLM.Response{} = response
+      assert {:ok, %ReqLLM.Response{} = response} = Google.decode_response(mock_req, mock_resp)
 
       assert [tool_call] = ReqLLM.Response.tool_calls(response)
       assert tool_call.function.name == "demo_tool"
       assert tool_call.id == "call-1"
-      # Bug #271 fix: Google returns "STOP" even with tool calls, but we correctly
-      # detect tool calls and return :tool_calls finish_reason
       assert ReqLLM.Response.finish_reason(response) == :tool_calls
     end
 
-    test "decode_response handles streaming responses" do
-      # Create mock streaming chunks (Google format)
-      stream_chunks = [
-        %{"candidates" => [%{"content" => %{"parts" => [%{"text" => "Hello"}]}}]},
-        %{"candidates" => [%{"content" => %{"parts" => [%{"text" => " world"}]}}]},
-        %{"candidates" => [%{"finishReason" => "STOP"}]}
+    test "decode_stream_event and ResponseBuilder assemble streaming responses" do
+      stream_events = [
+        %{data: %{"candidates" => [%{"content" => %{"parts" => [%{"text" => "Hello"}]}}]}},
+        %{data: %{"candidates" => [%{"content" => %{"parts" => [%{"text" => " world"}]}}]}},
+        %{data: %{"candidates" => [%{"finishReason" => "STOP"}]}}
       ]
 
-      # Create a mock stream
-      mock_stream = Stream.map(stream_chunks, & &1)
-
-      # Create a mock Req response with streaming body
-      mock_resp = %Req.Response{
-        status: 200,
-        body: mock_stream
-      }
-
-      # Create a mock request with context and model
+      {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
-      model = "gemini-1.5-flash"
+      chunks = Enum.flat_map(stream_events, &Google.decode_stream_event(&1, model))
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: true, model: model]
-      }
+      assert {:ok, %ReqLLM.Response{} = response} =
+               ReqLLM.Providers.Google.ResponseBuilder.build_response(
+                 chunks,
+                 %{finish_reason: :stop},
+                 context: context,
+                 model: model
+               )
 
-      # Test decode_response directly
-      {req, resp} = Google.decode_response({mock_req, mock_resp})
-
-      assert req == mock_req
-      assert %ReqLLM.Response{} = resp.body
-
-      response = resp.body
-      assert response.stream? == true
-      assert is_struct(response.stream, Stream)
-      assert response.model == model
-
-      # Verify context is preserved (original messages only in streaming)
-      assert length(response.context.messages) == 2
-
-      # Verify stream structure and processing
-      assert response.usage == %{
-               input_tokens: 0,
-               output_tokens: 0,
-               total_tokens: 0,
-               cached_tokens: 0,
-               reasoning_tokens: 0
-             }
-
-      assert response.finish_reason == nil
-      assert response.provider_meta == %{}
+      assert response.model == model.id
+      assert ReqLLM.Response.text(response) == "Hello world"
+      assert response.finish_reason == :stop
+      assert length(response.context.messages) == 3
     end
 
     test "decode_response for embedding returns normalized OpenAI format" do
@@ -347,20 +263,17 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
         }
       }
 
-      mock_resp = %Req.Response{
-        status: 200,
-        body: embedding_response
-      }
+      mock_resp = http_response(200, embedding_response)
 
-      mock_req = %Req.Request{
-        options: [operation: :embedding, id: "gemini-embedding-001"]
-      }
+      mock_req =
+        http_request(
+          private: %{operation: :embedding},
+          options: %{model: "gemini-embedding-001"}
+        )
 
-      {req, resp} = Google.decode_response({mock_req, mock_resp})
+      assert {:ok, decoded} = Google.decode_response(mock_req, mock_resp)
 
-      assert req == mock_req
-
-      assert resp.body == %{
+      assert decoded == %{
                "data" => [%{"index" => 0, "embedding" => [0.1, -0.2, 0.3, 0.4, -0.5]}],
                "usageMetadata" => %{
                  "promptTokenCount" => 2,
@@ -445,14 +358,12 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
         }
       }
 
-      request = %Req.Request{
-        options: [context: context_fixture(), stream: false, model: model.model]
-      }
+      request =
+        http_request(private: %{model: model, context: context_fixture(), operation: :chat})
 
-      {_request, response} =
-        Google.decode_response({request, %Req.Response{status: 200, body: body}})
+      assert {:ok, response} = Google.decode_response(request, http_response(200, body))
 
-      usage = response.body.usage
+      usage = response.usage
 
       assert usage.input_tokens == 31
       assert usage.output_tokens == 150

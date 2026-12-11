@@ -3,6 +3,8 @@ defmodule ReqLLM.BedrockBatchContractTest do
 
   alias ReqLLM.{Batch, Context, Error, Response}
   alias ReqLLM.Batch.Job
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Message.ContentPart
 
   @fixtures Path.expand("../support/fixtures/amazon_bedrock/batch", __DIR__)
@@ -16,7 +18,7 @@ defmodule ReqLLM.BedrockBatchContractTest do
     access_key_id: "AKIDEXAMPLE",
     secret_access_key: "example-secret",
     session_token: "example-session",
-    req_http_options: [plug: {Req.Test, __MODULE__}]
+    http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__}]
   ]
   @job_opts [
     region: "us-west-2",
@@ -45,26 +47,24 @@ defmodule ReqLLM.BedrockBatchContractTest do
 
     fixture = @fixtures |> Path.join("control_plane.json") |> File.read!() |> Jason.decode!()
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn
-      |> capture_submission()
-      |> Plug.Conn.put_status(503)
-      |> Plug.Conn.put_resp_header("retry-after", "0")
-      |> Req.Test.json(fixture["retry"])
+    HTTPTest.expect(__MODULE__, fn req ->
+      capture_submission(req)
+      HTTPTest.json(503, fixture["retry"], [{"retry-after", "0"}])
     end)
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn |> capture_submission() |> Req.Test.json(fixture["submitted"])
+    HTTPTest.expect(__MODULE__, fn req ->
+      capture_submission(req)
+      HTTPTest.json(fixture["submitted"])
     end)
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      assert_signed(conn, "GET", "/model-invocation-job/abc123def456")
-      Req.Test.json(conn, fixture["status"])
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_signed(req, :get, "/model-invocation-job/abc123def456")
+      HTTPTest.json(fixture["status"])
     end)
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      assert_signed(conn, "POST", "/model-invocation-job/abc123def456/stop")
-      Plug.Conn.send_resp(conn, 200, "")
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_signed(req, :post, "/model-invocation-job/abc123def456/stop")
+      HTTPTest.text(200, "")
     end)
 
     assert {:ok, %Job{provider: :amazon_bedrock, id: @arn, output: @output_uri} = submitted} =
@@ -135,11 +135,11 @@ defmodule ReqLLM.BedrockBatchContractTest do
       if region, do: System.put_env("AWS_REGION", region)
       if default_region, do: System.put_env("AWS_DEFAULT_REGION", default_region)
 
-      Req.Test.expect(__MODULE__, fn conn ->
-        assert conn.host == "bedrock.#{expected}.amazonaws.com"
-        assert [authorization] = Plug.Conn.get_req_header(conn, "authorization")
+      HTTPTest.expect(__MODULE__, fn req ->
+        assert HTTPRequest.build_uri(req).host == "bedrock.#{expected}.amazonaws.com"
+        assert is_binary(authorization = HTTPRequest.get_header(req, "authorization"))
         assert authorization =~ "/#{expected}/bedrock/aws4_request"
-        Req.Test.json(conn, %{"jobArn" => @arn})
+        HTTPTest.json(%{"jobArn" => @arn})
       end)
 
       submission_opts = if override, do: Keyword.put(opts, :region, override), else: opts
@@ -148,13 +148,14 @@ defmodule ReqLLM.BedrockBatchContractTest do
   end
 
   test "uses a persisted client token across calls and returns the service error" do
-    Req.Test.expect(__MODULE__, 2, fn conn ->
-      conn = capture_submission(conn)
+    HTTPTest.expect(__MODULE__, 2, fn req ->
+      capture_submission(req)
 
-      conn
-      |> Plug.Conn.put_resp_header("x-amzn-errortype", "ValidationException")
-      |> Plug.Conn.put_status(400)
-      |> Req.Test.json(%{"message" => "Model is unavailable for batch inference in this region"})
+      HTTPTest.json(
+        400,
+        %{"message" => "Model is unavailable for batch inference in this region"},
+        [{"x-amzn-errortype", "ValidationException"}]
+      )
     end)
 
     model = Map.put(@model, :provider_model_id, "example.wire-model-v1:0")
@@ -175,10 +176,10 @@ defmodule ReqLLM.BedrockBatchContractTest do
   end
 
   test "preserves Expired and checks job ARN and request URI before network access" do
-    Req.Test.expect(__MODULE__, fn conn ->
-      assert_signed(conn, "GET", "/model-invocation-job/abc123def456")
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_signed(req, :get, "/model-invocation-job/abc123def456")
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "status" => "Expired",
         "message" => "Job expired"
       })
@@ -248,22 +249,22 @@ defmodule ReqLLM.BedrockBatchContractTest do
            ] = Enum.to_list(results)
   end
 
-  defp capture_submission(conn) do
-    assert_signed(conn, "POST", "/model-invocation-job")
-    assert {:ok, body, conn} = Plug.Conn.read_body(conn)
-    send(self(), {:submission, body})
-    conn
+  defp capture_submission(req) do
+    assert_signed(req, :post, "/model-invocation-job")
+    send(self(), {:submission, IO.iodata_to_binary(req.body)})
+    req
   end
 
-  defp assert_signed(conn, method, path) do
-    assert conn.method == method
-    assert conn.request_path == path
-    assert conn.host == "bedrock.us-west-2.amazonaws.com"
-    assert [authorization] = Plug.Conn.get_req_header(conn, "authorization")
+  defp assert_signed(req, method, path) do
+    uri = HTTPRequest.build_uri(req)
+    assert req.method == method
+    assert uri.path == path
+    assert uri.host == "bedrock.us-west-2.amazonaws.com"
+    assert is_binary(authorization = HTTPRequest.get_header(req, "authorization"))
 
     assert authorization =~
              ~r|^AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/\d{8}/us-west-2/bedrock/aws4_request,|
 
-    assert Plug.Conn.get_req_header(conn, "x-amz-security-token") == ["example-session"]
+    assert HTTPRequest.get_header(req, "x-amz-security-token") == "example-session"
   end
 end

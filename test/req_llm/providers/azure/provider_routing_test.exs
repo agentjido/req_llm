@@ -6,7 +6,9 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
   use ExUnit.Case, async: true
 
   import ReqLLM.Test.AzureModelHelpers, only: [traditional_openai_model: 0]
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1, request_header: 2]
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Azure
 
   describe "model lookup" do
@@ -47,7 +49,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           base_url: "https://my-actual-resource.openai.azure.com/openai"
         )
 
-      assert %Req.Request{} = request
+      assert %Request{} = request
     end
   end
 
@@ -84,9 +86,8 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/models/chat/completions"
-      refute url_string =~ "/deployments/"
+      assert request.url =~ "/models/chat/completions"
+      refute request.url =~ "/deployments/"
     end
 
     test "uses traditional URL path for .openai.azure.com domain" do
@@ -102,9 +103,8 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/my-deployment/chat/completions"
-      refute url_string =~ "/models/chat/completions"
+      assert request.url =~ "/deployments/my-deployment/chat/completions"
+      refute request.url =~ "/models/chat/completions"
     end
 
     test "adds model to request body for Foundry format" do
@@ -120,8 +120,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      # Extract the JSON body from the request
-      body = get_json_body(request)
+      body = decoded_request_body(request)
       assert body["model"] == "deepseek-v3-deployment"
     end
 
@@ -138,8 +137,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      # Extract the JSON body from the request
-      body = get_json_body(request)
+      body = decoded_request_body(request)
       refute Map.has_key?(body, "model")
     end
 
@@ -156,9 +154,8 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/models/embeddings"
-      refute url_string =~ "/deployments/"
+      assert request.url =~ "/models/embeddings"
+      refute request.url =~ "/deployments/"
     end
 
     test "uses traditional URL path for embeddings on .openai.azure.com domain" do
@@ -174,36 +171,26 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/my-embedding-deployment/embeddings"
-      refute url_string =~ "/models/embeddings"
+      assert request.url =~ "/deployments/my-embedding-deployment/embeddings"
+      refute request.url =~ "/models/embeddings"
     end
 
     test "streaming uses Foundry URL path for .services.ai.azure.com domain" do
       {:ok, model} = ReqLLM.model("azure:deepseek-v3.1")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "deepseek-v3-deployment",
-            base_url: "https://my-resource.services.ai.azure.com"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "deepseek-v3-deployment",
+          base_url: "https://my-resource.services.ai.azure.com",
+          stream: true
         )
 
-      url_string =
-        case finch_request do
-          %{path: path, query: query} when is_binary(query) and query != "" ->
-            path <> "?" <> query
-
-          %{path: path} ->
-            path
-        end
-
+      url_string = Request.build_url(request)
       assert url_string =~ "/models/chat/completions"
       refute url_string =~ "/deployments/"
     end
@@ -212,27 +199,18 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
       model = traditional_openai_model()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "my-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "my-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      url_string =
-        case finch_request do
-          %{path: path, query: query} when is_binary(query) and query != "" ->
-            path <> "?" <> query
-
-          %{path: path} ->
-            path
-        end
-
+      url_string = Request.build_url(request)
       assert url_string =~ "/deployments/my-deployment/chat/completions"
       refute url_string =~ "/models/chat/completions"
     end
@@ -241,20 +219,18 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
       {:ok, model} = ReqLLM.model("azure:deepseek-v3.1")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "deepseek-v3-deployment",
-            base_url: "https://my-resource.services.ai.azure.com"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "deepseek-v3-deployment",
+          base_url: "https://my-resource.services.ai.azure.com",
+          stream: true
         )
 
-      # Decode the JSON body from the Finch request
-      body = Jason.decode!(finch_request.body)
+      body = decoded_request_body(request)
       assert body["model"] == "deepseek-v3-deployment"
     end
 
@@ -262,57 +238,55 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
       {:ok, model} = ReqLLM.model("azure:deepseek-v3.1")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
+          model,
+          context,
           api_key: "test-api-key",
-          context: context,
+          deployment: "deepseek-v3-deployment",
           base_url: "https://my-resource.services.ai.azure.com"
         )
 
-      assert Req.Request.get_header(request, "authorization") == ["Bearer test-api-key"]
-      assert Req.Request.get_header(request, "api-key") == []
+      assert request_header(request, "authorization") == "Bearer test-api-key"
+      assert request_header(request, "api-key") == nil
     end
 
     test "traditional Azure endpoint uses api-key header" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
+          model,
+          context,
           api_key: "test-api-key",
-          context: context,
+          deployment: "gpt-4o",
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      assert Req.Request.get_header(request, "api-key") == ["test-api-key"]
-      assert Req.Request.get_header(request, "authorization") == []
+      assert request_header(request, "api-key") == "test-api-key"
+      assert request_header(request, "authorization") == nil
     end
 
     test "streaming Foundry endpoint uses Authorization Bearer header" do
       {:ok, model} = ReqLLM.model("azure:deepseek-v3.1")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "deepseek-v3-deployment",
-            base_url: "https://my-resource.services.ai.azure.com"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "deepseek-v3-deployment",
+          base_url: "https://my-resource.services.ai.azure.com",
+          stream: true
         )
 
-      header_map = Map.new(finch_request.headers)
-      assert header_map["authorization"] == "Bearer test-api-key"
-      refute Map.has_key?(header_map, "api-key")
+      assert request_header(request, "authorization") == "Bearer test-api-key"
+      assert request_header(request, "api-key") == nil
     end
 
     test "Foundry endpoint defaults to 2024-05-01-preview API version" do
@@ -328,8 +302,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2024-05-01-preview"
+      assert request.url =~ "api-version=2024-05-01-preview"
     end
 
     test "traditional Azure endpoint defaults to 2025-04-01-preview API version" do
@@ -345,8 +318,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2025-04-01-preview"
+      assert request.url =~ "api-version=2025-04-01-preview"
     end
 
     test "explicit api_version overrides Foundry default" do
@@ -363,8 +335,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           provider_options: [api_version: "2023-05-15"]
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2023-05-15"
+      assert request.url =~ "api-version=2023-05-15"
     end
 
     test "explicit api_version overrides traditional Azure default" do
@@ -381,8 +352,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           provider_options: [api_version: "2023-05-15"]
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2023-05-15"
+      assert request.url =~ "api-version=2023-05-15"
     end
   end
 
@@ -390,7 +360,6 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
     test "detects v1 GA format from /openai/v1 path" do
       assert Azure.uses_v1_ga_format?("https://my-resource.openai.azure.com/openai/v1")
       assert Azure.uses_v1_ga_format?("https://my-resource.openai.azure.com/openai/v1/")
-
       assert Azure.uses_v1_ga_format?("https://my-resource.services.ai.azure.com/openai/v1")
     end
 
@@ -420,10 +389,9 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/chat/completions"
-      refute url_string =~ "api-version="
-      refute url_string =~ "/deployments/"
+      assert request.url =~ "/chat/completions"
+      refute request.url =~ "api-version="
+      refute request.url =~ "/deployments/"
     end
 
     test "adds model to request body for v1 GA format" do
@@ -439,7 +407,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      body = get_json_body(request)
+      body = decoded_request_body(request)
       assert body["model"] == "gpt-4o-deployment"
     end
 
@@ -456,37 +424,27 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
           api_key: "test-key"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/embeddings"
-      refute url_string =~ "api-version="
-      refute url_string =~ "/deployments/"
+      assert request.url =~ "/embeddings"
+      refute request.url =~ "api-version="
+      refute request.url =~ "/deployments/"
     end
 
     test "streaming uses /chat/completions with no api-version for v1 GA" do
       model = traditional_openai_model()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "gpt-4o-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai/v1"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "gpt-4o-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai/v1",
+          stream: true
         )
 
-      url_string =
-        case finch_request do
-          %{path: path, query: query} when is_binary(query) and query != "" ->
-            path <> "?" <> query
-
-          %{path: path} ->
-            path
-        end
-
+      url_string = Request.build_url(request)
       assert url_string =~ "/chat/completions"
       refute url_string =~ "api-version="
       refute url_string =~ "/deployments/"
@@ -496,23 +454,18 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
       model = traditional_openai_model()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "gpt-4o-deployment",
-            # Trailing slash, as documented in the moduledoc usage example.
-            base_url: "https://my-resource.openai.azure.com/openai/v1/"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "gpt-4o-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai/v1/",
+          stream: true
         )
 
-      path =
-        case finch_request do
-          %{path: p} -> p
-        end
+      path = Request.build_uri(request).path
 
       refute path =~ "//", "expected single-slash path, got: #{inspect(path)}"
       assert path =~ "/openai/v1/chat/completions"
@@ -646,10 +599,5 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
 
       assert request.options[:receive_timeout] == 30_000
     end
-  end
-
-  defp get_json_body(%Req.Request{} = request) do
-    # Req stores JSON body in options[:json] before encoding
-    request.options[:json] || %{}
   end
 end

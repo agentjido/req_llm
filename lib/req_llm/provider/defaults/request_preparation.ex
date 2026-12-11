@@ -3,10 +3,14 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
-  alias ReqLLM.Provider.Defaults.Attach
+  alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Provider.HTTPRequest
+  alias ReqLLM.Provider.Options
+  alias ReqLLM.Provider.StructuredOutput
 
   @spec prepare_request(module(), atom(), term(), term(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, Exception.t()}
+          {:ok, Request.t()} | {:error, Exception.t()}
   def prepare_request(provider_mod, operation, model_spec, input, opts) do
     case operation do
       :chat ->
@@ -24,89 +28,92 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
       :speech ->
         prepare_speech_request(provider_mod, model_spec, input, opts)
 
-      _ ->
-        supported_operations = [:chat, :object, :embedding, :transcription, :speech]
+      _other ->
+        supported = [:chat, :object, :embedding, :transcription, :speech]
 
         {:error,
-         ReqLLM.Error.Invalid.Parameter.exception(
+         Parameter.exception(
            parameter:
-             "operation: #{inspect(operation)} not supported by #{inspect(provider_mod)}. Supported operations: #{inspect(supported_operations)}"
+             "operation: #{inspect(operation)} not supported by #{inspect(provider_mod)}. " <>
+               "Supported operations: #{inspect(supported)}"
          )}
     end
   end
 
-  @spec prepare_chat_request(module(), term(), term(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, Exception.t()}
-  def prepare_chat_request(provider_mod, model_spec, prompt, opts) do
+  @spec prepare_chat_request(module(), term(), term(), keyword(), keyword()) ::
+          {:ok, Request.t()} | {:error, Exception.t()}
+  def prepare_chat_request(provider_mod, model_spec, prompt, opts, config \\ []) do
     with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- maybe_validate_provider(provider_mod, model, config),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          opts_with_context = Keyword.put(opts, :context, context),
-         http_opts = Keyword.get(opts, :req_http_options, []),
          {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(provider_mod, :chat, model, opts_with_context) do
-      req_keys =
-        provider_mod.supported_provider_options() ++
-          [:context, :operation, :text, :stream, :model, :provider_options]
+           Options.process(provider_mod, :chat, model, opts_with_context),
+         default_op = Keyword.get(config, :default_operation, :chat),
+         operation =
+           Keyword.get(processed_opts, :operation, Keyword.get(opts, :operation, default_op)),
+         {:ok, body} <-
+           invoke_build_body(provider_mod, operation, model, context, processed_opts),
+         {:ok, auth_headers} <-
+           resolve_auth_headers(provider_mod, model, processed_opts, config) do
+      ordered_body = ReqLLM.Schema.apply_property_ordering(body)
+      stream? = Keyword.get(processed_opts, :stream, false) == true
 
-      request =
-        Req.new(
-          [
-            url: "/chat/completions",
-            method: :post,
-            receive_timeout: Keyword.get(processed_opts, :receive_timeout, 30_000)
-          ] ++ http_opts
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, req_keys) ++
-            [
-              model: model.id,
-              base_url: Keyword.get(processed_opts, :base_url, provider_mod.default_base_url())
-            ]
-        )
-        |> provider_mod.attach(model, processed_opts)
+      headers =
+        [{"content-type", "application/json"}] ++
+          auth_headers ++ Keyword.get(config, :headers, [])
 
-      {:ok, request}
+      base_url =
+        Keyword.get(
+          config,
+          :base_url,
+          Keyword.get(processed_opts, :base_url, provider_mod.default_base_url())
+        )
+
+      default_timeout =
+        Keyword.get_lazy(config, :default_timeout, fn ->
+          HTTPRequest.default_chat_receive_timeout(ordered_body, stream?)
+        end)
+
+      extra_private =
+        Map.merge(%{context: context, stream: stream?}, Keyword.get(config, :extra_private, %{}))
+
+      private =
+        HTTPRequest.base_private(provider_mod, model, operation, processed_opts, extra_private)
+
+      {:ok,
+       HTTPRequest.build(
+         method: :post,
+         base_url: base_url,
+         url: Keyword.get(config, :path, "/chat/completions"),
+         headers: headers,
+         stream: stream?,
+         opts: processed_opts,
+         default_timeout: default_timeout,
+         request_options: %{json: ordered_body},
+         private: private
+       )}
     end
   end
 
   @spec prepare_object_request(module(), term(), term(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, Exception.t()}
+          {:ok, Request.t()} | {:error, Exception.t()}
   def prepare_object_request(provider_mod, model_spec, prompt, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
-    # Check if model supports forced tool choice (specific tool by name)
-    # If not, fall back to "required" which just requires *some* tool call
-    tool_choice = get_tool_choice_for_model(model_spec)
-
     opts_with_tool =
-      opts
-      |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-      |> Keyword.put(:tool_choice, tool_choice)
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec,
-        fallback: 4096,
-        provider_module: provider_mod,
-        operation: :object
+      StructuredOutput.inject_tool(opts, model_spec,
+        tool_choice: :for_model,
+        provider_module: provider_mod
       )
-      |> Keyword.put(:operation, :object)
 
     prepare_chat_request(provider_mod, model_spec, prompt, opts_with_tool)
   end
 
   @spec prepare_json_schema_object_request(module(), term(), term(), keyword(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, Exception.t()}
+          {:ok, Request.t()} | {:error, Exception.t()}
   def prepare_json_schema_object_request(provider_mod, model_spec, prompt, opts, options \\ []) do
     with {:ok, model} <- ReqLLM.model(model_spec),
          {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
+           Options.normalize_namespaced_provider_options(
              provider_mod,
              :object,
              model,
@@ -118,14 +125,246 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
       object_opts =
         opts
         |> put_provider_option(:response_format, response_format)
-        |> ReqLLM.Provider.Options.put_model_max_tokens_default(model,
+        |> Options.put_model_max_tokens_default(model,
           fallback: 4096,
           provider_module: provider_mod,
           operation: :object
         )
         |> Keyword.put(:operation, :object)
 
-      prepare_chat_request(provider_mod, model, prompt, object_opts)
+      prepare_chat_request(provider_mod, model, prompt, object_opts, options)
+    end
+  end
+
+  @spec prepare_embedding_request(module(), term(), term(), keyword(), keyword()) ::
+          {:ok, Request.t()} | {:error, Exception.t()}
+  def prepare_embedding_request(provider_mod, model_spec, text, opts, config \\ []) do
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- maybe_validate_provider(provider_mod, model, config),
+         opts_with_text = Keyword.merge(opts, text: text, operation: :embedding),
+         {:ok, processed_opts} <-
+           Options.process(provider_mod, :embedding, model, opts_with_text),
+         {:ok, body} <-
+           invoke_build_body(provider_mod, :embedding, model, text, processed_opts),
+         {:ok, auth_headers} <-
+           resolve_auth_headers(provider_mod, model, processed_opts, config) do
+      ordered_body = ReqLLM.Schema.apply_property_ordering(body)
+
+      headers =
+        [{"content-type", "application/json"}] ++
+          auth_headers ++ Keyword.get(config, :headers, [])
+
+      base_url =
+        Keyword.get(
+          config,
+          :base_url,
+          Keyword.get(processed_opts, :base_url, provider_mod.default_base_url())
+        )
+
+      extra_private = Map.merge(%{text: text}, Keyword.get(config, :extra_private, %{}))
+
+      private =
+        HTTPRequest.base_private(provider_mod, model, :embedding, processed_opts, extra_private)
+
+      {:ok,
+       HTTPRequest.build(
+         method: :post,
+         base_url: base_url,
+         url: Keyword.get(config, :path, "/embeddings"),
+         headers: headers,
+         opts: processed_opts,
+         default_timeout: Keyword.get(config, :default_timeout, 30_000),
+         request_options: %{json: ordered_body},
+         private: private
+       )}
+    end
+  end
+
+  @spec prepare_transcription_request(module(), term(), binary(), keyword()) ::
+          {:ok, Request.t()} | {:error, Exception.t()}
+  def prepare_transcription_request(provider_mod, model_spec, audio_data, opts) do
+    opts = Options.normalize_http_options!(opts)
+
+    with {:ok, model} <- ReqLLM.model(model_spec) do
+      media_type = Keyword.get(opts, :media_type, "audio/mpeg")
+      language = Keyword.get(opts, :language)
+      provider_options = Keyword.get(opts, :provider_options, [])
+      timeout = Keyword.get(opts, :receive_timeout, 120_000)
+
+      filename = "audio.#{media_type_to_extension(media_type)}"
+
+      form_parts =
+        [
+          file: {audio_data, filename: filename, content_type: media_type},
+          model: model.id,
+          response_format: "verbose_json"
+        ]
+        |> maybe_add_part(:language, language)
+        |> maybe_add_provider_parts(provider_options)
+
+      api_key = ReqLLM.Keys.get!(model, opts)
+      base_url = Keyword.get(opts, :base_url, provider_mod.default_base_url())
+
+      private =
+        HTTPRequest.base_private(provider_mod, model, :transcription, opts, %{
+          audio_bytes: byte_size(audio_data),
+          media_type: media_type
+        })
+
+      {:ok,
+       HTTPRequest.build(
+         method: :post,
+         base_url: base_url,
+         url: "/audio/transcriptions",
+         headers: [{"authorization", "Bearer " <> api_key}],
+         opts: opts,
+         default_timeout: timeout,
+         default_pool_timeout: true,
+         request_options: %{form_multipart: form_parts},
+         private: private
+       )}
+    end
+  end
+
+  @spec media_type_to_extension(String.t()) :: String.t()
+  def media_type_to_extension("audio/mpeg"), do: "mp3"
+  def media_type_to_extension("audio/mp4"), do: "mp4"
+  def media_type_to_extension("audio/wav"), do: "wav"
+  def media_type_to_extension("audio/webm"), do: "webm"
+  def media_type_to_extension("audio/ogg"), do: "ogg"
+  def media_type_to_extension("audio/flac"), do: "flac"
+  def media_type_to_extension("audio/opus"), do: "opus"
+  def media_type_to_extension(_), do: "mp3"
+
+  @spec prepare_speech_request(module(), term(), String.t(), keyword()) ::
+          {:ok, Request.t()} | {:error, Exception.t()}
+  def prepare_speech_request(provider_mod, model_spec, text, opts) do
+    opts = Options.normalize_http_options!(opts)
+
+    with {:ok, model} <- ReqLLM.model(model_spec) do
+      voice = Keyword.get(opts, :voice, "alloy")
+      speed = Keyword.get(opts, :speed)
+      output_format = Keyword.get(opts, :output_format, :mp3)
+      provider_options = Keyword.get(opts, :provider_options, [])
+      timeout = Keyword.get(opts, :receive_timeout, 120_000)
+
+      body =
+        %{
+          model: model.id,
+          input: text,
+          voice: voice,
+          response_format: to_string(output_format)
+        }
+        |> maybe_put(:speed, speed)
+        |> maybe_put_speech_provider_options(provider_options)
+
+      credential = ReqLLM.Auth.resolve!(model, opts)
+
+      headers =
+        [{"content-type", "application/json"}]
+        |> put_speech_authorization_header(credential)
+
+      base_url = Keyword.get(opts, :base_url, provider_mod.default_base_url())
+
+      private =
+        HTTPRequest.base_private(provider_mod, model, :speech, opts, %{
+          text: text,
+          voice: voice,
+          output_format: output_format
+        })
+
+      {:ok,
+       HTTPRequest.build(
+         method: :post,
+         base_url: base_url,
+         url: "/audio/speech",
+         headers: headers,
+         opts: opts,
+         default_timeout: timeout,
+         default_pool_timeout: true,
+         request_options: %{json: body, decode_body: false},
+         private: private
+       )}
+    end
+  end
+
+  defp maybe_validate_provider(provider_mod, model, config) do
+    if Keyword.get(config, :validate_provider, true) do
+      HTTPRequest.validate_provider(provider_mod, model)
+    else
+      :ok
+    end
+  end
+
+  defp resolve_auth_headers(provider_mod, model, opts, config) do
+    case provider_auth(provider_mod, config) do
+      :none ->
+        {:ok, []}
+
+      :bearer ->
+        {:ok, [{"authorization", "Bearer " <> ReqLLM.Keys.get!(model, opts)}]}
+
+      {:bearer, api_key} when is_binary(api_key) ->
+        {:ok, [{"authorization", "Bearer " <> api_key}]}
+
+      :optional_bearer ->
+        resolve_optional_bearer_headers(provider_mod, opts)
+
+      auth_fn when is_function(auth_fn, 2) ->
+        auth_fn.(model, opts)
+
+      headers when is_list(headers) ->
+        {:ok, headers}
+    end
+  end
+
+  defp provider_auth(provider_mod, config) do
+    case Keyword.fetch(config, :auth) do
+      {:ok, auth} ->
+        auth
+
+      :error ->
+        if function_exported?(provider_mod, :default_auth, 0) do
+          provider_mod.default_auth()
+        else
+          :bearer
+        end
+    end
+  end
+
+  defp resolve_optional_bearer_headers(provider_mod, opts) do
+    config_key = ReqLLM.Keys.config_key(provider_mod.provider_id())
+
+    env_key =
+      if function_exported?(provider_mod, :default_env_key, 0) do
+        provider_mod.default_env_key()
+      end
+
+    with nil <- Keyword.get(opts, :api_key),
+         nil <- Application.get_env(:req_llm, config_key),
+         nil <- env_key && System.get_env(env_key) do
+      {:ok, []}
+    else
+      key when is_binary(key) and byte_size(key) > 0 ->
+        {:ok, [{"authorization", "Bearer " <> key}]}
+
+      _other ->
+        label =
+          if function_exported?(provider_mod, :display_name, 0) do
+            provider_mod.display_name()
+          else
+            inspect(provider_mod)
+          end
+
+        {:error, Parameter.exception(parameter: "#{label} API key must be non-empty")}
+    end
+  end
+
+  defp invoke_build_body(provider_mod, operation, model, input, opts) do
+    case provider_mod.build_body(operation, model, input, opts) do
+      {:ok, body} when is_map(body) -> {:ok, body}
+      {:error, _reason} = error -> error
+      body when is_map(body) -> {:ok, body}
     end
   end
 
@@ -150,129 +389,13 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
     end)
   end
 
-  defp get_tool_choice_for_model(model_spec) do
-    case ReqLLM.model(model_spec) do
-      {:ok, model} ->
-        forced_choice = get_in(model.capabilities, [:tools, :forced_choice])
-
-        if forced_choice == false do
-          "required"
-        else
-          %{type: "function", function: %{name: "structured_output"}}
-        end
-
-      _ ->
-        # Default to forced choice if we can't look up the model
-        %{type: "function", function: %{name: "structured_output"}}
-    end
-  end
-
-  @spec prepare_embedding_request(module(), term(), term(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, Exception.t()}
-  def prepare_embedding_request(provider_mod, model_spec, text, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         opts_with_text = Keyword.merge(opts, text: text, operation: :embedding),
-         http_opts = Keyword.get(opts, :req_http_options, []),
-         {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(provider_mod, :embedding, model, opts_with_text) do
-      req_keys =
-        provider_mod.supported_provider_options() ++
-          [:context, :operation, :text, :stream, :model, :provider_options]
-
-      request =
-        Req.new(
-          [
-            url: "/embeddings",
-            method: :post,
-            receive_timeout: Keyword.get(processed_opts, :receive_timeout, 30_000)
-          ] ++ http_opts
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, req_keys) ++
-            [
-              model: model.id,
-              base_url: Keyword.get(processed_opts, :base_url, provider_mod.default_base_url())
-            ]
-        )
-        |> provider_mod.attach(model, processed_opts)
-
-      {:ok, request}
-    end
-  end
-
-  @spec prepare_transcription_request(module(), term(), binary(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, Exception.t()}
-  def prepare_transcription_request(provider_mod, model_spec, audio_data, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec) do
-      http_opts = Keyword.get(opts, :req_http_options, [])
-      media_type = Keyword.get(opts, :media_type, "audio/mpeg")
-      language = Keyword.get(opts, :language)
-      provider_options = Keyword.get(opts, :provider_options, [])
-      timeout = Keyword.get(opts, :receive_timeout, 120_000)
-
-      ext = media_type_to_extension(media_type)
-      filename = "audio.#{ext}"
-
-      # Build multipart form fields using Req's form_multipart format:
-      # field_name: value or field_name: {value, filename: ..., content_type: ...}
-      form_parts =
-        [
-          file: {audio_data, filename: filename, content_type: media_type},
-          model: model.id,
-          response_format: "verbose_json"
-        ]
-        |> maybe_add_part(:language, language)
-        |> maybe_add_provider_parts(provider_options)
-
-      api_key = ReqLLM.Keys.get!(model, opts)
-
-      request =
-        Req.new(
-          [
-            url: "/audio/transcriptions",
-            method: :post,
-            base_url: Keyword.get(opts, :base_url, provider_mod.default_base_url()),
-            receive_timeout: timeout,
-            form_multipart: form_parts,
-            auth: {:bearer, api_key}
-          ] ++ Attach.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.put_header("authorization", "Bearer #{api_key}")
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> ReqLLM.Step.Error.attach()
-        |> ReqLLM.Step.Telemetry.attach(
-          model,
-          opts
-          |> Keyword.put(:operation, :transcription)
-          |> Keyword.put(:audio_bytes, byte_size(audio_data))
-          |> Keyword.put(:media_type, media_type)
-        )
-        |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
-
-      {:ok, request}
-    end
-  end
-
-  @spec media_type_to_extension(String.t()) :: String.t()
-  def media_type_to_extension("audio/mpeg"), do: "mp3"
-  def media_type_to_extension("audio/mp4"), do: "mp4"
-  def media_type_to_extension("audio/wav"), do: "wav"
-  def media_type_to_extension("audio/webm"), do: "webm"
-  def media_type_to_extension("audio/ogg"), do: "ogg"
-  def media_type_to_extension("audio/flac"), do: "flac"
-  def media_type_to_extension("audio/opus"), do: "opus"
-  def media_type_to_extension(_), do: "mp3"
-
   defp maybe_add_part(parts, _key, nil), do: parts
   defp maybe_add_part(parts, key, value), do: parts ++ [{key, to_string(value)}]
 
   defp maybe_add_provider_parts(parts, opts) when is_list(opts) do
-    Enum.reduce(opts, parts, fn {key, value}, acc ->
-      case value do
-        nil -> acc
-        val -> acc ++ [{key, to_string(val)}]
-      end
+    Enum.reduce(opts, parts, fn
+      {_key, nil}, acc -> acc
+      {key, val}, acc -> acc ++ [{key, to_string(val)}]
     end)
   end
 
@@ -280,71 +403,12 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
     maybe_add_provider_parts(parts, Map.to_list(opts))
   end
 
-  defp maybe_add_provider_parts(parts, _), do: parts
+  defp maybe_add_provider_parts(parts, _other), do: parts
 
-  @spec prepare_speech_request(module(), term(), String.t(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, Exception.t()}
-  def prepare_speech_request(provider_mod, model_spec, text, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec) do
-      http_opts = Keyword.get(opts, :req_http_options, [])
-      voice = Keyword.get(opts, :voice, "alloy")
-      speed = Keyword.get(opts, :speed)
-      output_format = Keyword.get(opts, :output_format, :mp3)
-      provider_options = Keyword.get(opts, :provider_options, [])
-      timeout = Keyword.get(opts, :receive_timeout, 120_000)
+  defp put_speech_authorization_header(headers, :none), do: headers
 
-      body =
-        %{
-          model: model.id,
-          input: text,
-          voice: voice,
-          response_format: to_string(output_format)
-        }
-        |> maybe_put(:speed, speed)
-        |> maybe_put_speech_provider_options(provider_options)
-
-      credential = ReqLLM.Auth.resolve!(model, opts)
-
-      request =
-        Req.new(
-          [
-            url: "/audio/speech",
-            method: :post,
-            base_url: Keyword.get(opts, :base_url, provider_mod.default_base_url()),
-            receive_timeout: timeout,
-            body: Jason.encode!(body),
-            # Disable Req's automatic JSON decoding — response is raw audio binary
-            decode_body: false
-          ] ++
-            speech_auth_options(credential) ++
-            Attach.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> ReqLLM.Auth.validate_request!(credential)
-        |> Req.Request.put_header("content-type", "application/json")
-        |> put_speech_authorization_header(credential)
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> ReqLLM.Step.Error.attach()
-        |> ReqLLM.Step.Telemetry.attach(
-          model,
-          opts
-          |> Keyword.put(:operation, :speech)
-          |> Keyword.put(:text, text)
-          |> Keyword.put(:voice, voice)
-          |> Keyword.put(:output_format, output_format)
-        )
-        |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
-
-      {:ok, request}
-    end
-  end
-
-  defp speech_auth_options(:none), do: []
-  defp speech_auth_options(credential), do: [auth: {:bearer, credential.token}]
-
-  defp put_speech_authorization_header(request, :none), do: request
-
-  defp put_speech_authorization_header(request, credential) do
-    Req.Request.put_header(request, "authorization", "Bearer #{credential.token}")
+  defp put_speech_authorization_header(headers, credential) do
+    headers ++ [{"authorization", "Bearer " <> credential.token}]
   end
 
   defp maybe_put_speech_provider_options(body, opts) when is_list(opts) do
@@ -359,5 +423,5 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
     maybe_put_speech_provider_options(body, Map.to_list(opts))
   end
 
-  defp maybe_put_speech_provider_options(body, _), do: body
+  defp maybe_put_speech_provider_options(body, _other), do: body
 end

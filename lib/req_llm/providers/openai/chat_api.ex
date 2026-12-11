@@ -41,31 +41,33 @@ defmodule ReqLLM.Providers.OpenAI.ChatAPI do
 
   require ReqLLM.Debug, as: Debug
 
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Providers.OpenAI.ChatAPI.Request
 
   @impl true
   def path, do: "/chat/completions"
 
   @impl true
-  def encode_body(request) do
-    context = request.options[:context]
-    model_name = request.options[:model]
-    operation = request.options[:operation] || :chat
-    opts = if is_map(request.options), do: Map.to_list(request.options), else: request.options
+  def build_body(operation, %LLMDB.Model{} = model, input, opts) do
+    model_name = model.provider_model_id || model.id
+    opts_with_model = Keyword.put(opts, :req_llm_model, model)
 
-    enhanced_body = Request.build_body(context, model_name, opts, operation)
+    enhanced_body =
+      Request.build_body(input, model_name, opts_with_model, operation)
+      |> ReqLLM.Schema.apply_property_ordering()
 
     Debug.dbug(
       fn -> "OpenAI ChatAPI request body: #{Jason.encode!(enhanced_body, pretty: true)}" end,
       component: :provider
     )
 
-    ReqLLM.Provider.Defaults.encode_body_from_map(request, enhanced_body)
+    enhanced_body
   end
 
   @impl true
-  def decode_response(response) do
-    ReqLLM.Provider.Defaults.default_decode_response(response)
+  def decode_response(%HTTPRequest{} = request, %HTTPResponse{} = response) do
+    ReqLLM.Provider.Defaults.default_decode_response(request, response)
   end
 
   @impl true
@@ -79,48 +81,5 @@ defmodule ReqLLM.Providers.OpenAI.ChatAPI do
       _ ->
         chunks
     end
-  end
-
-  defp build_request_headers(model, opts) do
-    ReqLLM.Providers.OpenAI.auth_header_list(
-      ReqLLM.Providers.OpenAI.resolve_request_credential!(model, opts)
-    ) ++
-      [{"Content-Type", "application/json"}]
-  end
-
-  defp build_request_url(opts) do
-    case Keyword.get(opts, :base_url) do
-      nil -> ReqLLM.Providers.OpenAI.base_url() <> path()
-      base_url -> "#{base_url}#{path()}"
-    end
-  end
-
-  @impl true
-  def attach_stream(model, context, opts, _finch_name) do
-    base_headers = build_request_headers(model, opts) ++ [{"Accept", "text/event-stream"}]
-    custom_headers = ReqLLM.Provider.Utils.extract_custom_headers(opts[:req_http_options])
-    headers = base_headers ++ custom_headers
-
-    base_url = ReqLLM.Provider.Options.effective_base_url(ReqLLM.Providers.OpenAI, model, opts)
-
-    cleaned_opts =
-      opts
-      |> Keyword.delete(:finch_name)
-      |> Keyword.delete(:compiled_schema)
-      |> Keyword.put(:stream, true)
-      |> Keyword.put(:base_url, base_url)
-      |> Keyword.put(:req_llm_model, model)
-
-    body = Request.build_body(context, model.provider_model_id || model.id, cleaned_opts, :chat)
-    url = build_request_url(cleaned_opts)
-
-    encoded = body |> ReqLLM.Schema.apply_property_ordering() |> Jason.encode!()
-    {:ok, Finch.build(:post, url, headers, encoded)}
-  rescue
-    error ->
-      {:error,
-       ReqLLM.Error.API.Request.exception(
-         reason: "Failed to build streaming request: #{Exception.message(error)}"
-       )}
   end
 end

@@ -60,7 +60,7 @@ defmodule ReqLLM.Providers.Anthropic do
     ],
     oauth_http_options: [
       type: {:list, :any},
-      doc: "Req options for OAuth refresh HTTP requests"
+      doc: "HTTP options for OAuth refresh requests"
     ],
     with_claude_subscription: [
       type: :boolean,
@@ -179,30 +179,24 @@ defmodule ReqLLM.Providers.Anthropic do
     do: Request.prepare_request(operation, model_spec, prompt, opts)
 
   @impl ReqLLM.Provider
-  def attach(request, model, user_opts), do: Request.attach(request, model, user_opts)
+  def build_body(operation, model, context, opts),
+    do: RequestBody.build_body(operation, model, context, opts)
 
   @impl ReqLLM.Provider
-  def encode_body(request), do: RequestBody.encode_body(request)
-
-  @impl ReqLLM.Provider
-  def decode_response({request, response}),
-    do: ResponseDecoder.decode_response({request, response})
+  def decode_response(request, response),
+    do: ResponseDecoder.decode_response(request, response)
 
   @impl ReqLLM.Provider
   def extract_usage(body, model), do: Usage.extract_usage(body, model)
 
   @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name),
-    do: Request.attach_stream(model, context, opts, finch_name)
+  def init_stream_state(_model) do
+    ReqLLM.Providers.Anthropic.Response.init_stream_state()
+  end
 
   @impl ReqLLM.Provider
   def decode_stream_event(event, model) do
     ReqLLM.Providers.Anthropic.Response.decode_stream_event(event, model)
-  end
-
-  @impl ReqLLM.Provider
-  def init_stream_state(_model) do
-    ReqLLM.Providers.Anthropic.Response.init_stream_state()
   end
 
   @impl ReqLLM.Provider

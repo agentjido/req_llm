@@ -2,6 +2,9 @@ defmodule ReqLLM.CatalogGatewayRerankTest do
   use ExUnit.Case, async: false
 
   alias LLMDB.Model
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.CatalogGateway
 
   @moduletag contract: :public_api
@@ -35,19 +38,20 @@ defmodule ReqLLM.CatalogGatewayRerankTest do
   end
 
   test "uses Albert identity, credentials, route, and Cohere-compatible body", %{model: model} do
-    Req.Test.stub(__MODULE__.Albert, fn conn ->
-      assert conn.host == "api.albert.etalab.gouv.fr"
-      assert conn.request_path == "/v1/rerank"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer albert-test-key"]
+    HTTPTest.stub(__MODULE__.Albert, fn req ->
+      uri = Request.build_uri(req)
+      assert uri.host == "api.albert.etalab.gouv.fr"
+      assert uri.path == "/v1/rerank"
+      assert Request.get_header(req, "authorization") == "Bearer albert-test-key"
 
-      assert conn.body_params == %{
+      assert Jason.decode!(IO.iodata_to_binary(req.body)) == %{
                "model" => "openweight-rerank",
                "query" => "passport renewal",
                "documents" => ["Renew at city hall", "Submit a tax return online"],
                "top_n" => 1
              }
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "id" => "albert-rerank",
         "results" => [%{"index" => 0, "relevance_score" => 0.98}]
       })
@@ -58,7 +62,7 @@ defmodule ReqLLM.CatalogGatewayRerankTest do
                query: "passport renewal",
                documents: ["Renew at city hall", "Submit a tax return online"],
                top_n: 1,
-               req_http_options: [plug: {Req.Test, __MODULE__.Albert}]
+               http_options: [adapter: {HTTPTest, __MODULE__.Albert}]
              )
 
     assert response.id == "albert-rerank"
@@ -70,10 +74,11 @@ defmodule ReqLLM.CatalogGatewayRerankTest do
   end
 
   test "explicit base URL and path override execution metadata", %{model: model} do
-    Req.Test.stub(__MODULE__.Override, fn conn ->
-      assert conn.host == "local.example"
-      assert conn.request_path == "/api/custom/rerank"
-      Req.Test.json(conn, %{"results" => []})
+    HTTPTest.stub(__MODULE__.Override, fn req ->
+      uri = Request.build_uri(req)
+      assert uri.host == "local.example"
+      assert uri.path == "/api/custom/rerank"
+      HTTPTest.json(%{"results" => []})
     end)
 
     assert {:ok, response} =
@@ -82,7 +87,7 @@ defmodule ReqLLM.CatalogGatewayRerankTest do
                documents: ["one"],
                base_url: "https://local.example/api",
                rerank_path: "/custom/rerank",
-               req_http_options: [plug: {Req.Test, __MODULE__.Override}]
+               http_options: [adapter: {HTTPTest, __MODULE__.Override}]
              )
 
     assert response.results == []
@@ -119,15 +124,11 @@ defmodule ReqLLM.CatalogGatewayRerankTest do
   end
 
   test "converts Cohere-compatible API failures into exceptions" do
-    request =
-      Req.new()
-      |> Req.Request.register_options([:operation])
-      |> Req.Request.merge_options(operation: :rerank)
+    request = Request.new(private: %{operation: :rerank})
+    response = HTTPResponse.new(status: 401, body: %{"message" => "invalid api key"})
 
-    response = %Req.Response{status: 401, body: %{"message" => "invalid api key"}}
-
-    assert {_request, %ReqLLM.Error.API.Response{} = error} =
-             CatalogGateway.decode_response({request, response})
+    assert {:error, %ReqLLM.Error.API.Response{} = error} =
+             CatalogGateway.decode_response(request, response)
 
     assert error.status == 401
   end

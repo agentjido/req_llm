@@ -3,7 +3,8 @@ defmodule ReqLLM.ProviderCase do
   Case template for provider-level testing.
 
   Provides a consistent test environment and common setup for testing
-  ReqLLM provider implementations at the low-level Req plugin API level.
+  ReqLLM provider implementations at the low-level `ReqLLM.HTTP.Request`
+  and `ReqLLM.Provider` API level.
 
   ## Usage
 
@@ -137,14 +138,11 @@ defmodule ReqLLM.ProviderCase do
             test "provider contract inherits documented default callback behavior" do
               default_callbacks = [
                 prepare_request: 4,
-                attach: 3,
-                build_body: 1,
-                encode_body: 1,
-                decode_response: 1,
+                build_body: 4,
+                decode_response: 2,
                 extract_usage: 2,
                 translate_options: 3,
-                decode_stream_event: 2,
-                attach_stream: 4
+                decode_stream_event: 2
               ]
 
               missing_callbacks =
@@ -160,13 +158,18 @@ defmodule ReqLLM.ProviderCase do
               model =
                 LLMDB.Model.new!(%{provider: @contract_provider_id, id: "external-model"})
 
-              assert {:ok, %Req.Request{method: :post} = request} =
+              assert {:ok, %ReqLLM.HTTP.Request{method: :post} = request} =
                        @contract_provider.prepare_request(:chat, model, "Hello",
                          api_key: "test-key"
                        )
 
-              assert request.url.path == "/chat/completions"
-              assert request.options[:model] == "external-model"
+              assert String.ends_with?(
+                       ReqLLM.HTTP.Request.build_uri(request).path || "",
+                       "/chat/completions"
+                     )
+
+              assert ReqLLM.ProviderCase.decoded_request_body(request)["model"] ==
+                       "external-model"
 
               assert {^opts, []} = @contract_provider.translate_options(:chat, model, opts)
 
@@ -218,6 +221,26 @@ defmodule ReqLLM.ProviderCase do
     {:ok, model} = ReqLLM.model(model_string)
     model
   end
+
+  @doc """
+  Builds a `%ReqLLM.HTTP.Request{}` from a keyword list, map, or existing request.
+  """
+  defdelegate http_request(attrs \\ []), to: ReqLLM.Test.Helpers
+
+  @doc """
+  Builds a `%ReqLLM.HTTP.Response{}` with `status`, `body`, and optional `headers`.
+  """
+  defdelegate http_response(status, body, headers \\ []), to: ReqLLM.Test.Helpers
+
+  @doc """
+  Decodes a JSON request body from `%ReqLLM.HTTP.Request{}`, `%Finch.Request{}`, or raw data.
+  """
+  defdelegate decoded_request_body(request_or_body), to: ReqLLM.Test.Helpers
+
+  @doc """
+  Returns the first matching header value (case-insensitive) from a request or header list.
+  """
+  defdelegate request_header(request_or_headers, name), to: ReqLLM.Test.Helpers
 
   @doc """
   Create an OpenAI-format JSON response fixture.
@@ -390,4 +413,7 @@ defmodule ReqLLM.ProviderCase do
         base
     end
   end
+
+  defdelegate json_body(req), to: ReqLLM.Test.Helpers
+  defdelegate json_iodata(req), to: ReqLLM.Test.Helpers
 end

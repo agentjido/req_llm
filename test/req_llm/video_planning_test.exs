@@ -1,6 +1,7 @@
 defmodule ReqLLM.VideoPlanningTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Video.Task
 
   @unknown "nonexistent_provider:no-such-model"
@@ -20,8 +21,8 @@ defmodule ReqLLM.VideoPlanningTest do
   end
 
   test "query_video returns the task shape through the planning input" do
-    Req.Test.stub(__MODULE__, fn conn ->
-      Req.Test.json(conn, %{
+    HTTPTest.stub(__MODULE__, fn _req ->
+      HTTPTest.json(%{
         "task" => %{
           "id" => "task-1",
           "model" => "MiniMax-H3",
@@ -34,7 +35,7 @@ defmodule ReqLLM.VideoPlanningTest do
     assert {:ok, %Task{status: :succeeded, url: "https://cdn.example.com/output.mp4"}} =
              ReqLLM.Video.query_video(minimax_video_model(), "task-1",
                api_key: "test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
   end
 

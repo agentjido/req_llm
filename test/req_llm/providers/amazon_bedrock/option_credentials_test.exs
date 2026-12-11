@@ -1,9 +1,19 @@
 defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
   use ExUnit.Case, async: false
 
-  alias ReqLLM.{Context, Providers.AmazonBedrock}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Test.Helpers
 
-  @env ~w(AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_REGION AWS_DEFAULT_REGION AWS_BEARER_TOKEN_BEDROCK)
+  @env [
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "AWS_REGION",
+    "AWS_DEFAULT_REGION",
+    "AWS_BEARER_TOKEN_BEDROCK"
+  ]
 
   setup do
     original = Map.new(@env, &{&1, System.get_env(&1)})
@@ -34,7 +44,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
     {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, region: "eu-west-1")
     authorization = authorization(sign(request))
 
-    assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
+    assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
     assert authorization =~ "AKIAENV/"
     assert authorization =~ "/eu-west-1/bedrock/aws4_request"
   end
@@ -43,14 +53,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
     model: model,
     context: context
   } do
-    opts = [provider_options: [region: "eu-west-1"]]
+    opts = [stream: true, provider_options: [region: "eu-west-1"]]
 
-    {:ok, finch_request} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-    headers = Map.new(finch_request.headers)
+    {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+    authorization = authorization(sign(request))
 
-    assert finch_request.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-    assert headers["authorization"] =~ "AKIAENV/"
-    assert headers["authorization"] =~ "/eu-west-1/bedrock/aws4_request"
+    assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
+    assert authorization =~ "AKIAENV/"
+    assert authorization =~ "/eu-west-1/bedrock/aws4_request"
   end
 
   test "uses credentials given in provider_options", %{
@@ -63,7 +73,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
         provider_options: [api_key: "nested-api-key"]
       )
 
-    assert Req.Request.get_header(api_key_request, "authorization") == ["Bearer nested-api-key"]
+    assert authorization(sign(api_key_request)) == "Bearer nested-api-key"
 
     {:ok, iam_request} =
       AmazonBedrock.prepare_request(:chat, model, context, provider_options: nested_iam)
@@ -71,7 +81,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
     signed = sign(iam_request)
 
     assert authorization(signed) =~ "AWS4-HMAC-SHA256 Credential=AKIANESTED/"
-    assert Req.Request.get_header(signed, "x-amz-security-token") == ["nested-session-token"]
+    assert Request.get_header(signed, "x-amz-security-token") == "nested-session-token"
   end
 
   test "uses credentials given in provider_options when streaming", %{
@@ -80,22 +90,23 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
     nested_iam: nested_iam
   } do
     {:ok, api_key_request} =
-      AmazonBedrock.attach_stream(
-        model,
-        context,
-        [provider_options: [api_key: "nested-api-key"]],
-        ReqLLM.Finch
+      AmazonBedrock.prepare_request(:chat, model, context,
+        stream: true,
+        provider_options: [api_key: "nested-api-key"]
       )
 
-    assert Map.new(api_key_request.headers)["authorization"] == "Bearer nested-api-key"
+    assert authorization(sign(api_key_request)) == "Bearer nested-api-key"
 
     {:ok, iam_request} =
-      AmazonBedrock.attach_stream(model, context, [provider_options: nested_iam], ReqLLM.Finch)
+      AmazonBedrock.prepare_request(:chat, model, context,
+        stream: true,
+        provider_options: nested_iam
+      )
 
-    headers = Map.new(iam_request.headers)
+    signed = sign(iam_request)
 
-    assert headers["authorization"] =~ "AWS4-HMAC-SHA256 Credential=AKIANESTED/"
-    assert headers["x-amz-security-token"] == "nested-session-token"
+    assert authorization(signed) =~ "AWS4-HMAC-SHA256 Credential=AKIANESTED/"
+    assert Request.get_header(signed, "x-amz-security-token") == "nested-session-token"
   end
 
   test "reads credentials from a string-keyed provider_options map", %{
@@ -106,8 +117,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
 
     {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-    assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-    assert Req.Request.get_header(request, "authorization") == ["Bearer map-api-key"]
+    assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
+    assert authorization(sign(request)) == "Bearer map-api-key"
   end
 
   test "reads credentials from a namespaced provider_options map", %{
@@ -120,13 +131,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
       }
     ]
 
+    stream_opts = Keyword.put(opts, :stream, true)
     {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-    {:ok, finch_request} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+    {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-    assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-    assert Req.Request.get_header(request, "authorization") == ["Bearer namespaced-api-key"]
-    assert finch_request.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-    assert Map.new(finch_request.headers)["authorization"] == "Bearer namespaced-api-key"
+    assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
+    assert authorization(sign(request)) == "Bearer namespaced-api-key"
+    assert Request.build_uri(stream).host == "bedrock-runtime.eu-west-1.amazonaws.com"
+    assert authorization(sign(stream)) == "Bearer namespaced-api-key"
   end
 
   test "preserves environment region fallback and session tokens", %{
@@ -144,16 +156,18 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
       restore_env({"AWS_DEFAULT_REGION", default_region})
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, [])
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, [], ReqLLM.Finch)
+      {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream: true)
       signed = sign(request)
-      headers = Map.new(stream.headers)
+      signed_stream = sign(stream)
 
-      assert request.url.host == "bedrock-runtime.#{expected_region}.amazonaws.com"
-      assert stream.host == request.url.host
+      assert Request.build_uri(request).host ==
+               "bedrock-runtime.#{expected_region}.amazonaws.com"
+
+      assert Request.build_uri(stream).host == Request.build_uri(request).host
       assert authorization(signed) =~ "/#{expected_region}/bedrock/aws4_request"
-      assert headers["authorization"] =~ "/#{expected_region}/bedrock/aws4_request"
-      assert Req.Request.get_header(signed, "x-amz-security-token") == ["env-session-token"]
-      assert headers["x-amz-security-token"] == "env-session-token"
+      assert authorization(signed_stream) =~ "/#{expected_region}/bedrock/aws4_request"
+      assert Request.get_header(signed, "x-amz-security-token") == "env-session-token"
+      assert Request.get_header(signed_stream, "x-amz-security-token") == "env-session-token"
     end
   end
 
@@ -164,15 +178,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
   } do
     System.put_env("AWS_BEARER_TOKEN_BEDROCK", "env-api-key")
     opts = [provider_options: [amazon_bedrock: Keyword.put(nested_iam, :region, "eu-west-1")]]
+    stream_opts = Keyword.put(opts, :stream, true)
 
     {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-    {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+    {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
     credential = "Credential=AKIANESTED/"
 
     assert authorization(sign(request)) =~ credential
-    assert Map.new(stream.headers)["authorization"] =~ credential
-    assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-    assert stream.host == request.url.host
+    assert authorization(sign(stream)) =~ credential
+    assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
+    assert Request.build_uri(stream).host == Request.build_uri(request).host
   end
 
   test "top-level IAM credentials and region win over nested values", %{
@@ -188,17 +203,18 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
       provider_options: Keyword.put(nested_iam, :region, "eu-west-1")
     ]
 
+    stream_opts = Keyword.put(opts, :stream, true)
     {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-    {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+    {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
     signed = sign(request)
-    headers = Map.new(stream.headers)
+    signed_stream = sign(stream)
 
-    assert request.url.host == "bedrock-runtime.eu-central-1.amazonaws.com"
-    assert stream.host == request.url.host
+    assert Request.build_uri(request).host == "bedrock-runtime.eu-central-1.amazonaws.com"
+    assert Request.build_uri(stream).host == Request.build_uri(request).host
     assert authorization(signed) =~ "Credential=AKIATOPLEVEL/"
-    assert headers["authorization"] =~ "Credential=AKIATOPLEVEL/"
-    assert Req.Request.get_header(signed, "x-amz-security-token") == ["top-level-session-token"]
-    assert headers["x-amz-security-token"] == "top-level-session-token"
+    assert authorization(signed_stream) =~ "Credential=AKIATOPLEVEL/"
+    assert Request.get_header(signed, "x-amz-security-token") == "top-level-session-token"
+    assert Request.get_header(signed_stream, "x-amz-security-token") == "top-level-session-token"
   end
 
   test "top-level API key wins over nested credentials", %{
@@ -211,27 +227,31 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
       provider_options: Keyword.put(nested_iam, :api_key, "nested-api-key")
     ]
 
+    stream_opts = Keyword.put(opts, :stream, true)
     {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-    {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+    {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-    assert Req.Request.get_header(request, "authorization") == ["Bearer top-level-api-key"]
-    assert Map.new(stream.headers)["authorization"] == "Bearer top-level-api-key"
+    assert authorization(sign(request)) == "Bearer top-level-api-key"
+    assert authorization(sign(stream)) == "Bearer top-level-api-key"
   end
 
   test "region option wins with an environment bearer token", %{model: model, context: context} do
     System.put_env("AWS_BEARER_TOKEN_BEDROCK", "env-api-key")
     opts = [provider_options: [region: "eu-west-1"]]
+    stream_opts = Keyword.put(opts, :stream, true)
 
     {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-    {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+    {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-    assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-    assert stream.host == request.url.host
-    assert Req.Request.get_header(request, "authorization") == ["Bearer env-api-key"]
-    assert Map.new(stream.headers)["authorization"] == "Bearer env-api-key"
+    assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
+    assert Request.build_uri(stream).host == Request.build_uri(request).host
+    assert authorization(sign(request)) == "Bearer env-api-key"
+    assert authorization(sign(stream)) == "Bearer env-api-key"
   end
 
-  test "embedding requests use nested credentials and explicit regions", %{nested_iam: nested_iam} do
+  test "embedding requests use nested credentials and explicit regions", %{
+    nested_iam: nested_iam
+  } do
     model = ReqLLM.model!("amazon_bedrock:cohere.embed-english-v3")
 
     for credentials <- [[], nested_iam] do
@@ -241,10 +261,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
       signed = sign(request)
       access_key = credentials[:access_key_id] || "AKIAENV"
 
-      assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
+      assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
       assert authorization(signed) =~ "Credential=#{access_key}/"
       assert authorization(signed) =~ "/eu-west-1/bedrock/aws4_request"
-      assert Jason.decode!(request.body)["texts"] == ["Hello"]
+      assert Helpers.decoded_request_body(request)["texts"] == ["Hello"]
     end
 
     {:ok, request} =
@@ -252,8 +272,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
         provider_options: %{"api_key" => "embedding-api-key", "region" => "eu-west-1"}
       )
 
-    assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-    assert Req.Request.get_header(request, "authorization") == ["Bearer embedding-api-key"]
+    assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
+    assert authorization(sign(request)) == "Bearer embedding-api-key"
   end
 
   test "a region option does not bypass missing credential errors", %{
@@ -263,25 +283,24 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
     System.delete_env("AWS_ACCESS_KEY_ID")
     System.delete_env("AWS_SECRET_ACCESS_KEY")
     opts = [provider_options: [region: "eu-west-1"]]
+    stream_opts = Keyword.put(opts, :stream, true)
 
     assert_raise ArgumentError, ~r/AWS credentials required/, fn ->
       AmazonBedrock.prepare_request(:chat, model, context, opts)
     end
 
-    assert {:error, {:bedrock_stream_build_failed, %ArgumentError{message: message}}} =
-             AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-
-    assert message =~ "AWS credentials required"
+    assert_raise ArgumentError, ~r/AWS credentials required/, fn ->
+      AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+    end
   end
 
-  defp sign(%Req.Request{} = request) do
-    {:aws_sigv4, sign} = List.keyfind(request.request_steps, :aws_sigv4, 0)
-    sign.(request)
+  defp sign(%Request{} = request) do
+    {:ok, signed} = Request.run_before_attempt(request)
+    signed
   end
 
-  defp authorization(%Req.Request{} = request) do
-    [authorization] = Req.Request.get_header(request, "authorization")
-    authorization
+  defp authorization(%Request{} = request) do
+    Request.get_header(request, "authorization")
   end
 
   defp restore_env({name, nil}), do: System.delete_env(name)

@@ -1,5 +1,5 @@
 defmodule Provider.OpenAI.ResponsesAPI.UsageTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [build_response: 2]
 
@@ -85,7 +85,6 @@ defmodule Provider.OpenAI.ResponsesAPI.UsageTest do
     end
 
     test "keeps a gateway-reported cost as the total" do
-      # Final usage of a LiteLLM 1.108.5 proxy stream on /v1/responses.
       usage = %{
         "input_tokens" => 8,
         "input_tokens_details" => %{"cached_tokens" => 0, "cache_write_tokens" => 0},
@@ -156,7 +155,8 @@ defmodule Provider.OpenAI.ResponsesAPI.UsageTest do
       "usage" => usage
     }
 
-    {_req, buffered} = ResponsesAPI.decode_response(build_response(200, response))
+    {req, resp} = build_response(200, response)
+    {:ok, buffered} = ResponsesAPI.decode_response(req, resp)
 
     events = [
       %{"type" => "response.usage", "usage" => usage},
@@ -171,7 +171,7 @@ defmodule Provider.OpenAI.ResponsesAPI.UsageTest do
         chunk.metadata.usage
       end)
 
-    [buffered.body.usage | streamed]
+    [buffered.usage | streamed]
   end
 
   defp billing_model do

@@ -4,7 +4,8 @@ defmodule ReqLLM.ConditionalPricingTest do
   import ReqLLM.Test.StreamServerHelpers
 
   alias ReqLLM.Billing
-  alias ReqLLM.Step.Usage
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Runtime
   alias ReqLLM.StreamServer
   alias ReqLLM.Usage.Cost
 
@@ -102,8 +103,8 @@ defmodule ReqLLM.ConditionalPricingTest do
       }
     }
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      Req.Test.json(conn, %{
+    ReqLLM.HTTP.Test.stub(__MODULE__, fn _req ->
+      ReqLLM.HTTP.Test.json(%{
         "created" => 1234,
         "data" => [%{"b64_json" => Base.encode64("image")}]
       })
@@ -112,7 +113,7 @@ defmodule ReqLLM.ConditionalPricingTest do
     assert {:ok, response} =
              ReqLLM.generate_image(model, "A blue square",
                api_key: "test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__}]
              )
 
     assert response.usage.total_cost == 0.04
@@ -632,19 +633,25 @@ defmodule ReqLLM.ConditionalPricingTest do
   end
 
   test "ordinary response uses the caller's confirmed period", %{deepseek: model} do
-    request = %Req.Request{
-      private: %{req_llm_model: model, req_llm_pricing_context: %{pricing_period: "peak"}}
-    }
+    body = %{"usage" => %{"prompt_tokens" => 1_000_000, "completion_tokens" => 1_000_000}}
 
-    response = %Req.Response{
-      body: %{"usage" => %{"prompt_tokens" => 1_000_000, "completion_tokens" => 1_000_000}}
-    }
+    request =
+      Request.new(
+        method: :post,
+        url: "https://api.deepseek.com/chat/completions",
+        options: %{adapter: fn _req -> ReqLLM.HTTP.Test.json(body) end},
+        private: %{req_llm_model: model, req_llm_pricing_context: %{pricing_period: "peak"}}
+      )
 
-    {_request, priced} = Usage.handle({request, response})
+    {:ok, priced} = Runtime.execute_prepared(request, :infinity, &{:ok, &1})
     assert priced.private.req_llm.usage.pricing == %{status: :priced, currency: "USD", total: 1.5}
     assert priced.private.req_llm.usage.total_cost == 1.5
 
-    {_request, unknown} = Usage.handle({%{request | private: %{req_llm_model: model}}, response})
+    {:ok, unknown} =
+      request
+      |> Request.put_private(:req_llm_pricing_context, nil)
+      |> Runtime.execute_prepared(:infinity, &{:ok, &1})
+
     assert unknown.private.req_llm.usage.pricing.status == :unknown
     refute Map.has_key?(unknown.private.req_llm.usage, :total_cost)
   end

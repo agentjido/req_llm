@@ -9,6 +9,7 @@ defmodule ReqLLM.Providers.XAITest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.XAI, async: false
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.XAI
 
   @test_schema [
@@ -159,16 +160,16 @@ defmodule ReqLLM.Providers.XAITest do
       {:ok, req} =
         XAI.prepare_request(:chat, "xai:grok-4.3", "hi", provider_options: [xai_api: :auto])
 
-      assert req.options[:xai_api_type] == :chat
-      assert req.url.path == "/chat/completions"
+      assert req.private[:xai_api_type] == :chat
+      assert req.url == "/chat/completions"
     end
 
     test "explicit :responses forces /responses without built-in tools" do
       {:ok, req} =
         XAI.prepare_request(:chat, "xai:grok-4.3", "hi", provider_options: [xai_api: :responses])
 
-      assert req.options[:xai_api_type] == :responses
-      assert req.url.path == "/responses"
+      assert req.private[:xai_api_type] == :responses
+      assert req.url == "/responses"
     end
 
     test "explicit :chat overrides the built-in-tools auto upgrade" do
@@ -180,8 +181,8 @@ defmodule ReqLLM.Providers.XAITest do
           ]
         )
 
-      assert req.options[:xai_api_type] == :chat
-      assert req.url.path == "/chat/completions"
+      assert req.private[:xai_api_type] == :chat
+      assert req.url == "/chat/completions"
     end
 
     test "auto still upgrades when built-in tools are present" do
@@ -190,8 +191,8 @@ defmodule ReqLLM.Providers.XAITest do
           provider_options: [xai_tools: [%{type: "web_search"}]]
         )
 
-      assert req.options[:xai_api_type] == :responses
-      assert req.url.path == "/responses"
+      assert req.private[:xai_api_type] == :responses
+      assert req.url == "/responses"
     end
 
     test "non-streaming Responses API lookup uses xAI model metadata" do
@@ -203,8 +204,7 @@ defmodule ReqLLM.Providers.XAITest do
               xai_tools: [%{type: "web_search"}]
             )
 
-          encoded_req = XAI.encode_body(req)
-          decoded = Jason.decode!(encoded_req.body)
+          decoded = decoded_request_body(req)
 
           assert Enum.any?(decoded["tools"], fn tool -> tool["type"] == "web_search" end)
         end)
@@ -220,17 +220,16 @@ defmodule ReqLLM.Providers.XAITest do
           context = Context.new([Context.user("hi")])
 
           {:ok, request} =
-            XAI.attach_stream(
+            XAI.prepare_request(
+              :chat,
               model,
               context,
-              [
-                max_completion_tokens: 1024,
-                xai_tools: [%{type: "web_search"}]
-              ],
-              ReqLLM.Finch
+              stream: true,
+              max_completion_tokens: 1024,
+              xai_tools: [%{type: "web_search"}]
             )
 
-          decoded = Jason.decode!(request.body)
+          decoded = decoded_request_body(request)
 
           assert Enum.any?(decoded["tools"], fn tool -> tool["type"] == "web_search" end)
         end)
@@ -243,10 +242,19 @@ defmodule ReqLLM.Providers.XAITest do
       {:ok, model} = ReqLLM.model("xai:grok-4.3")
       context = Context.new([Context.user("hi")])
 
-      assert {:ok, request} =
-               XAI.attach_stream(model, context, [xai_api_type: :chat], ReqLLM.Finch)
+      processed =
+        ReqLLM.Provider.Options.process_stream!(XAI, :chat, model, context, xai_api_type: :chat)
 
-      assert request.path == "/v1/chat/completions"
+      refute Keyword.has_key?(processed, :xai_api_type)
+      assert processed[:stream] == true
+
+      assert {:ok, request} =
+               XAI.prepare_request(:chat, model, context,
+                 stream: true,
+                 provider_options: [xai_api: :chat]
+               )
+
+      assert Request.build_uri(request).path == "/v1/chat/completions"
     end
 
     test "streaming normalizes translated reasoning effort from prepared request options" do
@@ -254,9 +262,9 @@ defmodule ReqLLM.Providers.XAITest do
       context = Context.new([Context.user("hi")])
 
       assert {:ok, request} =
-               XAI.attach_stream(model, context, [reasoning_effort: "low"], ReqLLM.Finch)
+               XAI.prepare_request(:chat, model, context, stream: true, reasoning_effort: "low")
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
       assert body["reasoning_effort"] == "low"
     end
   end
@@ -292,17 +300,17 @@ defmodule ReqLLM.Providers.XAITest do
       {:ok, request} =
         XAI.prepare_request(:object, "xai:grok-3", "Generate data", compiled_schema: schema)
 
-      provider_options = request.options[:provider_options] || []
+      provider_options = request.private[:options][:provider_options] || []
       assert Keyword.has_key?(provider_options, :response_format)
       assert provider_options[:response_format][:type] == "json_schema"
-      refute Map.has_key?(request.options, :tools)
+      refute Keyword.has_key?(request.private[:options], :tools)
     end
 
     test "routes to tool_strict for grok-2", %{compiled_schema: schema} do
       {:ok, request} =
         XAI.prepare_request(:object, "xai:grok-2", "Generate data", compiled_schema: schema)
 
-      tools = request.options[:tools]
+      tools = request.private[:options][:tools]
       assert is_list(tools)
       assert Enum.any?(tools, &(&1.name == "structured_output"))
     end
@@ -320,7 +328,7 @@ defmodule ReqLLM.Providers.XAITest do
           tools: [other_tool]
         )
 
-      tools = request.options[:tools]
+      tools = request.private[:options][:tools]
       assert length(tools) == 2
       assert Enum.any?(tools, &(&1.name == "structured_output"))
       assert Enum.any?(tools, &(&1.name == "other_tool"))
@@ -333,7 +341,7 @@ defmodule ReqLLM.Providers.XAITest do
           provider_options: [xai_structured_output_mode: :json_schema]
         )
 
-      provider_options = request_json.options[:provider_options] || []
+      provider_options = request_json.private[:options][:provider_options] || []
       assert Keyword.has_key?(provider_options, :response_format)
 
       {:ok, request_tool} =
@@ -342,7 +350,7 @@ defmodule ReqLLM.Providers.XAITest do
           provider_options: [xai_structured_output_mode: :tool_strict]
         )
 
-      tools = request_tool.options[:tools]
+      tools = request_tool.private[:options][:tools]
       assert Enum.any?(tools, &(&1.name == "structured_output"))
     end
   end
@@ -356,7 +364,7 @@ defmodule ReqLLM.Providers.XAITest do
     end
 
     test "includes correct response_format structure", %{request: request} do
-      provider_options = request.options[:provider_options] || []
+      provider_options = request.private[:options][:provider_options] || []
       response_format = provider_options[:response_format]
 
       assert response_format[:type] == "json_schema"
@@ -366,17 +374,17 @@ defmodule ReqLLM.Providers.XAITest do
     end
 
     test "sets parallel_tool_calls to false", %{request: request} do
-      provider_options = request.options[:provider_options] || []
+      provider_options = request.private[:options][:provider_options] || []
       assert provider_options[:parallel_tool_calls] == false
     end
 
     test "removes tools and tool_choice from options", %{request: request} do
-      refute Map.has_key?(request.options, :tools)
-      refute Map.has_key?(request.options, :tool_choice)
+      refute Keyword.has_key?(request.private[:options], :tools)
+      refute Keyword.has_key?(request.private[:options], :tool_choice)
     end
 
     test "sets operation to :object", %{request: request} do
-      assert request.options[:operation] == :object
+      assert request.private[:operation] == :object
     end
 
     test "preserves other options", %{compiled_schema: schema} do
@@ -387,11 +395,11 @@ defmodule ReqLLM.Providers.XAITest do
           temperature: 0.5
         )
 
-      max_tokens =
-        request.options[:max_completion_tokens] || request.options[:max_tokens]
+      opts = request.private[:options]
+      max_tokens = opts[:max_completion_tokens] || opts[:max_tokens]
 
       assert max_tokens == 1000
-      assert request.options[:temperature] == 0.5
+      assert opts[:temperature] == 0.5
     end
   end
 
@@ -407,7 +415,7 @@ defmodule ReqLLM.Providers.XAITest do
     end
 
     test "includes structured_output tool with strict mode", %{request: request} do
-      tools = request.options[:tools]
+      tools = request.private[:options][:tools]
       structured_tool = Enum.find(tools, &(&1.name == "structured_output"))
 
       assert structured_tool
@@ -415,13 +423,13 @@ defmodule ReqLLM.Providers.XAITest do
     end
 
     test "forces tool_choice to structured_output", %{request: request} do
-      tool_choice = request.options[:tool_choice]
+      tool_choice = request.private[:options][:tool_choice]
       assert tool_choice[:type] == "function"
       assert tool_choice[:function][:name] == "structured_output"
     end
 
     test "sets parallel_tool_calls to false", %{request: request} do
-      provider_options = request.options[:provider_options] || []
+      provider_options = request.private[:options][:provider_options] || []
       assert provider_options[:parallel_tool_calls] == false
     end
 
@@ -439,7 +447,7 @@ defmodule ReqLLM.Providers.XAITest do
           tools: [other_tool]
         )
 
-      tools = request.options[:tools]
+      tools = request.private[:options][:tools]
       assert length(tools) == 2
       assert Enum.any?(tools, &(&1.name == "structured_output"))
       assert Enum.any?(tools, &(&1.name == "other_tool"))
@@ -455,7 +463,8 @@ defmodule ReqLLM.Providers.XAITest do
       {:ok, request} =
         XAI.prepare_request(:object, model, "Generate data", compiled_schema: schema)
 
-      max_tokens = request.options[:max_completion_tokens] || request.options[:max_tokens]
+      opts = request.private[:options]
+      max_tokens = opts[:max_completion_tokens] || opts[:max_tokens]
       assert max_tokens == model.limits.output
     end
 
@@ -466,7 +475,8 @@ defmodule ReqLLM.Providers.XAITest do
           max_tokens: 50
         )
 
-      max_tokens = request.options[:max_completion_tokens] || request.options[:max_tokens]
+      opts = request.private[:options]
+      max_tokens = opts[:max_completion_tokens] || opts[:max_tokens]
       assert max_tokens >= 200
     end
 
@@ -477,7 +487,8 @@ defmodule ReqLLM.Providers.XAITest do
           max_tokens: 2048
         )
 
-      max_tokens = request.options[:max_completion_tokens] || request.options[:max_tokens]
+      opts = request.private[:options]
+      max_tokens = opts[:max_completion_tokens] || opts[:max_tokens]
       assert max_tokens == 2048
     end
   end
@@ -487,7 +498,7 @@ defmodule ReqLLM.Providers.XAITest do
       {:ok, request} =
         XAI.prepare_request(:object, "xai:grok-3", "Generate data", compiled_schema: schema)
 
-      provider_options = request.options[:provider_options] || []
+      provider_options = request.private[:options][:provider_options] || []
       json_schema = provider_options[:response_format][:json_schema]
       assert json_schema[:name] == "test_output"
     end
@@ -500,7 +511,7 @@ defmodule ReqLLM.Providers.XAITest do
           compiled_schema: compiled_schema_no_name
         )
 
-      provider_options = request.options[:provider_options] || []
+      provider_options = request.private[:options][:provider_options] || []
       json_schema = provider_options[:response_format][:json_schema]
       assert json_schema[:name] == "output_schema"
     end
@@ -510,9 +521,9 @@ defmodule ReqLLM.Providers.XAITest do
     test "prepare_request creates versioned request for :image" do
       {:ok, request} = XAI.prepare_request(:image, "xai:grok-imagine-image", "red square", [])
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/images/generations"
-      assert request.options[:base_url] == "https://api.x.ai/v1"
+      assert %Request{} = request
+      assert request.url == "/images/generations"
+      assert request.base_url == "https://api.x.ai/v1"
       assert request.method == :post
     end
 
@@ -527,44 +538,37 @@ defmodule ReqLLM.Providers.XAITest do
   end
 
   describe "body encoding" do
-    test "encode_body with response_format" do
+    test "build_body with response_format" do
       {:ok, model} = ReqLLM.model("xai:grok-3")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        XAI.build_body(:chat, model, context,
           stream: false,
           response_format: %{type: "json_object"}
-        ]
-      }
+        )
 
-      updated_request = XAI.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["response_format"] == %{"type" => "json_object"}
     end
 
-    test "encode_body with xAI-specific options" do
+    test "build_body with xAI-specific options" do
       {:ok, model} = ReqLLM.model("xai:grok-3")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        XAI.build_body(:chat, model, context,
+          xai_api: :chat,
           parallel_tool_calls: false,
           max_completion_tokens: 1024,
           reasoning_effort: "low",
           xai_tools: [%{type: "web_search"}]
-        ]
-      }
+        )
 
-      updated_request = XAI.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["parallel_tool_calls"] == false
       assert decoded["max_completion_tokens"] == 1024

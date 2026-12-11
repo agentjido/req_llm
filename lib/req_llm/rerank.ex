@@ -24,6 +24,11 @@ defmodule ReqLLM.Rerank do
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
   alias LLMDB.Model
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.MapAccess
+  alias ReqLLM.ModelOperation
+  alias ReqLLM.Operation
+  alias ReqLLM.Provider.Options
   alias ReqLLM.RequestPlan
   alias ReqLLM.RerankResponse
   alias ReqLLM.Runtime
@@ -31,76 +36,40 @@ defmodule ReqLLM.Rerank do
   @recommended_batch_size 1000
 
   @base_schema NimbleOptions.new!(
-                 query: [
-                   type: :string,
-                   required: true,
-                   doc: "Search query used to rank the supplied documents"
-                 ],
-                 documents: [
-                   type: {:list, :string},
-                   required: true,
-                   doc: "Documents to rerank against the query"
-                 ],
-                 top_n: [
-                   type: :pos_integer,
-                   doc: "Maximum number of reranked results to return"
-                 ],
-                 batch_size: [
-                   type: :pos_integer,
-                   doc:
-                     "Maximum number of documents to send per request. Defaults to 1000 when batching is needed."
-                 ],
-                 rerank_path: [
-                   type: :string,
-                   doc: "Explicit rerank endpoint path override"
-                 ],
-                 max_tokens_per_doc: [
-                   type: :pos_integer,
-                   doc: "Maximum number of tokens to consider per document"
-                 ],
-                 provider_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Provider-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 req_http_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Req-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 telemetry: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "ReqLLM telemetry options (for example, [payloads: :raw])",
-                   default: []
-                 ],
-                 receive_timeout: [
-                   type: :pos_integer,
-                   doc: "Timeout for receiving HTTP responses in milliseconds"
-                 ],
-                 total_timeout: [
-                   type: {:or, [:pos_integer, {:in, [:infinity]}]},
-                   doc: "Optional total model-call timeout in milliseconds, including retries"
-                 ],
-                 max_retries: [
-                   type: :non_neg_integer,
-                   default: 3,
-                   doc:
-                     "Maximum number of retry attempts for transient network errors. Set to 0 to disable retries."
-                 ],
-                 retry_statuses: [
-                   type: {:list, :pos_integer},
-                   doc:
-                     "HTTP statuses that non-streaming requests retry. Defaults to [408, 429, 500, 502, 503, 504, 529]; [] retries transport errors only."
-                 ],
-                 on_unsupported: [
-                   type: {:in, [:warn, :error, :ignore]},
-                   default: :warn,
-                   doc: "How to handle provider option translation warnings"
-                 ],
-                 fixture: [
-                   type: {:or, [:string, {:tuple, [:atom, :string]}]},
-                   doc: "HTTP fixture for testing (provider inferred from model if string)"
-                 ]
+                 [
+                   query: [
+                     type: :string,
+                     required: true,
+                     doc: "Search query used to rank the supplied documents"
+                   ],
+                   documents: [
+                     type: {:list, :string},
+                     required: true,
+                     doc: "Documents to rerank against the query"
+                   ],
+                   top_n: [
+                     type: :pos_integer,
+                     doc: "Maximum number of reranked results to return"
+                   ],
+                   batch_size: [
+                     type: :pos_integer,
+                     doc:
+                       "Maximum number of documents to send per request. Defaults to 1000 when batching is needed."
+                   ],
+                   rerank_path: [
+                     type: :string,
+                     doc: "Explicit rerank endpoint path override"
+                   ],
+                   max_tokens_per_doc: [
+                     type: :pos_integer,
+                     doc: "Maximum number of tokens to consider per document"
+                   ],
+                   retry_statuses: [
+                     type: {:list, :pos_integer},
+                     doc:
+                       "HTTP statuses that non-streaming requests retry. Defaults to [408, 429, 500, 502, 503, 504, 529]; [] retries transport errors only."
+                   ]
+                 ] ++ Options.common_operation_options()
                )
 
   @doc """
@@ -114,26 +83,7 @@ defmodule ReqLLM.Rerank do
   """
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
-  def validate_model(%Model{} = model), do: validate_resolved_model(model)
-
-  def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec) do
-      validate_resolved_model(model)
-    end
-  end
-
-  defp resolve_planning_input(%Model{} = model, input, opts) do
-    with {:ok, model} <- validate_resolved_model(model) do
-      {:ok, %RequestPlan.Input{operation: :rerank, model: model, input: input, options: opts}}
-    end
-  end
-
-  defp resolve_planning_input(model_spec, input, opts) do
-    with {:ok, planning_input} <- RequestPlan.Input.resolve(model_spec, :rerank, input, opts),
-         {:ok, _model} <- validate_resolved_model(planning_input.model) do
-      {:ok, planning_input}
-    end
-  end
+  def validate_model(model_spec), do: ModelOperation.validate_model(model_spec, :rerank)
 
   @doc """
   Reranks documents against a query.
@@ -147,35 +97,31 @@ defmodule ReqLLM.Rerank do
   def rerank(model_spec, opts) when is_list(opts) do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :rerank, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
+    query = Keyword.get(opts, :query)
+    documents = Keyword.get(opts, :documents)
 
-    with :ok <- validate_query(Keyword.get(opts, :query)),
-         :ok <- validate_documents(Keyword.get(opts, :documents)),
+    with :ok <- validate_query(query),
+         :ok <- validate_documents(documents),
          :ok <- validate_batch_size(Keyword.get(opts, :batch_size)),
-         {:ok, planning_input} <-
-           resolve_planning_input(
-             model_spec,
-             %{query: Keyword.fetch!(opts, :query), documents: Keyword.fetch!(opts, :documents)},
-             opts
-           ),
-         model = planning_input.model,
-         {:ok, provider_module} <- ReqLLM.Provider.Adapter.resolve(model, :rerank),
-         {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
+         {:ok, planning_input, provider_module} <-
+           Operation.resolve(
              :rerank,
-             model,
-             opts
+             model_spec,
+             %{query: query, documents: documents},
+             opts,
+             direct_model?: true,
+             validate_model: :rerank
            ),
          {:ok, batch_responses} <-
            rerank_batches(
              provider_module,
              planning_input,
-             Keyword.fetch!(opts, :query),
-             Keyword.fetch!(opts, :documents),
-             opts,
+             query,
+             documents,
+             planning_input.options,
              deadline
            ) do
-      build_response(model, Keyword.fetch!(opts, :query), opts, batch_responses)
+      build_response(planning_input.model, query, planning_input.options, batch_responses)
     end
   end
 
@@ -194,45 +140,6 @@ defmodule ReqLLM.Rerank do
     case rerank(model_spec, opts) do
       {:ok, response} -> response
       {:error, error} -> raise error
-    end
-  end
-
-  defp rerank_capable_model?(%Model{} = model) do
-    model_id = to_string(model.provider_model_id || model.id || "")
-    capabilities = model.capabilities || %{}
-
-    declared_rerank_model?(model.provider, model_id) or rerank_enabled?(capabilities)
-  end
-
-  defp declared_rerank_model?(provider, model_id) do
-    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_rerank_model?, 1) do
-      {:ok, provider_module} -> provider_module.resolved_rerank_model?(model_id)
-      :error -> false
-    end
-  end
-
-  defp rerank_enabled?(capabilities) when is_map(capabilities) do
-    case capabilities[:rerank] do
-      true -> true
-      %{enabled: true} -> true
-      _ -> false
-    end
-  end
-
-  defp rerank_enabled?(_), do: false
-
-  defp validate_resolved_model(%Model{} = model) do
-    with {:ok, _provider_module} <- ReqLLM.Provider.Adapter.resolve(model, :rerank) do
-      model_string = LLMDB.Model.spec(model)
-
-      if rerank_capable_model?(model) do
-        {:ok, model}
-      else
-        {:error,
-         ReqLLM.Error.Invalid.Parameter.exception(
-           parameter: "model: #{model_string} does not support reranking operations"
-         )}
-      end
     end
   end
 
@@ -277,25 +184,30 @@ defmodule ReqLLM.Rerank do
     single_batch? = length(batched_documents) == 1
     request_opts = Keyword.drop(opts, [:batch_size, :query, :documents])
     request_opts = maybe_delete_top_n(request_opts, single_batch?)
+    policy = Operation.result_policy(failure: "Rerank request failed", on_success: &{:ok, &1})
 
-    with {:ok, plan} <-
-           RequestPlan.from_input(
-             %{planning_input | options: request_opts},
-             provider_module,
-             :req
-           ) do
-      Enum.reduce_while(batched_documents, {:ok, []}, fn {batch_docs, offset}, {:ok, acc} ->
-        input = %{query: query, documents: batch_docs}
+    case RequestPlan.from_input(
+           %{planning_input | options: request_opts},
+           provider_module,
+           :finch
+         ) do
+      {:ok, plan} ->
+        batched_documents
+        |> Enum.reduce_while({:ok, []}, fn {batch_docs, offset}, {:ok, acc} ->
+          input = %{query: query, documents: batch_docs}
 
-        case Runtime.execute(plan, input, deadline, &handle_response/1) do
-          {:ok, response} -> {:cont, {:ok, [{response, offset} | acc]}}
-          {:error, error} -> {:halt, {:error, error}}
-        end
-      end)
-      |> then(fn
-        {:ok, responses} -> {:ok, Enum.reverse(responses)}
-        {:error, error} -> {:error, error}
-      end)
+          case Runtime.execute(plan, input, deadline, policy) do
+            {:ok, response} -> {:cont, {:ok, [{response, offset} | acc]}}
+            {:error, error} -> {:halt, {:error, error}}
+          end
+        end)
+        |> then(fn
+          {:ok, responses} -> {:ok, Enum.reverse(responses)}
+          {:error, error} -> {:error, error}
+        end)
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -318,17 +230,6 @@ defmodule ReqLLM.Rerank do
   defp maybe_delete_top_n(opts, true), do: opts
   defp maybe_delete_top_n(opts, false), do: Keyword.delete(opts, :top_n)
 
-  defp handle_response(%Req.Response{status: status} = response) when status in 200..299 do
-    {:ok, response}
-  end
-
-  defp handle_response(%Req.Response{status: status, body: body}) do
-    {:error,
-     ReqLLM.HTTPErrorMapping.from_response(:operation, status, nil, body,
-       failure: "Rerank request failed"
-     )}
-  end
-
   defp build_response(model, query, opts, batch_responses) do
     documents = Keyword.fetch!(opts, :documents)
     requested_top_n = Keyword.get(opts, :top_n)
@@ -345,7 +246,7 @@ defmodule ReqLLM.Rerank do
 
       usages =
         Enum.map(batch_responses, fn
-          {%Req.Response{private: private}, _offset} -> get_in(private, [:req_llm, :usage])
+          {%HTTPResponse{private: private}, _offset} -> get_in(private, [:req_llm, :usage])
           _ -> nil
         end)
 
@@ -376,14 +277,14 @@ defmodule ReqLLM.Rerank do
   defp parse_batch_response(body, offset, documents) do
     body = ReqLLM.Provider.Utils.ensure_parsed_body(body)
 
-    case fetch_value(body, :results) do
+    case MapAccess.get(body, :results) do
       results when is_list(results) ->
         with {:ok, parsed_results} <- parse_results(results, offset, documents) do
           {:ok,
            %{
-             id: fetch_value(body, :id),
+             id: MapAccess.get(body, :id),
              results: parsed_results,
-             meta: normalize_meta(fetch_value(body, :meta))
+             meta: normalize_meta(MapAccess.get(body, :meta))
            }}
         end
 
@@ -410,8 +311,8 @@ defmodule ReqLLM.Rerank do
   end
 
   defp parse_result(result, offset, documents) when is_map(result) do
-    index = fetch_value(result, :index)
-    relevance_score = fetch_value(result, :relevance_score)
+    index = MapAccess.get(result, :index)
+    relevance_score = MapAccess.get(result, :relevance_score)
 
     cond do
       not is_integer(index) ->
@@ -475,10 +376,10 @@ defmodule ReqLLM.Rerank do
 
   defp normalize_meta(meta) when is_map(meta) do
     %{}
-    |> maybe_put(:billed_units, normalize_numeric_map(fetch_value(meta, :billed_units)))
-    |> maybe_put(:tokens, normalize_numeric_map(fetch_value(meta, :tokens)))
-    |> maybe_put(:cached_tokens, normalize_number(fetch_value(meta, :cached_tokens)))
-    |> maybe_put(:warnings, normalize_warnings(fetch_value(meta, :warnings)))
+    |> maybe_put(:billed_units, normalize_numeric_map(MapAccess.get(meta, :billed_units)))
+    |> maybe_put(:tokens, normalize_numeric_map(MapAccess.get(meta, :tokens)))
+    |> maybe_put(:cached_tokens, normalize_number(MapAccess.get(meta, :cached_tokens)))
+    |> maybe_put(:warnings, normalize_warnings(MapAccess.get(meta, :warnings)))
     |> case do
       %{} = normalized when map_size(normalized) == 0 -> nil
       normalized -> normalized
@@ -550,7 +451,7 @@ defmodule ReqLLM.Rerank do
   end
 
   defp maybe_sum_cost(acc, usage, field) when is_map(usage) do
-    case fetch_value(usage, field) do
+    case MapAccess.get(usage, field) do
       value when is_number(value) -> Map.update(acc, field, value, &(&1 + value))
       _ -> acc
     end
@@ -590,13 +491,6 @@ defmodule ReqLLM.Rerank do
     |> case do
       [] -> nil
       warnings -> warnings
-    end
-  end
-
-  defp fetch_value(map, key) when is_map(map) do
-    case map do
-      %{^key => value} -> value
-      _ -> Map.get(map, Atom.to_string(key))
     end
   end
 end

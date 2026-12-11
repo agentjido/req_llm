@@ -51,10 +51,11 @@ defmodule ReqLLM.Providers.NearAI do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    request
-    |> ReqLLM.Provider.Defaults.default_build_body()
-    |> put_max_completion_alias(request.options)
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    operation
+    |> ReqLLM.Provider.Defaults.default_build_body(model, input, opts)
+    |> put_max_completion_alias(opts)
     |> strip_strict_from_tools()
   end
 
@@ -135,12 +136,4 @@ defmodule ReqLLM.Providers.NearAI do
   end
 
   defp strip_tool_strict(tool), do: tool
-
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_chat
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

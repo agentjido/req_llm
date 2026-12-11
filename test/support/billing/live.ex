@@ -186,7 +186,7 @@ defmodule ReqLLM.Test.Billing.Live do
       max_retries: 0,
       receive_timeout: 180_000,
       total_timeout: 180_000,
-      req_http_options: [retry: false],
+      http_options: [retry: false],
       pricing_context: %{api: "chat", inference_geo: "global"}
     ]
 

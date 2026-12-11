@@ -597,17 +597,12 @@ defmodule ReqLLM.Tool do
         Enum.map(value, &normalize_map_with_schema(&1, schema))
 
       _ ->
-        Enum.map(value, &normalize_list_item(&1, :map))
+        Enum.map(value, &normalize_typed_value(&1, :map, []))
     end
   end
 
-  defp normalize_typed_value(value, {:list, {:map, schema}}, _opts)
-       when is_list(value) and is_list(schema) do
-    Enum.map(value, &normalize_map_with_schema(&1, schema))
-  end
-
   defp normalize_typed_value(value, {:list, inner_type}, _opts) when is_list(value) do
-    Enum.map(value, &normalize_list_item(&1, inner_type))
+    Enum.map(value, &normalize_typed_value(&1, inner_type, []))
   end
 
   defp normalize_typed_value(value, {:or, subtypes}, opts) when is_list(subtypes) do
@@ -618,13 +613,12 @@ defmodule ReqLLM.Tool do
 
   defp normalize_typed_value(value, {:tuple, subtypes}, _opts)
        when is_tuple(value) and is_list(subtypes) do
-    tuple_items = Tuple.to_list(value)
-
-    tuple_items
+    value
+    |> Tuple.to_list()
     |> Enum.with_index()
     |> Enum.map(fn {item, idx} ->
       case Enum.fetch(subtypes, idx) do
-        {:ok, subtype} -> normalize_list_item(item, subtype)
+        {:ok, subtype} -> normalize_typed_value(item, subtype, [])
         :error -> item
       end
     end)
@@ -639,56 +633,19 @@ defmodule ReqLLM.Tool do
 
   defp normalize_map_with_schema(value, _schema), do: value
 
-  defp normalize_list_item(value, :map) when is_map(value), do: normalize_existing_atom_map(value)
-
-  defp normalize_list_item(value, {:map, schema}) when is_map(value) and is_list(schema) do
-    normalize_input_keys(value, schema)
-  end
-
-  defp normalize_list_item(value, {:map, key_type, value_type}) when is_map(value) do
-    normalize_typed_map(value, key_type, value_type)
-  end
-
-  defp normalize_list_item(value, {:list, inner_type}) when is_list(value) do
-    Enum.map(value, &normalize_list_item(&1, inner_type))
-  end
-
-  defp normalize_list_item(value, {:or, subtypes}) when is_list(subtypes) do
-    Enum.reduce(subtypes, value, fn subtype, acc ->
-      normalize_list_item(acc, subtype)
-    end)
-  end
-
-  defp normalize_list_item(value, {:tuple, subtypes})
-       when is_tuple(value) and is_list(subtypes) do
-    tuple_items = Tuple.to_list(value)
-
-    tuple_items
-    |> Enum.with_index()
-    |> Enum.map(fn {item, idx} ->
-      case Enum.fetch(subtypes, idx) do
-        {:ok, subtype} -> normalize_list_item(item, subtype)
-        :error -> item
-      end
-    end)
-    |> List.to_tuple()
-  end
-
-  defp normalize_list_item(value, _type), do: value
-
   defp normalize_typed_map(map, :atom, value_type) do
     Map.new(map, fn
       {key, value} when is_binary(key) ->
-        {to_existing_atom_or_original(key), normalize_list_item(value, value_type)}
+        {to_existing_atom_or_original(key), normalize_typed_value(value, value_type, [])}
 
       {key, value} ->
-        {key, normalize_list_item(value, value_type)}
+        {key, normalize_typed_value(value, value_type, [])}
     end)
   end
 
   defp normalize_typed_map(map, _key_type, value_type) do
     Map.new(map, fn {key, value} ->
-      {key, normalize_list_item(value, value_type)}
+      {key, normalize_typed_value(value, value_type, [])}
     end)
   end
 

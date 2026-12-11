@@ -5,6 +5,7 @@ defmodule ReqLLM.Providers.ReflectionTest do
   import ReqLLM.Test.Helpers
 
   alias ReqLLM.{Context, Message, Response}
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Reflection
 
@@ -16,7 +17,7 @@ defmodule ReqLLM.Providers.ReflectionTest do
     Reflection.prepare_request(:chat, model(), context, Keyword.put(opts, :api_key, "test-key"))
   end
 
-  defp body(request), do: request |> Reflection.encode_body() |> json_body()
+  defp body(request), do: decoded_request_body(request)
 
   test "registers with the Reflection endpoint and key" do
     assert {:ok, Reflection} = ReqLLM.provider(:reflection)
@@ -26,10 +27,10 @@ defmodule ReqLLM.Providers.ReflectionTest do
     assert Reflection.default_env_key() == "REFLECTION_API_KEY"
 
     assert {:ok, request} = prepare()
-    assert request.url.path == "/chat/completions"
-    assert request.options.base_url == Reflection.default_base_url()
+    assert request.url == "/chat/completions"
+    assert request.base_url == Reflection.default_base_url()
     assert request.options.receive_timeout == 300_000
-    assert request.headers["authorization"] == ["Bearer test-key"]
+    assert request_header(request, "authorization") == "Bearer test-key"
     assert body(request)["model"] == "Beam-1.0-501B-A23B"
   end
 
@@ -239,13 +240,15 @@ defmodule ReqLLM.Providers.ReflectionTest do
     }
 
     assert {:ok, request} = prepare()
-    {_, response} = Reflection.decode_response({request, %Req.Response{status: 200, body: raw}})
-    assert %Response{} = response.body
-    assert Response.text(response.body) == "6"
-    assert response.body.usage.reasoning_tokens == 14
+
+    assert {:ok, %Response{} = response} =
+             Reflection.decode_response(request, http_response(200, raw))
+
+    assert Response.text(response) == "6"
+    assert response.usage.reasoning_tokens == 14
 
     assert {:ok, followup} =
-             prepare([], Context.append(response.body.context, Context.user("Why?")))
+             prepare([], Context.append(response.context, Context.user("Why?")))
 
     assistant = Enum.find(body(followup)["messages"], &(&1["role"] == "assistant"))
     assert assistant["reasoning_content"] == "The answer is six."
@@ -287,8 +290,7 @@ defmodule ReqLLM.Providers.ReflectionTest do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} = prepare([], context)
       assert Exception.message(error) =~ "reasoning_content"
 
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
-               Reflection.attach_stream(model(), context, [api_key: "test-key"], ReqLLM.Finch)
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} = prepare([stream: true], context)
     end
   end
 
@@ -311,28 +313,27 @@ defmodule ReqLLM.Providers.ReflectionTest do
                Reflection.prepare_request(operation, model(), "Hello", [])
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
-               Reflection.attach_stream(
-                 model(),
-                 context_fixture(),
-                 [operation: operation],
-                 ReqLLM.Finch
-               )
+               Reflection.prepare_request(operation, model(), context_fixture(), stream: true)
     end
   end
 
   test "builds streams with the same token limit and effort" do
     assert {:ok, request} =
-             Reflection.attach_stream(
+             Reflection.prepare_request(
+               :chat,
                model(),
                context_fixture(),
-               [api_key: "test-key", max_tokens: 2048, reasoning_effort: :low],
-               ReqLLM.Finch
+               api_key: "test-key",
+               stream: true,
+               max_tokens: 2048,
+               reasoning_effort: :low
              )
 
-    encoded = Jason.decode!(request.body)
-    assert request.scheme == :https
-    assert request.host == "api.reflection.ai"
-    assert request.path == "/openai/v1/chat/completions"
+    uri = Request.build_uri(request)
+    encoded = decoded_request_body(request)
+    assert uri.scheme == "https"
+    assert uri.host == "api.reflection.ai"
+    assert uri.path == "/openai/v1/chat/completions"
     assert encoded["stream"] == true
     assert encoded["stream_options"] == %{"include_usage" => true}
     assert encoded["max_completion_tokens"] == 2048

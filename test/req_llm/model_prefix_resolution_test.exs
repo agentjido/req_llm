@@ -4,6 +4,7 @@ defmodule ReqLLM.ModelPrefixResolutionTest do
   import ExUnit.CaptureIO
 
   alias LLMDB.Model
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.AmazonBedrock
   alias ReqLLM.Test.CatalogFixture
 
@@ -105,12 +106,15 @@ defmodule ReqLLM.ModelPrefixResolutionTest do
     for spec <- specs(:amazon_bedrock, "eu.sonnet") do
       model = ReqLLM.model!(spec)
       assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      assert request.url.path == "/model/eu.#{@sonnet}/invoke"
+      assert Request.build_uri(request).path == "/model/eu.#{@sonnet}/invoke"
+
+      stream_opts = Keyword.put(opts, :stream, true)
 
       assert {:ok, stream_request} =
-               AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+               AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-      assert stream_request.path == "/model/eu.#{@sonnet}/invoke-with-response-stream"
+      assert Request.build_uri(stream_request).path ==
+               "/model/eu.#{@sonnet}/invoke-with-response-stream"
     end
   end
 

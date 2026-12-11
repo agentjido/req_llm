@@ -167,17 +167,17 @@ defmodule ReqLLM.ContextPerformanceTest do
     ]
 
     for messages <- patterns do
-      small_request = messages.(10) |> google_request(model)
-      large_request = messages.(100) |> google_request(model)
+      small_context = Context.new(messages.(10))
+      large_context = Context.new(messages.(100))
 
       {_small_encoded, small_calls} =
         trace_call_arguments({:erlang, :++, 2}, [], fn ->
-          Google.encode_body(small_request)
+          Google.build_body(:chat, model, small_context, stream: false)
         end)
 
       {large_encoded, large_calls} =
         trace_call_arguments({:erlang, :++, 2}, [], fn ->
-          Google.encode_body(large_request)
+          Google.build_body(:chat, model, large_context, stream: false)
         end)
 
       assert max_append_left_size(large_calls) == max_append_left_size(small_calls)
@@ -250,16 +250,5 @@ defmodule ReqLLM.ContextPerformanceTest do
       {:trace_delivered, ^worker, ^delivery_ref} ->
         Enum.reverse(calls)
     end
-  end
-
-  defp google_request(messages, model) do
-    %Req.Request{
-      options: [
-        context: Context.new(messages),
-        model: model.model,
-        stream: false,
-        operation: :chat
-      ]
-    }
   end
 end

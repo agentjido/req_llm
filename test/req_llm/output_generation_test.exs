@@ -23,7 +23,7 @@ defmodule ReqLLM.OutputGenerationTest do
                Generation.generate_text(
                  @model,
                  "Hello",
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert {:ok, explicit_response} =
@@ -31,7 +31,7 @@ defmodule ReqLLM.OutputGenerationTest do
                  @model,
                  "Hello",
                  output: Output.text(),
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert Response.text(legacy_response) == "Hello"
@@ -56,7 +56,7 @@ defmodule ReqLLM.OutputGenerationTest do
                  "Generate a person",
                  output: output,
                  openai_structured_output_mode: :tool_strict,
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert %Response{} = response
@@ -85,7 +85,7 @@ defmodule ReqLLM.OutputGenerationTest do
                  ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06"),
                  "Generate a person",
                  output: output,
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert Response.output(response, output) == %{"name" => "Ada"}
@@ -117,7 +117,7 @@ defmodule ReqLLM.OutputGenerationTest do
                  ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06"),
                  "Generate a person",
                  output: output,
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert Response.output(response, output) == nil
@@ -134,7 +134,7 @@ defmodule ReqLLM.OutputGenerationTest do
                  ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06"),
                  "Generate people",
                  output: output,
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert Response.output(response, output) == nil
@@ -177,7 +177,7 @@ defmodule ReqLLM.OutputGenerationTest do
     test "returns descriptor errors before making a request" do
       stub = {__MODULE__, make_ref()}
 
-      Req.Test.stub(stub, fn _conn ->
+      ReqLLM.HTTP.Test.stub(stub, fn _req ->
         raise "HTTP request should not execute for an invalid output descriptor"
       end)
 
@@ -186,7 +186,7 @@ defmodule ReqLLM.OutputGenerationTest do
                  @model,
                  "Hello",
                  output: %{type: :object},
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert message =~ "ReqLLM.Output descriptor"
@@ -271,15 +271,15 @@ defmodule ReqLLM.OutputGenerationTest do
       "Generate structured data",
       output: output,
       openai_structured_output_mode: :tool_strict,
-      req_http_options: [plug: {Req.Test, stub}]
+      http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
     )
   end
 
   defp stub_text_response(text) do
     stub = {__MODULE__, make_ref()}
 
-    Req.Test.stub(stub, fn conn ->
-      Req.Test.json(conn, %{
+    ReqLLM.HTTP.Test.stub(stub, fn _req ->
+      ReqLLM.HTTP.Test.json(%{
         "id" => "cmpl_text_123",
         "model" => "gpt-4-turbo",
         "choices" => [
@@ -295,14 +295,13 @@ defmodule ReqLLM.OutputGenerationTest do
   defp stub_tool_response(arguments, test_pid \\ nil) do
     stub = {__MODULE__, make_ref()}
 
-    Req.Test.stub(stub, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-
+    ReqLLM.HTTP.Test.stub(stub, fn req ->
       if test_pid do
-        send(test_pid, {:request_body, Jason.decode!(body)})
+        body = req.body |> IO.iodata_to_binary() |> Jason.decode!()
+        send(test_pid, {:request_body, body})
       end
 
-      Req.Test.json(conn, tool_response(arguments))
+      ReqLLM.HTTP.Test.json(tool_response(arguments))
     end)
 
     stub
@@ -311,11 +310,11 @@ defmodule ReqLLM.OutputGenerationTest do
   defp stub_native_object_response(object, test_pid) do
     stub = {__MODULE__, make_ref()}
 
-    Req.Test.stub(stub, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      send(test_pid, {:request_body, Jason.decode!(body)})
+    ReqLLM.HTTP.Test.stub(stub, fn req ->
+      body = req.body |> IO.iodata_to_binary() |> Jason.decode!()
+      send(test_pid, {:request_body, body})
 
-      Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.json(%{
         "id" => "resp_object_123",
         "model" => "gpt-4o-2024-08-06",
         "status" => "completed",

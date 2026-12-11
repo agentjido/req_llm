@@ -70,20 +70,16 @@ defmodule ReqLLM.Providers.NearAITest do
       assert warning =~ "ignored max_completion_tokens"
     end
 
-    test "encode_body emits NEAR-compatible chat body" do
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "anthropic/claude-haiku-4-5",
+    test "build_body emits NEAR-compatible chat body" do
+      body =
+        NearAI.build_body(:chat, nearai_model(), context_fixture(),
           stream: false,
           max_completion_tokens: 512,
           reasoning_effort: :high
-        ]
-      }
+        )
 
-      encoded_request = NearAI.encode_body(request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(encoded_request))
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["model"] == "anthropic/claude-haiku-4-5"
       assert decoded["max_tokens"] == 512
@@ -93,7 +89,7 @@ defmodule ReqLLM.Providers.NearAITest do
       assert is_list(decoded["messages"])
     end
 
-    test "encode_body strips strict markers from tools" do
+    test "build_body strips strict markers from tools" do
       tool =
         ReqLLM.Tool.new!(
           name: "get_weather",
@@ -105,17 +101,10 @@ defmodule ReqLLM.Providers.NearAITest do
           strict: true
         )
 
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "anthropic/claude-haiku-4-5",
-          stream: false,
-          tools: [tool]
-        ]
-      }
+      body =
+        NearAI.build_body(:chat, nearai_model(), context_fixture(), stream: false, tools: [tool])
 
-      encoded_request = NearAI.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      decoded = decoded_request_body(body)
       function = decoded["tools"] |> hd() |> Map.fetch!("function")
 
       assert function["name"] == "get_weather"

@@ -45,8 +45,8 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   ## Streaming
 
   Streaming is fully supported using the same SSE format as native Anthropic.
-  The parent `Azure` provider handles `attach_stream/4` for building streaming
-  requests; this module provides `decode_stream_event/2` for parsing SSE events.
+  The parent `Azure` provider handles `prepare_request/4` with `stream: true` for building
+  streaming requests; this module provides `decode_stream_event/2` for parsing SSE events.
   Usage information is automatically included in streaming responses.
   """
 
@@ -184,23 +184,21 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
     AdapterHelpers.decode_platform_response(body, model_id, opts, false)
   end
 
+  @doc false
+  defdelegate init_stream_state(), to: Anthropic.Response
+
   @doc """
   Decodes Server-Sent Events for streaming responses.
 
   Delegates to native Anthropic SSE event parsing since Azure uses the same
   streaming format.
   """
-  def init_stream_state do
-    Anthropic.Response.init_stream_state()
-  end
+  defdelegate decode_stream_event(event, model), to: Anthropic.Response
 
-  def decode_stream_event(event, model) do
-    Anthropic.Response.decode_stream_event(event, model)
-  end
-
-  def decode_stream_event(event, model, state) do
-    Anthropic.Response.decode_stream_event(event, model, state)
-  end
+  @doc """
+  Decodes Server-Sent Events for streaming responses with accumulated state.
+  """
+  defdelegate decode_stream_event(event, model, state), to: Anthropic.Response
 
   def flush_stream_state(state) do
     model = LLMDB.Model.new!(%{id: "azure-anthropic", provider: :anthropic})
@@ -212,9 +210,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
 
   Delegates to the native Anthropic provider.
   """
-  def extract_usage(body, model) do
-    Anthropic.extract_usage(body, model)
-  end
+  defdelegate extract_usage(body, model), to: Anthropic
 
   @doc """
   Anthropic Claude models do not support embeddings.
@@ -237,9 +233,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   Delegates to shared PlatformReasoning module.
   See `ReqLLM.Providers.Anthropic.PlatformReasoning.maybe_clean_thinking_after_translation/2`.
   """
-  def maybe_clean_thinking_after_translation(opts, operation) do
-    PlatformReasoning.maybe_clean_thinking_after_translation(opts, operation)
-  end
+  defdelegate maybe_clean_thinking_after_translation(opts, operation), to: PlatformReasoning
 
   @doc false
   @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()

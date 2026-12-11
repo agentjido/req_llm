@@ -3,6 +3,7 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
 
   alias ReqLLM.Context
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.{Google, GoogleVertex}
 
   for {provider, provider_id, opts} <- [
@@ -38,7 +39,7 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
 
       test "rejects streaming requests before credential validation", state do
         assert {:error, %Parameter{} = error} =
-                 state.provider.attach_stream(state.model, state.context, [], nil)
+                 state.provider.prepare_request(:chat, state.model, state.context, stream: true)
 
         assert error.parameter =~ "assistant message"
       end
@@ -50,7 +51,12 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
                  state.provider.prepare_request(:chat, state.model, context, state.opts)
 
         assert {:error, %Parameter{}} =
-                 state.provider.attach_stream(state.model, context, state.opts, nil)
+                 state.provider.prepare_request(
+                   :chat,
+                   state.model,
+                   context,
+                   Keyword.put(state.opts, :stream, true)
+                 )
       end
 
       test "validates loose message maps after normalization", state do
@@ -70,28 +76,43 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
                  state.provider.prepare_request(:chat, state.model, context, state.opts)
 
         assert {:error, %Parameter{}} =
-                 state.provider.attach_stream(state.model, context, state.opts, nil)
+                 state.provider.prepare_request(
+                   :chat,
+                   state.model,
+                   context,
+                   Keyword.put(state.opts, :stream, true)
+                 )
       end
 
       test "accepts history ending with a user message", state do
         context = Context.append(state.context, Context.user("Complete the translation"))
 
-        assert {:ok, %Req.Request{}} =
+        assert {:ok, %Request{}} =
                  state.provider.prepare_request(:chat, state.model, context, state.opts)
 
-        assert {:ok, %Finch.Request{}} =
-                 state.provider.attach_stream(state.model, context, state.opts, nil)
+        assert {:ok, %Request{}} =
+                 state.provider.prepare_request(
+                   :chat,
+                   state.model,
+                   context,
+                   Keyword.put(state.opts, :stream, true)
+                 )
       end
 
       test "accepts history ending with a tool result", state do
         context =
           Context.append(tool_context(), Context.tool_result("call_1", "translate", "Bonjour"))
 
-        assert {:ok, %Req.Request{}} =
+        assert {:ok, %Request{}} =
                  state.provider.prepare_request(:chat, state.model, context, state.opts)
 
-        assert {:ok, %Finch.Request{}} =
-                 state.provider.attach_stream(state.model, context, state.opts, nil)
+        assert {:ok, %Request{}} =
+                 state.provider.prepare_request(
+                   :chat,
+                   state.model,
+                   context,
+                   Keyword.put(state.opts, :stream, true)
+                 )
       end
 
       test "an empty user turn cannot hide an assistant prefill", state do
@@ -101,27 +122,42 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
                  state.provider.prepare_request(:chat, state.model, context, state.opts)
 
         assert {:error, %Parameter{}} =
-                 state.provider.attach_stream(state.model, context, state.opts, nil)
+                 state.provider.prepare_request(
+                   :chat,
+                   state.model,
+                   context,
+                   Keyword.put(state.opts, :stream, true)
+                 )
       end
 
       test "ignores an empty assistant turn after a user turn", state do
         context = Context.new([Context.user("Translate hello"), Context.assistant("")])
 
-        assert {:ok, %Req.Request{}} =
+        assert {:ok, %Request{}} =
                  state.provider.prepare_request(:chat, state.model, context, state.opts)
 
-        assert {:ok, %Finch.Request{}} =
-                 state.provider.attach_stream(state.model, context, state.opts, nil)
+        assert {:ok, %Request{}} =
+                 state.provider.prepare_request(
+                   :chat,
+                   state.model,
+                   context,
+                   Keyword.put(state.opts, :stream, true)
+                 )
       end
 
       test "accepts an empty tool result as a user turn", state do
         context = Context.append(tool_context(), Context.tool_result("call_1", "translate", ""))
 
-        assert {:ok, %Req.Request{}} =
+        assert {:ok, %Request{}} =
                  state.provider.prepare_request(:chat, state.model, context, state.opts)
 
-        assert {:ok, %Finch.Request{}} =
-                 state.provider.attach_stream(state.model, context, state.opts, nil)
+        assert {:ok, %Request{}} =
+                 state.provider.prepare_request(
+                   :chat,
+                   state.model,
+                   context,
+                   Keyword.put(state.opts, :stream, true)
+                 )
       end
 
       test "counts an image as a non-empty user turn", state do
@@ -131,11 +167,16 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
             Context.user([ReqLLM.Message.ContentPart.image_url("https://example.com/image.png")])
           )
 
-        assert {:ok, %Req.Request{}} =
+        assert {:ok, %Request{}} =
                  state.provider.prepare_request(:chat, state.model, context, state.opts)
 
-        assert {:ok, %Finch.Request{}} =
-                 state.provider.attach_stream(state.model, context, state.opts, nil)
+        assert {:ok, %Request{}} =
+                 state.provider.prepare_request(
+                   :chat,
+                   state.model,
+                   context,
+                   Keyword.put(state.opts, :stream, true)
+                 )
       end
 
       for model_id <- [
@@ -151,7 +192,7 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
                    state.provider.prepare_request(:chat, model, state.context, [])
 
           assert {:error, %Parameter{}} =
-                   state.provider.attach_stream(model, state.context, [], nil)
+                   state.provider.prepare_request(:chat, model, state.context, stream: true)
         end
       end
 
@@ -165,11 +206,16 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
         test "keeps prefill support for #{model_id}", state do
           model = %LLMDB.Model{id: unquote(model_id), provider: state.model.provider}
 
-          assert {:ok, %Req.Request{}} =
+          assert {:ok, %Request{}} =
                    state.provider.prepare_request(:chat, model, state.context, state.opts)
 
-          assert {:ok, %Finch.Request{}} =
-                   state.provider.attach_stream(model, state.context, state.opts, nil)
+          assert {:ok, %Request{}} =
+                   state.provider.prepare_request(
+                     :chat,
+                     model,
+                     state.context,
+                     Keyword.put(state.opts, :stream, true)
+                   )
         end
       end
 
@@ -197,10 +243,11 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
                  ReqLLM.stream_text(state.model, state.context)
       end
 
-      test "stream_object returns a local parameter error", state do
+      @tag :capture_log
+      test "stream_object retains the parameter error from request preparation", state do
         schema = [translation: [type: :string, required: true]]
 
-        assert {:error, %Parameter{}} =
+        assert {:error, {:http_streaming_failed, {:provider_build_failed, %Parameter{}}}} =
                  ReqLLM.stream_object(state.model, state.context, schema)
       end
     end
@@ -216,7 +263,9 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
     context = Context.new([Context.user("Translate hello"), Context.assistant("Translation:")])
 
     assert {:error, %Parameter{}} = GoogleVertex.prepare_request(:chat, model, context, [])
-    assert {:error, %Parameter{}} = GoogleVertex.attach_stream(model, context, [], nil)
+
+    assert {:error, %Parameter{}} =
+             GoogleVertex.prepare_request(:chat, model, context, stream: true)
   end
 
   test "Vertex validation uses Gemini family metadata" do
@@ -229,7 +278,9 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
     context = Context.new([Context.user("Translate hello"), Context.assistant("Translation:")])
 
     assert {:error, %Parameter{}} = GoogleVertex.prepare_request(:chat, model, context, [])
-    assert {:error, %Parameter{}} = GoogleVertex.attach_stream(model, context, [], nil)
+
+    assert {:error, %Parameter{}} =
+             GoogleVertex.prepare_request(:chat, model, context, stream: true)
   end
 
   test "Vertex uses the target model version instead of the alias version" do
@@ -242,8 +293,10 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
     context = Context.new([Context.user("Translate hello"), Context.assistant("Translation:")])
     opts = [access_token: "test-token", project_id: "test-project"]
 
-    assert {:ok, %Req.Request{}} = GoogleVertex.prepare_request(:chat, model, context, opts)
-    assert {:ok, %Finch.Request{}} = GoogleVertex.attach_stream(model, context, opts, nil)
+    assert {:ok, %Request{}} = GoogleVertex.prepare_request(:chat, model, context, opts)
+
+    assert {:ok, %Request{}} =
+             GoogleVertex.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
   end
 
   for model_id <- ["claude-haiku-4-5@20251001", "mistral-small-2503", "zai-org/glm-4.7-maas"] do
@@ -253,8 +306,15 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
       context = Context.new([Context.user("Translate hello"), Context.assistant("Translation:")])
       opts = [access_token: "test-token", project_id: "test-project", region: "us-central1"]
 
-      assert {:ok, %Req.Request{}} = GoogleVertex.prepare_request(:chat, model, context, opts)
-      assert {:ok, %Finch.Request{}} = GoogleVertex.attach_stream(model, context, opts, nil)
+      assert {:ok, %Request{}} = GoogleVertex.prepare_request(:chat, model, context, opts)
+
+      assert {:ok, %Request{}} =
+               GoogleVertex.prepare_request(
+                 :chat,
+                 model,
+                 context,
+                 Keyword.put(opts, :stream, true)
+               )
     end
   end
 

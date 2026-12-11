@@ -2,16 +2,20 @@ defmodule ReqLLM.ImageTokenBillingTest do
   use ExUnit.Case, async: true
 
   alias ReqLLM.{Billing, Context, Usage}
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Providers.OpenAI.ImagesAPI
 
   test "buffered Images preserves modality details through normalization and billing" do
     req =
-      Req.new(url: "/images/generations")
-      |> Req.Request.register_options([:model, :output_format, :context])
-      |> Req.Request.merge_options(
-        model: "gpt-image-2.5-flare",
-        output_format: :png,
-        context: Context.new([])
+      HTTPRequest.new(
+        url: "/images/generations",
+        options: %{
+          model: "gpt-image-2.5-flare",
+          output_format: :png,
+          context: Context.new([])
+        },
+        private: %{context: Context.new([])}
       )
 
     body = %{
@@ -20,8 +24,8 @@ defmodule ReqLLM.ImageTokenBillingTest do
       "usage" => wire_usage()
     }
 
-    {_, decoded} = ImagesAPI.decode_response({req, Req.Response.new(status: 200, body: body)})
-    usage = Usage.Normalize.normalize(decoded.body.usage)
+    {:ok, decoded} = ImagesAPI.decode_response(req, HTTPResponse.new(status: 200, body: body))
+    usage = Usage.Normalize.normalize(decoded.usage)
     assert usage["input_tokens_details"] == wire_usage()["input_tokens_details"]
     assert usage["output_tokens_details"] == wire_usage()["output_tokens_details"]
     assert {:ok, cost} = Billing.calculate(usage, model())

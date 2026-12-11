@@ -48,7 +48,7 @@ The request base is present on request start, retry, stop, and exception:
 | `mode` | `:sync` or `:stream`. |
 | `provider` | Provider atom. |
 | `model` | `%LLMDB.Model{}` selected for the request. |
-| `transport` | `:req` or `:finch`. |
+| `transport` | `:finch`, `:websocket`, or `:in_process`. |
 | `reasoning` | Fixed provider-neutral reasoning snapshot described below. |
 | `request_options` | Compact normalized option map; absent values are omitted. |
 | `server` | Resolved `address`, `port`, and `path` map, or an empty map. Credentials and query values are not included. |

@@ -58,9 +58,7 @@ defmodule ReqLLM.StreamServer do
   watermark via `next/2`. Each transport data event is processed atomically, so
   one event that decodes to multiple chunks can exceed the watermark by the
   chunks from that event. No later transport event is acknowledged or processed
-  while the producer is suspended. Before telemetry setup completes, the first
-  data event is held so its decoded chunk count can be evaluated against the
-  watermark instead of estimating capacity from raw transport reads.
+  while the producer is suspended.
   """
 
   use GenServer
@@ -71,12 +69,9 @@ defmodule ReqLLM.StreamServer do
   alias ReqLLM.StreamChunk
   alias ReqLLM.Streaming.Decoder
   alias ReqLLM.Streaming.Failure
-  alias ReqLLM.StreamServer.BuiltinToolTiming
-  alias ReqLLM.StreamServer.Decode
-  alias ReqLLM.StreamServer.FinalMetadata
+  alias ReqLLM.Streaming.Fixtures.HTTPContext
   alias ReqLLM.StreamServer.Message
-  alias ReqLLM.StreamServer.ObjectJSON
-  alias ReqLLM.StreamServer.PublicChunk
+  alias ReqLLM.StreamServer.Processor
   alias ReqLLM.Telemetry.StreamHooks
   alias ReqLLM.Usage.StreamMerge
 
@@ -95,10 +90,6 @@ defmodule ReqLLM.StreamServer do
     :decoder,
     :transport_cancel,
     :telemetry,
-    :pending_http_exit,
-    pending_http_events: [],
-    pending_retry_events: [],
-    telemetry_pending?: false,
     canonical_stream?: false,
     queue: :queue.new(),
     status: :init,
@@ -130,13 +121,6 @@ defmodule ReqLLM.StreamServer do
     raw_bytes: 0,
     terminated?: false,
     message_acc: %ReqLLM.Provider.ChunkAccumulator{},
-    # Per-call wall-clock timestamps for server-side builtin tool
-    # invocations. Populated as `response.output_item.added` /
-    # `response.output_item.done` SSE events arrive (for builtin segment
-    # types). Surfaced to the `[:req_llm, :request, :stop]` event so the
-    # OTel bridge can emit `gen_ai.execute_tool` child spans with
-    # measured durations. Keyed by call id, values are
-    # `%{start_unix_nano: integer, end_unix_nano: integer}`.
     builtin_tool_timing: %{}
   ]
 
@@ -173,7 +157,7 @@ defmodule ReqLLM.StreamServer do
       pricing_context: Keyword.get(opts, :pricing_context),
       decoder: Decoder.new(opts),
       fixture_path: Keyword.get(opts, :fixture_path),
-      fixture_backend: Keyword.get(opts, :fixture_backend, ReqLLM.Step.Fixture.Backend),
+      fixture_backend: Keyword.get(opts, :fixture_backend, ReqLLM.FixtureCapture),
       completion_cleanup_after:
         Keyword.get(
           opts,
@@ -223,7 +207,7 @@ defmodule ReqLLM.StreamServer do
       end
 
   """
-  @spec next(server(), non_neg_integer()) :: {:ok, StreamChunk.t()} | :halt | {:error, any()}
+  @spec next(server(), timeout()) :: {:ok, StreamChunk.t()} | :halt | {:error, any()}
   def next(server, timeout \\ 30_000) do
     GenServer.call(server, {:next, timeout}, :infinity)
   end
@@ -257,41 +241,33 @@ defmodule ReqLLM.StreamServer do
   end
 
   @doc false
-  @spec start_stream(server(), RequestPlan.t(), ReqLLM.Context.t()) ::
-          {:ok, pid(), any(), any()} | {:error, term()}
-  def start_stream(server, %RequestPlan{} = plan, %ReqLLM.Context{} = context) do
-    GenServer.call(server, {:start_stream, plan, context}, :infinity)
+  @spec start_stream(
+          server(),
+          RequestPlan.t(),
+          ReqLLM.Context.t(),
+          (any(), any() -> map() | nil) | nil
+        ) :: {:ok, pid(), any(), any()} | {:error, term()}
+  def start_stream(server, plan, context, telemetry_fun \\ nil)
+
+  def start_stream(server, %RequestPlan{} = plan, %ReqLLM.Context{} = context, nil) do
+    GenServer.call(server, {:start_stream, plan, context, :immediate}, :infinity)
   end
 
-  @doc false
-  @spec start_http(server(), module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
-          {:ok, pid(), any(), any()} | {:error, term()}
-  def start_http(server, provider_module, model, context, opts, finch_name \\ ReqLLM.Finch) do
-    transport =
-      if Keyword.get(opts, :stream_transport) == :websocket, do: :websocket, else: :finch
+  def start_stream(server, %RequestPlan{} = plan, %ReqLLM.Context{} = context, telemetry_fun)
+      when is_function(telemetry_fun, 2) do
+    case GenServer.call(server, {:start_stream, plan, context, :await_telemetry}, :infinity) do
+      {:ok, server_pid, task_pid, http_context, canonical_json, ack_ref} ->
+        install_stream_telemetry(
+          server_pid,
+          ack_ref,
+          task_pid,
+          http_context,
+          canonical_json,
+          telemetry_fun
+        )
 
-    operation = Keyword.get(opts, :operation, :chat)
-
-    opts =
-      if finch_name == ReqLLM.Finch, do: opts, else: Keyword.put(opts, :finch_name, finch_name)
-
-    input = %RequestPlan.Input{operation: operation, model: model, input: context, options: opts}
-
-    with {:ok, plan} <- RequestPlan.from_stream_input(input, provider_module, transport) do
-      start_stream(server, plan, context)
-    end
-  end
-
-  @doc false
-  @spec start_in_process(server(), module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword()) ::
-          {:ok, pid(), nil, map()} | {:error, term()}
-  def start_in_process(server, provider_module, model, context, opts) do
-    operation = Keyword.get(opts, :operation, :chat)
-
-    input = %RequestPlan.Input{operation: operation, model: model, input: context, options: opts}
-
-    with {:ok, plan} <- RequestPlan.from_stream_input(input, provider_module, :in_process) do
-      start_stream(server, plan, context)
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -432,7 +408,7 @@ defmodule ReqLLM.StreamServer do
 
   @impl GenServer
   def handle_call({:http_event, event}, from, %{blocked_http_event: nil} = state) do
-    {reply, new_state} = apply_http_event(event, state)
+    {:reply, reply, new_state} = process_http_event(event, state)
     finish_http_event_call(event, from, reply, new_state)
   end
 
@@ -453,20 +429,10 @@ defmodule ReqLLM.StreamServer do
       {:empty, new_state} ->
         case state.status do
           :done ->
-            terminal_state = %{new_state | terminal_delivered?: true}
-
-            case finalize_lifecycle(terminal_state) do
-              {:stop, final_state} -> {:stop, :normal, :halt, final_state}
-              {:continue, final_state} -> {:reply, :halt, final_state}
-            end
+            reply_with_lifecycle(:halt, %{new_state | terminal_delivered?: true})
 
           {:error, reason} ->
-            terminal_state = %{new_state | terminal_delivered?: true}
-
-            case finalize_lifecycle(terminal_state) do
-              {:stop, final_state} -> {:stop, :normal, {:error, reason}, final_state}
-              {:continue, final_state} -> {:reply, {:error, reason}, final_state}
-            end
+            reply_with_lifecycle({:error, reason}, %{new_state | terminal_delivered?: true})
 
           _ ->
             {:noreply, register_waiting_caller(new_state, from, :next, timeout)}
@@ -486,29 +452,22 @@ defmodule ReqLLM.StreamServer do
   end
 
   @impl GenServer
-  def handle_call({:start_stream, plan, context}, _from, state) do
-    opts = plan.options
-    defer_events? = Keyword.get(opts, :defer_http_events_until_telemetry?, false)
-    streamer_opts = Keyword.delete(opts, :defer_http_events_until_telemetry?)
-
-    case start_transport(plan, context, streamer_opts, self()) do
-      {:ok, task_pid, cancel, http_context, canonical_json} ->
-        Process.monitor(task_pid)
-
-        new_state = %{
-          state
-          | http_task: task_pid,
-            transport_cancel: cancel,
-            status: :streaming,
-            http_context: http_context,
-            canonical_json: canonical_json,
-            object_json_mode?: object_json_mode?(plan.model, canonical_json),
-            object_acc: [],
-            pending_http_events: [],
-            telemetry_pending?: defer_events?
-        }
-
-        {:reply, {:ok, task_pid, http_context, canonical_json}, new_state}
+  def handle_call({:start_stream, plan, context, mode}, {caller_pid, _} = from, state) do
+    case start_transport_session(plan, context, state) do
+      {:ok, task_pid, http_context, canonical_json, new_state} ->
+        if mode == :await_telemetry do
+          await_caller_telemetry(
+            from,
+            caller_pid,
+            task_pid,
+            http_context,
+            canonical_json,
+            new_state
+          )
+        else
+          {:reply, {:ok, task_pid, http_context, canonical_json},
+           start_timeout_budgets(new_state)}
+        end
 
       {:error, reason} ->
         {:reply, {:error, reason}, state}
@@ -518,19 +477,16 @@ defmodule ReqLLM.StreamServer do
   @impl GenServer
   def handle_call({:attach_http_task, task_pid}, _from, state) do
     Process.monitor(task_pid)
-    new_state = %{state | http_task: task_pid, status: :streaming}
-    {:reply, :ok, new_state}
+    {:reply, :ok, %{state | http_task: task_pid, status: :streaming}}
   end
 
   @impl GenServer
   def handle_call({:set_fixture_context, http_context, canonical_json}, _from, state) do
-    json_mode? = ObjectJSON.mode?(state.model.provider, canonical_json)
-
     new_state = %{
       state
       | http_context: http_context,
         canonical_json: canonical_json,
-        object_json_mode?: json_mode?,
+        object_json_mode?: Processor.object_json_mode?(state.model.provider, canonical_json),
         object_acc: []
     }
 
@@ -543,35 +499,23 @@ defmodule ReqLLM.StreamServer do
       state
       |> Map.put(:telemetry, telemetry_context)
       |> start_timeout_budgets()
-      |> drain_pending_retry_events()
-      |> drain_pending_http_events()
-      |> resume_http_event_callers()
 
-    case finalize_lifecycle(new_state) do
-      {:stop, final_state} -> {:stop, :normal, :ok, final_state}
-      {:continue, final_state} -> {:reply, :ok, final_state}
+    {:reply, :ok, new_state}
+  end
+
+  @impl GenServer
+  def handle_call({:await_metadata, timeout}, from, state) do
+    if terminal_status?(state.status) do
+      reply_with_lifecycle({:ok, state.metadata}, %{state | metadata_delivered?: true})
+    else
+      {:noreply, register_waiting_caller(state, from, :metadata, timeout)}
     end
   end
 
   @impl GenServer
-  def handle_call({:await_metadata, _timeout}, _from, %{status: :done} = state) do
-    reply_with_metadata(state)
-  end
-
-  def handle_call({:await_metadata, _timeout}, _from, %{status: {:error, _reason}} = state) do
-    reply_with_metadata(state)
-  end
-
-  def handle_call({:await_metadata, timeout}, from, state) do
-    {:noreply, register_waiting_caller(state, from, :metadata, timeout)}
-  end
-
-  @impl GenServer
   def handle_cast({:retry_event, retry}, state) do
-    pending_retry_events =
-      StreamHooks.retry_event(state.telemetry, state.pending_retry_events, retry)
-
-    {:noreply, %{state | pending_retry_events: pending_retry_events}}
+    StreamHooks.retry_event(state.telemetry, [], retry)
+    {:noreply, state}
   end
 
   @impl GenServer
@@ -608,22 +552,8 @@ defmodule ReqLLM.StreamServer do
   end
 
   @impl GenServer
-  def handle_info({:EXIT, pid, reason}, %{http_task: pid, telemetry_pending?: true} = state) do
-    {:noreply, store_pending_http_exit(state, reason)}
-  end
-
-  @impl GenServer
   def handle_info({:EXIT, pid, reason}, %{http_task: pid} = state) do
-    new_state =
-      state
-      |> process_http_task_exit(reason)
-      |> release_http_event_callers()
-      |> reply_to_waiting_callers()
-
-    case finalize_lifecycle(new_state) do
-      {:stop, final_state} -> {:stop, :normal, final_state}
-      {:continue, final_state} -> {:noreply, final_state}
-    end
+    handle_http_task_exit(state, reason)
   end
 
   @impl GenServer
@@ -632,25 +562,8 @@ defmodule ReqLLM.StreamServer do
   end
 
   @impl GenServer
-  def handle_info(
-        {:DOWN, _ref, :process, pid, reason},
-        %{http_task: pid, telemetry_pending?: true} = state
-      ) do
-    {:noreply, store_pending_http_exit(state, reason)}
-  end
-
-  @impl GenServer
   def handle_info({:DOWN, _ref, :process, pid, reason}, %{http_task: pid} = state) do
-    new_state =
-      state
-      |> process_http_task_exit(reason)
-      |> release_http_event_callers()
-      |> reply_to_waiting_callers()
-
-    case finalize_lifecycle(new_state) do
-      {:stop, final_state} -> {:stop, :normal, final_state}
-      {:continue, final_state} -> {:noreply, final_state}
-    end
+    handle_http_task_exit(state, reason)
   end
 
   @impl GenServer
@@ -698,6 +611,72 @@ defmodule ReqLLM.StreamServer do
   end
 
   ## Private Functions
+
+  defp install_stream_telemetry(
+         server_pid,
+         ack_ref,
+         task_pid,
+         http_context,
+         canonical_json,
+         telemetry_fun
+       ) do
+    telemetry_context = telemetry_fun.(http_context, canonical_json)
+    send(server_pid, {:telemetry_ready, ack_ref, telemetry_context})
+    {:ok, task_pid, http_context, canonical_json}
+  rescue
+    error ->
+      send(server_pid, {:telemetry_abort, ack_ref})
+      reraise error, __STACKTRACE__
+  catch
+    kind, reason ->
+      send(server_pid, {:telemetry_abort, ack_ref})
+      :erlang.raise(kind, reason, __STACKTRACE__)
+  end
+
+  defp await_caller_telemetry(from, caller_pid, task_pid, http_context, canonical_json, state) do
+    caller_ref = Process.monitor(caller_pid)
+    ack_ref = make_ref()
+    GenServer.reply(from, {:ok, self(), task_pid, http_context, canonical_json, ack_ref})
+
+    receive do
+      {:telemetry_ready, ^ack_ref, telemetry_context} ->
+        Process.demonitor(caller_ref, [:flush])
+        ready_state = state |> Map.put(:telemetry, telemetry_context) |> start_timeout_budgets()
+        {:noreply, ready_state}
+
+      {:telemetry_abort, ^ack_ref} ->
+        Process.demonitor(caller_ref, [:flush])
+        {:stop, :normal, cleanup_resources(state)}
+
+      {:DOWN, ^caller_ref, :process, ^caller_pid, _reason} ->
+        {:stop, :normal, cleanup_resources(state)}
+    end
+  end
+
+  defp start_transport_session(plan, context, state) do
+    streamer_opts = Keyword.delete(plan.options, :defer_http_events_until_telemetry?)
+
+    case start_transport(plan, context, streamer_opts, self()) do
+      {:ok, task_pid, cancel, http_context, canonical_json} ->
+        Process.monitor(task_pid)
+
+        new_state = %{
+          state
+          | http_task: task_pid,
+            transport_cancel: cancel,
+            status: :streaming,
+            http_context: http_context,
+            canonical_json: canonical_json,
+            object_json_mode?: Processor.object_json_mode?(plan.model.provider, canonical_json),
+            object_acc: []
+        }
+
+        {:ok, task_pid, http_context, canonical_json, new_state}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
 
   defp start_transport(%RequestPlan{} = plan, context, opts, stream_server_pid) do
     start_transport(
@@ -747,9 +726,6 @@ defmodule ReqLLM.StreamServer do
   defp stream_client(:finch), do: ReqLLM.Streaming.FinchClient
   defp stream_client(:websocket), do: ReqLLM.Streaming.WebSocketClient
 
-  defp object_json_mode?(%LLMDB.Model{provider: provider}, canonical_json),
-    do: ObjectJSON.mode?(provider, canonical_json)
-
   defp validate_high_watermark!(high_watermark)
        when is_integer(high_watermark) and high_watermark > 0,
        do: high_watermark
@@ -757,15 +733,6 @@ defmodule ReqLLM.StreamServer do
   defp validate_high_watermark!(high_watermark) do
     raise ArgumentError,
           ":high_watermark must be a positive integer, got: #{inspect(high_watermark)}"
-  end
-
-  defp apply_http_event(event, %{telemetry_pending?: true} = state) do
-    {:ok, %{state | pending_http_events: state.pending_http_events ++ [event]}}
-  end
-
-  defp apply_http_event(event, state) do
-    {:reply, reply, new_state} = process_http_event(event, state)
-    {reply, new_state}
   end
 
   defp finish_http_event_call(event, from, reply, state) do
@@ -783,25 +750,22 @@ defmodule ReqLLM.StreamServer do
     end
   end
 
-  defp backpressure_required?({:data, _chunk}, state) do
-    active_stream?(state) and backpressure_saturated?(state)
+  defp noreply_with_lifecycle(state) do
+    case finalize_lifecycle(state) do
+      {:stop, final_state} -> {:stop, :normal, final_state}
+      {:continue, final_state} -> {:noreply, final_state}
+    end
   end
 
-  defp backpressure_required?({:canonical_chunk, _chunk}, state) do
+  defp backpressure_required?({kind, _chunk}, state) when kind in [:data, :canonical_chunk] do
     active_stream?(state) and backpressure_saturated?(state)
   end
 
   defp backpressure_required?(_event, _state), do: false
 
-  defp active_stream?(%{status: :done}), do: false
-  defp active_stream?(%{status: {:error, _reason}}), do: false
-  defp active_stream?(_state), do: true
+  defp active_stream?(%{status: status}), do: not terminal_status?(status)
 
-  defp backpressure_saturated?(%{telemetry_pending?: true}), do: true
-
-  defp backpressure_saturated?(state) do
-    :queue.len(state.queue) >= state.high_watermark
-  end
+  defp backpressure_saturated?(state), do: :queue.len(state.queue) >= state.high_watermark
 
   defp resume_http_event_callers(%{blocked_http_event: nil} = state) do
     drain_pending_http_calls(state)
@@ -823,8 +787,8 @@ defmodule ReqLLM.StreamServer do
   defp drain_pending_http_calls(%{blocked_http_event: nil} = state) do
     case :queue.out(state.pending_http_calls) do
       {{:value, {from, event}}, pending_http_calls} ->
-        {reply, new_state} =
-          apply_http_event(event, %{state | pending_http_calls: pending_http_calls})
+        {:reply, reply, new_state} =
+          process_http_event(event, %{state | pending_http_calls: pending_http_calls})
 
         cond do
           not active_stream?(new_state) ->
@@ -880,13 +844,10 @@ defmodule ReqLLM.StreamServer do
   end
 
   defp process_http_event({:status, status}, state) do
-    new_state = %{state | http_status: status}
-    {:reply, :ok, new_state}
+    {:reply, :ok, %{state | http_status: status}}
   end
 
   defp process_http_event({:headers, headers}, state) do
-    alias ReqLLM.Streaming.Fixtures.HTTPContext
-
     updated_http_context =
       if state.http_context do
         status = state.http_status || 200
@@ -895,23 +856,16 @@ defmodule ReqLLM.StreamServer do
         state.http_context
       end
 
-    new_state = %{state | headers: headers, http_context: updated_http_context}
-    {:reply, :ok, new_state}
+    {:reply, :ok, %{state | headers: headers, http_context: updated_http_context}}
+  end
+
+  defp process_http_event({:data, chunk}, %{http_status: status} = state)
+       when is_integer(status) and status >= 400 do
+    fail_http_event(state, Failure.api_error(status, chunk, state.headers))
   end
 
   defp process_http_event({:data, chunk}, state) do
-    if state.http_status && state.http_status >= 400 do
-      error = build_http_error(state.http_status, chunk, state.headers)
-
-      new_state =
-        state
-        |> finalize_failed_stream(error)
-        |> reply_to_waiting_callers()
-
-      {:reply, :ok, new_state}
-    else
-      process_data_chunk(chunk, state)
-    end
+    process_data_chunk(chunk, state)
   end
 
   defp process_http_event({:canonical_chunk, %StreamChunk{} = chunk}, state) do
@@ -922,90 +876,49 @@ defmodule ReqLLM.StreamServer do
       |> then(&enqueue_chunks(chunks, &1))
       |> reset_metadata_waiter_timeouts(chunks)
       |> reset_stream_idle_timeout(chunks)
-
-    new_state =
-      if Decoder.terminal_chunk?(chunk) do
-        finalize_stream_with_fixture(%{new_state | terminated?: true})
-      else
-        new_state
-      end
-
-    {:reply, :ok, reply_to_waiting_callers(new_state)}
-  end
-
-  defp process_http_event({:canonical_chunk, value}, state) do
-    reason = {:invalid_in_process_stream_item, value}
-
-    new_state =
-      state
-      |> finalize_failed_stream(reason)
+      |> maybe_finalize_terminated(Decoder.terminal_chunk?(chunk))
       |> reply_to_waiting_callers()
 
     {:reply, :ok, new_state}
+  end
+
+  defp process_http_event({:canonical_chunk, value}, state) do
+    fail_http_event(state, {:invalid_in_process_stream_item, value})
   end
 
   defp process_http_event(:done, %{http_status: status} = state)
        when is_integer(status) and status >= 400 do
-    error = build_http_error(status, nil, state.headers)
-
-    new_state =
-      state
-      |> finalize_failed_stream(error)
-      |> reply_to_waiting_callers()
-
-    {:reply, :ok, new_state}
+    fail_http_event(state, Failure.api_error(status, nil, state.headers))
   end
 
   defp process_http_event(:done, state) do
-    new_state = finalize_stream_with_fixture(state) |> reply_to_waiting_callers()
-    {:reply, :ok, new_state}
+    {:reply, :ok, state |> finalize_stream_with_fixture() |> reply_to_waiting_callers()}
   end
 
   defp process_http_event({:error, reason}, state) do
-    new_state =
-      state
-      |> finalize_failed_stream(reason)
-      |> reply_to_waiting_callers()
-
-    {:reply, :ok, new_state}
+    fail_http_event(state, reason)
   end
 
   defp process_http_event({:cancelled, _reason}, state) do
-    new_state = state |> finalize_cancelled_stream() |> reply_to_waiting_callers()
-    {:reply, :ok, new_state}
+    {:reply, :ok, state |> finalize_cancelled_stream() |> reply_to_waiting_callers()}
   end
 
-  defp drain_pending_http_events(%{pending_http_events: []} = state) do
-    state
-    |> Map.put(:telemetry_pending?, false)
-    |> drain_pending_http_exit()
+  defp fail_http_event(state, reason) do
+    {:reply, :ok, state |> finalize_failed_stream(reason) |> reply_to_waiting_callers()}
   end
 
-  defp drain_pending_http_events(state) do
-    pending_events = state.pending_http_events
-    state = %{state | telemetry_pending?: false, pending_http_events: []}
+  defp maybe_finalize_terminated(state, true),
+    do: finalize_stream_with_fixture(%{state | terminated?: true})
 
-    Enum.reduce(pending_events, state, fn event, acc ->
-      {:reply, _reply, new_acc} = process_http_event(event, acc)
-      new_acc
-    end)
-    |> drain_pending_http_exit()
-  end
+  defp maybe_finalize_terminated(state, false), do: state
 
-  defp drain_pending_http_exit(%{pending_http_exit: nil} = state), do: state
-
-  defp drain_pending_http_exit(state) do
-    state
-    |> Map.put(:pending_http_exit, nil)
-    |> process_http_task_exit(state.pending_http_exit)
+  defp handle_http_task_exit(state, reason) do
+    %{state | http_task: nil}
+    |> process_http_task_exit(reason)
+    |> release_http_event_callers()
     |> reply_to_waiting_callers()
+    |> noreply_with_lifecycle()
   end
-
-  defp store_pending_http_exit(%{pending_http_exit: nil} = state, reason) do
-    %{state | pending_http_exit: reason}
-  end
-
-  defp store_pending_http_exit(state, _reason), do: state
 
   defp process_http_task_exit(%{status: :done} = state, _reason), do: state
   defp process_http_task_exit(%{status: {:error, _reason}} = state, _exit_reason), do: state
@@ -1027,22 +940,15 @@ defmodule ReqLLM.StreamServer do
       FixtureCapture.capture_chunk(state.fixture_path, state.raw_iodata, state.raw_bytes, chunk)
 
     state = %{state | raw_iodata: raw_iodata, raw_bytes: raw_bytes}
-
-    {stream_chunks, terminated?, decoder} = Decode.decode(chunk, state.decoder)
+    {stream_chunks, terminated?, decoder} = Processor.decode(chunk, state.decoder)
 
     new_state =
       enqueue_chunks(stream_chunks, %{state | decoder: decoder})
       |> reset_metadata_waiter_timeouts(stream_chunks)
       |> reset_stream_idle_timeout(stream_chunks)
+      |> maybe_finalize_terminated(terminated?)
+      |> reply_to_waiting_callers()
 
-    new_state =
-      if terminated? do
-        finalize_stream_with_fixture(%{new_state | terminated?: true})
-      else
-        new_state
-      end
-
-    new_state = reply_to_waiting_callers(new_state)
     {:reply, :ok, new_state}
   end
 
@@ -1055,7 +961,7 @@ defmodule ReqLLM.StreamServer do
         {state.queue, state.metadata, state.object_acc, state.telemetry, state.message_acc,
          state.builtin_tool_timing},
         fn chunk, {queue, metadata, obj_acc, telemetry, msg_acc, timing} ->
-          public_chunk = PublicChunk.from(chunk)
+          {public_chunk, timing} = Processor.project_chunk(chunk, timing)
 
           new_queue =
             case public_chunk do
@@ -1064,8 +970,7 @@ defmodule ReqLLM.StreamServer do
             end
 
           updated_metadata = StreamMerge.merge_chunk(metadata, chunk, pricing)
-          timing = BuiltinToolTiming.update(timing, chunk)
-          obj_acc = ObjectJSON.push(obj_acc, state.object_json_mode?, public_chunk, chunk)
+          obj_acc = Processor.push_object_json(obj_acc, state.object_json_mode?, public_chunk)
           msg_acc = Message.push(msg_acc, public_chunk)
           telemetry = ReqLLM.Telemetry.observe_public_chunk(telemetry, public_chunk)
 
@@ -1086,24 +991,18 @@ defmodule ReqLLM.StreamServer do
 
   defp dequeue_chunk(state) do
     case :queue.out(state.queue) do
-      {{:value, chunk}, new_queue} ->
-        new_state = %{state | queue: new_queue}
-        {:ok, chunk, new_state}
-
-      {:empty, _} ->
-        {:empty, state}
+      {{:value, chunk}, new_queue} -> {:ok, chunk, %{state | queue: new_queue}}
+      {:empty, _} -> {:empty, state}
     end
   end
 
   defp finalize_stream(state) do
     state = flush_stream_state(state)
 
-    extra_flush_chunks = ObjectJSON.final_chunks(state.object_json_mode?, state.object_acc)
+    extra_flush_chunks =
+      Processor.final_object_chunks(state.object_json_mode?, state.object_acc)
 
-    state =
-      state
-      |> then(&enqueue_chunks(extra_flush_chunks, &1))
-
+    state = enqueue_chunks(extra_flush_chunks, state)
     metadata = extract_final_metadata(state)
 
     state
@@ -1167,7 +1066,7 @@ defmodule ReqLLM.StreamServer do
   end
 
   defp extract_final_metadata(state) do
-    FinalMetadata.build(
+    Processor.final_metadata(
       state.metadata,
       state.http_status,
       state.headers,
@@ -1176,14 +1075,11 @@ defmodule ReqLLM.StreamServer do
     )
   end
 
-  defp error_metadata(state, reason) do
-    state
-    |> extract_final_metadata()
-    |> FinalMetadata.error(reason)
-  end
-
   defp finalize_failed_stream(state, reason) do
-    metadata = error_metadata(state, reason)
+    metadata =
+      state
+      |> extract_final_metadata()
+      |> Processor.error_metadata(reason)
 
     state
     |> Map.put(:status, {:error, reason})
@@ -1192,37 +1088,19 @@ defmodule ReqLLM.StreamServer do
     |> cancel_timeout_budgets()
   end
 
-  defp reply_with_metadata(state) do
-    new_state = %{state | metadata_delivered?: true}
-
-    case finalize_lifecycle(new_state) do
-      {:stop, final_state} -> {:stop, :normal, {:ok, final_state.metadata}, final_state}
-      {:continue, final_state} -> {:reply, {:ok, final_state.metadata}, final_state}
-    end
-  end
-
   defp reply_to_waiting_callers(state) do
     {replied_callers, remaining_callers} =
-      Enum.split_with(state.waiting_callers, fn caller ->
-        can_reply_to_caller?(caller, state)
-      end)
+      Enum.split_with(state.waiting_callers, &can_reply_to_caller?(&1, state))
 
-    # Thread the state through each reply to preserve queue updates
-    updated_state =
-      Enum.reduce(replied_callers, state, fn caller, acc_state ->
-        reply_to_caller(caller, acc_state)
-      end)
-
+    updated_state = Enum.reduce(replied_callers, state, &reply_to_caller/2)
     %{updated_state | waiting_callers: remaining_callers}
   end
 
   defp can_reply_to_caller?(%{type: :next}, state) do
-    not :queue.is_empty(state.queue) or state.status == :done or match?({:error, _}, state.status)
+    not :queue.is_empty(state.queue) or terminal_status?(state.status)
   end
 
-  defp can_reply_to_caller?(%{type: :metadata}, state) do
-    state.status == :done or match?({:error, _}, state.status)
-  end
+  defp can_reply_to_caller?(%{type: :metadata}, state), do: terminal_status?(state.status)
 
   defp reply_to_caller(%{from: from, type: :next} = caller, state) do
     cancel_waiting_caller_timer(caller)
@@ -1246,25 +1124,16 @@ defmodule ReqLLM.StreamServer do
     end
   end
 
-  defp reply_to_caller(%{from: from, type: :metadata} = caller, %{status: :done} = state) do
-    cancel_waiting_caller_timer(caller)
-    GenServer.reply(from, {:ok, state.metadata})
-    %{state | metadata_delivered?: true}
-  end
-
-  defp reply_to_caller(
-         %{from: from, type: :metadata} = caller,
-         %{status: {:error, _reason}} = state
-       ) do
-    cancel_waiting_caller_timer(caller)
-    GenServer.reply(from, {:ok, state.metadata})
-    %{state | metadata_delivered?: true}
-  end
-
   defp reply_to_caller(%{from: from, type: :metadata} = caller, state) do
     cancel_waiting_caller_timer(caller)
-    GenServer.reply(from, {:error, :not_ready})
-    state
+
+    if terminal_status?(state.status) do
+      GenServer.reply(from, {:ok, state.metadata})
+      %{state | metadata_delivered?: true}
+    else
+      GenServer.reply(from, {:error, :not_ready})
+      state
+    end
   end
 
   defp register_waiting_caller(state, from, type, timeout) do
@@ -1331,7 +1200,6 @@ defmodule ReqLLM.StreamServer do
       |> cancel_timeout_budgets()
       |> pop_transport_cancel()
 
-    # Kill HTTP task if running
     if state.http_task && Process.alive?(state.http_task) do
       Process.exit(state.http_task, :cancelled)
     end
@@ -1356,23 +1224,11 @@ defmodule ReqLLM.StreamServer do
   defp handle_timeout_budget(state, kind, timeout) do
     error = ReqLLM.TimeoutBudget.error(kind, timeout)
 
-    new_state =
-      state
-      |> finalize_failed_stream(error)
-      |> reply_to_waiting_callers()
-      |> cleanup_resources()
-
-    case finalize_lifecycle(new_state) do
-      {:stop, final_state} -> {:stop, :normal, final_state}
-      {:continue, final_state} -> {:noreply, final_state}
-    end
-  end
-
-  defp drain_pending_retry_events(state) do
-    pending_retry_events =
-      StreamHooks.drain_retry_events(state.telemetry, state.pending_retry_events)
-
-    %{state | pending_retry_events: pending_retry_events}
+    state
+    |> finalize_failed_stream(error)
+    |> reply_to_waiting_callers()
+    |> cleanup_resources()
+    |> noreply_with_lifecycle()
   end
 
   defp start_timeout_budgets(state) do
@@ -1409,7 +1265,7 @@ defmodule ReqLLM.StreamServer do
   defp reset_stream_idle_timeout(state, chunks) do
     if Enum.any?(chunks, &semantic_progress_chunk?/1) do
       state
-      |> cancel_stream_idle_timeout()
+      |> cancel_timer(:stream_idle_timeout_timer, :stream_idle_timeout_token)
       |> start_stream_idle_timeout()
     else
       state
@@ -1418,22 +1274,19 @@ defmodule ReqLLM.StreamServer do
 
   defp cancel_timeout_budgets(state) do
     state
-    |> cancel_total_timeout()
-    |> cancel_stream_idle_timeout()
+    |> cancel_timer(:total_timeout_timer, :total_timeout_token)
+    |> cancel_timer(:stream_idle_timeout_timer, :stream_idle_timeout_token)
   end
 
-  defp cancel_total_timeout(%{total_timeout_timer: nil} = state), do: state
+  defp cancel_timer(state, timer_key, token_key) do
+    case Map.fetch!(state, timer_key) do
+      nil ->
+        state
 
-  defp cancel_total_timeout(%{total_timeout_timer: timer} = state) do
-    Process.cancel_timer(timer, async: true, info: false)
-    %{state | total_timeout_timer: nil, total_timeout_token: nil}
-  end
-
-  defp cancel_stream_idle_timeout(%{stream_idle_timeout_timer: nil} = state), do: state
-
-  defp cancel_stream_idle_timeout(%{stream_idle_timeout_timer: timer} = state) do
-    Process.cancel_timer(timer, async: true, info: false)
-    %{state | stream_idle_timeout_timer: nil, stream_idle_timeout_token: nil}
+      timer ->
+        Process.cancel_timer(timer, async: true, info: false)
+        state |> Map.put(timer_key, nil) |> Map.put(token_key, nil)
+    end
   end
 
   defp ready_to_stop?(state) do
@@ -1455,9 +1308,9 @@ defmodule ReqLLM.StreamServer do
   end
 
   defp should_schedule_completion_cleanup?(state) do
-    terminal_status?(state.status) and state.metadata_delivered? and not state.stream_requested? and
-      not state.terminal_delivered? and is_integer(state.completion_cleanup_after) and
-      state.completion_cleanup_after >= 0
+    terminal_status?(state.status) and state.metadata_delivered? and
+      not state.stream_requested? and not state.terminal_delivered? and
+      is_integer(state.completion_cleanup_after) and state.completion_cleanup_after >= 0
   end
 
   defp terminal_status?(:done), do: true
@@ -1475,15 +1328,8 @@ defmodule ReqLLM.StreamServer do
 
   defp ensure_completion_cleanup_timer(state), do: state
 
-  defp cancel_completion_cleanup(%{completion_cleanup_timer: nil} = state), do: state
-
-  defp cancel_completion_cleanup(%{completion_cleanup_timer: ref} = state) do
-    Process.cancel_timer(ref)
-    %{state | completion_cleanup_timer: nil, completion_cleanup_token: nil}
-  end
-
-  defp build_http_error(status, chunk, headers) do
-    Failure.api_error(status, chunk, headers)
+  defp cancel_completion_cleanup(state) do
+    cancel_timer(state, :completion_cleanup_timer, :completion_cleanup_token)
   end
 
   defp maybe_emit_stream_stop(state, finish_reason) do

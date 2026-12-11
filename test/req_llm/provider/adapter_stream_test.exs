@@ -1,7 +1,10 @@
 defmodule ReqLLM.Provider.AdapterStreamTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Provider.Adapter
+  alias ReqLLM.Streaming.FinchClient
+  alias ReqLLM.Test.Helpers
 
   @moduletag contract: :provider_extension
 
@@ -9,28 +12,26 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
     @behaviour ReqLLM.Provider
 
     def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-    def attach(request, _model, _opts), do: request
-    def encode_body(request), do: request
-    def decode_response(request_response), do: request_response
+    def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
   defmodule CustomProvider do
     @behaviour ReqLLM.Provider
 
-    def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-    def attach(request, _model, _opts), do: request
-    def encode_body(request), do: request
-    def decode_response(request_response), do: request_response
-    def stream_transport(_model, opts), do: Keyword.fetch!(opts, :transport)
-    def stream_protocol_parser(_model, opts), do: Keyword.fetch!(opts, :parser)
-
-    def attach_stream(model, context, opts, finch_name) do
+    def prepare_request(operation, model, input, opts) do
       request =
-        Finch.build(:post, "https://adapter.example/custom")
-        |> Finch.Request.put_private(:callback_arguments, {model, context, opts, finch_name})
+        Request.new(
+          method: :post,
+          url: "https://adapter.example/custom",
+          private: %{callback_arguments: {operation, model, input, opts}}
+        )
 
       result(opts, {:ok, request})
     end
+
+    def decode_response(_request, _response), do: {:error, :not_implemented}
+    def stream_transport(_model, opts), do: Keyword.fetch!(opts, :transport)
+    def stream_protocol_parser(_model, opts), do: Keyword.fetch!(opts, :parser)
 
     def attach_in_process_stream(model, context, opts) do
       result(
@@ -70,13 +71,31 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
     use ReqLLM.Provider.Defaults
   end
 
-  defmodule LegacyProvider do
+  defmodule CustomPathProvider do
     use ReqLLM.Provider,
-      id: :adapter_stream_legacy,
+      id: :adapter_stream_custom_path,
       default_base_url: "https://adapter.example/v1"
 
-    def streaming_http(model, api_key, _opts) do
-      %{path: "/legacy/#{model.id}", headers: [{"x-legacy-key", api_key}]}
+    @impl ReqLLM.Provider
+    def prepare_request(operation, model_spec, input, opts) do
+      with {:ok, %Request{} = request} <-
+             ReqLLM.Provider.Defaults.prepare_request(
+               __MODULE__,
+               operation,
+               model_spec,
+               input,
+               opts
+             ) do
+        model = Request.get_private(request, :model)
+        api_key = ReqLLM.Keys.get!(model, opts)
+
+        updated =
+          %{request | url: "/custom/#{model.id}"}
+          |> Request.delete_header("authorization")
+          |> Request.put_header("x-custom-key", api_key)
+
+        {:ok, updated}
+      end
     end
   end
 
@@ -107,16 +126,24 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
     assert Adapter.stream_protocol_parser(CustomProvider, model, parser: nil) == nil
   end
 
-  test "Finch startup preserves all arguments and its request", %{model: model, context: context} do
-    opts = [provider_options: [custom: make_ref()], temperature: 0.2, temperature: 0.9]
+  test "streaming preparation preserves all arguments and its request", %{
+    model: model,
+    context: context
+  } do
+    opts = [
+      stream: true,
+      provider_options: [custom: make_ref()],
+      temperature: 0.2,
+      temperature: 0.9
+    ]
 
-    assert {:ok, %Finch.Request{private: %{callback_arguments: arguments}}} =
-             Adapter.attach_stream(CustomProvider, model, context, opts, CustomFinch)
+    assert {:ok, %Request{private: %{callback_arguments: arguments}}} =
+             Adapter.prepare_request(CustomProvider, :chat, model, context, opts)
 
-    assert arguments === {model, context, opts, CustomFinch}
+    assert arguments === {:chat, model, context, opts}
 
-    assert Adapter.attach_stream(CustomProvider, model, context, opts, CustomFinch) ===
-             CustomProvider.attach_stream(model, context, opts, CustomFinch)
+    assert Adapter.prepare_request(CustomProvider, :chat, model, context, opts) ===
+             CustomProvider.prepare_request(:chat, model, context, opts)
   end
 
   test "in-process startup preserves canonical chunks and cancellation without running them", %{
@@ -152,7 +179,7 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
     model: model,
     context: context
   } do
-    opts = [custom: make_ref(), req_http_options: [headers: [{"x-test", "value"}]]]
+    opts = [custom: make_ref(), http_options: [headers: [{"x-test", "value"}]]]
 
     assert {:ok, %{url: "wss://adapter.example", callback_arguments: arguments}} =
              Adapter.attach_websocket_stream(CustomProvider, model, context, opts)
@@ -171,13 +198,6 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
              {:error, {:missing_callback, :attach_in_process_stream, 3}}
 
     assert Adapter.attach_websocket_stream(MinimalProvider, model, context, []) == false
-
-    error =
-      assert_raise UndefinedFunctionError, fn ->
-        Adapter.attach_stream(MinimalProvider, model, context, [], CustomFinch)
-      end
-
-    assert {error.module, error.function, error.arity} == {MinimalProvider, :attach_stream, 4}
   end
 
   test "startup errors and non-local returns stay provider-owned", %{
@@ -185,7 +205,15 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
     context: context
   } do
     callbacks = [
-      fn opts -> Adapter.attach_stream(CustomProvider, model, context, opts, CustomFinch) end,
+      fn opts ->
+        Adapter.prepare_request(
+          CustomProvider,
+          :chat,
+          model,
+          context,
+          Keyword.put(opts, :stream, true)
+        )
+      end,
       fn opts -> Adapter.attach_in_process_stream(CustomProvider, model, context, opts) end,
       fn opts -> Adapter.attach_websocket_stream(CustomProvider, model, context, opts) end
     ]
@@ -204,16 +232,16 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
   end
 
   for {provider, path, auth_header} <- [
-        {DefaultProvider, "/v1/chat/completions", {"Authorization", "Bearer adapter-test-key"}},
+        {DefaultProvider, "/v1/chat/completions", {"authorization", "Bearer adapter-test-key"}},
         {ExplicitDefaultsProvider, "/v1/chat/completions",
-         {"Authorization", "Bearer adapter-test-key"}},
-        {LegacyProvider, "/v1/legacy/custom-model", {"x-legacy-key", "adapter-test-key"}}
+         {"authorization", "Bearer adapter-test-key"}},
+        {CustomPathProvider, "/v1/custom/custom-model", {"x-custom-key", "adapter-test-key"}}
       ] do
     @provider provider
     @path path
     @auth_header auth_header
 
-    test "#{inspect(provider)} keeps inherited Finch preparation and legacy HTTP configuration",
+    test "#{inspect(provider)} keeps inherited streaming preparation and Finch build contract",
          %{
            context: context
          } do
@@ -221,18 +249,26 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
       model = %LLMDB.Model{provider: provider.provider_id(), id: "custom-model"}
       opts = [api_key: "adapter-test-key", stream: true, temperature: 0.3]
 
-      assert {:ok, %Finch.Request{} = request} =
-               Adapter.attach_stream(provider, model, context, opts, CustomFinch)
+      assert {:ok, %Request{} = request} =
+               Adapter.prepare_request(provider, :chat, model, context, opts)
 
-      assert {:ok, request} === provider.attach_stream(model, context, opts, CustomFinch)
+      assert {:ok, request} === provider.prepare_request(:chat, model, context, opts)
 
-      body = request.body |> IO.iodata_to_binary() |> Jason.decode!()
+      body = Helpers.decoded_request_body(request)
       assert body["model"] == "custom-model"
       assert body["stream"] == true
       assert body["temperature"] == 0.3
 
-      assert request.path == @path
-      assert @auth_header in request.headers
+      assert Request.build_uri(request).path == @path
+      {header_name, header_value} = @auth_header
+      assert Helpers.request_header(request, header_name) == header_value
+      assert Helpers.request_header(request, "accept") == "text/event-stream"
+
+      assert {:ok, %Finch.Request{} = finch_request, _http_context, _canonical_json} =
+               FinchClient.build_stream_request(provider, model, context, opts, CustomFinch)
+
+      assert finch_request.path == @path
+      assert Helpers.request_header(finch_request, header_name) == header_value
     end
   end
 end

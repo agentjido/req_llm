@@ -8,11 +8,18 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.Shared do
   def maybe_put_string(map, key, value), do: Map.put(map, key, value)
 
   @doc false
-  def request_model(%Req.Request{} = request) do
-    Req.Request.get_private(request, :req_llm_model) || request.options[:req_llm_model]
+  def request_model(%ReqLLM.HTTP.Request{} = request) do
+    ReqLLM.HTTP.Request.get_private(request, :req_llm_model) ||
+      ReqLLM.HTTP.Request.get_private(request, :model) ||
+      request.options[:req_llm_model]
   end
 
-  def request_model(%{options: options}) do
+  def request_model(%{private: private, options: options})
+      when is_map(private) and is_map(options) do
+    Map.get(private, :req_llm_model) || Map.get(private, :model) || options[:req_llm_model]
+  end
+
+  def request_model(%{options: options}) when is_map(options) do
     options[:req_llm_model]
   end
 

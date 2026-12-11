@@ -9,6 +9,9 @@ end
 # Install fake API keys for tests when not in LIVE mode
 ReqLLM.TestSupport.FakeKeys.install!()
 
+# Start the async-safe HTTP test stubbing harness
+{:ok, _} = ReqLLM.HTTP.Test.start_link()
+
 # Logger level is configured via config/config.exs based on REQ_LLM_DEBUG
 
 # Run all offline tests by default. Integration tests require live services.

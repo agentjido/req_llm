@@ -1,6 +1,6 @@
 defmodule ReqLLM do
   @moduledoc """
-  Main API facade for Req AI.
+  Main API facade for ReqLLM.
 
   Inspired by the Vercel AI SDK, provides a unified interface to AI providers with
   flexible model specifications, rich prompt support, configuration management,
@@ -132,7 +132,7 @@ defmodule ReqLLM do
           model: %{provider: atom(), id: String.t()},
           operation: :chat | :object,
           surface: atom(),
-          transport: :req | :finch | :websocket,
+          transport: :finch | :websocket | :in_process,
           route: %{method: :post | :websocket, path: String.t()},
           options: %{canonical: [atom()], translated: [atom()]},
           fallbacks: [],
@@ -531,11 +531,10 @@ defmodule ReqLLM do
   The stream is lazy and supports backpressure. Metadata collection happens
   concurrently and won't block token delivery. Use `ReqLLM.StreamResponse.close/1`
   for early termination or after direct metadata access to free resources.
-  High-concurrency streaming workloads can tune
-  Finch pool protocols with `:stream_pool_protocols`, capacity with
-  `:stream_pool_size` and `:stream_pool_count`, shard selection with
-  `:stream_pool_strategy`, and checkout behavior with `:stream_pool_timeout`
-  config or per-request `pool_timeout: ...`.
+  High-concurrency workloads can tune Finch pool protocols with
+  `:http_pool_protocols`, capacity with `:http_pool_size` and `:http_pool_count`,
+  shard selection with `:stream_pool_strategy`, and checkout behavior with
+  `:stream_pool_timeout` config or per-request `pool_timeout: ...`.
 
   Use `total_timeout: ...` for a whole-call deadline that includes retries and
   `stream_idle_timeout: ...` to fail a stream that stops making semantic
@@ -545,45 +544,6 @@ defmodule ReqLLM do
 
   """
   defdelegate stream_text(model_spec, messages, opts \\ []), to: Generation
-
-  @doc """
-  **DEPRECATED**: This function will be removed in a future version.
-
-  The streaming API has been redesigned to return a composite `StreamResponse` struct
-  that provides both the stream and metadata. Use `stream_text/3` instead:
-
-      {:ok, response} = ReqLLM.stream_text(model, messages)
-      response.stream |> Enum.each(&IO.write/1)
-
-  For simple text extraction, use:
-
-      text = ReqLLM.StreamResponse.text(response)
-
-  ## Legacy Behavior
-
-  This function currently returns `:ok` and logs a deprecation warning.
-  It will be formally removed in the next major version.
-  """
-  @deprecated "Use stream_text/3 with StreamResponse instead"
-  def stream_text!(_model_spec, _messages, _opts \\ []) do
-    IO.warn("""
-    ReqLLM.stream_text!/3 is deprecated and will be removed in a future version.
-
-    Please migrate to the new streaming API:
-
-    Old code:
-        ReqLLM.stream_text!(model, messages) |> Enum.each(&IO.write/1)
-
-    New code:
-        {:ok, response} = ReqLLM.stream_text(model, messages)
-        response.stream |> Enum.each(&IO.write/1)
-
-    Or for simple text extraction:
-        text = ReqLLM.StreamResponse.text(response)
-    """)
-
-    :ok
-  end
 
   @doc """
   Generates structured data using an AI model with schema validation.
@@ -850,50 +810,6 @@ defmodule ReqLLM do
 
   """
   defdelegate stream_object(model_spec, messages, schema, opts \\ []), to: Generation
-
-  @doc """
-  **DEPRECATED**: This function will be removed in a future version.
-
-  The streaming API has been redesigned to return a composite `StreamResponse` struct
-  that provides both the stream and metadata. Use `stream_object/4` instead:
-
-      {:ok, response} = ReqLLM.stream_object(model, messages, schema)
-      response.stream |> Enum.each(&IO.inspect/1)
-
-  For simple object extraction, use:
-
-      object = ReqLLM.StreamResponse.object(response)
-
-  ## Legacy Parameters
-
-  Same as `stream_object/4`.
-
-  ## Legacy Examples
-
-      ReqLLM.stream_object!("anthropic:claude-3-sonnet", "Generate a character", schema)
-      |> Enum.each(&IO.inspect/1)
-
-  """
-  @deprecated "Use stream_object/4 with StreamResponse instead"
-  def stream_object!(_model_spec, _messages, _schema, _opts \\ []) do
-    IO.warn("""
-    ReqLLM.stream_object!/4 is deprecated and will be removed in a future version.
-
-    Please migrate to the new streaming API:
-
-    Old code:
-        ReqLLM.stream_object!(model, messages, schema) |> Enum.each(&IO.inspect/1)
-
-    New code:
-        {:ok, response} = ReqLLM.stream_object(model, messages, schema)
-        response.stream |> Enum.each(&IO.inspect/1)
-
-    Or for simple object extraction:
-        object = ReqLLM.StreamResponse.object(response)
-    """)
-
-    :ok
-  end
 
   # ===========================================================================
   # Embedding API - Delegated to ReqLLM.Embedding

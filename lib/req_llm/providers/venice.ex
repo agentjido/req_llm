@@ -135,16 +135,11 @@ defmodule ReqLLM.Providers.Venice do
   end
 
   @impl ReqLLM.Provider
-  def encode_body(request) do
-    body = build_body(request)
-    ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
-  end
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    venice_params = opts[:venice_parameters]
 
-  @impl ReqLLM.Provider
-  def build_body(request) do
-    venice_params = request.options[:venice_parameters]
-
-    ReqLLM.Provider.Defaults.default_build_body(request)
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
     |> maybe_put(:venice_parameters, encode_venice_parameters(venice_params))
   end
 
@@ -155,12 +150,4 @@ defmodule ReqLLM.Providers.Venice do
     params
     |> Map.new(fn {k, v} -> {to_string(k), v} end)
   end
-
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_chat
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

@@ -2,12 +2,14 @@ defmodule ReqLLM.Provider.DefaultsTest do
   use ExUnit.Case, async: true
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Pool
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Message.ReasoningDetails
   alias ReqLLM.Provider.Defaults
   alias ReqLLM.Provider.Defaults.ResponseBuilder
   alias ReqLLM.StreamChunk
+  alias ReqLLM.Test.Helpers
 
   @billing_model %LLMDB.Model{
     provider: :openai,
@@ -21,76 +23,64 @@ defmodule ReqLLM.Provider.DefaultsTest do
   }
 
   describe "Finch options" do
-    test "builds current Req options for the application pool and timeout" do
-      merged = Defaults.merge_finch_options([], pool_timeout: 30_000)
+    test "resolves application pool and timeout defaults" do
+      {finch_name, finch_opts, build_opts} =
+        Pool.resolve_finch_options(%{}, pool_timeout: 30_000)
 
-      assert merged[:finch][:name] == ReqLLM.Application.finch_name()
-      assert merged[:finch][:pool_timeout] == 30_000
+      assert finch_name == ReqLLM.Application.finch_name()
+      assert finch_opts[:pool_timeout] == 30_000
+      assert finch_opts[:receive_timeout] == 30_000
+      assert build_opts == []
     end
 
     test "merges caller Finch options with request defaults" do
-      request_options = [finch: [name: MyApp.CustomFinch, pool_tag: :bulk], retry: false]
+      request_options = %{finch: [name: MyApp.CustomFinch, pool_tag: :bulk]}
 
-      merged = Defaults.merge_finch_options(request_options, pool_timeout: 30_000)
+      {finch_name, finch_opts, build_opts} =
+        Pool.resolve_finch_options(request_options, pool_timeout: 30_000)
 
-      assert merged[:finch][:name] == MyApp.CustomFinch
-      assert merged[:finch][:pool_tag] == :bulk
-      assert merged[:finch][:pool_timeout] == 30_000
-      assert merged[:retry] == false
+      assert finch_name == MyApp.CustomFinch
+      assert finch_opts[:pool_timeout] == 30_000
+      assert build_opts == [pool_tag: :bulk]
     end
 
-    test "lets caller Finch options override request defaults" do
-      request_options = [finch: [name: MyApp.CustomFinch, pool_timeout: 60_000]]
+    test "lets caller Finch options set custom pool timeout" do
+      request_options = %{finch: [name: MyApp.CustomFinch, pool_timeout: 60_000]}
 
-      merged = Defaults.merge_finch_options(request_options, pool_timeout: 30_000)
+      {finch_name, finch_opts, _build_opts} = Pool.resolve_finch_options(request_options, [])
 
-      assert merged[:finch][:pool_timeout] == 60_000
+      assert finch_name == MyApp.CustomFinch
+      assert finch_opts[:pool_timeout] == 60_000
     end
 
-    test "does not add a pool name to dynamic Finch pool options" do
-      request_options = [finch: [conn_max_idle_time: 10_000]]
+    test "normalizes atom pool names and clamps infinite receive_timeout pool_timeout" do
+      {finch_name, finch_opts, build_opts} =
+        Pool.resolve_finch_options(%{finch: MyApp.CustomFinch, receive_timeout: :infinity}, [])
 
-      merged = Defaults.merge_finch_options(request_options, pool_timeout: 30_000)
-
-      refute Keyword.has_key?(merged[:finch], :name)
-      assert merged[:finch][:conn_max_idle_time] == 10_000
-      assert merged[:finch][:pool_timeout] == 30_000
+      assert finch_name == MyApp.CustomFinch
+      assert finch_opts[:receive_timeout] == :infinity
+      assert finch_opts[:pool_timeout] == 30_000
+      assert build_opts == []
     end
 
-    test "normalizes a legacy pool name" do
-      request = Req.new() |> Req.Request.merge_options(finch: MyApp.CustomFinch)
+    test "builds dynamic Finch pool options with pool_max_idle_time" do
+      pool_opts = Pool.pool_options(%{pool_max_idle_time: 10_000})
 
-      assert Defaults.finch_option(request) == [finch: [name: MyApp.CustomFinch]]
-    end
-
-    test "preserves current Finch options and merges overrides" do
-      request =
-        Req.new()
-        |> Req.Request.merge_options(finch: [name: MyApp.CustomFinch, pool_tag: :bulk])
-
-      assert Defaults.finch_option(request, pool_timeout: 30_000) ==
-               [
-                 finch: [
-                   name: MyApp.CustomFinch,
-                   pool_tag: :bulk,
-                   pool_timeout: 30_000
-                 ]
-               ]
+      assert pool_opts[:pool_max_idle_time] == 10_000
+      assert pool_opts[:protocols] == [:http1]
     end
   end
 
-  describe "default_build_body/1 embeddings" do
+  describe "default_build_body/4 embeddings" do
     test "includes dimensions from canonical embedding options" do
-      request = %Req.Request{
-        options: %{
-          operation: :embedding,
-          model: "embedding-model",
-          text: "Follow the white rabbit.",
-          dimensions: 32
-        }
-      }
+      model = %LLMDB.Model{provider: :openai, id: "embedding-model"}
 
-      assert Defaults.default_build_body(request) == %{
+      assert Defaults.default_build_body(
+               :embedding,
+               model,
+               "Follow the white rabbit.",
+               dimensions: 32
+             ) == %{
                model: "embedding-model",
                input: "Follow the white rabbit.",
                dimensions: 32
@@ -98,17 +88,15 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
 
     test "keeps provider-specific dimensions precedence" do
-      request = %Req.Request{
-        options: %{
-          operation: :embedding,
-          model: "embedding-model",
-          text: "Follow the white rabbit.",
-          dimensions: 32,
-          provider_options: [dimensions: 64]
-        }
-      }
+      model = %LLMDB.Model{provider: :openai, id: "embedding-model"}
 
-      assert Defaults.default_build_body(request).dimensions == 64
+      assert Defaults.default_build_body(
+               :embedding,
+               model,
+               "Follow the white rabbit.",
+               dimensions: 32,
+               provider_options: [dimensions: 64]
+             ).dimensions == 64
     end
   end
 
@@ -124,11 +112,8 @@ defmodule ReqLLM.Provider.DefaultsTest do
 
     test "encodes text content correctly" do
       test_cases = [
-        # Simple string content
         {%Message{role: :user, content: "Hello"}, "Hello"},
-        # Single text part flattens to string
         {%Message{role: :user, content: [%ContentPart{type: :text, text: "Hello"}]}, "Hello"},
-        # Multiple text parts stay as array
         {%Message{
            role: :user,
            content: [
@@ -543,7 +528,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
       result = Defaults.encode_context_to_openai_format(context, "gpt-4")
 
       [encoded_message] = result.messages
-      # :thinking part stripped, single text part flattened to string
       assert encoded_message.content == "Here is the answer."
       assert encoded_message.reasoning_content == "Let me reason about this..."
     end
@@ -602,11 +586,8 @@ defmodule ReqLLM.Provider.DefaultsTest do
       result = Defaults.encode_context_to_openai_format(context, "gpt-4")
 
       [encoded_message] = result.messages
-      # All parts filtered → empty array collapsed to ""
       assert encoded_message.content == ""
-      # Tool calls still present
       assert length(encoded_message.tool_calls) == 1
-      # reasoning_content emitted for assistant
       assert encoded_message.reasoning_content == "Internal chain-of-thought"
     end
 
@@ -654,7 +635,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
   end
 
-  describe "default_build_body/1 tool results" do
+  describe "default_build_body/4 tool results" do
     test "sends no message metadata for a tool result built from a map" do
       context =
         Context.new([
@@ -671,11 +652,12 @@ defmodule ReqLLM.Provider.DefaultsTest do
           Context.tool_result("call_1", "identify_patient", %{found: false, patients: []})
         ])
 
-      request = %Req.Request{
-        options: %{operation: :chat, model: "gpt-4o", context: context, stream: false}
-      }
+      model = %LLMDB.Model{provider: :openai, id: "gpt-4o"}
 
-      body = request |> Defaults.default_build_body() |> Jason.encode!() |> Jason.decode!()
+      body =
+        Defaults.default_build_body(:chat, model, context, stream: false)
+        |> Jason.encode!()
+        |> Jason.decode!()
 
       refute Enum.any?(body["messages"], &Map.has_key?(&1, "metadata"))
 
@@ -697,7 +679,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
 
     test "decodes responses correctly", %{model: model} do
       test_cases = [
-        # Basic text response
         {%{
            "id" => "chatcmpl-123",
            "model" => "gpt-4",
@@ -720,8 +701,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
 
            assert result.message.content == [%ContentPart{type: :text, text: "Hello there!"}]
          end},
-
-        # Tool call response
         {%{
            "id" => "chatcmpl-456",
            "choices" => [
@@ -749,8 +728,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
            assert Jason.decode!(tool_call.function.arguments) == %{"city" => "New York"}
            assert tool_call.id == "call_123"
          end},
-
-        # Missing fields handled gracefully
         {%{"choices" => [%{"message" => %{"content" => "Hello"}}]},
          fn result ->
            assert result.id == "unknown"
@@ -979,7 +956,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
 
     test "decodes tool calls without type field (Mistral format)", %{model: model} do
-      # Mistral API omits the "type" field in tool_calls, unlike OpenAI
       response_data = %{
         "id" => "chatcmpl-mistral",
         "choices" => [
@@ -992,7 +968,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
                     "name" => "get_weather",
                     "arguments" => ~s({"city":"Paris"})
                   }
-                  # Note: NO "type" => "function" field
                 }
               ]
             },
@@ -1124,14 +1099,12 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
 
     test "decodes streaming events correctly", %{model: model} do
-      # Content delta
       content_event = %{data: %{"choices" => [%{"delta" => %{"content" => "Hello"}}]}}
 
       assert Defaults.default_decode_stream_event(content_event, model) == [
                %StreamChunk{type: :content, text: "Hello"}
              ]
 
-      # Tool call delta with valid JSON
       tool_event = %{
         data: %{
           "choices" => [
@@ -1253,7 +1226,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
 
     test "decodes streaming tool calls without type field (Mistral format)", %{model: model} do
-      # Mistral API omits the "type" field in streaming tool_calls
       mistral_event = %{
         data: %{
           "choices" => [
@@ -1267,7 +1239,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
                       "name" => "get_weather",
                       "arguments" => ~s({"city":"Paris"})
                     }
-                    # Note: NO "type" => "function" field
                   }
                 ]
               }
@@ -1592,10 +1563,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
 
     test "emits terminal error chunk for SSE error event with nested message", %{model: model} do
-      # OpenAI-compatible providers (LMStudio, OpenRouter on overflow, Ollama, vLLM)
-      # return errors mid-stream as `data: {"error": {"message": "..."}}`. Without
-      # an explicit clause these were silently dropped, leaving downstream code
-      # with a finish_reason of `:incomplete` and no diagnostic.
       error_event = %{
         data: %{
           "error" => %{
@@ -1615,8 +1582,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
 
     test "emits terminal error chunk for SSE error event with bare string", %{model: model} do
-      # Some OpenAI-compatible providers send `data: {"error": "message"}` directly
-      # without the nested `message` key. Tolerate that variant too.
       error_event = %{data: %{"error" => "rate limit exceeded"}}
 
       assert [chunk] = Defaults.default_decode_stream_event(error_event, model)
@@ -1627,8 +1592,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
 
     test "error event takes precedence over choices in same payload", %{model: model} do
-      # Defensive: even if a malformed payload contains both `error` and `choices`,
-      # the error must win because `error` is terminal by definition.
       mixed_event = %{
         data: %{
           "error" => %{"message" => "boom"},
@@ -1644,9 +1607,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
 
     test "does not match error event when message is non-string and no fallback hits",
          %{model: model} do
-      # Guard regression: the new clause must require `message` to be a binary.
-      # A non-string `message` (rare but possible from malformed providers) should
-      # fall through to the regular `is_map(data)` clause, which returns [].
       weird_event = %{data: %{"error" => %{"message" => %{"nested" => "thing"}}}}
 
       assert Defaults.default_decode_stream_event(weird_event, model) == []
@@ -1951,21 +1911,19 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
   end
 
-  describe "default_decode_response/1" do
+  describe "default_decode_response/2" do
     test "handles unknown provider prefix in model string without atomizing" do
       req =
-        Req.new()
-        |> Map.update!(:options, fn opts ->
-          Map.merge(opts, %{
+        Helpers.http_request(
+          options: %{
             operation: :chat,
             model: "unknown_provider:model-1",
             context: %Context{messages: []}
-          })
-        end)
+          }
+        )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
+      resp =
+        Helpers.http_response(200, %{
           "id" => "chatcmpl-unknown",
           "model" => "unknown_provider:model-1",
           "choices" => [
@@ -1975,31 +1933,25 @@ defmodule ReqLLM.Provider.DefaultsTest do
             }
           ],
           "usage" => %{"prompt_tokens" => 1, "completion_tokens" => 1, "total_tokens" => 2}
-        }
-      }
+        })
 
-      {returned_req, returned_resp} = Defaults.default_decode_response({req, resp})
-
-      assert returned_req == req
-      assert %ReqLLM.Response{} = returned_resp.body
-      assert returned_resp.body.model == "unknown_provider:model-1"
-      assert returned_resp.body.finish_reason == :stop
+      assert {:ok, %ReqLLM.Response{} = response} = Defaults.default_decode_response(req, resp)
+      assert response.model == "unknown_provider:model-1"
+      assert response.finish_reason == :stop
     end
 
     test "normalizes non-object tool arguments in non-streaming responses" do
       req =
-        Req.new()
-        |> Map.update!(:options, fn opts ->
-          Map.merge(opts, %{
+        Helpers.http_request(
+          options: %{
             operation: :chat,
             model: "groq:llama-3.1-8b-instant",
             context: %Context{messages: []}
-          })
-        end)
+          }
+        )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
+      resp =
+        Helpers.http_response(200, %{
           "id" => "chatcmpl-tool-scalar",
           "model" => "groq:llama-3.1-8b-instant",
           "choices" => [
@@ -2021,15 +1973,14 @@ defmodule ReqLLM.Provider.DefaultsTest do
             }
           ],
           "usage" => %{"prompt_tokens" => 1, "completion_tokens" => 1, "total_tokens" => 2}
-        }
-      }
+        })
 
-      {_returned_req, returned_resp} = Defaults.default_decode_response({req, resp})
-      [tool_call] = returned_resp.body.message.tool_calls
+      assert {:ok, %ReqLLM.Response{} = response} = Defaults.default_decode_response(req, resp)
+      [tool_call] = response.message.tool_calls
 
       assert Jason.decode!(tool_call.function.arguments) == %{}
-      assert returned_resp.body.finish_reason == :tool_calls
-      assert returned_resp.body.message.metadata == %{}
+      assert response.finish_reason == :tool_calls
+      assert response.message.metadata == %{}
     end
   end
 

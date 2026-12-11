@@ -7,8 +7,7 @@ defmodule ReqLLM.StreamPlanningTest do
     RequestPlan,
     StreamChunk,
     Streaming,
-    StreamResponse,
-    StreamServer
+    StreamResponse
   }
 
   defmodule InProcessProvider do
@@ -38,10 +37,10 @@ defmodule ReqLLM.StreamPlanningTest do
       default_base_url: "http://stream-planning.invalid"
 
     @impl ReqLLM.Provider
-    def attach_stream(_model, _context, opts, finch_name) do
+    def prepare_request(operation, _model, _context, opts) do
       send(
         Keyword.fetch!(opts, :test_pid),
-        {:http_attached, Keyword.get(opts, :operation), finch_name}
+        {:http_attached, operation, Keyword.get(opts, :stream)}
       )
 
       {:error, :stop_after_planning}
@@ -117,7 +116,7 @@ defmodule ReqLLM.StreamPlanningTest do
                    test_pid: self()
                  )
 
-        assert_receive {:http_attached, ^operation, ReqLLM.Finch}
+        assert_receive {:http_attached, ^operation, true}
       end
     end
 
@@ -125,79 +124,6 @@ defmodule ReqLLM.StreamPlanningTest do
       assert_raise FunctionClauseError, fn ->
         Streaming.start_stream(InProcessProvider, in_process_model(), context, %{})
       end
-    end
-  end
-
-  describe "StreamServer.start_in_process/5" do
-    for operation <- @all_operations do
-      test "starts the in-process transport with operation #{inspect(operation)}", %{
-        context: context
-      } do
-        operation = unquote(operation)
-        server = start_server(InProcessProvider, in_process_model())
-
-        assert {:ok, task_pid, nil, %{}} =
-                 StreamServer.start_in_process(
-                   server,
-                   InProcessProvider,
-                   in_process_model(),
-                   context,
-                   operation: operation,
-                   test_pid: self()
-                 )
-
-        assert is_pid(task_pid)
-        assert_receive {:in_process_attached, ^operation}
-      end
-    end
-
-    test "rejects non-keyword options", %{context: context} do
-      server = start_server(InProcessProvider, in_process_model())
-
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               StreamServer.start_in_process(
-                 server,
-                 InProcessProvider,
-                 in_process_model(),
-                 context,
-                 [:not_keyword]
-               )
-
-      assert Exception.message(error) =~ "options must be a keyword list"
-    end
-  end
-
-  describe "StreamServer.start_http/6" do
-    for operation <- @all_operations do
-      test "reaches the HTTP stream callback with operation #{inspect(operation)}", %{
-        context: context
-      } do
-        operation = unquote(operation)
-        server = start_server(HttpProvider, http_model())
-
-        assert {:error, {:provider_build_failed, :stop_after_planning}} =
-                 StreamServer.start_http(
-                   server,
-                   HttpProvider,
-                   http_model(),
-                   context,
-                   [operation: operation, test_pid: self()],
-                   :stream_planning_finch
-                 )
-
-        assert_receive {:http_attached, ^operation, :stream_planning_finch}
-      end
-    end
-
-    test "rejects non-keyword options", %{context: context} do
-      server = start_server(HttpProvider, http_model())
-
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               StreamServer.start_http(server, HttpProvider, http_model(), context, [
-                 :not_keyword
-               ])
-
-      assert Exception.message(error) =~ "options must be a keyword list"
     end
   end
 
@@ -235,7 +161,9 @@ defmodule ReqLLM.StreamPlanningTest do
         if operation in @known_operations do
           assert plan.result_policy == ModelOperation.stream_result_policy(operation)
           assert plan.runtime_actions == ModelOperation.runtime_actions(operation)
-          assert {:ok, ^plan} = RequestPlan.from_input(input, InProcessProvider, transport)
+
+          assert {:ok, ^plan} =
+                   RequestPlan.from_input(input, InProcessProvider, transport, stream?: true)
         else
           assert plan.result_policy == nil
           assert plan.runtime_actions == []
@@ -285,11 +213,6 @@ defmodule ReqLLM.StreamPlanningTest do
 
       assert Exception.message(error) =~ "unsupported request-plan transport: :grpc"
     end
-  end
-
-  defp start_server(provider, model) do
-    {:ok, server} = StreamServer.start_link(provider_mod: provider, model: model)
-    server
   end
 
   defp in_process_model, do: %LLMDB.Model{provider: :stream_planning_in_process, id: "model"}

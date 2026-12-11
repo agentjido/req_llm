@@ -1,6 +1,8 @@
 defmodule Provider.Anthropic.OAuthTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response
   alias ReqLLM.Providers.Anthropic.OAuth
   alias ReqLLM.Test.HTTPAdapter
 
@@ -49,8 +51,8 @@ defmodule Provider.Anthropic.OAuthTest do
 
     test "posts the refresh token grant as JSON to the Anthropic token endpoint" do
       adapter = fn request ->
-        assert URI.to_string(request.url) == "https://platform.claude.com/v1/oauth/token"
-        assert Req.Request.get_header(request, "content-type") == ["application/json"]
+        assert Request.build_url(request) == "https://platform.claude.com/v1/oauth/token"
+        assert Request.get_header(request, "content-type") == "application/json"
 
         assert Jason.decode!(request.body) == %{
                  "grant_type" => "refresh_token",
@@ -58,15 +60,15 @@ defmodule Provider.Anthropic.OAuthTest do
                  "refresh_token" => "refresh-token-123"
                }
 
-        {request,
-         %Req.Response{
+        {:ok,
+         Response.new(
            status: 200,
            body: %{
              "access_token" => "fresh-access-token",
              "refresh_token" => "fresh-refresh-token",
              "expires_in" => 3600
            }
-         }}
+         )}
       end
 
       assert {:ok, _credentials} =
@@ -77,8 +79,8 @@ defmodule Provider.Anthropic.OAuthTest do
   end
 
   defp response_adapter(status, body) do
-    fn request ->
-      {request, %Req.Response{status: status, body: body}}
+    fn _request ->
+      {:ok, Response.new(status: status, body: body)}
     end
   end
 end

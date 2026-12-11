@@ -15,10 +15,19 @@ defmodule ReqLLM.OpenAI.Responses.Background do
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
   alias LLMDB.Model
-  alias ReqLLM.{Context, Error, Pricing, PricingContext, Response, TimeoutBudget}
-  alias ReqLLM.Provider.{Defaults, FinishReason, Options}
+  alias ReqLLM.Context
+  alias ReqLLM.Error
+  alias ReqLLM.HTTP.Operation
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTPErrorMapping
+  alias ReqLLM.Pricing
+  alias ReqLLM.PricingContext
+  alias ReqLLM.Provider.FinishReason
+  alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
+  alias ReqLLM.Response
   alias ReqLLM.Usage.Cost
 
   @auth_model %Model{provider: :openai, id: "responses"}
@@ -86,7 +95,7 @@ defmodule ReqLLM.OpenAI.Responses.Background do
   Pass the original `:completion_window` for pricing when it is absent from the
   provider response. `:include` accepts OpenAI response fields such as
   `"reasoning.encrypted_content"`. Use the original project's credentials and
-  any required project header in `:req_http_options`.
+  any required project header in `:http_options`.
   """
   @spec retrieve(String.t(), keyword()) :: {:ok, Response.t()} | {:error, term()}
   def retrieve(id, opts \\ []), do: lookup(:get, id, opts)
@@ -123,40 +132,32 @@ defmodule ReqLLM.OpenAI.Responses.Background do
   end
 
   defp send_request(method, path, model, opts, settings) do
-    with {:ok, http_opts} <- http_options(opts[:req_http_options]) do
-      deadline = TimeoutBudget.deadline(opts)
+    with {:ok, http_opts} <- Operation.fetch_http_options(opts) do
       credential = OpenAI.resolve_request_credential!(model, opts)
       base_url = Options.effective_base_url(OpenAI, model, opts)
       url = String.trim_trailing(base_url, "/") <> path
 
-      timeout =
-        opts[:receive_timeout] || http_opts[:receive_timeout] ||
-          Application.get_env(:req_llm, :receive_timeout, 30_000)
+      default_timeout = Application.get_env(:req_llm, :receive_timeout, 30_000)
+      timeout = Operation.resolve_receive_timeout(opts, http_opts, default_timeout)
 
       request =
         http_opts
-        |> Defaults.merge_finch_options(pool_timeout: timeout)
-        |> Keyword.merge(OpenAI.auth_req_options(credential))
+        |> Keyword.drop([:body, :into])
         |> Keyword.merge(
           method: method,
           url: url,
-          receive_timeout: timeout,
           params: settings[:params] || [],
           body: nil,
-          into: nil,
-          json: settings[:json],
           redirect: false,
-          http_errors: :return,
-          retry: if(method == :get, do: :safe_transient, else: false)
+          retry: if(method == :get, do: :safe_transient, else: false),
+          receive_timeout: timeout,
+          pool_timeout: timeout
         )
-        |> Keyword.reject(fn {key, value} -> key == :json and is_nil(value) end)
-        |> Req.new()
-        |> ReqLLM.Auth.validate_request!(credential)
-        |> ReqLLM.Step.Error.attach()
+        |> maybe_put(:json, settings[:json])
+        |> Operation.build_request()
+        |> Request.put_headers(OpenAI.auth_header_list(credential))
 
-      with {:ok, response} <- TimeoutBudget.request(request, deadline) do
-        decode_response(request, response, model, settings)
-      end
+      Operation.execute(request, [opts: opts], &decode_response(&1, &2, model, settings))
     end
   rescue
     error in Error.Invalid.Parameter -> {:error, error}
@@ -201,7 +202,7 @@ defmodule ReqLLM.OpenAI.Responses.Background do
     end
   end
 
-  defp decode_response(request, %Req.Response{status: 200} = response, model, settings) do
+  defp decode_response(request, %HTTPResponse{status: 200} = response, model, settings) do
     body = ReqLLM.Provider.Utils.ensure_parsed_body(response.body)
 
     with %{"id" => id, "status" => status, "model" => response_model} <- body,
@@ -213,16 +214,19 @@ defmodule ReqLLM.OpenAI.Responses.Background do
 
       request =
         request
-        |> Req.Request.register_options([:context])
-        |> Req.Request.merge_options(context: settings[:context])
-        |> Req.Request.put_private(:req_llm_model, model)
+        |> Request.put_option(:context, settings[:context])
+        |> Request.put_private(:req_llm_model, model)
+        |> Request.put_private(:model, model)
 
-      case ResponsesAPI.decode_response({request, %{response | body: body}}) do
-        {_, %Req.Response{body: %Response{} = decoded}} ->
-          {:ok, enrich_response(decoded, body, model, request.url, settings[:window])}
-
-        {_, error} ->
-          {:error, error}
+      with {:ok, reduction} <-
+             ResponsesAPI.ResponseBuilder.from_buffered(body, model,
+               request: request,
+               context: settings[:context] || %Context{messages: []}
+             ),
+           {:ok, %Response{} = decoded} <-
+             ResponsesAPI.ResponseBuilder.to_response(reduction, []) do
+        url = Request.build_url(request)
+        {:ok, enrich_response(decoded, body, model, url, settings[:window])}
       end
     else
       _ ->
@@ -235,9 +239,8 @@ defmodule ReqLLM.OpenAI.Responses.Background do
     end
   end
 
-  defp decode_response(request, response, _model, _settings) do
-    {_, error} = ReqLLM.Step.Error.handle({request, response})
-    {:error, error}
+  defp decode_response(request, %HTTPResponse{} = response, _model, _settings) do
+    {:error, HTTPErrorMapping.from_http_response(request, response)}
   end
 
   defp resolve_response_model(@auth_model, id) do
@@ -332,13 +335,6 @@ defmodule ReqLLM.OpenAI.Responses.Background do
 
   defp validate_keyword(opts) do
     if Keyword.keyword?(opts), do: :ok, else: invalid("expected a keyword list of options")
-  end
-
-  defp http_options(nil), do: {:ok, []}
-  defp http_options(opts) when is_map(opts), do: http_options(Map.to_list(opts))
-
-  defp http_options(opts) do
-    with :ok <- validate_keyword(opts), do: {:ok, opts}
   end
 
   defp invalid(reason), do: {:error, Error.Invalid.Parameter.exception(parameter: reason)}

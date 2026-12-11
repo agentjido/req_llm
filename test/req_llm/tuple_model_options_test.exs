@@ -324,7 +324,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
 
   test "video tuple defaults change only the corresponding request key" do
     stub_json(VideoHTTP, %{"task_id" => "task-1"})
-    opts = [api_key: "test-key", req_http_options: [plug: {Req.Test, VideoHTTP}]]
+    opts = [api_key: "test-key", http_options: [adapter: {ReqLLM.HTTP.Test, VideoHTTP}]]
     content = [prompt: "A square moves across the frame"]
 
     assert {:ok, _task} =
@@ -388,7 +388,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
       query: "best document",
       documents: ["one", "two"],
       api_key: "test-key",
-      req_http_options: [plug: {Req.Test, RerankHTTP}]
+      http_options: [adapter: {ReqLLM.HTTP.Test, RerankHTTP}]
     ]
 
     assert {:ok, _response} =
@@ -411,7 +411,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
         project_id: "test-project",
         region: "global"
       ],
-      req_http_options: [plug: {Req.Test, OCRHTTP}]
+      http_options: [adapter: {ReqLLM.HTTP.Test, OCRHTTP}]
     ]
 
     capture_io(:stderr, fn ->
@@ -461,35 +461,93 @@ defmodule ReqLLM.TupleModelOptionsTest do
   end
 
   defp openai_opts(owner) do
-    [api_key: "test-key", req_http_options: [plug: {Req.Test, owner}]]
+    [api_key: "test-key", http_options: [adapter: {ReqLLM.HTTP.Test, owner}]]
   end
 
   defp stub_json(owner, response) do
     test_pid = self()
 
-    Req.Test.stub(owner, fn conn ->
-      send(test_pid, {:request_body, owner, conn.body_params})
-      Req.Test.json(conn, response)
+    ReqLLM.HTTP.Test.stub(owner, fn req ->
+      send(test_pid, {:request_body, owner, decode_request_body(req)})
+      ReqLLM.HTTP.Test.json(response)
     end)
   end
 
   defp stub_embedding_json(owner) do
     test_pid = self()
 
-    Req.Test.stub(owner, fn conn ->
-      dimensions = conn.body_params["dimensions"] || 2
-      send(test_pid, {:request_body, owner, conn.body_params})
-      Req.Test.json(conn, embedding_response(dimensions))
+    ReqLLM.HTTP.Test.stub(owner, fn req ->
+      body = decode_request_body(req)
+      dimensions = body["dimensions"] || 2
+      send(test_pid, {:request_body, owner, body})
+      ReqLLM.HTTP.Test.json(embedding_response(dimensions))
     end)
   end
 
   defp stub_audio(owner) do
     test_pid = self()
 
-    Req.Test.stub(owner, fn conn ->
-      send(test_pid, {:request_body, owner, conn.body_params})
-      Plug.Conn.send_resp(conn, 200, "audio-bytes")
+    ReqLLM.HTTP.Test.stub(owner, fn req ->
+      send(test_pid, {:request_body, owner, decode_request_body(req)})
+      ReqLLM.HTTP.Test.binary(200, "audio-bytes", "audio/mpeg")
     end)
+  end
+
+  defp decode_request_body(%ReqLLM.HTTP.Request{body: body} = req) do
+    content_type = ReqLLM.HTTP.Request.get_header(req, "content-type") || ""
+    raw = IO.iodata_to_binary(body || "")
+
+    cond do
+      String.starts_with?(content_type, "multipart/form-data") ->
+        parse_multipart_fields(raw, content_type)
+
+      raw == "" ->
+        %{}
+
+      true ->
+        Jason.decode!(raw)
+    end
+  end
+
+  defp parse_multipart_fields(raw, content_type) do
+    case Regex.run(~r/boundary=([^;\s"]+)/, content_type) do
+      [_, boundary] ->
+        raw
+        |> String.split("--#{boundary}")
+        |> Enum.reduce(%{}, fn part, acc -> parse_multipart_part(part, acc) end)
+
+      _ ->
+        %{}
+    end
+  end
+
+  defp parse_multipart_part(part, acc) do
+    case String.split(part, "\r\n\r\n", parts: 2) do
+      [header_block, value_with_trailing] ->
+        value = String.trim_trailing(value_with_trailing, "\r\n")
+
+        case Regex.run(~r/name="([^"]+)"/, header_block) do
+          [_, name] ->
+            if String.contains?(header_block, "filename=") do
+              Map.put(acc, name, %{filename: extract_filename(header_block)})
+            else
+              Map.put(acc, name, value)
+            end
+
+          _ ->
+            acc
+        end
+
+      _ ->
+        acc
+    end
+  end
+
+  defp extract_filename(header_block) do
+    case Regex.run(~r/filename="([^"]+)"/, header_block) do
+      [_, filename] -> filename
+      _ -> nil
+    end
   end
 
   defp receive_body(owner) do
@@ -501,11 +559,6 @@ defmodule ReqLLM.TupleModelOptionsTest do
     baseline = normalize_body(baseline)
     with_default = normalize_body(with_default)
     assert with_default == Map.put(baseline, key, value)
-  end
-
-  defp normalize_body(%{"file" => %Plug.Upload{} = upload} = body) do
-    normalized_upload = upload |> Map.from_struct() |> Map.delete(:path)
-    Map.put(body, "file", normalized_upload)
   end
 
   defp normalize_body(body), do: body

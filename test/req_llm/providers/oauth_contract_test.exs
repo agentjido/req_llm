@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.OAuthContractTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Response
   alias ReqLLM.Test.HTTPAdapter
 
   @contracts [
@@ -70,14 +71,14 @@ defmodule ReqLLM.Providers.OAuthContractTest do
   end
 
   defp response_adapter(status, body) do
-    fn request ->
-      {request, %Req.Response{status: status, body: body}}
+    fn _request ->
+      {:ok, Response.new(status: status, body: body)}
     end
   end
 
   defp error_adapter(message) do
-    fn request ->
-      {request, RuntimeError.exception(message)}
+    fn _request ->
+      {:error, RuntimeError.exception(message)}
     end
   end
 end

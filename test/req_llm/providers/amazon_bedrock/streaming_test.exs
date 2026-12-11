@@ -3,11 +3,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
 
   import ReqLLM.Test.AmazonBedrockHelpers, only: [build_aws_event_stream_message: 1]
 
-  alias ReqLLM.{Context, Providers.AmazonBedrock}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Providers.AmazonBedrock
 
   describe "parse_stream_protocol/2" do
     test "parses AWS Event Stream binary data" do
-      # Create a simple AWS Event Stream message
       payload = Jason.encode!(%{"type" => "chunk", "data" => "test"})
       binary = build_aws_event_stream_message(payload)
 
@@ -17,7 +18,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
     end
 
     test "handles incomplete data" do
-      # Incomplete prelude
       partial = <<0, 0, 0, 100>>
 
       assert {:incomplete, buffer} = AmazonBedrock.parse_stream_protocol(partial, <<>>)
@@ -25,7 +25,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
     end
 
     test "accumulates with buffer" do
-      # Split a message across two chunks
       payload = Jason.encode!(%{"test" => "data"})
       full_message = build_aws_event_stream_message(payload)
 
@@ -33,10 +32,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
       part1 = binary_part(full_message, 0, split)
       part2 = binary_part(full_message, split, byte_size(full_message) - split)
 
-      # First chunk should be incomplete
       assert {:incomplete, buffer} = AmazonBedrock.parse_stream_protocol(part1, <<>>)
 
-      # Second chunk should complete the message
       assert {:ok, events, <<>>} = AmazonBedrock.parse_stream_protocol(part2, buffer)
       assert length(events) == 1
     end
@@ -93,15 +90,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
 
   describe "decode_stream_event/2" do
     test "decodes native Anthropic events for inference profile models" do
-      # Inference profile models (global.*) may use InvokeModel API which returns
-      # native Anthropic event format, not Converse format
       model =
         LLMDB.Model.new!(%{
           id: "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
           provider: :amazon_bedrock
         })
 
-      # Native Anthropic event from InvokeModel API
       event = %{
         "type" => "content_block_delta",
         "index" => 0,
@@ -119,7 +113,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
           provider: :amazon_bedrock
         })
 
-      # Converse API event format
       event = %{
         "contentBlockDelta" => %{
           "contentBlockIndex" => 0,
@@ -353,7 +346,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
     end
   end
 
-  describe "attach_stream/4" do
+  describe "prepare_request/4 with stream: true" do
     setup do
       model =
         ReqLLM.model!(%{
@@ -372,44 +365,48 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
       {:ok, model: model, context: context, opts: opts}
     end
 
-    test "builds Finch.Request for streaming", %{model: model, context: context, opts: opts} do
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+    test "builds ReqLLM.HTTP.Request for streaming", %{
+      model: model,
+      context: context,
+      opts: opts
+    } do
+      stream_opts = Keyword.put(opts, :stream, true)
 
-      assert %Finch.Request{} = finch_request
-      assert finch_request.method == "POST"
-      assert finch_request.path =~ "/model/"
-      assert finch_request.path =~ "/invoke-with-response-stream"
+      assert {:ok, %Request{} = request} =
+               AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+
+      assert request.method == :post
+      assert Request.build_uri(request).path =~ "/model/"
+      assert Request.build_uri(request).path =~ "/invoke-with-response-stream"
     end
 
     test "includes proper headers", %{model: model, context: context, opts: opts} do
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      stream_opts = Keyword.put(opts, :stream, true)
 
-      headers_map = Map.new(finch_request.headers)
-      assert headers_map["content-type"] == "application/json"
-      assert headers_map["accept"] == "application/vnd.amazon.eventstream"
-      assert Map.has_key?(headers_map, "authorization")
+      assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+      assert {:ok, signed} = Request.run_before_attempt(request)
+
+      assert Request.get_header(signed, "content-type") == "application/json"
+      assert Request.get_header(signed, "accept") == "application/vnd.amazon.eventstream"
+      assert Request.get_header(signed, "authorization") != nil
     end
 
     test "signs request with AWS SigV4", %{model: model, context: context, opts: opts} do
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      stream_opts = Keyword.put(opts, :stream, true)
 
-      # Check for AWS signature in authorization header
-      auth_header = Enum.find(finch_request.headers, fn {k, _} -> k == "authorization" end)
-      assert auth_header != nil
-      {_, auth_value} = auth_header
+      assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+      assert {:ok, signed} = Request.run_before_attempt(request)
+
+      auth_value = Request.get_header(signed, "authorization")
+      assert auth_value != nil
       assert auth_value =~ "AWS4-HMAC-SHA256"
     end
 
     test "uses correct region", %{model: model, context: context, opts: opts} do
-      custom_opts = Keyword.put(opts, :region, "eu-west-1")
+      custom_opts = opts |> Keyword.put(:region, "eu-west-1") |> Keyword.put(:stream, true)
 
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, custom_opts, ReqLLM.Finch)
-
-      assert finch_request.host =~ "eu-west-1"
+      assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, custom_opts)
+      assert Request.build_uri(request).host =~ "eu-west-1"
     end
 
     test "uses a custom base URL with a trailing slash", %{
@@ -418,43 +415,48 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
       opts: opts
     } do
       opts = Keyword.put(opts, :base_url, "http://localhost:4566/bedrock/")
+      stream_opts = Keyword.put(opts, :stream, true)
 
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      assert {:ok, stream_request} =
+               AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-      assert {finch_request.scheme, finch_request.host, finch_request.port} ==
-               {:http, "localhost", 4566}
+      uri = Request.build_uri(stream_request)
+      assert {uri.scheme, uri.host, uri.port} == {"http", "localhost", 4566}
+      assert uri.path =~ ~r{^/bedrock/model/}
 
-      assert finch_request.path =~ ~r{^/bedrock/model/}
-      assert {"host", "localhost:4566"} in finch_request.headers
+      assert {:ok, signed} = Request.run_before_attempt(stream_request)
+      assert Request.get_header(signed, "host") == "localhost:4566"
 
       assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      assert request.url.path =~ ~r{^/bedrock/model/}
+      assert Request.build_uri(request).path =~ ~r{^/bedrock/model/}
 
       embedding_model = ReqLLM.model!("amazon-bedrock:cohere.embed-english-v3")
 
       assert {:ok, request} =
                AmazonBedrock.prepare_request(:embedding, embedding_model, "Hello", opts)
 
-      assert request.url.path == "/bedrock/model/cohere.embed-english-v3/invoke"
+      assert Request.build_uri(request).path == "/bedrock/model/cohere.embed-english-v3/invoke"
     end
 
-    test "includes session token in signed request", %{model: model, context: context, opts: opts} do
+    test "includes session token in signed request", %{
+      model: model,
+      context: context,
+      opts: opts
+    } do
       session_token = "FwoGZXIvYXdzEBYaDHhBTEMPLESessionToken123"
-      opts_with_token = Keyword.put(opts, :session_token, session_token)
 
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, opts_with_token, ReqLLM.Finch)
+      opts_with_token =
+        opts |> Keyword.put(:session_token, session_token) |> Keyword.put(:stream, true)
 
-      # Verify session token is included in headers
-      headers_map = Map.new(finch_request.headers)
-      assert headers_map["x-amz-security-token"] == session_token
+      assert {:ok, request} =
+               AmazonBedrock.prepare_request(:chat, model, context, opts_with_token)
 
-      # Verify the request is still properly signed with the session token
-      auth_header = headers_map["authorization"]
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert Request.get_header(signed, "x-amz-security-token") == session_token
+
+      auth_header = Request.get_header(signed, "authorization")
       assert auth_header != nil
       assert auth_header =~ "AWS4-HMAC-SHA256"
-      # Session token should be included in the signed headers list
       assert auth_header =~ "x-amz-security-token"
     end
   end

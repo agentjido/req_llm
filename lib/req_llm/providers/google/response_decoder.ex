@@ -9,6 +9,8 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
   import ReqLLM.Providers.Google.Usage,
     only: [convert_google_usage: 1, google_image_usage: 1, google_tool_usage: 2]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Provider.Defaults.OpenAIDecoder
   alias ReqLLM.Providers.Google.InteractionsAPI
   alias ReqLLM.Providers.Google.ResponseBuilder
@@ -50,63 +52,109 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
     end
   end
 
-  def decode_response({req, resp}) do
-    if interactions_request?(req) do
-      InteractionsAPI.decode_response({req, resp})
-    else
-      decode_generate_content_response({req, resp})
+  @spec decode_response(Request.t(), HTTPResponse.t()) :: {:ok, term()} | {:error, Exception.t()}
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
+    operation = Request.get_private(req, :operation) || Request.get_option(req, :operation)
+
+    cond do
+      operation == :evaluate ->
+        ReqLLM.Evaluation.Protocol.decode_response(req, resp)
+
+      interactions_request?(req) ->
+        InteractionsAPI.decode_response(req, resp)
+
+      true ->
+        decode_generate_content_response(req, resp, operation)
     end
   end
 
-  defp decode_generate_content_response({req, resp}) do
-    case resp.status do
-      200 ->
-        operation = req.options[:operation]
-        is_streaming = req.options[:stream] == true
+  @spec decode_body(term(), LLMDB.Model.t(), keyword()) ::
+          {:ok, term()} | {:error, Exception.t()}
+  def decode_body(body, %LLMDB.Model{} = model, opts \\ []) when is_list(opts) do
+    parsed_body = ensure_parsed_body(body)
+    operation = Keyword.get(opts, :operation)
 
-        case operation do
-          :embedding ->
-            body = ensure_parsed_body(resp.body)
-            normalized = normalize_embedding_response(body)
-            {req, %{resp | body: normalized}}
+    case operation do
+      :embedding ->
+        {:ok, normalize_embedding_response(parsed_body)}
 
-          :image when not is_streaming ->
-            model_name = ReqLLM.ModelId.normalize(req.options[:model], "google")
-            body = ensure_parsed_body(resp.body)
-            merged_response = decode_image_response(req, model_name, body)
-            {req, %{resp | body: merged_response}}
+      :image ->
+        req_or_ctx = Keyword.get(opts, :request) || %{options: opts}
+        {:ok, decode_image_response(req_or_ctx, model.id, parsed_body)}
 
-          :object when not is_streaming ->
-            {req, %{resp | body: decode_buffered_generation(req, resp, :object)}}
+      :object ->
+        {:ok, decode_buffered_generation(parsed_body, model, :object, opts)}
 
-          _ when is_streaming ->
-            ReqLLM.Provider.Defaults.default_decode_response({req, resp})
-
-          _ ->
-            {req, %{resp | body: decode_buffered_generation(req, resp, :chat)}}
-        end
-
-      status ->
-        err = ReqLLM.HTTPErrorMapping.api_response("Google API error", status, resp.body)
-
-        {req, err}
+      _other ->
+        {:ok, decode_buffered_generation(parsed_body, model, :chat, opts)}
     end
   end
 
-  defp decode_buffered_generation(req, resp, operation) do
-    model_name = ReqLLM.ModelId.normalize(req.options[:model], "google")
-    model = LLMDB.Model.new!(%{id: model_name, provider: :google})
-    body = ensure_parsed_body(resp.body)
-
-    opts = [
-      context: req.options[:context] || %ReqLLM.Context{messages: []},
+  defp decode_generate_content_response(req, %HTTPResponse{status: status} = resp, operation)
+       when status in 200..299 do
+    decode_body(resp.body, resolve_model(req),
       operation: operation,
-      request_options: req.options
+      context: resolve_context(req),
+      request_options: resolve_request_options(req),
+      request: req
+    )
+  end
+
+  defp decode_generate_content_response(_req, %HTTPResponse{status: status} = resp, _operation) do
+    {:error, ReqLLM.HTTPErrorMapping.api_response("Google API error", status, resp.body)}
+  end
+
+  defp decode_buffered_generation(body, model, operation, opts) do
+    request_options = normalize_request_options(Keyword.get(opts, :request_options, %{}))
+
+    builder_opts = [
+      context: Keyword.get(opts, :context) || %ReqLLM.Context{messages: []},
+      operation: operation,
+      request_options: request_options
     ]
 
-    {:ok, reduction} = ResponseBuilder.from_buffered(body, model, opts)
-    {:ok, response} = ResponseBuilder.to_response(reduction, opts)
+    {:ok, reduction} = ResponseBuilder.from_buffered(body, model, builder_opts)
+    {:ok, response} = ResponseBuilder.to_response(reduction, builder_opts)
     response
+  end
+
+  defp normalize_request_options(opts) when is_map(opts), do: opts
+  defp normalize_request_options(opts) when is_list(opts), do: Map.new(opts)
+  defp normalize_request_options(_opts), do: %{}
+
+  defp resolve_model(req) do
+    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+      %LLMDB.Model{} = model ->
+        model
+
+      _other ->
+        model_name = resolve_model_name(req)
+        LLMDB.Model.new!(%{id: model_name, provider: :google})
+    end
+  end
+
+  defp resolve_model_name(req) do
+    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+      %LLMDB.Model{id: id} -> id
+      _other -> ReqLLM.ModelId.normalize(Request.get_option(req, :model), "google")
+    end
+  end
+
+  defp resolve_context(req) do
+    Request.get_private(req, :context) ||
+      Request.get_option(req, :context) ||
+      %ReqLLM.Context{messages: []}
+  end
+
+  defp resolve_request_options(req) do
+    private_opts =
+      case Request.get_private(req, :options) do
+        opts when is_list(opts) -> Map.new(opts)
+        opts when is_map(opts) -> opts
+        _other -> %{}
+      end
+
+    Map.merge(private_opts, req.options)
   end
 
   def buffered_output(body, model, opts) do
@@ -308,8 +356,6 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
             |> Enum.filter(&Map.has_key?(&1, "text"))
             |> Enum.map_join("", & &1["text"])
 
-          # Return as text content (like OpenAI json_schema mode)
-          # ReqLLM.Response.unwrap_object will parse the JSON
           %{
             "message" => %{
               "role" => "assistant",
@@ -404,8 +450,6 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
         }
       }
 
-      # Preserve thoughtSignature from Gemini response so consumers can
-      # cache and round-trip it for multi-turn tool calling with thinking models
       case Map.get(part, "thoughtSignature") do
         nil -> tc
         sig -> Map.put(tc, "thought_signature", sig)

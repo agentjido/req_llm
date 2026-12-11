@@ -228,7 +228,6 @@ defmodule ReqLLM.ModelOperationTest do
         assert descriptor.evidence_category == unquote(category)
         assert descriptor.runtime_actions == unquote(actions)
         assert descriptor.stream_result_policy == unquote(stream_result)
-        assert ModelOperation.evidence_category(operation) == unquote(category)
         assert ModelOperation.runtime_actions(operation) == unquote(actions)
         assert ModelOperation.result_policy(operation) == unquote(Macro.escape(result))
       end
@@ -284,7 +283,7 @@ defmodule ReqLLM.ModelOperationTest do
         }
 
         assert {:ok, %ReqLLM.RequestPlan{operation: ^operation}} =
-                 ReqLLM.RequestPlan.from_input(input, __MODULE__, :req)
+                 ReqLLM.RequestPlan.from_input(input, __MODULE__, :finch)
       end
 
       invalid_input = %ReqLLM.RequestPlan.Input{
@@ -295,7 +294,7 @@ defmodule ReqLLM.ModelOperationTest do
       }
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               ReqLLM.RequestPlan.from_input(invalid_input, __MODULE__, :req)
+               ReqLLM.RequestPlan.from_input(invalid_input, __MODULE__, :finch)
 
       assert message == "unsupported request-plan operation: :text"
     end

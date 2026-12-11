@@ -2,6 +2,7 @@ defmodule ReqLLM.CompactionExecutionTest do
   use ExUnit.Case, async: true
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Response
@@ -19,6 +20,9 @@ defmodule ReqLLM.CompactionExecutionTest do
     def prepare_request(operation, model, input, opts) do
       Keyword.fetch!(opts, :prepare).(operation, model, input, opts)
     end
+
+    @impl true
+    def decode_response(_request, response), do: {:ok, response.body}
   end
 
   setup_all do
@@ -52,7 +56,7 @@ defmodule ReqLLM.CompactionExecutionTest do
 
     prepare = fn :compact, %LLMDB.Model{id: "custom-compactor"}, context, opts ->
       send(owner, {:prepared, context, opts})
-      {:ok, WorkflowHTTP.request(%Req.Response{status: 201, body: response})}
+      {:ok, WorkflowHTTP.request(%HTTPResponse{status: 201, body: response})}
     end
 
     assert {:ok, compacted} =
@@ -60,7 +64,7 @@ defmodule ReqLLM.CompactionExecutionTest do
                prepare: prepare,
                operation: :chat,
                schema: schema,
-               req_http_options: %{receive_timeout: 1234},
+               http_options: %{receive_timeout: 1234},
                duplicate: :first,
                duplicate: :second
              )
@@ -69,7 +73,7 @@ defmodule ReqLLM.CompactionExecutionTest do
     assert part == ContentPart.text("Hello")
     assert opts[:operation] == :compact
     assert opts[:schema] == schema
-    assert opts[:req_http_options] == %{receive_timeout: 1234}
+    assert opts[:http_options] == %{receive_timeout: 1234}
     assert Keyword.get_values(opts, :duplicate) == [:first, :second]
     refute_received {:prepared, _, _}
 
@@ -78,11 +82,13 @@ defmodule ReqLLM.CompactionExecutionTest do
       | metadata: %{compaction_response_id: "cmp_1", responses_replay: replay}
     }
 
-    assert compacted == %{
+    assert %{compacted | usage: Map.take(compacted.usage, [:input_tokens, :output_tokens])} == %{
              response
              | message: expected_message,
                context: Context.new([expected_message])
            }
+
+    assert compacted.usage.total_tokens == 15
   end
 
   test "keeps a decoded Response without a message unchanged" do
@@ -94,7 +100,7 @@ defmodule ReqLLM.CompactionExecutionTest do
     }
 
     prepare = fn :compact, _model, _input, _opts ->
-      {:ok, WorkflowHTTP.request(%Req.Response{status: 200, body: response})}
+      {:ok, WorkflowHTTP.request(%HTTPResponse{status: 200, body: response})}
     end
 
     assert ReqLLM.compact_context(@model, nil, previous_response_id: "stored", prepare: prepare) ==
@@ -108,7 +114,7 @@ defmodule ReqLLM.CompactionExecutionTest do
       body = %{"error" => "not a decoded response"}
 
       prepare = fn :compact, _model, _input, _opts ->
-        {:ok, WorkflowHTTP.request(%Req.Response{status: @status, body: body})}
+        {:ok, WorkflowHTTP.request(%HTTPResponse{status: @status, body: body})}
       end
 
       assert {:error, %ReqLLM.Error.API.Request{} = error} =
@@ -123,17 +129,21 @@ defmodule ReqLLM.CompactionExecutionTest do
     end
   end
 
-  test "passes preparation and transport errors through unchanged" do
-    for error <- [{:compaction_rejected, :context}, %Req.TransportError{reason: :closed}] do
-      prepare = fn :compact, _model, _input, _opts ->
-        case error do
-          %Req.TransportError{} -> {:ok, WorkflowHTTP.request(error)}
-          _ -> {:error, error}
-        end
-      end
+  test "passes preparation errors through and wraps transport errors" do
+    prepare_err = {:compaction_rejected, :context}
 
-      assert ReqLLM.compact_context(@model, "Hello", prepare: prepare) == {:error, error}
-    end
+    assert ReqLLM.compact_context(@model, "Hello",
+             prepare: fn :compact, _model, _input, _opts -> {:error, prepare_err} end
+           ) == {:error, prepare_err}
+
+    transport_err = %Mint.TransportError{reason: :closed}
+
+    assert {:error, %ReqLLM.Error.API.Request{cause: ^transport_err}} =
+             ReqLLM.compact_context(@model, "Hello",
+               prepare: fn :compact, _model, _input, _opts ->
+                 {:ok, WorkflowHTTP.request(transport_err)}
+               end
+             )
   end
 
   test "enforces the original total timeout after provider preparation" do
@@ -147,7 +157,7 @@ defmodule ReqLLM.CompactionExecutionTest do
          send(owner, :unexpected_compaction_request)
 
          {request,
-          %Req.Response{
+          %HTTPResponse{
             status: 200,
             body: %Response{model: "custom-compactor", id: "cmp_late", context: Context.new([])}
           }}
@@ -167,7 +177,7 @@ defmodule ReqLLM.CompactionExecutionTest do
          receive do
            :finish_request ->
              {request,
-              %Req.Response{
+              %HTTPResponse{
                 status: 200,
                 body: %Response{
                   model: "custom-compactor",

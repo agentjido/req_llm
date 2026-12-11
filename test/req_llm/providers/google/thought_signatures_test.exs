@@ -9,7 +9,7 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
   alias ReqLLM.Providers.Google
 
   describe "body encoding & context translation" do
-    test "encode_body uses preserved tool call thought signature metadata" do
+    test "build_body uses preserved tool call thought signature metadata" do
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
 
       tool_call =
@@ -23,17 +23,10 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
           Context.assistant("", tool_calls: [tool_call])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       [function_call_part] =
         decoded["contents"]
@@ -201,9 +194,10 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
         ]
       }
 
-      request = %Req.Request{options: [model: model.id, context: context, stream: false]}
-      body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
-      assert {:ok, stream_request} = Google.attach_stream(model, context, [api_key: "test"], nil)
+      body = :chat |> Google.build_body(model, context, stream: false) |> decoded_request_body()
+
+      stream_body =
+        :chat |> Google.build_body(model, context, stream: true) |> decoded_request_body()
 
       expected = [
         %{"role" => "user", "parts" => [%{"text" => "Question"}]},
@@ -217,7 +211,7 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
       ]
 
       assert body["contents"] == expected
-      assert Jason.decode!(stream_request.body)["contents"] == expected
+      assert stream_body["contents"] == expected
     end
 
     test "encoder accepts persisted string-key text signature metadata" do
@@ -274,22 +268,14 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
         }
       }
 
-      mock_resp = %Req.Response{
-        status: 200,
-        body: google_response
-      }
+      mock_resp = http_response(200, google_response)
 
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
       context = context_fixture()
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: false, model: model.model]
-      }
+      mock_req = http_request(private: %{model: model, context: context, operation: :chat})
 
-      {_req, resp} = Google.decode_response({mock_req, mock_resp})
-
-      assert %ReqLLM.Response{} = resp.body
-      response = resp.body
+      assert {:ok, %ReqLLM.Response{} = response} = Google.decode_response(mock_req, mock_resp)
 
       assert response.message.reasoning_details != nil
       assert length(response.message.reasoning_details) == 1
@@ -323,25 +309,18 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
         }
       }
 
-      mock_resp = %Req.Response{
-        status: 200,
-        body: google_response
-      }
+      mock_resp = http_response(200, google_response)
 
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
       context = context_fixture()
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: false, model: model.model]
-      }
+      mock_req = http_request(private: %{model: model, context: context, operation: :chat})
 
-      {_req, resp} = Google.decode_response({mock_req, mock_resp})
-
-      assert %ReqLLM.Response{} = resp.body
-      assert resp.body.message.reasoning_details == nil
+      assert {:ok, %ReqLLM.Response{} = response} = Google.decode_response(mock_req, mock_resp)
+      assert response.message.reasoning_details == nil
     end
 
-    test "encode_body includes thought parts from assistant message reasoning_details" do
+    test "build_body includes thought parts from assistant message reasoning_details" do
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
 
       reasoning_detail = %ReqLLM.Message.ReasoningDetails{
@@ -367,16 +346,10 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
 
       context = %ReqLLM.Context{messages: [user_message, assistant_message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       assert is_list(decoded["contents"])
       assert length(decoded["contents"]) == 2
@@ -396,7 +369,7 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
       refute Map.has_key?(text_part, "thought")
     end
 
-    test "encode_body skips non-Google reasoning_details with warning" do
+    test "build_body skips non-Google reasoning_details with warning" do
       import ExUnit.CaptureLog
 
       {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
@@ -419,18 +392,12 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
 
       context = %ReqLLM.Context{messages: [assistant_message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
       log =
         capture_log(fn ->
-          updated_request = Google.encode_body(mock_request)
-          decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+          decoded =
+            :chat
+            |> Google.build_body(model, context, stream: false)
+            |> decoded_request_body()
 
           [model_msg] = decoded["contents"]
           parts = model_msg["parts"]
@@ -454,9 +421,9 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
   end
 
   defp decode_text_signature_response(body, model, context) do
-    request = %Req.Request{options: [model: model.id, context: context, stream: false]}
-    {_, response} = Google.decode_response({request, %Req.Response{status: 200, body: body}})
-    response.body
+    request = http_request(private: %{model: model, context: context, operation: :chat})
+    {:ok, response} = Google.decode_response(request, http_response(200, body))
+    response
   end
 
   defp google_text_signature_chunks(parts, model) do
@@ -482,11 +449,13 @@ defmodule ReqLLM.Providers.Google.ThoughtSignaturesTest do
   defp assert_text_signature_replay(response, model, expected_parts) do
     context = Context.new(response.context.messages ++ [Context.user("Continue")])
 
-    assert {:ok, stream_request} = Google.attach_stream(model, context, [api_key: "test"], nil)
-    stream_body = Jason.decode!(stream_request.body)
+    assert {:ok, stream_request} =
+             Google.prepare_request(:chat, model, context, api_key: "test", stream: true)
+
+    stream_body = decoded_request_body(stream_request)
 
     assert {:ok, request} = Google.prepare_request(:chat, model, context, api_key: "test")
-    body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+    body = decoded_request_body(request)
 
     for encoded <- [stream_body, body] do
       [assistant] = Enum.filter(encoded["contents"], &(&1["role"] == "model"))

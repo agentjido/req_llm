@@ -2,6 +2,8 @@ defmodule ReqLLM.Providers.MinimaxTest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Minimax, async: true
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Message.ReasoningDetails
   alias ReqLLM.Provider.ResponseBuilder
   alias ReqLLM.Providers.Minimax
@@ -82,13 +84,13 @@ defmodule ReqLLM.Providers.MinimaxTest do
     }
 
     for encoded <- [body, Jason.encode!(body)] do
-      assert {_,
+      assert {:error,
               %ReqLLM.Error.API.Request{
                 status: 200,
                 provider_code: "1004",
                 reason: "authentication failed"
               }} =
-               Minimax.decode_response({Req.new(), %Req.Response{status: 200, body: encoded}})
+               Minimax.decode_response(http_request(), http_response(200, encoded))
     end
   end
 
@@ -107,14 +109,14 @@ defmodule ReqLLM.Providers.MinimaxTest do
       {:ok, request} =
         Minimax.prepare_request(:chat, minimax_m3_1_model(), "Hello world", [])
 
-      assert request.options[:max_completion_tokens] == 131_072
+      assert decoded_request_body(request)["max_completion_tokens"] == 131_072
     end
 
     test "prepare_request preserves an explicit token limit at the model output budget" do
       {:ok, request} =
         Minimax.prepare_request(:chat, minimax_m3_1_model(), "Hello world", max_tokens: 524_288)
 
-      assert request.options[:max_completion_tokens] == 524_288
+      assert decoded_request_body(request)["max_completion_tokens"] == 524_288
     end
 
     test "prepare_request caps the object-generation token default" do
@@ -126,7 +128,7 @@ defmodule ReqLLM.Providers.MinimaxTest do
           compiled_schema: compiled_schema
         )
 
-      assert request.options[:max_completion_tokens] == 131_072
+      assert decoded_request_body(request)["max_completion_tokens"] == 131_072
     end
 
     test "prepare_request rejects embedding operations" do
@@ -269,20 +271,16 @@ defmodule ReqLLM.Providers.MinimaxTest do
       assert warnings == []
     end
 
-    test "encode_body emits MiniMax-compatible chat body" do
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "MiniMax-M2.7",
+    test "build_body emits MiniMax-compatible chat body" do
+      body =
+        Minimax.build_body(:chat, minimax_model(), context_fixture(),
           stream: false,
           max_tokens: 256,
           max_completion_tokens: 256,
           reasoning_split: true
-        ]
-      }
+        )
 
-      encoded_request = Minimax.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["model"] == "MiniMax-M2.7"
       assert decoded["max_completion_tokens"] == 256
@@ -291,62 +289,44 @@ defmodule ReqLLM.Providers.MinimaxTest do
       assert is_list(decoded["messages"])
     end
 
-    test "encode_body can disable reasoning_split explicitly" do
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "MiniMax-M2.7",
+    test "build_body can disable reasoning_split explicitly" do
+      body =
+        Minimax.build_body(:chat, minimax_model(), context_fixture(),
           stream: false,
           reasoning_split: false
-        ]
-      }
+        )
 
-      encoded_request = Minimax.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["reasoning_split"] == false
     end
 
-    test "encode_body forwards reasoning_effort and thinking" do
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "MiniMax-M3.1-Flash",
+    test "build_body forwards reasoning_effort and thinking" do
+      decoded =
+        Minimax.build_body(:chat, minimax_m3_1_model(), context_fixture(),
           stream: false,
           reasoning_effort: :xhigh,
           thinking: %{type: "adaptive"}
-        ]
-      }
-
-      decoded =
-        request
-        |> Minimax.encode_body()
-        |> ReqLLM.Test.Helpers.json_body()
+        )
+        |> decoded_request_body()
 
       assert decoded["reasoning_effort"] == "xhigh"
       assert decoded["thinking"] == %{"type" => "adaptive"}
       assert decoded["reasoning_split"] == true
     end
 
-    test "encode_body reads reasoning controls passed through provider_options" do
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "MiniMax-M3.1-Flash",
+    test "build_body reads reasoning controls passed through provider_options" do
+      decoded =
+        Minimax.build_body(:chat, minimax_m3_1_model(), context_fixture(),
           stream: false,
           provider_options: [reasoning_effort: "max"]
-        ]
-      }
-
-      decoded =
-        request
-        |> Minimax.encode_body()
-        |> ReqLLM.Test.Helpers.json_body()
+        )
+        |> decoded_request_body()
 
       assert decoded["reasoning_effort"] == "max"
     end
 
-    test "encode_body converts normalized MiniMax reasoning_details back to provider wire shape" do
+    test "build_body converts normalized MiniMax reasoning_details back to provider wire shape" do
       reasoning_details = [
         %ReasoningDetails{
           text: "I should call the tool.\n",
@@ -368,17 +348,13 @@ defmodule ReqLLM.Providers.MinimaxTest do
           |> Map.put(:reasoning_details, reasoning_details)
         ])
 
-      request = %Req.Request{
-        options: [
-          context: context,
-          model: "MiniMax-M2.7",
+      body =
+        Minimax.build_body(:chat, minimax_model(), context,
           stream: false,
           reasoning_split: true
-        ]
-      }
+        )
 
-      encoded_request = Minimax.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      decoded = decoded_request_body(body)
       assistant = Enum.at(decoded["messages"], 1)
 
       assert [
@@ -406,48 +382,47 @@ defmodule ReqLLM.Providers.MinimaxTest do
         openai_format_json_fixture(model: "MiniMax-M2.7", content: "Final answer")
         |> put_in(["choices", Access.at(0), "message", "reasoning_details"], reasoning_details)
 
-      mock_resp = %Req.Response{status: 200, body: body}
+      mock_resp = http_response(200, body)
 
-      mock_req = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "MiniMax-M2.7",
-          operation: :chat
-        ]
-      }
+      mock_req =
+        http_request(
+          private: %{
+            context: context_fixture(),
+            model: minimax_model(),
+            operation: :chat
+          }
+        )
 
-      {_req, decoded_resp} = Minimax.decode_response({mock_req, mock_resp})
+      assert {:ok, response} = Minimax.decode_response(mock_req, mock_resp)
 
-      assert [%ReqLLM.Message.ReasoningDetails{} = detail] =
-               decoded_resp.body.message.reasoning_details
+      assert [%ReqLLM.Message.ReasoningDetails{} = detail] = response.message.reasoning_details
 
       assert detail.text == "Thinking"
       assert detail.provider == :minimax
       assert detail.format == "minimax-response-v1"
       assert detail.index == 0
       assert detail.provider_data == %{"type" => "reasoning.text"}
-      assert List.last(decoded_resp.body.context.messages).reasoning_details == [detail]
+      assert List.last(response.context.messages).reasoning_details == [detail]
     end
   end
 
   describe "streaming support" do
-    test "attach_stream builds translated streaming request" do
-      {:ok, finch_request} =
-        Minimax.attach_stream(
-          minimax_model(),
-          context_fixture(),
-          [api_key: "test-key-12345", max_tokens: 128, presence_penalty: 0.1],
-          MyApp.Finch
+    test "prepare_request builds translated streaming request" do
+      {:ok, request} =
+        Minimax.prepare_request(:chat, minimax_model(), context_fixture(),
+          api_key: "test-key-12345",
+          max_tokens: 128,
+          presence_penalty: 0.1,
+          stream: true
         )
 
-      assert %Finch.Request{} = finch_request
-      assert finch_request.method == "POST"
-      assert String.contains?(finch_request.path, "/chat/completions")
+      assert %Request{} = request
+      assert request.method == :post
+      assert String.contains?(Request.build_uri(request).path, "/chat/completions")
+      assert request_header(request, "authorization") == "Bearer test-key-12345"
+      assert request_header(request, "accept") == "text/event-stream"
 
-      headers_map = Map.new(finch_request.headers)
-      assert headers_map["Authorization"] == "Bearer test-key-12345"
-
-      decoded = Jason.decode!(finch_request.body)
+      decoded = decoded_request_body(request)
       assert decoded["stream"] == true
       assert decoded["reasoning_split"] == true
       assert decoded["max_completion_tokens"] == 128
@@ -455,29 +430,26 @@ defmodule ReqLLM.Providers.MinimaxTest do
       refute Map.has_key?(decoded, "presence_penalty")
     end
 
-    test "attach_stream caps the metadata-derived token limit at the recommended value" do
-      {:ok, finch_request} =
-        Minimax.attach_stream(
-          minimax_m3_1_model(),
-          context_fixture(),
-          [api_key: "test-key-12345"],
-          MyApp.Finch
+    test "prepare_request streaming caps metadata-derived token limit at recommended value" do
+      {:ok, request} =
+        Minimax.prepare_request(:chat, minimax_m3_1_model(), context_fixture(),
+          api_key: "test-key-12345",
+          stream: true
         )
 
-      decoded = Jason.decode!(finch_request.body)
+      decoded = decoded_request_body(request)
       assert decoded["max_completion_tokens"] == 131_072
     end
 
-    test "attach_stream preserves an explicit token limit at the model output budget" do
-      {:ok, finch_request} =
-        Minimax.attach_stream(
-          minimax_m3_1_model(),
-          context_fixture(),
-          [api_key: "test-key-12345", max_tokens: 524_288],
-          MyApp.Finch
+    test "prepare_request streaming preserves explicit token limit at model output budget" do
+      {:ok, request} =
+        Minimax.prepare_request(:chat, minimax_m3_1_model(), context_fixture(),
+          api_key: "test-key-12345",
+          max_tokens: 524_288,
+          stream: true
         )
 
-      decoded = Jason.decode!(finch_request.body)
+      decoded = decoded_request_body(request)
       assert decoded["max_completion_tokens"] == 524_288
     end
 
@@ -573,19 +545,18 @@ defmodule ReqLLM.Providers.MinimaxTest do
           [reasoning_detail]
         )
 
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "MiniMax-M2.7",
-          operation: :chat
-        ]
-      }
+      request =
+        http_request(
+          private: %{
+            context: context_fixture(),
+            model: minimax_model(),
+            operation: :chat
+          }
+        )
 
-      {_request, response} =
-        Minimax.decode_response({request, %Req.Response{status: 200, body: body}})
+      assert {:ok, response} = Minimax.decode_response(request, http_response(200, body))
 
-      assert metadata_chunk.metadata.reasoning_details ==
-               response.body.message.reasoning_details
+      assert metadata_chunk.metadata.reasoning_details == response.message.reasoning_details
 
       assert [
                %ReasoningDetails{
@@ -606,13 +577,13 @@ defmodule ReqLLM.Providers.MinimaxTest do
 
       {:ok, request} = Minimax.prepare_request(:image, model, "A red square", api_key: "test-key")
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/image_generation"
+      assert %Request{} = request
+      assert request.url == "/image_generation"
       assert request.method == :post
-      assert request.options[:base_url] == "https://api.minimax.io/v1"
-      assert request.options[:api_mod] == ImagesAPI
-      assert request.options[:prompt] == "A red square"
-      assert request.options[:operation] == :image
+      assert request.base_url == "https://api.minimax.io/v1"
+      assert request.private[:api_mod] == ImagesAPI
+      assert request.private[:prompt] == "A red square"
+      assert request.private[:operation] == :image
     end
 
     test "prepare_request for :image rejects empty prompt" do
@@ -623,32 +594,15 @@ defmodule ReqLLM.Providers.MinimaxTest do
                Minimax.prepare_request(:image, model, context, api_key: "test-key")
     end
 
-    test "encode_body emits MiniMax-native JSON with base64 response format" do
-      request =
-        Req.new(url: ImagesAPI.path())
-        |> Req.Request.register_options([
-          :model,
-          :prompt,
-          :n,
-          :aspect_ratio,
-          :response_format,
-          :seed,
-          :provider_options,
-          :context
-        ])
-        |> Req.Request.merge_options(
-          model: "image-01",
-          prompt: "A lighthouse",
+    test "build_body emits MiniMax-native JSON with base64 response format" do
+      body =
+        ImagesAPI.build_body(:image, minimax_image_model(), "A lighthouse",
           n: 2,
           aspect_ratio: "16:9",
           response_format: :binary,
           seed: 42,
-          provider_options: [prompt_optimizer: true],
-          context: %Context{messages: []}
+          provider_options: [prompt_optimizer: true]
         )
-
-      encoded = ImagesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
 
       assert body["model"] == "image-01"
       assert body["prompt"] == "A lighthouse"
@@ -660,20 +614,12 @@ defmodule ReqLLM.Providers.MinimaxTest do
       refute Map.has_key?(body, "subject_reference")
     end
 
-    test "encode_body maps size to aspect_ratio when aspect_ratio is absent" do
-      request =
-        Req.new(url: ImagesAPI.path())
-        |> Req.Request.register_options([:model, :prompt, :size, :response_format, :context])
-        |> Req.Request.merge_options(
-          model: "image-01",
-          prompt: "A lighthouse",
+    test "build_body maps size to aspect_ratio when aspect_ratio is absent" do
+      body =
+        ImagesAPI.build_body(:image, minimax_image_model(), "A lighthouse",
           size: "1024x1024",
-          response_format: :url,
-          context: %Context{messages: []}
+          response_format: :url
         )
-
-      encoded = ImagesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
 
       assert body["aspect_ratio"] == "1:1"
       assert body["response_format"] == "url"
@@ -681,21 +627,13 @@ defmodule ReqLLM.Providers.MinimaxTest do
       refute Map.has_key?(body, "height")
     end
 
-    test "encode_body preserves string and tuple non-canonical sizes" do
+    test "build_body preserves string and tuple non-canonical sizes" do
       for size <- ["1792x1024", {1792, 1024}] do
-        request =
-          Req.new(url: ImagesAPI.path())
-          |> Req.Request.register_options([:model, :prompt, :size, :response_format, :context])
-          |> Req.Request.merge_options(
-            model: "image-01",
-            prompt: "A lighthouse",
+        body =
+          ImagesAPI.build_body(:image, minimax_image_model(), "A lighthouse",
             size: size,
-            response_format: :url,
-            context: %Context{messages: []}
+            response_format: :url
           )
-
-        encoded = ImagesAPI.encode_body(request)
-        body = ReqLLM.Test.Helpers.json_body(encoded)
 
         assert body["width"] == 1792
         assert body["height"] == 1024
@@ -703,35 +641,21 @@ defmodule ReqLLM.Providers.MinimaxTest do
       end
     end
 
-    test "encode_body forwards subject_reference for image-to-image" do
-      request =
-        Req.new(url: ImagesAPI.path())
-        |> Req.Request.register_options([
-          :model,
-          :prompt,
-          :response_format,
-          :provider_options,
-          :context
-        ])
-        |> Req.Request.merge_options(
-          model: "image-01",
-          prompt: "A girl by a window",
+    test "build_body forwards subject_reference for image-to-image" do
+      body =
+        ImagesAPI.build_body(:image, minimax_image_model(), "A girl by a window",
           response_format: :binary,
           provider_options: [
             subject_reference: [type: "character", image_file: "https://example.com/face.jpg"]
-          ],
-          context: %Context{messages: []}
+          ]
         )
-
-      encoded = ImagesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
 
       assert body["subject_reference"] == [
                %{"type" => "character", "image_file" => "https://example.com/face.jpg"}
              ]
     end
 
-    test "prepare_request and encode_body accept a string-keyed subject_reference map" do
+    test "prepare_request accepts a string-keyed subject_reference map" do
       model = minimax_image_model()
 
       {:ok, request} =
@@ -745,8 +669,7 @@ defmodule ReqLLM.Providers.MinimaxTest do
           ]
         )
 
-      encoded = Minimax.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       assert body["subject_reference"] == [
                %{"type" => "character", "image_file" => "https://example.com/face.jpg"}
@@ -756,13 +679,12 @@ defmodule ReqLLM.Providers.MinimaxTest do
     test "generate_image completes a MiniMax public API round trip" do
       image_data = <<0xFF, 0xD8, 0xFF, 0xE0, "generated-image">>
 
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "POST"
-        assert conn.request_path == "/v1/image_generation"
-        assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
+      HTTPTest.stub(__MODULE__, fn req ->
+        assert req.method == :post
+        assert Request.build_uri(req).path == "/v1/image_generation"
+        assert Request.get_header(req, "authorization") == "Bearer test-key"
 
-        {:ok, request_body, conn} = Plug.Conn.read_body(conn)
-        request_json = Jason.decode!(request_body)
+        request_json = Jason.decode!(IO.iodata_to_binary(req.body))
 
         assert request_json["model"] == "image-01"
         assert request_json["prompt"] == "A girl by a window"
@@ -776,7 +698,7 @@ defmodule ReqLLM.Providers.MinimaxTest do
                  }
                ]
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "id" => "trace-public-api",
           "data" => %{"image_base64" => [Base.encode64(image_data)]},
           "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
@@ -793,7 +715,7 @@ defmodule ReqLLM.Providers.MinimaxTest do
                      "image_file" => "https://example.com/face.jpg"
                    }
                  ],
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert response.id == "trace-public-api"
@@ -803,12 +725,10 @@ defmodule ReqLLM.Providers.MinimaxTest do
 
     test "decode_response detects image media type from decoded bytes" do
       req =
-        Req.new(url: ImagesAPI.path())
-        |> Req.Request.register_options([:model, :output_format, :context])
-        |> Req.Request.merge_options(
-          model: "image-01",
-          output_format: :png,
-          context: %Context{messages: []}
+        http_request(
+          url: ImagesAPI.path(),
+          private: %{model: minimax_image_model(), context: %Context{messages: []}},
+          options: [output_format: :png]
         )
 
       images = [
@@ -818,22 +738,18 @@ defmodule ReqLLM.Providers.MinimaxTest do
       ]
 
       for {image_data, expected_media_type} <- images do
-        resp = %Req.Response{
-          status: 200,
-          body: %{
+        resp =
+          http_response(200, %{
             "id" => "trace-123",
             "data" => %{"image_base64" => [Base.encode64(image_data)]},
             "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
-          }
-        }
+          })
 
-        {_req, updated} = ImagesAPI.decode_response({req, resp})
+        assert {:ok, %ReqLLM.Response{} = response} = ImagesAPI.decode_response(req, resp)
+        assert response.id == "trace-123"
+        assert ReqLLM.Response.image_data(response) == image_data
 
-        assert %ReqLLM.Response{} = updated.body
-        assert updated.body.id == "trace-123"
-        assert ReqLLM.Response.image_data(updated.body) == image_data
-
-        [part] = ReqLLM.Response.images(updated.body)
+        [part] = ReqLLM.Response.images(response)
         assert part.type == :image
         assert part.media_type == expected_media_type
       end
@@ -841,49 +757,39 @@ defmodule ReqLLM.Providers.MinimaxTest do
 
     test "decode_response decodes image_urls array into image_url content parts" do
       req =
-        Req.new(url: ImagesAPI.path())
-        |> Req.Request.register_options([:model, :context])
-        |> Req.Request.merge_options(
-          model: "image-01",
-          context: %Context{messages: []}
+        http_request(
+          url: ImagesAPI.path(),
+          private: %{model: minimax_image_model(), context: %Context{messages: []}}
         )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
+      resp =
+        http_response(200, %{
           "data" => %{"image_urls" => ["https://example.com/img1.png"]}
-        }
-      }
+        })
 
-      {_req, updated} = ImagesAPI.decode_response({req, resp})
+      assert {:ok, %ReqLLM.Response{} = response} = ImagesAPI.decode_response(req, resp)
+      assert ReqLLM.Response.image_url(response) == "https://example.com/img1.png"
 
-      assert %ReqLLM.Response{} = updated.body
-      assert ReqLLM.Response.image_url(updated.body) == "https://example.com/img1.png"
-
-      [part] = ReqLLM.Response.images(updated.body)
+      [part] = ReqLLM.Response.images(response)
       assert part.type == :image_url
     end
 
     test "decode_response returns an error on base_resp status_code != 0 even with HTTP 200" do
       req =
-        Req.new(url: ImagesAPI.path())
-        |> Req.Request.register_options([:model, :context])
-        |> Req.Request.merge_options(
-          model: "image-01",
-          context: %Context{messages: []}
+        http_request(
+          url: ImagesAPI.path(),
+          private: %{model: minimax_image_model(), context: %Context{messages: []}}
         )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
+      resp =
+        http_response(200, %{
           "data" => %{},
           "base_resp" => %{"status_code" => 1026, "status_msg" => "Sensitive content"}
-        }
-      }
+        })
 
-      {_req, result} = ImagesAPI.decode_response({req, resp})
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               ImagesAPI.decode_response(req, resp)
 
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 1026
       assert result.reason =~ "1026"
     end

@@ -26,7 +26,7 @@ defmodule ReqLLM.EvaluationFilterTest do
                "openrouter:typesafe/jev-1.13",
                "text",
                %{urgent: %{type: :boolean, instructions: "Is this urgent?"}},
-               req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]
              )
 
     assert message =~ "unavailable under the current catalog filter"
@@ -36,7 +36,7 @@ defmodule ReqLLM.EvaluationFilterTest do
                "openai:gpt-6-luna",
                "text",
                %{urgent: %{type: :boolean, instructions: "Is this urgent?"}},
-               req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]
              )
 
     assert openai_message =~ "unavailable under the current catalog filter"

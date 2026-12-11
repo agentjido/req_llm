@@ -2,9 +2,9 @@
 
 ## TL;DR
 
-- Implement a provider module under `lib/req_llm/providers/`, use `ReqLLM.Provider` + `Defaults`, and only override what the API actually deviates on.
-- The `Default` provider implementation is OpenAI Compatible.
-- Non-streaming requests run through Req with `attach/3` + `encode_body/1` + `decode_response/1`; streaming runs through Finch with `attach_stream/4` + `decode_stream_event/2` or `/3`.
+- Implement a provider module under `lib/req_llm/providers/`, use `ReqLLM.Provider` + `ReqLLM.Provider.Defaults`, and only override what the API actually deviates on.
+- The `Defaults` provider implementation is OpenAI Compatible.
+- Both buffered and streaming requests run through Finch via `ReqLLM.HTTP.Client`, prepared by `prepare_request/4` (`%ReqLLM.HTTP.Request{}`), encoded with `build_body/4`, and decoded with `decode_response/2` (buffered) or `decode_stream_event/2` or `/3` (streaming).
 - Add models via `priv/models_local/` when you want shared registry coverage, then add tests using the canonical test layout and record fixtures with `LIVE=true`. For one-off invocation or early development, ReqLLM can also use explicit model specs; see [Model Specs](model-specs.md).
 
 For a provider that uses plain OpenAI Chat Completions with bearer
@@ -12,9 +12,9 @@ authentication, LLMDB execution and runtime metadata can enable the shared
 catalog adapter. Add a provider module when the API needs other auth, headers,
 options, or response handling. See the [Model Specs](model-specs.md) guide.
 
-ReqLLM 1.x intentionally keeps provider extensions as plain modules and data.
+ReqLLM keeps provider extensions as plain Elixir modules and data.
 See the [provider extension manifest decision](provider-extension-decision.md)
-for the evidence and V2 reconsideration criteria.
+for background.
 
 ## Overview and Prerequisites
 
@@ -31,7 +31,7 @@ Adding a provider means implementing a single Elixir module that:
 You should know:
 
 - Provider's API paths, request/response JSON, auth, and streaming protocol
-- Req basics (request/response steps) and Finch for streaming
+- `ReqLLM.HTTP.Request`, `ReqLLM.HTTP.Response`, and Finch streaming basics
 - ReqLLM canonical types (see [Data Structures](data-structures.md)) and normalization principles ([Core Concepts](core-concepts.md))
 
 ### Before coding
@@ -62,14 +62,12 @@ macro.
 
 Required vs optional callbacks:
 
-**Required for non-streaming:**
-- `prepare_request/4` - Configure operation-specific requests
-- `attach/3` - Set up authentication and Req pipeline steps
-- `encode_body/1` - Transform context to provider JSON
-- `decode_response/1` - Parse API responses
+**Required (buffered and streaming):**
+- `prepare_request/4` - Build `%ReqLLM.HTTP.Request{}` for both buffered and `stream: true` requests
+- `decode_response/2` - Decode `%ReqLLM.HTTP.Request{}, %ReqLLM.HTTP.Response{}` into canonical responses or errors
 
-**Streaming (recommended):**
-- `attach_stream/4` - Build complete Finch streaming request
+**Recommended / Operation-specific:**
+- `build_body/4` - Transform context/input and options into the provider payload map
 - `decode_stream_event/2` or `/3` - Decode provider SSE events to StreamChunk structs
 
 **Optional:**
@@ -151,33 +149,35 @@ defmodule ReqLLM.Providers.Acme do
 
   use ReqLLM.Provider.Defaults
 
+  alias ReqLLM.HTTP.Request
+
   @provider_schema [
     organization: [type: :string, doc: "Tenant/Org header"]
   ]
 
   @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts) do
-    request = super(request, model_input, user_opts)
-    provider_opts = user_opts[:provider_options] || []
-    org = provider_opts[:organization]
-    
-    case org do
-      nil -> request
-      _ -> Req.Request.put_header(request, "x-acme-organization", org)
+  def prepare_request(operation, model_spec, input, opts) do
+    with {:ok, request} <- super(operation, model_spec, input, opts) do
+      provider_opts = opts[:provider_options] || []
+
+      case provider_opts[:organization] do
+        nil -> {:ok, request}
+        org -> {:ok, Request.put_header(request, "x-acme-organization", org)}
+      end
     end
   end
 end
 ```
 
 **What you get for free:**
-- Non-streaming: Req pipeline with Bearer auth, JSON encode/decode in OpenAI shape
-- Streaming: Finch request builder with OpenAI-compatible body and SSE decoding
-- Usage extraction from response body
-- Error handling and retry logic
+- Single-stack buffered and streaming HTTP execution through `ReqLLM.HTTP.Client` and Finch
+- Bearer auth, JSON body encoding/decoding in OpenAI shape, and SSE chunk decoding
+- Usage extraction from response bodies and streams
+- Error handling, redirect policy, and retry logic
 
 ### Non-OpenAI wire-format provider
 
-This example shows custom encoding/decoding for a provider with different JSON schema:
+This example shows custom encoding/decoding for a provider with a different JSON schema:
 
 ```elixir
 defmodule ReqLLM.Providers.Zephyr do
@@ -190,33 +190,63 @@ defmodule ReqLLM.Providers.Zephyr do
 
   use ReqLLM.Provider.Defaults
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+
   @provider_schema [
     version: [type: :string, default: "2024-10-01"],
     tenant: [type: :string]
   ]
 
   @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts) do
-    request = ReqLLM.Provider.Defaults.default_attach(__MODULE__, request, model_input, user_opts)
-    provider_opts = user_opts[:provider_options] || []
-    
-    request
-    |> Req.Request.put_header("x-zephyr-version", provider_opts[:version] || "2024-10-01")
-    |> then(fn req ->
-      case provider_opts[:tenant] do
-        nil -> req
-        t -> Req.Request.put_header(req, "x-zephyr-tenant", t)
-      end
-    end)
+  def prepare_request(:chat, model_spec, context, opts) do
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         {:ok, normalized_context} <- ReqLLM.Context.normalize(context, opts),
+         {:ok, processed_opts} <-
+           ReqLLM.Provider.Options.process(
+             __MODULE__,
+             :chat,
+             model,
+             Keyword.put(opts, :context, normalized_context)
+           ) do
+      api_key = ReqLLM.Keys.get!(model, processed_opts)
+      stream? = Keyword.get(processed_opts, :stream, false) == true
+      provider_opts = Keyword.get(processed_opts, :provider_options, [])
+      body = build_body(:chat, model, normalized_context, processed_opts)
+
+      headers =
+        [
+          {"authorization", "Bearer " <> api_key},
+          {"content-type", "application/json"},
+          {"x-zephyr-version", provider_opts[:version] || "2024-10-01"}
+        ]
+        |> maybe_accept_sse(stream?)
+        |> maybe_tenant_header(provider_opts[:tenant])
+
+      path = if stream?, do: "/chat:stream", else: "/chat"
+
+      {:ok,
+       Request.new(
+         method: :post,
+         base_url: Keyword.get(processed_opts, :base_url, default_base_url()),
+         url: path,
+         headers: headers,
+         options: %{json: body},
+         private: %{
+           model: model,
+           req_llm_model: model,
+           context: normalized_context,
+           options: processed_opts,
+           provider_mod: __MODULE__
+         }
+       )}
+    end
   end
 
   @impl ReqLLM.Provider
-  def encode_body(%Req.Request{} = request) do
-    context = request.options[:context]
-    model = request.options[:model]
-    stream = request.options[:stream] == true
-    tools = request.options[:tools] || []
-    provider_opts = request.options[:provider_options] || []
+  def build_body(:chat, model, context, opts) do
+    tools = Keyword.get(opts, :tools, [])
+    provider_opts = Keyword.get(opts, :provider_options, [])
 
     messages =
       Enum.map(context.messages, fn m ->
@@ -226,69 +256,34 @@ defmodule ReqLLM.Providers.Zephyr do
         }
       end)
 
-    body =
-      %{
-        model: model,
-        messages: messages,
-        stream: stream
-      }
-      |> maybe_put(:temperature, request.options[:temperature])
-      |> maybe_put(:max_output_tokens, request.options[:max_tokens])
-      |> maybe_put(:tools, encode_tools(tools))
-      |> Map.merge(Map.new(provider_opts))
-
-    encoded = Jason.encode!(body)
-    
-    request
-    |> Req.Request.put_header("content-type", "application/json")
-    |> Map.put(:body, encoded)
+    %{
+      model: model.id,
+      messages: messages,
+      stream: Keyword.get(opts, :stream, false) == true
+    }
+    |> maybe_put(:temperature, opts[:temperature])
+    |> maybe_put(:max_output_tokens, opts[:max_tokens])
+    |> maybe_put(:tools, encode_tools(tools))
+    |> Map.merge(Map.new(provider_opts))
   end
 
   @impl ReqLLM.Provider
-  def decode_response({req, resp}) do
-    case resp.status do
-      200 ->
-        body = ensure_parsed_body(resp.body)
-        
-        with {:ok, response} <- decode_chat_response(body, req) do
-          {req, %{resp | body: response}}
-        else
-          {:error, reason} -> 
-            {req, ReqLLM.Error.Parse.exception(reason: inspect(reason))}
-        end
+  def decode_response(%Request{} = req, %HTTPResponse{status: 200} = resp) do
+    body = ensure_parsed_body(resp.body)
 
-      status ->
-        {req,
-         ReqLLM.Error.API.Response.exception(
-           reason: "Zephyr API error",
-           status: status,
-           response_body: resp.body
-         )}
+    case decode_chat_response(body, req) do
+      {:ok, response} -> {:ok, response}
+      {:error, reason} -> {:error, ReqLLM.Error.Parse.exception(reason: inspect(reason))}
     end
   end
 
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, _finch_name) do
-    api_key = ReqLLM.Keys.get!(model, opts)
-    url = Keyword.get(opts, :base_url, default_base_url()) <> "/chat:stream"
-    
-    headers = [
-      {"authorization", "Bearer " <> api_key},
-      {"content-type", "application/json"},
-      {"accept", "text/event-stream"}
-    ]
-    
-    req = %Req.Request{
-      options: %{
-        model: model.model,
-        context: context,
-        stream: true,
-        provider_options: opts[:provider_options] || []
-      }
-    }
-    
-    body = encode_body(req).body
-    {:ok, Finch.build(:post, url, headers, body)}
+  def decode_response(_req, %HTTPResponse{status: status} = resp) do
+    {:error,
+     ReqLLM.Error.API.Response.exception(
+       reason: "Zephyr API error",
+       status: status,
+       response_body: resp.body
+     )}
   end
 
   @impl ReqLLM.Provider
@@ -362,8 +357,8 @@ defmodule ReqLLM.Providers.Zephyr do
       {:ok,
        %ReqLLM.Response{
          id: body["id"] || "zephyr_" <> Integer.to_string(System.unique_integer([:positive])),
-         model: req.options[:model],
-         context: req.options[:context] || ReqLLM.Context.new([]),
+         model: req.private[:model],
+         context: req.private[:context] || ReqLLM.Context.new([]),
          message: message,
          usage: normalize_usage(body["usage"] || %{}),
          stream?: false
@@ -372,6 +367,12 @@ defmodule ReqLLM.Providers.Zephyr do
       _ -> {:error, :unexpected_body}
     end
   end
+
+  defp maybe_accept_sse(headers, false), do: headers
+  defp maybe_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
+
+  defp maybe_tenant_header(headers, nil), do: headers
+  defp maybe_tenant_header(headers, t), do: headers ++ [{"x-zephyr-tenant", t}]
 
   defp to_message(role, parts) do
     content_parts =
@@ -512,7 +513,7 @@ The registry enables:
 
 ## Testing Strategy
 
-ReqLLM uses the canonical v1.x test layout:
+ReqLLM uses the canonical test layout:
 
 - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
 - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.
@@ -539,21 +540,27 @@ Under `test/req_llm/providers/`, unit-testing your encoding/decoding and options
 defmodule Providers.AcmeTest do
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1]
+
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message.ContentPart
 
-  test "encode_body: text + tools into OpenAI shape" do
+  test "prepare_request encodes OpenAI-compatible payload and organization header" do
     ctx = ReqLLM.Context.new([ReqLLM.Context.user([ContentPart.text("Hello")])])
-    {:ok, model} = ReqLLM.model("acme:acme-chat-mini")
-    
-    req =
-      Req.new(url: "/chat/completions", method: :post, base_url: "https://example.test")
-      |> ReqLLM.Providers.Acme.attach(model, context: ctx, stream: false, temperature: 0.0)
-      |> ReqLLM.Providers.Acme.encode_body()
+    model = %LLMDB.Model{provider: :acme, id: "acme-chat-mini"}
 
-    assert is_binary(req.body)
-    body = Jason.decode!(req.body)
+    assert {:ok, %Request{} = req} =
+             ReqLLM.Providers.Acme.prepare_request(:chat, model, ctx,
+               api_key: "test-key",
+               stream: false,
+               temperature: 0.0,
+               provider_options: [organization: "org-123"]
+             )
+
+    assert Request.get_header(req, "x-acme-organization") == "org-123"
+    body = decoded_request_body(req)
     assert body["model"] =~ "acme-chat-mini"
-    assert body["messages"] |> is_list()
+    assert is_list(body["messages"])
   end
 end
 ```
@@ -629,16 +636,22 @@ The DSL's `default_env_key` is the fallback env var name. `ReqLLM.Keys` also sup
 
 ### Adding authentication
 
-Attach Bearer header in `attach/3` or use Defaults (already sets authorization):
+Set authentication headers in `prepare_request/4` or use `ReqLLM.Provider.Defaults` (which already sets Bearer authorization):
 
 ```elixir
+alias ReqLLM.HTTP.Request
+
 @impl ReqLLM.Provider
-def attach(request, model_input, user_opts) do
-  api_key = ReqLLM.Keys.get!(model_input, user_opts)
-  
-  request
-  |> Req.Request.put_header("authorization", "Bearer #{api_key}")
-  |> Req.Request.put_header("content-type", "application/json")
+def prepare_request(operation, model_spec, input, opts) do
+  with {:ok, model} <- ReqLLM.model(model_spec),
+       {:ok, request} <- super(operation, model, input, opts) do
+    api_key = ReqLLM.Keys.get!(model, opts)
+
+    {:ok,
+     request
+     |> Request.put_header("authorization", "Bearer #{api_key}")
+     |> Request.put_header("content-type", "application/json")}
+  end
 end
 ```
 
@@ -653,30 +666,29 @@ end
 
 ### Example
 
-In `decode_response/1`, return `{req, exception}` for non-200 or malformed payloads:
+In `decode_response/2`, return `{:ok, response}` for success or `{:error, exception}` for non-200 or malformed payloads:
 
 ```elixir
-@impl ReqLLM.Provider
-def decode_response({req, resp}) do
-  case resp.status do
-    200 ->
-      body = ensure_parsed_body(resp.body)
-      
-      with {:ok, response} <- decode_chat_response(body, req) do
-        {req, %{resp | body: response}}
-      else
-        {:error, reason} -> 
-          {req, ReqLLM.Error.Parse.exception(reason: inspect(reason))}
-      end
+alias ReqLLM.HTTP.Request
+alias ReqLLM.HTTP.Response, as: HTTPResponse
 
-    status ->
-      {req,
-       ReqLLM.Error.API.Response.exception(
-         reason: "API error",
-         status: status,
-         response_body: resp.body
-       )}
+@impl ReqLLM.Provider
+def decode_response(%Request{} = req, %HTTPResponse{status: 200} = resp) do
+  body = ensure_parsed_body(resp.body)
+
+  case decode_chat_response(body, req) do
+    {:ok, response} -> {:ok, response}
+    {:error, reason} -> {:error, ReqLLM.Error.Parse.exception(reason: inspect(reason))}
   end
+end
+
+def decode_response(_req, %HTTPResponse{status: status} = resp) do
+  {:error,
+   ReqLLM.Error.API.Response.exception(
+     reason: "API error",
+     status: status,
+     response_body: resp.body
+   )}
 end
 ```
 
@@ -780,19 +792,21 @@ defmodule ReqLLM.Providers.Acme do
 
   use ReqLLM.Provider.Defaults
 
+  alias ReqLLM.HTTP.Request
+
   @provider_schema [
     organization: [type: :string, doc: "Tenant/Org header"]
   ]
 
   @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts) do
-    request = super(request, model_input, user_opts)
-    provider_opts = user_opts[:provider_options] || []
-    org = provider_opts[:organization]
-    
-    case org do
-      nil -> request
-      _ -> Req.Request.put_header(request, "x-acme-organization", org)
+  def prepare_request(operation, model_spec, input, opts) do
+    with {:ok, request} <- super(operation, model_spec, input, opts) do
+      provider_opts = opts[:provider_options] || []
+
+      case provider_opts[:organization] do
+        nil -> {:ok, request}
+        org -> {:ok, Request.put_header(request, "x-acme-organization", org)}
+      end
     end
   end
 end
@@ -846,21 +860,27 @@ File: `test/req_llm/providers/acme_test.exs`
 defmodule Providers.AcmeTest do
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1]
+
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message.ContentPart
 
-  test "encode_body: text + tools into OpenAI shape" do
+  test "prepare_request encodes OpenAI-compatible payload and organization header" do
     ctx = ReqLLM.Context.new([ReqLLM.Context.user([ContentPart.text("Hello")])])
-    {:ok, model} = ReqLLM.model("acme:acme-chat-mini")
-    
-    req =
-      Req.new(url: "/chat/completions", method: :post, base_url: "https://example.test")
-      |> ReqLLM.Providers.Acme.attach(model, context: ctx, stream: false, temperature: 0.0)
-      |> ReqLLM.Providers.Acme.encode_body()
+    model = %LLMDB.Model{provider: :acme, id: "acme-chat-mini"}
 
-    assert is_binary(req.body)
-    body = Jason.decode!(req.body)
+    assert {:ok, %Request{} = req} =
+             ReqLLM.Providers.Acme.prepare_request(:chat, model, ctx,
+               api_key: "test-key",
+               stream: false,
+               temperature: 0.0,
+               provider_options: [organization: "org-123"]
+             )
+
+    assert Request.get_header(req, "x-acme-organization") == "org-123"
+    body = decoded_request_body(req)
     assert body["model"] =~ "acme-chat-mini"
-    assert body["messages"] |> is_list()
+    assert is_list(body["messages"])
   end
 end
 ```
@@ -920,7 +940,7 @@ mix mc --available
 ### Simplicity-first and normalization
 
 - Prefer using `ReqLLM.Provider.Defaults`. Only override what the provider truly deviates on
-- Keep `prepare_request/4` a thin dispatcher; centralize option prep in `attach/3` and the defaults pipeline
+- Keep `prepare_request/4` focused on request construction (`%ReqLLM.HTTP.Request{}`) for both buffered and `stream: true` calls, delegating option validation/defaults to `ReqLLM.Provider.Defaults`
 
 ### Code style (from AGENTS.md)
 
@@ -939,7 +959,7 @@ mix mc --available
 
 ### Streaming
 
-- Build the Finch request in `attach_stream/4`
+- Handle `stream: true` inside `prepare_request/4` (adding `stream: true` in the payload and `{"accept", "text/event-stream"}` header when needed)
 - Decode events to `StreamChunk` in `decode_stream_event/2` or `/3`
 - Emit terminal meta chunk with `finish_reason` and usage if provided
 
@@ -968,24 +988,16 @@ mix mc --available
 ### What to implement and when
 
 **prepare_request/4**
-- Build Req for the operation
-- Defaults cover `:chat`, `:object`, `:embedding`
+- Build `%ReqLLM.HTTP.Request{}` for both buffered and `stream: true` calls
+- Defaults cover `:chat`, `:object`, `:embedding`, `:transcription`, and `:speech`
 
-**attach/3**
-- Set headers, auth, and pipeline steps
-- Defaults add Bearer, retry, error, usage, fixture steps
-
-**encode_body/1**
-- Transform options/context to provider JSON
+**build_body/4**
+- Transform operation, model, input, and options into provider payload map
 - Defaults are OpenAI-compatible; override for custom wire formats
 
-**decode_response/1**
-- Map provider body to Response or error
+**decode_response/2**
+- Map `%ReqLLM.HTTP.Request{}, %ReqLLM.HTTP.Response{}` to `{:ok, response}` or `{:error, exception}`
 - Defaults map OpenAI-style bodies; override if your shape differs
-
-**attach_stream/4**
-- Must return `{:ok, Finch.Request.t()}`
-- Defaults build OpenAI-compatible streaming requests; override for custom endpoints/headers
 
 **decode_stream_event/2 or /3**
 - Map provider events to StreamChunk

@@ -3,6 +3,7 @@ defmodule ReqLLM.GenerationRuntimeTest do
 
   alias ReqLLM.Context
   alias ReqLLM.Generation
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
   alias ReqLLM.Message
   alias ReqLLM.Response
 
@@ -20,9 +21,12 @@ defmodule ReqLLM.GenerationRuntimeTest do
       Keyword.get(opts, :prepare_result, {:ok, opts[:request]})
     end
 
-    def attach(request, _model, _opts), do: request
-    def encode_body(request), do: request
-    def decode_response(result), do: result
+    def decode_response(request, response) do
+      case ReqLLM.HTTP.Request.get_private(request, :decoded_response) do
+        nil -> {:ok, response.body}
+        decoded -> {:ok, decoded}
+      end
+    end
   end
 
   defmodule CacheBackend do
@@ -101,7 +105,7 @@ defmodule ReqLLM.GenerationRuntimeTest do
       refute Keyword.has_key?(prepared_opts, :cache)
       refute Keyword.has_key?(prepared_opts, :cache_options)
       refute Keyword.has_key?(prepared_opts, :cache_ttl)
-      assert_receive {:sent, %Req.Request{private: %{req_llm_pricing_context: ^pricing_context}}}
+      assert_receive {:sent, %HTTPRequest{private: %{req_llm_pricing_context: ^pricing_context}}}
 
       assert_receive {:cache_key, _,
                       %{operation: ^operation, context: ^context, schema: key_schema}}
@@ -155,10 +159,13 @@ defmodule ReqLLM.GenerationRuntimeTest do
       cache_options: cache_options
     } do
       request =
-        Req.new(
+        HTTPRequest.new(
+          method: :post,
           url: "https://generation.example",
-          retry: false,
-          plug: fn conn -> Plug.Conn.send_resp(conn, 418, "provider error body") end
+          options: %{
+            retry: false,
+            adapter: fn _req -> ReqLLM.HTTP.Test.text(418, "provider error body") end
+          }
         )
 
       assert {:error, %ReqLLM.Error.API.Request{} = error} =
@@ -181,13 +188,19 @@ defmodule ReqLLM.GenerationRuntimeTest do
       cache_options: cache_options
     } do
       request =
-        Req.new(
+        HTTPRequest.new(
+          method: :post,
           url: "https://generation.example",
-          retry: false,
-          plug: fn conn -> Req.Test.transport_error(conn, :econnrefused) end
+          options: %{
+            retry: false,
+            adapter: fn _req -> ReqLLM.HTTP.Test.transport_error(:econnrefused) end
+          }
         )
 
-      assert {:error, %Req.TransportError{reason: :econnrefused}} =
+      assert {:error,
+              %ReqLLM.Error.API.Request{
+                cause: %Mint.TransportError{reason: :econnrefused}
+              }} =
                generate(@operation, model,
                  owner: self(),
                  request: request,
@@ -245,12 +258,13 @@ defmodule ReqLLM.GenerationRuntimeTest do
 
       on_exit(fn -> :telemetry.detach(handler_id) end)
 
-      Req.Test.stub(stub, fn conn ->
-        refute Map.has_key?(conn.body_params, "pricing_context")
+      ReqLLM.HTTP.Test.stub(stub, fn req ->
+        body = req.body |> IO.iodata_to_binary() |> Jason.decode!()
+        refute Map.has_key?(body, "pricing_context")
 
         message = provider_message(operation)
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "id" => "provider-parity",
           "model" => "gpt-4-turbo",
           "choices" => [%{"message" => message, "finish_reason" => "stop"}],
@@ -281,7 +295,7 @@ defmodule ReqLLM.GenerationRuntimeTest do
                  api_key: "test-key",
                  pricing_context: %{pricing_period: "peak"},
                  telemetry: [conversation_id: conversation_id],
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert response.id == "provider-parity"
@@ -299,7 +313,7 @@ defmodule ReqLLM.GenerationRuntimeTest do
       assert start.operation == operation
       assert start.provider == :openai
       assert start.mode == :sync
-      assert start.transport == :req
+      assert start.transport == :finch
       assert %LLMDB.Model{provider: :openai, id: "gpt-4-turbo"} = start.model
       assert start.request_options.conversation_id == conversation_id
       assert stop.request_id == start.request_id
@@ -388,20 +402,17 @@ defmodule ReqLLM.GenerationRuntimeTest do
   end
 
   defp decoded_request(response, owner) do
-    Req.new(
+    HTTPRequest.new(
+      method: :post,
       url: "https://generation.example",
-      plug: fn conn -> Plug.Conn.send_resp(conn, 200, "wire response") end
-    )
-    |> Req.Request.append_request_steps(
-      observe: fn request ->
+      before_attempt: fn request ->
         send(owner, {:sent, request})
-        request
-      end
-    )
-    |> Req.Request.append_response_steps(
-      decode: fn {request, raw_response} ->
-        {request, %{raw_response | body: response}}
-      end
+        {:ok, request}
+      end,
+      options: %{
+        adapter: fn _req -> ReqLLM.HTTP.Test.text(200, "wire response") end
+      },
+      private: %{decoded_response: response}
     )
   end
 

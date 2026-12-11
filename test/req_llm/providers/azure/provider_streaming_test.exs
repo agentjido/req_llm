@@ -6,45 +6,38 @@ defmodule ReqLLM.Providers.Azure.ProviderStreamingTest do
   use ExUnit.Case, async: true
 
   import ReqLLM.Test.AzureModelHelpers, only: [traditional_openai_model: 0]
+  import ReqLLM.Test.Helpers, only: [request_header: 2]
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Azure
 
-  describe "attach_stream/4" do
+  describe "prepare_request/4 with stream: true" do
     import ExUnit.CaptureLog
 
-    test "builds Finch request with correct URL and headers" do
+    test "builds streaming HTTP request with correct URL and headers" do
       model = traditional_openai_model()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "my-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "my-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      assert %Finch.Request{} = finch_request
+      assert %Request{method: :post} = request
 
-      url_string =
-        case finch_request do
-          %{path: path, query: query} when is_binary(query) and query != "" ->
-            path <> "?" <> query
-
-          %{path: path} ->
-            path
-        end
-
+      url_string = Request.build_url(request)
       assert url_string =~ "/deployments/my-deployment/chat/completions"
       assert url_string =~ "api-version="
 
-      header_map = Map.new(finch_request.headers)
-      assert header_map["api-key"] == "test-api-key"
-      assert header_map["content-type"] == "application/json"
+      assert request_header(request, "api-key") == "test-api-key"
+      assert request_header(request, "content-type") == "application/json"
+      assert request_header(request, "accept") == "text/event-stream"
     end
 
     test "logs unsupported parameter warnings for reasoning models" do
@@ -53,18 +46,17 @@ defmodule ReqLLM.Providers.Azure.ProviderStreamingTest do
 
       log =
         capture_log(fn ->
-          {:ok, _finch_request} =
-            Azure.attach_stream(
+          {:ok, _request} =
+            Azure.prepare_request(
+              :chat,
               model,
               context,
-              [
-                api_key: "test-api-key",
-                deployment: "my-deployment",
-                base_url: "https://my-resource.openai.azure.com/openai",
-                temperature: 0.2,
-                max_tokens: 50
-              ],
-              :req_llm_finch
+              api_key: "test-api-key",
+              deployment: "my-deployment",
+              base_url: "https://my-resource.openai.azure.com/openai",
+              temperature: 0.2,
+              max_tokens: 50,
+              stream: true
             )
         end)
 
@@ -76,178 +68,156 @@ defmodule ReqLLM.Providers.Azure.ProviderStreamingTest do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test",
-            deployment: "my-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test",
+          deployment: "my-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      header_map = Map.new(finch_request.headers)
-      assert header_map["authorization"] == "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test"
-      refute Map.has_key?(header_map, "api-key")
+      assert request_header(request, "authorization") ==
+               "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test"
+
+      assert request_header(request, "api-key") == nil
     end
 
     test "Bearer token takes precedence for Claude models in streaming" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test",
-            deployment: "claude-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test",
+          deployment: "claude-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      header_map = Map.new(finch_request.headers)
-      assert header_map["authorization"] == "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test"
-      refute Map.has_key?(header_map, "x-api-key")
+      assert request_header(request, "authorization") ==
+               "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test"
+
+      assert request_header(request, "x-api-key") == nil
     end
 
     test "does not include anthropic-version header for OpenAI models" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "my-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "my-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      header_map = Map.new(finch_request.headers)
-      refute Map.has_key?(header_map, "anthropic-version")
+      assert request_header(request, "anthropic-version") == nil
     end
 
     test "includes anthropic-version header for Claude models" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "claude-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "claude-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      header_map = Map.new(finch_request.headers)
-      assert Map.has_key?(header_map, "anthropic-version")
-      assert header_map["anthropic-version"] == "2023-06-01"
+      assert request_header(request, "anthropic-version") == "2023-06-01"
     end
 
     test "allows custom anthropic_version header override" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "claude-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai",
-            anthropic_version: "2024-01-01"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "claude-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          anthropic_version: "2024-01-01",
+          stream: true
         )
 
-      header_map = Map.new(finch_request.headers)
-      assert header_map["anthropic-version"] == "2024-01-01"
+      assert request_header(request, "anthropic-version") == "2024-01-01"
     end
 
     test "builds streaming request for Claude models with correct endpoint" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "claude-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "claude-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      url_string =
-        case finch_request do
-          %{path: path, query: query} when is_binary(query) and query != "" ->
-            path <> "?" <> query
-
-          %{path: path} ->
-            path
-        end
-
+      url_string = Request.build_url(request)
       assert url_string =~ "/v1/messages"
       refute url_string =~ "/chat/completions"
       refute url_string =~ "/deployments/"
 
-      header_map = Map.new(finch_request.headers)
-      assert header_map["x-api-key"] == "test-api-key"
-      assert header_map["content-type"] == "application/json"
+      assert request_header(request, "x-api-key") == "test-api-key"
+      assert request_header(request, "content-type") == "application/json"
+      assert request_header(request, "accept") == "text/event-stream"
     end
 
-    test "returns error when base_url is empty" do
+    test "raises error when base_url is empty" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      result =
-        Azure.attach_stream(
+      assert_raise ArgumentError, ~r/base_url/, fn ->
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [api_key: "test-key", deployment: "my-deployment", base_url: ""],
-          :req_llm_finch
+          api_key: "test-key",
+          deployment: "my-deployment",
+          base_url: "",
+          stream: true
         )
-
-      assert {:error, error} = result
-      assert Exception.message(error) =~ "base_url"
+      end
     end
 
-    test "returns error when api_key is empty" do
+    test "raises error when api_key is empty" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      result =
-        Azure.attach_stream(
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/api_key|API_KEY/, fn ->
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            base_url: "https://my-resource.openai.azure.com/openai",
-            deployment: "my-deployment",
-            api_key: ""
-          ],
-          :req_llm_finch
+          base_url: "https://my-resource.openai.azure.com/openai",
+          deployment: "my-deployment",
+          api_key: "",
+          stream: true
         )
-
-      assert {:error, error} = result
-      assert Exception.message(error) =~ "api_key" or Exception.message(error) =~ "API_KEY"
+      end
     end
 
     test "returns error for invalid provider" do
@@ -260,15 +230,14 @@ defmodule ReqLLM.Providers.Azure.ProviderStreamingTest do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
       result =
-        Azure.attach_stream(
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-key",
-            base_url: "https://my-resource.openai.azure.com/openai",
-            deployment: "my-deployment"
-          ],
-          :req_llm_finch
+          api_key: "test-key",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          deployment: "my-deployment",
+          stream: true
         )
 
       assert {:error, error} = result
@@ -317,7 +286,6 @@ defmodule ReqLLM.Providers.Azure.ProviderStreamingTest do
 
     test "prefers finalized reasoning_details from meta chunks for Claude models on Azure" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
       context = %ReqLLM.Context{messages: []}
 
       reasoning_detail = %ReqLLM.Message.ReasoningDetails{
@@ -357,7 +325,6 @@ defmodule ReqLLM.Providers.Azure.ProviderStreamingTest do
       alias ReqLLM.Providers.Azure.Anthropic, as: AzureAnthropic
 
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
       context = %ReqLLM.Context{messages: []}
 
       reasoning_detail = %ReqLLM.Message.ReasoningDetails{

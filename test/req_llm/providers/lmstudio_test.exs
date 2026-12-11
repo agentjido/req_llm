@@ -8,7 +8,10 @@ defmodule ReqLLM.Providers.LMStudioTest do
 
   use ExUnit.Case, async: false
 
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1, request_header: 2]
+
   alias ReqLLM.{Context, Response, StreamResponse}
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.LMStudio
 
@@ -34,7 +37,9 @@ defmodule ReqLLM.Providers.LMStudioTest do
           conn
         end)
       else
-        Req.Test.json(Plug.Conn.put_status(conn, opts[:status] || 200), opts[:response])
+        conn
+        |> Plug.Conn.put_resp_content_type("application/json")
+        |> Plug.Conn.send_resp(opts[:status] || 200, Jason.encode!(opts[:response]))
       end
     end
   end
@@ -106,15 +111,13 @@ defmodule ReqLLM.Providers.LMStudioTest do
   test "rejects an explicitly empty token instead of falling back" do
     System.put_env("LMSTUDIO_API_KEY", "fallback-token")
 
-    assert_raise ReqLLM.Error.Invalid.Parameter, ~r/API key must be non-empty/, fn ->
-      LMStudio.attach(Req.new(), model(), api_key: "")
+    for opts <- [[api_key: ""], [api_key: "", stream: true]] do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
+               LMStudio.prepare_request(:chat, model(), context(), opts)
+
+      assert Exception.message(error) =~ "API key must be non-empty"
+      refute Exception.message(error) =~ "fallback-token"
     end
-
-    assert {:error, error} =
-             LMStudio.attach_stream(model(), context(), [api_key: ""], ReqLLM.Finch)
-
-    assert Exception.message(error) =~ "API key must be non-empty"
-    refute Exception.message(error) =~ "fallback-token"
   end
 
   test "authenticated buffered requests send the configured bearer token" do
@@ -141,9 +144,9 @@ defmodule ReqLLM.Providers.LMStudioTest do
     )
 
     {:ok, request} = LMStudio.prepare_request(:chat, configured, "Hi", [])
-    assert body(request)["model"] == "publisher/model@q4:local"
-    {:ok, stream} = LMStudio.attach_stream(configured, context(), [], ReqLLM.Finch)
-    assert Jason.decode!(stream.body)["model"] == "publisher/model@q4:local"
+    assert decoded_request_body(request)["model"] == "publisher/model@q4:local"
+    {:ok, stream} = LMStudio.prepare_request(:chat, configured, context(), stream: true)
+    assert decoded_request_body(stream)["model"] == "publisher/model@q4:local"
   end
 
   test "provider controls and sampling options reach both wire formats" do
@@ -158,9 +161,11 @@ defmodule ReqLLM.Providers.LMStudioTest do
     ]
 
     {:ok, request} = LMStudio.prepare_request(:chat, model(), "Hi", opts)
-    {:ok, stream} = LMStudio.attach_stream(model(), context(), opts, ReqLLM.Finch)
 
-    for encoded <- [body(request), Jason.decode!(stream.body)] do
+    {:ok, stream} =
+      LMStudio.prepare_request(:chat, model(), context(), Keyword.put(opts, :stream, true))
+
+    for encoded <- [decoded_request_body(request), decoded_request_body(stream)] do
       assert encoded["ttl"] == 120
       assert encoded["repeat_penalty"] == 1.1
       assert encoded["reasoning_effort"] == "none"
@@ -172,7 +177,7 @@ defmodule ReqLLM.Providers.LMStudioTest do
       refute Map.has_key?(encoded, "api_key")
     end
 
-    assert Jason.decode!(stream.body)["stream_options"] == %{"include_usage" => true}
+    assert decoded_request_body(stream)["stream_options"] == %{"include_usage" => true}
   end
 
   test "reasoning translation is idempotent and clamps only max" do
@@ -224,8 +229,9 @@ defmodule ReqLLM.Providers.LMStudioTest do
                  provider_options: provider_options
                )
 
-      assert body(request)["ttl"] == 60
-      assert_schema(body(request))
+      encoded = decoded_request_body(request)
+      assert encoded["ttl"] == 60
+      assert_schema(encoded)
     end
   end
 
@@ -274,7 +280,7 @@ defmodule ReqLLM.Providers.LMStudioTest do
       Context.append(response.context, Context.tool_result(call.id, "weather", "Sunny"))
 
     {:ok, request} = LMStudio.prepare_request(:chat, model(), conversation, [])
-    messages = body(request)["messages"]
+    messages = decoded_request_body(request)["messages"]
     assert Enum.at(messages, 1)["tool_calls"] == [tool_call]
     assert List.last(messages)["tool_call_id"] == "call_local"
     assert List.last(messages)["content"] == "Sunny"
@@ -285,9 +291,9 @@ defmodule ReqLLM.Providers.LMStudioTest do
     prompt = [Context.user([ContentPart.text("Describe"), ContentPart.image_url(image_url)])]
     {:ok, request} = LMStudio.prepare_request(:chat, model(), prompt, [])
     {:ok, normalized} = Context.normalize(prompt)
-    {:ok, stream} = LMStudio.attach_stream(model(), normalized, [], ReqLLM.Finch)
+    {:ok, stream} = LMStudio.prepare_request(:chat, model(), normalized, stream: true)
 
-    for encoded <- [body(request), Jason.decode!(stream.body)] do
+    for encoded <- [decoded_request_body(request), decoded_request_body(stream)] do
       assert [
                %{"type" => "text"},
                %{"type" => "image_url", "image_url" => %{"url" => ^image_url}}
@@ -313,7 +319,7 @@ defmodule ReqLLM.Providers.LMStudioTest do
     assert {:ok, stream} =
              ReqLLM.stream_text(model(), "Hi",
                base_url: base_url,
-               req_http_options: [headers: [{"x-local-test", "present"}]],
+               http_options: [headers: [{"x-local-test", "present"}]],
                reasoning_effort: :high
              )
 
@@ -418,14 +424,6 @@ defmodule ReqLLM.Providers.LMStudioTest do
 
   defp context, do: Context.new([Context.user("Hi")])
 
-  defp body(request) do
-    request
-    |> LMStudio.encode_body()
-    |> Req.Steps.encode_body()
-    |> Map.fetch!(:body)
-    |> Jason.decode!()
-  end
-
   defp server(opts) do
     server =
       start_supervised!(
@@ -467,20 +465,27 @@ defmodule ReqLLM.Providers.LMStudioTest do
   end
 
   defp assert_auth(opts, expected) do
-    request = LMStudio.attach(Req.new(), model(), opts)
-    assert Req.Request.get_header(request, "authorization") == ["Bearer " <> expected]
-    {:ok, stream} = LMStudio.attach_stream(model(), context(), opts, ReqLLM.Finch)
-    assert {"Authorization", "Bearer " <> expected} in stream.headers
+    {:ok, request} = LMStudio.prepare_request(:chat, model(), "Hi", opts)
+    assert request_header(request, "authorization") == "Bearer " <> expected
+
+    {:ok, stream} =
+      LMStudio.prepare_request(:chat, model(), context(), Keyword.put(opts, :stream, true))
+
+    assert request_header(stream, "authorization") == "Bearer " <> expected
   end
 
   defp assert_endpoints(model, opts, host, path) do
     {:ok, request} = LMStudio.prepare_request(:chat, model, "Hi", opts)
-    url = Req.Steps.put_base_url(request).url
-    assert url.host == host
-    assert url.path == path
-    {:ok, stream} = LMStudio.attach_stream(model, context(), opts, ReqLLM.Finch)
-    assert stream.host == host
-    assert stream.path == path
+    uri = Request.build_uri(request)
+    assert uri.host == host
+    assert uri.path == path
+
+    {:ok, stream} =
+      LMStudio.prepare_request(:chat, model, context(), Keyword.put(opts, :stream, true))
+
+    stream_uri = Request.build_uri(stream)
+    assert stream_uri.host == host
+    assert stream_uri.path == path
   end
 
   defp assert_schema(body) do

@@ -1,5 +1,7 @@
 defmodule ReqLLM.Billing.ContractsTest do
   use ExUnit.Case, async: false
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Test.Billing.{Audit, Capture, CLI, Money, Reference, Run, Samples}
   @moduletag :billing
   @moduletag billing_layer: "capture"
@@ -84,18 +86,20 @@ defmodule ReqLLM.Billing.ContractsTest do
     model = ReqLLM.model!(attempt["model"])
     path = Path.join(dir, "transcripts/#{attempt["fixture"]}.json")
 
-    request = %Req.Request{
-      url: URI.parse("https://api.openai.com/v1/responses"),
-      private: %{
-        req_llm_model: model,
-        llm_fixture_path: path,
-        llm_canonical_json: %{"model" => model.id}
-      },
-      headers: %{"authorization" => ["Bearer private-test-secret"]}
-    }
+    request =
+      HTTPRequest.new(
+        method: :post,
+        url: "https://api.openai.com/v1/responses",
+        headers: [{"authorization", "Bearer private-test-secret"}],
+        private: %{
+          req_llm_model: model,
+          llm_fixture_path: path,
+          llm_canonical_json: %{"model" => model.id}
+        }
+      )
 
     raw = %{"error" => %{"type" => "authentication_error", "message" => "invalid key"}}
-    response = %Req.Response{status: 401, body: Jason.encode!(raw)}
+    response = HTTPResponse.new(status: 401, body: Jason.encode!(raw))
     assert {^request, ^response} = Capture.buffered_response({request, response})
     assert Run.attempt!(dir, attempt["attempt_id"])["capture_complete"]
     rows = Run.records(dir, "raw.jsonl")

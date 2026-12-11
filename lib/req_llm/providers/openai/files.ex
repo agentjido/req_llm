@@ -38,9 +38,16 @@ defmodule ReqLLM.Providers.OpenAI.Files do
   call `delete/2` when the file is no longer needed.
   """
 
+  alias ReqLLM.FixtureCapture
+  alias ReqLLM.HTTP.Operation
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.ProviderFileReference
   alias ReqLLM.Providers.OpenAI
+  alias ReqLLM.RetryPolicy
+  alias ReqLLM.Telemetry
+  alias ReqLLM.TimeoutBudget
 
   @files_model %LLMDB.Model{id: "files", provider: :openai}
   @default_media_type "application/octet-stream"
@@ -102,7 +109,7 @@ defmodule ReqLLM.Providers.OpenAI.Files do
     * `:api_key`, `:auth_mode`, `:access_token`, `:provider_options` - normal
       OpenAI authentication options
     * `:receive_timeout`, `:total_timeout`, `:max_retries` - request controls
-    * `:req_http_options` - options merged into the Req request
+    * `:http_options` - options merged into the `ReqLLM.HTTP.Request`
     * `:telemetry` - ReqLLM telemetry options
     * `:fixture` - ReqLLM fixture name for tests
   """
@@ -111,11 +118,10 @@ defmodule ReqLLM.Providers.OpenAI.Files do
 
   def upload(source, opts) when is_list(opts) do
     with :ok <- validate_keyword_options(opts),
-         deadline = ReqLLM.TimeoutBudget.deadline(opts),
+         deadline = TimeoutBudget.deadline(opts),
          {:ok, upload} <- resolve_upload(source, opts),
          {:ok, request} <- build_upload_request(upload, opts),
-         {:ok, %Req.Response{body: %ContentPart{} = file}} <-
-           ReqLLM.TimeoutBudget.request(request, deadline) do
+         {:ok, %ContentPart{} = file} <- execute_request(request, opts, deadline) do
       {:ok, file}
     else
       {:error, error} -> {:error, normalize_error(error)}
@@ -145,14 +151,13 @@ defmodule ReqLLM.Providers.OpenAI.Files do
 
   def retrieve(file, opts) when is_list(opts) do
     with :ok <- validate_keyword_options(opts),
-         deadline = ReqLLM.TimeoutBudget.deadline(opts),
+         deadline = TimeoutBudget.deadline(opts),
          {:ok, file_id} <- resolve_file_id(file),
          {:ok, request} <-
            build_request(:file_retrieve, :get, file_path(file_id), opts,
              fallback: %{media_type: opts[:media_type]}
            ),
-         {:ok, %Req.Response{body: %ContentPart{} = reference}} <-
-           ReqLLM.TimeoutBudget.request(request, deadline) do
+         {:ok, %ContentPart{} = reference} <- execute_request(request, opts, deadline) do
       {:ok, reference}
     else
       {:error, error} -> {:error, normalize_error(error)}
@@ -182,11 +187,10 @@ defmodule ReqLLM.Providers.OpenAI.Files do
 
   def list(opts) when is_list(opts) do
     with :ok <- validate_keyword_options(opts),
-         deadline = ReqLLM.TimeoutBudget.deadline(opts),
+         deadline = TimeoutBudget.deadline(opts),
          {:ok, params} <- list_params(opts),
          {:ok, request} <- build_request(:file_list, :get, "/files", opts, params: params),
-         {:ok, %Req.Response{body: %Page{} = page}} <-
-           ReqLLM.TimeoutBudget.request(request, deadline) do
+         {:ok, %Page{} = page} <- execute_request(request, opts, deadline) do
       {:ok, page}
     else
       {:error, error} -> {:error, normalize_error(error)}
@@ -214,11 +218,10 @@ defmodule ReqLLM.Providers.OpenAI.Files do
 
   def delete(file, opts) when is_list(opts) do
     with :ok <- validate_keyword_options(opts),
-         deadline = ReqLLM.TimeoutBudget.deadline(opts),
+         deadline = TimeoutBudget.deadline(opts),
          {:ok, file_id} <- resolve_file_id(file, validate_expiry?: false),
          {:ok, request} <- build_request(:file_delete, :delete, file_path(file_id), opts),
-         {:ok, %Req.Response{body: deleted}} when is_boolean(deleted) <-
-           ReqLLM.TimeoutBudget.request(request, deadline) do
+         {:ok, deleted} when is_boolean(deleted) <- execute_request(request, opts, deadline) do
       {:ok, deleted}
     else
       {:error, error} -> {:error, normalize_error(error)}
@@ -237,30 +240,29 @@ defmodule ReqLLM.Providers.OpenAI.Files do
   end
 
   @doc false
-  @spec decode_response({Req.Request.t(), Req.Response.t()}) ::
-          {Req.Request.t(), Req.Response.t() | Exception.t()}
-  def decode_response({request, %Req.Response{status: status} = response})
+  @spec decode_response(Request.t(), HTTPResponse.t()) :: {:ok, term()} | {:error, Exception.t()}
+  def decode_response(%Request{} = request, %HTTPResponse{status: status} = response)
       when status in 200..299 do
     case request.private[@request_private_key] do
       %{operation: :file_upload, fallback: fallback} ->
-        decode_file_response(request, response, fallback)
+        decode_file_response(response, fallback)
 
       %{operation: :file_retrieve, fallback: fallback} ->
-        decode_file_response(request, response, fallback)
+        decode_file_response(response, fallback)
 
       %{operation: :file_list} ->
-        decode_list_response(request, response)
+        decode_list_response(response)
 
       %{operation: :file_delete} ->
-        decode_delete_response(request, response)
+        decode_delete_response(response)
 
       _other ->
-        {request, malformed_response(response, "missing file operation metadata")}
+        {:error, malformed_response(response, "missing file operation metadata")}
     end
   end
 
-  def decode_response({request, %Req.Response{} = response}) do
-    {request,
+  def decode_response(%Request{}, %HTTPResponse{} = response) do
+    {:error,
      ReqLLM.Error.API.Request.exception(
        reason: api_error_reason(response.body),
        status: response.status,
@@ -271,37 +273,50 @@ defmodule ReqLLM.Providers.OpenAI.Files do
   end
 
   @doc false
-  @spec handle_error({Req.Request.t(), Exception.t() | term()}) ::
-          {Req.Request.t(), Exception.t()}
-  def handle_error({request, %ReqLLM.Error.API.Request{} = error}), do: {request, error}
+  @spec handle_error(Exception.t() | term()) :: Exception.t()
+  def handle_error(%ReqLLM.Error.API.Timeout{} = error), do: error
 
-  def handle_error({request, %ReqLLM.Error.API.Response{} = error}) do
-    {request,
-     ReqLLM.Error.API.Request.exception(
-       reason: Exception.message(error),
-       status: error.status,
-       response_body: error.response_body,
-       request_body: nil,
-       cause: error
-     )}
+  def handle_error(%ReqLLM.Error.API.Request{} = error) do
+    %{error | request_body: nil}
   end
 
-  def handle_error({request, error}) when is_exception(error) do
-    {request,
-     ReqLLM.Error.API.Request.exception(
-       reason: Exception.message(error),
-       request_body: nil,
-       cause: error
-     )}
+  def handle_error(%ReqLLM.Error.API.Response{} = error) do
+    ReqLLM.Error.API.Request.exception(
+      reason: Exception.message(error),
+      status: error.status,
+      response_body: error.response_body,
+      request_body: nil,
+      cause: error
+    )
   end
 
-  def handle_error({request, error}) do
-    {request,
-     ReqLLM.Error.API.Request.exception(
-       reason: "OpenAI file request failed",
-       request_body: nil,
-       cause: error
-     )}
+  def handle_error(error) when is_exception(error) do
+    ReqLLM.Error.API.Request.exception(
+      reason: Exception.message(error),
+      request_body: nil,
+      cause: error
+    )
+  end
+
+  def handle_error(error) do
+    ReqLLM.Error.API.Request.exception(
+      reason: "OpenAI file request failed",
+      request_body: nil,
+      cause: error
+    )
+  end
+
+  defp execute_request(request, opts, deadline) do
+    Operation.execute(
+      request,
+      [
+        deadline: deadline,
+        fixture_opts: opts,
+        on_transport_error: &handle_error/1,
+        on_decode_error: &handle_error/1
+      ],
+      &decode_response/2
+    )
   end
 
   defp build_upload_request(upload, opts) do
@@ -333,45 +348,37 @@ defmodule ReqLLM.Providers.OpenAI.Files do
 
   defp build_request(operation, method, path, opts, request_opts \\ []) do
     with {:ok, credential} <- resolve_credential(opts),
-         {:ok, http_opts} <- req_http_options(opts) do
+         {:ok, http_opts} <- Operation.fetch_http_options(opts) do
       receive_timeout = Keyword.get(opts, :receive_timeout, @default_receive_timeout)
       fallback = Keyword.get(request_opts, :fallback, %{})
+      max_retries = Keyword.get(opts, :max_retries, RetryPolicy.default_max_retries())
 
-      request_options =
+      request_attrs =
         [
           method: method,
           url: path,
           base_url: Keyword.get(opts, :base_url, OpenAI.base_url()),
-          receive_timeout: receive_timeout
-        ] ++
-          Keyword.take(request_opts, [:form_multipart, :params]) ++
-          OpenAI.auth_req_options(credential) ++
-          ReqLLM.Provider.Defaults.merge_finch_options(http_opts,
-            pool_timeout: receive_timeout
-          )
+          receive_timeout: receive_timeout,
+          max_retries: max_retries
+        ]
+        |> Keyword.merge(Keyword.take(request_opts, [:form_multipart, :params]))
+        |> Keyword.merge(http_opts)
 
       request =
-        Req.new(request_options)
-        |> ReqLLM.Auth.validate_request!(credential)
-        |> put_authorization_headers(credential)
-        |> Req.Request.put_private(@request_private_key, %{
+        request_attrs
+        |> Operation.build_request()
+        |> Request.put_headers(OpenAI.auth_header_list(credential))
+        |> Request.put_private(@request_private_key, %{
           operation: operation,
           fallback: fallback
         })
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> Req.Request.append_response_steps(openai_files_decode: &decode_response/1)
-        |> Req.Request.append_error_steps(openai_files_error: &handle_error/1)
-        |> ReqLLM.Step.Telemetry.attach(@files_model, Keyword.put(opts, :operation, operation))
-        |> ReqLLM.Step.Fixture.maybe_attach(@files_model, opts)
+        |> Telemetry.attach_request(@files_model, Keyword.put(opts, :operation, operation),
+          operation: operation
+        )
+        |> FixtureCapture.attach_fixture(@files_model, opts)
 
       {:ok, request}
     end
-  end
-
-  defp put_authorization_headers(request, credential) do
-    Enum.reduce(OpenAI.auth_header_list(credential), request, fn {name, value}, request ->
-      Req.Request.put_header(request, name, value)
-    end)
   end
 
   defp resolve_upload(%ContentPart{type: :file, data: data} = part, opts)
@@ -465,33 +472,32 @@ defmodule ReqLLM.Providers.OpenAI.Files do
     end
   end
 
-  defp decode_file_response(request, response, fallback) do
+  defp decode_file_response(response, fallback) do
     case file_reference(response.body, fallback) do
-      {:ok, file} -> {request, %{response | body: file}}
-      {:error, reason} -> {request, malformed_response(response, reason)}
+      {:ok, file} -> {:ok, file}
+      {:error, reason} -> {:error, malformed_response(response, reason)}
     end
   end
 
-  defp decode_list_response(request, response) do
+  defp decode_list_response(response) do
     body = response.body
 
     with data when is_list(data) <- value(body, "data"),
          {:ok, files} <- map_file_references(data) do
-      page = %Page{
-        files: files,
-        has_more: value(body, "has_more") == true
-      }
-
-      {request, %{response | body: page}}
+      {:ok,
+       %Page{
+         files: files,
+         has_more: value(body, "has_more") == true
+       }}
     else
-      _other -> {request, malformed_response(response, "invalid file list payload")}
+      _other -> {:error, malformed_response(response, "invalid file list payload")}
     end
   end
 
-  defp decode_delete_response(request, response) do
+  defp decode_delete_response(response) do
     case value(response.body, "deleted") do
-      deleted when is_boolean(deleted) -> {request, %{response | body: deleted}}
-      _other -> {request, malformed_response(response, "invalid file deletion payload")}
+      deleted when is_boolean(deleted) -> {:ok, deleted}
+      _other -> {:error, malformed_response(response, "invalid file deletion payload")}
     end
   end
 
@@ -640,23 +646,6 @@ defmodule ReqLLM.Providers.OpenAI.Files do
     {:error, invalid_parameter("#{name} must be a non-empty string")}
   end
 
-  defp req_http_options(opts) do
-    case Keyword.get(opts, :req_http_options, []) do
-      value when is_list(value) ->
-        if Keyword.keyword?(value) do
-          {:ok, value}
-        else
-          {:error, invalid_parameter("req_http_options must be a keyword list or map")}
-        end
-
-      value when is_map(value) ->
-        {:ok, Map.to_list(value)}
-
-      _value ->
-        {:error, invalid_parameter("req_http_options must be a keyword list or map")}
-    end
-  end
-
   defp validate_keyword_options(opts) do
     if Keyword.keyword?(opts) do
       :ok
@@ -682,8 +671,8 @@ defmodule ReqLLM.Providers.OpenAI.Files do
     )
   end
 
-  defp sanitize_unexpected_result({:ok, %Req.Response{} = response}) do
-    %{status: response.status, body_type: response_body_type(response.body)}
+  defp sanitize_unexpected_result(other) do
+    %{body_type: response_body_type(other)}
   end
 
   defp response_body_type(value) when is_map(value), do: :map

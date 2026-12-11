@@ -3,32 +3,13 @@ defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
-  @spec default_encode_body(Req.Request.t()) :: Req.Request.t()
-  def default_encode_body(request) do
-    body = default_build_body(request)
-
-    encode_body_from_map(request, body)
+  @spec default_build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def default_build_body(:embedding, %LLMDB.Model{} = model, input, opts) do
+    encode_embedding_body(model, input, opts)
   end
 
-  @spec default_build_body(Req.Request.t()) :: map()
-  def default_build_body(request) do
-    case request.options[:operation] do
-      :embedding ->
-        encode_embedding_body(request)
-
-      _ ->
-        encode_chat_body(request)
-    end
-  end
-
-  @spec encode_body_from_map(Req.Request.t(), map()) :: Req.Request.t()
-  def encode_body_from_map(request, body) do
-    request
-    |> Req.Request.put_header("content-type", "application/json")
-    |> put_in([Access.key!(:options), :json], ReqLLM.Schema.apply_property_ordering(body))
-  rescue
-    error ->
-      reraise error, __STACKTRACE__
+  def default_build_body(_operation, %LLMDB.Model{} = model, input, opts) do
+    encode_chat_body(model, input, opts)
   end
 
   @spec encode_context_to_openai_format(ReqLLM.Context.t(), String.t()) :: map()
@@ -82,7 +63,6 @@ defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
 
   defp maybe_add_metadata(message, _metadata, false), do: message
 
-  # Extract thinking content parts and return {reasoning_content_string, content_without_thinking_parts}
   defp extract_reasoning_content(nil), do: {nil, nil}
   defp extract_reasoning_content(content) when is_binary(content), do: {nil, content}
 
@@ -261,7 +241,6 @@ defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
          metadata: metadata
        })
        when is_binary(data) do
-    # Encode file as image_url data URI (OpenAI format supports various media types this way)
     base64 = Base.encode64(data)
 
     %{
@@ -338,49 +317,34 @@ defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
 
   def validate_image_only_attachments(_), do: :ok
 
-  def build_openai_chat_body(request), do: encode_chat_body(request)
+  @spec build_openai_chat_body(LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_openai_chat_body(%LLMDB.Model{} = model, input, opts \\ []) do
+    encode_chat_body(model, input, opts)
+  end
 
-  defp encode_chat_body(request) do
+  defp encode_chat_body(%LLMDB.Model{} = model, input, opts) do
+    model_name = model.provider_model_id || model.id
+
     context_data =
-      case request.options[:context] do
+      case input || opts[:context] do
         %ReqLLM.Context{} = ctx ->
-          model_name = request.options[:model]
           encode_context_to_openai_format(ctx, model_name, encode_reasoning_details?: true)
 
         _ ->
-          %{messages: request.options[:messages] || []}
+          %{messages: opts[:messages] || []}
       end
-
-    model_name = request.options[:model]
 
     body =
       %{model: model_name}
       |> Map.merge(context_data)
-      |> add_basic_options(request.options)
-      |> maybe_put(:stream, request.options[:stream])
-      |> then(fn body ->
-        if request.options[:stream],
-          do: Map.put(body, :stream_options, %{include_usage: true}),
-          else: body
-      end)
-      |> maybe_put(:max_tokens, request.options[:max_tokens])
+      |> add_basic_options(opts)
+      |> maybe_put(:stream, opts[:stream])
+      |> maybe_put_stream_options(opts[:stream])
+      |> maybe_put(:max_tokens, opts[:max_tokens])
+      |> maybe_put_tools(opts[:tools], opts[:tool_choice])
 
-    body =
-      case request.options[:tools] do
-        tools when is_list(tools) and tools != [] ->
-          body = Map.put(body, :tools, Enum.map(tools, &ReqLLM.Tool.to_schema(&1, :openai)))
-
-          case request.options[:tool_choice] do
-            nil -> body
-            choice -> Map.put(body, :tool_choice, choice)
-          end
-
-        _ ->
-          body
-      end
-
-    provider_opts = request.options[:provider_options] || []
-    response_format = request.options[:response_format] || provider_opts[:response_format]
+    provider_opts = opts[:provider_options] || []
+    response_format = opts[:response_format] || provider_opts[:response_format]
 
     case response_format do
       format when is_map(format) ->
@@ -391,16 +355,34 @@ defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
     end
   end
 
-  defp encode_embedding_body(request) do
-    input = request.options[:text]
-    provider_opts = request.options[:provider_options] || []
+  defp maybe_put_stream_options(body, true) do
+    Map.put(body, :stream_options, %{include_usage: true})
+  end
+
+  defp maybe_put_stream_options(body, _stream), do: body
+
+  defp maybe_put_tools(body, tools, tool_choice) when is_list(tools) and tools != [] do
+    encoded_tools = Enum.map(tools, &ReqLLM.Tool.to_schema(&1, :openai))
+    updated = Map.put(body, :tools, encoded_tools)
+
+    case tool_choice do
+      nil -> updated
+      choice -> Map.put(updated, :tool_choice, choice)
+    end
+  end
+
+  defp maybe_put_tools(body, _tools, _tool_choice), do: body
+
+  defp encode_embedding_body(%LLMDB.Model{} = model, input, opts) do
+    model_name = model.provider_model_id || model.id
+    provider_opts = opts[:provider_options] || []
 
     %{
-      model: request.options[:model],
-      input: input
+      model: model_name,
+      input: input || opts[:text]
     }
-    |> maybe_put(:user, request.options[:user])
-    |> maybe_put(:dimensions, provider_opts[:dimensions] || request.options[:dimensions])
+    |> maybe_put(:user, opts[:user])
+    |> maybe_put(:dimensions, provider_opts[:dimensions] || opts[:dimensions])
     |> maybe_put(:encoding_format, provider_opts[:encoding_format])
   end
 

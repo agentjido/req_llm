@@ -1,6 +1,11 @@
 defmodule ReqLLM.Providers.OllamaTest do
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1, json_iodata: 1]
+
+  alias ReqLLM.HTTP.Client
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.Ollama
 
   @nimble_fixture Path.join(__DIR__, "fixtures/ollama/nimble-systemone.json")
@@ -39,26 +44,27 @@ defmodule ReqLLM.Providers.OllamaTest do
 
     body = @nimble_fixture |> File.read!() |> Jason.decode!()
 
-    Req.Test.stub(__MODULE__.Nimble, fn conn ->
-      assert conn.request_path == "/proxy/v1/systemone"
-      assert Plug.Conn.get_req_header(conn, "authorization") == []
-      assert conn.body_params["model"] == "nimble:latest"
-      assert conn.body_params["state"] == state
-      assert conn.body_params["questions"]["refund"]["type"] == "noul"
+    HTTPTest.stub(__MODULE__.Nimble, fn %Request{} = req ->
+      assert Request.build_uri(req).path == "/proxy/v1/systemone"
+      assert Request.get_header(req, "authorization") == nil
+      decoded = Jason.decode!(IO.iodata_to_binary(req.body))
+      assert decoded["model"] == "nimble:latest"
+      assert decoded["state"] == state
+      assert decoded["questions"]["refund"]["type"] == "noul"
 
-      assert conn.body_params["questions"]["urgency"]["criteria"] == [
+      assert decoded["questions"]["urgency"]["criteria"] == [
                "Routine",
                "Soon",
                "Immediate"
              ]
 
-      Req.Test.json(conn, body)
+      HTTPTest.json(body)
     end)
 
     assert {:ok, response} =
              ReqLLM.evaluate(model, state, questions,
                base_url: "http://localhost:11434/proxy/v1",
-               req_http_options: [plug: {Req.Test, __MODULE__.Nimble}]
+               http_options: [adapter: {HTTPTest, __MODULE__.Nimble}]
              )
 
     assert response.object["refund"] == %{
@@ -77,33 +83,14 @@ defmodule ReqLLM.Providers.OllamaTest do
            }
   end
 
-  defp ollama_model do
+  defp ollama_model(id \\ "qwen2.5-coder:14b") do
     %LLMDB.Model{
-      id: "qwen2.5-coder:14b",
-      model: "qwen2.5-coder:14b",
+      id: id,
+      model: id,
       provider: :ollama,
       capabilities: %{chat: true, tools: %{enabled: true}},
       limits: %{context: 32_768, output: 4096}
     }
-  end
-
-  defp req_with_opts(opts) do
-    %Req.Request{options: Map.new(opts)}
-  end
-
-  defp materialize_body_through_request_steps(%Req.Request{} = request) do
-    skip = [:run_finch, :put_plug, :cache, :llm_telemetry_start]
-
-    Enum.reduce(request.request_steps, request, fn {name, step}, acc ->
-      if name in skip do
-        acc
-      else
-        case step.(acc) do
-          %Req.Request{} = req -> req
-          {%Req.Request{} = req, _resp_or_err} -> req
-        end
-      end
-    end)
   end
 
   defp simple_context do
@@ -117,36 +104,38 @@ defmodule ReqLLM.Providers.OllamaTest do
     }
   end
 
-  describe "build_body/1" do
+  describe "build_body/4" do
     test "omits :options key when no num_ctx given" do
-      request = req_with_opts(model: "llama3", context: simple_context())
-      body = Ollama.build_body(request)
+      body = Ollama.build_body(:chat, ollama_model("llama3"), simple_context(), [])
       refute Map.has_key?(body, :options)
     end
 
     test "injects options.num_ctx when num_ctx is given" do
-      request = req_with_opts(model: "llama3", context: simple_context(), num_ctx: 4096)
-      body = Ollama.build_body(request)
+      body = Ollama.build_body(:chat, ollama_model("llama3"), simple_context(), num_ctx: 4096)
       assert body.options == %{num_ctx: 4096}
     end
 
     test "injects keep_alive at body top-level when given" do
-      request = req_with_opts(model: "llama3", context: simple_context(), keep_alive: "30m")
-      body = Ollama.build_body(request)
+      body =
+        Ollama.build_body(:chat, ollama_model("llama3"), simple_context(), keep_alive: "30m")
+
       assert body.keep_alive == "30m"
     end
 
     test "omits :reasoning_effort key when not given" do
-      request = req_with_opts(model: "llama3", context: simple_context())
-      body = Ollama.build_body(request)
+      body = Ollama.build_body(:chat, ollama_model("llama3"), simple_context(), [])
       refute Map.has_key?(body, :reasoning_effort)
     end
 
-    test "injects reasoning_effort at body top-level, atom coerced to string (:none disables thinking)" do
-      request =
-        req_with_opts(model: "qwen3:14b", context: simple_context(), reasoning_effort: :none)
+    test "injects reasoning_effort at body top-level, atom coerced to string" do
+      body =
+        Ollama.build_body(
+          :chat,
+          ollama_model("qwen3:14b"),
+          simple_context(),
+          reasoning_effort: :none
+        )
 
-      body = Ollama.build_body(request)
       assert body.reasoning_effort == "none"
     end
   end
@@ -187,24 +176,19 @@ defmodule ReqLLM.Providers.OllamaTest do
     end
   end
 
-  describe "attach/3" do
+  describe "auth-free request metadata" do
     test "sets no authorization header" do
-      request = Req.new(url: "http://localhost:11434/v1/chat/completions")
-      result = Ollama.attach(request, ollama_model(), [])
-      refute Map.has_key?(result.headers, "authorization")
+      {:ok, request} = Ollama.prepare_request(:chat, ollama_model(), "ping", [])
+      assert Request.get_header(request, "authorization") == nil
     end
 
-    test "keeps standard response pipeline steps" do
-      result = Ollama.attach(Req.new(), ollama_model(), [])
+    test "records standard provider metadata on the request" do
+      {:ok, request} = Ollama.prepare_request(:chat, ollama_model(), "ping", [])
 
-      request_steps = Keyword.keys(result.request_steps)
-      response_steps = Keyword.keys(result.response_steps)
-
-      assert :llm_encode_body in request_steps
-      assert :llm_decode_response in response_steps
-      assert :llm_usage in response_steps
-      assert :llm_telemetry_stop in response_steps
-      assert result.private[:req_llm_model].provider == :ollama
+      assert %Request{method: :post, url: "/chat/completions"} = request
+      assert request.private[:provider_mod] == Ollama
+      assert request.private[:req_llm_model].provider == :ollama
+      assert request.private[:operation] == :chat
     end
   end
 
@@ -220,7 +204,7 @@ defmodule ReqLLM.Providers.OllamaTest do
       {:ok, request} =
         Ollama.prepare_request(:embedding, model, "Follow the white rabbit.", dimensions: 32)
 
-      assert Ollama.build_body(request).dimensions == 32
+      assert decoded_request_body(request)["dimensions"] == 32
     end
 
     test "object requests use Ollama json_schema response format" do
@@ -232,8 +216,7 @@ defmodule ReqLLM.Providers.OllamaTest do
           compiled_schema: compiled_schema
         )
 
-      encoded = Ollama.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       assert body["response_format"]["type"] == "json_schema"
       assert body["response_format"]["json_schema"]["name"] == "structured_output"
@@ -259,7 +242,7 @@ defmodule ReqLLM.Providers.OllamaTest do
             provider_options: provider_options
           )
 
-        body = ReqLLM.Test.Helpers.json_body(Ollama.encode_body(request))
+        body = decoded_request_body(request)
 
         assert body["options"] == %{"num_ctx" => 2048}
         assert body["response_format"]["type"] == "json_schema"
@@ -271,58 +254,61 @@ defmodule ReqLLM.Providers.OllamaTest do
       {:ok, request} =
         Ollama.prepare_request(:chat, ollama_model(), "ping", reasoning_effort: :minimal)
 
-      encoded = Ollama.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       assert body["reasoning_effort"] == "low"
     end
   end
 
   describe "request body materialization" do
-    test "llm_encode_body runs before Req's encode_body so the body is materialized" do
+    test "prepare_request populates request.options[:json] directly" do
       {:ok, request} = Ollama.prepare_request(:chat, ollama_model(), "ping", [])
 
-      step_keys = Keyword.keys(request.request_steps)
-
-      assert Enum.find_index(step_keys, &(&1 == :llm_encode_body)) <
-               Enum.find_index(step_keys, &(&1 == :encode_body)),
-             "llm_encode_body must precede Req's encode_body, got: #{inspect(step_keys)}"
+      assert is_map(request.options[:json])
+      decoded = decoded_request_body(request)
+      assert decoded["model"] == "qwen2.5-coder:14b"
+      assert is_list(decoded["messages"])
+      assert decoded["messages"] != []
     end
 
     test "outgoing request carries a non-empty JSON body with model + messages" do
       {:ok, request} = Ollama.prepare_request(:chat, ollama_model(), "ping", [])
 
-      materialized = materialize_body_through_request_steps(request)
+      HTTPTest.stub(__MODULE__.BodyCheck, fn %Request{} = req ->
+        assert is_binary(req.body) or is_list(req.body)
+        body_string = IO.iodata_to_binary(req.body)
+        refute body_string == "", "outgoing request body must not be empty"
 
-      body = materialized.body
-      assert is_binary(body) or is_list(body)
-      body_string = IO.iodata_to_binary(body)
-      refute body_string == "", "outgoing request body must not be empty"
+        decoded = Jason.decode!(body_string)
+        assert decoded["model"] == "qwen2.5-coder:14b"
+        assert is_list(decoded["messages"])
+        assert decoded["messages"] != []
 
-      decoded = Jason.decode!(body_string)
-      assert decoded["model"] == "qwen2.5-coder:14b"
-      assert is_list(decoded["messages"])
-      assert decoded["messages"] != []
+        HTTPTest.json(%{"ok" => true})
+      end)
+
+      assert {:ok, _resp} =
+               Client.request(request, adapter: {HTTPTest, __MODULE__.BodyCheck})
     end
   end
 
-  describe "attach_stream/4" do
+  describe "streaming requests" do
     test "builds auth-free streaming request without Ollama API key" do
       original_key = System.get_env("OLLAMA_API_KEY")
       System.delete_env("OLLAMA_API_KEY")
 
       try do
         assert {:ok, request} =
-                 Ollama.attach_stream(ollama_model(), simple_context(), [], ReqLLM.Finch)
+                 Ollama.prepare_request(:chat, ollama_model(), simple_context(), stream: true)
 
-        headers = Map.new(request.headers)
+        uri = Request.build_uri(request)
 
-        assert request.method == "POST"
-        assert request.scheme == :http
-        assert request.host == "localhost"
-        assert request.path == "/v1/chat/completions"
-        assert headers["Accept"] == "text/event-stream"
-        refute Map.has_key?(headers, "Authorization")
+        assert request.method == :post
+        assert uri.scheme == "http"
+        assert uri.host == "localhost"
+        assert uri.path == "/v1/chat/completions"
+        assert Request.get_header(request, "accept") == "text/event-stream"
+        assert Request.get_header(request, "authorization") == nil
       after
         if original_key, do: System.put_env("OLLAMA_API_KEY", original_key)
       end
@@ -330,10 +316,9 @@ defmodule ReqLLM.Providers.OllamaTest do
 
     test "carries a non-empty JSON body with model + messages (regression: empty-body bug)" do
       assert {:ok, request} =
-               Ollama.attach_stream(ollama_model(), simple_context(), [], ReqLLM.Finch)
+               Ollama.prepare_request(:chat, ollama_model(), simple_context(), stream: true)
 
-      assert is_binary(request.body) or is_list(request.body)
-      body_string = IO.iodata_to_binary(request.body)
+      body_string = json_iodata(request)
       refute body_string == "", "streaming request body must not be empty"
 
       decoded = Jason.decode!(body_string)
@@ -345,14 +330,15 @@ defmodule ReqLLM.Providers.OllamaTest do
 
     test "translates reasoning effort in streaming request bodies" do
       assert {:ok, request} =
-               Ollama.attach_stream(
+               Ollama.prepare_request(
+                 :chat,
                  ollama_model(),
                  simple_context(),
-                 [reasoning_effort: :xhigh],
-                 ReqLLM.Finch
+                 stream: true,
+                 reasoning_effort: :xhigh
                )
 
-      decoded = request.body |> IO.iodata_to_binary() |> Jason.decode!()
+      decoded = decoded_request_body(request)
 
       assert decoded["reasoning_effort"] == "max"
     end

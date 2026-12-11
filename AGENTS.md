@@ -3,7 +3,7 @@
 **IMPORTANT: DO NOT WRITE COMMENTS INTO THE BODY OF ANY FUNCTIONS.**
 
 ## Project Overview
-ReqLLM is a composable Elixir library for AI interactions built on Req, providing a unified interface to AI providers through a plugin-based architecture. The library uses OpenAI Chat Completions as the baseline API standard, with providers implementing translation layers for non-compatible APIs.
+ReqLLM is a composable Elixir library for AI interactions built on Finch, providing a unified interface to AI providers through a modular adapter architecture. The library uses OpenAI Chat Completions as the baseline API standard, with providers implementing translation layers for non-compatible APIs.
 
 ## Common Commands
 
@@ -70,7 +70,9 @@ ReqLLM uses structured key/value tags for precise test filtering:
   - `ReqLLM.FixtureCapture` - buffered, streamed, and billing fixture capture
   - `ReqLLM.Telemetry` - the one telemetry emitter; callers pass facts to it, and `ReqLLM.Telemetry.Reasoning` holds the reasoning rules
   - Where the buffered and streamed paths differ, the owner keeps one explicit clause for each source (`:buffered` or `:stream`); each difference is public behavior
-- `test/` - Canonical v1.x test layout (see `test/AGENTS.md` for the detailed testing guide):
+- `lib/req_llm/http/` - Finch-native HTTP client layer (`ReqLLM.HTTP.{Request, Response, Multipart, Pool, Client}`)
+- `maintainer/lib/` - Maintainer-only compatibility tooling (`ReqLLM.Compatibility.*`) and Mix tasks (`req_llm.model_compat`, `req_llm.model_support`, `req_llm.provider_drift`, `req_llm.billing`, `test.livebooks`), compiled only in `:dev` and `:test`
+- `test/` - Canonical 2.0 test layout (see `test/AGENTS.md` for the detailed testing guide):
   - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
   - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.
   - `test/coverage/`: recorded and live provider coverage, excluded by default; replay with `mix test test/coverage/ --include coverage`.
@@ -97,12 +99,10 @@ Run `mix test` to include existing top-level tests and Mix task tests in `test/m
 - Do not require LLMDB catalog membership for full model specs; only require the metadata needed to route the request
 
 ### Provider Architecture
-- Each provider implements `ReqLLM.Provider` behavior with callbacks:
-  - `prepare_request/4` - Configure operation-specific requests (non-streaming only)
-  - `attach/3` - Set up authentication and Req pipeline steps (non-streaming only)
-  - `encode_body/1` - Transform context to provider JSON (non-streaming only)
-  - `decode_response/1` - Parse API responses (non-streaming only)
-  - `attach_stream/4` - Build complete Finch streaming request (streaming only, optional)
+- Each provider implements `ReqLLM.Provider` behavior with single-stack callbacks:
+  - `prepare_request/4` - Build `%ReqLLM.HTTP.Request{}` for both buffered and `stream: true` requests
+  - `build_body/4` - Transform context/input and options into provider request payloads (optional)
+  - `decode_response/2` - Decode `%ReqLLM.HTTP.Request{}, %ReqLLM.HTTP.Response{}` into canonical responses or errors
   - `decode_stream_event/2` or `/3` - Decode provider stream events to StreamChunk structs (streaming only, optional)
   - `extract_usage/2` - Extract usage/cost data (optional)
   - `translate_options/3` - Provider-specific parameter translation (optional)
@@ -112,14 +112,14 @@ Run `mix test` to include existing top-level tests and Mix task tests in `test/m
   - Each builder implements the internal `ReqLLM.Provider.Reduction` callbacks, so streaming and non-streaming produce identical Response structs through one `to_response/2`
 - Providers use `use ReqLLM.Provider` for registration and metadata loading, with defaults from `ReqLLM.Provider.Defaults`
 - **Internal declarations**: A first-party provider states provider-specific facts (wire protocol, response builder, reasoning rules, pricing, surfaces, and similar) in `@doc false` functions named `resolved_*`. Core modules find them through `ReqLLM.Provider.Declarations`, which indexes only ReqLLM's own modules, and do not name provider atoms. These functions are not callbacks; a custom provider gets the default behavior without them
-- **Non-streaming**: Core API uses provider's `attach/3` to compose Req requests with provider-specific steps
-- **Streaming**: Uses Finch with provider's `attach_stream/4` to build streaming requests and `decode_stream_event/2` or `/3` to parse stream events
+- **Non-streaming**: `ReqLLM.Runtime` calls `prepare_request/4`, executes via `ReqLLM.HTTP.Client.request/2`, and decodes with `decode_response/2`
+- **Streaming**: Uses `prepare_request/4` (`stream: true`) with `ReqLLM.Streaming.FinchClient` and `ReqLLM.HTTP.Client.stream/4`, parsing events via `decode_stream_event/2` or `/3`
 - **Options Translation**: Providers can implement `translate_options/3` to handle model-specific parameter requirements (e.g., OpenAI o1 models require `max_completion_tokens` instead of `max_tokens`)
 
 ### Encoding/Decoding System
 - Provider callbacks handle encoding/decoding requests and responses
 - Built-in defaults provide OpenAI-style wire format handling
-- Providers can override `encode_body/1` and `decode_response/1` for custom formats
+- Providers can override `build_body/4` and `decode_response/2` for custom formats
 
 ## Code Style & Conventions
 

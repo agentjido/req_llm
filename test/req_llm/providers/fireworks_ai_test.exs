@@ -24,7 +24,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
   end
 
   describe "body encoding" do
-    test "encode_body produces valid OpenAI-compatible JSON with Fireworks extras" do
+    test "prepare_request produces valid OpenAI-compatible JSON with Fireworks extras" do
       {:ok, model} =
         ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
 
@@ -41,8 +41,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
           context_length_exceeded_behavior: "error"
         )
 
-      encoded = FireworksAI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       assert body["model"] == "accounts/fireworks/models/kimi-k2-instruct"
       assert is_list(body["messages"])
@@ -57,14 +56,13 @@ defmodule ReqLLM.Providers.FireworksAITest do
       assert body["context_length_exceeded_behavior"] == "error"
     end
 
-    test "encode_body omits Fireworks extras when not provided" do
+    test "prepare_request omits Fireworks extras when not provided" do
       {:ok, model} =
         ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
 
       {:ok, request} = FireworksAI.prepare_request(:chat, model, "Hello", temperature: 0.0)
 
-      encoded = FireworksAI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       refute Map.has_key?(body, "min_p")
       refute Map.has_key?(body, "reasoning_effort")
@@ -72,7 +70,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
       refute Map.has_key?(body, "metadata")
     end
 
-    test "encode_body omits chat-only Fireworks extras for embeddings" do
+    test "prepare_request omits chat-only Fireworks extras for embeddings" do
       model = %LLMDB.Model{
         id: "accounts/fireworks/models/qwen3-embedding-8b",
         provider: :fireworks_ai,
@@ -82,16 +80,16 @@ defmodule ReqLLM.Providers.FireworksAITest do
       {:ok, request} =
         FireworksAI.prepare_request(:embedding, model, "Hello", prompt_cache_key: "user-42")
 
-      body = request |> FireworksAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = decoded_request_body(request)
 
-      assert request.options[:context_length_exceeded_behavior] == "truncate"
+      assert request.private[:options][:context_length_exceeded_behavior] == "truncate"
       assert body["model"] == "accounts/fireworks/models/qwen3-embedding-8b"
       assert body["input"] == "Hello"
       refute Map.has_key?(body, "prompt_cache_key")
       refute Map.has_key?(body, "context_length_exceeded_behavior")
     end
 
-    test "encode_body strips reasoning_details, reasoning_content, and metadata from messages" do
+    test "prepare_request strips reasoning_details, reasoning_content, and metadata" do
       {:ok, model} =
         ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
 
@@ -123,7 +121,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
       }
 
       {:ok, request} = FireworksAI.prepare_request(:chat, model, context, temperature: 0.0)
-      body = ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(request))
+      body = decoded_request_body(request)
 
       for msg <- body["messages"] do
         refute Map.has_key?(msg, "metadata"),
@@ -194,8 +192,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
         {:ok, request} =
           FireworksAI.prepare_request(:chat, model, "Hi", reasoning_effort: atom_value)
 
-        encoded = FireworksAI.encode_body(request)
-        body = ReqLLM.Test.Helpers.json_body(encoded)
+        body = decoded_request_body(request)
         assert body["reasoning_effort"] == expected
       end
     end
@@ -209,8 +206,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
           provider_options: [reasoning_effort: "max"]
         )
 
-      encoded = FireworksAI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
       assert body["reasoning_effort"] == "max"
     end
 
@@ -221,8 +217,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
       {:ok, request} =
         FireworksAI.prepare_request(:chat, model, "Hi", reasoning_effort: :default)
 
-      encoded = FireworksAI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
       refute Map.has_key?(body, "reasoning_effort")
     end
   end
@@ -246,8 +241,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
           tool_choice: %{type: "tool", name: "add"}
         )
 
-      encoded = FireworksAI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       assert body["tool_choice"] == %{"type" => "function", "function" => %{"name" => "add"}}
     end
@@ -264,8 +258,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
           max_completion_tokens: 500
         )
 
-      encoded = FireworksAI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       assert body["parallel_tool_calls"] == true
       assert body["max_completion_tokens"] == 500
@@ -281,10 +274,8 @@ defmodule ReqLLM.Providers.FireworksAITest do
       {:ok, nested_request} =
         FireworksAI.prepare_request(:chat, model, "Hi", provider_options: [top_k: 41])
 
-      assert ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(top_level_request))["top_k"] ==
-               40
-
-      assert ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(nested_request))["top_k"] == 41
+      assert decoded_request_body(top_level_request)["top_k"] == 40
+      assert decoded_request_body(nested_request)["top_k"] == 41
     end
 
     test "tool.strict flag is preserved in the encoded tool schema" do
@@ -302,8 +293,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
       {:ok, request} = FireworksAI.prepare_request(:chat, model, "Hi", tools: [tool])
 
-      encoded = FireworksAI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       assert hd(body["tools"])["function"]["strict"] == true
     end
@@ -331,7 +321,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
           temperature: 0.0
         )
 
-      body = ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(request))
+      body = decoded_request_body(request)
       refute Map.has_key?(body, "tools")
 
       assert %{
@@ -361,7 +351,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
           fireworks_json_schema_strict: false
         )
 
-      body = ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(request))
+      body = decoded_request_body(request)
 
       assert body["response_format"]["json_schema"]["strict"] == false
     end
@@ -377,7 +367,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
           provider_options: [fireworks_json_schema_strict: false]
         )
 
-      body = ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(request))
+      body = decoded_request_body(request)
 
       assert body["response_format"]["json_schema"]["strict"] == false
     end
@@ -390,7 +380,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
           fireworks_structured_output_mode: :tool
         )
 
-      body = ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(request))
+      body = decoded_request_body(request)
 
       refute Map.has_key?(body, "response_format")
       assert hd(body["tools"])["function"]["name"] == "structured_output"
@@ -407,8 +397,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
       {:ok, request} = FireworksAI.prepare_request(:chat, model, "Hi", stream: true)
 
-      encoded = FireworksAI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       assert body["stream"] == true
       assert body["stream_options"] == %{"include_usage" => true}
@@ -420,8 +409,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
       {:ok, request} = FireworksAI.prepare_request(:chat, model, "Hi", stream: false)
 
-      encoded = FireworksAI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = decoded_request_body(request)
 
       refute Map.has_key?(body, "stream_options")
     end

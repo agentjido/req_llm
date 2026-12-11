@@ -23,23 +23,21 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
   end
 
   describe "request preparation & pipeline wiring" do
-    test "attach_stream adds beta header for web_fetch server tool" do
+    test "streaming prepare_request adds beta header for web_fetch server tool" do
       model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Fetch example.com")])
 
-      {:ok, finch_request} =
-        Anthropic.attach_stream(
-          model,
-          context,
-          [api_key: "anthropic-test-key", provider_options: [web_fetch: %{max_uses: 1}]],
-          nil
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, context,
+          api_key: "anthropic-test-key",
+          stream: true,
+          provider_options: [web_fetch: %{max_uses: 1}]
         )
 
-      headers = Map.new(finch_request.headers)
-      assert headers["anthropic-beta"] == "tools-2024-05-16"
+      assert request_header(request, "anthropic-beta") == "tools-2024-05-16"
     end
 
-    test "attach_stream adds files beta header for uploaded file references" do
+    test "streaming prepare_request adds files beta header for uploaded file references" do
       model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
@@ -50,31 +48,38 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
           ])
         ])
 
-      {:ok, finch_request} =
-        Anthropic.attach_stream(model, context, [api_key: "anthropic-test-key"], nil)
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, context,
+          api_key: "anthropic-test-key",
+          stream: true
+        )
 
-      headers = Map.new(finch_request.headers)
-      assert headers["anthropic-beta"] == "files-api-2025-04-14"
+      assert request_header(request, "anthropic-beta") == "files-api-2025-04-14"
     end
 
-    test "attach_stream defaults max_tokens from model output limit" do
+    test "streaming prepare_request defaults max_tokens from model output limit" do
       model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Write a detailed answer")])
 
-      {:ok, finch_request} = Anthropic.attach_stream(model, context, [api_key: "test-key"], nil)
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, context, api_key: "test-key", stream: true)
 
-      body = Jason.decode!(finch_request.body)
+      body = decoded_request_body(request)
       assert body["max_tokens"] == model.limits.output
     end
 
-    test "attach_stream preserves explicit max_tokens" do
+    test "streaming prepare_request preserves explicit max_tokens" do
       model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Write a detailed answer")])
 
-      {:ok, finch_request} =
-        Anthropic.attach_stream(model, context, [api_key: "test-key", max_tokens: 123], nil)
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, context,
+          api_key: "test-key",
+          max_tokens: 123,
+          stream: true
+        )
 
-      body = Jason.decode!(finch_request.body)
+      body = decoded_request_body(request)
       assert body["max_tokens"] == 123
     end
   end

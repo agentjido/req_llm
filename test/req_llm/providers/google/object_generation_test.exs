@@ -5,6 +5,7 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Google, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Google
 
   describe "object generation with native JSON mode" do
@@ -44,7 +45,7 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       opts = [compiled_schema: schema, tools: [tool]]
       {:ok, request} = Google.prepare_request(:object, model, context, opts)
 
-      assert request.options[:tools] == [tool]
+      assert Request.get_private(request, :options)[:tools] == [tool]
     end
 
     test "prepare_request for :object rejects tools on Gemini 2.5" do
@@ -102,24 +103,19 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       assert error == model_error
     end
 
-    test "encode_object_body creates JSON mode request" do
+    test "build_body for :object creates JSON mode request" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          operation: :object,
+      body =
+        Google.build_body(:object, model, context,
           compiled_schema: schema,
           max_tokens: 500,
           provider_options: [google_api_version: "v1beta"]
-        ]
-      }
+        )
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["generationConfig"]["responseMimeType"] == "application/json"
       assert decoded["generationConfig"]["candidateCount"] == 1
@@ -128,32 +124,27 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       refute Map.has_key?(decoded, "toolConfig")
     end
 
-    test "encode_object_body disables thought summaries when thinking is enabled" do
+    test "build_body for :object disables thought summaries when thinking is enabled" do
       {:ok, model} = ReqLLM.model(%{provider: :google, id: "gemini-3-flash"})
       context = context_fixture()
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          operation: :object,
+      body =
+        Google.build_body(:object, model, context,
           compiled_schema: schema,
           google_thinking_level: :low,
           google_include_thoughts: true,
           provider_options: [google_api_version: "v1beta"]
-        ]
-      }
+        )
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       thinking_config = decoded["generationConfig"]["thinkingConfig"]
       assert thinking_config["thinkingLevel"] == "low"
       assert thinking_config["includeThoughts"] == false
     end
 
-    test "encode_object_body uses responseSchema for non-2.5 models" do
+    test "build_body for :object uses responseSchema for non-2.5 models" do
       context = context_fixture()
 
       {:ok, schema} =
@@ -162,17 +153,8 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
           age: [type: :pos_integer]
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          operation: :object,
-          compiled_schema: schema
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:object, "gemini-1.5-flash", context, compiled_schema: schema)
+      decoded = decoded_request_body(body)
 
       response_schema = decoded["generationConfig"]["responseSchema"]
       assert response_schema["type"] == "OBJECT"
@@ -182,7 +164,7 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       refute Map.has_key?(decoded["generationConfig"], "responseJsonSchema")
     end
 
-    test "encode_object_body preserves responseSchema propertyOrdering for non-2.5 models" do
+    test "build_body for :object preserves responseSchema propertyOrdering for non-2.5 models" do
       context = context_fixture()
 
       {:ok, schema} =
@@ -192,23 +174,14 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
           confidence: [type: :integer]
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          operation: :object,
-          compiled_schema: schema
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:object, "gemini-1.5-flash", context, compiled_schema: schema)
+      decoded = decoded_request_body(body)
 
       response_schema = decoded["generationConfig"]["responseSchema"]
       assert response_schema["propertyOrdering"] == ["summary", "answer", "confidence"]
     end
 
-    test "encode_object_body uses responseJsonSchema for Gemini 2.5" do
+    test "build_body for :object uses responseJsonSchema for Gemini 2.5" do
       context = context_fixture()
 
       {:ok, schema} =
@@ -217,17 +190,8 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
           age: [type: :pos_integer]
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-2.5-flash",
-          operation: :object,
-          compiled_schema: schema
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:object, "gemini-2.5-flash", context, compiled_schema: schema)
+      decoded = decoded_request_body(body)
 
       response_json_schema = decoded["generationConfig"]["responseJsonSchema"]
       assert response_json_schema["type"] == "object"
@@ -235,7 +199,7 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       refute Map.has_key?(decoded["generationConfig"], "responseSchema")
     end
 
-    test "encode_object_body preserves responseJsonSchema propertyOrdering for Gemini 2.5" do
+    test "build_body for :object preserves responseJsonSchema propertyOrdering for Gemini 2.5" do
       context = context_fixture()
 
       {:ok, schema} =
@@ -245,23 +209,14 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
           confidence: [type: :integer]
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-2.5-flash",
-          operation: :object,
-          compiled_schema: schema
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:object, "gemini-2.5-flash", context, compiled_schema: schema)
+      decoded = decoded_request_body(body)
 
       response_json_schema = decoded["generationConfig"]["responseJsonSchema"]
       assert response_json_schema["propertyOrdering"] == ["summary", "answer", "confidence"]
     end
 
-    test "encode_object_body uses responseJsonSchema for Gemini 3.1" do
+    test "build_body for :object uses responseJsonSchema for Gemini 3.1" do
       context = context_fixture()
 
       {:ok, schema} =
@@ -270,17 +225,10 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
           age: [type: :pos_integer]
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-3.1-pro-preview",
-          operation: :object,
-          compiled_schema: schema
-        ]
-      }
+      body =
+        Google.build_body(:object, "gemini-3.1-pro-preview", context, compiled_schema: schema)
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       response_json_schema = decoded["generationConfig"]["responseJsonSchema"]
       assert response_json_schema["type"] == "object"
@@ -290,26 +238,15 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       refute Map.has_key?(decoded, "toolConfig")
     end
 
-    # A Zoi schema's JSON carries "$schema", which Vertex rejects inside the
-    # legacy responseSchema: "Unknown name \"$schema\" at 'generation_config.response_schema'".
     for model <- ["gemini-4-argon", "gemini-4-hydrogen"] do
-      test "encode_object_body uses responseJsonSchema for #{model}" do
+      test "build_body for :object uses responseJsonSchema for #{model}" do
         context = context_fixture()
 
         {:ok, schema} =
           ReqLLM.Schema.compile(Zoi.object(%{kind: Zoi.enum(["construction", "retail"])}))
 
-        mock_request = %Req.Request{
-          options: [
-            context: context,
-            model: unquote(model),
-            operation: :object,
-            compiled_schema: schema
-          ]
-        }
-
-        updated_request = Google.encode_body(mock_request)
-        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        body = Google.build_body(:object, unquote(model), context, compiled_schema: schema)
+        decoded = decoded_request_body(body)
 
         response_json_schema = decoded["generationConfig"]["responseJsonSchema"]
         assert response_json_schema["properties"]["kind"]["enum"] == ["construction", "retail"]
@@ -317,7 +254,7 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       end
     end
 
-    test "encode_object_body includes tools and JSON schema for Gemini 3" do
+    test "build_body for :object includes tools and JSON schema for Gemini 3" do
       context = context_fixture()
 
       {:ok, schema} =
@@ -339,19 +276,14 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
           callback: fn _ -> {:ok, "now"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-3-flash",
-          operation: :object,
+      body =
+        Google.build_body(:object, "gemini-3-flash", context,
           compiled_schema: schema,
           tools: [weather, time],
           tool_choice: :validated
-        ]
-      }
+        )
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["generationConfig"]["responseMimeType"] == "application/json"
       assert decoded["generationConfig"]["responseJsonSchema"]["type"] == "object"
@@ -361,7 +293,7 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       assert decoded["toolConfig"]["functionCallingConfig"]["mode"] == "VALIDATED"
     end
 
-    test "encode_object_body omits grounding and URL context tools" do
+    test "build_body for :object omits grounding and URL context tools" do
       context = context_fixture()
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
 
@@ -373,20 +305,15 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
           callback: fn _ -> {:ok, "sunny"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-3-flash",
-          operation: :object,
+      body =
+        Google.build_body(:object, "gemini-3-flash", context,
           compiled_schema: schema,
           tools: [tool],
           google_grounding: %{enable: true},
           google_url_context: true
-        ]
-      }
+        )
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert [%{"functionDeclarations" => [%{"name" => "get_weather"}]}] = decoded["tools"]
 
@@ -418,20 +345,20 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
           ]
         }
 
-        mock_resp = %Req.Response{status: 200, body: google_response}
+        mock_resp = http_response(200, google_response)
         context = context_fixture()
 
-        mock_req = %Req.Request{
-          options: [
-            context: context,
-            stream: false,
-            operation: unquote(operation),
-            model: "gemini-3-flash"
-          ]
-        }
+        mock_req =
+          http_request(
+            private: %{
+              context: context,
+              stream: false,
+              operation: unquote(operation),
+              model: LLMDB.Model.new!(%{id: "gemini-3-flash", provider: :google})
+            }
+          )
 
-        {_req, resp} = Google.decode_response({mock_req, mock_resp})
-        response = resp.body
+        assert {:ok, response} = Google.decode_response(mock_req, mock_resp)
 
         assert [tool_call] = ReqLLM.Response.tool_calls(response)
         assert tool_call.function.name == "get_weather"
@@ -446,17 +373,18 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
 
   describe "object response finish metadata" do
     defp decode_object_body(body) do
-      req = %Req.Request{
-        options: [
-          context: context_fixture(),
-          stream: false,
-          operation: :object,
-          model: "gemini-2.5-flash"
-        ]
-      }
+      req =
+        http_request(
+          private: %{
+            context: context_fixture(),
+            stream: false,
+            operation: :object,
+            model: LLMDB.Model.new!(%{id: "gemini-2.5-flash", provider: :google})
+          }
+        )
 
-      {_req, resp} = Google.decode_response({req, %Req.Response{status: 200, body: body}})
-      resp.body
+      assert {:ok, response} = Google.decode_response(req, http_response(200, body))
+      response
     end
 
     test "JSON object responses keep the raw finishReason and finishMessage" do

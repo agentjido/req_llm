@@ -23,7 +23,7 @@ defmodule ReqLLM.Streaming.ProxyTest do
     finch_name = ReqLLM.Finch
     port = start_proxy(:reuse)
     http_options = [connect_options: [proxy: {:http, "127.0.0.1", port, []}]]
-    opts = [req_http_options: http_options]
+    opts = [http_options: http_options]
     model = ReqLLM.model!(%{provider: :openai, id: "proxy-test-model"})
     {:ok, context} = ReqLLM.Context.normalize("Hello")
 
@@ -82,7 +82,7 @@ defmodule ReqLLM.Streaming.ProxyTest do
     origin = start_proxy(:origin)
     proxy = start_proxy(:proxy)
     base_url = "http://127.0.0.1:#{origin}"
-    opts = [req_http_options: %{connect_options: [proxy: {:http, "127.0.0.1", proxy, []}]}]
+    opts = [http_options: %{connect_options: [proxy: {:http, "127.0.0.1", proxy, []}]}]
 
     assert collect_stream(base_url, opts) == "hello"
     assert_receive {:proxy_request, :proxy, _, _}
@@ -259,7 +259,7 @@ defmodule ReqLLM.Streaming.ProxyTest do
 
     collect_stream(
       base_url,
-      Keyword.put(opts, :req_http_options, connect_options: connection_options)
+      Keyword.put(opts, :http_options, connect_options: connection_options)
     )
   end
 

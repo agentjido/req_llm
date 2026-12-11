@@ -41,6 +41,7 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.Defaults.OpenAIUsage
   alias ReqLLM.Provider.ObjectExtraction
   alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
@@ -155,7 +156,7 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
   @doc """
   Formats a ReqLLM context into OpenAI Chat Completions request format.
 
-  Delegates encoding to `ReqLLM.Provider.Defaults.default_build_body/1` then
+  Delegates encoding to `ReqLLM.Provider.Defaults.default_build_body/4` then
   applies Azure-specific modifications:
   - Removes `model` field (Azure uses deployment-based routing)
   - Adds token limits appropriate for model type (reasoning vs standard)
@@ -166,23 +167,15 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
   def format_request(model_id, context, opts) do
     warn_if_non_openai_model(model_id)
     provider_opts = opts[:provider_options] || []
+    operation = opts[:operation] || :chat
+    model = LLMDB.Model.new!(%{id: model_id, provider: :azure})
 
-    temp_request =
-      Req.new(method: :post, url: URI.parse("https://example.com/temp"))
-      |> Map.put(:body, {:json, %{}})
-      |> Map.put(
-        :options,
-        Map.new(
-          [
-            model: model_id,
-            context: context,
-            operation: opts[:operation] || :chat,
-            tools: opts[:tools] || []
-          ] ++ Keyword.drop(opts, [:model, :tools, :operation, :provider_options])
-        )
-      )
+    build_opts =
+      opts
+      |> Keyword.drop([:model, :tools, :operation, :provider_options])
+      |> Keyword.merge(operation: operation, tools: opts[:tools] || [])
 
-    body = Defaults.default_build_body(temp_request)
+    body = Defaults.default_build_body(operation, model, context, build_opts)
 
     final_body =
       body
@@ -321,28 +314,17 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
   """
   def extract_usage(body, _model) when is_map(body) do
     case body do
-      %{"usage" => usage} ->
-        cached = get_in(usage, ["prompt_tokens_details", "cached_tokens"]) || 0
-        completion_tokens = Map.get(usage, "completion_tokens", 0)
-
-        reasoning_from_details =
-          get_in(usage, ["completion_tokens_details", "reasoning_tokens"]) || 0
+      %{"usage" => usage} when is_map(usage) ->
+        parsed = OpenAIUsage.parse_openai_usage(usage)
 
         reasoning =
-          if reasoning_from_details > 0 do
-            reasoning_from_details
+          if parsed.reasoning_tokens > 0 do
+            parsed.reasoning_tokens
           else
-            infer_reasoning_from_choices(body["choices"], completion_tokens)
+            infer_reasoning_from_choices(body["choices"], parsed.output_tokens)
           end
 
-        {:ok,
-         %{
-           input_tokens: Map.get(usage, "prompt_tokens", 0),
-           output_tokens: completion_tokens,
-           total_tokens: Map.get(usage, "total_tokens", 0),
-           cached_tokens: cached,
-           reasoning_tokens: reasoning
-         }}
+        {:ok, Map.put(parsed, :reasoning_tokens, reasoning)}
 
       _ ->
         {:error, :no_usage}

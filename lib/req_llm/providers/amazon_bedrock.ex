@@ -131,7 +131,6 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   alias ReqLLM.Providers.AmazonBedrock.ResponseDecoder
   alias ReqLLM.Providers.AmazonBedrock.Routing
   alias ReqLLM.Providers.AmazonBedrock.StreamDecoder
-  alias ReqLLM.Providers.AmazonBedrock.StreamRequest
 
   @impl ReqLLM.Provider
   def batch_adapter, do: ReqLLM.Providers.AmazonBedrock.Batch
@@ -307,27 +306,12 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   @dialyzer :no_match
 
   def default_base_url do
-    # Override to handle region template
     "https://bedrock-runtime.{region}.amazonaws.com"
   end
 
   @impl ReqLLM.Provider
-
   def prepare_request(operation, model_input, input, opts),
     do: RequestPreparation.prepare_request(operation, model_input, input, opts)
-
-  @impl ReqLLM.Provider
-
-  def attach(%Req.Request{} = request, model_input, user_opts),
-    do: RequestPreparation.attach(request, model_input, user_opts)
-
-  def attach_embedding(%Req.Request{} = request, model_input, user_opts),
-    do: RequestPreparation.attach_embedding(request, model_input, user_opts)
-
-  @impl ReqLLM.Provider
-
-  def attach_stream(model, context, opts, finch_name),
-    do: StreamRequest.attach_stream(model, context, opts, finch_name)
 
   @impl ReqLLM.Provider
   def stream_protocol_parser(_model, opts) do
@@ -368,7 +352,6 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   def extract_usage(body, model), do: ResponseDecoder.extract_usage(body, model)
 
   def wrap_response(%ReqLLM.Providers.AmazonBedrock.Response{} = already_wrapped) do
-    # Don't double-wrap
     already_wrapped
   end
 
@@ -470,25 +453,14 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     do: Options.tool_call_id_policy(operation, model, opts)
 
   @impl ReqLLM.Provider
-  def encode_body(request) do
-    request
-  end
-
-  @impl ReqLLM.Provider
-
   def normalize_model_id(model_id) when is_binary(model_id),
     do: ModelFamily.normalize_model_id(model_id)
 
-  # Response decoding
   @impl ReqLLM.Provider
-
-  def decode_response({req, resp}), do: ResponseDecoder.decode_response({req, resp})
+  def decode_response(req, resp), do: ResponseDecoder.decode_response(req, resp)
 
   @impl ReqLLM.Provider
   def thinking_constraints do
-    # AWS Bedrock requires temperature=1.0 when extended thinking is enabled
-    # and max_tokens > thinking.budget_tokens (4000 for :low effort)
-    # See: https://docs.claude.com/en/docs/build-with-claude/extended-thinking
     %{required_temperature: 1.0, min_max_tokens: 4001}
   end
 

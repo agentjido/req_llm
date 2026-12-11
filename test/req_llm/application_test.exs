@@ -43,7 +43,7 @@ defmodule ReqLLM.ApplicationTest do
       config = ReqLLM.Application.get_finch_config()
 
       assert Keyword.get(config, :name) == ReqLLM.Finch
-      assert config[:pools][:default] == [protocols: [:http1], size: 8, count: 1]
+      assert config[:pools][:default] == [protocols: [:http1], size: 32, count: 1]
     end
 
     test "get_finch_config/0 uses stream pool sizing configuration" do

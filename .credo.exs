@@ -23,6 +23,7 @@
         #
         included: [
           "lib/",
+          "maintainer/lib/",
           "src/",
           "test/",
           "web/",

@@ -1,7 +1,10 @@
 defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.{Context, Providers.AmazonBedrock}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Test.Helpers
 
   describe "response wrapping" do
     test "wraps map in Response struct" do
@@ -25,7 +28,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
 
   describe "model family detection" do
     test "handles anthropic models" do
-      # These should all be detected as anthropic
       models = [
         "anthropic.claude-3-haiku-20240307-v1:0",
         "us.anthropic.claude-3-sonnet-20240229-v1:0",
@@ -33,8 +35,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
       ]
 
       for model_id <- models do
-        # We can't test private functions directly, but we can test
-        # that anthropic models don't raise when building requests
         model = %LLMDB.Model{
           id: model_id,
           provider: :amazon_bedrock
@@ -43,18 +43,17 @@ defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
         context = Context.new([Context.user("test")])
 
         opts = [
+          stream: true,
           access_key_id: "AKIATEST",
           secret_access_key: "secretTEST",
           region: "us-east-1",
           use_converse: false
         ]
 
-        # This should not raise for anthropic models
-        assert {:ok, request} =
-                 AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
+        assert {:ok, %Request{} = request} =
+                 AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-        assert IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(request)) =~
-                 "anthropic_version"
+        assert IO.iodata_to_binary(Helpers.json_iodata(request)) =~ "anthropic_version"
       end
     end
 
@@ -74,16 +73,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
         context = Context.new([Context.user("test")])
 
         opts = [
+          stream: true,
           access_key_id: "AKIATEST",
           secret_access_key: "secretTEST"
         ]
 
-        # Models without dedicated formatters should use Converse API
-        assert {:ok, request} =
-                 AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
+        assert {:ok, %Request{} = request} =
+                 AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-        # Converse API uses /converse-stream endpoint
-        assert request.path =~ "/converse-stream"
+        assert Request.build_uri(request).path =~ "/converse-stream"
       end
     end
   end
@@ -98,17 +96,17 @@ defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
       context = Context.new([Context.user("test")])
 
       opts = [
+        stream: true,
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST"
       ]
 
-      # Should not raise with valid creds
-      assert {:ok, _} = AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
+      assert {:ok, %Request{}} = AmazonBedrock.prepare_request(:chat, model, context, opts)
     end
   end
 
   describe "request building" do
-    test "builds finch request with correct headers" do
+    test "builds streaming request with correct headers" do
       model = %LLMDB.Model{
         id: "anthropic.claude-3-haiku-20240307-v1:0",
         provider: :amazon_bedrock
@@ -117,25 +115,27 @@ defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
       context = Context.new([Context.user("Hello")])
 
       opts = [
+        stream: true,
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST",
         region: "us-west-2"
       ]
 
-      {:ok, request} = AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
+      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+      uri = Request.build_uri(request)
 
-      assert request.scheme == :https
-      assert request.port == 443
-      assert request.method == "POST"
-      assert request.host == "bedrock-runtime.us-west-2.amazonaws.com"
+      assert uri.scheme == "https"
+      assert uri.port == 443
+      assert request.method == :post
+      assert uri.host == "bedrock-runtime.us-west-2.amazonaws.com"
 
-      assert request.path ==
+      assert uri.path ==
                "/model/anthropic.claude-3-haiku-20240307-v1:0/invoke-with-response-stream"
 
-      headers_map = Map.new(request.headers)
-      assert headers_map["content-type"] == "application/json"
-      assert headers_map["accept"] == "application/vnd.amazon.eventstream"
-      assert headers_map["authorization"] =~ "AWS4-HMAC-SHA256"
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert Request.get_header(signed, "content-type") == "application/json"
+      assert Request.get_header(signed, "accept") == "application/vnd.amazon.eventstream"
+      assert Request.get_header(signed, "authorization") =~ "AWS4-HMAC-SHA256"
     end
 
     test "includes session token when provided" do
@@ -147,15 +147,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
       context = Context.new([Context.user("Hello")])
 
       opts = [
+        stream: true,
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST",
         session_token: "TOKEN123"
       ]
 
-      {:ok, request} = AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
-
-      headers_map = Map.new(request.headers)
-      assert headers_map["x-amz-security-token"] == "TOKEN123"
+      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert Request.get_header(signed, "x-amz-security-token") == "TOKEN123"
     end
 
     test "formats request body correctly" do
@@ -171,15 +171,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
         ])
 
       opts = [
+        stream: true,
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST",
         max_tokens: 500,
         temperature: 0.7
       ]
 
-      {:ok, request} = AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
+      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["anthropic_version"] == "bedrock-2023-05-31"
       assert body["max_tokens"] == 500
       assert body["temperature"] == 0.7
@@ -187,9 +188,4 @@ defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest do
       assert [%{"role" => "user", "content" => _}] = body["messages"]
     end
   end
-end
-
-# Minimal test finch module
-defmodule ReqLLM.Providers.AmazonBedrock.AdditionalTest.TestFinch do
-  @moduledoc false
 end

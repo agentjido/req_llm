@@ -3,6 +3,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
 
   alias ReqLLM.Context
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Google
   alias ReqLLM.Providers.Google.InteractionsAPI
   alias ReqLLM.Tool
@@ -13,8 +14,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
   describe "mode resolution and endpoint routing" do
     test "defaults to generateContent and routes to /v1/interactions on google_api: :interactions" do
       {:ok, gc_req} = Google.prepare_request(:chat, @model_id, "Hello", api_key: @api_key)
-      assert gc_req.url.path == "/models/gemini-4-hydrogen:generateContent"
-      assert gc_req.options[:base_url] == "https://generativelanguage.googleapis.com/v1beta"
+      assert gc_req.url == "/models/gemini-4-hydrogen:generateContent"
+      assert gc_req.base_url == "https://generativelanguage.googleapis.com/v1beta"
 
       {:ok, int_req} =
         Google.prepare_request(:chat, @model_id, "Hello",
@@ -22,11 +23,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           google_api: :interactions
         )
 
-      assert int_req.url.path == "/interactions"
-      assert int_req.options[:base_url] == "https://generativelanguage.googleapis.com/v1"
-      assert int_req.options[:google_api_type] == :interactions
-      assert Req.Request.get_header(int_req, "api-revision") == ["2026-05-20"]
-      assert Req.Request.get_header(int_req, "x-goog-api-key") == [@api_key]
+      assert int_req.url == "/interactions"
+      assert int_req.base_url == "https://generativelanguage.googleapis.com/v1"
+      assert Request.get_private(int_req, :google_api_type) == :interactions
+      assert Request.get_header(int_req, "api-revision") == "2026-05-20"
+      assert Request.get_header(int_req, "x-goog-api-key") == @api_key
     end
 
     test "auto-routes to Interactions API when Interactions-only options are present" do
@@ -52,8 +53,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
             Keyword.put(opt, :api_key, @api_key)
           )
 
-        assert req.url.path == "/interactions"
-        assert req.options[:google_api_type] == :interactions
+        assert req.url == "/interactions"
+        assert Request.get_private(req, :google_api_type) == :interactions
       end
     end
 
@@ -73,7 +74,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           provider_options: %{google_api: :interactions}
         )
 
-      assert map_opts_req.options[:google_api_type] == :interactions
+      assert Request.get_private(map_opts_req, :google_api_type) == :interactions
     end
 
     test "defaults to v1beta for agents, allows v1 with tools/grounding, preserves custom base_url, and supports query auth" do
@@ -83,7 +84,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           agent: "deep-research-pro-preview-12-2025"
         )
 
-      assert agent_req.options[:base_url] == "https://generativelanguage.googleapis.com/v1beta"
+      assert agent_req.base_url == "https://generativelanguage.googleapis.com/v1beta"
 
       tool =
         Tool.new!(
@@ -101,7 +102,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           provider_options: [google_grounding: %{enable: true}]
         )
 
-      assert tools_v1_req.options[:base_url] == "https://generativelanguage.googleapis.com/v1"
+      assert tools_v1_req.base_url == "https://generativelanguage.googleapis.com/v1"
 
       {:ok, override_req} =
         Google.prepare_request(:chat, @model_id, "Hi",
@@ -110,7 +111,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           provider_options: [google_api_version: "v1beta"]
         )
 
-      assert override_req.options[:base_url] == "https://generativelanguage.googleapis.com/v1beta"
+      assert override_req.base_url == "https://generativelanguage.googleapis.com/v1beta"
 
       {:ok, proxy_req} =
         Google.prepare_request(:chat, @model_id, "Hi",
@@ -120,9 +121,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           provider_options: [google_auth_header: false]
         )
 
-      assert proxy_req.options[:base_url] == "http://litellm.local:4000"
-      assert proxy_req.options[:params] == [key: @api_key]
-      assert Req.Request.get_header(proxy_req, "x-goog-api-key") == []
+      assert proxy_req.base_url == "http://litellm.local:4000"
+      assert proxy_req.params == [key: @api_key]
+      assert Request.get_header(proxy_req, "x-goog-api-key") == nil
     end
 
     test "isolates embedding and image operations from Interactions routing" do
@@ -141,7 +142,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
                  response_format: :url
                )
 
-      img_encoded = Google.encode_body(img_req).options[:json]
+      img_encoded = img_req.options[:json]
       assert Map.has_key?(img_encoded, :instances)
       refute Map.has_key?(img_encoded, "input")
 
@@ -219,17 +220,14 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
       assert {:ok, :interactions} =
                InteractionsAPI.resolve_mode(%{provider_options: %{store: false}})
 
-      map_req = %Req.Request{
-        options: %{
-          model: "gemini-4-hydrogen",
-          context: Context.new([Context.user("Hi")]),
+      {:ok, map_req} =
+        Google.prepare_request(:chat, @model_id, Context.new([Context.user("Hi")]),
+          api_key: @api_key,
           google_api: :interactions,
           provider_options: %{store: false, background: false, google_include_thoughts: false}
-        },
-        private: %{}
-      }
+        )
 
-      map_body = InteractionsAPI.encode_body(map_req).options[:json]
+      map_body = map_req.options[:json]
       assert map_body["store"] == false
       assert map_body["background"] == false
       assert map_body["generation_config"]["thinking_summaries"] == "none"
@@ -242,7 +240,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           response_format: %{type: "json_object"}
         )
 
-      assert chat_rf_req.url.path == "/models/gemini-4-hydrogen:generateContent"
+      assert chat_rf_req.url == "/models/gemini-4-hydrogen:generateContent"
 
       assert {:error, %Parameter{}} =
                Google.prepare_request(:chat, @model_id, "Hi",
@@ -280,17 +278,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
                )
 
       assert {:error, %Parameter{}} =
-               Google.attach_stream(
-                 model_25,
-                 Context.new([Context.user("Extract")]),
-                 [
-                   api_key: @api_key,
-                   operation: :object,
-                   google_api: :interactions,
-                   compiled_schema: schema,
-                   tools: [tool]
-                 ],
-                 :default
+               Google.prepare_request(:object, model_25, Context.new([Context.user("Extract")]),
+                 api_key: @api_key,
+                 stream: true,
+                 google_api: :interactions,
+                 compiled_schema: schema,
+                 tools: [tool]
                )
     end
   end
@@ -304,8 +297,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           reasoning_effort: :xhigh
         )
 
-      encoded_h = Google.encode_body(h_req)
-      assert encoded_h.options[:json]["generation_config"]["thinking_level"] == "xhigh"
+      assert h_req.options[:json]["generation_config"]["thinking_level"] == "xhigh"
 
       {:ok, c_req} =
         Google.prepare_request(:chat, "google:gemini-4-carbon", "Reason",
@@ -314,8 +306,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           reasoning_effort: :xhigh
         )
 
-      encoded_c = Google.encode_body(c_req)
-      assert encoded_c.options[:json]["generation_config"]["thinking_level"] == "high"
+      assert c_req.options[:json]["generation_config"]["thinking_level"] == "high"
 
       {:ok, g25_req} =
         Google.prepare_request(:chat, "google:gemini-2.5-flash", "Reason",
@@ -325,10 +316,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           temperature: 0.3
         )
 
-      encoded_g25 = Google.encode_body(g25_req)
-      assert encoded_g25.options[:json]["generation_config"]["thinking_level"] == "medium"
-      assert encoded_g25.options[:json]["generation_config"]["temperature"] == 0.3
-      refute Map.has_key?(encoded_g25.options[:json]["generation_config"], "thinking_budget")
+      assert g25_req.options[:json]["generation_config"]["thinking_level"] == "medium"
+      assert g25_req.options[:json]["generation_config"]["temperature"] == 0.3
+      refute Map.has_key?(g25_req.options[:json]["generation_config"], "thinking_budget")
 
       {:ok, g25_explicit_req} =
         Google.prepare_request(:chat, "google:gemini-2.5-flash", "Reason",
@@ -338,7 +328,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           reasoning_token_budget: 2048
         )
 
-      encoded_g25_budget = Google.encode_body(g25_explicit_req).options[:json]
+      encoded_g25_budget = g25_explicit_req.options[:json]
       assert encoded_g25_budget["generation_config"]["top_k"] == 32
       assert encoded_g25_budget["generation_config"]["thinking_budget"] == 2048
       assert encoded_g25_budget["generation_config"]["thinking_summaries"] == "auto"
@@ -350,7 +340,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           provider_options: [google_thinking_level: :medium]
         )
 
-      encoded_g25_level = Google.encode_body(g25_level_req).options[:json]
+      encoded_g25_level = g25_level_req.options[:json]
       assert encoded_g25_level["generation_config"]["thinking_level"] == "medium"
     end
 
@@ -362,8 +352,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           reasoning_effort: :xhigh
         )
 
-      assert Google.encode_body(g25_req).options[:json]["generation_config"]["thinking_level"] ==
-               "high"
+      assert g25_req.options[:json]["generation_config"]["thinking_level"] == "high"
 
       for model_spec <- [
             "google:gemini-2.5-flash",
@@ -390,9 +379,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
             provider_options: [google_thinking_level: :xhigh]
           )
 
-        assert Google.encode_body(xhigh_req).options[:json]["generation_config"][
-                 "thinking_level"
-               ] == "xhigh"
+        assert xhigh_req.options[:json]["generation_config"]["thinking_level"] == "xhigh"
       end
 
       assert {:error, %Parameter{}} =
@@ -446,16 +433,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
                )
 
       assert {:error, %Parameter{}} =
-               Google.attach_stream(
-                 model_25,
-                 Context.new([Context.user("Hi")]),
-                 [
-                   api_key: @api_key,
-                   google_api: :interactions,
-                   google_thinking_budget: 1024,
-                   google_thinking_level: :medium
-                 ],
-                 :default
+               Google.prepare_request(:chat, model_25, Context.new([Context.user("Hi")]),
+                 api_key: @api_key,
+                 stream: true,
+                 google_api: :interactions,
+                 google_thinking_budget: 1024,
+                 google_thinking_level: :medium
                )
 
       {:ok, budget_effort_req} =
@@ -466,7 +449,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           provider_options: [google_thinking_budget: 2048]
         )
 
-      budget_body = Google.encode_body(budget_effort_req).options[:json]
+      budget_body = budget_effort_req.options[:json]
       assert budget_body["generation_config"]["thinking_budget"] == 2048
       refute Map.has_key?(budget_body["generation_config"], "thinking_level")
 
@@ -477,7 +460,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           reasoning_effort: :none
         )
 
-      pro_none_body = Google.encode_body(pro_none_req).options[:json]
+      pro_none_body = pro_none_req.options[:json]
       assert pro_none_body["generation_config"]["thinking_level"] == "low"
 
       {:ok, flash_none_req} =
@@ -487,7 +470,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
           reasoning_effort: :none
         )
 
-      flash_none_body = Google.encode_body(flash_none_req).options[:json]
+      flash_none_body = flash_none_req.options[:json]
       assert flash_none_body["generation_config"]["thinking_level"] == "minimal"
       refute Map.has_key?(flash_none_body["generation_config"], "thinking_summaries")
     end

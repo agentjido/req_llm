@@ -5,6 +5,8 @@ defmodule ReqLLM.Providers.Azure.Auth do
   import ReqLLM.Providers.Azure.Endpoints, only: [uses_foundry_format?: 1]
   import ReqLLM.Providers.Azure.ModelFamily, only: [get_model_family: 1, get_provider_option: 3]
 
+  alias ReqLLM.HTTP.Request
+
   require Logger
 
   @anthropic_version "2023-06-01"
@@ -27,8 +29,6 @@ defmodule ReqLLM.Providers.Azure.Auth do
   @doc false
 
   def resolve_api_key(model_family, _model, opts) do
-    # Follow standard ReqLLM.Keys precedence: opts -> app config -> env var
-    # But with family-specific env vars taking precedence over universal fallback
     {api_key, source} =
       cond do
         key = opts[:api_key] ->
@@ -51,7 +51,8 @@ defmodule ReqLLM.Providers.Azure.Auth do
       if api_key && String.starts_with?(api_key, "Bearer "), do: "bearer", else: "api_key"
 
     Logger.debug(
-      "[Azure resolve_api_key] model_family=#{model_family}, source=#{source}, auth_mode=#{auth_mode}, key_present=#{not is_nil(api_key)}"
+      "[Azure resolve_api_key] model_family=#{model_family}, source=#{source}, " <>
+        "auth_mode=#{auth_mode}, key_present=#{not is_nil(api_key)}"
     )
 
     if is_nil(api_key) or api_key == "" do
@@ -80,7 +81,7 @@ defmodule ReqLLM.Providers.Azure.Auth do
         :tools,
         :tool_choice,
         :tool_call_id_compat,
-        :req_http_options,
+        :http_options,
         :telemetry,
         :telemetry_original_opts,
         :frequency_penalty,
@@ -139,8 +140,21 @@ defmodule ReqLLM.Providers.Azure.Auth do
     end
   end
 
-  # Returns Anthropic-specific headers for Claude models on Azure.
   @doc false
+  @spec put_auth_header(Request.t(), String.t(), String.t(), String.t()) :: Request.t()
+  def put_auth_header(%Request{} = request, api_key, model_family, base_url) do
+    {header_name, header_value} = build_auth_header(api_key, model_family, base_url)
+    Request.put_header(request, header_name, header_value)
+  end
+
+  @doc false
+  @spec put_anthropic_headers(Request.t(), String.t(), keyword() | map()) :: Request.t()
+  def put_anthropic_headers(%Request{} = request, model_id, opts) do
+    Request.put_headers(request, get_anthropic_headers(model_id, opts))
+  end
+
+  @doc false
+  @spec get_anthropic_headers(String.t(), keyword() | map()) :: [{String.t(), String.t()}]
   def get_anthropic_headers(model_id, opts) do
     model_family = get_model_family(model_id)
 

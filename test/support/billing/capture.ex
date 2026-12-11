@@ -19,7 +19,7 @@ defmodule ReqLLM.Test.Billing.Capture do
             "captured_at" => Run.now(),
             "body" => request.private[:llm_canonical_json],
             "headers" => ReqLLM.FixtureCapture.sanitize_headers(Map.new(request.headers || %{})),
-            "url" => URI.to_string(request.url),
+            "url" => ReqLLM.HTTP.Request.build_url(request),
             "method" => to_string(request.method)
           })
         end

@@ -1,6 +1,9 @@
 defmodule ReqLLM.Providers.SuperlinkedTest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Superlinked, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.Superlinked
 
   test "declares its provider identity and defaults" do
@@ -10,41 +13,43 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
   end
 
   test "uses SIE bearer authentication" do
-    request = Superlinked.attach(Req.new(), chat_model(), api_key: "sie-test-key")
+    assert {:ok, request} =
+             Superlinked.prepare_request(:chat, chat_model(), "Hello", api_key: "sie-test-key")
 
-    assert request.headers["authorization"] == ["Bearer sie-test-key"]
+    assert request_header(request, "authorization") == "Bearer sie-test-key"
   end
 
   test "uses OpenAI-compatible chat and embedding paths" do
     assert {:ok, chat_request} =
              Superlinked.prepare_request(:chat, chat_model(), "Hello", api_key: "test-key")
 
-    assert chat_request.url.path == "/chat/completions"
-    assert chat_request.options[:base_url] == "https://api.superlinked.com/v1"
+    assert chat_request.url == "/chat/completions"
+    assert chat_request.base_url == "https://api.superlinked.com/v1"
 
     assert {:ok, embedding_request} =
              Superlinked.prepare_request(:embedding, embedding_model(), "Hello",
                api_key: "test-key"
              )
 
-    assert embedding_request.url.path == "/embeddings"
-    assert embedding_request.options[:base_url] == "https://api.superlinked.com/v1"
+    assert embedding_request.url == "/embeddings"
+    assert embedding_request.base_url == "https://api.superlinked.com/v1"
   end
 
   test "generates text through the OpenAI-compatible endpoint" do
-    Req.Test.stub(__MODULE__.ChatHTTP, fn conn ->
-      assert conn.request_path == "/v1/chat/completions"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
-      assert conn.body_params["model"] == "Qwen/Qwen3.5-4B"
-      assert conn.body_params["messages"] == [%{"content" => "Hello", "role" => "user"}]
+    HTTPTest.stub(__MODULE__.ChatHTTP, fn %Request{} = req ->
+      assert Request.build_uri(req).path == "/v1/chat/completions"
+      assert Request.get_header(req, "authorization") == "Bearer test-key"
+      body = Jason.decode!(IO.iodata_to_binary(req.body))
+      assert body["model"] == "Qwen/Qwen3.5-4B"
+      assert body["messages"] == [%{"content" => "Hello", "role" => "user"}]
 
-      Req.Test.json(conn, chat_response())
+      HTTPTest.json(chat_response())
     end)
 
     assert {:ok, response} =
              ReqLLM.generate_text(chat_model(), "Hello",
                api_key: "test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.ChatHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.ChatHTTP}]
              )
 
     assert ReqLLM.Response.text(response) == "Hello from SIE"
@@ -59,29 +64,31 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
         callback: fn _args -> {:ok, "sunny"} end
       )
 
-    Req.Test.stub(__MODULE__.ToolsHTTP, fn conn ->
-      assert [%{"function" => function, "type" => "function"}] = conn.body_params["tools"]
+    HTTPTest.stub(__MODULE__.ToolsHTTP, fn %Request{} = req ->
+      body = Jason.decode!(IO.iodata_to_binary(req.body))
+      assert [%{"function" => function, "type" => "function"}] = body["tools"]
       assert function["name"] == "weather"
-      Req.Test.json(conn, chat_response())
+      HTTPTest.json(chat_response())
     end)
 
     assert {:ok, response} =
              ReqLLM.generate_text(chat_model(), "What is the weather?",
                api_key: "test-key",
                tools: [tool],
-               req_http_options: [plug: {Req.Test, __MODULE__.ToolsHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.ToolsHTTP}]
              )
 
     assert ReqLLM.Response.text(response) == "Hello from SIE"
   end
 
   test "embeds text through the OpenAI-compatible endpoint" do
-    Req.Test.stub(__MODULE__.EmbeddingHTTP, fn conn ->
-      assert conn.request_path == "/v1/embeddings"
-      assert conn.body_params["model"] == "Qwen/Qwen3-Embedding-4B"
-      assert conn.body_params["input"] == "Hello"
+    HTTPTest.stub(__MODULE__.EmbeddingHTTP, fn %Request{} = req ->
+      assert Request.build_uri(req).path == "/v1/embeddings"
+      body = Jason.decode!(IO.iodata_to_binary(req.body))
+      assert body["model"] == "Qwen/Qwen3-Embedding-4B"
+      assert body["input"] == "Hello"
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "data" => [%{"index" => 0, "embedding" => [0.1, 0.2, 0.3]}],
         "usage" => %{"prompt_tokens" => 1, "total_tokens" => 1}
       })
@@ -90,7 +97,7 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
     assert {:ok, [0.1, 0.2, 0.3]} =
              ReqLLM.embed(embedding_model(), "Hello",
                api_key: "test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.EmbeddingHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.EmbeddingHTTP}]
              )
   end
 
@@ -98,16 +105,18 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
     context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
     assert {:ok, request} =
-             Superlinked.attach_stream(
+             Superlinked.prepare_request(
+               :chat,
                chat_model(),
                context,
-               [api_key: "test-key", operation: :chat, stream: true],
-               Finch
+               api_key: "test-key",
+               stream: true
              )
 
-    assert request.path == "/v1/chat/completions"
-    assert {"Authorization", "Bearer test-key"} in request.headers
-    assert Jason.decode!(request.body)["stream"] == true
+    assert Request.build_uri(request).path == "/v1/chat/completions"
+    assert request_header(request, "authorization") == "Bearer test-key"
+    assert request_header(request, "accept") == "text/event-stream"
+    assert decoded_request_body(request)["stream"] == true
   end
 
   test "uses the native score path for hosted and custom base URLs" do
@@ -116,8 +125,8 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
     assert {:ok, hosted} =
              Superlinked.prepare_request(:rerank, rerank_model(), input, api_key: "test-key")
 
-    assert hosted.url.path == "/score/Qwen%2FQwen3-Reranker-0.6B"
-    assert hosted.options[:base_url] == "https://api.superlinked.com/v1"
+    assert hosted.url == "/score/Qwen%2FQwen3-Reranker-0.6B"
+    assert hosted.base_url == "https://api.superlinked.com/v1"
 
     assert {:ok, custom} =
              Superlinked.prepare_request(:rerank, rerank_model(), input,
@@ -125,14 +134,14 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
                base_url: "http://sie.local:8080/v1/"
              )
 
-    assert custom.options[:base_url] == "http://sie.local:8080/v1/"
+    assert custom.base_url == "http://sie.local:8080/v1/"
   end
 
   test "reranks documents through the native SIE score contract" do
-    Req.Test.stub(__MODULE__.RerankHTTP, fn conn ->
-      assert conn.request_path == "/v1/score/Qwen%2FQwen3-Reranker-0.6B"
+    HTTPTest.stub(__MODULE__.RerankHTTP, fn %Request{} = req ->
+      assert Request.build_uri(req).path == "/v1/score/Qwen%2FQwen3-Reranker-0.6B"
 
-      assert conn.body_params == %{
+      assert Jason.decode!(IO.iodata_to_binary(req.body)) == %{
                "query" => %{"id" => "query", "text" => "best city"},
                "items" => [
                  %{"id" => "0", "text" => "Paris"},
@@ -140,7 +149,7 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
                ]
              }
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "model" => "Qwen/Qwen3-Reranker-0.6B",
         "query_id" => "rerank-sie",
         "scores" => [
@@ -157,7 +166,7 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
                documents: ["Paris", "Berlin"],
                top_n: 1,
                api_key: "test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.RerankHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.RerankHTTP}]
              )
 
     assert response.results == [%{index: 1, relevance_score: 0.99, document: "Berlin"}]
@@ -173,8 +182,8 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
                on_unsupported: :ignore
              )
 
-    refute Map.has_key?(request.options, :max_tokens_per_doc)
-    refute Map.has_key?(Superlinked.build_body(request), :max_tokens_per_doc)
+    refute Keyword.has_key?(request.private[:options], :max_tokens_per_doc)
+    refute Map.has_key?(decoded_request_body(request), "max_tokens_per_doc")
   end
 
   test "rejects the Cohere priority field before HTTP execution" do
@@ -193,16 +202,13 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
   test "retries a provisioning response with Retry-After within the retry limit" do
     attempts = :atomics.new(1, [])
 
-    Req.Test.stub(__MODULE__.ProvisioningHTTP, fn conn ->
+    HTTPTest.stub(__MODULE__.ProvisioningHTTP, fn _req ->
       case :atomics.add_get(attempts, 1, 1) do
         1 ->
-          conn
-          |> Plug.Conn.put_resp_header("retry-after", "0")
-          |> Plug.Conn.put_status(503)
-          |> Req.Test.json(%{"error" => %{"code" => "PROVISIONING"}})
+          HTTPTest.json(503, %{"error" => %{"code" => "PROVISIONING"}}, [{"retry-after", "0"}])
 
         2 ->
-          Req.Test.json(conn, chat_response())
+          HTTPTest.json(chat_response())
       end
     end)
 
@@ -210,7 +216,7 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
              ReqLLM.generate_text(chat_model(), "Hello",
                api_key: "test-key",
                max_retries: 1,
-               req_http_options: [plug: {Req.Test, __MODULE__.ProvisioningHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.ProvisioningHTTP}]
              )
 
     assert ReqLLM.Response.text(response) == "Hello from SIE"
@@ -218,25 +224,19 @@ defmodule ReqLLM.Providers.SuperlinkedTest do
   end
 
   test "preserves Retry-After when the provisioning retry limit is reached" do
-    Req.Test.stub(__MODULE__.ProvisioningErrorHTTP, fn conn ->
-      conn
-      |> Plug.Conn.put_resp_header("retry-after", "11")
-      |> Plug.Conn.put_status(503)
-      |> Req.Test.json(%{"error" => %{"code" => "PROVISIONING"}})
+    HTTPTest.stub(__MODULE__.ProvisioningErrorHTTP, fn _req ->
+      HTTPTest.json(503, %{"error" => %{"code" => "PROVISIONING"}}, [{"retry-after", "11"}])
     end)
 
     assert {:error, %ReqLLM.Error.API.Request{} = error} =
              ReqLLM.generate_text(chat_model(), "Hello",
                api_key: "test-key",
                max_retries: 0,
-               req_http_options: [plug: {Req.Test, __MODULE__.ProvisioningErrorHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.ProvisioningErrorHTTP}]
              )
 
     assert error.status == 503
-
-    assert Req.Response.get_header(%Req.Response{headers: error.headers}, "retry-after") == [
-             "11"
-           ]
+    assert HTTPResponse.get_header(error.headers, "retry-after") == "11"
   end
 
   test "does not claim native-only SIE operations" do

@@ -36,9 +36,9 @@ defmodule ReqLLM.Providers.CheaperInferenceTest do
                compiled_schema: schema
              )
 
-    assert request.url.path == "/chat/completions"
-    assert request.options[:operation] == :object
-    assert [%ReqLLM.Tool{name: "structured_output"}] = request.options[:tools]
+    assert request.url == "/chat/completions"
+    assert request.private[:operation] == :object
+    assert [%ReqLLM.Tool{name: "structured_output"}] = request.private[:options][:tools]
   end
 
   test "rejects every unsupported operation with an accurate error" do

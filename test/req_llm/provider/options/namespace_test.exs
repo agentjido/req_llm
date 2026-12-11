@@ -23,9 +23,7 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
     end
 
     def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-    def attach(request, _model, _opts), do: request
-    def encode_body(request), do: request
-    def decode_response(response), do: response
+    def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
   defmodule ProviderNameOptionProvider do
@@ -36,9 +34,7 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
     def supported_provider_options, do: [:openai]
     def provider_schema, do: NimbleOptions.new!(openai: [type: :any])
     def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-    def attach(request, _model, _opts), do: request
-    def encode_body(request), do: request
-    def decode_response(response), do: response
+    def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
   describe "namespace normalization" do
@@ -331,10 +327,24 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
     end
 
     test "makes normalized provider options available to request planning" do
+      openai_model = ReqLLM.model!("openai:gpt-4o-mini")
+
+      ws_input = %ReqLLM.RequestPlan.Input{
+        operation: :chat,
+        model: openai_model,
+        input: nil,
+        options: [
+          stream: true,
+          provider_options: [openai: [openai_stream_transport: :websocket]]
+        ]
+      }
+
       assert {:ok, plan} =
-               ReqLLM.RequestPlan.build("openai:gpt-4o-mini", :chat,
-                 stream: true,
-                 provider_options: [openai: [openai_stream_transport: :websocket]]
+               ReqLLM.RequestPlan.from_input(
+                 ws_input,
+                 ReqLLM.Providers.OpenAI,
+                 :declared,
+                 operation_policy: false
                )
 
       assert plan.transport == :websocket
@@ -350,9 +360,19 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
       assert :openai_stream_transport in diagnostic.options.canonical
       refute :openai in diagnostic.options.canonical
 
+      flat_input = %ReqLLM.RequestPlan.Input{
+        operation: :chat,
+        model: openai_model,
+        input: nil,
+        options: [provider_options: %{"reasoning_summary" => "auto"}]
+      }
+
       assert {:ok, flat_map_plan} =
-               ReqLLM.RequestPlan.build("openai:gpt-4o-mini", :chat,
-                 provider_options: %{"reasoning_summary" => "auto"}
+               ReqLLM.RequestPlan.from_input(
+                 flat_input,
+                 ReqLLM.Providers.OpenAI,
+                 :declared,
+                 operation_policy: false
                )
 
       assert flat_map_plan.options[:provider_options] == [reasoning_summary: "auto"]

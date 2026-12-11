@@ -191,10 +191,6 @@ defmodule ReqLLM.ModelOperation do
   end
 
   @doc false
-  @spec evidence_category(atom()) :: String.t() | nil
-  def evidence_category(operation), do: descriptor!(operation).evidence_category
-
-  @doc false
   @spec runtime_actions(atom()) :: [runtime_action()]
   def runtime_actions(operation), do: descriptor!(operation).runtime_actions
 
@@ -243,6 +239,50 @@ defmodule ReqLLM.ModelOperation do
   def supported?(model, :video), do: video?(model)
   def supported?(model, :text), do: text?(model)
   def supported?(_model, _operation), do: false
+
+  @spec supported_models(atom()) :: [String.t()]
+  def supported_models(operation) do
+    ReqLLM.Providers.list()
+    |> Enum.flat_map(fn provider ->
+      provider
+      |> LLMDB.models()
+      |> Enum.filter(&supported?(&1, operation))
+      |> Enum.map(&LLMDB.Model.spec/1)
+    end)
+  end
+
+  @spec validate_model(ReqLLM.model_input(), atom()) ::
+          {:ok, LLMDB.Model.t()} | {:error, term()}
+  def validate_model(%LLMDB.Model{} = model, operation) do
+    validate_resolved_model(model, operation)
+  end
+
+  def validate_model(model_spec, operation) do
+    case ReqLLM.model(model_spec) do
+      {:ok, model} -> validate_resolved_model(model, operation)
+      {:error, _reason} = error -> error
+    end
+  end
+
+  @doc false
+  @spec validate_resolved_model(LLMDB.Model.t(), atom()) ::
+          {:ok, LLMDB.Model.t()} | {:error, term()}
+  def validate_resolved_model(%LLMDB.Model{} = model, operation) do
+    case ReqLLM.Provider.Adapter.resolve(model, operation) do
+      {:ok, _provider_module} ->
+        if capable_for_validation?(model, operation) do
+          {:ok, model}
+        else
+          {:error,
+           ReqLLM.Error.Invalid.Parameter.exception(
+             parameter: unsupported_model_message(LLMDB.Model.spec(model), operation)
+           )}
+        end
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
 
   @spec category(atom()) :: String.t()
   def category(:embedding), do: "embedding"
@@ -356,10 +396,63 @@ defmodule ReqLLM.ModelOperation do
   end
 
   defp ocr_model?(model) do
+    family = field(model, :family) || get_path(model, [:extra, :family])
+
     capability_truthy?(model, [:ocr]) or
-      field(model, :family) == "mistral-ocr" or
+      family == "mistral-ocr" or
       id_contains?(model, ["ocr"])
   end
+
+  defp capable_for_validation?(model, :embedding) do
+    embedding?(model) or
+      (not capability_disabled?(model, [:embeddings]) and id_contains?(model, ["embedding"]))
+  end
+
+  defp capable_for_validation?(model, :image), do: image_model?(model)
+
+  defp capable_for_validation?(model, :rerank) do
+    capability_truthy?(model, [:rerank]) or declared_rerank_model?(model)
+  end
+
+  defp capable_for_validation?(model, operation), do: supported?(model, operation)
+
+  defp declared_rerank_model?(model) do
+    case declaring_module(model, :resolved_rerank_model?, 1) do
+      {:ok, provider_module} ->
+        id = to_string(field(model, :provider_model_id) || field(model, :id) || "")
+        provider_module.resolved_rerank_model?(id)
+
+      :error ->
+        false
+    end
+  end
+
+  defp capability_disabled?(model, path) do
+    case capability(model, path) do
+      false -> true
+      %{enabled: false} -> true
+      %{"enabled" => false} -> true
+      _other -> false
+    end
+  end
+
+  defp unsupported_model_message(model_string, :embedding),
+    do: "model: #{model_string} does not support embedding operations"
+
+  defp unsupported_model_message(model_string, :image),
+    do: "model: #{model_string} does not appear to support image generation"
+
+  defp unsupported_model_message(model_string, :rerank),
+    do: "model: #{model_string} does not support reranking operations"
+
+  defp unsupported_model_message(model_string, :ocr),
+    do: "model: #{model_string} does not support OCR operations"
+
+  defp unsupported_model_message(model_string, :video),
+    do: "model: #{model_string} does not appear to support video generation"
+
+  defp unsupported_model_message(model_string, operation),
+    do: "model: #{model_string} does not support #{operation} operations"
 
   defp video_model?(model) do
     capability_truthy?(model, [:video]) or

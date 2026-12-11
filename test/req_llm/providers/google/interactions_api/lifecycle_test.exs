@@ -1,21 +1,23 @@
 defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
   use ExUnit.Case, async: true
 
-  import ReqLLM.Test.Google.InteractionsAPIHelpers, only: [inline_json_plug: 1]
+  import ReqLLM.Test.Google.InteractionsAPIHelpers, only: [inline_json_adapter: 1]
 
   alias ReqLLM.Context
+  alias ReqLLM.Error.API.Request, as: RequestError
   alias ReqLLM.Error.API.Response, as: ResponseError
   alias ReqLLM.Error.API.Timeout, as: TimeoutError
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.Google.InteractionsAPI
 
   defmodule SecretLeakAdapter do
     @moduledoc false
 
-    def run(req) do
-      {req,
-       RuntimeError.exception(
-         "connection failed to https://example.test/v1?key=secret_leaked_999"
+    def request(_req, _arg) do
+      {:error,
+       RequestError.exception(
+         reason: "connection failed to https://example.test/v1?key=secret_leaked_999"
        )}
     end
   end
@@ -23,8 +25,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
   defmodule LeakAdapter do
     @moduledoc false
 
-    def run(req) do
-      {req,
+    def request(_req, _arg) do
+      {:error,
        %RuntimeError{
          message: "Failed calling https://example.com/v1/interactions?key=secret_key_42"
        }}
@@ -34,21 +36,14 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
   defmodule MintRetryAdapter do
     @moduledoc false
 
-    def run(req) do
+    def request(_req, _arg) do
       agent = Process.get(:interactions_mint_attempts_agent)
       attempt = Agent.get_and_update(agent, fn n -> {n + 1, n + 1} end)
 
       if attempt == 1 do
-        {req, %Mint.TransportError{reason: :timeout}}
+        {:error, %Mint.TransportError{reason: :timeout}}
       else
-        resp =
-          Req.Response.new(
-            status: 200,
-            headers: [{"content-type", "application/json"}],
-            body: %{"id" => "int_mint_ok", "status" => "completed", "steps" => []}
-          )
-
-        {req, resp}
+        HTTPTest.json(200, %{"id" => "int_mint_ok", "status" => "completed", "steps" => []})
       end
     end
   end
@@ -60,14 +55,16 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
       parent = self()
       attempt_counter = :counters.new(1, [])
 
-      lifecycle_plug =
-        inline_json_plug(fn %{conn: conn} ->
-          send(
-            parent,
-            {:lifecycle_http, conn.method, conn.request_path, conn.query_params, conn.req_headers}
-          )
+      lifecycle_adapter =
+        inline_json_adapter(fn %{
+                                 method: method,
+                                 path: path,
+                                 query_params: query_params,
+                                 headers: headers
+                               } ->
+          send(parent, {:lifecycle_http, method, path, query_params, headers})
 
-          case {conn.method, conn.request_path} do
+          case {method, path} do
             {"GET", "/v1beta/interactions/int_agent"} ->
               {200,
                %{
@@ -106,7 +103,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
           end
         end)
 
-      common_opts = [api_key: @api_key, req_http_options: [plug: lifecycle_plug]]
+      common_opts = [api_key: @api_key, http_options: [adapter: lifecycle_adapter]]
 
       {:ok, got} =
         InteractionsAPI.get(
@@ -156,11 +153,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
     test "supports ReqLLM.Response structs in get/2, cancel/2, and delete/2" do
       parent = self()
 
-      lifecycle_plug =
-        inline_json_plug(fn %{conn: conn} ->
-          send(parent, {:resp_lifecycle_http, conn.method, conn.request_path})
+      lifecycle_adapter =
+        inline_json_adapter(fn %{method: method, path: path} ->
+          send(parent, {:resp_lifecycle_http, method, path})
 
-          case {conn.method, conn.request_path} do
+          case {method, path} do
             {"GET", "/v1/interactions/int_resp_1"} ->
               {200,
                %{
@@ -201,7 +198,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
           end
         end)
 
-      common_opts = [api_key: @api_key, req_http_options: [plug: lifecycle_plug]]
+      common_opts = [api_key: @api_key, http_options: [adapter: lifecycle_adapter]]
 
       model_resp = %ReqLLM.Response{
         id: "int_resp_1",
@@ -257,77 +254,65 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
     test "routes v1beta lifecycle ops for v1beta_ prefixes, 404 fallback, and agent responses" do
       test_pid = self()
 
-      agent_lifecycle_plug = fn conn ->
-        send(test_pid, {:agent_route, conn.method, conn.request_path})
+      agent_lifecycle_adapter =
+        inline_json_adapter(fn %{method: method, path: path} ->
+          send(test_pid, {:agent_route, method, path})
 
-        case conn.request_path do
-          "/v1/interactions/int_agent_404" ->
-            Plug.Conn.send_resp(
-              conn,
-              404,
-              Jason.encode!(%{"error" => %{"message" => "Not found"}})
-            )
+          case path do
+            "/v1/interactions/int_agent_404" ->
+              {404, %{"error" => %{"message" => "Not found"}}}
 
-          "/v1beta/interactions/int_agent_404" ->
-            Plug.Conn.send_resp(
-              conn,
-              200,
-              Jason.encode!(%{
-                "id" => "int_agent_404",
-                "agent" => "deep-research-pro-preview-12-2025",
-                "status" => "completed",
-                "steps" => [
-                  %{
-                    "type" => "model_output",
-                    "content" => [%{"type" => "text", "text" => "Beta fallback"}]
-                  }
-                ]
-              })
-            )
+            "/v1beta/interactions/int_agent_404" ->
+              {200,
+               %{
+                 "id" => "int_agent_404",
+                 "agent" => "deep-research-pro-preview-12-2025",
+                 "status" => "completed",
+                 "steps" => [
+                   %{
+                     "type" => "model_output",
+                     "content" => [%{"type" => "text", "text" => "Beta fallback"}]
+                   }
+                 ]
+               }}
 
-          "/v1beta/interactions/v1beta_job_1" ->
-            Plug.Conn.send_resp(
-              conn,
-              200,
-              Jason.encode!(%{
-                "id" => "v1beta_job_1",
-                "status" => "completed",
-                "steps" => [
-                  %{
-                    "type" => "model_output",
-                    "content" => [%{"type" => "text", "text" => "Prefixed"}]
-                  }
-                ]
-              })
-            )
+            "/v1beta/interactions/v1beta_job_1" ->
+              {200,
+               %{
+                 "id" => "v1beta_job_1",
+                 "status" => "completed",
+                 "steps" => [
+                   %{
+                     "type" => "model_output",
+                     "content" => [%{"type" => "text", "text" => "Prefixed"}]
+                   }
+                 ]
+               }}
 
-          "/v1beta/interactions/int_agent_resp" ->
-            Plug.Conn.send_resp(
-              conn,
-              200,
-              Jason.encode!(%{
-                "id" => "int_agent_resp",
-                "agent" => "deep-research-pro-preview-12-2025",
-                "status" => "completed",
-                "steps" => []
-              })
-            )
-        end
-      end
+            "/v1beta/interactions/int_agent_resp" ->
+              {200,
+               %{
+                 "id" => "int_agent_resp",
+                 "agent" => "deep-research-pro-preview-12-2025",
+                 "status" => "completed",
+                 "steps" => []
+               }}
+          end
+        end)
 
-      plug_opts = [api_key: @api_key, req_http_options: [plug: agent_lifecycle_plug]]
+      adapter_opts = [api_key: @api_key, http_options: [adapter: agent_lifecycle_adapter]]
 
-      {:ok, prefixed} = InteractionsAPI.get("v1beta_job_1", plug_opts)
+      {:ok, prefixed} = InteractionsAPI.get("v1beta_job_1", adapter_opts)
       assert_receive {:agent_route, "GET", "/v1beta/interactions/v1beta_job_1"}
       assert ReqLLM.Response.text(prefixed) == "Prefixed"
 
-      {:ok, fallback_404} = InteractionsAPI.get("int_agent_404", plug_opts)
+      {:ok, fallback_404} = InteractionsAPI.get("int_agent_404", adapter_opts)
       assert_receive {:agent_route, "GET", "/v1/interactions/int_agent_404"}
       assert_receive {:agent_route, "GET", "/v1beta/interactions/int_agent_404"}
       assert ReqLLM.Response.text(fallback_404) == "Beta fallback"
 
       {:ok, waited_resp} =
-        InteractionsAPI.wait(fallback_404, Keyword.put(plug_opts, :poll_interval, 1))
+        InteractionsAPI.wait(fallback_404, Keyword.put(adapter_opts, :poll_interval, 1))
 
       assert waited_resp.id == "int_agent_404"
 
@@ -339,7 +324,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
             context: Context.new([]),
             provider_meta: %{"agent" => "deep-research-pro-preview-12-2025"}
           },
-          plug_opts
+          adapter_opts
         )
 
       assert_receive {:agent_route, "GET", "/v1beta/interactions/int_agent_resp"}
@@ -351,54 +336,52 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
     test "preserves lifecycle headers/params, resolves response model, handles wait failures, and redacts RequestError secrets" do
       test_pid = self()
 
-      lifecycle_plug = fn conn ->
-        send(
-          test_pid,
-          {:plug_req, conn.method, conn.request_path, conn.query_string, conn.req_headers}
-        )
+      lifecycle_adapter =
+        inline_json_adapter(fn %{
+                                 method: method,
+                                 path: path,
+                                 query_params: query_params,
+                                 headers: headers
+                               } ->
+          send(test_pid, {:adapter_req, method, path, query_params, headers})
 
-        case conn.request_path do
-          "/v1/interactions/int_headers" ->
-            Plug.Conn.send_resp(
-              conn,
-              200,
-              Jason.encode!(%{
-                "id" => "int_headers",
-                "model" => "gemini-2.5-flash",
-                "status" => "completed",
-                "steps" => [
-                  %{"type" => "model_output", "content" => [%{"type" => "text", "text" => "OK"}]}
-                ],
-                "usage" => %{"total_input_tokens" => 10, "total_output_tokens" => 5}
-              })
-            )
+          case path do
+            "/v1/interactions/int_headers" ->
+              {200,
+               %{
+                 "id" => "int_headers",
+                 "model" => "gemini-2.5-flash",
+                 "status" => "completed",
+                 "steps" => [
+                   %{"type" => "model_output", "content" => [%{"type" => "text", "text" => "OK"}]}
+                 ],
+                 "usage" => %{"total_input_tokens" => 10, "total_output_tokens" => 5}
+               }}
 
-          "/v1/interactions/int_failed" ->
-            Plug.Conn.send_resp(
-              conn,
-              200,
-              Jason.encode!(%{
-                "id" => "int_failed",
-                "status" => "failed",
-                "error" => %{"message" => "Backend crashed"}
-              })
-            )
-        end
-      end
+            "/v1/interactions/int_failed" ->
+              {200,
+               %{
+                 "id" => "int_failed",
+                 "status" => "failed",
+                 "error" => %{"message" => "Backend crashed"}
+               }}
+          end
+        end)
 
       {:ok, got} =
         InteractionsAPI.get("int_headers",
           api_key: "secret_token_abc",
           provider_options: [google_auth_header: false],
-          req_http_options: [
-            plug: lifecycle_plug,
+          http_options: [
+            adapter: lifecycle_adapter,
             headers: [{"X-Request-Id", "req-99"}],
             params: [alt: "json"]
           ]
         )
 
-      assert_receive {:plug_req, "GET", "/v1/interactions/int_headers", query, req_headers}
-      decoded_query = URI.decode_query(query)
+      assert_receive {:adapter_req, "GET", "/v1/interactions/int_headers", decoded_query,
+                      req_headers}
+
       assert decoded_query == %{"alt" => "json", "key" => "secret_token_abc"}
       assert {"api-revision", "2026-05-20"} in req_headers
       assert {"accept", "application/json"} in req_headers
@@ -408,7 +391,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
       {:ok, failed_get} =
         InteractionsAPI.get("int_failed",
           api_key: @api_key,
-          req_http_options: [plug: lifecycle_plug]
+          http_options: [adapter: lifecycle_adapter]
         )
 
       assert failed_get.finish_reason == :error
@@ -418,17 +401,17 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
                InteractionsAPI.wait("int_failed",
                  api_key: @api_key,
                  poll_interval: 1,
-                 req_http_options: [plug: lifecycle_plug]
+                 http_options: [adapter: lifecycle_adapter]
                )
 
       assert {:error, %Parameter{}} =
                InteractionsAPI.wait("int_failed", api_key: @api_key, poll_interval: 0)
 
-      assert {:error, %ReqLLM.Error.API.Request{reason: err_reason}} =
+      assert {:error, %RequestError{reason: err_reason}} =
                InteractionsAPI.get("int_err_transport",
                  api_key: "secret_leaked_999",
                  provider_options: [google_auth_header: false],
-                 req_http_options: [adapter: SecretLeakAdapter, retry: false]
+                 http_options: [adapter: {SecretLeakAdapter, nil}, retry: false]
                )
 
       assert err_reason =~ "key=[REDACTED]"
@@ -455,55 +438,51 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
 
       on_exit(fn -> :telemetry.detach(handler_id) end)
 
-      plug = fn conn ->
-        send(test_pid, {:poll_opts, conn.method, conn.request_path})
-
-        Req.Test.json(%{conn | status: 200}, %{
-          "id" => "int_t",
-          "status" => "completed",
-          "steps" => []
-        })
-      end
+      adapter =
+        inline_json_adapter(fn %{method: method, path: path} ->
+          send(test_pid, {:poll_opts, method, path})
+          {200, %{"id" => "int_t", "status" => "completed", "steps" => []}}
+        end)
 
       {:ok, _} =
         InteractionsAPI.wait("int_t",
           api_key: @api_key,
           timeout: 500,
-          req_http_options: [plug: plug, receive_timeout: 60_000]
+          http_options: [adapter: adapter, receive_timeout: 60_000]
         )
 
       assert_receive {:telemetry_op, :interactions_get}
 
       {:ok, _} =
-        InteractionsAPI.cancel("int_t", api_key: @api_key, req_http_options: [plug: plug])
+        InteractionsAPI.cancel("int_t", api_key: @api_key, http_options: [adapter: adapter])
 
       assert_receive {:telemetry_op, :interactions_cancel}
 
-      :ok = InteractionsAPI.delete("int_t", api_key: @api_key, req_http_options: [plug: plug])
+      :ok = InteractionsAPI.delete("int_t", api_key: @api_key, http_options: [adapter: adapter])
       assert_receive {:telemetry_op, :interactions_delete}
 
       {:error, err} =
         InteractionsAPI.get("int_leak",
           api_key: "secret_key_42",
-          req_http_options: [adapter: LeakAdapter, retry: false]
+          http_options: [adapter: {LeakAdapter, nil}, retry: false]
         )
 
       refute inspect(err) =~ "secret_key_42"
       assert inspect(err) =~ "key=[REDACTED]"
     end
 
-    test "wait/2 retries Req.TransportError and unwraps background :object responses on wait" do
+    test "wait/2 retries transport errors and unwraps background :object responses on wait" do
       test_pid = self()
       {:ok, counter} = Agent.start_link(fn -> 0 end)
 
-      transport_plug = fn conn ->
+      transport_adapter = fn _req ->
         attempt = Agent.get_and_update(counter, fn n -> {n + 1, n + 1} end)
         send(test_pid, {:transport_attempt, attempt})
 
         if attempt == 1 do
-          Req.Test.transport_error(conn, :closed)
+          HTTPTest.transport_error(:closed)
         else
-          Req.Test.json(%{conn | status: 200}, %{
+          HTTPTest.json(200, %{
             "id" => "int_bg_obj",
             "status" => "completed",
             "response_format" => %{
@@ -526,7 +505,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
                  api_key: @api_key,
                  poll_interval: 1,
                  max_transient_retries: 2,
-                 req_http_options: [plug: transport_plug]
+                 http_options: [adapter: transport_adapter]
                )
 
       assert_receive {:transport_attempt, 1}
@@ -544,7 +523,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
                  api_key: @api_key,
                  poll_interval: 1,
                  max_transient_retries: 2,
-                 req_http_options: [adapter: MintRetryAdapter]
+                 http_options: [adapter: {MintRetryAdapter, nil}]
                )
 
       assert resp.id == "int_mint_ok"

@@ -12,6 +12,9 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
       response_usage: 1
     ]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+
   @tool_call_atom_keys %{
     "web_search_call" => :web_search_call,
     "web_search_preview_call" => :web_search_preview_call,
@@ -25,18 +28,81 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   @replayed_item_types ["compaction" | @tool_search_item_types]
   @summary_part_separator "\n\n"
 
-  def decode_response({req, resp}) do
-    case resp.status do
-      200 ->
-        decode_responses_success({req, resp})
+  @spec decode_response(Request.t(), HTTPResponse.t()) ::
+          {:ok, ReqLLM.Response.t()} | {:error, Exception.t()}
+  def decode_response(%Request{} = req, %HTTPResponse{status: status} = resp)
+      when status in 200..299 do
+    decode_body(resp.body, request_model(req), request: req)
+  end
 
-      status ->
-        err =
-          ReqLLM.HTTPErrorMapping.api_response("OpenAI Responses API error", status, resp.body)
+  def decode_response(%Request{} = _req, %HTTPResponse{status: status} = resp) do
+    {:error,
+     ReqLLM.HTTPErrorMapping.api_response(
+       "OpenAI Responses API error",
+       status,
+       resp.body,
+       headers: HTTPResponse.take_headers(resp, ["retry-after"])
+     )}
+  end
 
-        {req, err}
+  @spec decode_body(term(), LLMDB.Model.t() | nil, keyword() | map()) ::
+          {:ok, ReqLLM.Response.t()} | {:error, Exception.t()}
+  def decode_body(body, model, opts \\ []) do
+    parsed_body = ReqLLM.Provider.Utils.ensure_parsed_body(body)
+    opts_map = normalize_decode_opts(opts)
+    request_ctx = build_request_context(model, opts, opts_map)
+
+    resolved_model =
+      case model do
+        %LLMDB.Model{} = llm_model -> llm_model
+        _ -> response_materialization_model(request_ctx, parsed_body)
+      end
+
+    context =
+      Map.get(opts_map, :context) ||
+        request_field(request_ctx, :context, %ReqLLM.Context{messages: []})
+
+    case ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder.from_buffered(
+           parsed_body,
+           resolved_model,
+           request: request_ctx,
+           context: context
+         ) do
+      {:ok, reduction} ->
+        ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder.to_response(reduction, [])
+
+      {:error, _reason} = error ->
+        error
     end
   end
+
+  defp build_request_context(model, opts, opts_map) do
+    case Map.get(opts_map, :request) do
+      %Request{} = req ->
+        req
+
+      _ ->
+        model_id =
+          case model do
+            %LLMDB.Model{id: id} -> id
+            _ -> nil
+          end
+
+        %{
+          options: Map.put_new(opts_map, :model, model_id),
+          private: %{
+            req_llm_model: model,
+            operation: opts_map[:operation],
+            context: opts_map[:context],
+            options: opts
+          }
+        }
+    end
+  end
+
+  defp normalize_decode_opts(opts) when is_list(opts), do: Map.new(opts)
+  defp normalize_decode_opts(opts) when is_map(opts), do: opts
+  defp normalize_decode_opts(_opts), do: %{}
 
   defp maybe_put_summary_parts(provider_data, parts) when is_list(parts) and parts != [],
     do: Map.put(provider_data, "summary", parts)
@@ -93,24 +159,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
     |> Map.merge(namespace_metadata(item))
   end
 
-  defp decode_responses_success({req, resp}) do
-    body = ReqLLM.Provider.Utils.ensure_parsed_body(resp.body)
-    model = response_materialization_model(req, body)
-
-    with {:ok, reduction} <-
-           ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder.from_buffered(body, model,
-             request: req,
-             context: req.options[:context] || %ReqLLM.Context{messages: []}
-           ),
-         {:ok, response} <-
-           ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder.to_response(reduction, []) do
-      {req, %{resp | body: response}}
-    else
-      {:error, error} -> {req, error}
-    end
-  end
-
-  @spec buffered_output(map(), LLMDB.Model.t(), Req.Request.t()) ::
+  @spec buffered_output(map(), LLMDB.Model.t(), Request.t() | map()) ::
           {[ReqLLM.StreamChunk.t()], map()}
   def buffered_output(body, model, req) do
     usage_data = response_usage(body)
@@ -147,11 +196,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
     {object, object_meta} = maybe_extract_object(req, text, tool_calls, refusals) || {nil, %{}}
 
-    # Stamp `api_type` so Azure Responses (which calls this decoder
-    # directly via `Azure.ResponsesAPI.parse_response/3`, bypassing the
-    # OpenAI dispatcher) also surfaces `openai.api.type` on OTel spans.
-    # The dispatcher's `has_api_type?/1` guard prevents double-stamping
-    # when the OpenAI path runs through it.
     base_provider_meta =
       body
       |> Map.drop(["id", "model", "output_text", "output", "usage"])
@@ -176,7 +220,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
     metadata = %{
       response_id: body["id"] || "unknown",
-      response_model: body["model"] || req.options[:model],
+      response_model: body["model"] || request_field(req, :model),
       message_metadata: message_metadata,
       object: object,
       usage: usage,
@@ -302,7 +346,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
     request_model(req) ||
       %LLMDB.Model{
         provider: :openai,
-        id: body["model"] || req.options[:model] || req.options[:id] || "unknown"
+        id: body["model"] || request_field(req, :model) || request_field(req, :id) || "unknown"
       }
   end
 
@@ -314,11 +358,12 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   defp maybe_extract_object(_req, _text, _tool_calls, [_ | _]), do: nil
 
   defp maybe_extract_object(req, text, tool_calls, _refusals) do
-    case req.options[:operation] do
+    case request_field(req, :operation) do
       :object ->
-        compiled_schema = req.options[:compiled_schema]
+        compiled_schema = request_field(req, :compiled_schema)
+        extract_opts = request_extract_opts(req)
 
-        case extract_object_payload(text, tool_calls, req.options) do
+        case extract_object_payload(text, tool_calls, extract_opts) do
           {:ok, parsed_object} when is_map(parsed_object) ->
             case validate_object(parsed_object, compiled_schema) do
               {:ok, _} -> {parsed_object, %{}}
@@ -339,6 +384,34 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
         nil
     end
   end
+
+  defp request_field(req, key, default \\ nil)
+
+  defp request_field(%Request{} = req, key, default) do
+    Request.get_private(req, key) || Request.get_option(req, key, default)
+  end
+
+  defp request_field(%{private: private, options: options}, key, default)
+       when is_map(private) and is_map(options) do
+    Map.get(private, key) || Map.get(options, key, default)
+  end
+
+  defp request_field(%{options: options}, key, default) when is_map(options) do
+    Map.get(options, key, default)
+  end
+
+  defp request_field(_req, _key, default), do: default
+
+  defp request_extract_opts(%Request{private: private, options: options}) do
+    Map.get(private, :options) || options
+  end
+
+  defp request_extract_opts(%{private: private, options: options}) when is_map(private) do
+    Map.get(private, :options) || options
+  end
+
+  defp request_extract_opts(%{options: options}), do: options
+  defp request_extract_opts(_req), do: %{}
 
   defp extract_object_payload(text, _tool_calls, opts) when is_binary(text) and text != "" do
     case ReqLLM.JSON.decode(text, opts) do
@@ -361,15 +434,11 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   end
 
   defp validate_object(object, compiled_schema_result) when not is_nil(compiled_schema_result) do
-    # compiled_schema_result is from Schema.compile/1 which returns %{schema: ..., compiled: ...}
-    # Extract the actual compiled NimbleOptions schema, or handle map pass-through (compiled: nil)
     case compiled_schema_result do
       %{compiled: nil} ->
-        # Map-based schema (JSON Schema pass-through), no validation
         {:ok, object}
 
       %{compiled: compiled} when not is_nil(compiled) ->
-        # Convert string keys to atoms for validation (recursively for nested maps)
         keyword_data =
           object
           |> Enum.map(fn {k, v} ->
@@ -387,7 +456,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
     end
   rescue
     ArgumentError ->
-      # String keys don't exist as atoms
       {:error, :invalid_keys}
   end
 

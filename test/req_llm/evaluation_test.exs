@@ -1,6 +1,8 @@
 defmodule ReqLLM.EvaluationTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.TypeSafe
   alias ReqLLM.Response
 
@@ -19,12 +21,12 @@ defmodule ReqLLM.EvaluationTest do
   }
 
   test "evaluates one structured state and keeps all TypeSafe answer data" do
-    Req.Test.stub(__MODULE__.Success, fn conn ->
-      assert conn.method == "POST"
-      assert conn.request_path == "/v1/systemone"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
+    HTTPTest.stub(__MODULE__.Success, fn req ->
+      assert req.method == :post
+      assert Request.build_uri(req).path == "/v1/systemone"
+      assert Request.get_header(req, "authorization") == "Bearer test-key"
 
-      assert conn.body_params == %{
+      assert decode_body(req) == %{
                "model" => "jev-latest",
                "state" => %{"ticket" => "Please refund me today"},
                "questions" => %{
@@ -45,7 +47,7 @@ defmodule ReqLLM.EvaluationTest do
                }
              }
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "model" => "jev-1.13.0",
         "answers" => %{
           "department" => %{
@@ -73,7 +75,7 @@ defmodule ReqLLM.EvaluationTest do
                %{ticket: "Please refund me today"},
                @questions,
                api_key: "test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.Success}]
+               http_options: [adapter: {HTTPTest, __MODULE__.Success}]
              )
 
     assert result.model == "jev-1.13.0"
@@ -110,7 +112,7 @@ defmodule ReqLLM.EvaluationTest do
 
     opts = [
       api_key: "fixture-only",
-      req_http_options: [plug: fn _conn -> flunk("unexpected HTTP") end]
+      http_options: [adapter: fn _req -> flunk("unexpected HTTP") end]
     ]
 
     for model <- ["typesafe:jev-latest", "openrouter:typesafe/jev-1.13"] do
@@ -141,13 +143,14 @@ defmodule ReqLLM.EvaluationTest do
   end
 
   test "calls OpenRouter Decisions with choice, score, and boolean questions" do
-    Req.Test.stub(__MODULE__.OpenRouterSuccess, fn conn ->
-      assert conn.method == "POST"
-      assert conn.host == "openrouter.ai"
-      assert conn.request_path == "/api/alpha/decisions"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer openrouter-test-key"]
+    HTTPTest.stub(__MODULE__.OpenRouterSuccess, fn req ->
+      uri = Request.build_uri(req)
+      assert req.method == :post
+      assert uri.host == "openrouter.ai"
+      assert uri.path == "/api/alpha/decisions"
+      assert Request.get_header(req, "authorization") == "Bearer openrouter-test-key"
 
-      assert conn.body_params == %{
+      assert decode_body(req) == %{
                "model" => "typesafe/jev-1.13",
                "state" => %{"ticket" => "Please refund me today"},
                "provider" => %{"zdr" => true},
@@ -169,7 +172,7 @@ defmodule ReqLLM.EvaluationTest do
                }
              }
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "id" => "gen-jev-test",
         "model" => "typesafe/jev-1.13",
         "provider" => "TypeSafe AI",
@@ -200,7 +203,7 @@ defmodule ReqLLM.EvaluationTest do
                @questions,
                api_key: "openrouter-test-key",
                provider_options: [openrouter_provider: %{zdr: true}],
-               req_http_options: [plug: {Req.Test, __MODULE__.OpenRouterSuccess}]
+               http_options: [adapter: {HTTPTest, __MODULE__.OpenRouterSuccess}]
              )
 
     assert result.id == "gen-jev-test"
@@ -219,12 +222,13 @@ defmodule ReqLLM.EvaluationTest do
   end
 
   test "preserves the moving OpenRouter model ID" do
-    Req.Test.stub(__MODULE__.OpenRouterMoving, fn conn ->
-      assert conn.request_path == "/api/alpha/decisions"
-      assert conn.body_params["model"] == "~typesafe/jev-latest"
-      refute Map.has_key?(conn.body_params, "provider")
+    HTTPTest.stub(__MODULE__.OpenRouterMoving, fn req ->
+      body = decode_body(req)
+      assert Request.build_uri(req).path == "/api/alpha/decisions"
+      assert body["model"] == "~typesafe/jev-latest"
+      refute Map.has_key?(body, "provider")
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "model" => "typesafe/jev-1.13",
         "answers" => %{"urgent" => %{"type" => "noul", "noul" => 0.75}},
         "usage" => %{"input_tokens" => 3, "output_tokens" => 1}
@@ -237,7 +241,7 @@ defmodule ReqLLM.EvaluationTest do
                "urgent request",
                %{urgent: @questions.urgent},
                api_key: "openrouter-test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.OpenRouterMoving}]
+               http_options: [adapter: {HTTPTest, __MODULE__.OpenRouterMoving}]
              )
 
     assert result.model == "typesafe/jev-1.13"
@@ -245,12 +249,12 @@ defmodule ReqLLM.EvaluationTest do
   end
 
   test "calls OpenAI Decisions through the public evaluation API" do
-    Req.Test.stub(__MODULE__.OpenAIDecisions, fn conn ->
-      assert conn.method == "POST"
-      assert conn.request_path == "/v1/decisions"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer openai-test-key"]
+    HTTPTest.stub(__MODULE__.OpenAIDecisions, fn req ->
+      assert req.method == :post
+      assert Request.build_uri(req).path == "/v1/decisions"
+      assert Request.get_header(req, "authorization") == "Bearer openai-test-key"
 
-      assert conn.body_params == %{
+      assert decode_body(req) == %{
                "model" => "gpt-6-luna",
                "input" => ~s({"ticket":"Please refund me today"}),
                "safety_identifier" => "tenant-123",
@@ -282,7 +286,7 @@ defmodule ReqLLM.EvaluationTest do
                ]
              }
 
-      Req.Test.json(conn, openai_decisions_body())
+      HTTPTest.json(openai_decisions_body())
     end)
 
     assert {:ok, result} =
@@ -292,7 +296,7 @@ defmodule ReqLLM.EvaluationTest do
                @questions,
                api_key: "openai-test-key",
                provider_options: [openai: [safety_identifier: "tenant-123"]],
-               req_http_options: [plug: {Req.Test, __MODULE__.OpenAIDecisions}]
+               http_options: [adapter: {HTTPTest, __MODULE__.OpenAIDecisions}]
              )
 
     assert result.object["department"]["choice"] == "billing"
@@ -310,8 +314,8 @@ defmodule ReqLLM.EvaluationTest do
   end
 
   test "sends context state with images to OpenAI Decisions as input messages" do
-    Req.Test.stub(__MODULE__.OpenAIDecisionsContext, fn conn ->
-      assert conn.body_params["input"] == [
+    HTTPTest.stub(__MODULE__.OpenAIDecisionsContext, fn req ->
+      assert decode_body(req)["input"] == [
                %{
                  "role" => "user",
                  "content" => [
@@ -321,7 +325,7 @@ defmodule ReqLLM.EvaluationTest do
                }
              ]
 
-      Req.Test.json(conn, openai_decisions_body())
+      HTTPTest.json(openai_decisions_body())
     end)
 
     context =
@@ -335,7 +339,7 @@ defmodule ReqLLM.EvaluationTest do
     assert {:ok, result} =
              ReqLLM.evaluate("openai:gpt-6-luna", context, @questions,
                api_key: "openai-test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.OpenAIDecisionsContext}]
+               http_options: [adapter: {HTTPTest, __MODULE__.OpenAIDecisionsContext}]
              )
 
     assert result.object["urgent"] == %{"type" => "boolean", "probability" => 0.91}
@@ -347,21 +351,21 @@ defmodule ReqLLM.EvaluationTest do
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
              ReqLLM.evaluate("typesafe:jev-latest", context, @questions,
                api_key: "test-key",
-               req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]
              )
 
     assert message =~ "ReqLLM.Context state requires OpenAI Decisions"
   end
 
   test "rejects invalid OpenAI Decisions input before authentication or HTTP" do
-    no_http = [plug: fn _conn -> flunk("unexpected HTTP request") end]
+    no_http = [adapter: fn _req -> flunk("unexpected HTTP request") end]
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: collision}} =
              ReqLLM.evaluate(
                "openai:gpt-6-luna",
                "text",
                %{"risk" => @questions.urgent, risk: @questions.urgent},
-               req_http_options: no_http
+               http_options: no_http
              )
 
     assert collision =~ "question name collision"
@@ -372,7 +376,7 @@ defmodule ReqLLM.EvaluationTest do
                "text",
                %{urgent: @questions.urgent},
                provider_options: [safety_identifier: String.duplicate("x", 129)],
-               req_http_options: no_http
+               http_options: no_http
              )
 
     assert safety =~ "safety_identifier"
@@ -436,8 +440,8 @@ defmodule ReqLLM.EvaluationTest do
   end
 
   test "rejects unknown models, non-evaluation models, and missing adapters before HTTP" do
-    no_http = [plug: fn _conn -> flunk("unexpected HTTP request") end]
-    opts = [req_http_options: no_http]
+    no_http = [adapter: fn _req -> flunk("unexpected HTTP request") end]
+    opts = [http_options: no_http]
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: unknown}} =
              ReqLLM.evaluate("openrouter:unlisted-jev", "text", @questions, opts)
@@ -531,10 +535,10 @@ defmodule ReqLLM.EvaluationTest do
       }
     }
 
-    Req.Test.stub(__MODULE__.OpenRouterInline, fn conn ->
-      assert conn.body_params["model"] == "typesafe/jev-next"
+    HTTPTest.stub(__MODULE__.OpenRouterInline, fn req ->
+      assert decode_body(req)["model"] == "typesafe/jev-next"
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "model" => "typesafe/jev-next",
         "answers" => %{"urgent" => %{"type" => "noul", "noul" => 0.4}},
         "usage" => %{"input_tokens" => 3, "output_tokens" => 1}
@@ -545,7 +549,7 @@ defmodule ReqLLM.EvaluationTest do
       assert {:ok, result} =
                ReqLLM.evaluate(model, "text", %{urgent: @questions.urgent},
                  api_key: "openrouter-test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__.OpenRouterInline}]
+                 http_options: [adapter: {HTTPTest, __MODULE__.OpenRouterInline}]
                )
 
       assert result.object["urgent"]["probability"] == 0.4
@@ -556,22 +560,22 @@ defmodule ReqLLM.EvaluationTest do
                %{provider: :openrouter, id: "typesafe/jev-next"},
                "text",
                @questions,
-               req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]
              )
 
     assert unknown =~ "Unknown evaluation model spec"
   end
 
   test "returns a response error for malformed OpenRouter Decisions data" do
-    Req.Test.stub(__MODULE__.OpenRouterMalformed, fn conn ->
-      assert conn.request_path == "/api/alpha/decisions"
-      Req.Test.json(conn, %{"answers" => %{}})
+    HTTPTest.stub(__MODULE__.OpenRouterMalformed, fn req ->
+      assert Request.build_uri(req).path == "/api/alpha/decisions"
+      HTTPTest.json(%{"answers" => %{}})
     end)
 
     assert {:error, %ReqLLM.Error.API.Request{status: 200}} =
              ReqLLM.evaluate("openrouter:typesafe/jev-1.13", "text", @questions,
                api_key: "openrouter-test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.OpenRouterMalformed}]
+               http_options: [adapter: {HTTPTest, __MODULE__.OpenRouterMalformed}]
              )
   end
 
@@ -595,14 +599,14 @@ defmodule ReqLLM.EvaluationTest do
                total_timeout: :infinity,
                max_retries: 0,
                provider_options: [openrouter_provider: %{zdr: true}],
-               req_http_options: [plug: {Req.Test, __MODULE__.Success}],
+               http_options: [adapter: {HTTPTest, __MODULE__.Success}],
                fixture: {:typesafe, "basic"},
                telemetry: %{test: true}
              )
 
     assert opts[:total_timeout] == :infinity
     assert opts[:provider_options] == [openrouter_provider: %{zdr: true}]
-    assert opts[:req_http_options] == [plug: {Req.Test, __MODULE__.Success}]
+    assert opts[:http_options] == [adapter: {HTTPTest, __MODULE__.Success}]
     assert opts[:telemetry] == %{test: true}
     assert {:ok, [telemetry: [test: true]]} = Zoi.parse(schema, telemetry: [test: true])
   end
@@ -614,8 +618,8 @@ defmodule ReqLLM.EvaluationTest do
       [max_retries: -1],
       [provider_options: :invalid],
       [openrouter_provider: %{zdr: true}],
-      [req_http_options: [1]],
-      [req_http_options: [{"plug", :invalid}]],
+      [http_options: [1]],
+      [http_options: [{"adapter", :invalid}]],
       [fixture: {:typesafe, 123}],
       [telemetry: 123],
       [unexpected_option: true],
@@ -634,7 +638,7 @@ defmodule ReqLLM.EvaluationTest do
              ReqLLM.evaluate("openrouter:typesafe/jev-1.13", "text", @questions,
                api_key: "openrouter-test-key",
                provider_options: [openrouter_provider: []],
-               req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]
              )
 
     assert provider_error =~ "provider_options[:openrouter_provider] must be a map"
@@ -652,12 +656,12 @@ defmodule ReqLLM.EvaluationTest do
     assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
              ReqLLM.evaluate("cohere:rerank-v3.5", "text", @questions, api_key: "test-key")
 
-    no_http = [plug: fn _conn -> flunk("unexpected HTTP request") end]
+    no_http = [adapter: fn _req -> flunk("unexpected HTTP request") end]
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
              ReqLLM.generate_text("typesafe:jev-latest", "hello",
                api_key: "test-key",
-               req_http_options: no_http
+               http_options: no_http
              )
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
@@ -666,7 +670,7 @@ defmodule ReqLLM.EvaluationTest do
                "hello",
                [answer: [type: :string, required: true]],
                api_key: "test-key",
-               req_http_options: no_http
+               http_options: no_http
              )
 
     ExUnit.CaptureLog.capture_log(fn ->
@@ -678,15 +682,19 @@ defmodule ReqLLM.EvaluationTest do
   end
 
   test "returns a response error for malformed provider data" do
-    Req.Test.stub(__MODULE__.Malformed, fn conn ->
-      Req.Test.json(conn, %{"answers" => %{}})
+    HTTPTest.stub(__MODULE__.Malformed, fn _req ->
+      HTTPTest.json(%{"answers" => %{}})
     end)
 
     assert {:error, %ReqLLM.Error.API.Request{status: 200}} =
              ReqLLM.evaluate("typesafe:jev-latest", "text", @questions,
                api_key: "test-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.Malformed}]
+               http_options: [adapter: {HTTPTest, __MODULE__.Malformed}]
              )
+  end
+
+  defp decode_body(req) do
+    req.body |> IO.iodata_to_binary() |> Jason.decode!()
   end
 
   defp base_catalog_model?(provider, id) do

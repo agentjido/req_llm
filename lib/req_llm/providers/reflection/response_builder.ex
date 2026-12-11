@@ -36,7 +36,9 @@ defmodule ReqLLM.Providers.Reflection.ResponseBuilder do
     end
   end
 
-  def to_response(%Reduction{} = reduction, opts), do: DefaultBuilder.to_response(reduction, opts)
+  def to_response(%Reduction{} = reduction, opts) do
+    DefaultBuilder.to_response(reduction, opts)
+  end
 
   defp text_content_response(response, %Reduction{accumulator: acc, context: context}) do
     text = ChunkAccumulator.finalize_text(acc)

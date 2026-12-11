@@ -5,7 +5,7 @@ defmodule ReqLLM.StreamingTest do
   alias ReqLLM.Providers.{Anthropic, OpenAI}
 
   defmodule FailingHttpProvider do
-    def attach_stream(_model, _context, _opts, _finch_name), do: {:error, :boom}
+    def prepare_request(_op, _model, _context, _opts), do: {:error, :boom}
   end
 
   defmodule FailingWebSocketProvider do
@@ -14,8 +14,8 @@ defmodule ReqLLM.StreamingTest do
   end
 
   defmodule CustomOperationProvider do
-    def attach_stream(_model, _context, opts, _finch_name) do
-      {:error, {:provider_operation, opts[:operation]}}
+    def prepare_request(operation, _model, _context, _opts) do
+      {:error, {:provider_operation, operation}}
     end
   end
 

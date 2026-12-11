@@ -9,11 +9,11 @@ defmodule Provider.OpenAI.WebSocketTest do
         WebSocket.headers(
           model(),
           api_key: "socket-test-key",
-          req_http_options: [headers: [{"X-Test", "1"}]]
+          http_options: [headers: [{"X-Test", "1"}]]
         )
 
       assert headers == [
-               {"Authorization", "Bearer socket-test-key"},
+               {"authorization", "Bearer socket-test-key"},
                {"X-Test", "1"}
              ]
     end

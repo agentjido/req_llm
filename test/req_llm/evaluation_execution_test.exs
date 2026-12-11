@@ -2,6 +2,8 @@ defmodule ReqLLM.EvaluationExecutionTest do
   use ExUnit.Case, async: false
 
   alias LLMDB.Model
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.CatalogGateway
   alias ReqLLM.Test.CatalogFixture
 
@@ -68,17 +70,18 @@ defmodule ReqLLM.EvaluationExecutionTest do
     assert provider.runtime.auth.type == "bearer"
     assert "llmapi:configured-evaluator" in ReqLLM.evaluation_models()
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.host == "api.llmapi.ai"
-      assert conn.request_path == "/v1/decisions"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer configured-key"]
-      Req.Test.json(conn, response())
+    HTTPTest.stub(__MODULE__, fn req ->
+      uri = Request.build_uri(req)
+      assert uri.host == "api.llmapi.ai"
+      assert uri.path == "/v1/decisions"
+      assert Request.get_header(req, "authorization") == "Bearer configured-key"
+      HTTPTest.json(response())
     end)
 
     assert {:ok, result} =
              ReqLLM.evaluate("llmapi:configured-evaluator", "refund", @questions,
                api_key: "configured-key",
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     assert result.model == "wire-evaluator"
@@ -89,20 +92,22 @@ defmodule ReqLLM.EvaluationExecutionTest do
     test "public evaluate reaches #{provider} with its contract and identity" do
       provider = unquote(provider)
 
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.host == "gateway.example"
-        assert conn.request_path == "/v1/custom/decide"
-        assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer gateway-key"]
-        assert conn.body_params["model"] == "wire-evaluator"
-        assert conn.body_params["state"] == "refund"
-        assert conn.body_params["questions"]["urgent"]["type"] == "noul"
-        Req.Test.json(conn, response())
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
+        body = decode_body(req)
+        assert uri.host == "gateway.example"
+        assert uri.path == "/v1/custom/decide"
+        assert Request.get_header(req, "authorization") == "Bearer gateway-key"
+        assert body["model"] == "wire-evaluator"
+        assert body["state"] == "refund"
+        assert body["questions"]["urgent"]["type"] == "noul"
+        HTTPTest.json(response())
       end)
 
       assert {:ok, result} =
                ReqLLM.evaluate("#{provider}:evaluator", "refund", @questions,
                  api_key: "gateway-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert result.model == "wire-evaluator"
@@ -130,17 +135,18 @@ defmodule ReqLLM.EvaluationExecutionTest do
   test "inline maps retain endpoint overrides and do not double the v1 prefix" do
     spec = model(:llmapi, "inline") |> Map.from_struct()
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.host == "override.example"
-      assert conn.request_path == "/v1/custom/decide"
-      Req.Test.json(conn, response())
+    HTTPTest.stub(__MODULE__, fn req ->
+      uri = Request.build_uri(req)
+      assert uri.host == "override.example"
+      assert uri.path == "/v1/custom/decide"
+      HTTPTest.json(response())
     end)
 
     assert {:ok, _} =
              ReqLLM.evaluate(spec, "refund", @questions,
                api_key: "key",
                base_url: "https://override.example/v1/",
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
   end
 
@@ -175,16 +181,16 @@ defmodule ReqLLM.EvaluationExecutionTest do
     canonical = ReqLLM.model!("llmapi:evaluator")
     spoofed = %{canonical | execution: %{}, provider_model_id: "spoofed"}
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.body_params["model"] == "wire-evaluator"
-      assert conn.request_path == "/v1/custom/decide"
-      Req.Test.json(conn, response())
+    HTTPTest.stub(__MODULE__, fn req ->
+      assert decode_body(req)["model"] == "wire-evaluator"
+      assert Request.build_uri(req).path == "/v1/custom/decide"
+      HTTPTest.json(response())
     end)
 
     assert {:ok, _} =
              ReqLLM.evaluate(spoofed, "text", @questions,
                api_key: "fixture-key",
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     unsupported = model(:cloudflare_workers_ai) |> Map.put(:provider_model_id, "spoofed")
@@ -208,14 +214,14 @@ defmodule ReqLLM.EvaluationExecutionTest do
     System.put_env("LLM_API_KEY", "own-env-key")
     System.put_env("OPENROUTER_API_KEY", "wrong-key")
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer own-env-key"]
-      Req.Test.json(conn, response())
+    HTTPTest.stub(__MODULE__, fn req ->
+      assert Request.get_header(req, "authorization") == "Bearer own-env-key"
+      HTTPTest.json(response())
     end)
 
     assert {:ok, _} =
              ReqLLM.evaluate("llmapi:evaluator", "text", @questions,
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
   end
 
@@ -228,10 +234,11 @@ defmodule ReqLLM.EvaluationExecutionTest do
           {"https://override.example/proxy/v1", "/v1/decisions", "/proxy/v1/decisions"},
           {"https://override.example/proxy/v1", "/proxy/v1/decisions", "/proxy/v1/decisions"}
         ] do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.host == "override.example"
-        assert conn.request_path == expected
-        Req.Test.json(conn, response())
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
+        assert uri.host == "override.example"
+        assert uri.path == expected
+        HTTPTest.json(response())
       end)
 
       assert {:ok, _} =
@@ -239,7 +246,7 @@ defmodule ReqLLM.EvaluationExecutionTest do
                  api_key: "key",
                  base_url: base_url,
                  evaluate_path: path,
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
   end
@@ -247,16 +254,17 @@ defmodule ReqLLM.EvaluationExecutionTest do
   test "supports the System One protocol without a TypeSafe provider identity" do
     spec = model(:llmapi, "inline") |> with_protocol("typesafe_systemone")
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.body_params["state"] == %{"ticket" => "refund"}
-      assert conn.body_params["questions"]["urgent"]["type"] == "noul"
-      Req.Test.json(conn, response())
+    HTTPTest.stub(__MODULE__, fn req ->
+      body = decode_body(req)
+      assert body["state"] == %{"ticket" => "refund"}
+      assert body["questions"]["urgent"]["type"] == "noul"
+      HTTPTest.json(response())
     end)
 
     assert {:ok, result} =
              ReqLLM.evaluate(spec, %{ticket: "refund"}, @questions,
                api_key: "key",
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     assert result.provider_meta.provider == :llmapi
@@ -289,15 +297,16 @@ defmodule ReqLLM.EvaluationExecutionTest do
       %{"label" => "high", "value" => 2, "probability" => 0.35}
     ]
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.host == "gateway.example"
-      assert conn.body_params["model"] == "wire-evaluator"
-      assert conn.body_params["safety_identifier"] == "gateway-user"
-      assert [%{"role" => "user", "content" => [_, image]}] = conn.body_params["input"]
+    HTTPTest.stub(__MODULE__, fn req ->
+      body = decode_body(req)
+      assert Request.build_uri(req).host == "gateway.example"
+      assert body["model"] == "wire-evaluator"
+      assert body["safety_identifier"] == "gateway-user"
+      assert [%{"role" => "user", "content" => [_, image]}] = body["input"]
       assert image == %{"type" => "input_image", "image_url" => "data:image/png;base64,AQID"}
-      assert [%{"name" => "score", "type" => "score"}] = conn.body_params["questions"]
+      assert [%{"name" => "score", "type" => "score"}] = body["questions"]
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "model" => "wire-evaluator",
         "answers" => [
           %{
@@ -316,7 +325,7 @@ defmodule ReqLLM.EvaluationExecutionTest do
              ReqLLM.evaluate(spec, context, questions,
                api_key: "key",
                provider_options: [safety_identifier: "gateway-user"],
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     assert result.provider_meta.provider == :llmapi
@@ -329,8 +338,8 @@ defmodule ReqLLM.EvaluationExecutionTest do
     spec = model(:llmapi, "inline") |> with_protocol("openai_decisions")
     questions = %{urgent: %{type: :boolean, instructions: "Urgent?"}}
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      Req.Test.json(conn, %{
+    HTTPTest.stub(__MODULE__, fn _req ->
+      HTTPTest.json(%{
         "model" => "wire-evaluator",
         "answers" => [%{"name" => "wrong-name", "type" => "predicate", "probability" => 0.7}],
         "usage" => %{}
@@ -340,23 +349,20 @@ defmodule ReqLLM.EvaluationExecutionTest do
     assert {:error, %ReqLLM.Error.API.Request{cause: %ReqLLM.Error.API.Response{}}} =
              ReqLLM.evaluate(spec, "text", questions,
                api_key: "key",
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
   end
 
   test "gateway requests retain retries and total timeout enforcement" do
     {:ok, attempts} = Agent.start_link(fn -> 0 end)
 
-    Req.Test.stub(__MODULE__, fn conn ->
+    HTTPTest.stub(__MODULE__, fn _req ->
       case Agent.get_and_update(attempts, &{&1, &1 + 1}) do
         0 ->
-          conn
-          |> Plug.Conn.put_resp_header("retry-after", "0")
-          |> Plug.Conn.put_status(503)
-          |> Req.Test.json(%{"error" => "busy"})
+          HTTPTest.json(503, %{"error" => "busy"}, [{"retry-after", "0"}])
 
         _ ->
-          Req.Test.json(conn, response())
+          HTTPTest.json(response())
       end
     end)
 
@@ -365,7 +371,7 @@ defmodule ReqLLM.EvaluationExecutionTest do
                api_key: "key",
                max_retries: 1,
                total_timeout: 5_000,
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     assert Agent.get(attempts, & &1) == 2
@@ -374,7 +380,7 @@ defmodule ReqLLM.EvaluationExecutionTest do
              ReqLLM.evaluate("llmapi:evaluator", "text", @questions,
                api_key: "key",
                total_timeout: 20,
-               req_http_options: [plug: fn _conn -> Process.sleep(:infinity) end]
+               http_options: [adapter: fn _req -> Process.sleep(:infinity) end]
              )
   end
 
@@ -383,16 +389,18 @@ defmodule ReqLLM.EvaluationExecutionTest do
     questions = %{urgent: %{type: :boolean, instructions: "Urgent?"}}
     context = ReqLLM.Context.new([ReqLLM.Context.user("Refund me")])
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.host == "gateway.example"
-      assert conn.request_path == "/v1/custom/decide"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer gateway-key"]
-      assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == []
-      assert conn.body_params["model"] == "wire-evaluator"
-      assert conn.body_params["input"] == [%{"type" => "text", "text" => "Refund me"}]
-      assert conn.body_params["questions"]["urgent"]["type"] == "noul"
+    HTTPTest.stub(__MODULE__, fn req ->
+      uri = Request.build_uri(req)
+      body = decode_body(req)
+      assert uri.host == "gateway.example"
+      assert uri.path == "/v1/custom/decide"
+      assert Request.get_header(req, "authorization") == "Bearer gateway-key"
+      assert Request.get_header(req, "x-goog-api-key") == nil
+      assert body["model"] == "wire-evaluator"
+      assert body["input"] == [%{"type" => "text", "text" => "Refund me"}]
+      assert body["questions"]["urgent"]["type"] == "noul"
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "answers" => %{"urgent" => %{"type" => "noul", "noul" => 0.7, "confidence" => 0.7}},
         "usage" => %{"total_input_tokens" => 8, "total_output_tokens" => 0, "total_tokens" => 8}
       })
@@ -401,7 +409,7 @@ defmodule ReqLLM.EvaluationExecutionTest do
     assert {:ok, result} =
              ReqLLM.evaluate(spec, context, questions,
                api_key: "gateway-key",
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     assert result.provider_meta.provider == :llmapi
@@ -413,15 +421,15 @@ defmodule ReqLLM.EvaluationExecutionTest do
 
   test "gateway errors and malformed success bodies retain response errors" do
     for {status, body} <- [{401, %{"error" => "unauthorized"}}, {200, %{"answers" => %{}}}] do
-      Req.Test.stub(__MODULE__, fn conn ->
-        conn |> Plug.Conn.put_status(status) |> Req.Test.json(body)
+      HTTPTest.stub(__MODULE__, fn _req ->
+        HTTPTest.json(status, body)
       end)
 
       assert {:error, error} =
                ReqLLM.evaluate("llmapi:evaluator", "text", @questions,
                  api_key: "key",
                  max_retries: 0,
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert error.status == status
@@ -438,24 +446,25 @@ defmodule ReqLLM.EvaluationExecutionTest do
       spec = model(provider, "inline") |> with_protocol(protocol)
       questions = %{urgent: %{type: :boolean, instructions: "Urgent?"}}
 
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.host == "gateway.example"
-        assert conn.request_path == "/v1/custom/decide"
-        assert conn.body_params["model"] == "wire-evaluator"
-        assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer own-key"]
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
+        assert uri.host == "gateway.example"
+        assert uri.path == "/v1/custom/decide"
+        assert decode_body(req)["model"] == "wire-evaluator"
+        assert Request.get_header(req, "authorization") == "Bearer own-key"
 
         answers =
           if provider == :openai,
             do: [%{"name" => "urgent", "type" => "predicate", "probability" => 0.7}],
             else: %{"urgent" => %{"type" => "noul", "noul" => 0.7}}
 
-        Req.Test.json(conn, %{"model" => "wire-evaluator", "answers" => answers, "usage" => %{}})
+        HTTPTest.json(%{"model" => "wire-evaluator", "answers" => answers, "usage" => %{}})
       end)
 
       assert {:ok, result} =
                ReqLLM.evaluate(spec, "text", questions,
                  api_key: "own-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert result.provider_meta.provider == provider
@@ -465,7 +474,7 @@ defmodule ReqLLM.EvaluationExecutionTest do
                  api_key: "own-key",
                  base_url: "https://gateway.example/v1/",
                  evaluate_path: "/custom/decide",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
   end
@@ -539,6 +548,10 @@ defmodule ReqLLM.EvaluationExecutionTest do
   end
 
   defp no_http do
-    [req_http_options: [plug: fn _ -> flunk("unexpected HTTP request") end]]
+    [http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]]
+  end
+
+  defp decode_body(req) do
+    req.body |> IO.iodata_to_binary() |> Jason.decode!()
   end
 end

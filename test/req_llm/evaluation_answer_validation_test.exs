@@ -3,6 +3,7 @@ defmodule ReqLLM.EvaluationAnswerValidationTest do
 
   alias ReqLLM.Error.API.Request, as: RequestError
   alias ReqLLM.Error.API.Response, as: ResponseError
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Response
 
   @questions %{
@@ -102,22 +103,22 @@ defmodule ReqLLM.EvaluationAnswerValidationTest do
       questions = %{department: %{@questions.department | criteria: criteria}}
       answers = %{"department" => %{"type" => "choice", "choice" => choice}}
 
-      plug = fn conn ->
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
+      adapter = fn req ->
+        body = IO.iodata_to_binary(req.body)
 
         assert get_in(Jason.decode!(body), ["questions", "department", "criteria"]) == %{
                  "1" => "Billing",
                  "nil" => "Other"
                }
 
-        Req.Test.json(conn, %{"model" => "jev-latest", "answers" => answers, "usage" => %{}})
+        HTTPTest.json(%{"model" => "jev-latest", "answers" => answers, "usage" => %{}})
       end
 
       assert {:ok, %Response{object: ^answers}} =
                ReqLLM.evaluate(model, "Please refund me", questions,
                  api_key: "fixture-only",
                  answer_validation: :strict,
-                 req_http_options: [plug: plug]
+                 http_options: [adapter: adapter]
                )
     end
   end
@@ -126,17 +127,17 @@ defmodule ReqLLM.EvaluationAnswerValidationTest do
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
              ReqLLM.evaluate("openai:gpt-6-luna", "Please refund me", @questions,
                answer_validation: :strict,
-               req_http_options: [plug: fn _conn -> flunk("unexpected HTTP") end]
+               http_options: [adapter: fn _req -> flunk("unexpected HTTP") end]
              )
 
     assert message =~ "strict answer validation requires"
   end
 
   defp strict_fixture_options(answers) do
-    plug = fn conn ->
-      Req.Test.json(conn, %{"model" => "jev-latest", "answers" => answers, "usage" => %{}})
+    adapter = fn _req ->
+      HTTPTest.json(%{"model" => "jev-latest", "answers" => answers, "usage" => %{}})
     end
 
-    [api_key: "fixture-only", req_http_options: [plug: plug]]
+    [api_key: "fixture-only", http_options: [adapter: adapter]]
   end
 end

@@ -469,25 +469,11 @@ defmodule ReqLLM.StreamResponse do
   def process_stream(%__MODULE__{} = stream_response, opts \\ []) do
     callbacks = extract_callbacks(opts)
 
-    chunks = process_stream_with_callbacks(stream_response.stream, callbacks)
-
-    stream_response
-    |> materialize_chunks(chunks)
-    |> finish_conversion(stream_response)
-  rescue
-    error -> finish_conversion({:error, error}, stream_response)
-  catch
-    :exit, reason ->
-      finish_conversion({:error, reason}, stream_response)
-
-    kind, reason ->
-      finish_conversion({:error, reason}, stream_response)
-      :erlang.raise(kind, reason, __STACKTRACE__)
-  after
-    MetadataHandle.stop(stream_response.metadata_handle)
+    convert_stream(stream_response, fn stream ->
+      process_stream_with_callbacks(stream, callbacks)
+    end)
   end
 
-  # Process stream chunks, invoking callbacks and collecting chunks
   defp process_stream_with_callbacks(stream, callbacks) do
     Enum.map(stream, fn chunk ->
       invoke_callbacks(chunk, callbacks)
@@ -514,7 +500,6 @@ defmodule ReqLLM.StreamResponse do
     end
   end
 
-  # Extract callbacks from options
   defp extract_callbacks(opts) do
     %{
       on_chunk: Keyword.get(opts, :on_chunk),
@@ -599,10 +584,8 @@ defmodule ReqLLM.StreamResponse do
     metadata = MetadataHandle.await(handle)
 
     case metadata do
-      %{finish_reason: finish_reason} when is_atom(finish_reason) ->
-        FinishReason.normalize(:canonical, finish_reason)
-
-      %{finish_reason: finish_reason} when is_binary(finish_reason) ->
+      %{finish_reason: finish_reason}
+      when is_atom(finish_reason) or is_binary(finish_reason) ->
         FinishReason.normalize(:canonical, finish_reason)
 
       _ ->
@@ -657,7 +640,11 @@ defmodule ReqLLM.StreamResponse do
   """
   @spec to_response(t()) :: {:ok, Response.t()} | {:error, term()}
   def to_response(%__MODULE__{} = stream_response) do
-    chunks = Enum.to_list(stream_response.stream)
+    convert_stream(stream_response, &Enum.to_list/1)
+  end
+
+  defp convert_stream(stream_response, collect_chunks) do
+    chunks = collect_chunks.(stream_response.stream)
 
     stream_response
     |> materialize_chunks(chunks)

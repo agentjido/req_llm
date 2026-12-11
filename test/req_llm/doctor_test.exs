@@ -189,7 +189,7 @@ defmodule ReqLLM.DoctorTest do
 
     assert check["status"] == "ok"
     assert check["details"]["surface"] in ["openai_chat_completions", "openai_responses"]
-    assert check["details"]["transport"] == "req"
+    assert check["details"]["transport"] == "finch"
   end
 
   test "validates Finch pool configuration and only exposes safe fields" do

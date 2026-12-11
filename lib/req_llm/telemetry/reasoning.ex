@@ -1,6 +1,7 @@
 defmodule ReqLLM.Telemetry.Reasoning do
   @moduledoc false
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.ModelHelpers
 
   @reasoning_operations [:chat, :object]
@@ -65,12 +66,63 @@ defmodule ReqLLM.Telemetry.Reasoning do
   end
 
   @doc false
+  @spec start_reasoning(
+          LLMDB.Model.t(),
+          atom(),
+          keyword(),
+          ReqLLM.Telemetry.reasoning_contract(),
+          map(),
+          any()
+        ) :: {ReqLLM.Telemetry.reasoning_contract(), map(), map()}
+  def start_reasoning(
+        %LLMDB.Model{} = model,
+        operation,
+        opts,
+        current_contract,
+        current_requested,
+        request_source
+      ) do
+    {reasoning_contract, body_source} = contract_and_body_for(model, opts, request_source)
+
+    requested =
+      if reasoning_contract == current_contract and is_map(current_requested) do
+        current_requested
+      else
+        requested_reasoning(model, operation, opts, reasoning_contract)
+      end
+
+    effective =
+      effective_reasoning_from_source(
+        model,
+        operation,
+        reasoning_contract,
+        body_source,
+        request_source
+      )
+
+    {reasoning_contract, requested, effective}
+  end
+
+  @doc false
   def effective_reasoning(model, operation, request_source, contract) do
+    effective_reasoning_from_source(model, operation, contract, :unloaded, request_source)
+  end
+
+  defp effective_reasoning_from_source(model, operation, contract, body_source, request_source) do
     supported? = reasoning_supported?(model, operation)
-    source = request_body_source(request_source)
 
     %{mode: mode, effort: effort, budget_tokens: budget_tokens} =
-      normalize_effective_reasoning(contract, source)
+      if contract == :unsupported do
+        disabled_reasoning_shape()
+      else
+        source =
+          case body_source do
+            {:loaded, body} -> body
+            :unloaded -> request_body_source(request_source)
+          end
+
+        normalize_effective_reasoning(contract, source)
+      end
 
     %{
       supported?: supported?,
@@ -85,7 +137,12 @@ defmodule ReqLLM.Telemetry.Reasoning do
     }
   end
 
-  defp request_body_source(%Req.Request{body: body}), do: decode_json_body(body)
+  defp request_body_source(%Request{options: %{json: json}}) when is_map(json), do: json
+
+  defp request_body_source(%Request{body: nil, options: %{json: json}}),
+    do: decode_json_body(json)
+
+  defp request_body_source(%Request{body: body}), do: decode_json_body(body)
   defp request_body_source(body), do: decode_json_body(body)
 
   defp decode_json_body(body) when is_binary(body) do
@@ -602,20 +659,43 @@ defmodule ReqLLM.Telemetry.Reasoning do
     operation in @reasoning_operations and ModelHelpers.reasoning_enabled?(model)
   end
 
-  defp request_reasoning_contract(%Req.Request{} = request, model) do
-    formatter_reasoning_contract(Req.Request.get_private(request, :formatter)) ||
-      provider_request_reasoning_contract(
-        model,
-        request.options[:model_family],
-        request_body_source(request)
-      )
+  defp contract_and_body_for(%LLMDB.Model{} = model, opts, request_source) do
+    case Keyword.get(opts, :telemetry_reasoning_contract) do
+      nil ->
+        case request_reasoning_contract_and_body(request_source, model) do
+          {nil, body_source} -> {reasoning_contract(model), body_source}
+          {contract, body_source} -> {contract, body_source}
+        end
+
+      contract ->
+        {contract, :unloaded}
+    end
   end
 
-  defp request_reasoning_contract(body, model) when is_map(body) do
+  defp request_reasoning_contract(request_source, model) do
+    {contract, _body_source} = request_reasoning_contract_and_body(request_source, model)
+    contract
+  end
+
+  defp request_reasoning_contract_and_body(%Request{} = request, model) do
+    case formatter_reasoning_contract(Request.get_private(request, :formatter)) do
+      nil ->
+        provider_request_reasoning_contract(
+          model,
+          request.options[:model_family] || request.private[:model_family],
+          request
+        )
+
+      contract ->
+        {contract, :unloaded}
+    end
+  end
+
+  defp request_reasoning_contract_and_body(body, model) when is_map(body) do
     provider_request_reasoning_contract(model, nil, body)
   end
 
-  defp request_reasoning_contract(_request_source, _model), do: nil
+  defp request_reasoning_contract_and_body(_request_source, _model), do: {nil, :unloaded}
 
   defp formatter_reasoning_contract(formatter)
        when is_atom(formatter) and not is_nil(formatter) do
@@ -627,13 +707,14 @@ defmodule ReqLLM.Telemetry.Reasoning do
 
   defp formatter_reasoning_contract(_formatter), do: nil
 
-  defp provider_request_reasoning_contract(model, model_family, body) do
+  defp provider_request_reasoning_contract(model, model_family, request_or_body) do
     case declaring_provider(model, :resolved_request_reasoning_contract, 2) do
       {:ok, provider_module} ->
-        provider_module.resolved_request_reasoning_contract(model_family, body)
+        body = request_body_source(request_or_body)
+        {provider_module.resolved_request_reasoning_contract(model_family, body), {:loaded, body}}
 
       :error ->
-        nil
+        {nil, :unloaded}
     end
   end
 

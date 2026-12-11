@@ -3,6 +3,7 @@ defmodule ReqLLM.AnthropicPricingContextTest do
 
   import ReqLLM.Test.StreamServerHelpers
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.PricingContext
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.StreamServer
@@ -32,7 +33,9 @@ defmodule ReqLLM.AnthropicPricingContextTest do
         |> Plug.Conn.put_resp_content_type("text/event-stream")
         |> Plug.Conn.send_resp(200, Enum.map_join(events, &"data: #{Jason.encode!(&1)}\n\n"))
       else
-        Req.Test.json(conn, body)
+        conn
+        |> Plug.Conn.put_resp_content_type("application/json")
+        |> Plug.Conn.send_resp(200, Jason.encode!(body))
       end
     end
   end
@@ -369,19 +372,30 @@ defmodule ReqLLM.AnthropicPricingContextTest do
 
   defp usage_for(:buffered, sample, explicit, request_body) do
     model = ReqLLM.model!(sample.model)
+    context = ReqLLM.Context.new([])
 
-    request = %Req.Request{
-      url: URI.parse(@url),
-      body: Jason.encode!(Map.merge(%{"model" => model.id}, request_body)),
-      options: %{model: model.id, context: ReqLLM.Context.new([])},
-      private: %{req_llm_model: model, req_llm_pricing_context: explicit}
-    }
+    request =
+      Request.new(
+        method: :post,
+        url: @url,
+        body: Jason.encode!(Map.merge(%{"model" => model.id}, request_body)),
+        options: %{
+          model: model.id,
+          context: context,
+          adapter: fn _req -> ReqLLM.HTTP.Test.json(sample.body) end
+        },
+        private: %{
+          model: model,
+          req_llm_model: model,
+          operation: :chat,
+          provider_mod: Anthropic,
+          context: context,
+          req_llm_pricing_context: explicit
+        }
+      )
 
-    {request, response} =
-      Anthropic.decode_response({request, %Req.Response{status: 200, body: sample.body}})
-
-    {_, response} = ReqLLM.Step.Usage.handle({request, response})
-    {response.body.usage, response.body.provider_meta}
+    {:ok, response} = ReqLLM.Runtime.execute_prepared(request, :infinity)
+    {response.usage, response.provider_meta}
   end
 
   defp usage_for(:streamed, sample, explicit, request_body),

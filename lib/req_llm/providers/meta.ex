@@ -34,9 +34,13 @@ defmodule ReqLLM.Providers.Meta do
   use ReqLLM.Provider,
     id: :meta,
     default_base_url: "https://api.meta.ai/v1",
-    default_env_key: "MODEL_API_KEY"
+    default_env_key: "MODEL_API_KEY",
+    wire_protocol: :openai_responses
 
-  alias ReqLLM.Providers.Meta.Llama
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.HTTPRequest
+  alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.OpenAI.AdapterHelpers
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
@@ -107,29 +111,27 @@ defmodule ReqLLM.Providers.Meta do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    request = put_meta_defaults(request)
+  def build_body(operation, %LLMDB.Model{} = model, input, opts) do
+    opts = put_meta_defaults(opts)
 
-    request
-    |> ResponsesAPI.build_body()
-    |> maybe_put_store(request.options)
-    |> maybe_put_prompt_cache_retention(request.options)
+    ResponsesAPI.build_body(operation, model, input, opts)
+    |> maybe_put_store(opts)
+    |> maybe_put_prompt_cache_retention(opts)
   end
 
   @impl ReqLLM.Provider
-  def decode_response({request, %Req.Response{status: 200} = response}) do
-    ResponsesAPI.decode_response({request, response})
+  def decode_response(%Request{} = request, %HTTPResponse{status: 200} = response) do
+    ResponsesAPI.decode_response(request, response)
   end
 
-  def decode_response({request, response}) do
-    error =
-      ReqLLM.HTTPErrorMapping.api_response(
-        "Meta Model API error",
-        response.status,
-        response.body
-      )
-
-    {request, error}
+  def decode_response(%Request{}, %HTTPResponse{} = response) do
+    {:error,
+     ReqLLM.HTTPErrorMapping.api_response(
+       "Meta Model API error",
+       response.status,
+       response.body,
+       headers: HTTPResponse.take_headers(response, ["retry-after"])
+     )}
   end
 
   @impl ReqLLM.Provider
@@ -143,69 +145,9 @@ defmodule ReqLLM.Providers.Meta do
   @doc false
   def init_stream_state, do: ResponsesAPI.init_stream_state()
 
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, _finch_name) do
-    processed_opts =
-      ReqLLM.Provider.Options.process_stream!(
-        __MODULE__,
-        opts[:operation] || :chat,
-        model,
-        context,
-        opts
-      )
-
-    processed_opts =
-      processed_opts
-      |> put_meta_defaults()
-      |> Keyword.put(:context, context)
-      |> Keyword.put(:model, model.provider_model_id || model.id)
-      |> Keyword.put(:req_llm_model, model)
-      |> Keyword.put(:stream, true)
-
-    api_key = ReqLLM.Keys.get!(model, processed_opts)
-    base_url = ReqLLM.Provider.Options.effective_base_url(__MODULE__, model, processed_opts)
-
-    headers =
-      [
-        {"Authorization", "Bearer " <> api_key},
-        {"Content-Type", "application/json"},
-        {"Accept", "text/event-stream"}
-      ] ++ ReqLLM.Provider.Utils.extract_custom_headers(processed_opts[:req_http_options])
-
-    body =
-      %{options: processed_opts}
-      |> build_body()
-      |> ReqLLM.Schema.apply_property_ordering()
-      |> Jason.encode!()
-
-    url = String.trim_trailing(base_url, "/") <> ResponsesAPI.path()
-
-    {:ok, Finch.build(:post, url, headers, body)}
-  rescue
-    error ->
-      {:error,
-       ReqLLM.Error.API.Request.exception(
-         reason:
-           "Failed to build Meta Responses API streaming request: #{Exception.message(error)}"
-       )}
-  end
-
-  @deprecated "Use ReqLLM.Providers.Meta.Llama.format_request/2"
-  def format_request(context, opts \\ []), do: Llama.format_request(context, opts)
-
-  @deprecated "Use ReqLLM.Providers.Meta.Llama.format_llama_prompt/1"
-  def format_llama_prompt(messages), do: Llama.format_llama_prompt(messages)
-
-  @deprecated "Use ReqLLM.Providers.Meta.Llama.parse_response/2"
-  def parse_response(body, opts), do: Llama.parse_response(body, opts)
-
-  @deprecated "Use ReqLLM.Providers.Meta.Llama.extract_usage/1"
-  def extract_usage(body), do: Llama.extract_usage(body)
-
-  @deprecated "Use ReqLLM.Providers.Meta.Llama.parse_stop_reason/1"
-  def parse_stop_reason(reason), do: Llama.parse_stop_reason(reason)
-
   defp prepare_responses_request(model_spec, input, opts, operation) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec),
          {:ok, context} <- ReqLLM.Context.normalize(input, opts),
          opts_with_context =
@@ -213,34 +155,42 @@ defmodule ReqLLM.Providers.Meta do
            |> Keyword.put(:context, context)
            |> Keyword.put(:operation, operation),
          {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(__MODULE__, operation, model, opts_with_context) do
+           Options.process(__MODULE__, operation, model, opts_with_context) do
       processed_opts = put_meta_defaults(processed_opts)
+      api_key = ReqLLM.Keys.get!(model, processed_opts)
+      stream? = Keyword.get(processed_opts, :stream, false) == true
+
+      body =
+        build_body(operation, model, context, processed_opts)
+        |> ReqLLM.Schema.apply_property_ordering()
+
+      headers = [
+        {"content-type", "application/json"},
+        {"authorization", "Bearer " <> api_key}
+      ]
+
       timeout = Keyword.get(processed_opts, :receive_timeout, thinking_timeout())
 
-      request =
-        Req.new(
-          [
-            url: ResponsesAPI.path(),
-            method: :post,
-            receive_timeout: timeout
-          ] ++
-            ReqLLM.Provider.Defaults.merge_finch_options(
-              Keyword.get(opts, :req_http_options, []),
-              pool_timeout: timeout
-            )
-        )
-        |> Req.Request.register_options(request_option_keys())
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, request_option_keys()) ++
-            [
-              model: model.id,
-              base_url: Keyword.get(processed_opts, :base_url, default_base_url()),
-              api_mod: ResponsesAPI
-            ]
-        )
-        |> attach(model, processed_opts)
+      private =
+        HTTPRequest.base_private(__MODULE__, model, operation, processed_opts, %{
+          context: context,
+          stream: stream?,
+          api_mod: ResponsesAPI
+        })
 
-      {:ok, request}
+      {:ok,
+       HTTPRequest.build(
+         method: :post,
+         base_url: Options.effective_base_url(__MODULE__, model, processed_opts),
+         url: ResponsesAPI.path(),
+         headers: headers,
+         stream: stream?,
+         opts: processed_opts,
+         default_timeout: timeout,
+         default_pool_timeout: true,
+         request_options: %{json: body},
+         private: private
+       )}
     end
   end
 
@@ -268,28 +218,6 @@ defmodule ReqLLM.Providers.Meta do
       |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
 
     prepare_responses_request(model_spec, prompt, opts, :object)
-  end
-
-  defp request_option_keys do
-    supported_provider_options() ++
-      [
-        :api_mod,
-        :compiled_schema,
-        :context,
-        :defer_http_events_until_telemetry?,
-        :max_output_tokens,
-        :model,
-        :operation,
-        :provider_options,
-        :reasoning_effort,
-        :stream,
-        :stream_transport,
-        :text
-      ]
-  end
-
-  defp put_meta_defaults(%{options: options} = request) do
-    %{request | options: put_meta_defaults(options)}
   end
 
   defp put_meta_defaults(opts) when is_list(opts) do
@@ -424,24 +352,9 @@ defmodule ReqLLM.Providers.Meta do
     Keyword.get(options, key) || Keyword.get(Keyword.get(options, :provider_options, []), key)
   end
 
-  defp option_value(options, key) when is_map(options) do
-    Map.get(options, key) || Keyword.get(Map.get(options, :provider_options, []), key)
-  end
-
-  defp option_value(_options, _key), do: nil
-
   defp provider_option_value(options, key) when is_list(options) do
     provider_option_from_container(Keyword.get(options, :provider_options, []), key)
   end
-
-  defp provider_option_value(options, key) when is_map(options) do
-    case Map.fetch(options, :provider_options) do
-      {:ok, provider_opts} -> provider_option_from_container(provider_opts, key)
-      :error -> Map.get(options, key) || Map.get(options, Atom.to_string(key))
-    end
-  end
-
-  defp provider_option_value(_options, _key), do: nil
 
   defp provider_option_from_container(provider_opts, key) when is_list(provider_opts) do
     Keyword.get(provider_opts, key)
@@ -452,14 +365,6 @@ defmodule ReqLLM.Providers.Meta do
   end
 
   defp provider_option_from_container(_provider_opts, _key), do: nil
-
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_responses
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
   @doc false
   @spec resolved_response_builder(LLMDB.Model.t()) :: module()

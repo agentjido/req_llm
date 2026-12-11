@@ -3,6 +3,8 @@ defmodule ReqLLM.Providers.Anthropic.Subscription do
 
   import ReqLLM.Providers.Anthropic.Shared, only: [get_option: 2, get_option: 3]
 
+  alias ReqLLM.HTTP.Request
+
   @claude_subscription_betas ["oauth-2025-04-20", "interleaved-thinking-2025-05-14"]
   @claude_subscription_x_app "claude-code"
   @claude_subscription_identity "You are a Claude agent, built on Anthropic's Claude Agent SDK."
@@ -12,17 +14,17 @@ defmodule ReqLLM.Providers.Anthropic.Subscription do
   @claude_subscription_entrypoint "sdk-cli"
 
   @doc false
-  def put_subscription_headers(request, credential, opts) do
-    Enum.reduce(subscription_header_list(credential, opts), request, fn {name, value}, req ->
-      Req.Request.put_header(req, name, value)
-    end)
+  @spec put_subscription_headers(Request.t(), term(), keyword() | map()) :: Request.t()
+  def put_subscription_headers(%Request{} = request, credential, opts) do
+    Request.put_headers(request, subscription_header_list(credential, opts))
   end
 
   @doc false
-  def put_subscription_beta_param(request, credential, opts) do
+  @spec put_subscription_beta_param(Request.t(), term(), keyword() | map()) :: Request.t()
+  def put_subscription_beta_param(%Request{} = request, credential, opts) do
     if claude_subscription?(credential, opts) do
-      params = put_request_param(request.options[:params], :beta, "true")
-      Req.Request.merge_options(request, params: params)
+      params = put_request_param(request.params, :beta, "true")
+      %{request | params: params}
     else
       request
     end
@@ -31,7 +33,14 @@ defmodule ReqLLM.Providers.Anthropic.Subscription do
   defp put_request_param(nil, key, value), do: [{key, value}]
 
   defp put_request_param(params, key, value) when is_list(params) do
-    Keyword.put(params, key, value)
+    key_str = to_string(key)
+
+    filtered =
+      Enum.reject(params, fn {existing_key, _existing_value} ->
+        to_string(existing_key) == key_str
+      end)
+
+    filtered ++ [{key, value}]
   end
 
   defp put_request_param(params, key, value) when is_map(params) do
@@ -53,9 +62,10 @@ defmodule ReqLLM.Providers.Anthropic.Subscription do
   end
 
   @doc false
-  def shape_subscription_body(body, %Req.Request{} = request) do
-    case Req.Request.get_private(request, :req_llm_claude_subscription?) do
-      true -> do_shape_subscription_body(body, request.options)
+  @spec shape_subscription_body(map(), Request.t() | {term(), keyword() | map()}) :: map()
+  def shape_subscription_body(body, %Request{} = request) do
+    case Request.get_private(request, :req_llm_claude_subscription?) do
+      true -> do_shape_subscription_body(body, subscription_opts_from_request(request))
       _ -> body
     end
   end
@@ -65,6 +75,13 @@ defmodule ReqLLM.Providers.Anthropic.Subscription do
       do_shape_subscription_body(body, opts)
     else
       body
+    end
+  end
+
+  defp subscription_opts_from_request(%Request{private: private, options: options}) do
+    case Map.get(private, :options) do
+      opts when is_list(opts) or is_map(opts) -> opts
+      _ -> Map.merge(options, private)
     end
   end
 

@@ -7,6 +7,8 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
   import ReqLLM.Providers.Anthropic.Subscription,
     only: [subscription_beta_features: 2, subscription_header_list: 2]
 
+  alias ReqLLM.HTTP.Request
+
   @default_anthropic_version "2023-06-01"
   @anthropic_beta_tools "tools-2024-05-16"
   @anthropic_beta_prompt_caching "prompt-caching-2024-07-31"
@@ -23,10 +25,9 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
   end
 
   @doc false
-  def put_auth_headers(request, credential) do
-    Enum.reduce(auth_header_list(credential), request, fn {name, value}, req ->
-      Req.Request.put_header(req, name, value)
-    end)
+  @spec put_auth_headers(Request.t(), map()) :: Request.t()
+  def put_auth_headers(%Request{} = request, credential) do
+    Request.put_headers(request, auth_header_list(credential))
   end
 
   defp auth_header_list(%{kind: :oauth_access_token, token: token}) do
@@ -78,7 +79,8 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
   end
 
   @doc false
-  def put_beta_header(request, user_opts, credential) do
+  @spec put_beta_header(Request.t(), keyword(), map()) :: Request.t()
+  def put_beta_header(%Request{} = request, user_opts, credential) do
     case beta_features(user_opts, credential) do
       [] ->
         request
@@ -89,7 +91,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
           |> Enum.uniq()
           |> Enum.join(",")
 
-        Req.Request.put_header(request, "anthropic-beta", beta_header)
+        Request.put_header(request, "anthropic-beta", beta_header)
     end
   end
 

@@ -2,6 +2,7 @@ defmodule ReqLLM.Telemetry.Payload do
   @moduledoc false
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Response
@@ -42,7 +43,7 @@ defmodule ReqLLM.Telemetry.Payload do
 
   def response_payload(_operation, _response, :none), do: nil
 
-  def response_payload(operation, %Req.Response{body: body}, :raw) do
+  def response_payload(operation, %HTTPResponse{body: body}, :raw) do
     response_payload(operation, body, :raw)
   end
 
