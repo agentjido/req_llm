@@ -1,142 +1,91 @@
 defmodule ReqLLM.Providers.Zai.Shared do
   @moduledoc false
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.Defaults
   alias ReqLLM.Provider.ObjectExtraction
   alias ReqLLM.Provider.Utils
 
+  @spec provider_schema() :: keyword()
   def provider_schema do
     [
       thinking: [
         type: :map,
         doc:
-          ~s(Control thinking/reasoning mode. Set to %{type: "disabled"} to disable or %{type: "enabled"} to enable.)
+          "Control thinking/reasoning mode. Set to %{type: \"disabled\"} to disable " <>
+            "or %{type: \"enabled\"} to enable."
       ]
     ]
   end
 
+  @spec prepare_request(module(), atom(), term(), term(), keyword()) ::
+          {:ok, Request.t()} | {:error, Exception.t()}
   def prepare_request(provider_module, operation, model_spec, input, opts) do
+    default_timeout = default_receive_timeout(input, opts)
+
     opts =
-      if base_url_configured?(provider_module.provider_id(), opts) do
-        opts
-      else
-        Keyword.put(opts, :base_url, provider_module.default_base_url())
-      end
+      opts
+      |> maybe_put_default_base_url(provider_module)
+      |> Keyword.put_new(:receive_timeout, default_timeout)
 
-    ReqLLM.Provider.Defaults.prepare_request(provider_module, operation, model_spec, input, opts)
+    with {:ok, %Request{} = request} <-
+           Defaults.prepare_request(provider_module, operation, model_spec, input, opts) do
+      timeout = Request.get_option(request, :receive_timeout, default_timeout)
+
+      updated_request =
+        if is_nil(Request.get_option(request, :pool_timeout)) do
+          Request.put_option(request, :pool_timeout, timeout)
+        else
+          request
+        end
+
+      {:ok, updated_request}
+    end
   end
 
-  def attach(provider_module, request, model_input, user_opts) do
-    context = Map.get(request.options, :context)
-
-    default_timeout =
-      if context && Map.get(context, :__thinking_mode__, false) do
-        Application.get_env(:req_llm, :thinking_timeout, 300_000)
-      else
-        Application.get_env(:req_llm, :receive_timeout, 120_000)
-      end
-
-    timeout = Keyword.get(user_opts, :receive_timeout, default_timeout)
-
-    updated_request =
-      request
-      |> Map.update!(:options, fn opts ->
-        opts
-        |> Map.put(:receive_timeout, timeout)
-        |> Map.merge(
-          Map.new(ReqLLM.Provider.Defaults.finch_option(request, pool_timeout: timeout))
-        )
-      end)
-
-    ReqLLM.Provider.Defaults.default_attach(
-      provider_module,
-      updated_request,
-      model_input,
-      user_opts
-    )
-  end
-
+  @spec translate_options(atom(), LLMDB.Model.t(), keyword()) :: {keyword(), [String.t()]}
   def translate_options(_operation, _model, opts) do
     {translate_tool_choice(opts), []}
   end
 
-  defp translate_tool_choice(opts) do
-    case Keyword.get(opts, :tool_choice) do
-      %{name: _name, type: _type} ->
-        Keyword.put(opts, :tool_choice, "auto")
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(:embedding, %LLMDB.Model{} = model, input, opts) do
+    encode_embedding_body(model, input, opts)
+  end
 
-      %{type: "function", function: %{name: _name}} ->
-        Keyword.put(opts, :tool_choice, "auto")
+  def build_body(_operation, %LLMDB.Model{} = model, input, opts) do
+    encode_zai_chat_body(model, input, opts)
+  end
 
-      _ ->
-        opts
+  @spec decode_response(Request.t(), HTTPResponse.t(), atom()) ::
+          {:ok, term()} | {:error, Exception.t()}
+  def decode_response(
+        %Request{} = req,
+        %HTTPResponse{status: status} = resp,
+        provider_id
+      )
+      when status in 200..299 do
+    operation = Request.get_private(req, :operation) || Request.get_option(req, :operation)
+
+    if operation == :embedding do
+      {:ok, parsed_body_map(resp.body)}
+    else
+      decode_chat_response(req, resp, operation, provider_id)
     end
   end
 
-  defp base_url_configured?(provider_id, opts) do
-    Keyword.has_key?(opts, :base_url) or
-      Application.get_env(:req_llm, provider_id, []) |> Keyword.has_key?(:base_url)
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp, _provider_id) do
+    Defaults.default_decode_response(req, resp)
   end
 
-  def decode_response({req, %{status: 200} = resp}, provider_id) do
-    model =
-      req.private[:req_llm_model] ||
-        %LLMDB.Model{id: req.options[:model], provider: provider_id}
-
-    body = ensure_parsed_body(resp.body)
-
-    {:ok, response} = ReqLLM.Provider.Defaults.decode_response_body_openai_format(body, model)
-
-    case extract_usage(body, model) do
-      {:ok, normalized_usage} ->
-        updated_response = %{response | usage: normalized_usage}
-
-        final_response =
-          case req.options[:operation] do
-            :object ->
-              extract_and_set_object(updated_response, req)
-
-            _ ->
-              updated_response
-          end
-
-        merged_response = merge_response_with_context(req, final_response)
-        {req, %{resp | body: merged_response}}
-
-      {:error, _} ->
-        merged_response = merge_response_with_context(req, response)
-        {req, %{resp | body: merged_response}}
-    end
-  end
-
-  def decode_response(request_response, _provider_id) do
-    ReqLLM.Provider.Defaults.default_decode_response(request_response)
-  end
-
-  def encode_body(request) do
-    body =
-      case request.options[:operation] do
-        :embedding -> encode_embedding_body(request)
-        _ -> encode_zai_chat_body(request)
-      end
-
-    try do
-      encoded_body = body |> ReqLLM.Schema.apply_property_ordering() |> Jason.encode!()
-
-      request
-      |> Req.Request.put_header("content-type", "application/json")
-      |> Map.put(:body, encoded_body)
-    rescue
-      error ->
-        reraise error, __STACKTRACE__
-    end
-  end
-
-  def extract_usage(%{"usage" => usage, "choices" => choices}, _) do
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) :: {:ok, map()} | {:error, term()}
+  def extract_usage(%{"usage" => usage, "choices" => choices}, _model) do
     has_reasoning_content =
       Enum.any?(choices, fn choice ->
         case get_in(choice, ["message", "reasoning_content"]) do
           content when is_binary(content) and content != "" -> true
-          _ -> false
+          _other -> false
         end
       end)
 
@@ -159,45 +108,112 @@ defmodule ReqLLM.Providers.Zai.Shared do
     {:ok, normalized_usage}
   end
 
-  def extract_usage(%{"usage" => u}, _), do: {:ok, u}
-  def extract_usage(_, _), do: {:error, :no_usage}
+  def extract_usage(%{"usage" => usage}, _model), do: {:ok, usage}
+  def extract_usage(_body, _model), do: {:error, :no_usage}
 
-  defp ensure_parsed_body(body) when is_binary(body) do
-    case Jason.decode(body) do
-      {:ok, parsed} -> parsed
-      {:error, _} -> %{}
+  defp decode_chat_response(req, resp, operation, provider_id) do
+    model =
+      Request.get_private(req, :model) ||
+        Request.get_private(req, :req_llm_model) ||
+        %LLMDB.Model{id: Request.get_option(req, :model) || "unknown", provider: provider_id}
+
+    body = parsed_body_map(resp.body)
+
+    with {:ok, response} <- Defaults.decode_response_body_openai_format(body, model) do
+      case extract_usage(body, model) do
+        {:ok, normalized_usage} ->
+          updated_response = %{response | usage: normalized_usage}
+
+          final_response =
+            case operation do
+              :object -> extract_and_set_object(updated_response, req)
+              _other -> updated_response
+            end
+
+          {:ok, merge_response_with_context(req, final_response)}
+
+        {:error, _reason} ->
+          {:ok, merge_response_with_context(req, response)}
+      end
     end
   end
 
-  defp ensure_parsed_body(body) when is_map(body), do: body
-  defp ensure_parsed_body(_), do: %{}
+  defp maybe_put_default_base_url(opts, provider_module) do
+    if base_url_configured?(provider_module.provider_id(), opts) do
+      opts
+    else
+      Keyword.put(opts, :base_url, provider_module.default_base_url())
+    end
+  end
+
+  defp default_receive_timeout(input, opts) do
+    context =
+      case input do
+        %ReqLLM.Context{} = ctx -> ctx
+        _other -> Keyword.get(opts, :context)
+      end
+
+    if is_map(context) and Map.get(context, :__thinking_mode__, false) do
+      Application.get_env(:req_llm, :thinking_timeout, 300_000)
+    else
+      Application.get_env(:req_llm, :receive_timeout, 120_000)
+    end
+  end
+
+  defp translate_tool_choice(opts) do
+    case Keyword.get(opts, :tool_choice) do
+      %{name: _name, type: _type} ->
+        Keyword.put(opts, :tool_choice, "auto")
+
+      %{type: "function", function: %{name: _name}} ->
+        Keyword.put(opts, :tool_choice, "auto")
+
+      _other ->
+        opts
+    end
+  end
+
+  defp base_url_configured?(provider_id, opts) do
+    Keyword.has_key?(opts, :base_url) or
+      Application.get_env(:req_llm, provider_id, []) |> Keyword.has_key?(:base_url)
+  end
+
+  defp parsed_body_map(body) do
+    case Utils.ensure_parsed_body(body) do
+      parsed when is_map(parsed) -> parsed
+      _other -> %{}
+    end
+  end
 
   defp merge_response_with_context(req, response) do
-    case req.options[:context] do
+    context = Request.get_private(req, :context) || Request.get_option(req, :context)
+
+    case context do
       %ReqLLM.Context{messages: existing_messages} = ctx when is_list(existing_messages) ->
         new_message = response.message
         updated_context = %{ctx | messages: existing_messages ++ [new_message]}
         %{response | context: updated_context}
 
-      _ ->
+      _other ->
         response
     end
   end
 
   defp extract_and_set_object(response, req) do
-    provider_opts = req.options[:provider_options] || []
-    response_format = provider_opts[:response_format]
+    opts = Request.get_private(req, :options) || Map.to_list(req.options)
+    provider_opts = opts[:provider_options] || []
+    response_format = opts[:response_format] || provider_opts[:response_format]
 
     extracted_object =
       case response_format do
         %{type: "json_schema"} ->
-          extract_from_json_schema_content(response, req.options)
+          extract_from_json_schema_content(response, opts)
 
         %{"type" => "json_schema"} ->
-          extract_from_json_schema_content(response, req.options)
+          extract_from_json_schema_content(response, opts)
 
-        _ ->
-          ObjectExtraction.tool_call_object(response, req.options, pick: :first)
+        _other ->
+          ObjectExtraction.tool_call_object(response, opts, pick: :first)
       end
 
     %{response | object: extracted_object}
@@ -207,10 +223,9 @@ defmodule ReqLLM.Providers.Zai.Shared do
     %ReqLLM.Message{content: content_parts} = response.message
 
     text_content =
-      content_parts
-      |> Enum.find_value(fn
+      Enum.find_value(content_parts, fn
         %ReqLLM.Message.ContentPart{type: :text, text: text} when is_binary(text) -> text
-        _ -> nil
+        _other -> nil
       end)
 
     case text_content do
@@ -220,64 +235,60 @@ defmodule ReqLLM.Providers.Zai.Shared do
       json_string ->
         case ReqLLM.JSON.decode(json_string, opts) do
           {:ok, parsed_object} -> parsed_object
-          {:error, _} -> nil
+          {:error, _reason} -> nil
         end
     end
   end
 
-  defp encode_zai_chat_body(request) do
+  defp encode_zai_chat_body(%LLMDB.Model{} = model, input, opts) do
+    model_name = model.provider_model_id || model.id
+
     context_data =
-      case request.options[:context] do
+      case input || opts[:context] do
         %ReqLLM.Context{} = ctx ->
-          model_name = request.options[:model]
           encode_context_to_zai_format(ctx, model_name)
 
-        _ ->
-          %{messages: request.options[:messages] || []}
+        _other ->
+          %{messages: opts[:messages] || []}
       end
-
-    model_name = request.options[:model]
 
     body =
       %{model: model_name}
       |> Map.merge(context_data)
-      |> add_basic_options(request.options)
-      |> Utils.maybe_put(:stream, request.options[:stream])
-      |> then(fn body ->
-        if request.options[:stream],
-          do: Map.put(body, :stream_options, %{include_usage: true}),
-          else: body
-      end)
-      |> Utils.maybe_put(:max_tokens, request.options[:max_tokens])
+      |> add_basic_options(opts)
+      |> Utils.maybe_put(:stream, opts[:stream])
+      |> maybe_put_stream_options(opts[:stream])
+      |> Utils.maybe_put(:max_tokens, opts[:max_tokens])
+      |> maybe_put_tools(opts[:tools], opts[:tool_choice])
 
-    body =
-      case request.options[:tools] do
-        tools when is_list(tools) and tools != [] ->
-          body = Map.put(body, :tools, Enum.map(tools, &ReqLLM.Tool.to_schema(&1, :openai)))
+    provider_opts = opts[:provider_options] || []
+    response_format = opts[:response_format] || provider_opts[:response_format]
+    thinking = opts[:thinking] || provider_opts[:thinking]
 
-          case request.options[:tool_choice] do
-            nil -> body
-            choice -> Map.put(body, :tool_choice, choice)
-          end
+    body
+    |> maybe_put_map(:response_format, response_format)
+    |> maybe_put_map(:thinking, thinking)
+  end
 
-        _ ->
-          body
-      end
+  defp maybe_put_stream_options(body, true) do
+    Map.put(body, :stream_options, %{include_usage: true})
+  end
 
-    provider_opts = request.options[:provider_options] || []
-    response_format = request.options[:response_format] || provider_opts[:response_format]
+  defp maybe_put_stream_options(body, _stream), do: body
 
-    body =
-      case response_format do
-        format when is_map(format) -> Map.put(body, :response_format, format)
-        _ -> body
-      end
+  defp maybe_put_tools(body, tools, tool_choice) when is_list(tools) and tools != [] do
+    updated = Map.put(body, :tools, Enum.map(tools, &ReqLLM.Tool.to_schema(&1, :openai)))
 
-    case provider_opts[:thinking] do
-      thinking when is_map(thinking) -> Map.put(body, :thinking, thinking)
-      _ -> body
+    case tool_choice do
+      nil -> updated
+      choice -> Map.put(updated, :tool_choice, choice)
     end
   end
+
+  defp maybe_put_tools(body, _tools, _tool_choice), do: body
+
+  defp maybe_put_map(body, key, value) when is_map(value), do: Map.put(body, key, value)
+  defp maybe_put_map(body, _key, _value), do: body
 
   defp encode_context_to_zai_format(%ReqLLM.Context{} = context, _model_name) do
     messages = ReqLLM.Context.to_list(context)
@@ -335,19 +346,19 @@ defmodule ReqLLM.Providers.Zai.Shared do
   defp normalize_content_parts(content) when is_binary(content),
     do: [%{type: :text, text: content}]
 
-  defp normalize_content_parts(_), do: []
+  defp normalize_content_parts(_content), do: []
 
   defp content_part_type(%ReqLLM.Message.ContentPart{type: type}), do: type
   defp content_part_type(%{type: type}) when is_atom(type), do: type
   defp content_part_type(%{"type" => type}) when is_binary(type), do: normalize_content_type(type)
-  defp content_part_type(_), do: nil
+  defp content_part_type(_part), do: nil
 
   defp normalize_content_type("text"), do: :text
   defp normalize_content_type("thinking"), do: :thinking
   defp normalize_content_type("tool_call"), do: :tool_call
   defp normalize_content_type("image"), do: :image
   defp normalize_content_type("image_url"), do: :image_url
-  defp normalize_content_type(_), do: nil
+  defp normalize_content_type(_type), do: nil
 
   defp encode_zai_tool_call(part) when is_map(part) do
     id = fetch_first(part, [:tool_call_id, "tool_call_id", :id, "id"])
@@ -368,7 +379,7 @@ defmodule ReqLLM.Providers.Zai.Shared do
     end
   end
 
-  defp encode_zai_tool_call(_), do: nil
+  defp encode_zai_tool_call(_part), do: nil
 
   defp encode_tool_call_arguments(arguments) when is_binary(arguments), do: arguments
   defp encode_tool_call_arguments(arguments), do: Jason.encode!(arguments)
@@ -390,7 +401,7 @@ defmodule ReqLLM.Providers.Zai.Shared do
 
     case filtered do
       [%{type: "text", text: text}] -> text
-      _ -> filtered
+      _other -> filtered
     end
   end
 
@@ -447,16 +458,18 @@ defmodule ReqLLM.Providers.Zai.Shared do
     %{type: "image_url", image_url: %{url: url}}
   end
 
-  defp encode_zai_content_part(_), do: nil
+  defp encode_zai_content_part(_part), do: nil
 
-  defp encode_embedding_body(request) do
-    input = request.options[:text]
-    provider_opts = request.options[:provider_options] || []
+  defp encode_embedding_body(%LLMDB.Model{} = model, input, opts) do
+    provider_opts = opts[:provider_options] || []
 
-    %{model: request.options[:model], input: input}
-    |> Utils.maybe_put(:user, request.options[:user])
-    |> Utils.maybe_put(:dimensions, provider_opts[:dimensions])
-    |> Utils.maybe_put(:encoding_format, provider_opts[:encoding_format])
+    %{model: model.provider_model_id || model.id, input: input || opts[:text]}
+    |> Utils.maybe_put(:user, opts[:user])
+    |> Utils.maybe_put(:dimensions, opts[:dimensions] || provider_opts[:dimensions])
+    |> Utils.maybe_put(
+      :encoding_format,
+      opts[:encoding_format] || provider_opts[:encoding_format]
+    )
   end
 
   defp add_basic_options(body, request_options) do

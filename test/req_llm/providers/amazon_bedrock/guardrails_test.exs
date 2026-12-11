@@ -1,12 +1,15 @@
 defmodule ReqLLM.Providers.AmazonBedrock.GuardrailsTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.{Context, Providers.AmazonBedrock}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Test.Helpers
 
   describe "native guardrail responses" do
     test "preserves guardrail assessments and normalizes interventions" do
       trace = %{"guardrail" => %{"outputs" => [%{"wordPolicy" => %{}}]}}
-      request = %Req.Request{options: %{model_family: "meta"}}
+      request = Helpers.http_request(private: %{model_family: "meta"})
 
       model_output = %{
         "prompt_token_count" => 10,
@@ -25,13 +28,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.GuardrailsTest do
             "amazon-bedrock-trace" => trace
           })
 
-        {^request, response} =
-          AmazonBedrock.decode_response({request, %Req.Response{status: 200, body: body}})
+        assert {:ok, response} =
+                 AmazonBedrock.decode_response(request, Helpers.http_response(200, body))
 
-        assert response.body.finish_reason == finish_reason
-        assert ReqLLM.Response.text(response.body) == "Filtered response"
-        assert response.body.provider_meta["amazon-bedrock-guardrailAction"] == action
-        assert response.body.provider_meta["amazon-bedrock-trace"] == trace
+        assert response.finish_reason == finish_reason
+        assert ReqLLM.Response.text(response) == "Filtered response"
+        assert response.provider_meta["amazon-bedrock-guardrailAction"] == action
+        assert response.provider_meta["amazon-bedrock-trace"] == trace
       end
     end
   end
@@ -62,9 +65,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.GuardrailsTest do
     } do
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert Req.Request.get_header(request, "x-amzn-bedrock-guardrailidentifier") == ["abc123"]
-      assert Req.Request.get_header(request, "x-amzn-bedrock-guardrailversion") == ["1"]
-      assert Req.Request.get_header(request, "x-amzn-bedrock-trace") == ["ENABLED_FULL"]
+      assert Request.get_header(request, "x-amzn-bedrock-guardrailidentifier") == "abc123"
+      assert Request.get_header(request, "x-amzn-bedrock-guardrailversion") == "1"
+      assert Request.get_header(request, "x-amzn-bedrock-trace") == "ENABLED_FULL"
     end
 
     test "Converse puts guardrail configuration in the body", %{
@@ -75,7 +78,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.GuardrailsTest do
       opts = Keyword.update!(opts, :provider_options, &Keyword.put(&1, :use_converse, true))
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert Jason.decode!(request.body)["guardrailConfig"] == %{
+      assert Helpers.decoded_request_body(request)["guardrailConfig"] == %{
                "guardrailIdentifier" => "abc123",
                "guardrailVersion" => "1",
                "trace" => "enabled_full"

@@ -1,7 +1,10 @@
 defmodule ReqLLM.Providers.GoogleVertex.OCRTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.GoogleVertex
+  alias ReqLLM.RequestPlan
+  alias ReqLLM.Runtime
 
   @model_spec %{provider: :google_vertex, id: "mistral-ocr-2505"}
 
@@ -15,7 +18,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OCRTest do
     test "builds correct rawPredict endpoint URL" do
       {:ok, request} = GoogleVertex.prepare_request(:ocr, @model_spec, "Hello world", @base_opts)
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
 
       assert url =~
                "us-central1-aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/publishers/mistralai/models/mistral-ocr-2505:rawPredict"
@@ -32,7 +35,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OCRTest do
       assert body.include_image_base64 == true
     end
 
-    test "attaches fixture step when fixture is provided" do
+    test "attaches fixture metadata when fixture is provided" do
       {:ok, request} =
         GoogleVertex.prepare_request(
           :ocr,
@@ -41,33 +44,40 @@ defmodule ReqLLM.Providers.GoogleVertex.OCRTest do
           @base_opts ++ [fixture: "ocr-basic"]
         )
 
-      assert :llm_fixture in Keyword.keys(request.request_steps)
+      assert Request.get_private(request, :fixture) == "ocr-basic"
     end
 
-    test "attaches correlated OCR telemetry and usage steps without retaining document content" do
+    test "attaches correlated OCR telemetry without retaining document content" do
       document = "private-document-content"
       transport_secret = "private-transport-secret"
 
-      {:ok, request} =
-        GoogleVertex.prepare_request(
-          :ocr,
-          @model_spec,
-          document,
-          @base_opts ++
-            [
-              pages: [2, 4],
-              document_type: "image/png",
-              telemetry: [payloads: :raw],
-              req_http_options: [headers: [{"x-api-key", transport_secret}]]
-            ]
+      opts =
+        @base_opts ++
+          [
+            pages: [2, 4],
+            document_type: "image/png",
+            telemetry: [payloads: :raw],
+            http_options: [headers: [{"x-api-key", transport_secret}]]
+          ]
+
+      {:ok, model} = ReqLLM.model(@model_spec)
+
+      {:ok, plan} =
+        RequestPlan.from_input(
+          %RequestPlan.Input{
+            operation: :ocr,
+            model: model,
+            input: document,
+            options: opts
+          },
+          GoogleVertex,
+          :finch
         )
 
-      assert Req.Request.get_header(request, "x-api-key") == [transport_secret]
-      assert :llm_telemetry_start in Keyword.keys(request.request_steps)
-      assert :ocr_classify_failure in Keyword.keys(request.response_steps)
-      assert :llm_usage in Keyword.keys(request.response_steps)
-      assert :llm_telemetry_stop in Keyword.keys(request.response_steps)
-      assert :llm_telemetry_exception in Keyword.keys(request.error_steps)
+      {:ok, request} = Runtime.prepare(plan, document)
+
+      assert Request.get_header(request, "x-api-key") == transport_secret
+      assert is_list(request.before_attempt) and request.before_attempt != []
 
       context = ReqLLM.Telemetry.request_context(request)
 
@@ -81,7 +91,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OCRTest do
              }
 
       assert context.request_payload == context.request_summary
-      refute Keyword.has_key?(context.original_opts, :req_http_options)
+      refute Keyword.has_key?(context.original_opts, :http_options)
 
       refute inspect(context) =~ document
       refute inspect(context) =~ transport_secret

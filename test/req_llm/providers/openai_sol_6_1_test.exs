@@ -2,6 +2,7 @@ defmodule ReqLLM.Providers.OpenAISol61Test do
   use ExUnit.Case, async: true
 
   alias ReqLLM.Providers.OpenAI
+  alias ReqLLM.Test.Helpers
 
   test "explicit Sol 6.1 model specs use Responses and translate reasoning options" do
     model = ReqLLM.model!(%{provider: :openai, id: "gpt-6.1-sol"})
@@ -13,8 +14,8 @@ defmodule ReqLLM.Providers.OpenAISol61Test do
                max_tokens: 100
              )
 
-    body = request |> OpenAI.encode_body() |> Map.fetch!(:body) |> Jason.decode!()
-    assert request.url.path == "/responses"
+    body = Helpers.decoded_request_body(request)
+    assert request.url == "/responses"
     assert body["max_output_tokens"] == 100
     assert body["reasoning"]["effort"] == "low"
     refute Map.has_key?(body, "temperature")
@@ -48,7 +49,7 @@ defmodule ReqLLM.Providers.OpenAISol61Test do
                  tools: [%{type: "function", name: "lookup", async: true}]
                )
 
-      body = request |> OpenAI.encode_body() |> Map.fetch!(:body) |> Jason.decode!()
+      body = Helpers.decoded_request_body(request)
       assert [%{"async" => true}] = body["tools"]
 
       assert [%{"type" => "configuration_update", "reasoning" => %{"effort" => encoded}} | _] =
@@ -75,7 +76,7 @@ defmodule ReqLLM.Providers.OpenAISol61Test do
                  top_p: 0.8
                )
 
-      body = request |> OpenAI.encode_body() |> Map.fetch!(:body) |> Jason.decode!()
+      body = Helpers.decoded_request_body(request)
 
       if effort == :none do
         assert body["temperature"] == 0.4

@@ -1,6 +1,7 @@
 defmodule ReqLLM.CompactionPlanningTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Response
   alias ReqLLM.Test.WorkflowHTTP
 
@@ -16,6 +17,9 @@ defmodule ReqLLM.CompactionPlanningTest do
     def prepare_request(operation, model, input, opts) do
       Keyword.fetch!(opts, :prepare).(operation, model, input, opts)
     end
+
+    @impl true
+    def decode_response(_request, response), do: {:ok, response.body}
   end
 
   setup_all do
@@ -33,7 +37,7 @@ defmodule ReqLLM.CompactionPlanningTest do
 
     prepare = fn :compact, %LLMDB.Model{id: "custom-compactor"}, _context, opts ->
       assert opts[:operation] == :compact
-      {:ok, WorkflowHTTP.request(%Req.Response{status: 201, body: response})}
+      {:ok, WorkflowHTTP.request(%HTTPResponse{status: 201, body: response})}
     end
 
     assert {:ok, %Response{id: "cmp_1"}} =

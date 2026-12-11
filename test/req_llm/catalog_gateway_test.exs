@@ -1,7 +1,10 @@
 defmodule ReqLLM.CatalogGatewayTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.CatalogGateway
+  alias ReqLLM.Test.Helpers
 
   @chat_contract %{
     supported: true,
@@ -20,13 +23,14 @@ defmodule ReqLLM.CatalogGatewayTest do
     assert :perplexity not in ReqLLM.Providers.list()
     model = model(:perplexity, %{@chat_contract | path: "/completions"})
 
-    Req.Test.stub(__MODULE__.TextHTTP, fn conn ->
-      assert conn.host == "custom.example.test"
-      assert conn.request_path == "/v1/custom/completions"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer request-key"]
-      assert conn.body_params["model"] == "wire-model"
+    HTTPTest.stub(__MODULE__.TextHTTP, fn req ->
+      uri = Request.build_uri(req)
+      assert uri.host == "custom.example.test"
+      assert uri.path == "/v1/custom/completions"
+      assert Request.get_header(req, "authorization") == "Bearer request-key"
+      assert Jason.decode!(IO.iodata_to_binary(req.body))["model"] == "wire-model"
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "id" => "response-1",
         "model" => "wire-model",
         "choices" => [%{"message" => %{"role" => "assistant", "content" => "Hello"}}],
@@ -40,7 +44,7 @@ defmodule ReqLLM.CatalogGatewayTest do
     assert {:ok, response} =
              ReqLLM.generate_text(model, "Hi",
                api_key: "request-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.TextHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.TextHTTP}]
              )
 
     assert ReqLLM.Response.text(response) == "Hello"
@@ -66,45 +70,50 @@ defmodule ReqLLM.CatalogGatewayTest do
 
     expected = %{"type" => "function", "function" => %{"name" => "lookup"}}
 
-    plug = fn conn ->
-      assert conn.body_params["tool_choice"] == expected
+    HTTPTest.stub(__MODULE__.ToolChoiceHTTP, fn req ->
+      assert Jason.decode!(IO.iodata_to_binary(req.body))["tool_choice"] == expected
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "choices" => [%{"message" => %{"role" => "assistant", "content" => "ok"}}]
       })
-    end
+    end)
 
     assert {:ok, _} =
              ReqLLM.generate_text(
                model,
                "Hi",
-               Keyword.put(options, :req_http_options, plug: plug)
+               Keyword.put(options, :http_options, adapter: {HTTPTest, __MODULE__.ToolChoiceHTTP})
              )
 
     {:ok, context} = ReqLLM.Context.normalize("Hi", [])
-    assert {:ok, stream} = CatalogGateway.attach_stream(model, context, options, nil)
-    assert Jason.decode!(IO.iodata_to_binary(stream.body))["tool_choice"] == expected
+
+    assert {:ok, stream_request} =
+             CatalogGateway.prepare_request(
+               :chat,
+               model,
+               context,
+               Keyword.put(options, :stream, true)
+             )
+
+    assert Helpers.decoded_request_body(stream_request)["tool_choice"] == expected
   end
 
   test "buffered API errors preserve the retry deadline" do
     model = model(:perplexity, @chat_contract)
 
-    plug = fn conn ->
-      conn
-      |> Plug.Conn.put_resp_header("retry-after", "11")
-      |> Plug.Conn.put_resp_header("x-private", "private")
-      |> Plug.Conn.send_resp(429, "busy")
-    end
+    HTTPTest.stub(__MODULE__.RetryAfterHTTP, fn _req ->
+      HTTPTest.text(429, "busy", [{"retry-after", "11"}, {"x-private", "private"}])
+    end)
 
     assert {:error, error} =
              ReqLLM.generate_text(model, "Hi",
                api_key: "request-key",
                max_retries: 0,
-               req_http_options: [plug: plug]
+               http_options: [adapter: {HTTPTest, __MODULE__.RetryAfterHTTP}]
              )
 
     assert error.status == 429
-    assert error.headers == %{"retry-after" => ["11"]}
+    assert error.headers == [{"retry-after", "11"}]
   end
 
   test "object requests need their own execution contract and use its endpoint" do
@@ -136,15 +145,16 @@ defmodule ReqLLM.CatalogGatewayTest do
                compiled_schema: compiled_schema
              )
 
-    assert request.url.path == "/objects"
-    assert request.options[:model] == "object-wire-model"
+    assert request.url == "/objects"
+    assert Helpers.decoded_request_body(request)["model"] == "object-wire-model"
 
-    Req.Test.stub(__MODULE__.ObjectHTTP, fn conn ->
-      assert conn.host == "api.perplexity.ai"
-      assert conn.request_path == "/objects"
-      assert conn.body_params["model"] == "object-wire-model"
+    HTTPTest.stub(__MODULE__.ObjectHTTP, fn req ->
+      uri = Request.build_uri(req)
+      assert uri.host == "api.perplexity.ai"
+      assert uri.path == "/objects"
+      assert Jason.decode!(IO.iodata_to_binary(req.body))["model"] == "object-wire-model"
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "id" => "response-object",
         "model" => "object-wire-model",
         "choices" => [
@@ -171,7 +181,7 @@ defmodule ReqLLM.CatalogGatewayTest do
     assert {:ok, response} =
              ReqLLM.generate_object(model, "Give a name", [name: [type: :string, required: true]],
                api_key: "request-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.ObjectHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.ObjectHTTP}]
              )
 
     assert response.object == %{"name" => "Ada"}
@@ -182,20 +192,18 @@ defmodule ReqLLM.CatalogGatewayTest do
     {:ok, context} = ReqLLM.Context.normalize("Hello", [])
 
     assert {:ok, request} =
-             CatalogGateway.attach_stream(
-               model,
-               context,
-               [api_key: "request-key", stream: true],
-               nil
+             CatalogGateway.prepare_request(:chat, model, context,
+               api_key: "request-key",
+               stream: true
              )
 
-    assert request.scheme == :https
-    assert request.host == "custom.example.test"
-    assert request.path == "/v1/custom/chat/completions"
-    assert {"Authorization", "Bearer request-key"} in request.headers
-
-    assert request.body |> IO.iodata_to_binary() |> Jason.decode!() |> Map.fetch!("model") ==
-             "wire-model"
+    uri = Request.build_uri(request)
+    assert uri.scheme == "https"
+    assert uri.host == "custom.example.test"
+    assert uri.path == "/v1/custom/chat/completions"
+    assert Request.get_header(request, "authorization") == "Bearer request-key"
+    assert Request.get_header(request, "accept") == "text/event-stream"
+    assert Helpers.decoded_request_body(request)["model"] == "wire-model"
   end
 
   test "object streams keep the object endpoint and tool request" do
@@ -207,25 +215,16 @@ defmodule ReqLLM.CatalogGatewayTest do
     model = %{model | execution: Map.put(model.execution, :object, object_contract)}
     {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
 
-    assert {:ok, prepared} =
+    assert {:ok, request} =
              CatalogGateway.prepare_request(:object, model, "Give a name",
                api_key: "request-key",
-               compiled_schema: schema
+               compiled_schema: schema,
+               stream: true
              )
 
-    assert {:ok, request} =
-             CatalogGateway.attach_stream(
-               model,
-               prepared.options[:context],
-               prepared.options
-               |> Map.to_list()
-               |> Keyword.put(:stream, true)
-               |> Keyword.put(:operation, :object),
-               nil
-             )
-
-    body = request.body |> IO.iodata_to_binary() |> Jason.decode!()
-    assert request.path == "/objects"
+    body = Helpers.decoded_request_body(request)
+    assert Request.build_uri(request).path == "/objects"
+    assert body["stream"] == true
     assert body["model"] == "object-wire"
     assert body["tools"] |> Enum.at(0) |> get_in(["function", "name"]) == "structured_output"
   end
@@ -247,17 +246,15 @@ defmodule ReqLLM.CatalogGatewayTest do
 
     on_exit(fn -> :telemetry.detach(handler_id) end)
 
-    Req.Test.stub(__MODULE__.ErrorHTTP, fn conn ->
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(401, Jason.encode!(%{"error" => %{"message" => "bad key"}}))
+    HTTPTest.stub(__MODULE__.ErrorHTTP, fn _req ->
+      HTTPTest.json(401, %{"error" => %{"message" => "bad key"}})
     end)
 
     assert {:error, error} =
              ReqLLM.generate_text(model, "Hi",
                api_key: "request-key",
                max_retries: 0,
-               req_http_options: [plug: {Req.Test, __MODULE__.ErrorHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.ErrorHTTP}]
              )
 
     assert Exception.message(error) =~ "Perplexity"
@@ -302,7 +299,7 @@ defmodule ReqLLM.CatalogGatewayTest do
 
     System.put_env("FRIENDLI_TOKEN", "declared-env-key")
     assert {:ok, request} = CatalogGateway.prepare_request(:chat, model, "Hi", [])
-    assert request.options[:auth] == {:bearer, "declared-env-key"}
+    assert Request.get_header(request, "authorization") == "Bearer declared-env-key"
   end
 
   defp model(provider, text_contract) do

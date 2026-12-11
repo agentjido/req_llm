@@ -3,6 +3,7 @@ defmodule ReqLLM.CompactionTest do
 
   alias ReqLLM.Compaction
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
 
@@ -131,17 +132,16 @@ defmodule ReqLLM.CompactionTest do
         @compaction_item
       ]
 
-      Req.Test.stub(__MODULE__, fn conn ->
-        if String.ends_with?(conn.request_path, "/compact") do
-          Req.Test.json(conn, %{"id" => "cmp_response", "output" => output})
+      ReqLLM.HTTP.Test.stub(__MODULE__, fn req ->
+        if String.ends_with?(Request.build_uri(req).path || "", "/compact") do
+          ReqLLM.HTTP.Test.json(%{"id" => "cmp_response", "output" => output})
         else
-          {:ok, body, conn} = Plug.Conn.read_body(conn)
-          request = Jason.decode!(body)
+          request = req.body |> IO.iodata_to_binary() |> Jason.decode!()
           assert Enum.drop(request["input"], -1) == output
           assert List.last(request["input"])["role"] == "user"
           refute Map.has_key?(request, "previous_response_id")
 
-          Req.Test.json(conn, %{
+          ReqLLM.HTTP.Test.json(%{
             "id" => "resp_next",
             "output" => [
               %{
@@ -156,7 +156,7 @@ defmodule ReqLLM.CompactionTest do
         end
       end)
 
-      opts = [api_key: "test-key", req_http_options: [plug: {Req.Test, __MODULE__}]]
+      opts = [api_key: "test-key", http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__}]]
 
       opts =
         opts ++

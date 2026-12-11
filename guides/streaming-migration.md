@@ -1,6 +1,6 @@
 # Streaming Migration Guide
 
-This guide helps you migrate from the deprecated `stream_text!/3` pattern to the new `StreamResponse` API introduced in ReqLLM's Finch-based streaming refactor.
+This guide helps you migrate from the legacy `stream_text!/3` pattern (removed in ReqLLM 2.0) to the `StreamResponse` API introduced in ReqLLM's Finch-based streaming refactor.
 
 ## Overview
 
@@ -16,7 +16,7 @@ ReqLLM's streaming implementation has been completely redesigned to use Finch di
 
 ### Basic Streaming
 
-**Before** (deprecated):
+**Before** (removed in 2.0):
 
 ```elixir
 ReqLLM.stream_text!(model, "Tell me a story")
@@ -350,4 +350,4 @@ config :req_llm,
 4. Configure connection pools for your deployment scale
 5. Test the migration thoroughly with your specific use cases
 
-The deprecated `stream_text!/3` function will be removed in a future major version. Please migrate at your earliest convenience.
+The legacy `stream_text!/3` function was removed in ReqLLM 2.0. Use `stream_text/3` instead.

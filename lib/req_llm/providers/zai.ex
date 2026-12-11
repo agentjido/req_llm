@@ -53,29 +53,17 @@ defmodule ReqLLM.Providers.Zai do
     do: Shared.prepare_request(__MODULE__, operation, model_spec, input, opts)
 
   @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts),
-    do: Shared.attach(__MODULE__, request, model_input, user_opts)
+  defdelegate build_body(operation, model, input, opts), to: Shared
 
   @impl ReqLLM.Provider
   defdelegate translate_options(operation, model, opts), to: Shared
 
   @impl ReqLLM.Provider
-  def decode_response(request_response),
-    do: Shared.decode_response(request_response, :zai)
-
-  @impl ReqLLM.Provider
-  defdelegate encode_body(request), to: Shared
+  def decode_response(request, response),
+    do: Shared.decode_response(request, response, :zai)
 
   @impl ReqLLM.Provider
   defdelegate extract_usage(body, model), to: Shared
-
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_chat
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
   @doc false
   @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()

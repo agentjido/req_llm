@@ -393,7 +393,7 @@ ReqLLM does not configure an SDK or exporter for you. To export traces, your hos
 - `gen_ai.request.stream` (`true` for `stream_text` / `stream_object`)
 - `gen_ai.request.encoding_formats` (embeddings)
 - `gen_ai.conversation.id` when the caller passes `telemetry: [conversation_id: …]`
-- `server.address`, `server.port` resolved from the underlying `Req.Request.url`
+- `server.address`, `server.port` resolved from the underlying request URL (`ReqLLM.HTTP.Request`)
 
 **On span stop:**
 
@@ -697,10 +697,10 @@ These event families are emitted for:
 
 - high-level sync APIs: `ReqLLM.generate_text/3`, `generate_object/4`, `generate_image/3`, `embed/3`, `transcribe/3`, `speak/3`
 - high-level streaming APIs: `ReqLLM.stream_text/3`, `stream_object/4`
-- low-level Req-backed flows: `provider_module.prepare_request/4` + `Req.request/1`
+- low-level HTTP client flows: `provider_module.prepare_request/4` + `ReqLLM.HTTP.Client.request/1`
 - low-level streaming flows: `ReqLLM.Streaming.start_stream/4`
 
-If you need observability that covers both sync and streaming, attach to ReqLLM telemetry rather than Req middleware alone.
+If you need observability that covers both sync and streaming, attach to ReqLLM telemetry rather than transport hooks alone.
 
 ## See also
 

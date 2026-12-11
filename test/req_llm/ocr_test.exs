@@ -211,7 +211,6 @@ defmodule ReqLLM.OCRTest do
     end
 
     test "detects document type from extension" do
-      # Create temp files with different extensions
       for {ext, _expected_type} <- [
             {".pdf", "application/pdf"},
             {".png", "image/png"},
@@ -223,8 +222,6 @@ defmodule ReqLLM.OCRTest do
         path = Path.join(System.tmp_dir!(), "ocr_test#{ext}")
         File.write!(path, @tiny_pdf)
 
-        # We can't test the full flow without a real API, but we can verify
-        # the function attempts to process (it will fail at model resolution)
         result = OCR.ocr_file("invalid:model", path)
         assert {:error, _} = result
 
@@ -247,7 +244,7 @@ defmodule ReqLLM.OCRTest do
 
       on_exit(fn -> :telemetry.detach(handler_id) end)
 
-      Req.Test.stub(SuccessHTTP, fn conn ->
+      ReqLLM.HTTP.Test.stub(SuccessHTTP, fn _req ->
         send(test_pid, :ocr_provider_request)
 
         body = %{
@@ -265,9 +262,7 @@ defmodule ReqLLM.OCRTest do
           }
         }
 
-        conn
-        |> Plug.Conn.put_resp_content_type("application/json")
-        |> Plug.Conn.send_resp(200, Jason.encode!(body))
+        ReqLLM.HTTP.Test.json(200, body)
       end)
 
       model = %{provider: :google_vertex, id: "mistral-ocr-2505"}
@@ -278,7 +273,7 @@ defmodule ReqLLM.OCRTest do
           project_id: project_id,
           region: "us-central1"
         ],
-        req_http_options: [plug: {Req.Test, SuccessHTTP}],
+        http_options: [adapter: {ReqLLM.HTTP.Test, SuccessHTTP}],
         max_retries: 0
       ]
 
@@ -305,7 +300,7 @@ defmodule ReqLLM.OCRTest do
 
       assert start_meta.operation == :ocr
       assert start_meta.provider == :google_vertex
-      assert start_meta.transport == :req
+      assert start_meta.transport == :finch
 
       assert start_meta.server.path ==
                "/v1/projects/{project_id}/locations/us-central1/publishers/mistralai/models/mistral-ocr-2505:rawPredict"
@@ -349,10 +344,8 @@ defmodule ReqLLM.OCRTest do
 
       on_exit(fn -> :telemetry.detach(handler_id) end)
 
-      Req.Test.stub(ErrorHTTP, fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type("application/json")
-        |> Plug.Conn.send_resp(422, Jason.encode!(response_body))
+      ReqLLM.HTTP.Test.stub(ErrorHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(422, response_body)
       end)
 
       model = %{provider: :google_vertex, id: "mistral-ocr-2505"}
@@ -363,7 +356,7 @@ defmodule ReqLLM.OCRTest do
           project_id: "test-project",
           region: "us-central1"
         ],
-        req_http_options: [plug: {Req.Test, ErrorHTTP}],
+        http_options: [adapter: {ReqLLM.HTTP.Test, ErrorHTTP}],
         max_retries: 0
       ]
 

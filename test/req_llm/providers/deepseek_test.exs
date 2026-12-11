@@ -8,6 +8,7 @@ defmodule ReqLLM.Providers.DeepseekTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Deepseek, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Deepseek
 
   defp deepseek_model(model_id \\ "deepseek-chat", opts \\ []) do
@@ -41,11 +42,8 @@ defmodule ReqLLM.Providers.DeepseekTest do
       opts = [reasoning_effort: :xhigh]
 
       {:ok, request} = Deepseek.prepare_request(:chat, model, prompt, opts)
-      assert request.options[:reasoning_effort] == "high"
-
-      encoded = Deepseek.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-      assert body["reasoning_effort"] == "high"
+      assert request.private[:options][:reasoning_effort] == "high"
+      assert decoded_request_body(request)["reasoning_effort"] == "high"
     end
 
     test "prepare_request preserves reasoning_effort: :low in the encoded body" do
@@ -54,11 +52,8 @@ defmodule ReqLLM.Providers.DeepseekTest do
       opts = [reasoning_effort: :low]
 
       {:ok, request} = Deepseek.prepare_request(:chat, model, prompt, opts)
-      assert request.options[:reasoning_effort] == "low"
-
-      encoded = Deepseek.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-      assert body["reasoning_effort"] == "low"
+      assert request.private[:options][:reasoning_effort] == "low"
+      assert decoded_request_body(request)["reasoning_effort"] == "low"
     end
 
     test "prepare_request accepts :ultra and encodes max effort" do
@@ -67,11 +62,8 @@ defmodule ReqLLM.Providers.DeepseekTest do
       {:ok, request} =
         Deepseek.prepare_request(:chat, model, "Hello world", reasoning_effort: :ultra)
 
-      assert request.options[:reasoning_effort] == "max"
-
-      encoded = Deepseek.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-      assert body["reasoning_effort"] == "max"
+      assert request.private[:options][:reasoning_effort] == "max"
+      assert decoded_request_body(request)["reasoning_effort"] == "max"
     end
   end
 
@@ -84,20 +76,12 @@ defmodule ReqLLM.Providers.DeepseekTest do
         }
       }
 
-      mock_resp = %Req.Response{
-        status: 401,
-        body: error_body
-      }
+      mock_resp = http_response(401, error_body)
+      mock_req = http_request(private: %{context: context_fixture(), model: deepseek_model()})
 
-      context = context_fixture()
+      assert {:error, %ReqLLM.Error.API.Response{} = error} =
+               Deepseek.decode_response(mock_req, mock_resp)
 
-      mock_req = %Req.Request{
-        options: [context: context, id: "deepseek-chat"]
-      }
-
-      {_req, error} = Deepseek.decode_response({mock_req, mock_resp})
-
-      assert %ReqLLM.Error.API.Response{} = error
       assert error.status == 401
     end
   end
@@ -156,16 +140,11 @@ defmodule ReqLLM.Providers.DeepseekTest do
       model = deepseek_model()
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Deepseek.build_body(:chat, model, context,
           stream: false,
           provider_options: [thinking: %{type: "enabled"}]
-        ]
-      }
-
-      body = Deepseek.build_body(mock_request)
+        )
 
       assert body[:thinking] == %{type: "enabled"}
     end
@@ -174,16 +153,11 @@ defmodule ReqLLM.Providers.DeepseekTest do
       model = deepseek_model()
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Deepseek.build_body(:chat, model, context,
           stream: false,
           provider_options: [thinking: %{type: :disabled}]
-        ]
-      }
-
-      body = Deepseek.build_body(mock_request)
+        )
 
       assert body[:thinking] == %{type: "disabled"}
     end
@@ -192,16 +166,11 @@ defmodule ReqLLM.Providers.DeepseekTest do
       model = deepseek_model()
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Deepseek.build_body(:chat, model, context,
           stream: false,
           reasoning_effort: "high"
-        ]
-      }
-
-      body = Deepseek.build_body(mock_request)
+        )
 
       assert body[:reasoning_effort] == "high"
     end
@@ -210,17 +179,12 @@ defmodule ReqLLM.Providers.DeepseekTest do
       model = deepseek_model()
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Deepseek.build_body(:chat, model, context,
           stream: false,
           provider_options: [thinking: %{type: "enabled"}],
           reasoning_effort: "max"
-        ]
-      }
-
-      body = Deepseek.build_body(mock_request)
+        )
 
       assert body[:thinking] == %{type: "enabled"}
       assert body[:reasoning_effort] == "max"
@@ -230,15 +194,7 @@ defmodule ReqLLM.Providers.DeepseekTest do
       model = deepseek_model()
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      body = Deepseek.build_body(mock_request)
+      body = Deepseek.build_body(:chat, model, context, stream: false)
 
       refute Map.has_key?(body, :thinking)
       refute Map.has_key?(body, :reasoning_effort)
@@ -246,19 +202,19 @@ defmodule ReqLLM.Providers.DeepseekTest do
   end
 
   describe "streaming support" do
-    test "attach_stream builds streaming request" do
+    test "prepare_request builds streaming request" do
       model = deepseek_model()
       context = context_fixture()
-      opts = [api_key: "test-key-12345", temperature: 0.7]
+      opts = [api_key: "test-key-12345", temperature: 0.7, stream: true]
 
-      {:ok, finch_request} = Deepseek.attach_stream(model, context, opts, MyApp.Finch)
+      {:ok, request} = Deepseek.prepare_request(:chat, model, context, opts)
 
-      assert %Finch.Request{} = finch_request
-      assert finch_request.method == "POST"
-      assert String.contains?(finch_request.path, "/chat/completions")
-
-      headers_map = Map.new(finch_request.headers)
-      assert headers_map["Authorization"] == "Bearer test-key-12345"
+      assert %Request{} = request
+      assert request.method == :post
+      assert String.contains?(Request.build_uri(request).path, "/chat/completions")
+      assert request_header(request, "authorization") == "Bearer test-key-12345"
+      assert request_header(request, "accept") == "text/event-stream"
+      assert decoded_request_body(request)["stream"] == true
     end
   end
 
@@ -274,14 +230,7 @@ defmodule ReqLLM.Providers.DeepseekTest do
           ReqLLM.Context.user("How are you?")
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: follow_up_context,
-          model: model.model
-        ]
-      }
-
-      body = Deepseek.build_body(mock_request)
+      body = Deepseek.build_body(:chat, model, follow_up_context, [])
 
       assistant_msg =
         Enum.find(body.messages, fn msg ->
@@ -302,14 +251,7 @@ defmodule ReqLLM.Providers.DeepseekTest do
         %{role: "user", content: "Follow up"}
       ]
 
-      mock_request = %Req.Request{
-        options: [
-          messages: messages_with_reasoning,
-          model: model.model
-        ]
-      }
-
-      body = Deepseek.build_body(mock_request)
+      body = Deepseek.build_body(:chat, model, nil, messages: messages_with_reasoning)
 
       assistant_msg =
         Enum.find(body.messages, fn msg ->
@@ -333,14 +275,7 @@ defmodule ReqLLM.Providers.DeepseekTest do
         %{"role" => "user", "content" => "Follow up"}
       ]
 
-      mock_request = %Req.Request{
-        options: [
-          messages: messages_with_reasoning,
-          model: model.model
-        ]
-      }
-
-      body = Deepseek.build_body(mock_request)
+      body = Deepseek.build_body(:chat, model, nil, messages: messages_with_reasoning)
 
       assistant_msg =
         Enum.find(body.messages, fn msg ->

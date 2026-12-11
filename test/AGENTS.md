@@ -1,6 +1,6 @@
 # Testing Guide - ReqLLM
 
-## Canonical v1.x Test Layout
+## Canonical Test Layout
 
 - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
 - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.
@@ -163,4 +163,4 @@ Tests are organized by Provider → Model → Scenario hierarchy.
 
 ## HTTP Mocking
 
-- Custom mocks use `Req.Test.stub(:global, &mock_function/1)` when needed
+- Custom HTTP mocks use `ReqLLM.HTTP.Test.stub(:stub_name, &mock_function/1)` with `http_options: [adapter: {ReqLLM.HTTP.Test, :stub_name}]` when needed

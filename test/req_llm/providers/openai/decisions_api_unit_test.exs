@@ -1,7 +1,10 @@
 defmodule Provider.OpenAI.DecisionsAPIUnitTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message.ContentPart
+  alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.DecisionsAPI
 
   @questions %{
@@ -173,17 +176,13 @@ defmodule Provider.OpenAI.DecisionsAPIUnitTest do
     assert message =~ "safety_identifier"
   end
 
-  test "encodes a compiled request body" do
-    assert {:ok, body, contract} =
+  test "builds a compiled request body" do
+    assert {:ok, body, _contract} =
              DecisionsAPI.compile_request("gpt-6-luna", "text", @questions, nil)
 
-    request = %Req.Request{
-      options: %{decisions_body: body},
-      private: %{req_llm_openai_decisions: contract}
-    }
+    model = %LLMDB.Model{provider: :openai, id: "gpt-6-luna"}
 
-    encoded = DecisionsAPI.encode_body(request)
-    assert Jason.decode!(encoded.body) == body
+    assert DecisionsAPI.build_body(:evaluate, model, nil, decisions_body: body) == body
   end
 
   test "strict decoding accepts typed answers and refusals" do
@@ -220,9 +219,7 @@ defmodule Provider.OpenAI.DecisionsAPIUnitTest do
       "future_field" => %{"kept" => true}
     }
 
-    {_req, response} = DecisionsAPI.decode_response(build_response(body, contract))
-
-    assert %Req.Response{body: result} = response
+    assert {:ok, %ReqLLM.Response{} = result} = decode_response(body, contract)
     assert result.object["accepted"]["choice"] == true
     assert result.object["severity"] == %{"type" => "refusal"}
     assert result.object["urgent"] == %{"type" => "boolean", "probability" => 0.75}
@@ -248,19 +245,15 @@ defmodule Provider.OpenAI.DecisionsAPIUnitTest do
           put_in(matching, [Access.at(0), "probabilities"], duplicate_choice_probability),
           List.update_at(matching, 1, &Map.put(&1, "score", 10.0))
         ] do
-      {_req, error} =
-        DecisionsAPI.decode_response(
-          build_response(
-            %{
-              "model" => "gpt-6-luna",
-              "answers" => answers,
-              "usage" => %{"input_tokens" => 1, "output_tokens" => 1}
-            },
-            contract
-          )
-        )
-
-      assert %ReqLLM.Error.API.Response{} = error
+      assert {:error, %ReqLLM.Error.API.Response{}} =
+               decode_response(
+                 %{
+                   "model" => "gpt-6-luna",
+                   "answers" => answers,
+                   "usage" => %{"input_tokens" => 1, "output_tokens" => 1}
+                 },
+                 contract
+               )
     end
   end
 
@@ -271,70 +264,64 @@ defmodule Provider.OpenAI.DecisionsAPIUnitTest do
       "usage" => %{"input_tokens" => 4, "output_tokens" => 2}
     }
 
-    {_req, response} = DecisionsAPI.decode_response(build_response(body, nil))
-    assert %Req.Response{body: %ReqLLM.Response{} = result} = response
+    assert {:ok, %ReqLLM.Response{} = result} = decode_response(body, nil)
     assert Map.keys(result.object) |> Enum.sort() == ["department", "severity", "urgent"]
 
     [choice, score, predicate] = body["answers"]
     rest = [score, predicate]
 
-    {_req, error} = DecisionsAPI.decode_response(build_response(%{body | "answers" => []}, nil))
-    assert %ReqLLM.Error.API.Response{} = error
+    assert {:error, %ReqLLM.Error.API.Response{}} =
+             decode_response(%{body | "answers" => []}, nil)
 
     duplicate = %{body | "answers" => [hd(body["answers"]), hd(body["answers"])]}
-    {_req, error} = DecisionsAPI.decode_response(build_response(duplicate, nil))
-    assert %ReqLLM.Error.API.Response{} = error
+    assert {:error, %ReqLLM.Error.API.Response{}} = decode_response(duplicate, nil)
 
     inconsistent_choice = %{choice | "choice" => "unknown"}
 
-    {_req, error} =
-      DecisionsAPI.decode_response(
-        build_response(%{body | "answers" => [inconsistent_choice | rest]}, nil)
-      )
-
-    assert %ReqLLM.Error.API.Response{} = error
+    assert {:error, %ReqLLM.Error.API.Response{}} =
+             decode_response(%{body | "answers" => [inconsistent_choice | rest]}, nil)
 
     [billing, support] = choice["probabilities"]
     duplicated_values = %{choice | "probabilities" => [billing, billing, support]}
 
-    {_req, error} =
-      DecisionsAPI.decode_response(
-        build_response(%{body | "answers" => [duplicated_values | rest]}, nil)
-      )
-
-    assert %ReqLLM.Error.API.Response{} = error
+    assert {:error, %ReqLLM.Error.API.Response{}} =
+             decode_response(%{body | "answers" => [duplicated_values | rest]}, nil)
 
     [low, medium, high] = score["probabilities"]
     duplicated_labels = %{score | "probabilities" => [low, %{medium | "label" => "low"}, high]}
 
-    {_req, error} =
-      DecisionsAPI.decode_response(
-        build_response(%{body | "answers" => [choice, duplicated_labels, predicate]}, nil)
-      )
-
-    assert %ReqLLM.Error.API.Response{} = error
+    assert {:error, %ReqLLM.Error.API.Response{}} =
+             decode_response(
+               %{body | "answers" => [choice, duplicated_labels, predicate]},
+               nil
+             )
 
     out_of_range_score = %{score | "score" => 10.0}
 
-    {_req, error} =
-      DecisionsAPI.decode_response(
-        build_response(%{body | "answers" => [choice, out_of_range_score, predicate]}, nil)
-      )
-
-    assert %ReqLLM.Error.API.Response{} = error
+    assert {:error, %ReqLLM.Error.API.Response{}} =
+             decode_response(
+               %{body | "answers" => [choice, out_of_range_score, predicate]},
+               nil
+             )
   end
 
   test "reports provider errors and rejects streaming" do
-    req = %Req.Request{options: %{}, private: %{}}
-    resp = %Req.Response{status: 429, body: %{"error" => %{"message" => "limited"}}}
-    {_req, error} = DecisionsAPI.decode_response({req, resp})
-    assert %ReqLLM.Error.API.Response{status: 429} = error
+    req = Request.new(options: %{}, private: %{})
+    resp = HTTPResponse.new(status: 429, body: %{"error" => %{"message" => "limited"}})
+
+    assert {:error, %ReqLLM.Error.API.Response{status: 429}} =
+             DecisionsAPI.decode_response(req, resp)
 
     model = %LLMDB.Model{provider: :openai, id: "gpt-6-luna"}
     assert DecisionsAPI.decode_stream_event(%{}, model) == []
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-             DecisionsAPI.attach_stream(model, ReqLLM.Context.new(), [], :finch)
+             OpenAI.prepare_request(
+               :evaluate,
+               model,
+               %{state: "text", questions: @questions},
+               stream: true
+             )
 
     assert message =~ "streaming"
   end
@@ -366,9 +353,10 @@ defmodule Provider.OpenAI.DecisionsAPIUnitTest do
     ]
   end
 
-  defp build_response(body, contract) do
+  defp decode_response(body, contract) do
     private = if contract, do: %{req_llm_openai_decisions: contract}, else: %{}
-    req = %Req.Request{options: %{model: "gpt-6-luna"}, private: private}
-    {req, %Req.Response{status: 200, headers: %{}, body: body}}
+    req = Request.new(options: %{model: "gpt-6-luna"}, private: private)
+    resp = HTTPResponse.new(status: 200, headers: [], body: body)
+    DecisionsAPI.decode_response(req, resp)
   end
 end

@@ -6,14 +6,19 @@ ReqLLM provides powerful Mix tasks for text generation and model coverage valida
 
 ReqLLM includes these main Mix tasks:
 
-| Task | Alias | Purpose |
-|------|-------|---------|
-| `mix req_llm.doctor` | — | Diagnose installation and runtime configuration without provider calls |
-| `mix req_llm.migration_audit` | — | Find precise, mechanical V2 migration work without rewriting source |
-| `mix req_llm.gen` | `mix llm` | Generate text/objects from the command line |
-| `mix req_llm.model_compat` | `mix mc` | Validate model coverage with fixtures |
-| `mix req_llm.model_support` | — | Inspect and verify evidence-derived support tiers |
-| `mix req_llm.provider_drift` | — | Run bounded, read-only live anchor verification |
+| Task | Alias | Availability | Purpose |
+|------|-------|--------------|---------|
+| `mix req_llm.doctor` | — | Library | Diagnose installation and runtime configuration without provider calls |
+| `mix req_llm.gen` | `mix llm` | Library | Generate text/objects from the command line |
+| `mix req_llm.model_compat` | `mix mc` | Maintainer (`:dev`/`:test`) | Validate model coverage with fixtures |
+| `mix req_llm.model_support` | — | Maintainer (`:dev`/`:test`) | Inspect and verify evidence-derived support tiers |
+| `mix req_llm.provider_drift` | — | Maintainer (`:dev`/`:test`) | Run bounded, read-only live anchor verification |
+
+> **Note:** Maintainer tasks (`req_llm.model_compat`, `req_llm.model_support`,
+> `req_llm.provider_drift`, `req_llm.billing`, and `test.livebooks`) and their
+> supporting `ReqLLM.Compatibility.*` modules live in `maintainer/lib/` and are
+> compiled only in `:dev` and `:test` inside the `req_llm` repository. They are
+> not included in the published Hex package.
 
 ## mix req_llm.doctor
 
@@ -59,24 +64,6 @@ Top-level status is `ok`, `warning`, or `error`. Each check always includes
 `id`, `layer`, `status`, `message`, `remediation`, and `details`. New check IDs or
 detail fields may be added without changing schema version; existing common fields
 retain their meaning for schema version 1.
-
-## mix req_llm.migration_audit
-
-Scan Elixir source for active ReqLLM deprecations and precise V2-readiness
-patterns. The task parses source without evaluating or rewriting it and makes no
-provider requests.
-
-```bash
-mix req_llm.migration_audit
-mix req_llm.migration_audit lib test
-mix req_llm.migration_audit --exclude test/support/fixtures
-mix req_llm.migration_audit --format json
-```
-
-Actionable findings exit with status `1`; unreadable or invalid source exits
-with status `2`. Clean and advisory-only reports exit with
-status `0`. See the [V2 migration audit guide](v2-migration-audit.md) for the
-ledger schema, before/after examples, and static-analysis limitations.
 
 ## mix req_llm.gen
 

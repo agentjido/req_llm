@@ -2,14 +2,16 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
   use ExUnit.Case, async: true
 
   alias ReqLLM.{Context, Error, Response, Tool, ToolCall}
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.OpenAI.Responses.Background
 
   @fixtures Path.expand("../../../../support/fixtures/openai/background/responses.json", __DIR__)
   @model "openai:gpt-6.1-terra"
   @opts [
     api_key: "test-project-key",
-    req_http_options: [
-      plug: {Req.Test, __MODULE__},
+    http_options: [
+      adapter: {HTTPTest, __MODULE__},
       headers: [{"openai-project", "proj_background"}]
     ]
   ]
@@ -28,9 +30,9 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
         callback: fn _ -> flunk("the client must leave local tool execution to the caller") end
       )
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn = assert_request(conn, "POST", "/v1/responses")
-      {body, conn} = request_body(conn)
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_request(req, :post, "/v1/responses")
+      body = request_body(req)
 
       assert %{
                "background" => true,
@@ -46,21 +48,21 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
              } = body
 
       assert Enum.any?(body["input"], fn item -> item["role"] == "user" end)
-      Req.Test.json(conn, fixture["queued"])
+      HTTPTest.json(fixture["queued"])
     end)
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn = assert_request(conn, "GET", "/v1/responses/resp_lookup")
+    HTTPTest.expect(__MODULE__, fn req ->
+      uri = assert_request(req, :get, "/v1/responses/resp_lookup")
 
-      assert URI.query_decoder(conn.query_string) |> Enum.to_list() ==
+      assert URI.query_decoder(uri.query || "") |> Enum.to_list() ==
                [{"include[]", "reasoning.encrypted_content"}]
 
-      Req.Test.json(conn, fixture["completed"])
+      HTTPTest.json(fixture["completed"])
     end)
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn = assert_request(conn, "POST", "/v1/responses")
-      {body, conn} = request_body(conn)
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_request(req, :post, "/v1/responses")
+      body = request_body(req)
 
       assert %{
                "previous_response_id" => "resp_lookup",
@@ -78,7 +80,7 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
                ]
              } = body
 
-      Req.Test.json(conn, fixture["follow_up"])
+      HTTPTest.json(fixture["follow_up"])
     end)
 
     prompt = Context.new([Context.system("Check approvals."), Context.user("Review doc1.")])
@@ -98,7 +100,7 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
 
     result =
       Task.async(fn ->
-        Req.Test.allow(__MODULE__, caller, self())
+        HTTPTest.allow(__MODULE__, caller, self())
         %{"id" => id, "completion_window" => window} = Jason.decode!(saved)
 
         Background.retrieve(
@@ -130,16 +132,16 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
   end
 
   test "preserves the provider's terminal status and details", %{fixture: fixture} do
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn = assert_request(conn, "POST", "/v1/responses/resp_lookup/cancel")
-      assert {"", _conn} = request_body(conn, :raw)
-      Req.Test.json(conn, fixture["cancelled"])
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_request(req, :post, "/v1/responses/resp_lookup/cancel")
+      assert request_body(req, :raw) == ""
+      HTTPTest.json(fixture["cancelled"])
     end)
 
     for status <- ["failed", "incomplete"] do
-      Req.Test.expect(__MODULE__, fn conn ->
-        conn = assert_request(conn, "GET", "/v1/responses/resp_#{status}")
-        Req.Test.json(conn, fixture[status])
+      HTTPTest.expect(__MODULE__, fn req ->
+        assert_request(req, :get, "/v1/responses/resp_#{status}")
+        HTTPTest.json(fixture[status])
       end)
     end
 
@@ -168,13 +170,13 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
   end
 
   test "defaults to soonest and allows explicit storage", %{fixture: fixture} do
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn = assert_request(conn, "POST", "/v1/responses")
-      {body, conn} = request_body(conn)
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_request(req, :post, "/v1/responses")
+      body = request_body(req)
       assert body["background_options"] == %{"completion_window" => "soonest"}
       assert body["store"] == true
       refute Map.has_key?(body, "service_tier")
-      Req.Test.json(conn, fixture["queued"])
+      HTTPTest.json(fixture["queued"])
     end)
 
     assert {:ok, %Response{}} =
@@ -199,12 +201,12 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
 
     assert reason =~ "requires service_tier"
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn = assert_request(conn, "POST", "/v1/responses")
-      {body, conn} = request_body(conn)
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_request(req, :post, "/v1/responses")
+      body = request_body(req)
       assert %{"completion_window" => "2h"} = body["background_options"]
       assert body["service_tier"] == "default"
-      conn |> Plug.Conn.put_status(400) |> Req.Test.json(fixture["discounted_window_rejected"])
+      HTTPTest.json(400, fixture["discounted_window_rejected"])
     end)
 
     model = %{provider: :openai, id: "example-model"}
@@ -216,10 +218,10 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
   end
 
   test "keeps usage when a discounted tariff cannot be resolved", %{fixture: fixture} do
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn = assert_request(conn, "GET", "/v1/responses/resp_lookup")
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_request(req, :get, "/v1/responses/resp_lookup")
       payload = Map.put(fixture["completed"], "model", "unknown-model")
-      Req.Test.json(conn, payload)
+      HTTPTest.json(payload)
     end)
 
     assert {:ok, %Response{usage: usage}} =
@@ -230,25 +232,31 @@ defmodule ReqLLM.OpenAI.Responses.BackgroundTest do
   end
 
   test "does not resubmit when a create response is lost" do
-    Req.Test.expect(__MODULE__, fn conn ->
-      conn = assert_request(conn, "POST", "/v1/responses")
-      Req.Test.transport_error(conn, :closed)
+    HTTPTest.expect(__MODULE__, fn req ->
+      assert_request(req, :post, "/v1/responses")
+      HTTPTest.transport_error(:closed)
     end)
 
-    assert {:error, %Error.API.Request{cause: %Req.TransportError{reason: :closed}}} =
+    assert {:error, %Mint.TransportError{reason: :closed}} =
              Background.submit(@model, "Review docs.", @opts)
   end
 
-  defp request_body(conn, format \\ :json) do
-    assert {:ok, body, conn} = Plug.Conn.read_body(conn)
-    {if(format == :json, do: Jason.decode!(body), else: body), conn}
+  defp request_body(req, format \\ :json) do
+    raw =
+      case req.body do
+        nil -> ""
+        body -> IO.iodata_to_binary(body)
+      end
+
+    if format == :json, do: Jason.decode!(raw), else: raw
   end
 
-  defp assert_request(conn, method, path) do
-    assert conn.method == method
-    assert conn.request_path == path
-    assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-project-key"]
-    assert Plug.Conn.get_req_header(conn, "openai-project") == ["proj_background"]
-    conn
+  defp assert_request(req, method, path) do
+    uri = Request.build_uri(req)
+    assert req.method == method
+    assert uri.path == path
+    assert Request.get_header(req, "authorization") == "Bearer test-project-key"
+    assert Request.get_header(req, "openai-project") == "proj_background"
+    uri
   end
 end

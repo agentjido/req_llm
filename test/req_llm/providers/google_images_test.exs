@@ -1,41 +1,30 @@
 defmodule ReqLLM.Providers.GoogleImagesTest do
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers,
+    only: [decoded_request_body: 1, http_request: 1, http_response: 2]
+
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Google
   alias ReqLLM.Response
 
-  test "encode_body/1 builds generateContent image request JSON" do
-    # Context with a user message containing the prompt
+  test "build_body/4 builds generateContent image request JSON" do
     context = %Context{
       messages: [
         %ReqLLM.Message{role: :user, content: "A cat in space"}
       ]
     }
 
-    request =
-      Req.new(url: "/models/gemini-2.0-flash-exp-image-generation:generateContent")
-      |> Req.Request.register_options([
-        :operation,
-        :model,
-        :n,
-        :aspect_ratio,
-        :output_format,
-        :context,
-        :image_n_provided
-      ])
-      |> Req.Request.merge_options(
-        operation: :image,
-        model: "gemini-2.0-flash-exp-image-generation",
+    body =
+      :image
+      |> Google.build_body("gemini-2.0-flash-exp-image-generation", context,
         n: 2,
         aspect_ratio: "1:1",
         output_format: :png,
-        context: context,
         image_n_provided: true
       )
-
-    encoded = Google.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+      |> decoded_request_body()
 
     assert get_in(body, ["generationConfig", "responseModalities"]) == nil
     assert get_in(body, ["generationConfig", "imageConfig", "aspectRatio"]) == "1:1"
@@ -44,14 +33,13 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
     assert get_in(body, ["contents", Access.at(0), "parts", Access.at(0), "text"]) ==
              "A cat in space"
 
-    # Role is kept intentionally - experiments show it improves multi-image generation success
     assert get_in(body, ["contents", Access.at(0), "role"]) == "user"
   end
 
   test "prepare_request/4 uses predict endpoint for Imagen models" do
     {:ok, model} = ReqLLM.model("google:imagen-4.0-generate-001")
 
-    {:ok, request} =
+    {:ok, %Request{} = request} =
       Google.prepare_request(
         :image,
         model,
@@ -61,10 +49,9 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
         output_format: :jpeg
       )
 
-    assert request.url.path == "/models/imagen-4.0-generate-001:predict"
+    assert request.url == "/models/imagen-4.0-generate-001:predict"
 
-    encoded = Google.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+    body = decoded_request_body(request)
 
     assert body["instances"] == [%{"prompt" => "A cat in space"}]
     assert get_in(body, ["parameters", "sampleCount"]) == 2
@@ -73,7 +60,7 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
     assert get_in(body, ["parameters", "outputOptions", "mimeType"]) == "image/jpeg"
   end
 
-  test "prepare_request/3 rejects n for gemini image models" do
+  test "prepare_request/4 rejects n for gemini image models" do
     {:ok, model} = ReqLLM.model("google:gemini-2.5-flash-image")
 
     assert {:error, _} =
@@ -85,28 +72,17 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
              )
   end
 
-  test "encode_body/1 omits generationConfig when no image options are set" do
+  test "build_body/4 omits generationConfig when no image options are set" do
     context = %Context{
       messages: [
         %ReqLLM.Message{role: :user, content: "A cat in space"}
       ]
     }
 
-    request =
-      Req.new(url: "/models/gemini-2.0-flash-exp-image-generation:generateContent")
-      |> Req.Request.register_options([
-        :operation,
-        :model,
-        :context
-      ])
-      |> Req.Request.merge_options(
-        operation: :image,
-        model: "gemini-2.0-flash-exp-image-generation",
-        context: context
-      )
-
-    encoded = Google.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+    body =
+      :image
+      |> Google.build_body("gemini-2.0-flash-exp-image-generation", context, [])
+      |> decoded_request_body()
 
     assert is_nil(body["generationConfig"])
   end
@@ -122,10 +98,9 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
         response_modalities: ["Image"]
       )
 
-    encoded = Google.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+    body = decoded_request_body(request)
 
-    assert request.options[:response_modalities] == ["IMAGE"]
+    assert Request.get_private(request, :options)[:response_modalities] == ["IMAGE"]
     assert get_in(body, ["generationConfig", "responseModalities"]) == ["IMAGE"]
   end
 
@@ -140,10 +115,9 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
         response_modalities: ["Text", "Image"]
       )
 
-    encoded = Google.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+    body = decoded_request_body(request)
 
-    assert request.options[:response_modalities] == ["TEXT", "IMAGE"]
+    assert Request.get_private(request, :options)[:response_modalities] == ["TEXT", "IMAGE"]
     assert get_in(body, ["generationConfig", "responseModalities"]) == ["TEXT", "IMAGE"]
   end
 
@@ -158,26 +132,21 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
         provider_options: [google_thinking_level: :high]
       )
 
-    encoded = Google.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+    body = decoded_request_body(request)
 
     assert get_in(body, ["generationConfig", "thinkingConfig", "thinkingLevel"]) == "high"
   end
 
-  test "decode_response/1 converts inlineData to ContentPart.image" do
+  test "decode_response/2 converts inlineData to ContentPart.image" do
     req =
-      Req.new(url: "/models/gemini-2.0-flash-exp-image-generation:generateContent")
-      |> Req.Request.register_options([:operation, :model, :context])
-      |> Req.Request.merge_options(
-        operation: :image,
-        model: "gemini-2.0-flash-exp-image-generation",
-        context: %Context{messages: []}
+      http_request(
+        url: "/models/gemini-2.0-flash-exp-image-generation:generateContent",
+        private: %{operation: :image, context: %Context{messages: []}},
+        options: %{model: "gemini-2.0-flash-exp-image-generation"}
       )
 
-    resp = %Req.Response{
-      status: 200,
-      headers: [],
-      body: %{
+    resp =
+      http_response(200, %{
         "candidates" => [
           %{
             "content" => %{
@@ -209,31 +178,24 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
           "candidatesTokenCount" => 1,
           "totalTokenCount" => 2
         }
-      }
-    }
+      })
 
-    {_req, updated} = Google.decode_response({req, resp})
-
-    assert %Response{} = updated.body
-    assert Response.image_data(updated.body) == "xyz"
-    assert Enum.map(Response.images(updated.body), & &1.data) == ["xyz", "abc"]
-    assert Response.usage(updated.body)[:total_tokens] == 2
+    assert {:ok, %Response{} = response} = Google.decode_response(req, resp)
+    assert Response.image_data(response) == "xyz"
+    assert Enum.map(Response.images(response), & &1.data) == ["xyz", "abc"]
+    assert Response.usage(response)[:total_tokens] == 2
   end
 
-  test "decode_response/1 converts Imagen predictions to ContentPart.image" do
+  test "decode_response/2 converts Imagen predictions to ContentPart.image" do
     req =
-      Req.new(url: "/models/imagen-4.0-generate-001:predict")
-      |> Req.Request.register_options([:operation, :model, :context])
-      |> Req.Request.merge_options(
-        operation: :image,
-        model: "imagen-4.0-generate-001",
-        context: %Context{messages: []}
+      http_request(
+        url: "/models/imagen-4.0-generate-001:predict",
+        private: %{operation: :image, context: %Context{messages: []}},
+        options: %{model: "imagen-4.0-generate-001"}
       )
 
-    resp = %Req.Response{
-      status: 200,
-      headers: [],
-      body: %{
+    resp =
+      http_response(200, %{
         "predictions" => [
           %{
             "mimeType" => "image/png",
@@ -248,16 +210,13 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
           "categories" => ["Violence"],
           "scores" => [0.1]
         }
-      }
-    }
+      })
 
-    {_req, updated} = Google.decode_response({req, resp})
+    assert {:ok, %Response{} = response} = Google.decode_response(req, resp)
+    assert Response.image_data(response) == "xyz"
+    assert Enum.map(Response.images(response), & &1.data) == ["xyz", "abc"]
 
-    assert %Response{} = updated.body
-    assert Response.image_data(updated.body) == "xyz"
-    assert Enum.map(Response.images(updated.body), & &1.data) == ["xyz", "abc"]
-
-    assert get_in(updated.body.provider_meta, ["google", "positivePromptSafetyAttributes"]) == %{
+    assert get_in(response.provider_meta, ["google", "positivePromptSafetyAttributes"]) == %{
              "categories" => ["Violence"],
              "scores" => [0.1]
            }

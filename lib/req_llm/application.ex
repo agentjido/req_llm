@@ -1,23 +1,22 @@
 defmodule ReqLLM.Application do
   @moduledoc false
 
-  @default_stream_pool_protocols [:http1]
-  @default_stream_pool_size 8
-  @default_stream_pool_count 1
+  @default_http_pool_protocols [:http1]
+  @default_http_pool_size 32
+  @default_http_pool_count 1
 
   # Application supervisor for ReqLLM.
-
-  # Starts and supervises the Finch instance used for all HTTP operations,
-  # both streaming (via `Finch.stream/5`) and non-streaming (via Req).
-  # Provides optimized connection pools with sensible defaults that can be
-  # overridden via application configuration.
-
+  #
+  # Starts and supervises the Finch instance used for all buffered and streaming
+  # HTTP operations, providing unified connection pools with sensible defaults
+  # that can be overridden via application configuration.
+  #
   # ## Configuration
-
+  #
   # - `:load_dotenv` - Whether to automatically load `.env` files from the current
   #   working directory at startup. Defaults to `true` when Mix is available and
   #   `false` in releases; an explicit `true` or `false` overrides this default.
-
+  #
   #       config :req_llm, load_dotenv: false
 
   use Application
@@ -39,9 +38,8 @@ defmodule ReqLLM.Application do
       [
         {Finch, finch_config},
         {Task.Supervisor, name: ReqLLM.TaskSupervisor},
-        ReqLLM.OpenTelemetry.Storage,
         ReqLLM.Providers.GoogleVertex.TokenCache
-      ] ++ dev_children()
+      ] ++ open_telemetry_children() ++ dev_children()
 
     opts = [strategy: :one_for_one, name: ReqLLM.Supervisor]
     Supervisor.start_link(children, opts)
@@ -56,9 +54,12 @@ defmodule ReqLLM.Application do
   Users can override pool configurations by setting:
 
       config :req_llm,
-        stream_pool_protocols: [:http1],
-        stream_pool_size: 32,
-        stream_pool_count: 1
+        http_pool_protocols: [:http1],
+        http_pool_size: 32,
+        http_pool_count: 1
+
+  Legacy `:stream_pool_protocols`, `:stream_pool_size`, and `:stream_pool_count`
+  keys remain supported as fallbacks when the corresponding `:http_pool_*` key is unset.
 
   Advanced users can replace the full Finch configuration by setting:
 
@@ -72,16 +73,24 @@ defmodule ReqLLM.Application do
   """
   @spec get_finch_config() :: keyword()
   def get_finch_config do
-    user_config = Application.get_env(:req_llm, :finch, [])
+    user_config =
+      case Application.get_env(:req_llm, :finch, []) do
+        config when is_list(config) -> config
+        _other -> []
+      end
 
     default_config =
-      if Keyword.has_key?(user_config, :pools) do
+      if Keyword.keyword?(user_config) and Keyword.has_key?(user_config, :pools) do
         [name: ReqLLM.Finch]
       else
         [name: ReqLLM.Finch, pools: get_default_pools()]
       end
 
-    Keyword.merge(default_config, user_config)
+    if Keyword.keyword?(user_config) do
+      Keyword.merge(default_config, user_config)
+    else
+      default_config
+    end
   end
 
   @doc """
@@ -89,39 +98,54 @@ defmodule ReqLLM.Application do
   """
   @spec finch_name() :: atom()
   def finch_name do
-    Application.get_env(:req_llm, :finch, [])
-    |> Keyword.get(:name, ReqLLM.Finch)
+    case Application.get_env(:req_llm, :finch, []) do
+      config when is_list(config) -> Keyword.get(config, :name, ReqLLM.Finch)
+      _other -> ReqLLM.Finch
+    end
   end
 
-  # Unified connection pool defaults supporting all providers
-  # ReqLLM's core value is provider normalization - users should be able to
-  # switch providers by just changing the model spec
   defp get_default_pools do
     %{
       :default => [
-        protocols: stream_pool_protocols(),
-        size: stream_pool_size(),
-        count: stream_pool_count()
+        protocols: http_pool_protocols(),
+        size: http_pool_size(),
+        count: http_pool_count()
       ]
     }
   end
 
-  defp stream_pool_protocols do
-    :req_llm
-    |> Application.get_env(:stream_pool_protocols, @default_stream_pool_protocols)
-    |> validate_protocols!()
+  defp http_pool_protocols do
+    case fetch_pool_env(:http_pool_protocols, :stream_pool_protocols) do
+      {:ok, key, protocols} -> validate_protocols!(protocols, key)
+      :error -> @default_http_pool_protocols
+    end
   end
 
-  defp stream_pool_size do
-    :req_llm
-    |> Application.get_env(:stream_pool_size, @default_stream_pool_size)
-    |> validate_positive_integer!(:stream_pool_size)
+  defp http_pool_size do
+    case fetch_pool_env(:http_pool_size, :stream_pool_size) do
+      {:ok, key, size} -> validate_positive_integer!(size, key)
+      :error -> @default_http_pool_size
+    end
   end
 
-  defp stream_pool_count do
-    :req_llm
-    |> Application.get_env(:stream_pool_count, @default_stream_pool_count)
-    |> validate_positive_integer!(:stream_pool_count)
+  defp http_pool_count do
+    case fetch_pool_env(:http_pool_count, :stream_pool_count) do
+      {:ok, key, count} -> validate_positive_integer!(count, key)
+      :error -> @default_http_pool_count
+    end
+  end
+
+  defp fetch_pool_env(primary_key, legacy_key) do
+    case Application.fetch_env(:req_llm, primary_key) do
+      {:ok, value} ->
+        {:ok, primary_key, value}
+
+      :error ->
+        case Application.fetch_env(:req_llm, legacy_key) do
+          {:ok, value} -> {:ok, legacy_key, value}
+          :error -> :error
+        end
+    end
   end
 
   defp validate_positive_integer!(value, _key) when is_integer(value) and value > 0, do: value
@@ -132,22 +156,23 @@ defmodule ReqLLM.Application do
           )
   end
 
-  defp validate_protocols!(protocols)
+  defp validate_protocols!(protocols, key)
        when is_list(protocols) and protocols != [] do
     if Enum.all?(protocols, &(&1 in [:http1, :http2])) do
       protocols
     else
-      invalid_protocols!(protocols)
+      invalid_protocols!(protocols, key)
     end
   end
 
-  defp validate_protocols!(protocols), do: invalid_protocols!(protocols)
+  defp validate_protocols!(protocols, key), do: invalid_protocols!(protocols, key)
 
-  defp invalid_protocols!(protocols) do
-    raise ReqLLM.Error.Invalid.Parameter.exception(
-            parameter:
-              "stream_pool_protocols must be a non-empty list containing :http1 and/or :http2, got: #{inspect(protocols)}"
-          )
+  defp invalid_protocols!(protocols, key) do
+    message =
+      "#{key} must be a non-empty list containing :http1 and/or :http2, " <>
+        "got: #{inspect(protocols)}"
+
+    raise ReqLLM.Error.Invalid.Parameter.exception(parameter: message)
   end
 
   if Code.ensure_loaded?(Mix) and Mix.env() == :dev do
@@ -172,6 +197,21 @@ defmodule ReqLLM.Application do
     defp dev_children, do: []
   end
 
+  defp open_telemetry_children do
+    if open_telemetry_storage_enabled?() do
+      [ReqLLM.OpenTelemetry.Storage]
+    else
+      []
+    end
+  end
+
+  defp open_telemetry_storage_enabled? do
+    case Application.fetch_env(:req_llm, :open_telemetry_storage) do
+      {:ok, enabled?} when is_boolean(enabled?) -> enabled?
+      _other -> Code.ensure_loaded?(:otel_tracer)
+    end
+  end
+
   defp initialize_registry do
     ReqLLM.Providers.initialize()
   end
@@ -186,23 +226,27 @@ defmodule ReqLLM.Application do
     ])
   end
 
-  defp load_dotenv do
-    env_file = Path.join(File.cwd!(), ".env")
+  if Code.ensure_loaded?(Dotenvy) do
+    defp load_dotenv do
+      env_file = Path.join(File.cwd!(), ".env")
 
-    if File.exists?(env_file) do
-      case Dotenvy.source(env_file) do
-        {:ok, env_map} ->
-          Enum.each(env_map, fn {key, value} ->
-            if System.get_env(key) == nil do
-              System.put_env(key, value)
-            end
-          end)
+      if File.exists?(env_file) do
+        case Dotenvy.source(env_file) do
+          {:ok, env_map} ->
+            Enum.each(env_map, fn {key, value} ->
+              if System.get_env(key) == nil do
+                System.put_env(key, value)
+              end
+            end)
 
-        {:error, _reason} ->
-          :ok
+          {:error, _reason} ->
+            :ok
+        end
+      else
+        :ok
       end
-    else
-      :ok
     end
+  else
+    defp load_dotenv, do: :ok
   end
 end

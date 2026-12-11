@@ -21,8 +21,8 @@ defmodule ReqLLM.TelemetryRedactionTest do
     on_exit(fn -> :telemetry.detach(id) end)
     marker = "ISSUE1068_ANTHROPIC_THINKING"
 
-    Req.Test.stub(:issue1068_anthropic, fn conn ->
-      Req.Test.json(conn, %{
+    ReqLLM.HTTP.Test.stub(:issue1068_anthropic, fn _req ->
+      ReqLLM.HTTP.Test.json(%{
         "id" => "msg_probe",
         "type" => "message",
         "role" => "assistant",
@@ -46,7 +46,7 @@ defmodule ReqLLM.TelemetryRedactionTest do
              ReqLLM.generate_text("anthropic:claude-sonnet-4-5", "probe",
                api_key: "probe",
                telemetry: [payloads: :raw],
-               req_http_options: [plug: {Req.Test, :issue1068_anthropic}]
+               http_options: [adapter: {ReqLLM.HTTP.Test, :issue1068_anthropic}]
              )
 
     assert_receive {:telemetry_probe, [:req_llm, :request, :stop], metadata}
@@ -57,7 +57,7 @@ defmodule ReqLLM.TelemetryRedactionTest do
              ReqLLM.generate_text("anthropic:claude-sonnet-4-5", response.context,
                api_key: "probe",
                telemetry: [payloads: :raw],
-               req_http_options: [plug: {Req.Test, :issue1068_anthropic}]
+               http_options: [adapter: {ReqLLM.HTTP.Test, :issue1068_anthropic}]
              )
 
     assert_receive {:telemetry_probe, [:req_llm, :request, :start], first}
@@ -75,8 +75,8 @@ defmodule ReqLLM.TelemetryRedactionTest do
     on_exit(fn -> :telemetry.detach(id) end)
     encoded = Base.encode64("DATA_URL_IMAGE_BYTES")
 
-    Req.Test.stub(:data_url_chat, fn conn ->
-      Req.Test.json(conn, %{
+    ReqLLM.HTTP.Test.stub(:data_url_chat, fn _req ->
+      ReqLLM.HTTP.Test.json(%{
         "id" => "resp_probe",
         "object" => "response",
         "status" => "completed",
@@ -104,7 +104,7 @@ defmodule ReqLLM.TelemetryRedactionTest do
                ReqLLM.generate_text("openai:gpt-5", context,
                  api_key: "probe",
                  telemetry: [payloads: :raw],
-                 req_http_options: [plug: {Req.Test, :data_url_chat}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, :data_url_chat}]
                )
 
       assert_receive {:telemetry_probe, [:req_llm, :request, :start], metadata}
@@ -125,8 +125,8 @@ defmodule ReqLLM.TelemetryRedactionTest do
     on_exit(fn -> :telemetry.detach(id) end)
     marker = "ISSUE1068_OPENAI_SUMMARY"
 
-    Req.Test.stub(:issue1068_openai, fn conn ->
-      Req.Test.json(conn, %{
+    ReqLLM.HTTP.Test.stub(:issue1068_openai, fn _req ->
+      ReqLLM.HTTP.Test.json(%{
         "id" => "resp_probe",
         "object" => "response",
         "status" => "completed",
@@ -153,7 +153,7 @@ defmodule ReqLLM.TelemetryRedactionTest do
              ReqLLM.generate_text("openai:gpt-5", "probe",
                api_key: "probe",
                telemetry: [payloads: :raw],
-               req_http_options: [plug: {Req.Test, :issue1068_openai}]
+               http_options: [adapter: {ReqLLM.HTTP.Test, :issue1068_openai}]
              )
 
     assert_receive {:telemetry_probe, [:req_llm, :request, :stop], metadata}

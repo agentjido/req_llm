@@ -1,7 +1,11 @@
 defmodule ReqLLM.Providers.StepFunTest do
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1]
+
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.StepFun
   alias ReqLLM.Providers.StepFunAI
@@ -32,16 +36,15 @@ defmodule ReqLLM.Providers.StepFunTest do
   end
 
   test "generates text with bearer authentication and reasoning options" do
-    Req.Test.stub(HTTP, fn conn ->
-      assert conn.request_path == "/v1/chat/completions"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      body = Jason.decode!(body)
+    HTTPTest.stub(HTTP, fn %Request{} = req ->
+      assert Request.build_uri(req).path == "/v1/chat/completions"
+      assert Request.get_header(req, "authorization") == "Bearer test-key"
+      body = Jason.decode!(IO.iodata_to_binary(req.body))
       assert body["model"] == "step-3.5-flash"
       assert body["reasoning_format"] == "deepseek-style"
       assert body["reasoning_effort"] == "low"
       assert body["max_tokens"] == 32
-      Req.Test.json(conn, chat_response())
+      HTTPTest.json(chat_response())
     end)
 
     assert {:ok, response} =
@@ -49,16 +52,15 @@ defmodule ReqLLM.Providers.StepFunTest do
                api_key: "test-key",
                reasoning_effort: :low,
                max_tokens: 32,
-               req_http_options: [plug: {Req.Test, HTTP}]
+               http_options: [adapter: {HTTPTest, HTTP}]
              )
 
     assert ReqLLM.Response.text(response) == "Hello."
   end
 
   test "encodes audio and video content without image fields or empty text" do
-    Req.Test.stub(HTTP, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      body = Jason.decode!(body)
+    HTTPTest.stub(HTTP, fn %Request{} = req ->
+      body = Jason.decode!(IO.iodata_to_binary(req.body))
       [message] = body["messages"]
 
       assert message["content"] == [
@@ -70,7 +72,7 @@ defmodule ReqLLM.Providers.StepFunTest do
                %{"type" => "video_url", "video_url" => %{"url" => "https://example.com/a.mp4"}}
              ]
 
-      Req.Test.json(conn, chat_response())
+      HTTPTest.json(chat_response())
     end)
 
     context =
@@ -88,16 +90,19 @@ defmodule ReqLLM.Providers.StepFunTest do
 
   test "builds streaming chat requests with the StepFun body" do
     assert {:ok, request} =
-             StepFunAI.attach_stream(
+             StepFunAI.prepare_request(
+               :chat,
                model("step-3.5-flash"),
                Context.new([Context.user("Hello")]),
-               [api_key: "test-key", max_tokens: 16],
-               ReqLLM.Finch
+               api_key: "test-key",
+               stream: true,
+               max_tokens: 16
              )
 
-    assert request.host == "api.stepfun.ai"
-    assert request.path == "/v1/chat/completions"
-    body = Jason.decode!(request.body)
+    uri = Request.build_uri(request)
+    assert uri.host == "api.stepfun.ai"
+    assert uri.path == "/v1/chat/completions"
+    body = decoded_request_body(request)
     assert body["stream"]
     assert body["reasoning_format"] == "deepseek-style"
   end
@@ -116,14 +121,15 @@ defmodule ReqLLM.Providers.StepFunTest do
       ])
 
     assert {:ok, request} =
-             StepFunAI.attach_stream(
+             StepFunAI.prepare_request(
+               :chat,
                model("stepaudio-3-chat-preview"),
                context,
-               [api_key: "test-key"],
-               ReqLLM.Finch
+               api_key: "test-key",
+               stream: true
              )
 
-    [message] = Jason.decode!(request.body)["messages"]
+    [message] = decoded_request_body(request)["messages"]
     assert message["reasoning_content"] == "Earlier reasoning."
     assert [image, audio] = message["content"]
     assert image["image_url"] == %{"url" => "https://example.com/image.png", "detail" => "low"}
@@ -136,23 +142,22 @@ defmodule ReqLLM.Providers.StepFunTest do
         Context.user([ContentPart.file("audio", "sample.flac", "audio/flac")])
       ])
 
-    assert {:error, %ReqLLM.Error.API.Request{reason: reason}} =
-             StepFunAI.attach_stream(
-               model("stepaudio-3-chat-preview"),
-               context,
-               [api_key: "test-key"],
-               ReqLLM.Finch
-             )
-
-    assert reason =~ "MP3 or WAV"
+    assert_raise ReqLLM.Error.Invalid.Message, ~r/MP3 or WAV/, fn ->
+      StepFunAI.prepare_request(
+        :chat,
+        model("stepaudio-3-chat-preview"),
+        context,
+        api_key: "test-key",
+        stream: true
+      )
+    end
   end
 
   test "returns binary speech and forwards StepFun delivery options" do
-    Req.Test.stub(HTTP, fn conn ->
-      assert conn.request_path == "/v1/audio/speech"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      body = Jason.decode!(body)
+    HTTPTest.stub(HTTP, fn %Request{} = req ->
+      assert Request.build_uri(req).path == "/v1/audio/speech"
+      assert Request.get_header(req, "authorization") == "Bearer test-key"
+      body = Jason.decode!(IO.iodata_to_binary(req.body))
       assert body["model"] == "stepaudio-3-tts"
       assert body["voice"] == "soft-spoken-gentleman"
       assert body["language"] == "en"
@@ -160,9 +165,7 @@ defmodule ReqLLM.Providers.StepFunTest do
       assert body["sample_rate"] == 24_000
       assert body["response_format"] == "wav"
 
-      conn
-      |> Plug.Conn.put_resp_content_type("audio/wav")
-      |> Plug.Conn.send_resp(200, "RIFF-audio")
+      HTTPTest.binary("RIFF-audio", "audio/wav")
     end)
 
     assert {:ok, result} =
@@ -191,14 +194,14 @@ defmodule ReqLLM.Providers.StepFunTest do
                api_key: "test-key"
              )
 
-    assert request.options[:base_url] == "https://api.stepfun.com/v1"
+    assert request.base_url == "https://api.stepfun.com/v1"
 
     model = %{model("stepaudio-3-tts") | base_url: "https://proxy.example/v1"}
 
     assert {:ok, request} =
              StepFunAI.prepare_request(:speech, model, "Hello", api_key: "test-key")
 
-    assert request.options[:base_url] == "https://proxy.example/v1"
+    assert request.base_url == "https://proxy.example/v1"
   end
 
   test "rejects speech responses that the public result cannot represent" do
@@ -213,12 +216,11 @@ defmodule ReqLLM.Providers.StepFunTest do
   end
 
   test "transcribes a JSON audio request and uses the final SSE text" do
-    Req.Test.stub(HTTP, fn conn ->
-      assert conn.request_path == "/v1/audio/asr/sse"
-      assert Plug.Conn.get_req_header(conn, "accept") == ["text/event-stream"]
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      body = Jason.decode!(body)
+    HTTPTest.stub(HTTP, fn %Request{} = req ->
+      assert Request.build_uri(req).path == "/v1/audio/asr/sse"
+      assert Request.get_header(req, "accept") == "text/event-stream"
+      assert Request.get_header(req, "authorization") == "Bearer test-key"
+      body = Jason.decode!(IO.iodata_to_binary(req.body))
       assert body["audio"]["data"] == Base.encode64("audio")
       assert body["audio"]["input"]["format"] == %{"type" => "wav"}
 
@@ -228,7 +230,7 @@ defmodule ReqLLM.Providers.StepFunTest do
                "enable_itn" => false
              }
 
-      sse(conn, [
+      sse([
         %{"type" => "transcript.text.delta", "delta" => "partial"},
         %{
           "type" => "transcript.text.done",
@@ -286,7 +288,7 @@ defmodule ReqLLM.Providers.StepFunTest do
             %{"type" => "error", "message" => "Recognition failed"}
           ]
         ] do
-      Req.Test.stub(HTTP, &sse(&1, events))
+      HTTPTest.stub(HTTP, fn _req -> sse(events) end)
 
       assert {:error, _} =
                ReqLLM.transcribe(
@@ -298,10 +300,8 @@ defmodule ReqLLM.Providers.StepFunTest do
   end
 
   test "rejects malformed SSE events and preserves HTTP errors" do
-    Req.Test.stub(HTTP, fn conn ->
-      conn
-      |> Plug.Conn.put_resp_content_type("text/event-stream")
-      |> Plug.Conn.send_resp(200, "data: invalid-json\n\n")
+    HTTPTest.stub(HTTP, fn _req ->
+      HTTPTest.sse("data: invalid-json\n\n")
     end)
 
     assert {:error, _} =
@@ -311,10 +311,8 @@ defmodule ReqLLM.Providers.StepFunTest do
                http_options()
              )
 
-    Req.Test.stub(HTTP, fn conn ->
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(401, Jason.encode!(%{"error" => %{"message" => "Invalid key"}}))
+    HTTPTest.stub(HTTP, fn _req ->
+      HTTPTest.json(401, %{"error" => %{"message" => "Invalid key"}})
     end)
 
     assert {:error, %ReqLLM.Error.API.Request{status: 401}} =
@@ -353,7 +351,7 @@ defmodule ReqLLM.Providers.StepFunTest do
   defp model(id, provider \\ :stepfun_ai), do: ReqLLM.model!(%{id: id, provider: provider})
 
   defp http_options do
-    [api_key: "test-key", max_retries: 0, req_http_options: [plug: {Req.Test, HTTP}]]
+    [api_key: "test-key", max_retries: 0, http_options: [adapter: {HTTPTest, HTTP}]]
   end
 
   defp chat_response do
@@ -367,12 +365,7 @@ defmodule ReqLLM.Providers.StepFunTest do
     }
   end
 
-  defp sse(conn, events) do
-    body =
-      Enum.map_join(events, "", &("data: " <> Jason.encode!(&1) <> "\n\n")) <> "data: [DONE]\n\n"
-
-    conn
-    |> Plug.Conn.put_resp_content_type("text/event-stream")
-    |> Plug.Conn.send_resp(200, body)
+  defp sse(events) do
+    HTTPTest.sse(events ++ ["data: [DONE]\n\n"])
   end
 end

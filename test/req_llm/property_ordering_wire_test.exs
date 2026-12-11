@@ -23,8 +23,6 @@ defmodule ReqLLM.PropertyOrderingWireTest do
 
   @expected_order ["reasoning", "answer", "confidence"]
 
-  # -- OpenAI Responses API ---------------------------------------------------
-
   describe "OpenAI Responses API structured output wire order" do
     test "schema properties are ordered on the wire" do
       response_format = %{
@@ -36,8 +34,14 @@ defmodule ReqLLM.PropertyOrderingWireTest do
         }
       }
 
-      request = build_responses_request(provider_options: [response_format: response_format])
-      encoded = ResponsesAPI.encode_body(request)
+      model = %LLMDB.Model{provider: :openai, id: "gpt-5"}
+      context = %ReqLLM.Context{messages: []}
+
+      encoded =
+        ResponsesAPI.build_body(:chat, model, context,
+          provider_options: [response_format: response_format]
+        )
+
       json = ReqLLM.Test.Helpers.json_iodata(encoded)
 
       assert_no_property_ordering(json)
@@ -47,10 +51,10 @@ defmodule ReqLLM.PropertyOrderingWireTest do
     end
   end
 
-  # -- OpenAI Chat API --------------------------------------------------------
-
   describe "OpenAI Chat API structured output wire order" do
     test "response_format json_schema properties are ordered on the wire" do
+      model = %LLMDB.Model{provider: :openai, id: "gpt-4o"}
+
       context = %ReqLLM.Context{
         messages: [%ReqLLM.Message{role: :user, content: "test"}]
       }
@@ -64,21 +68,12 @@ defmodule ReqLLM.PropertyOrderingWireTest do
         }
       }
 
-      request = %Req.Request{
-        method: :post,
-        url: URI.parse("https://api.openai.com/v1/chat/completions"),
-        headers: %{},
-        body: nil,
-        options: %{
-          context: context,
-          model: "gpt-4o",
-          operation: :chat,
+      encoded =
+        ChatAPI.build_body(:chat, model, context,
           stream: false,
           provider_options: [response_format: response_format]
-        }
-      }
+        )
 
-      encoded = ChatAPI.encode_body(request)
       json = ReqLLM.Test.Helpers.json_iodata(encoded)
 
       assert_no_property_ordering(json)
@@ -90,8 +85,6 @@ defmodule ReqLLM.PropertyOrderingWireTest do
     end
   end
 
-  # -- Anthropic --------------------------------------------------------------
-
   describe "Anthropic structured output wire order" do
     test "output_config.format json_schema properties are ordered on the wire" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
@@ -101,10 +94,8 @@ defmodule ReqLLM.PropertyOrderingWireTest do
         messages: [%ReqLLM.Message{role: :user, content: "test"}]
       }
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      updated =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           provider_options: [
             output_format: %{
@@ -112,10 +103,8 @@ defmodule ReqLLM.PropertyOrderingWireTest do
               schema: json_schema
             }
           ]
-        ]
-      }
+        )
 
-      updated = Anthropic.encode_body(mock_request)
       json = ReqLLM.Test.Helpers.json_iodata(updated)
 
       assert_no_property_ordering(json)
@@ -125,9 +114,7 @@ defmodule ReqLLM.PropertyOrderingWireTest do
     end
   end
 
-  # -- Default encode_body_from_map path (covers many providers) --------------
-
-  describe "encode_body_from_map structured output wire order" do
+  describe "Schema.apply_property_ordering structured output wire order" do
     test "properties are ordered in response_format schema" do
       body = %{
         model: "test-model",
@@ -140,15 +127,7 @@ defmodule ReqLLM.PropertyOrderingWireTest do
         }
       }
 
-      request = %Req.Request{
-        method: :post,
-        url: URI.parse("https://example.com"),
-        headers: %{},
-        body: nil,
-        options: %{}
-      }
-
-      encoded = ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
+      encoded = ReqLLM.Schema.apply_property_ordering(body)
       json = ReqLLM.Test.Helpers.json_iodata(encoded)
 
       assert_no_property_ordering(json)
@@ -179,15 +158,7 @@ defmodule ReqLLM.PropertyOrderingWireTest do
         }
       }
 
-      request = %Req.Request{
-        method: :post,
-        url: URI.parse("https://example.com"),
-        headers: %{},
-        body: nil,
-        options: %{}
-      }
-
-      encoded = ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
+      encoded = ReqLLM.Schema.apply_property_ordering(body)
       json = ReqLLM.Test.Helpers.json_iodata(encoded)
 
       assert_no_property_ordering(json)
@@ -241,26 +212,5 @@ defmodule ReqLLM.PropertyOrderingWireTest do
   defp assert_no_property_ordering(json) do
     refute json =~ "propertyOrdering",
            "propertyOrdering should be stripped from wire JSON"
-  end
-
-  defp build_responses_request(opts) do
-    context = Keyword.get(opts, :context, %ReqLLM.Context{messages: []})
-    provider_opts = Keyword.get(opts, :provider_options, [])
-
-    req_opts = %{
-      id: Keyword.get(opts, :id, "gpt-5"),
-      context: context,
-      stream: Keyword.get(opts, :stream),
-      tools: Keyword.get(opts, :tools),
-      provider_options: provider_opts
-    }
-
-    %Req.Request{
-      method: :post,
-      url: URI.parse("https://api.openai.com/v1/responses"),
-      headers: %{},
-      body: {:json, %{}},
-      options: req_opts
-    }
   end
 end

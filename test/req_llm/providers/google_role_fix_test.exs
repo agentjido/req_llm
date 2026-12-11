@@ -1,12 +1,13 @@
 defmodule ReqLLM.Providers.GoogleRoleFixTest do
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1]
+
   alias ReqLLM.Context
   alias ReqLLM.Providers.Google
 
   describe "role conversion for Gemini" do
     test "converts assistant role to model in encoded messages" do
-      # Create a context with assistant messages
       context =
         Context.new([
           Context.user("Hello"),
@@ -15,25 +16,10 @@ defmodule ReqLLM.Providers.GoogleRoleFixTest do
           Context.assistant("2+2 equals 4")
         ])
 
-      # Create a mock request with the context
-      request = %Req.Request{
-        options: %{
-          context: context,
-          id: "gemini-1.5-flash"
-        }
-      }
-
-      # Call the encode_body function to get the Gemini-formatted body
-      updated_request = Google.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # Check that the contents have the correct roles
+      body = :chat |> Google.build_body("gemini-1.5-flash", context, []) |> decoded_request_body()
       contents = body["contents"]
 
-      # Verify we have the expected messages
       assert length(contents) == 4
-
-      # Check each message's role
       assert Enum.at(contents, 0)["role"] == "user"
 
       assert Enum.at(contents, 1)["role"] == "model",
@@ -44,7 +30,6 @@ defmodule ReqLLM.Providers.GoogleRoleFixTest do
       assert Enum.at(contents, 3)["role"] == "model",
              "Assistant role should be converted to 'model'"
 
-      # Ensure no 'assistant' role remains
       refute Enum.any?(contents, fn msg -> msg["role"] == "assistant" end),
              "No 'assistant' role should remain in Gemini format"
     end
@@ -57,20 +42,10 @@ defmodule ReqLLM.Providers.GoogleRoleFixTest do
           Context.assistant("Hi there!")
         ])
 
-      request = %Req.Request{
-        options: %{
-          context: context,
-          id: "gemini-1.5-flash"
-        }
-      }
+      body = :chat |> Google.build_body("gemini-1.5-flash", context, []) |> decoded_request_body()
 
-      updated_request = Google.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # System instruction should be separate
       assert body["systemInstruction"]["parts"] == [%{"text" => "You are a helpful assistant"}]
 
-      # Contents should only have user and model messages
       contents = body["contents"]
       assert length(contents) == 2
       assert Enum.at(contents, 0)["role"] == "user"
@@ -78,7 +53,6 @@ defmodule ReqLLM.Providers.GoogleRoleFixTest do
     end
 
     test "handles messages with different content formats" do
-      # Test with string content and list content
       messages = [
         %{"role" => "user", "content" => "Hello"},
         %{"role" => "assistant", "content" => [%{"type" => "text", "text" => "Hi!"}]},
@@ -86,23 +60,15 @@ defmodule ReqLLM.Providers.GoogleRoleFixTest do
         %{"role" => "assistant", "content" => "I'm doing well, thanks!"}
       ]
 
-      request = %Req.Request{
-        options: %{
-          messages: messages,
-          id: "gemini-1.5-flash"
-        }
-      }
-
-      updated_request = Google.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(updated_request)
+      body =
+        :chat
+        |> Google.build_body("gemini-1.5-flash", nil, messages: messages)
+        |> decoded_request_body()
 
       contents = body["contents"]
 
-      # All assistant messages should be converted to model
       assert Enum.at(contents, 1)["role"] == "model"
       assert Enum.at(contents, 3)["role"] == "model"
-
-      # Content should be preserved
       assert Enum.at(contents, 1)["parts"] == [%{"text" => "Hi!"}]
       assert Enum.at(contents, 3)["parts"] == [%{"text" => "I'm doing well, thanks!"}]
     end

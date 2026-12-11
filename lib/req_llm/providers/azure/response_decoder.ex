@@ -5,86 +5,88 @@ defmodule ReqLLM.Providers.Azure.ResponseDecoder do
     only: [call_formatter: 3, effective_model_id: 1, get_formatter: 2]
 
   alias ReqLLM.Evaluation.Codec
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
 
-  def decode_response(
-        {%Req.Request{options: %{operation: :evaluate}} = request, %{status: status} = response}
-      )
+  @spec decode_response(Request.t(), HTTPResponse.t()) :: {:ok, term()} | {:error, Exception.t()}
+  def decode_response(%Request{} = request, %HTTPResponse{status: status} = response)
       when status in 200..299 do
-    decode_evaluation_response(request, response)
-  end
+    operation =
+      Request.get_private(request, :operation) || Request.get_option(request, :operation)
 
-  def decode_response(
-        {%Req.Request{
-           private: %{
-             req_llm_model: %LLMDB.Model{capabilities: %{evaluate: true, chat: false}}
-           }
-         } = request, %{status: status} = response}
-      )
-      when status in 200..299 do
-    decode_evaluation_response(request, response)
-  end
+    model = Request.get_private(request, :model) || Request.get_private(request, :req_llm_model)
 
-  def decode_response(
-        {%Req.Request{options: %{operation: :image}} = request, %{status: status} = response}
-      )
-      when status in 200..299 do
-    ReqLLM.Images.OpenAICompatible.decode_response({request, response})
-  end
+    cond do
+      operation == :evaluate or evaluation_only_model?(model) ->
+        decode_evaluation_response(response)
 
-  def decode_response({request, %{status: status} = response}) when status in 200..299 do
-    # Embedding responses should return raw body, not parsed ReqLLM.Response
-    if request.options[:operation] == :embedding do
-      {request, response}
-    else
-      model = Req.Request.get_private(request, :model)
-      model_id = effective_model_id(model)
-      formatter = Req.Request.get_private(request, :formatter) || get_formatter(model_id, model)
+      operation == :image ->
+        ReqLLM.Images.OpenAICompatible.decode_response(request, response)
 
-      opts =
-        []
-        |> then(
-          &if request.options[:operation],
-            do: Keyword.put(&1, :operation, request.options[:operation]),
-            else: &1
-        )
-        |> then(
-          &if request.options[:context],
-            do: Keyword.put(&1, :context, request.options[:context]),
-            else: &1
-        )
+      operation == :embedding ->
+        {:ok, ReqLLM.Provider.Utils.ensure_parsed_body(response.body)}
 
-      result = formatter.parse_response(response.body, model, opts)
-
-      case result do
-        {:ok, parsed} ->
-          {request, %{response | body: parsed}}
-
-        {:error, reason} ->
-          {request,
-           ReqLLM.HTTPErrorMapping.api_response(
-             "Failed to parse Azure response: #{inspect(reason)}",
-             response.status,
-             response.body
-           )}
-      end
+      true ->
+        decode_generation_response(request, response, model)
     end
   end
 
-  def decode_response({request, response}) do
+  def decode_response(%Request{} = _request, %HTTPResponse{} = response) do
     reason = extract_error_message(response.body)
-
-    {request, ReqLLM.HTTPErrorMapping.api_response(reason, response.status, response.body)}
+    {:error, ReqLLM.HTTPErrorMapping.api_response(reason, response.status, response.body)}
   end
 
-  defp decode_evaluation_response(request, response) do
+  defp evaluation_only_model?(%LLMDB.Model{capabilities: %{evaluate: true, chat: false}}),
+    do: true
+
+  defp evaluation_only_model?(_model), do: false
+
+  defp decode_generation_response(request, response, model) do
+    model_id = effective_model_id(model)
+    formatter = Request.get_private(request, :formatter) || get_formatter(model_id, model)
+    opts = extract_decode_options(request)
+
+    case formatter.parse_response(response.body, model, opts) do
+      {:ok, parsed} ->
+        {:ok, parsed}
+
+      {:error, reason} ->
+        {:error,
+         ReqLLM.HTTPErrorMapping.api_response(
+           "Failed to parse Azure response: #{inspect(reason)}",
+           response.status,
+           response.body
+         )}
+    end
+  end
+
+  defp extract_decode_options(request) do
+    stored_opts =
+      case Request.get_private(request, :options) do
+        opts when is_list(opts) -> opts
+        opts when is_map(opts) -> Enum.to_list(opts)
+        _other -> []
+      end
+
+    Enum.reduce([:operation, :context, :compiled_schema, :json_repair], [], fn key, acc ->
+      value =
+        Request.get_private(request, key) ||
+          Keyword.get(stored_opts, key) ||
+          Request.get_option(request, key)
+
+      if is_nil(value), do: acc, else: Keyword.put(acc, key, value)
+    end)
+  end
+
+  defp decode_evaluation_response(response) do
     body = ReqLLM.Provider.Utils.ensure_parsed_body(response.body)
 
     case Codec.decode_response(body, :azure) do
       {:ok, result} ->
-        {request, %{response | body: result}}
+        {:ok, result}
 
       :error ->
-        {request,
+        {:error,
          ReqLLM.HTTPErrorMapping.api_response(
            "Invalid Azure evaluation response",
            response.status,

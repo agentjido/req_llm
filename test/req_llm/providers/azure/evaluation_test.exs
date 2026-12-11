@@ -2,7 +2,10 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.Azure
   alias ReqLLM.Response
   alias ReqLLM.Test.CatalogFixture
@@ -76,20 +79,23 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
   end
 
   test "evaluates all question types with deployment routing, API key auth, and usage" do
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.method == "POST"
-      assert conn.host == "decision-resource.services.ai.azure.com"
-      assert conn.request_path == "/providers/microsoft/v1/systemone"
-      assert conn.query_string == ""
-      assert Plug.Conn.get_req_header(conn, "api-key") == ["test-key"]
-      assert Plug.Conn.get_req_header(conn, "authorization") == []
-      assert conn.body_params["model"] == "decision-production"
-      assert conn.body_params["state"] == %{"ticket" => "Checkout is down"}
-      assert conn.body_params["questions"]["urgent"]["type"] == "noul"
-      assert conn.body_params["questions"]["team"]["criteria"]["billing"] == "Payments"
-      assert conn.body_params["questions"]["severity"]["criteria"] == ["low", "medium", "high"]
-      assert Enum.sort(Map.keys(conn.body_params)) == ["model", "questions", "state"]
-      Req.Test.json(conn, response_body())
+    HTTPTest.stub(__MODULE__, fn req ->
+      uri = Request.build_uri(req)
+      body = Jason.decode!(req.body)
+
+      assert req.method == :post
+      assert uri.host == "decision-resource.services.ai.azure.com"
+      assert uri.path == "/providers/microsoft/v1/systemone"
+      assert uri.query == nil
+      assert Request.get_header(req, "api-key") == "test-key"
+      assert Request.get_header(req, "authorization") == nil
+      assert body["model"] == "decision-production"
+      assert body["state"] == %{"ticket" => "Checkout is down"}
+      assert body["questions"]["urgent"]["type"] == "noul"
+      assert body["questions"]["team"]["criteria"]["billing"] == "Payments"
+      assert body["questions"]["severity"]["criteria"] == ["low", "medium", "high"]
+      assert Enum.sort(Map.keys(body)) == ["model", "questions", "state"]
+      HTTPTest.json(response_body())
     end)
 
     assert {:ok, result} =
@@ -100,7 +106,7 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
                api_key: "test-key",
                base_url: @base_url <> "/",
                provider_options: [azure: [deployment: "decision-production"]],
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     assert result.object["urgent"] == %{"type" => "boolean", "probability" => 0.95}
@@ -127,13 +133,15 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
   test "accepts inline metadata, native noul, map options, and explicit bearer tokens" do
     inline = Map.merge(@model, %{id: "decision-unlisted", base_url: @base_url})
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert Plug.Conn.get_req_header(conn, "api-key") == []
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-token"]
-      assert conn.body_params["model"] == "inline-deployment"
-      assert conn.body_params["state"] == ["Checkout is down"]
-      assert conn.body_params["questions"]["urgent"]["type"] == "noul"
-      Req.Test.json(conn, response_body())
+    HTTPTest.stub(__MODULE__, fn req ->
+      body = Jason.decode!(req.body)
+
+      assert Request.get_header(req, "api-key") == nil
+      assert Request.get_header(req, "authorization") == "Bearer test-token"
+      assert body["model"] == "inline-deployment"
+      assert body["state"] == ["Checkout is down"]
+      assert body["questions"]["urgent"]["type"] == "noul"
+      HTTPTest.json(response_body())
     end)
 
     for model <- [inline, ReqLLM.model!(inline)] do
@@ -146,7 +154,7 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
                  },
                  api_key: "Bearer test-token",
                  provider_options: %{"deployment" => "inline-deployment"},
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
   end
@@ -173,9 +181,9 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
                    []
                  )
 
-        assert request.options.base_url == @base_url
-        assert request.options.json.model == @model.id
-        assert Req.Request.get_header(request, "api-key") == ["configured-key"]
+        assert request.base_url == @base_url
+        assert decoded_request_body(request)["model"] == @model.id
+        assert Request.get_header(request, "api-key") == "configured-key"
       end)
 
     assert log =~ ~s(provider_options: [azure: [deployment: "your-deployment-name"]])
@@ -205,19 +213,22 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
       |> put_in([:execution, :evaluate, :base_url], @base_url <> "/v1")
       |> put_in([:execution, :evaluate, :provider_model_id], "custom-wire-deployment")
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.host == "decision-resource.services.ai.azure.com"
-      assert conn.request_path == "/v1/custom/systemone"
-      assert Plug.Conn.get_req_header(conn, "api-key") == ["test-key"]
-      assert conn.body_params["model"] == "custom-wire-deployment"
-      Req.Test.json(conn, response_body())
+    HTTPTest.stub(__MODULE__, fn req ->
+      uri = Request.build_uri(req)
+      body = Jason.decode!(req.body)
+
+      assert uri.host == "decision-resource.services.ai.azure.com"
+      assert uri.path == "/v1/custom/systemone"
+      assert Request.get_header(req, "api-key") == "test-key"
+      assert body["model"] == "custom-wire-deployment"
+      HTTPTest.json(response_body())
     end)
 
     assert {:ok, _} =
              ReqLLM.evaluate(model, "text", @questions,
                api_key: "test-key",
                provider_options: [azure: [deployment: "custom-wire-deployment"]],
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
   end
 
@@ -243,10 +254,8 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
 
   test "preserves Azure HTTP errors and rejects malformed success responses" do
     for status <- [400, 401, 429, 503] do
-      Req.Test.stub(__MODULE__, fn conn ->
-        conn
-        |> Plug.Conn.put_status(status)
-        |> Req.Test.json(%{"error" => %{"message" => "Azure evaluation failed"}})
+      HTTPTest.stub(__MODULE__, fn _req ->
+        HTTPTest.json(status, %{"error" => %{"message" => "Azure evaluation failed"}})
       end)
 
       assert {:error, error} = evaluate_stub()
@@ -254,7 +263,10 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
       assert error.response_body["error"]["message"] == "Azure evaluation failed"
     end
 
-    Req.Test.stub(__MODULE__, &Req.Test.json(&1, %{"model" => "microsoft-decision-1"}))
+    HTTPTest.stub(__MODULE__, fn _req ->
+      HTTPTest.json(%{"model" => "microsoft-decision-1"})
+    end)
+
     assert {:error, error} = evaluate_stub()
     assert error.reason =~ "Invalid Azure evaluation response"
   end
@@ -265,7 +277,7 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
       base_url: @base_url,
       provider_options: [deployment: "test-deployment"],
       max_retries: 0,
-      req_http_options: [plug: {Req.Test, __MODULE__}]
+      http_options: [adapter: {HTTPTest, __MODULE__}]
     )
   end
 
@@ -274,7 +286,7 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
       api_key: "test-key",
       base_url: @base_url,
       provider_options: [deployment: "test-deployment"],
-      req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+      http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]
     ]
   end
 

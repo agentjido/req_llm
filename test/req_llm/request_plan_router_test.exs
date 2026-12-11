@@ -173,9 +173,9 @@ defmodule ReqLLM.RequestPlanRouterTest do
         {:ok, input} = Input.resolve(spec, operation, "input", opts)
 
         assert {:ok, without_policy} =
-                 RequestPlan.from_input(input, provider_module, :req, operation_policy: false)
+                 RequestPlan.from_input(input, provider_module, :finch, operation_policy: false)
 
-        assert {:ok, with_policy} = RequestPlan.from_input(input, provider_module, :req)
+        assert {:ok, with_policy} = RequestPlan.from_input(input, provider_module, :finch)
 
         assert old_fields(with_policy) == old_fields(without_policy)
         assert without_policy.router == nil
@@ -214,7 +214,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
       input = %Input{operation: :chat, model: model, input: "input", options: []}
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
-               RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :req)
+               RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch)
 
       assert parameter == "wire protocol \"bad\" is invalid for provider :openai"
 
@@ -227,7 +227,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
                RequestPlan.from_input(
                  %{input | operation: :translate},
                  ReqLLM.Providers.OpenAI,
-                 :req
+                 :finch
                )
 
       assert parameter == "unsupported request-plan operation: :translate"
@@ -249,20 +249,20 @@ defmodule ReqLLM.RequestPlanRouterTest do
       assert {:ok, input} =
                Input.resolve(router, :chat, "Hello", routing_context: %{tenant: "acme"})
 
-      assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :req)
+      assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch)
 
       assert plan.model == routed_model
       assert plan.router == router
       assert plan.surface == :openai_chat_completions
       assert plan.api_module == ReqLLM.Providers.OpenAI.ChatAPI
-      assert plan.transport == :req
+      assert plan.transport == :finch
       assert plan.options == []
       assert plan.result_policy == {ReqLLM.Generation, :response}
       assert plan.runtime_actions == [:prepare_execute, :stream]
       assert plan.execution == ReqLLM.Provider.Adapter.plan_execution(plan)
 
       direct_input = %Input{operation: :chat, model: routed_model, input: "Hello", options: []}
-      assert {:ok, direct} = RequestPlan.from_input(direct_input, ReqLLM.Providers.OpenAI, :req)
+      assert {:ok, direct} = RequestPlan.from_input(direct_input, ReqLLM.Providers.OpenAI, :finch)
 
       assert old_fields(plan) == old_fields(direct)
     end
@@ -274,7 +274,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
         operation = descriptor.operation
         {:ok, input} = Input.resolve("openai:gpt-4o-mini", operation, "input", [])
 
-        assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :req)
+        assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch)
         assert plan.operation == operation
         assert plan.result_policy == {descriptor.result_owner, descriptor.result_policy}
         assert plan.result_policy == ModelOperation.result_policy(operation)
@@ -286,13 +286,13 @@ defmodule ReqLLM.RequestPlanRouterTest do
             assert ModelOperation.stream_result_policy(operation) == nil
 
             assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-                     RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch)
+                     RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch, stream?: true)
 
             assert Exception.message(error) =~ "#{inspect(operation)} cannot stream"
 
           stream_policy ->
             assert {:ok, stream_plan} =
-                     RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch)
+                     RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch, stream?: true)
 
             assert stream_plan.result_policy == {descriptor.result_owner, stream_policy}
             assert stream_plan.runtime_actions == descriptor.runtime_actions
@@ -322,7 +322,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
 
       for {operation, result_policy} <- expected do
         {:ok, input} = Input.resolve("openai:gpt-4o-mini", operation, "input", [])
-        assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :req)
+        assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch)
         assert plan.result_policy == result_policy
       end
     end

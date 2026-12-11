@@ -8,88 +8,62 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
   alias ReqLLM.Providers.Google
 
   describe "labels option" do
-    test "encode_body includes labels as a top-level field in chat body" do
+    test "build_body includes labels as a top-level field in chat body" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
       labels = %{"team" => "engineering", "environment" => "production"}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          labels: labels
-        ]
-      }
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false, labels: labels)
+        |> decoded_request_body()
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # labels must be top-level, not nested in generationConfig
       assert decoded["labels"] == labels
       refute Map.has_key?(decoded["generationConfig"] || %{}, "labels")
     end
 
-    test "encode_body omits labels when not provided" do
+    test "build_body omits labels when not provided" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false)
+        |> decoded_request_body()
 
       refute Map.has_key?(decoded, "labels")
     end
 
-    test "encode_body includes labels in object (JSON mode) body" do
+    test "build_body includes labels in object (JSON mode) body" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
       context = context_fixture()
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
 
       labels = %{"use_case" => "extraction", "team" => "data"}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          operation: :object,
+      decoded =
+        :object
+        |> Google.build_body(model, context,
           compiled_schema: schema,
           max_tokens: 500,
           labels: labels
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       assert decoded["labels"] == labels
     end
   end
 
   describe "google_url_context option" do
-    test "encode_body includes url_context tool when boolean true" do
+    test "build_body includes url_context tool when boolean true" do
       {:ok, model} = ReqLLM.model("google:gemini-2.0-flash")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          google_url_context: true
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        :chat
+        |> Google.build_body(model, context, stream: false, google_url_context: true)
+        |> decoded_request_body()
 
       assert is_list(decoded["tools"])
       assert length(decoded["tools"]) == 1
@@ -118,7 +92,7 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
       end
     end
 
-    test "encode_body combines url_context with user tools" do
+    test "build_body combines url_context with user tools" do
       {:ok, model} = ReqLLM.model("google:gemini-2.0-flash")
       context = context_fixture()
 
@@ -132,19 +106,14 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        :chat
+        |> Google.build_body(model, context,
           stream: false,
           tools: [tool],
-          google_url_context: true,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+          google_url_context: true
+        )
+        |> decoded_request_body()
 
       assert is_list(decoded["tools"])
       assert length(decoded["tools"]) == 2
@@ -154,22 +123,18 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
       assert "functionDeclarations" in tool_types
     end
 
-    test "encode_body combines url_context with grounding" do
+    test "build_body combines url_context with grounding" do
       {:ok, model} = ReqLLM.model("google:gemini-2.0-flash")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        :chat
+        |> Google.build_body(model, context,
           stream: false,
           google_grounding: %{enable: true},
           google_url_context: true
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       assert is_list(decoded["tools"])
       assert length(decoded["tools"]) == 2
@@ -182,14 +147,12 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
 
   describe "option translation" do
     test "provider implements translate_options/3" do
-      # Google implements translate_options/3 for stream? alias handling
       assert function_exported?(Google, :translate_options, 3)
     end
 
     test "translate_options handles stream? alias" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
 
-      # Test stream? -> stream translation
       opts = [temperature: 0.7, stream?: true]
       {translated_opts, warnings} = Google.translate_options(:chat, model, opts)
 
@@ -199,10 +162,7 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
     end
 
     test "provider-specific option handling" do
-      # Test that provider-specific options are present in the provider schema
       schema_keys = Google.provider_schema().schema |> Keyword.keys()
-
-      # Test that these options are supported
       supported_opts = Google.supported_provider_options()
 
       for provider_option <- schema_keys do

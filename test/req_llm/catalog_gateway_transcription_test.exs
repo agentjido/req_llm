@@ -2,6 +2,8 @@ defmodule ReqLLM.CatalogGatewayTranscriptionTest do
   use ExUnit.Case, async: false
 
   alias LLMDB.{Catalog, Model, Provider, Store}
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.CatalogGateway
   alias ReqLLM.Transcription.Result
 
@@ -68,27 +70,21 @@ defmodule ReqLLM.CatalogGatewayTranscriptionTest do
     ReqLLM.Test.Env.isolate!(["TEST_AUDIO_TOKEN"])
     System.put_env("TEST_AUDIO_TOKEN", "catalog-test-key")
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.method == "POST"
-      assert conn.host == "audio.example.test"
-      assert conn.request_path == "/api/recognize"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer catalog-test-key"]
+    HTTPTest.stub(__MODULE__, fn request ->
+      assert request.method == :post
+      assert Request.build_url(request) == "https://audio.example.test/api/recognize"
+      assert Request.get_header(request, "authorization") == "Bearer catalog-test-key"
 
-      assert %{
-               "file" => %Plug.Upload{
-                 filename: "audio.wav",
-                 content_type: "audio/wav",
-                 path: path
-               },
-               "model" => "wire-speech-model",
-               "language" => "fr",
-               "prompt" => "Proper names",
-               "response_format" => "json"
-             } = conn.body_params
+      body = IO.iodata_to_binary(request.body)
+      assert body =~ ~s(name="file"; filename="audio.wav")
+      assert body =~ "content-type: audio/wav"
+      assert body =~ elem(@audio, 1)
+      assert_multipart_field(body, "model", "wire-speech-model")
+      assert_multipart_field(body, "language", "fr")
+      assert_multipart_field(body, "prompt", "Proper names")
+      assert_multipart_field(body, "response_format", "json")
 
-      assert File.read!(path) == elem(@audio, 1)
-
-      Req.Test.json(conn, %{"text" => "Bonjour"})
+      HTTPTest.json(%{"text" => "Bonjour"})
     end)
 
     assert ReqLLM.ProviderDispatch.executable?(model, :transcription)
@@ -97,7 +93,7 @@ defmodule ReqLLM.CatalogGatewayTranscriptionTest do
              ReqLLM.transcribe_detailed("catalog_audio:speech-model", @audio,
                language: "fr",
                provider_options: [prompt: "Proper names"],
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     assert detailed.result == %Result{text: "Bonjour"}
@@ -108,14 +104,16 @@ defmodule ReqLLM.CatalogGatewayTranscriptionTest do
     ReqLLM.Test.Env.isolate!(["ALBERT_API_KEY"])
     System.put_env("ALBERT_API_KEY", "albert-test-key")
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.host == "albert.api.etalab.gouv.fr"
-      assert conn.request_path == "/v1/audio/transcriptions"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer albert-test-key"]
-      assert conn.body_params["model"] == "whisper-large-v3"
-      assert conn.body_params["response_format"] == "diarized_json"
+    HTTPTest.stub(__MODULE__, fn request ->
+      assert Request.build_url(request) ==
+               "https://albert.api.etalab.gouv.fr/v1/audio/transcriptions"
 
-      Req.Test.json(conn, %{
+      assert Request.get_header(request, "authorization") == "Bearer albert-test-key"
+      body = IO.iodata_to_binary(request.body)
+      assert_multipart_field(body, "model", "whisper-large-v3")
+      assert_multipart_field(body, "response_format", "diarized_json")
+
+      HTTPTest.json(%{
         "text" => "Bonjour à tous",
         "segments" => [
           %{"text" => "Bonjour", "start" => 0.0, "end" => 1.0, "speaker" => "A"},
@@ -127,7 +125,7 @@ defmodule ReqLLM.CatalogGatewayTranscriptionTest do
     assert {:ok, result} =
              ReqLLM.transcribe("albert:openweight-audio", @audio,
                provider_options: %{"response_format" => "diarized_json"},
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     assert result.text == "Bonjour à tous"
@@ -174,6 +172,10 @@ defmodule ReqLLM.CatalogGatewayTranscriptionTest do
 
     assert Keyword.get_values(request.options.form_multipart, :"timestamp_granularities[]") ==
              ["word", "segment"]
+  end
+
+  defp assert_multipart_field(body, name, value) do
+    assert body =~ "name=\"#{name}\"\r\n\r\n#{value}\r\n"
   end
 
   defp provider(id, base_url, env) do

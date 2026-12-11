@@ -57,7 +57,7 @@ defmodule ReqLLM.OpenAI.Realtime do
            WebSocketSession.start_link(url,
              headers: headers,
              connect_timeout: connect_timeout,
-             req_http_options: Keyword.get(opts, :req_http_options)
+             http_options: Keyword.get(opts, :http_options)
            ) do
       case WebSocketSession.await_connected(pid, connect_timeout) do
         :ok ->

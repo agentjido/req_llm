@@ -2,9 +2,10 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
   use ExUnit.Case, async: false
 
   alias Mix.Tasks.ReqLlm.ModelCompat
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.CatalogGateway
-  alias ReqLLM.Step.Fixture.Backend
-  alias ReqLLM.Test.{CatalogGatewayCatalog, ChunkCollector, ModelMatrix, VCR}
+  alias ReqLLM.Test.{CatalogGatewayCatalog, ChunkCollector, Fixture, ModelMatrix, VCR}
 
   setup_all do
     CatalogGatewayCatalog.install!()
@@ -34,13 +35,14 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
 
     on_exit(fn -> :telemetry.detach(handler_id) end)
 
-    Req.Test.stub(__MODULE__.TextHTTP, fn conn ->
-      assert conn.host == "api.llmapi.ai"
-      assert conn.request_path == "/v1/chat/completions"
-      assert conn.body_params["model"] == "vendor/chat-model"
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer fixture-key"]
+    HTTPTest.stub(__MODULE__.TextHTTP, fn req ->
+      uri = Request.build_uri(req)
+      assert uri.host == "api.llmapi.ai"
+      assert uri.path == "/v1/chat/completions"
+      assert Jason.decode!(IO.iodata_to_binary(req.body))["model"] == "vendor/chat-model"
+      assert Request.get_header(req, "authorization") == "Bearer fixture-key"
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "id" => "response-1",
         "model" => "vendor/chat-model",
         "choices" => [
@@ -56,7 +58,7 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
     assert {:ok, response} =
              ReqLLM.generate_text(spec, "Hi",
                api_key: "fixture-key",
-               req_http_options: [plug: {Req.Test, __MODULE__.TextHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.TextHTTP}]
              )
 
     assert ReqLLM.Response.text(response) == "Hello"
@@ -67,17 +69,15 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
     assert_receive {[:req_llm, :request, :start], %{provider: :llmapi}}
     assert_receive {[:req_llm, :token_usage], %{provider: :llmapi}}
 
-    Req.Test.stub(__MODULE__.ErrorHTTP, fn conn ->
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(401, Jason.encode!(%{"error" => %{"message" => "bad key"}}))
+    HTTPTest.stub(__MODULE__.ErrorHTTP, fn _req ->
+      HTTPTest.json(401, %{"error" => %{"message" => "bad key"}})
     end)
 
     assert {:error, error} =
              ReqLLM.generate_text(spec, "Hi",
                api_key: "fixture-key",
                max_retries: 0,
-               req_http_options: [plug: {Req.Test, __MODULE__.ErrorHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.ErrorHTTP}]
              )
 
     assert Exception.message(error) =~ "Llmapi"
@@ -209,10 +209,10 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
       )
 
     request =
-      Req.new(method: :post, url: "https://api.llmapi.ai/v1/chat/completions")
-      |> Req.Request.put_private(:llm_canonical_json, canonical_json)
+      Request.new(method: :post, url: "https://api.llmapi.ai/v1/chat/completions")
+      |> Request.put_private(:llm_canonical_json, canonical_json)
 
-    assert {:ok, response} = Backend.handle_replay(path, model, request)
+    assert {:ok, response} = Fixture.handle_replay(path, model, request)
     chunks = Enum.to_list(response.body)
     assert Enum.any?(chunks, &match?(%ReqLLM.StreamChunk{type: :content, text: "Hello"}, &1))
 
@@ -261,21 +261,21 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
     System.put_env("LLM_API_KEY", "")
     System.put_env("LLMAPI_API_KEY", "alternate-fixture-key")
 
-    Req.Test.stub(__MODULE__.AlternateKeyHTTP, fn conn ->
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer alternate-fixture-key"]
+    HTTPTest.stub(__MODULE__.AlternateKeyHTTP, fn req ->
+      assert Request.get_header(req, "authorization") == "Bearer alternate-fixture-key"
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "choices" => [%{"message" => %{"role" => "assistant", "content" => "Hello"}}]
       })
     end)
 
     assert {:ok, _response} =
              ReqLLM.generate_text(model, "Hi",
-               req_http_options: [plug: {Req.Test, __MODULE__.AlternateKeyHTTP}]
+               http_options: [adapter: {HTTPTest, __MODULE__.AlternateKeyHTTP}]
              )
 
     assert {:ok, context} = ReqLLM.Context.normalize("Hi", [])
-    assert {:ok, request} = CatalogGateway.attach_stream(model, context, [], nil)
-    assert {"Authorization", "Bearer alternate-fixture-key"} in request.headers
+    assert {:ok, request} = CatalogGateway.prepare_request(:chat, model, context, stream: true)
+    assert Request.get_header(request, "authorization") == "Bearer alternate-fixture-key"
   end
 end

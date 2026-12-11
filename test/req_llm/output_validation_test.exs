@@ -196,7 +196,7 @@ defmodule ReqLLM.OutputValidationTest do
                  schema,
                  output_validation: :strict,
                  openai_structured_output_mode: :tool_strict,
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
     end
 
@@ -215,7 +215,7 @@ defmodule ReqLLM.OutputValidationTest do
                  "Hello",
                  output: Output.text(),
                  output_repair: fn _result -> {:ok, "repaired"} end,
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert message =~ "structured output descriptors"
@@ -390,7 +390,7 @@ defmodule ReqLLM.OutputValidationTest do
       [
         output: output,
         openai_structured_output_mode: :tool_strict,
-        req_http_options: [plug: {Req.Test, stub}]
+        http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
       ] ++ opts
     )
   end
@@ -399,10 +399,10 @@ defmodule ReqLLM.OutputValidationTest do
     stub = {__MODULE__, make_ref()}
     encoded_arguments = Jason.encode!(arguments)
 
-    Req.Test.stub(stub, fn conn ->
-      conn = maybe_capture_request(conn, test_pid)
+    ReqLLM.HTTP.Test.stub(stub, fn req ->
+      maybe_capture_request(req, test_pid)
 
-      Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.json(%{
         "id" => "cmpl_output_validation",
         "model" => "gpt-4-turbo",
         "choices" => [
@@ -430,19 +430,19 @@ defmodule ReqLLM.OutputValidationTest do
     stub
   end
 
-  defp maybe_capture_request(conn, nil), do: conn
+  defp maybe_capture_request(_req, nil), do: :ok
 
-  defp maybe_capture_request(conn, test_pid) do
-    {:ok, body, conn} = Plug.Conn.read_body(conn)
-    send(test_pid, {:request_body, Jason.decode!(body)})
-    conn
+  defp maybe_capture_request(req, test_pid) do
+    body = req.body |> IO.iodata_to_binary() |> Jason.decode!()
+    send(test_pid, {:request_body, body})
+    :ok
   end
 
   defp request_forbidden_stub do
     stub = {__MODULE__, make_ref()}
     test_pid = self()
 
-    Req.Test.stub(stub, fn _conn ->
+    ReqLLM.HTTP.Test.stub(stub, fn _req ->
       send(test_pid, :http_request_executed)
       raise "HTTP request should not execute"
     end)

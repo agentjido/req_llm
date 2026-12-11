@@ -8,11 +8,11 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
   shape and the request uses `response_format: "url" | "base64"`.
   """
 
-  @behaviour ReqLLM.Providers.OpenAI.API
-
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Response
@@ -28,74 +28,57 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
     "1344x576" => "21:9"
   }
 
-  @impl true
+  @spec path() :: String.t()
   def path, do: "/image_generation"
 
-  @impl true
-  def encode_body(request) do
-    opts = if is_map(request.options), do: request.options, else: Map.new(request.options)
+  @spec build_body(atom(), LLMDB.Model.t() | String.t(), String.t() | nil, keyword() | map()) ::
+          map()
+  def build_body(:image, model, prompt, opts) do
+    opts_map = to_options_map(opts)
+    provider_opts = provider_options(opts_map)
+    {aspect_ratio, width, height} = resolve_dimensions(opts_map[:aspect_ratio], opts_map[:size])
 
-    provider_opts =
-      case Map.get(opts, :provider_options, []) do
-        opts when is_list(opts) -> opts
-        opts when is_map(opts) -> opts
-        _ -> []
-      end
-
-    {aspect_ratio, width, height} = resolve_dimensions(opts[:aspect_ratio], opts[:size])
-
-    body =
-      %{
-        "model" => opts[:model],
-        "prompt" => opts[:prompt]
-      }
-      |> maybe_put_integer("n", opts[:n])
-      |> maybe_put_string("aspect_ratio", aspect_ratio)
-      |> maybe_put_integer("width", width)
-      |> maybe_put_integer("height", height)
-      |> maybe_put_integer("seed", opts[:seed])
-      |> maybe_put_string("response_format", minimax_response_format(opts[:response_format]))
-      |> maybe_put_boolean("prompt_optimizer", provider_opts[:prompt_optimizer])
-      |> maybe_put_subject_reference(provider_opts[:subject_reference])
-
-    request
-    |> put_in([Access.key!(:options), :json], body)
+    %{
+      "model" => model_id(model) || opts_map[:model],
+      "prompt" => prompt || opts_map[:prompt]
+    }
+    |> maybe_put_integer("n", opts_map[:n])
+    |> maybe_put_string("aspect_ratio", aspect_ratio)
+    |> maybe_put_integer("width", width)
+    |> maybe_put_integer("height", height)
+    |> maybe_put_integer("seed", opts_map[:seed])
+    |> maybe_put_string("response_format", minimax_response_format(opts_map[:response_format]))
+    |> maybe_put_boolean(
+      "prompt_optimizer",
+      option_lookup(opts_map, provider_opts, :prompt_optimizer)
+    )
+    |> maybe_put_subject_reference(option_lookup(opts_map, provider_opts, :subject_reference))
   end
 
-  @impl true
-  def decode_response({req, resp}) do
+  @spec decode_response(Request.t(), HTTPResponse.t()) ::
+          {:ok, Response.t()} | {:error, Exception.t()}
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
     body = ensure_parsed_body(resp.body)
 
     case minimax_error?(body) do
       {:error, error} ->
-        {req, error}
+        {:error, error}
 
       :ok ->
         case resp.status do
           200 ->
-            merged_response = decode_images_response(req, body)
-            {req, %{resp | body: merged_response}}
+            {:ok, decode_images_response(req, body)}
 
           status ->
-            err =
-              ReqLLM.Error.API.Response.exception(
-                reason: "MiniMax Images API error",
-                status: status,
-                response_body: resp.body
-              )
-
-            {req, err}
+            {:error,
+             ReqLLM.Error.API.Response.exception(
+               reason: "MiniMax Images API error",
+               status: status,
+               headers: HTTPResponse.take_headers(resp, ["retry-after"]),
+               response_body: resp.body
+             )}
         end
     end
-  end
-
-  @impl true
-  def decode_stream_event(_event, _model), do: []
-
-  @impl true
-  def attach_stream(_model, _context, _opts, _finch_name) do
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(parameter: "streaming not supported for :image")}
   end
 
   defp decode_images_response(req, %{} = body) do
@@ -125,8 +108,10 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
 
     base_response = %Response{
       id: Map.get(body, "id") || image_response_id(),
-      model: req.options[:model] || "unknown",
-      context: req.options[:context] || %Context{messages: []},
+      model: request_model_id(req),
+      context:
+        Request.get_private(req, :context) || Request.get_option(req, :context) ||
+          %Context{messages: []},
       message: message,
       object: nil,
       stream?: false,
@@ -269,6 +254,39 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
       "image_file" => Map.get(ref, "image_file", Map.get(ref, :image_file))
     }
   end
+
+  defp request_model_id(req) do
+    model_id(Request.get_private(req, :model) || Request.get_private(req, :req_llm_model)) ||
+      Request.get_option(req, :model) ||
+      "unknown"
+  end
+
+  defp model_id(%LLMDB.Model{} = model), do: model.provider_model_id || model.id
+  defp model_id(id) when is_binary(id), do: id
+  defp model_id(_other), do: nil
+
+  defp to_options_map(opts) when is_map(opts), do: opts
+  defp to_options_map(opts) when is_list(opts), do: Map.new(opts)
+  defp to_options_map(_other), do: %{}
+
+  defp provider_options(opts_map) do
+    case Map.get(opts_map, :provider_options, []) do
+      list when is_list(list) -> list
+      map when is_map(map) -> map
+      _other -> []
+    end
+  end
+
+  defp option_lookup(opts_map, provider_opts, key) do
+    case Map.fetch(opts_map, key) do
+      {:ok, value} when not is_nil(value) -> value
+      _other -> provider_opt_get(provider_opts, key)
+    end
+  end
+
+  defp provider_opt_get(opts, key) when is_list(opts), do: Keyword.get(opts, key)
+  defp provider_opt_get(opts, key) when is_map(opts), do: Map.get(opts, key)
+  defp provider_opt_get(_opts, _key), do: nil
 
   defp image_response_id do
     "img_" <> (:crypto.strong_rand_bytes(12) |> Base.url_encode64(padding: false))

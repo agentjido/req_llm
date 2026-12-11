@@ -1,6 +1,8 @@
 defmodule ReqLLM.SingleRequestParityTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Response
 
   @moduletag contract: :public_api
@@ -36,21 +38,31 @@ defmodule ReqLLM.SingleRequestParityTest do
           {:error, error}
 
         :error ->
-          request =
-            Req.new(
-              [url: "https://single-request.example/#{operation}", retry: false] ++
-                Keyword.get(opts, :req_http_options, [])
-            )
-            |> Req.Request.register_options([:operation, :dimensions, :provider_options])
-            |> Req.Request.merge_options(
+          options =
+            opts
+            |> Keyword.get(:http_options, [])
+            |> Map.new()
+            |> Map.merge(%{
+              retry: false,
               operation: operation,
               dimensions: opts[:dimensions],
               provider_options: [
                 dimensions: Keyword.get(controls, :prepared_dimensions, controls[:dimensions])
               ]
+            })
+
+          request =
+            HTTPRequest.new(
+              method: :post,
+              url: "https://single-request.example/#{operation}",
+              options: options,
+              private: %{
+                model: model,
+                req_llm_model: model,
+                operation: operation,
+                options: opts
+              }
             )
-            |> attach_embedding_usage(model, operation)
-            |> ReqLLM.Step.Telemetry.attach(model, Keyword.put(opts, :operation, operation))
 
           send(controls[:owner], {:preparation_finished_at, System.monotonic_time()})
           {:ok, request}
@@ -58,12 +70,10 @@ defmodule ReqLLM.SingleRequestParityTest do
     end
 
     @impl ReqLLM.Provider
+    def decode_response(_request, response), do: {:ok, response.body}
+
+    @impl ReqLLM.Provider
     def extract_usage(_body, _model), do: {:ok, %{input: 7, output: 0, total_tokens: 7}}
-
-    defp attach_embedding_usage(request, model, :embedding),
-      do: ReqLLM.Step.Usage.attach(request, model)
-
-    defp attach_embedding_usage(request, _model, _operation), do: request
   end
 
   setup_all do
@@ -95,7 +105,7 @@ defmodule ReqLLM.SingleRequestParityTest do
   for kind <- @kinds do
     @kind kind
 
-    test "#{kind} preserves its result and correlated Req telemetry" do
+    test "#{kind} preserves its result and correlated Finch telemetry" do
       response = success_response(@kind)
       assert call(@kind, request_options(response)) == {:ok, expected_result(@kind)}
       assert_receive {:prepared, operation, %LLMDB.Model{id: "single-request-parity"}, _, _}
@@ -110,7 +120,7 @@ defmodule ReqLLM.SingleRequestParityTest do
       assert stop_measurements.duration >= 0
       assert start_meta.operation == operation
       assert start_meta.provider == :typesafe
-      assert start_meta.transport == :req
+      assert start_meta.transport == :finch
       assert start_meta.server.path == "/#{operation}"
       assert stop_meta.request_id == start_meta.request_id
       assert stop_meta.operation == operation
@@ -125,7 +135,7 @@ defmodule ReqLLM.SingleRequestParityTest do
 
       opts =
         request_options(success_response(@kind), preparation_error: error)
-        |> Keyword.put(:req_http_options, adapter: fn _ -> flunk("unexpected send") end)
+        |> Keyword.put(:http_options, adapter: fn _ -> flunk("unexpected send") end)
 
       assert call(@kind, opts) == {:error, error}
       assert_receive {:prepared, _, _, _, _}
@@ -135,7 +145,7 @@ defmodule ReqLLM.SingleRequestParityTest do
     test "#{kind} retains its HTTP error type, status, body and text" do
       body = %{"error" => %{"message" => "invalid input"}}
       wire_body = if @kind == :speech, do: Jason.encode!(body), else: body
-      response = Req.Response.new(status: 422, body: wire_body)
+      response = HTTPResponse.new(status: 422, body: wire_body)
 
       assert {:error, %ReqLLM.Error.API.Request{} = error} =
                call(@kind, request_options(response))
@@ -152,20 +162,20 @@ defmodule ReqLLM.SingleRequestParityTest do
       refute_received {:telemetry, [:req_llm, :request, :exception], _, _}
     end
 
-    test "#{kind} passes transport errors through unchanged" do
+    test "#{kind} wraps transport errors and emits exception telemetry" do
       owner = self()
-      error = %Req.TransportError{reason: :closed}
+      error = %Mint.TransportError{reason: :closed}
 
       opts =
         request_options(success_response(@kind))
-        |> Keyword.put(:req_http_options,
-          adapter: fn request ->
+        |> Keyword.put(:http_options,
+          adapter: fn _request ->
             send(owner, :sent)
-            {request, error}
+            {:error, error}
           end
         )
 
-      assert call(@kind, opts) == {:error, error}
+      assert {:error, %ReqLLM.Error.API.Request{cause: ^error}} = call(@kind, opts)
       assert_receive :sent
       refute_received :sent
       assert_receive {:telemetry, [:req_llm, :request, :exception], _, _}
@@ -175,17 +185,17 @@ defmodule ReqLLM.SingleRequestParityTest do
       opts =
         request_options(success_response(@kind))
         |> Keyword.put(:total_timeout, 20)
-        |> Keyword.put(:req_http_options,
-          adapter: fn request ->
+        |> Keyword.put(:http_options,
+          adapter: fn _request ->
             Process.sleep(200)
-            {request, success_response(@kind)}
+            {:ok, success_response(@kind)}
           end
         )
 
       assert {:error, %ReqLLM.Error.API.Timeout{kind: :total, timeout: 20}} = call(@kind, opts)
       assert_receive {:telemetry, [:req_llm, :request, :exception], _, metadata}
       assert metadata.operation == operation(@kind)
-      assert metadata.transport == :req
+      assert metadata.transport == :finch
       refute_received {:telemetry, [:req_llm, :request, :stop], _, _}
     end
 
@@ -300,7 +310,7 @@ defmodule ReqLLM.SingleRequestParityTest do
             }} =
              call(
                :transcription,
-               request_options(Req.Response.new(status: 200, body: [:invalid]))
+               request_options(HTTPResponse.new(status: 200, body: [:invalid]))
              )
   end
 
@@ -348,17 +358,17 @@ defmodule ReqLLM.SingleRequestParityTest do
 
     [
       provider_options: Keyword.put(controls, :owner, owner),
-      req_http_options: [
-        adapter: fn request ->
+      http_options: [
+        adapter: fn _request ->
           send(owner, :sent)
-          {request, response}
+          {:ok, response}
         end
       ]
     ]
   end
 
   defp success_response(:single_embedding) do
-    Req.Response.new(
+    HTTPResponse.new(
       status: 200,
       body: %{"data" => [%{"index" => 0, "embedding" => [0.1, 0.2]}]},
       private: %{req_llm: %{usage: @usage}}
@@ -366,7 +376,7 @@ defmodule ReqLLM.SingleRequestParityTest do
   end
 
   defp success_response(:batch_embedding) do
-    Req.Response.new(
+    HTTPResponse.new(
       status: 200,
       body: %{
         "data" => [
@@ -378,13 +388,13 @@ defmodule ReqLLM.SingleRequestParityTest do
     )
   end
 
-  defp success_response(:speech), do: Req.Response.new(status: 200, body: @audio)
+  defp success_response(:speech), do: HTTPResponse.new(status: 200, body: @audio)
 
   defp success_response(:transcription) do
-    Req.Response.new(status: 200, body: %{"text" => "transcribed", "language" => "english"})
+    HTTPResponse.new(status: 200, body: %{"text" => "transcribed", "language" => "english"})
   end
 
-  defp success_response(kind), do: Req.Response.new(status: 200, body: expected_result(kind))
+  defp success_response(kind), do: HTTPResponse.new(status: 200, body: expected_result(kind))
 
   defp expected_result(:single_embedding), do: [0.1, 0.2]
   defp expected_result(:batch_embedding), do: [[0.1, 0.2], [0.3, 0.4]]

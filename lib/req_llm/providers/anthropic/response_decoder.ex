@@ -4,26 +4,21 @@ defmodule ReqLLM.Providers.Anthropic.ResponseDecoder do
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
   import ReqLLM.Providers.Anthropic.StructuredOutput, only: [extract_and_set_object: 2]
 
-  def decode_response({request, response}) do
-    case response.status do
-      status when status in 200..299 ->
-        decode_success_response(request, response)
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
 
-      status ->
-        decode_error_response(request, response, status)
-    end
+  @spec decode_response(Request.t(), HTTPResponse.t()) ::
+          {:ok, term()} | {:error, Exception.t()}
+  def decode_response(%Request{} = request, %HTTPResponse{status: status} = response)
+      when status in 200..299 do
+    decode_anthropic_response(request, response)
   end
 
-  defp decode_success_response(req, resp) do
-    operation = req.options[:operation]
-
-    case operation do
-      _ ->
-        decode_anthropic_response(req, resp, operation)
-    end
+  def decode_response(%Request{} = _request, %HTTPResponse{status: status} = response) do
+    decode_error_response(response, status)
   end
 
-  defp decode_error_response(req, resp, status) do
+  defp decode_error_response(resp, status) do
     reason =
       try do
         case Jason.decode(resp.body) do
@@ -35,92 +30,54 @@ defmodule ReqLLM.Providers.Anthropic.ResponseDecoder do
         _ -> "Anthropic API error"
       end
 
-    err = ReqLLM.HTTPErrorMapping.api_response(reason, status, resp.body)
-
-    {req, err}
+    headers = HTTPResponse.take_headers(resp, ["retry-after"])
+    {:error, ReqLLM.HTTPErrorMapping.api_response(reason, status, resp.body, headers: headers)}
   end
 
-  defp decode_anthropic_response(req, resp, operation) do
-    model_name = req.options[:model]
+  defp decode_anthropic_response(req, resp) do
+    operation = Request.get_private(req, :operation) || Request.get_option(req, :operation)
+    model = resolve_model(req)
+    body = ensure_parsed_body(resp.body)
 
-    # Handle case where model_name might be nil
-    model =
-      case model_name do
-        nil ->
-          case req.private[:req_llm_model] do
-            %LLMDB.Model{} = stored_model -> stored_model
-            _ -> %LLMDB.Model{id: "unknown", provider: :anthropic}
+    case ReqLLM.Providers.Anthropic.Response.decode_response(body, model) do
+      {:ok, response} ->
+        final_response =
+          case operation do
+            :object ->
+              extract_and_set_object(response, response_extract_opts(req))
+
+            _ ->
+              response
           end
 
-        model_name when is_binary(model_name) ->
-          %LLMDB.Model{id: model_name, provider: :anthropic}
-      end
+        {:ok, merge_response_with_context(req, final_response)}
 
-    is_streaming = req.options[:stream] == true
-
-    if is_streaming do
-      decode_streaming_response(req, resp, model_name)
-    else
-      decode_non_streaming_response(req, resp, model, operation)
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
-  defp decode_streaming_response(req, resp, model_name) do
-    # Similar structure to defaults but use Anthropic-specific stream handling
-    {stream, provider_meta} =
-      case resp.body do
-        %Stream{} = existing_stream ->
-          {existing_stream, %{}}
+  defp resolve_model(req) do
+    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+      %LLMDB.Model{} = stored_model ->
+        stored_model
 
-        _ ->
-          # Real-time streaming - use the stream created by Stream step
-          # The request has already been initiated by the initial Req.request call
-          # We just need to return the configured stream, not make another request
-          real_time_stream = Req.Request.get_private(req, :real_time_stream, [])
-
-          {real_time_stream, %{}}
-      end
-
-    response = %ReqLLM.Response{
-      id: "stream-#{System.unique_integer([:positive])}",
-      model: model_name,
-      context: req.options[:context] || %ReqLLM.Context{messages: []},
-      message: nil,
-      stream?: true,
-      stream: stream,
-      usage: %{
-        input_tokens: 0,
-        output_tokens: 0,
-        total_tokens: 0,
-        cached_tokens: 0,
-        reasoning_tokens: 0
-      },
-      finish_reason: nil,
-      provider_meta: provider_meta
-    }
-
-    {req, %{resp | body: response}}
+      _other ->
+        model_name = Request.get_option(req, :model) || "unknown"
+        %LLMDB.Model{id: model_name, provider: :anthropic}
+    end
   end
 
-  defp decode_non_streaming_response(req, resp, model, operation) do
-    body = ensure_parsed_body(resp.body)
-    {:ok, response} = ReqLLM.Providers.Anthropic.Response.decode_response(body, model)
-
-    final_response =
-      case operation do
-        :object ->
-          extract_and_set_object(response, req.options)
-
-        _ ->
-          response
-      end
-
-    merged_response = merge_response_with_context(req, final_response)
-    {req, %{resp | body: merged_response}}
+  defp response_extract_opts(req) do
+    Request.get_private(req, :options) || Map.to_list(req.options)
   end
 
   defp merge_response_with_context(req, response) do
-    context = req.options[:context] || %ReqLLM.Context{messages: []}
+    context =
+      Request.get_private(req, :context) ||
+        Request.get_option(req, :context) ||
+        %ReqLLM.Context{messages: []}
+
     ReqLLM.Context.merge_response(context, response)
   end
 end

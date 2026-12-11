@@ -11,79 +11,60 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
     ]
 
   import ReqLLM.Providers.Google.ModelSupport, only: [gemini_3_or_later?: 1, imagen_model_id?: 1]
-
-  import ReqLLM.Providers.Google.Options,
-    only: [interactions_request?: 1, validate_gemini_options!: 3]
-
+  import ReqLLM.Providers.Google.Options, only: [validate_gemini_options!: 3]
   import ReqLLM.Providers.Google.Schema, only: [put_schema_for_model: 3]
 
-  alias ReqLLM.Providers.Google.InteractionsAPI
+  @spec build_body(atom(), LLMDB.Model.t() | String.t() | nil, term(), keyword() | map()) :: map()
+  def build_body(operation, model, input, opts) do
+    opts_list = normalize_opts_list(opts)
+    opts_map = build_opts_map(opts_list)
+    model_name = extract_model_name(model)
+    effective_operation = operation || :chat
 
-  def encode_body(request) do
-    if interactions_request?(request) do
-      InteractionsAPI.encode_body(request)
-    else
-      opts_list = Enum.to_list(request.options)
+    validate_gemini_options!(effective_operation, model_name, opts_list)
 
-      validate_gemini_options!(
-        request.options[:operation] || :chat,
-        request.options[:model],
-        opts_list
-      )
+    case effective_operation do
+      :embedding ->
+        encode_embedding_body(model_name, input, opts_map)
 
-      body =
-        case request.options[:operation] do
-          :embedding ->
-            encode_embedding_body(request)
+      :image ->
+        encode_image_body(model_name, input, opts_map)
 
-          :image ->
-            encode_image_body(request)
+      :object ->
+        encode_object_body(model_name, input, opts_map)
 
-          :object ->
-            encode_object_body(request)
-
-          _ ->
-            encode_chat_body(request)
-        end
-
-      request
-      |> put_in([Access.key!(:options), :json], body)
+      _other ->
+        encode_chat_body(model, model_name, input, opts_map)
     end
   end
 
-  defp encode_image_body(request) do
-    if imagen_model_id?(request.options[:model]) do
-      encode_imagen_image_body(request)
+  defp encode_image_body(model_name, input, opts) do
+    if imagen_model_id?(model_name) do
+      encode_imagen_image_body(input, opts)
     else
-      encode_gemini_image_body(request)
+      encode_gemini_image_body(model_name, input, opts)
     end
   end
 
-  defp encode_gemini_image_body(request) do
-    model_name = request.options[:model]
-
+  defp encode_gemini_image_body(model_name, input, opts) do
     {system_instruction, contents} =
-      case request.options[:context] do
+      case resolve_context(input, opts) do
         %ReqLLM.Context{} = ctx ->
           messages = encode_context_messages_for_gemini(ctx, model_name)
           split_messages_for_gemini(messages, model_name)
 
-        _ ->
-          split_messages_for_gemini(request.options[:messages] || [], model_name)
+        _other ->
+          split_messages_for_gemini(opts[:messages] || [], model_name)
       end
-
-    # Note: We intentionally keep the role field in contents.
-    # Experiments show that including "role": "user" improves multi-image
-    # generation success rate (70% vs 50% for well-phrased prompts).
 
     generation_config =
       %{}
-      |> maybe_put_google_aspect_ratio(request.options[:aspect_ratio])
-      |> maybe_put_google_response_modalities(request.options[:response_modalities])
-      |> maybe_put(:candidateCount, image_candidate_count(request.options))
+      |> maybe_put_google_aspect_ratio(opts[:aspect_ratio])
+      |> maybe_put_google_response_modalities(opts[:response_modalities])
+      |> maybe_put(:candidateCount, image_candidate_count(opts))
       |> maybe_add_thinking_config(
-        request.options[:google_thinking_budget],
-        request.options[:google_thinking_level]
+        opts[:google_thinking_budget],
+        opts[:google_thinking_level]
       )
 
     generation_config = if generation_config != %{}, do: generation_config
@@ -94,8 +75,8 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
     |> maybe_put(:generationConfig, generation_config)
   end
 
-  defp encode_imagen_image_body(request) do
-    prompt = imagen_prompt(request.options[:context])
+  defp encode_imagen_image_body(input, opts) do
+    prompt = imagen_prompt(resolve_context(input, opts))
 
     if prompt == "" do
       raise ReqLLM.Error.Invalid.Parameter.exception(
@@ -105,23 +86,14 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
 
     parameters =
       %{}
-      |> maybe_put(:sampleCount, image_candidate_count(request.options))
-      |> maybe_put(:aspectRatio, request.options[:aspect_ratio])
-      |> maybe_put(:sampleImageSize, imagen_sample_image_size(request.options[:size]))
-      |> maybe_put(:outputOptions, imagen_output_options(request.options[:output_format]))
+      |> maybe_put(:sampleCount, image_candidate_count(opts))
+      |> maybe_put(:aspectRatio, opts[:aspect_ratio])
+      |> maybe_put(:sampleImageSize, imagen_sample_image_size(opts[:size]))
+      |> maybe_put(:outputOptions, imagen_output_options(opts[:output_format]))
 
     %{}
     |> Map.put(:instances, [%{prompt: prompt}])
     |> maybe_put(:parameters, if(parameters == %{}, do: nil, else: parameters))
-  end
-
-  defp image_candidate_count(opts) when is_list(opts) do
-    if Keyword.get(opts, :image_n_provided, false) do
-      case Keyword.fetch(opts, :n) do
-        {:ok, value} -> value
-        :error -> nil
-      end
-    end
   end
 
   defp image_candidate_count(opts) when is_map(opts) do
@@ -129,8 +101,6 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
       Map.get(opts, :n)
     end
   end
-
-  defp image_candidate_count(_), do: nil
 
   defp imagen_prompt(%ReqLLM.Context{} = context) do
     messages = ReqLLM.Context.to_list(context)
@@ -216,16 +186,14 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
 
   defp maybe_put_google_response_modalities(config, _), do: config
 
-  defp encode_chat_body(request) do
-    model_name = request.options[:model]
-
-    grounding_tools = build_grounding_tools(request.options[:google_grounding])
-    url_context_tools = build_url_context_tools(request.options[:google_url_context])
+  defp encode_chat_body(model, model_name, input, opts) do
+    grounding_tools = build_grounding_tools(opts[:google_grounding])
+    url_context_tools = build_url_context_tools(opts[:google_url_context])
     builtin_tools = grounding_tools ++ url_context_tools
-    tool_config = build_google_tool_config(request.options[:tool_choice])
+    tool_config = build_google_tool_config(opts[:tool_choice])
 
     tools_data =
-      case request.options[:tools] do
+      case opts[:tools] do
         tools when is_list(tools) and tools != [] ->
           user_tools = [
             %{functionDeclarations: Enum.map(tools, &ReqLLM.Tool.to_schema(&1, :google))}
@@ -233,7 +201,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
 
           tool_config =
             if grounding_tools != [] and
-                 gemini_3_or_later?(request.options[:model_struct] || model_name) do
+                 gemini_3_or_later?(opts[:model_struct] || model || model_name) do
               enable_server_tool_history(tool_config)
             else
               tool_config
@@ -242,7 +210,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
           %{tools: builtin_tools ++ user_tools}
           |> maybe_put(:toolConfig, tool_config)
 
-        _ ->
+        _other ->
           case builtin_tools do
             [] ->
               %{}
@@ -257,51 +225,50 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
       get_in(tools_data, [:toolConfig, :includeServerSideToolInvocations]) == true
 
     {system_instruction, contents} =
-      case request.options[:context] do
+      case resolve_context(input, opts) do
         %ReqLLM.Context{} = ctx ->
           messages = encode_context_messages_for_gemini(ctx, model_name)
           split_messages_for_gemini(messages, model_name, replay_function_history?)
 
-        _ ->
-          messages = request.options[:messages] || []
+        _other ->
+          messages = opts[:messages] || []
           split_messages_for_gemini(messages, model_name, replay_function_history?)
       end
 
-    # Build generationConfig with Gemini-specific parameter names
     generation_config =
       %{}
-      |> maybe_put(:temperature, request.options[:temperature])
-      |> maybe_put(:maxOutputTokens, request.options[:max_tokens])
-      |> maybe_put(:topP, request.options[:top_p])
-      |> maybe_put(:topK, request.options[:top_k])
-      |> maybe_put(:candidateCount, candidate_count(model_name, request.options))
+      |> maybe_put(:temperature, opts[:temperature])
+      |> maybe_put(:maxOutputTokens, opts[:max_tokens])
+      |> maybe_put(:topP, opts[:top_p])
+      |> maybe_put(:topK, opts[:top_k])
+      |> maybe_put(:candidateCount, candidate_count(model_name, opts))
       |> maybe_add_thinking_config(
-        request.options[:google_thinking_budget],
-        request.options[:google_thinking_level],
-        Access.get(request.options, :google_include_thoughts, true)
+        opts[:google_thinking_budget],
+        opts[:google_thinking_level],
+        Map.get(opts, :google_include_thoughts, true)
       )
 
     %{}
-    |> maybe_put(:cachedContent, request.options[:cached_content])
+    |> maybe_put(:cachedContent, opts[:cached_content])
     |> maybe_put(:systemInstruction, system_instruction)
     |> Map.put(:contents, contents)
     |> Map.merge(tools_data)
     |> maybe_put(:generationConfig, generation_config)
-    |> maybe_put(:safetySettings, request.options[:google_safety_settings])
-    |> maybe_put(:labels, request.options[:labels])
+    |> maybe_put(:safetySettings, opts[:google_safety_settings])
+    |> maybe_put(:labels, opts[:labels])
   end
 
-  defp encode_embedding_body(request) do
-    text = request.options[:text]
-    model_id = request.options[:id] || request.options[:model]
+  defp encode_embedding_body(model_name, input, opts) do
+    text = input || opts[:text]
+    model_id = opts[:id] || model_name
 
     build_embedding_body = fn t ->
       %{
         model: "models/#{model_id}",
         content: %{parts: [%{text: t}]}
       }
-      |> maybe_put(:outputDimensionality, request.options[:dimensions])
-      |> maybe_put(:taskType, request.options[:task_type])
+      |> maybe_put(:outputDimensionality, opts[:dimensions])
+      |> maybe_put(:taskType, opts[:task_type])
     end
 
     case text do
@@ -314,24 +281,18 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
     end
   end
 
-  defp encode_object_body(request) do
-    model_name = request.options[:model]
-
+  defp encode_object_body(model_name, input, opts) do
     {system_instruction, contents} =
-      case request.options[:context] do
+      case resolve_context(input, opts) do
         %ReqLLM.Context{} = ctx ->
           messages = encode_context_messages_for_gemini(ctx, model_name)
           split_messages_for_gemini(messages, model_name)
 
-        _ ->
-          split_messages_for_gemini(request.options[:messages] || [], model_name)
+        _other ->
+          split_messages_for_gemini(opts[:messages] || [], model_name)
       end
 
-    compiled_schema =
-      case request.options do
-        opts when is_map(opts) -> Map.get(opts, :compiled_schema)
-        opts when is_list(opts) -> Keyword.get(opts, :compiled_schema)
-      end
+    compiled_schema = Map.get(opts, :compiled_schema)
 
     if !compiled_schema do
       raise ArgumentError, "Missing :compiled_schema in request options for :object operation"
@@ -339,30 +300,30 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
 
     generation_config =
       %{responseMimeType: "application/json"}
-      |> maybe_put(:candidateCount, candidate_count(model_name, []))
-      |> maybe_put(:temperature, request.options[:temperature])
-      |> maybe_put(:maxOutputTokens, request.options[:max_tokens])
-      |> maybe_put(:topP, request.options[:top_p])
-      |> maybe_put(:topK, request.options[:top_k])
+      |> maybe_put(:candidateCount, candidate_count(model_name, %{}))
+      |> maybe_put(:temperature, opts[:temperature])
+      |> maybe_put(:maxOutputTokens, opts[:max_tokens])
+      |> maybe_put(:topP, opts[:top_p])
+      |> maybe_put(:topK, opts[:top_k])
       |> maybe_add_thinking_config(
-        request.options[:google_thinking_budget],
-        request.options[:google_thinking_level],
+        opts[:google_thinking_budget],
+        opts[:google_thinking_level],
         false
       )
       |> put_schema_for_model(model_name, compiled_schema)
 
     %{}
-    |> maybe_put(:cachedContent, request.options[:cached_content])
+    |> maybe_put(:cachedContent, opts[:cached_content])
     |> maybe_put(:systemInstruction, system_instruction)
     |> Map.put(:contents, contents)
-    |> Map.merge(gemini_3_object_tools(model_name, request))
+    |> Map.merge(gemini_3_object_tools(model_name, opts))
     |> maybe_put(:generationConfig, generation_config)
-    |> maybe_put(:safetySettings, request.options[:google_safety_settings])
-    |> maybe_put(:labels, request.options[:labels])
+    |> maybe_put(:safetySettings, opts[:google_safety_settings])
+    |> maybe_put(:labels, opts[:labels])
   end
 
-  defp gemini_3_object_tools(model_name, request) do
-    tools = request.options[:tools]
+  defp gemini_3_object_tools(model_name, opts) do
+    tools = opts[:tools]
 
     if gemini_3_or_later?(model_name) and is_list(tools) and tools != [] do
       %{
@@ -370,7 +331,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
           %{functionDeclarations: Enum.map(tools, &ReqLLM.Tool.to_schema(&1, :google))}
         ]
       }
-      |> maybe_put(:toolConfig, build_google_tool_config(request.options[:tool_choice]))
+      |> maybe_put(:toolConfig, build_google_tool_config(opts[:tool_choice]))
     else
       %{}
     end
@@ -391,7 +352,6 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
     Map.put(tool_config || %{}, :includeServerSideToolInvocations, true)
   end
 
-  # Helper to build Google toolConfig from OpenAI-style tool_choice
   defp build_google_tool_config(nil), do: nil
 
   defp build_google_tool_config(%{type: "function", function: %{name: name}}) do
@@ -454,4 +414,30 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
         })
     end
   end
+
+  defp normalize_opts_list(opts) when is_list(opts), do: opts
+  defp normalize_opts_list(opts) when is_map(opts), do: Enum.to_list(opts)
+  defp normalize_opts_list(_other), do: []
+
+  defp build_opts_map(opts_list) do
+    top_level = Map.new(opts_list)
+
+    case Map.get(top_level, :provider_options) do
+      provider_opts when is_list(provider_opts) ->
+        Map.merge(Map.new(provider_opts), top_level)
+
+      provider_opts when is_map(provider_opts) ->
+        Map.merge(provider_opts, top_level)
+
+      _other ->
+        top_level
+    end
+  end
+
+  defp extract_model_name(%LLMDB.Model{id: id}), do: id
+  defp extract_model_name(name) when is_binary(name), do: name
+  defp extract_model_name(_other), do: nil
+
+  defp resolve_context(%ReqLLM.Context{} = ctx, _opts), do: ctx
+  defp resolve_context(_input, opts), do: opts[:context]
 end

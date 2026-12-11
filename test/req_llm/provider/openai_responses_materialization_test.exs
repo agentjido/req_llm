@@ -270,8 +270,7 @@ defmodule ReqLLM.Provider.OpenAIResponsesMaterializationTest do
     assert ToolCall.args_json(scalar) == ~s("draft")
     assert ToolCall.args_json(empty) == "{}"
     assert ToolCall.args_map(builtin) == %{"action" => %{"query" => "docs", "type" => "search"}}
-    # Function calls carry no metadata; the builtin call keeps only the
-    # provider status the OTel tool span reads.
+
     assert Enum.map(response.message.tool_calls, &ToolCall.metadata/1) ==
              [%{}, %{}, %{}, %{status: "completed"}]
 
@@ -552,23 +551,22 @@ defmodule ReqLLM.Provider.OpenAIResponsesMaterializationTest do
   defp decode(body, model, opts \\ []) do
     context = Keyword.get(opts, :context, Context.new())
 
-    request = %Req.Request{
-      method: :post,
-      url: URI.parse("https://api.openai.com/v1/responses"),
-      headers: %{},
-      body: {:json, %{}},
-      options: %{
-        model: Keyword.get(opts, :request_model, model.id),
-        context: context,
-        operation: Keyword.get(opts, :operation, :chat),
-        compiled_schema: Keyword.get(opts, :compiled_schema)
-      },
-      private: %{req_llm_model: model}
-    }
+    request =
+      ReqLLM.HTTP.Request.new(
+        method: :post,
+        url: "https://api.openai.com/v1/responses",
+        options: %{
+          model: Keyword.get(opts, :request_model, model.id),
+          context: context,
+          operation: Keyword.get(opts, :operation, :chat),
+          compiled_schema: Keyword.get(opts, :compiled_schema)
+        },
+        private: %{req_llm_model: model}
+      )
 
-    http_response = %Req.Response{status: 200, headers: %{}, body: body}
-    {_request, decoded} = ResponsesAPI.decode_response({request, http_response})
-    decoded.body
+    http_response = ReqLLM.HTTP.Response.new(status: 200, body: body)
+    {:ok, decoded} = ResponsesAPI.decode_response(request, http_response)
+    decoded
   end
 
   defp semantic_projection(response) do

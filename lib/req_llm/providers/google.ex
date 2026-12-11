@@ -117,7 +117,6 @@ defmodule ReqLLM.Providers.Google do
   alias ReqLLM.Providers.Google.RequestPreparation
   alias ReqLLM.Providers.Google.ResponseDecoder
   alias ReqLLM.Providers.Google.StreamDecoder
-  alias ReqLLM.Providers.Google.StreamRequest
   alias ReqLLM.Providers.Google.Usage
 
   use ReqLLM.Provider,
@@ -349,10 +348,6 @@ defmodule ReqLLM.Providers.Google do
   def evaluation_protocols, do: ["google_decisions"]
 
   @impl ReqLLM.Provider
-  def attach(%Req.Request{} = request, model_input, user_opts),
-    do: RequestPreparation.attach(request, model_input, user_opts)
-
-  @impl ReqLLM.Provider
   def extract_usage(body, model), do: Usage.extract_usage(body, model)
 
   def pre_validate_options(operation, model, opts),
@@ -362,9 +357,9 @@ defmodule ReqLLM.Providers.Google do
   def translate_options(operation, model, opts),
     do: Options.translate_options(operation, model, opts)
 
-  # Req pipeline steps
   @impl ReqLLM.Provider
-  def encode_body(request), do: RequestEncoder.encode_body(request)
+  def build_body(operation, model, input, opts),
+    do: RequestEncoder.build_body(operation, model, input, opts)
 
   @doc false
   def validate_interactions_gemini_options!(operation, model, opts),
@@ -374,7 +369,14 @@ defmodule ReqLLM.Providers.Google do
   def supports_xhigh_thinking?(model), do: ModelSupport.supports_xhigh_thinking?(model)
 
   @impl ReqLLM.Provider
-  def decode_response({req, resp}), do: ResponseDecoder.decode_response({req, resp})
+  def decode_response(request, response),
+    do: ResponseDecoder.decode_response(request, response)
+
+  @doc false
+  @spec decode_body(term(), LLMDB.Model.t(), keyword()) ::
+          {:ok, term()} | {:error, Exception.t()}
+  def decode_body(body, %LLMDB.Model{} = model, opts \\ []),
+    do: ResponseDecoder.decode_body(body, model, opts)
 
   @doc false
   @spec buffered_output(term(), LLMDB.Model.t(), keyword()) :: {[ReqLLM.StreamChunk.t()], map()}
@@ -383,10 +385,6 @@ defmodule ReqLLM.Providers.Google do
   @doc false
   def put_raw_finish_provider_meta(%ReqLLM.Response{} = response, body) when is_map(body),
     do: ResponseDecoder.put_raw_finish_provider_meta(response, body)
-
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name),
-    do: StreamRequest.attach_stream(model, context, opts, finch_name)
 
   @impl ReqLLM.Provider
   def parse_stream_protocol(chunk, state), do: StreamDecoder.parse_stream_protocol(chunk, state)

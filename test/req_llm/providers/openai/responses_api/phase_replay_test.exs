@@ -1,12 +1,12 @@
 defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import ReqLLM.Test.OpenAI.ResponsesAPIHelpers,
-    only: [build_request: 1, build_response: 2, decode_stream_events: 2, phased_message_item: 3]
+    only: [build_body: 1, decode_response: 2, decode_stream_events: 2, phased_message_item: 3]
 
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
-  describe "phase replay - encode_body/1" do
+  describe "phase replay - build_body/4" do
     test "includes phase when assistant metadata has a single phase" do
       assistant_msg = %ReqLLM.Message{
         role: :assistant,
@@ -20,10 +20,11 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
       }
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
-      request = build_request(context: context, provider_options: [store: false])
 
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [context: context, provider_options: [store: false]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert Enum.at(body["input"], 0) == %{
                "role" => "assistant",
@@ -61,10 +62,11 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
       }
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
-      request = build_request(context: context, provider_options: [store: false])
 
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [context: context, provider_options: [store: false]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert Enum.take(body["input"], 2) == [
                %{
@@ -99,13 +101,12 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, decoded_resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, decoded} = decode_response(200, response_body)
 
-      request =
-        build_request(context: decoded_resp.body.context, provider_options: [store: false])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [context: decoded.context, provider_options: [store: false]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["input"] == [
                %{
@@ -145,16 +146,16 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, decoded} = decode_response(200, response_body)
 
-      assert resp.body.message.content == [
+      assert decoded.message.content == [
                ContentPart.text(@preamble, %{phase: "commentary"}),
                ContentPart.text(@answer, %{phase: "final_answer"})
              ]
 
-      assert ReqLLM.Response.text(resp.body) == @preamble <> @answer
+      assert ReqLLM.Response.text(decoded) == @preamble <> @answer
 
-      assert resp.body.message.metadata[:phase_items] == [
+      assert decoded.message.metadata[:phase_items] == [
                %{
                  "phase" => "commentary",
                  "content" => [%{"type" => "output_text", "text" => @preamble}]
@@ -183,9 +184,9 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, decoded} = decode_response(200, response_body)
 
-      assert resp.body.message.content == [
+      assert decoded.message.content == [
                %ContentPart{type: :text, text: "First item. Second item."}
              ]
     end
@@ -226,9 +227,9 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, decoded} = decode_response(200, response_body)
 
-      assert resp.body.message.content == [
+      assert decoded.message.content == [
                ContentPart.text(
                  "I’ll investigate the failed deployment broadly.",
                  %{phase: "commentary"}
@@ -239,7 +240,7 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
                )
              ]
 
-      assert [%{id: "call_1"}, %{id: "call_2"}] = resp.body.message.tool_calls
+      assert [%{id: "call_1"}, %{id: "call_2"}] = decoded.message.tool_calls
     end
 
     test "labels only the items that carry a phase in a mixed response" do
@@ -256,15 +257,15 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, decoded} = decode_response(200, response_body)
 
-      assert resp.body.message.content == [
+      assert decoded.message.content == [
                ContentPart.text(@preamble, %{phase: "commentary"}),
                ContentPart.text(@answer)
              ]
 
-      refute Map.has_key?(resp.body.message.metadata, :phase)
-      refute Map.has_key?(resp.body.message.metadata, :phase_items)
+      refute Map.has_key?(decoded.message.metadata, :phase)
+      refute Map.has_key?(decoded.message.metadata, :phase_items)
     end
 
     test "stamps streamed text with the phase and output index of its item", %{model: model} do
@@ -429,8 +430,8 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
-      stripped = %{resp.body.message | metadata: %{}}
+      assert {:ok, decoded} = decode_response(200, response_body)
+      stripped = %{decoded.message | metadata: %{}}
 
       assert encode_input([stripped]) ==
                Enum.map(output, fn item ->
@@ -494,14 +495,11 @@ defmodule Provider.OpenAI.ResponsesAPI.PhaseReplayTest do
   end
 
   defp encode_input(messages) do
-    request =
-      build_request(
-        context: %ReqLLM.Context{messages: messages},
-        provider_options: [store: false]
-      )
-
-    request
-    |> ResponsesAPI.encode_body()
+    [
+      context: %ReqLLM.Context{messages: messages},
+      provider_options: [store: false]
+    ]
+    |> build_body()
     |> ReqLLM.Test.Helpers.json_body()
     |> Map.fetch!("input")
   end

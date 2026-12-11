@@ -6,6 +6,8 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
   alias ReqLLM.Provider.ObjectExtraction
 
   @doc false
+  @spec prepare_json_schema_request(term(), term(), map(), keyword()) ::
+          {:ok, ReqLLM.HTTP.Request.t()} | {:error, Exception.t()}
   def prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
     json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
 
@@ -30,6 +32,7 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
   end
 
   @doc false
+  @spec validate_object_context(term()) :: :ok | {:error, Exception.t()}
   def validate_object_context(prompt) do
     with {:ok, context} <- ReqLLM.Context.normalize(prompt, []) do
       case last_non_system_message(context) do
@@ -37,7 +40,8 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
           {:error,
            ReqLLM.Error.Invalid.Parameter.exception(
              parameter:
-               "Anthropic generate_object/4 does not support contexts ending with an assistant message. Append a user message requesting the structured output."
+               "Anthropic generate_object/4 does not support contexts ending with an " <>
+                 "assistant message. Append a user message requesting the structured output."
            )}
 
         _message ->
@@ -56,7 +60,7 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
 
   @doc false
   @spec prepare_strict_tool_request(LLMDB.Model.t() | String.t(), any(), any(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, any()}
+          {:ok, ReqLLM.HTTP.Request.t()} | {:error, any()}
   def prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts) do
     schema =
       compiled_schema.schema

@@ -1,34 +1,35 @@
 defmodule ReqLLM.Providers.Anthropic.OAuth do
   @moduledoc false
 
+  alias ReqLLM.HTTP.Response
+  alias ReqLLM.OAuth
+
   @client_id "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
   @token_url "https://platform.claude.com/v1/oauth/token"
 
-  @spec refresh(map(), keyword()) :: {:ok, map()} | {:error, String.t()}
-  def refresh(credentials, opts) when is_map(credentials) do
-    refresh_token = credentials[:refresh]
+  @spec refresh(map(), keyword() | map()) :: {:ok, map()} | {:error, String.t()}
+  def refresh(credentials, opts \\ []) when is_map(credentials) do
+    refresh_token = credentials[:refresh] || credentials["refresh"]
 
     if blank?(refresh_token) do
       {:error, "Anthropic OAuth credentials are missing a refresh token"}
     else
-      http_options = Keyword.get(opts, :oauth_http_options, [])
-
-      case Req.post(
+      case OAuth.post_token(
              [
                url: @token_url,
-               redirect: false,
                headers: [{"content-type", "application/json"}],
                json: %{
                  grant_type: "refresh_token",
                  client_id: @client_id,
                  refresh_token: refresh_token
                }
-             ] ++ http_options
+             ],
+             opts
            ) do
-        {:ok, %Req.Response{status: status, body: body}} when status in 200..299 ->
+        {:ok, %Response{status: status, body: body}} when status in 200..299 ->
           decode_refresh_body(body)
 
-        {:ok, %Req.Response{status: status, body: body}} ->
+        {:ok, %Response{status: status, body: body}} ->
           {:error, refresh_error(status, body)}
 
         {:error, exception} ->

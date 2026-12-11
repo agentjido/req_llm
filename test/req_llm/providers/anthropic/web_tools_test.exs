@@ -8,14 +8,12 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
   alias ReqLLM.Providers.Anthropic
 
   describe "web fetch tool" do
-    test "encode_body with web_fetch configuration" do
+    test "build_body with web_fetch configuration" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-6")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           provider_options: [
             web_fetch: %{
@@ -23,11 +21,8 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
               allowed_domains: ["example.com", "docs.example.com"]
             }
           ]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       assert is_list(decoded["tools"])
       assert length(decoded["tools"]) == 1
@@ -39,14 +34,12 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
       assert web_fetch_tool["allowed_domains"] == ["example.com", "docs.example.com"]
     end
 
-    test "encode_body with web_fetch citations and max_content_tokens" do
+    test "build_body with web_fetch citations and max_content_tokens" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-6")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           provider_options: [
             web_fetch: %{
@@ -54,34 +47,26 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
               citations: %{enabled: true}
             }
           ]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       [web_fetch_tool] = decoded["tools"]
       assert web_fetch_tool["max_content_tokens"] == 50_000
       assert web_fetch_tool["citations"] == %{"enabled" => true}
     end
 
-    test "encode_body with web_fetch defaults (empty config)" do
+    test "build_body with web_fetch defaults (empty config)" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-6")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           provider_options: [
             web_fetch: %{}
           ]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       [web_fetch_tool] = decoded["tools"]
       assert web_fetch_tool["type"] == "web_fetch_20260209"
@@ -89,7 +74,7 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
       refute Map.has_key?(web_fetch_tool, "max_uses")
     end
 
-    test "encode_body with both regular tools and web_fetch" do
+    test "build_body with both regular tools and web_fetch" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-6")
       context = context_fixture()
 
@@ -101,20 +86,15 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
           callback: fn _ -> {:ok, "sunny"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           tools: [tool],
           provider_options: [
             web_fetch: %{max_uses: 2}
           ]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       assert length(decoded["tools"]) == 2
       [regular_tool, web_fetch_tool] = decoded["tools"]
@@ -124,24 +104,19 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
       assert web_fetch_tool["max_uses"] == 2
     end
 
-    test "encode_body with web_fetch and web_search combined" do
+    test "build_body with web_fetch and web_search combined" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-6")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           provider_options: [
             web_search: %{max_uses: 5},
             web_fetch: %{max_uses: 3}
           ]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       assert length(decoded["tools"]) == 2
       tool_types = Enum.map(decoded["tools"], & &1["type"])
@@ -151,14 +126,12 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
   end
 
   describe "web search tool" do
-    test "encode_body with web_search configuration" do
+    test "build_body with web_search configuration" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           provider_options: [
             web_search: %{
@@ -166,11 +139,8 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
               allowed_domains: ["wikipedia.org", "britannica.com"]
             }
           ]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       assert is_list(decoded["tools"])
       assert length(decoded["tools"]) == 1
@@ -182,7 +152,7 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
       assert web_search_tool["allowed_domains"] == ["wikipedia.org", "britannica.com"]
     end
 
-    test "encode_body with web_search and user location" do
+    test "build_body with web_search and user location" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
@@ -194,10 +164,8 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
         timezone: "America/Los_Angeles"
       }
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           provider_options: [
             web_search: %{
@@ -205,16 +173,12 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
               user_location: user_location
             }
           ]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       [web_search_tool] = decoded["tools"]
       assert web_search_tool["type"] == "web_search_20250305"
       assert web_search_tool["max_uses"] == 3
-      # After JSON encoding/decoding, keys become strings
       assert web_search_tool["user_location"]["type"] == "approximate"
       assert web_search_tool["user_location"]["city"] == "San Francisco"
       assert web_search_tool["user_location"]["region"] == "California"
@@ -222,25 +186,20 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
       assert web_search_tool["user_location"]["timezone"] == "America/Los_Angeles"
     end
 
-    test "encode_body with web_search and blocked_domains" do
+    test "build_body with web_search and blocked_domains" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           provider_options: [
             web_search: %{
               blocked_domains: ["untrustedsource.com"]
             }
           ]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       [web_search_tool] = decoded["tools"]
       assert web_search_tool["type"] == "web_search_20250305"
@@ -248,7 +207,7 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
       refute Map.has_key?(web_search_tool, "max_uses")
     end
 
-    test "encode_body with both regular tools and web_search" do
+    test "build_body with both regular tools and web_search" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
@@ -262,20 +221,15 @@ defmodule ReqLLM.Providers.Anthropic.WebToolsTest do
           callback: fn _ -> {:ok, "Sunny"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           tools: [tool],
           provider_options: [
             web_search: %{max_uses: 5}
           ]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       assert is_list(decoded["tools"])
       assert length(decoded["tools"]) == 2

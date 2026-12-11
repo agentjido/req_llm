@@ -3,12 +3,13 @@ defmodule ReqLLM.Kino.FormsTest do
 
   import Kino.Test
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Kino, as: Notebook
   alias ReqLLM.Kino.{Comparison, Image, ModelPicker, Prompt}
   alias ReqLLM.Response
   alias ReqLLM.Test.Models
 
-  @http_options [req_http_options: [plug: {Req.Test, __MODULE__}]]
   @jpeg <<0xFF, 0xD8, 0xFF, 0xD9>>
 
   setup_all do
@@ -18,9 +19,6 @@ defmodule ReqLLM.Kino.FormsTest do
   end
 
   setup :configure_livebook_bridge
-  setup :set_req_test_to_shared
-
-  defp set_req_test_to_shared(context), do: Req.Test.set_req_test_to_shared(context)
 
   test "a prompt sends only on submit and keeps the text response available" do
     owner = self()
@@ -32,9 +30,9 @@ defmodule ReqLLM.Kino.FormsTest do
       if prior_key, do: System.put_env(env_key, prior_key), else: System.delete_env(env_key)
     end)
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      auth = Plug.Conn.get_req_header(conn, "authorization")
+    adapter = fn req ->
+      body = IO.iodata_to_binary(req.body)
+      auth = Request.get_header(req, "authorization")
       send(owner, {:request, self(), auth, Jason.decode!(body)})
 
       receive do
@@ -43,10 +41,10 @@ defmodule ReqLLM.Kino.FormsTest do
         1_000 -> flunk("The test did not release the request.")
       end
 
-      completion(conn, "Fixture answer")
-    end)
+      completion("Fixture answer")
+    end
 
-    form = Prompt.new("openai:gpt-4o-mini", request_options: @http_options)
+    form = Prompt.new("openai:gpt-4o-mini", request_options: [http_options: [adapter: adapter]])
     {control, ref} = render_form(form)
     assert Notebook.result(form) == :idle
 
@@ -59,7 +57,7 @@ defmodule ReqLLM.Kino.FormsTest do
 
     push(control, :submit, %{prompt: "What is Livebook?", system: "Answer in one sentence."})
 
-    assert_receive {:request, worker, ["Bearer fixture-openai-key"],
+    assert_receive {:request, worker, "Bearer fixture-openai-key",
                     %{
                       "input" => [
                         %{
@@ -89,15 +87,15 @@ defmodule ReqLLM.Kino.FormsTest do
   test "an image form uses the image endpoint and the returned MIME type" do
     owner = self()
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      send(owner, {conn.request_path, Jason.decode!(body)})
-      Req.Test.json(conn, %{"created" => 1, "data" => [%{"b64_json" => Base.encode64(@jpeg)}]})
-    end)
+    adapter = fn req ->
+      body = IO.iodata_to_binary(req.body)
+      send(owner, {Request.build_uri(req).path, Jason.decode!(body)})
+      HTTPTest.json(%{"created" => 1, "data" => [%{"b64_json" => Base.encode64(@jpeg)}]})
+    end
 
     form =
       Image.new("openai:gpt-image-2",
-        request_options: [output_format: :jpeg] ++ @http_options
+        request_options: [output_format: :jpeg, http_options: [adapter: adapter]]
       )
 
     {control, ref} = render_form(form)
@@ -130,20 +128,21 @@ defmodule ReqLLM.Kino.FormsTest do
   test "a comparison preserves order and displays an error beside a successful reply" do
     owner = self()
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      %{"model" => model, "input" => input} = Jason.decode!(body)
+    adapter = fn req ->
+      %{"model" => model, "input" => input} =
+        req.body |> IO.iodata_to_binary() |> Jason.decode!()
+
       send(owner, {model, input})
 
       case model do
-        "gpt-5.4-mini" -> completion(conn, "Fixture answer")
-        "gpt-5.4" -> Plug.Conn.send_resp(conn, 401, "fixture-private-error-body")
+        "gpt-5.4-mini" -> completion("Fixture answer")
+        "gpt-5.4" -> HTTPTest.text(401, "fixture-private-error-body")
       end
-    end)
+    end
 
     form =
       Comparison.new(["openai:gpt-5.4", "openai:gpt-5.4-mini"],
-        request_options: @http_options
+        request_options: [http_options: [adapter: adapter]]
       )
 
     {control, ref} = render_form(form)
@@ -222,8 +221,8 @@ defmodule ReqLLM.Kino.FormsTest do
     send(control.destination, {:event, control.ref, %{origin: "test", type: type, data: data}})
   end
 
-  defp completion(conn, text) do
-    Req.Test.json(conn, %{
+  defp completion(text) do
+    HTTPTest.json(%{
       "id" => "fixture",
       "object" => "response",
       "model" => "gpt-5.4-mini",

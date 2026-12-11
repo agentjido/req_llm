@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.GoogleAuthTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Google
 
   @moduletag provider: :google
@@ -22,16 +23,13 @@ defmodule ReqLLM.Providers.GoogleAuthTest do
     authentication_assertions =
       if mode == false do
         quote do
-          assert var!(request).options[:params][:key] == "google-auth-secret"
-          assert Req.Request.get_header(var!(request), "x-goog-api-key") == []
+          assert var!(request).params[:key] == "google-auth-secret"
+          assert Request.get_header(var!(request), "x-goog-api-key") == nil
         end
       else
         quote do
-          refute Keyword.has_key?(var!(request).options[:params] || [], :key)
-
-          assert Req.Request.get_header(var!(request), "x-goog-api-key") == [
-                   "google-auth-secret"
-                 ]
+          refute Keyword.has_key?(var!(request).params, :key)
+          assert Request.get_header(var!(request), "x-goog-api-key") == "google-auth-secret"
         end
       end
 
@@ -44,10 +42,10 @@ defmodule ReqLLM.Providers.GoogleAuthTest do
           api_key: "google-auth-secret",
           compiled_schema: schema,
           base_url: "https://proxy.example.com/v1beta",
-          req_http_options: [headers: [{"x-custom-header", "preserved"}]]
+          http_options: [headers: [{"x-custom-header", "preserved"}]]
         ] ++ unquote(provider_options)
 
-      assert {:ok, request} =
+      assert {:ok, %Request{} = request} =
                Google.prepare_request(
                  unquote(operation),
                  "google:#{model_id}",
@@ -55,9 +53,9 @@ defmodule ReqLLM.Providers.GoogleAuthTest do
                  opts
                )
 
-      assert request.url.path == "/models/#{model_id}:#{unquote(endpoint)}"
-      assert request.options[:base_url] == "https://proxy.example.com/v1beta"
-      assert Req.Request.get_header(request, "x-custom-header") == ["preserved"]
+      assert request.url == "/models/#{model_id}:#{unquote(endpoint)}"
+      assert request.base_url == "https://proxy.example.com/v1beta"
+      assert Request.get_header(request, "x-custom-header") == "preserved"
 
       unquote(authentication_assertions)
     end

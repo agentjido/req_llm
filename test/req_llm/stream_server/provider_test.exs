@@ -22,9 +22,7 @@ defmodule ReqLLM.StreamServer.ProviderTest.GoogleJsonProvider do
   def decode_stream_event(_event, _model), do: []
 
   def prepare_request(_op, _model, _data, _opts), do: {:error, :not_implemented}
-  def attach(_req, _model, _opts), do: {:error, :not_implemented}
-  def encode_body(_req), do: {:error, :not_implemented}
-  def decode_response(_resp), do: {:error, :not_implemented}
+  def decode_response(_req, _resp), do: {:error, :not_implemented}
 end
 
 defmodule ReqLLM.StreamServer.ProviderTest.OpenAIJsonProvider do
@@ -44,9 +42,7 @@ defmodule ReqLLM.StreamServer.ProviderTest.OpenAIJsonProvider do
   def decode_stream_event(_event, _model), do: []
 
   def prepare_request(_op, _model, _data, _opts), do: {:error, :not_implemented}
-  def attach(_req, _model, _opts), do: {:error, :not_implemented}
-  def encode_body(_req), do: {:error, :not_implemented}
-  def decode_response(_resp), do: {:error, :not_implemented}
+  def decode_response(_req, _resp), do: {:error, :not_implemented}
 end
 
 defmodule ReqLLM.StreamServer.ProviderTest.ProviderWithState do
@@ -84,9 +80,7 @@ defmodule ReqLLM.StreamServer.ProviderTest.ProviderWithState do
   end
 
   def prepare_request(_op, _model, _data, _opts), do: {:error, :not_implemented}
-  def attach(_req, _model, _opts), do: {:error, :not_implemented}
-  def encode_body(_req), do: {:error, :not_implemented}
-  def decode_response(_resp), do: {:error, :not_implemented}
+  def decode_response(_req, _resp), do: {:error, :not_implemented}
 end
 
 defmodule ReqLLM.StreamServer.ProviderTest do
@@ -138,9 +132,7 @@ defmodule ReqLLM.StreamServer.ProviderTest do
         @behaviour ReqLLM.Provider
 
         def prepare_request(_op, _model, _data, _opts), do: {:error, :not_implemented}
-        def attach(_req, _model, _opts), do: {:error, :not_implemented}
-        def encode_body(_req), do: {:error, :not_implemented}
-        def decode_response(_resp), do: {:error, :not_implemented}
+        def decode_response(_req, _resp), do: {:error, :not_implemented}
       end
 
       server = start_server(provider_mod: MinimalProvider)

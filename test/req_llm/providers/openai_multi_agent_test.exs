@@ -1,7 +1,11 @@
 defmodule ReqLLM.Providers.OpenAIMultiAgentTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.{Context, Providers.OpenAI}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Providers.OpenAI
+  alias ReqLLM.Test.Helpers
 
   test "HTTP, SSE, and WebSocket use the beta header and same configuration" do
     model = ReqLLM.model!(%{provider: :openai, id: "gpt-6.1-sol"})
@@ -13,22 +17,24 @@ defmodule ReqLLM.Providers.OpenAIMultiAgentTest do
     ]
 
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
-    request = OpenAI.encode_body(request)
-    assert Req.Request.get_header(request, "openai-beta") == ["responses_multi_agent=v1"]
+    assert Request.get_header(request, "openai-beta") == "responses_multi_agent=v1"
+    request_body = Helpers.decoded_request_body(request)
 
-    assert Jason.decode!(request.body)["multi_agent"] == %{
+    assert request_body["multi_agent"] == %{
              "enabled" => true,
              "max_concurrent_subagents" => 3
            }
 
-    assert {:ok, stream} = OpenAI.attach_stream(model, context, opts, ReqLLM.Finch)
-    assert {"OpenAI-Beta", "responses_multi_agent=v1"} in stream.headers
-    assert Jason.decode!(stream.body)["multi_agent"] == Jason.decode!(request.body)["multi_agent"]
+    assert {:ok, stream} =
+             OpenAI.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+    assert Request.get_header(stream, "openai-beta") == "responses_multi_agent=v1"
+    assert Helpers.decoded_request_body(stream)["multi_agent"] == request_body["multi_agent"]
     assert {:ok, socket} = OpenAI.attach_websocket_stream(model, context, opts)
     assert {"OpenAI-Beta", "responses_multi_agent=v1"} in socket.headers
 
     assert Jason.decode!(hd(socket.initial_messages))["multi_agent"] ==
-             Jason.decode!(request.body)["multi_agent"]
+             request_body["multi_agent"]
   end
 
   test "disabled multi-agent does not enable the beta" do
@@ -115,10 +121,9 @@ defmodule ReqLLM.Providers.OpenAIMultiAgentTest do
       "usage" => %{"input_tokens" => 10, "output_tokens" => 20}
     }
 
-    {_, decoded} =
-      OpenAI.ResponsesAPI.decode_response({request, Req.Response.new(status: 200, body: body)})
+    {:ok, response} =
+      OpenAI.ResponsesAPI.decode_response(request, HTTPResponse.new(status: 200, body: body))
 
-    response = decoded.body
     assert ReqLLM.Response.text(response) == "Root answer"
     assert [call] = response.message.tool_calls
     assert call.id == "lookup_child"

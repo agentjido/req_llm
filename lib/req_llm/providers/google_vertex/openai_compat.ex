@@ -27,7 +27,6 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
   def format_request(model_id, context, opts) do
     operation = opts[:operation]
 
-    # For :object operation, inject the structured_output tool
     {context, opts} =
       if operation == :object do
         prepare_structured_output_context(context, opts)
@@ -35,27 +34,21 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
         {context, opts}
       end
 
-    # Get tools from context if available
     tools = opts[:tools] || Map.get(context, :tools, [])
 
-    # Build OpenAI-compatible request body using Defaults helper
-    temp_request =
-      Req.new(method: :post, url: URI.parse("https://example.com/temp"))
-      |> Map.put(:body, {:json, %{}})
-      |> Map.put(
-        :options,
-        Map.new(
-          [
-            model: model_id,
-            context: context,
-            operation: operation || :chat,
-            tools: tools
-          ] ++ Keyword.drop(opts, [:model, :tools, :operation])
-        )
-      )
+    model =
+      case Keyword.get(opts, :provider_model) do
+        %LLMDB.Model{} = provider_model -> %{provider_model | id: model_id}
+        _other -> LLMDB.Model.new!(%{id: model_id, provider: :google_vertex})
+      end
 
-    temp_request
-    |> Defaults.default_build_body()
+    build_opts =
+      opts
+      |> Keyword.drop([:model, :tools, :operation])
+      |> Keyword.merge(operation: operation || :chat, tools: tools)
+
+    (operation || :chat)
+    |> Defaults.default_build_body(model, context, build_opts)
     |> AdapterHelpers.translate_tool_choice_format()
   end
 
@@ -84,11 +77,9 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
   def parse_response(body, %LLMDB.Model{} = model, opts) when is_map(body) do
     {:ok, response} = Defaults.decode_response_body_openai_format(body, model)
 
-    # Merge with input context to preserve conversation history
     input_context = opts[:context] || %ReqLLM.Context{messages: []}
     merged_response = ReqLLM.Context.merge_response(input_context, response)
 
-    # For :object operation, extract structured output from tool call
     final_response =
       if opts[:operation] == :object do
         ObjectExtraction.put_tool_call_object(merged_response, opts)
@@ -117,7 +108,6 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
     Defaults.default_decode_stream_event(event, model)
   end
 
-  # Create the synthetic structured_output tool for :object operations
   defp prepare_structured_output_context(context, opts) do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
 
@@ -143,8 +133,6 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
     {updated_context, updated_opts}
   end
 
-  # Extract status code and error message from API error response bodies.
-  # Handles both Google Cloud error format and OpenAI error format.
   defp extract_api_error(%{"error" => %{"message" => message, "code" => code}})
        when is_binary(message) and is_integer(code) do
     {code, message}

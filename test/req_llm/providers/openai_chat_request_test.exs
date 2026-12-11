@@ -3,8 +3,10 @@ defmodule ReqLLM.Providers.OpenAI.ChatRequestTest do
 
   alias ReqLLM.Context
   alias ReqLLM.Message.ContentPart
+  alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ChatAPI
   alias ReqLLM.Providers.OpenAI.ChatAPI.Request
+  alias ReqLLM.Streaming.FinchClient
   alias ReqLLM.Tool
 
   test "builds the exact Chat Completions envelope for canonical options" do
@@ -61,7 +63,7 @@ defmodule ReqLLM.Providers.OpenAI.ChatRequestTest do
     assert encoded_tool["function"]["parameters"]["additionalProperties"] == false
   end
 
-  test "Req and Finch paths use the same streaming envelope" do
+  test "buffered prepare_request and Finch streaming paths use the same streaming envelope" do
     model = %LLMDB.Model{
       provider: :openai,
       id: "gpt-4-turbo",
@@ -77,18 +79,16 @@ defmodule ReqLLM.Providers.OpenAI.ChatRequestTest do
       provider_options: [openai_parallel_tool_calls: false, verbosity: "low"]
     ]
 
-    req =
-      Req.new(method: :post, url: ChatAPI.path())
-      |> Map.put(
-        :options,
-        Map.new([model: model.id, context: context, operation: :chat, stream: true] ++ opts)
-      )
+    chat_body =
+      ChatAPI.build_body(:chat, model, context, Keyword.put(opts, :stream, true))
+      |> ReqLLM.Test.Helpers.json_body()
 
-    req_body = req |> ChatAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
-    assert {:ok, finch_request} = ChatAPI.attach_stream(model, context, opts, ReqLLM.Finch)
+    assert {:ok, finch_request, _http_ctx, _canonical} =
+             FinchClient.build_stream_request(OpenAI, model, context, opts, ReqLLM.Finch)
+
     finch_body = ReqLLM.Test.Helpers.json_body(finch_request)
 
-    assert req_body == finch_body
+    assert chat_body == finch_body
   end
 
   test "encodes explicit prompt cache controls" do

@@ -4,12 +4,15 @@ defmodule ReqLLM.TelemetryTest do
   import ReqLLM.Context
   import ReqLLM.Test.Helpers, only: [openai_format_json_fixture: 1]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Message.ReasoningDetails
   alias ReqLLM.Response
-  alias ReqLLM.Step.Retry
-  alias ReqLLM.Step.Telemetry
+  alias ReqLLM.Runtime
+  alias ReqLLM.Telemetry
 
   @events [
     [:req_llm, :request, :start],
@@ -235,14 +238,19 @@ defmodule ReqLLM.TelemetryTest do
     model = reasoning_model(:openai, "gpt-5")
 
     request =
-      Req.new()
-      |> Map.put(:body, Jason.encode!(%{"reasoning" => %{"effort" => "high"}}))
-      |> Telemetry.attach(
+      Request.new(body: Jason.encode!(%{"reasoning" => %{"effort" => "high"}}))
+      |> Telemetry.attach_request(
         model,
         [context: ReqLLM.Context.new([user("hello")]), reasoning_effort: :high],
-        operation: :chat
+        operation: :chat,
+        mode: :sync,
+        transport: :finch
       )
-      |> Telemetry.handle_request()
+
+    started_ctx =
+      request
+      |> Telemetry.request_context()
+      |> Telemetry.start_request(request)
 
     response = response_with_reasoning(model.id)
 
@@ -251,11 +259,10 @@ defmodule ReqLLM.TelemetryTest do
       cost: nil
     }
 
-    {_req, _resp} =
-      Telemetry.handle_response({
-        request,
-        %Req.Response{status: 200, body: response, private: %{req_llm: %{usage: usage}}}
-      })
+    Telemetry.stop_request(
+      started_ctx,
+      HTTPResponse.new(status: 200, body: response, private: %{req_llm: %{usage: usage}})
+    )
 
     assert_receive {:telemetry_event, [:req_llm, :request, :start], _measurements, start_meta}
     assert_receive {:telemetry_event, [:req_llm, :reasoning, :start], _, reasoning_start_meta}
@@ -295,22 +302,30 @@ defmodule ReqLLM.TelemetryTest do
     model = %LLMDB.Model{provider: :openai, id: "text-embedding-3-small"}
 
     request =
-      Req.new()
-      |> Map.put(:body, Jason.encode!(%{"input" => "hello"}))
-      |> Telemetry.attach(model, [operation: :embedding, text: "hello"], operation: :embedding)
-      |> Telemetry.handle_request()
+      Request.new(body: Jason.encode!(%{"input" => "hello"}))
+      |> Telemetry.attach_request(
+        model,
+        [operation: :embedding, text: "hello"],
+        operation: :embedding,
+        mode: :sync,
+        transport: :finch
+      )
 
-    {_req, _resp} =
-      Telemetry.handle_response({
-        request,
-        %Req.Response{
-          status: 200,
-          body: %{"data" => [%{"embedding" => [0.1, 0.2]}]},
-          private: %{
-            req_llm: %{usage: %{tokens: %{input: 3, output: 0, reasoning: 0}, cost: nil}}
-          }
+    started_ctx =
+      request
+      |> Telemetry.request_context()
+      |> Telemetry.start_request(request)
+
+    Telemetry.stop_request(
+      started_ctx,
+      HTTPResponse.new(
+        status: 200,
+        body: %{"data" => [%{"embedding" => [0.1, 0.2]}]},
+        private: %{
+          req_llm: %{usage: %{tokens: %{input: 3, output: 0, reasoning: 0}, cost: nil}}
         }
-      })
+      )
+    )
 
     assert_receive {:telemetry_event, [:req_llm, :request, :start], _, start_meta}
     assert_receive {:telemetry_event, [:req_llm, :request, :stop], _, stop_meta}
@@ -409,7 +424,7 @@ defmodule ReqLLM.TelemetryTest do
 
     ReqLLM.Telemetry.stop_request(
       embedding_context,
-      %Req.Response{status: 200, body: %{"data" => [%{"embedding" => [0.1, 0.2, 0.3]}]}}
+      HTTPResponse.new(status: 200, body: %{"data" => [%{"embedding" => [0.1, 0.2, 0.3]}]})
     )
 
     speech_model = %LLMDB.Model{provider: :openai, id: "gpt-4o-mini-tts"}
@@ -456,13 +471,13 @@ defmodule ReqLLM.TelemetryTest do
 
     ReqLLM.Telemetry.stop_request(
       telemetry_context,
-      %Req.Response{
+      HTTPResponse.new(
         status: 200,
         body: %{
           "raw" => <<255, 0>>,
           "nested" => [%{"blob" => <<254, 1>>}]
         }
-      }
+      )
     )
 
     events = collect_events()
@@ -472,8 +487,8 @@ defmodule ReqLLM.TelemetryTest do
     assert stop_meta.response_payload["nested"] == [%{"blob" => %{bytes: 2}}]
   end
 
-  test "Req-backed public requests emit request summaries and raw payloads per request" do
-    run_req_backed_request(telemetry: [payloads: :raw])
+  test "HTTP-backed public requests emit request summaries and raw payloads per request" do
+    run_http_backed_request(telemetry: [payloads: :raw])
 
     events = collect_events()
     start_meta = single_event_metadata(events, [:req_llm, :request, :start])
@@ -492,7 +507,7 @@ defmodule ReqLLM.TelemetryTest do
     assert Enum.any?(stop_meta.response_payload.message.content, &(&1.type == :text))
   end
 
-  test "Req-backed public requests fall back to global raw payload config" do
+  test "HTTP-backed public requests fall back to global raw payload config" do
     original_telemetry_config = Application.get_env(:req_llm, :telemetry)
 
     on_exit(fn ->
@@ -500,7 +515,7 @@ defmodule ReqLLM.TelemetryTest do
     end)
 
     Application.put_env(:req_llm, :telemetry, payloads: :raw)
-    run_req_backed_request()
+    run_http_backed_request()
 
     events = collect_events()
     start_meta = single_event_metadata(events, [:req_llm, :request, :start])
@@ -512,48 +527,50 @@ defmodule ReqLLM.TelemetryTest do
     assert Map.has_key?(stop_meta, :response_payload)
   end
 
-  test "Req-backed retries emit one logical lifecycle" do
+  test "HTTP-backed retries emit one logical lifecycle" do
     model = reasoning_model(:openai, "gpt-5")
+    stub = {__MODULE__, :retry_lifecycle}
 
     usage = %{
       tokens: %{input: 10, output: 12, reasoning: 7},
       cost: nil
     }
 
-    {:ok, counter} = Agent.start_link(fn -> 0 end)
+    HTTPTest.expect(stub, fn _req ->
+      HTTPTest.transport_error(:closed)
+    end)
+
+    HTTPTest.expect(stub, fn _req ->
+      {:ok,
+       HTTPResponse.new(
+         status: 200,
+         body: response_with_reasoning(model.id),
+         private: %{req_llm: %{usage: usage}}
+       )}
+    end)
 
     request =
-      Req.new(url: "https://example.com", method: :post)
-      |> Map.put(:body, Jason.encode!(%{"reasoning" => %{"effort" => "high"}}))
-      |> Retry.attach(max_retries: 1)
-      |> Telemetry.attach(
+      Request.new(
+        url: "https://example.com",
+        method: :post,
+        body: Jason.encode!(%{"reasoning" => %{"effort" => "high"}}),
+        max_retries: 1,
+        adapter: {HTTPTest, stub}
+      )
+      |> Telemetry.attach_request(
         model,
         [context: ReqLLM.Context.new([user("hello")]), reasoning_effort: :high],
-        operation: :chat
+        operation: :chat,
+        mode: :sync,
+        transport: :finch
       )
-      |> ReqLLM.Test.HTTPAdapter.attach(fn req ->
-        attempt = Agent.get_and_update(counter, fn current -> {current, current + 1} end)
 
-        case attempt do
-          0 ->
-            {req, %Req.TransportError{reason: :closed}}
-
-          _ ->
-            {req,
-             %Req.Response{
-               status: 200,
-               body: response_with_reasoning(model.id),
-               private: %{req_llm: %{usage: usage}}
-             }}
-        end
-      end)
-
-    {_request, response} = Req.Request.run_request(request)
-    assert %Req.Response{status: 200} = response
+    assert {:ok, %Response{}} = Runtime.execute_prepared(request, :infinity)
 
     events = collect_events()
 
     assert event_count(events, [:req_llm, :request, :start]) == 1
+    assert event_count(events, [:req_llm, :request, :retry]) == 1
     assert event_count(events, [:req_llm, :request, :stop]) == 1
     assert event_count(events, [:req_llm, :reasoning, :start]) == 1
     assert event_count(events, [:req_llm, :reasoning, :stop]) == 1
@@ -572,7 +589,7 @@ defmodule ReqLLM.TelemetryTest do
       telemetry: [conversation_id: "session-xyz"]
     ]
 
-    fake_request = %Req.Request{url: URI.parse("https://api.openai.com:443/v1/chat/completions")}
+    fake_request = Request.new(url: "https://api.openai.com:443/v1/chat/completions")
 
     model
     |> ReqLLM.Telemetry.new_context(opts, operation: :chat)
@@ -597,8 +614,8 @@ defmodule ReqLLM.TelemetryTest do
            }
   end
 
-  test "Req-backed public requests attach extra_metadata to request events" do
-    run_req_backed_request(telemetry: [extra_metadata: %{feature: :summary}])
+  test "HTTP-backed public requests attach extra_metadata to request events" do
+    run_http_backed_request(telemetry: [extra_metadata: %{feature: :summary}])
 
     events = collect_events()
     start_meta = single_event_metadata(events, [:req_llm, :request, :start])
@@ -618,7 +635,7 @@ defmodule ReqLLM.TelemetryTest do
       |> ReqLLM.Telemetry.start_request(%{})
 
     :ok = ReqLLM.Telemetry.retry_request(context, %{duration: 17, attempt: 1})
-    ReqLLM.Telemetry.exception_request(context, %Req.TransportError{reason: :timeout})
+    ReqLLM.Telemetry.exception_request(context, %Mint.TransportError{reason: :timeout})
 
     assert_receive {:telemetry_event, [:req_llm, :request, :retry], _, retry_meta}
     assert_receive {:telemetry_event, [:req_llm, :request, :exception], _, exception_meta}
@@ -645,7 +662,7 @@ defmodule ReqLLM.TelemetryTest do
       temperature: 0.5
     ]
 
-    fake_request = %Req.Request{url: URI.parse("https://api.openai.com/v1/responses")}
+    fake_request = Request.new(url: "https://api.openai.com/v1/responses")
 
     model
     |> ReqLLM.Telemetry.new_context(opts, operation: :chat)
@@ -717,24 +734,21 @@ defmodule ReqLLM.TelemetryTest do
     |> Enum.count(&(&1.name == event_name))
   end
 
-  defp run_req_backed_request(opts \\ []) do
+  defp run_http_backed_request(opts \\ []) do
     model = ReqLLM.model!("openrouter:anthropic/claude-haiku-4.5")
-    {:ok, provider} = ReqLLM.provider(model.provider)
-    {:ok, request} = provider.prepare_request(:chat, model, "Hello", opts)
+    stub = {__MODULE__, :http_backed, System.unique_integer([:positive])}
 
-    request =
-      ReqLLM.Test.HTTPAdapter.attach(request, fn req ->
-        response =
-          %Req.Response{
-            status: 200,
-            body: openai_format_json_fixture(model: model.id, content: "Hello back")
-          }
+    HTTPTest.expect(stub, fn _req ->
+      HTTPTest.json(openai_format_json_fixture(model: model.id, content: "Hello back"))
+    end)
 
-        {req, response}
-      end)
+    call_opts =
+      Keyword.merge(
+        [api_key: "test-key", http_options: [adapter: {HTTPTest, stub}]],
+        opts
+      )
 
-    {_request, response} = Req.Request.run_request(request)
-    assert %Req.Response{status: 200, body: %Response{}} = response
+    assert {:ok, %Response{}} = ReqLLM.generate_text(model, "Hello", call_opts)
     :ok
   end
 

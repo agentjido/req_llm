@@ -229,7 +229,7 @@ diagnostic.route
 The result contains the resolved provider/model ID, operation, named surface, transport,
 relative route template, canonical and provider-translated option names, fallbacks, and
 warnings. It does not contain model metadata, internal modules, option values, hosts,
-credentials, prompt/message/tool/file values, or encoded request bodies. ReqLLM 1.x does
+credentials, prompt/message/tool/file values, or encoded request bodies. ReqLLM does
 not silently retry another provider surface, so `fallbacks` is currently empty.
 
 Planning currently covers the production surfaces migrated to the shared planner: OpenAI
@@ -275,7 +275,7 @@ model =
   })
 
 ReqLLM.generate_text!(model, "Write a haiku")
-ReqLLM.stream_text!(model, "Write a poem")
+{:ok, _stream} = ReqLLM.stream_text(model, "Write a poem")
 ```
 
 ## Minimum Required Fields
@@ -421,7 +421,7 @@ ReqLLM.generate_text!(
 )
 ```
 
-Use `auth_mode: :none` only for OpenAI-compatible endpoints that deliberately accept anonymous requests. The OpenAI provider skips API key and OAuth credential lookup and sends no `Authorization` header. It rejects contradictory authentication in `req_http_options`, global `Req` defaults, or a preconfigured request rather than forwarding or silently removing it. Providers that require credentials, including OpenAI Codex, reject anonymous mode.
+Use `auth_mode: :none` only for OpenAI-compatible endpoints that deliberately accept anonymous requests. The OpenAI provider skips API key and OAuth credential lookup and sends no `Authorization` header. It rejects contradictory authentication in `http_options` or a preconfigured request rather than forwarding or silently removing it. Providers that require credentials, including OpenAI Codex, reject anonymous mode.
 
 ### Azure
 

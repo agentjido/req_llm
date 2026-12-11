@@ -4,6 +4,7 @@ defmodule ReqLLM.GenerationPlanningTest do
   @moduletag :capture_log
 
   alias ReqLLM.{Generation, Response, StreamResponse}
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
   alias ReqLLM.Router.Request
   alias ReqLLM.Test.StreamContractFixtures, as: Fixtures
 
@@ -37,11 +38,11 @@ defmodule ReqLLM.GenerationPlanningTest do
   defp router(result), do: %SendingRouter{result: result, test_pid: self()}
 
   defp stub_object(test_pid) do
-    Req.Test.stub(ObjectHTTP, fn conn ->
-      {:ok, body, conn} = Plug.Conn.read_body(conn)
-      send(test_pid, {:wire_request, conn.request_path, Jason.decode!(body)})
+    ReqLLM.HTTP.Test.stub(ObjectHTTP, fn req ->
+      body = req.body |> IO.iodata_to_binary() |> Jason.decode!()
+      send(test_pid, {:wire_request, HTTPRequest.build_uri(req).path, body})
 
-      Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.json(%{
         "id" => "cmpl_object_123",
         "model" => "gpt-4-turbo",
         "choices" => [
@@ -116,7 +117,7 @@ defmodule ReqLLM.GenerationPlanningTest do
 
       assert {:ok, %Response{} = response} =
                Generation.generate_object(@direct_model, "Return a person", @schema,
-                 req_http_options: [plug: {Req.Test, ObjectHTTP}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, ObjectHTTP}]
                )
 
       assert response.object == %{"name" => "Ada"}
@@ -134,7 +135,7 @@ defmodule ReqLLM.GenerationPlanningTest do
                  api_key: "test-key",
                  system_prompt: "Be brief",
                  routing_context: %{tenant: "acme"},
-                 req_http_options: [plug: {Req.Test, ObjectHTTP}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, ObjectHTTP}]
                )
 
       assert response.object == %{"name" => "Ada"}

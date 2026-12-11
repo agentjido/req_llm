@@ -14,10 +14,10 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
     :compiled_schema,
     :context,
     :fixture,
+    :http_options,
     :oauth_file,
     :oauth_http_options,
     :on_finch_request,
-    :req_http_options,
     :text
   ]
 
@@ -259,6 +259,9 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
 
         String.contains?(parameter, "provider option") ->
           "provider option is invalid; verify option names and types"
+
+        String.contains?(parameter, ":req_http_options") ->
+          parameter
 
         true ->
           "request plan is invalid; verify provider, operation, and transport metadata"

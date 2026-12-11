@@ -3,10 +3,11 @@ defmodule ReqLLM.OpenAIPricingContextTest do
 
   import ReqLLM.Test.StreamServerHelpers
 
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.PricingContext
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
-  alias ReqLLM.Step.Usage
   alias ReqLLM.StreamServer
 
   setup do
@@ -370,16 +371,26 @@ defmodule ReqLLM.OpenAIPricingContextTest do
   defp buffered(model, body, url \\ "https://api.openai.com/v1/responses", explicit \\ %{}) do
     api_mod = if body["object"] == "response.compaction", do: ResponsesAPI
 
-    request = %Req.Request{
-      url: URI.parse(url),
-      options: %{model: model.id, context: %ReqLLM.Context{messages: []}, api_mod: api_mod},
-      private: %{req_llm_model: model, req_llm_pricing_context: explicit}
-    }
+    request =
+      HTTPRequest.new(
+        method: :post,
+        url: url,
+        options: %{
+          model: model.id,
+          context: %ReqLLM.Context{messages: []},
+          api_mod: api_mod,
+          adapter: fn _req -> HTTPTest.json(body) end
+        },
+        private: %{
+          model: model,
+          req_llm_model: model,
+          provider_mod: OpenAI,
+          context: %ReqLLM.Context{messages: []},
+          req_llm_pricing_context: explicit
+        }
+      )
 
-    {request, response} =
-      OpenAI.decode_response({request, %Req.Response{status: 200, body: body}})
-
-    {_request, response} = Usage.handle({request, response})
+    {:ok, response} = ReqLLM.Runtime.execute_prepared(request, :infinity, &{:ok, &1})
     response
   end
 

@@ -1,12 +1,14 @@
 defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import ReqLLM.Test.OpenAI.ResponsesAPIHelpers,
-    only: [build_response: 2, build_response: 3, refusal_message_item: 2]
+    only: [decode_response: 2, decode_response: 3, refusal_message_item: 2]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
-  describe "decode_response/1" do
+  describe "decode_response/2" do
     test "decodes successful response with output_text field" do
       response_body = %{
         "id" => "resp_123",
@@ -18,18 +20,16 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         }
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
-
-      assert %ReqLLM.Response{} = resp.body
-      assert resp.body.id == "resp_123"
-      assert resp.body.model == "gpt-5"
-      assert resp.body.message.role == :assistant
-      assert [part] = resp.body.message.content
+      assert {:ok, %ReqLLM.Response{} = response} = decode_response(200, response_body)
+      assert response.id == "resp_123"
+      assert response.model == "gpt-5"
+      assert response.message.role == :assistant
+      assert [part] = response.message.content
       assert part.type == :text
       assert part.text == "Hello world"
-      assert resp.body.usage.input_tokens == 10
-      assert resp.body.usage.output_tokens == 20
-      assert resp.body.usage.total_tokens == 30
+      assert response.usage.input_tokens == 10
+      assert response.usage.output_tokens == 20
+      assert response.usage.total_tokens == 30
     end
 
     test "decodes response with message segments" do
@@ -48,9 +48,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [part] = resp.body.message.content
+      assert [part] = response.message.content
       assert part.type == :text
       assert part.text == "Part 1 Part 2"
     end
@@ -66,14 +66,14 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
       assert [%ReqLLM.Message.ContentPart{type: :text, text: ^refusal}] =
-               resp.body.message.content
+               response.message.content
 
-      assert resp.body.finish_reason == :content_filter
-      assert resp.body.provider_meta["refusals"] == [refusal]
-      assert ReqLLM.Response.refusals(resp.body) == [refusal]
+      assert response.finish_reason == :content_filter
+      assert response.provider_meta["refusals"] == [refusal]
+      assert ReqLLM.Response.refusals(response) == [refusal]
     end
 
     test "a refusal takes precedence over tool calls for the finish reason" do
@@ -93,9 +93,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.finish_reason == :content_filter
+      assert response.finish_reason == :content_filter
     end
 
     test "generate_object with a refusal skips object extraction" do
@@ -110,21 +110,11 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      req = %Req.Request{
-        method: :post,
-        url: URI.parse("https://api.openai.com/v1/responses"),
-        headers: %{},
-        body: {:json, %{}},
-        options: %{id: "gpt-5", operation: :object, compiled_schema: compiled_schema}
-      }
+      assert {:ok, %ReqLLM.Response{object: nil, finish_reason: :content_filter} = response} =
+               decode_object_response(response_body, %{compiled_schema: compiled_schema})
 
-      resp = %Req.Response{status: 200, headers: %{}, body: response_body}
-
-      {_req, decoded_resp} = ResponsesAPI.decode_response({req, resp})
-
-      assert %ReqLLM.Response{object: nil, finish_reason: :content_filter} = decoded_resp.body
-      refute Map.has_key?(decoded_resp.body.provider_meta, :object_parse_error)
-      assert ReqLLM.Response.refusals(decoded_resp.body) == [refusal]
+      refute Map.has_key?(response.provider_meta, :object_parse_error)
+      assert ReqLLM.Response.refusals(response) == [refusal]
     end
 
     test "decodes a phased refusal as text with the phase" do
@@ -143,7 +133,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
       assert [
                %ReqLLM.Message.ContentPart{
@@ -151,9 +141,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
                  text: ^refusal,
                  metadata: %{phase: "final_answer"}
                }
-             ] = resp.body.message.content
+             ] = response.message.content
 
-      assert resp.body.finish_reason == :content_filter
+      assert response.finish_reason == :content_filter
     end
 
     test "deduplicates identical commentary and final_answer message segments" do
@@ -177,9 +167,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [part] = resp.body.message.content
+      assert [part] = response.message.content
       assert part.type == :text
       assert part.text == text
       assert part.metadata == %{phase: "final_answer"}
@@ -204,14 +194,14 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.message.content == [
+      assert response.message.content == [
                ReqLLM.Message.ContentPart.text("Let me check that. ", %{phase: "commentary"}),
                ReqLLM.Message.ContentPart.text("Here is the result.", %{phase: "final_answer"})
              ]
 
-      assert ReqLLM.Response.text(resp.body) == "Let me check that. Here is the result."
+      assert ReqLLM.Response.text(response) == "Let me check that. Here is the result."
     end
 
     test "preserves single-message phase metadata" do
@@ -228,11 +218,11 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.message.metadata[:response_id] == "resp_123"
-      assert resp.body.message.metadata[:phase] == "final_answer"
-      refute Map.has_key?(resp.body.message.metadata, :phase_items)
+      assert response.message.metadata[:response_id] == "resp_123"
+      assert response.message.metadata[:phase] == "final_answer"
+      refute Map.has_key?(response.message.metadata, :phase_items)
     end
 
     test "preserves ordered phase_items for multi-segment phased output" do
@@ -254,11 +244,11 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.message.metadata[:response_id] == "resp_123"
+      assert response.message.metadata[:response_id] == "resp_123"
 
-      assert resp.body.message.metadata[:phase_items] == [
+      assert response.message.metadata[:phase_items] == [
                %{
                  "phase" => "commentary",
                  "content" => [%{"type" => "output_text", "text" => "Inspecting logs. "}]
@@ -280,9 +270,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [part] = resp.body.message.content
+      assert [part] = response.message.content
       assert part.type == :text
       assert part.text == "Direct text"
     end
@@ -302,9 +292,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [part] = resp.body.message.content
+      assert [part] = response.message.content
       assert part.type == :text
       assert part.text == "Top level message direct"
     end
@@ -319,9 +309,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [thinking_part] = resp.body.message.content
+      assert [thinking_part] = response.message.content
       assert thinking_part.type == :thinking
       assert thinking_part.text == "Thinking about this..."
     end
@@ -342,9 +332,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert ReqLLM.Response.thinking(resp.body) == "Determining if 143 is prime..."
+      assert ReqLLM.Response.thinking(response) == "Determining if 143 is prime..."
     end
 
     test "decodes reasoning content" do
@@ -363,9 +353,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [thinking_part] = resp.body.message.content
+      assert [thinking_part] = response.message.content
       assert thinking_part.type == :thinking
       assert thinking_part.text == "Step 1 Step 2"
     end
@@ -384,9 +374,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [thinking_part] = resp.body.message.content
+      assert [thinking_part] = response.message.content
       assert thinking_part.type == :thinking
       assert thinking_part.text == "Summary details"
     end
@@ -406,9 +396,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [tool_call] = resp.body.message.tool_calls
+      assert [tool_call] = response.message.tool_calls
       assert tool_call.id == "call_abc"
       assert tool_call.function.name == "get_weather"
       assert Jason.decode!(tool_call.function.arguments) == %{"location" => "NYC"}
@@ -430,10 +420,10 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.finish_reason == :stop
-      assert [tool_call] = resp.body.message.tool_calls
+      assert response.finish_reason == :stop
+      assert [tool_call] = response.message.tool_calls
       assert ReqLLM.ToolCall.builtin?(tool_call)
       assert tool_call.id == "ws_1"
       assert tool_call.function.name == "web_search_call"
@@ -443,7 +433,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
              }
 
       assert ReqLLM.ToolCall.metadata(tool_call) == %{status: "completed"}
-      assert ReqLLM.Response.classify(resp.body).type == :final_answer
+      assert ReqLLM.Response.classify(response).type == :final_answer
     end
 
     test "keeps a failed builtin call's status in its metadata, off the arguments" do
@@ -462,9 +452,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [tool_call] = resp.body.message.tool_calls
+      assert [tool_call] = response.message.tool_calls
       assert ReqLLM.ToolCall.metadata(tool_call) == %{status: "failed"}
       refute Map.has_key?(Jason.decode!(tool_call.function.arguments), "status")
     end
@@ -484,9 +474,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [tool_call] = resp.body.message.tool_calls
+      assert [tool_call] = response.message.tool_calls
       assert tool_call.id == "call_abc"
       assert tool_call.function.name == "get_weather"
       assert tool_call.function.arguments == "invalid json"
@@ -506,17 +496,17 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         }
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.usage.input_tokens == 10
-      assert resp.body.usage.output_tokens == 20
-      assert resp.body.usage.total_tokens == 30
+      assert response.usage.input_tokens == 10
+      assert response.usage.output_tokens == 20
+      assert response.usage.total_tokens == 30
     end
 
     test "returns error for non-200 status" do
-      {_req, result} = ResponsesAPI.decode_response(build_response(500, %{"error" => "boom"}))
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               decode_response(500, %{"error" => "boom"})
 
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 500
       assert result.reason == "OpenAI Responses API error"
     end
@@ -528,11 +518,11 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "output_text" => "Hello"
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.usage.input_tokens == 0
-      assert resp.body.usage.output_tokens == 0
-      assert resp.body.usage.total_tokens == 0
+      assert response.usage.input_tokens == 0
+      assert response.usage.output_tokens == 0
+      assert response.usage.total_tokens == 0
     end
 
     test "handles malformed usage gracefully" do
@@ -543,12 +533,12 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => "invalid"
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.usage.input_tokens == 0
-      assert resp.body.usage.output_tokens == 0
-      assert resp.body.usage.total_tokens == 0
-      assert resp.body.usage.usage_reported == %{input: false, output: false}
+      assert response.usage.input_tokens == 0
+      assert response.usage.output_tokens == 0
+      assert response.usage.total_tokens == 0
+      assert response.usage.usage_reported == %{input: false, output: false}
     end
 
     test "collects code_interpreter output items in provider_meta" do
@@ -580,15 +570,15 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [part] = resp.body.message.content
+      assert [part] = response.message.content
       assert part.type == :text
       assert part.text == "The result is 4."
-      assert resp.body.message.tool_calls == nil
+      assert response.message.tool_calls == nil
 
       assert [call, logs, interpretation] =
-               get_in(resp.body.provider_meta, ["code_interpreter", "items"])
+               get_in(response.provider_meta, ["code_interpreter", "items"])
 
       assert call["type"] == "code_interpreter_call"
       assert call["id"] == "ci_xxx"
@@ -617,9 +607,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [item] = get_in(resp.body.provider_meta, ["code_interpreter", "items"])
+      assert [item] = get_in(response.provider_meta, ["code_interpreter", "items"])
       assert item["type"] == "code_interpreter_call"
       assert [logs, interpretation] = item["outputs"]
       assert logs["type"] == "code_interpreter_logs"
@@ -643,9 +633,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.usage.tool_usage == %{code_interpreter: %{count: 1, unit: :call}}
+      assert response.usage.tool_usage == %{code_interpreter: %{count: 1, unit: :call}}
     end
 
     test "keeps text and function calls separate from code_interpreter items" do
@@ -673,16 +663,16 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [part] = resp.body.message.content
+      assert [part] = response.message.content
       assert part.type == :text
       assert part.text == "The result is 4."
 
-      assert [%ReqLLM.ToolCall{function: %{name: "get_weather"}}] = resp.body.message.tool_calls
-      assert resp.body.usage.tool_usage == %{code_interpreter: %{count: 1, unit: :call}}
+      assert [%ReqLLM.ToolCall{function: %{name: "get_weather"}}] = response.message.tool_calls
+      assert response.usage.tool_usage == %{code_interpreter: %{count: 1, unit: :call}}
 
-      assert [call] = get_in(resp.body.provider_meta, ["code_interpreter", "items"])
+      assert [call] = get_in(response.provider_meta, ["code_interpreter", "items"])
       assert call["type"] == "code_interpreter_call"
       assert call["id"] == "ci_xxx"
     end
@@ -702,12 +692,11 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} =
-        ResponsesAPI.decode_response(build_response(200, response_body, context: context))
+      assert {:ok, response} = decode_response(200, response_body, context: context)
 
-      assert length(resp.body.context.messages) == 2
-      assert Enum.at(resp.body.context.messages, 0).role == :user
-      assert Enum.at(resp.body.context.messages, 1).role == :assistant
+      assert length(response.context.messages) == 2
+      assert Enum.at(response.context.messages, 0).role == :user
+      assert Enum.at(response.context.messages, 1).role == :assistant
     end
 
     test "validates nested schemas with string keys converted to atoms" do
@@ -740,35 +729,19 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
 
       context = %ReqLLM.Context{messages: [msg]}
 
-      req = %Req.Request{
-        method: :post,
-        url: URI.parse("https://api.openai.com/v1/responses"),
-        headers: %{},
-        body: {:json, %{}},
-        options: %{
-          id: "gpt-5",
-          context: context,
-          operation: :object,
-          compiled_schema: compiled_schema
-        }
-      }
+      assert {:ok, %ReqLLM.Response{} = response} =
+               decode_object_response(response_body, %{
+                 context: context,
+                 compiled_schema: compiled_schema
+               })
 
-      resp = %Req.Response{
-        status: 200,
-        headers: %{},
-        body: response_body
-      }
+      assert response.object != nil
 
-      {_req, decoded_resp} = ResponsesAPI.decode_response({req, resp})
-
-      assert %ReqLLM.Response{} = decoded_resp.body
-      assert decoded_resp.body.object != nil
-
-      assert decoded_resp.body.object["results"] == [
+      assert response.object["results"] == [
                %{"id" => 1, "reasoning" => "Transport job", "tags" => ["transport"]}
              ]
 
-      assert decoded_resp.body.provider_meta[:object_parse_error] == nil
+      assert response.provider_meta[:object_parse_error] == nil
     end
 
     test "extracts structured output from tool call when text is empty (gpt-5.4 style)" do
@@ -789,25 +762,11 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 10, "output_tokens" => 20}
       }
 
-      req = %Req.Request{
-        method: :post,
-        url: URI.parse("https://api.openai.com/v1/responses"),
-        headers: %{},
-        body: {:json, %{}},
-        options: %{
-          id: "gpt-5",
-          operation: :object,
-          compiled_schema: compiled_schema
-        }
-      }
+      assert {:ok, %ReqLLM.Response{} = response} =
+               decode_object_response(response_body, %{compiled_schema: compiled_schema})
 
-      resp = %Req.Response{status: 200, headers: %{}, body: response_body}
-
-      {_req, decoded_resp} = ResponsesAPI.decode_response({req, resp})
-
-      assert %ReqLLM.Response{} = decoded_resp.body
-      assert decoded_resp.body.object == %{"name" => "Alice"}
-      assert decoded_resp.body.provider_meta[:object_parse_error] == nil
+      assert response.object == %{"name" => "Alice"}
+      assert response.provider_meta[:object_parse_error] == nil
     end
 
     test "validates structured output from tool calls against the compiled schema" do
@@ -828,25 +787,11 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 10, "output_tokens" => 20}
       }
 
-      req = %Req.Request{
-        method: :post,
-        url: URI.parse("https://api.openai.com/v1/responses"),
-        headers: %{},
-        body: {:json, %{}},
-        options: %{
-          id: "gpt-5",
-          operation: :object,
-          compiled_schema: compiled_schema
-        }
-      }
+      assert {:ok, %ReqLLM.Response{} = response} =
+               decode_object_response(response_body, %{compiled_schema: compiled_schema})
 
-      resp = %Req.Response{status: 200, headers: %{}, body: response_body}
-
-      {_req, decoded_resp} = ResponsesAPI.decode_response({req, resp})
-
-      assert %ReqLLM.Response{} = decoded_resp.body
-      assert decoded_resp.body.object == nil
-      assert decoded_resp.body.provider_meta[:object_parse_error] == :validation_failed
+      assert response.object == nil
+      assert response.provider_meta[:object_parse_error] == :validation_failed
     end
 
     test "respects json_repair option for structured output tool calls" do
@@ -867,26 +812,27 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
         "usage" => %{"input_tokens" => 10, "output_tokens" => 20}
       }
 
-      req = %Req.Request{
-        method: :post,
-        url: URI.parse("https://api.openai.com/v1/responses"),
-        headers: %{},
-        body: {:json, %{}},
-        options: %{
-          id: "gpt-5",
-          operation: :object,
-          compiled_schema: compiled_schema,
-          json_repair: false
-        }
-      }
+      assert {:ok, %ReqLLM.Response{} = response} =
+               decode_object_response(response_body, %{
+                 compiled_schema: compiled_schema,
+                 json_repair: false
+               })
 
-      resp = %Req.Response{status: 200, headers: %{}, body: response_body}
-
-      {_req, decoded_resp} = ResponsesAPI.decode_response({req, resp})
-
-      assert %ReqLLM.Response{} = decoded_resp.body
-      assert decoded_resp.body.object == nil
-      assert decoded_resp.body.provider_meta[:object_parse_error] == :invalid_json
+      assert response.object == nil
+      assert response.provider_meta[:object_parse_error] == :invalid_json
     end
+  end
+
+  defp decode_object_response(response_body, options) do
+    req =
+      Request.new(
+        method: :post,
+        url: "https://api.openai.com/v1/responses",
+        headers: [],
+        options: Map.merge(%{id: "gpt-5", operation: :object}, options)
+      )
+
+    resp = HTTPResponse.new(status: 200, headers: [], body: response_body)
+    ResponsesAPI.decode_response(req, resp)
   end
 end

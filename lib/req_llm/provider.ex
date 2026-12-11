@@ -2,25 +2,25 @@ defmodule ReqLLM.Provider do
   @moduledoc """
   Behavior for LLM provider implementations.
 
-  Providers implement this behavior to handle model-specific request configuration,
-  body encoding, response parsing, and usage extraction. Each provider is a Req plugin
-  that uses the standard Req request/response pipeline.
+  Providers implement this behavior to handle model-specific request preparation,
+  body construction, response decoding, and optional streaming/usage extraction on
+  top of `ReqLLM.HTTP.Request` and `ReqLLM.HTTP.Response`.
 
   ## Provider Responsibilities
 
-  - **Request Preparation**: Configure operation-specific requests via `prepare_request/4`
-  - **Request Configuration**: Set headers, base URLs, authentication via `attach/3`
-  - **Body Encoding**: Transform Context to provider-specific JSON via `encode_body/1`
-  - **Body Construction**: Build request body maps via `build_body/1` (optional)
-  - **Response Parsing**: Decode API responses via `decode_response/1`
+  - **Request Preparation**: Configure operation-specific buffered or streaming
+    `%ReqLLM.HTTP.Request{}` structs via `prepare_request/4`
+  - **Body Construction**: Build provider JSON body maps via `build_body/4` (optional)
+  - **Response Parsing**: Decode `%ReqLLM.HTTP.Response{}` into `ReqLLM.Response` or
+    operation outputs via `decode_response/2`
   - **Usage Extraction**: Parse usage/cost data via `extract_usage/2` (optional)
-  - **Streaming Configuration**: Build HTTP requests via `attach_stream/4` or provide
-    canonical in-process streams via `attach_in_process_stream/3`
+  - **Streaming Configuration**: Decode protocol events via `decode_stream_event/2,3`
+    or provide WebSocket / in-process streams
 
   ## Implementation Pattern
 
-  Providers use `use ReqLLM.Provider` to define their configuration and implement
-  the required callbacks as Req pipeline steps.
+  Providers `use ReqLLM.Provider` (which includes `ReqLLM.Provider.Defaults`)
+  and override only the callbacks needed for custom wire formats or auth.
 
   ## Examples
 
@@ -31,45 +31,23 @@ defmodule ReqLLM.Provider do
           default_env_key: "MYPROVIDER_API_KEY"
 
         @impl ReqLLM.Provider
-        def prepare_request(operation, model, messages, opts) do
-          with {:ok, request} <- Req.new(base_url: base_url()),
-               request <- add_auth_headers(request),
-               request <- add_operation_specific_config(request, operation) do
-            {:ok, request}
-          end
+        def prepare_request(operation, model, input, opts) do
+          body = build_body(operation, model, input, opts)
+
+          {:ok,
+           ReqLLM.HTTP.Request.new(
+             method: :post,
+             base_url: base_url(),
+             url: "/chat/completions",
+             headers: [{"authorization", "Bearer " <> ReqLLM.Keys.get!(model, opts)}],
+             json: body,
+             private: %{model: model, operation: operation, context: input}
+           )}
         end
 
         @impl ReqLLM.Provider
-        def attach(request, model, opts) do
-          request
-          |> add_auth_headers()
-          |> Req.Request.append_request_steps(llm_encode_body: &encode_body/1)
-          |> Req.Request.append_response_steps(llm_decode_response: &decode_response/1)
-        end
-
-        @impl ReqLLM.Provider
-        def attach_stream(model, context, opts, _finch_name) do
-          operation = Keyword.get(opts, :operation, :chat)
-          processed_opts = ReqLLM.Provider.Options.process!(__MODULE__, operation, model, Keyword.merge(opts, stream: true, context: context))
-          
-          with {:ok, req} <- prepare_request(operation, model, context, processed_opts),
-               req <- attach(req, model, processed_opts),
-               {req, _resp} <- encode_body(req) do
-            url = URI.to_string(req.url)
-            headers = req.headers |> Enum.map(fn {k, [v | _]} -> {k, v} end)
-            body = req.body
-            
-            finch_request = Finch.build(:post, url, headers, body)
-            {:ok, finch_request}
-          end
-        end
-
-        def encode_body(request) do
-          # Transform request.options[:context] to provider JSON
-        end
-
-        def decode_response({req, resp}) do
-          # Parse response body and return {req, updated_resp}
+        def decode_response(request, response) do
+          ReqLLM.Provider.Defaults.default_decode_response(request, response)
         end
       end
 
@@ -78,119 +56,45 @@ defmodule ReqLLM.Provider do
   @type operation :: :chat | :embed | :moderate | atom()
 
   @doc """
-  Prepares a new request for a specific operation type.
+  Prepares a new `ReqLLM.HTTP.Request` for a specific operation type.
 
-  This callback creates and configures a new Req request from scratch for the
-  given operation, model, and parameters. It should handle all operation-specific
-  configuration including authentication, headers, and base URLs.
+  Handles both buffered requests and streaming requests (when `opts[:stream] == true`).
 
   ## Parameters
 
-    * `operation` - The type of operation (:chat, :embed, :moderate, etc.)
-    * `model` - The ReqLLM.Model struct or model identifier
-    * `data` - Operation-specific data (messages for chat, text for embed, etc.)
-    * `opts` - Additional options (stream, temperature, etc.)
-      - For `:object` operations, opts includes `:compiled_schema` with the schema definition
+    * `operation` - The type of operation (`:chat`, `:object`, `:embedding`, etc.)
+    * `model` - The `LLMDB.Model` struct or model identifier
+    * `data` - Operation-specific data (context/messages for chat, text for embed, etc.)
+    * `opts` - Processed options including `:stream`, `:http_options`, etc.
 
   ## Returns
 
-    * `{:ok, Req.Request.t()}` - Successfully configured request
+    * `{:ok, ReqLLM.HTTP.Request.t()}` - Configured HTTP request
     * `{:error, Exception.t()}` - Configuration error (using Splode exception types)
-
-  ## Examples
-
-      # Chat operation
-      def prepare_request(:chat, model, messages, opts) do
-        {:ok, request} = Req.new(base_url: "https://api.anthropic.com")
-        request = add_auth_headers(request)
-        request = put_in(request.options[:json], %{
-          model: model.name,
-          messages: messages,
-          stream: opts[:stream] || false
-        })
-        {:ok, request}
-      end
-
-      # Object generation with schema
-      def prepare_request(:object, model, context, opts) do
-        compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-        # Use compiled_schema.schema for tool definitions
-        prepare_request(:chat, model, context, updated_opts)
-      end
-
-      # Embedding operation  
-      def prepare_request(:embed, model, text, opts) do
-        {:ok, request} = Req.new(base_url: "https://api.anthropic.com/v1/embed")
-        {:ok, add_auth_headers(request)}
-      end
-
   """
   @callback prepare_request(
               operation(),
               LLMDB.Model.t() | term(),
               term(),
               keyword()
-            ) :: {:ok, Req.Request.t()} | {:error, Exception.t()}
+            ) :: {:ok, ReqLLM.HTTP.Request.t()} | {:error, Exception.t()}
 
   @doc """
-  Attaches provider-specific configuration to a Req request.
-
-  This callback configures the request for the specific provider by setting up
-  authentication, base URLs, and registering request/response pipeline steps.
-
-  ## Parameters
-
-    * `request` - The Req.Request struct to configure
-    * `model` - The ReqLLM.Model struct with model specification
-    * `opts` - Additional options (messages, tools, streaming, etc.)
-
-  ## Returns
-
-    * `Req.Request.t()` - The configured request with pipeline steps attached
-
+  Builds the JSON request body map for `operation`, `model`, `input`, and `opts` (optional).
   """
-  @callback attach(Req.Request.t(), LLMDB.Model.t(), keyword()) :: Req.Request.t()
+  @callback build_body(operation(), LLMDB.Model.t(), term(), keyword()) ::
+              map() | {:ok, map()} | {:error, Exception.t()}
 
   @doc """
-  Encodes request body for provider API.
-
-  This callback is typically used as a Req request step that transforms the
-  request options (especially `:context`) into the provider-specific JSON body.
-
-  ## Parameters
-
-    * `request` - The Req.Request struct with options to encode
-
-  ## Returns
-
-    * `Req.Request.t()` - Request with encoded body
-
+  Decodes a provider `ReqLLM.HTTP.Response` for a prepared `ReqLLM.HTTP.Request`.
   """
-  @callback encode_body(Req.Request.t()) :: Req.Request.t()
-  @callback build_body(Req.Request.t()) :: map()
-
-  @doc """
-  Decodes provider API response.
-
-  This callback is typically used as a Req response step that transforms the
-  raw API response into a standardized format for ReqLLM consumption.
-
-  ## Parameters
-
-    * `request_response` - Tuple of {Req.Request.t(), Req.Response.t()}
-
-  ## Returns
-
-    * `{Req.Request.t(), Req.Response.t() | Exception.t()}` - Decoded response or error
-
-  """
-  @callback decode_response({Req.Request.t(), Req.Response.t()}) ::
-              {Req.Request.t(), Req.Response.t() | Exception.t()}
+  @callback decode_response(ReqLLM.HTTP.Request.t(), ReqLLM.HTTP.Response.t()) ::
+              {:ok, term()} | {:error, Exception.t()}
 
   @doc """
   Extracts usage/cost metadata from response body (optional).
 
-  This callback is called by `ReqLLM.Step.Usage` if the provider module
+  This callback is called by the usage pipeline if the provider module
   exports this function. It allows custom usage extraction beyond the
   standard formats.
 
@@ -566,73 +470,6 @@ defmodule ReqLLM.Provider do
               | {:error, term()}
 
   @doc """
-  Build complete Finch request for streaming operations.
-
-  This callback creates a complete Finch.Request struct for streaming operations,
-  allowing providers to specify their streaming endpoint, headers, and request body
-  format. This consolidates streaming request preparation into a single callback.
-
-  ## Parameters
-
-    * `model` - The ReqLLM.Model struct
-    * `context` - The Context with messages to stream
-    * `opts` - Additional options (temperature, max_tokens, etc.)
-    * `finch_name` - Finch process name for connection pooling
-
-  ## Returns
-
-    * `{:ok, Finch.Request.t()}` - Successfully built streaming request
-    * `{:error, Exception.t()}` - Request building error
-
-  ## Examples
-
-      def attach_stream(model, context, opts, _finch_name) do
-        url = "https://api.openai.com/v1/chat/completions"
-        api_key = ReqLLM.Keys.get!(model, opts)
-        headers = [
-          {"Authorization", "Bearer " <> api_key},
-          {"Content-Type", "application/json"}
-        ]
-        
-        body = Jason.encode!(%{
-          model: model.id,
-          messages: encode_messages(context.messages),
-          stream: true
-        })
-        
-        request = Finch.build(:post, url, headers, body)
-        {:ok, request}
-      end
-
-      # Anthropic with different endpoint and headers
-      def attach_stream(model, context, opts, _finch_name) do
-        url = "https://api.anthropic.com/v1/messages"
-        api_key = ReqLLM.Keys.get!(model, opts)
-        headers = [
-          {"Authorization", "Bearer " <> api_key},
-          {"Content-Type", "application/json"},
-          {"anthropic-version", "2023-06-01"}
-        ]
-        
-        body = Jason.encode!(%{
-          model: model.id,
-          messages: encode_anthropic_messages(context),
-          stream: true
-        })
-        
-        request = Finch.build(:post, url, headers, body)
-        {:ok, request}
-      end
-
-  """
-  @callback attach_stream(
-              LLMDB.Model.t(),
-              ReqLLM.Context.t(),
-              keyword(),
-              atom()
-            ) :: {:ok, Finch.Request.t()} | {:error, Exception.t()}
-
-  @doc """
   Returns thinking/reasoning constraints for models with extended thinking capability.
 
   Some providers (e.g., AWS Bedrock, Google Vertex AI) have platform-specific requirements
@@ -715,7 +552,7 @@ defmodule ReqLLM.Provider do
     default_env_key: 0,
     translate_options: 3,
     tool_call_id_policy: 3,
-    build_body: 1,
+    build_body: 4,
     decode_stream_event: 2,
     decode_stream_event: 3,
     init_stream_state: 1,
@@ -724,7 +561,6 @@ defmodule ReqLLM.Provider do
     stream_protocol_parser: 2,
     stream_transport: 2,
     attach_in_process_stream: 3,
-    attach_stream: 4,
     thinking_constraints: 0,
     credential_missing?: 1,
     normalize_max_tokens_default: 3,
@@ -732,25 +568,48 @@ defmodule ReqLLM.Provider do
     refresh_oauth_credentials: 2
   ]
 
-  defmacro __before_compile__(_env) do
+  defmacro __before_compile__(env) do
+    provider_id = Module.get_attribute(env.module, :req_llm_provider_id)
+    wire_protocol = Module.get_attribute(env.module, :req_llm_wire_protocol)
+
+    define_wire_protocol? =
+      is_atom(wire_protocol) and not is_nil(wire_protocol) and wire_protocol != false and
+        not Module.defines?(env.module, {:resolved_wire_protocol, 3})
+
     quote do
-      def provider_schema do
-        schema = @provider_schema
-        NimbleOptions.new!(schema)
-      end
+      ReqLLM.Provider.Options.validate_provider_schema_keys!(
+        unquote(provider_id),
+        @provider_schema
+      )
 
-      def supported_provider_options do
-        schema = @provider_schema
-        Keyword.keys(schema)
-      end
+      @compiled_provider_schema NimbleOptions.new!(@provider_schema)
+      @compiled_provider_option_keys Keyword.keys(@provider_schema)
+      @compiled_extended_generation_schema NimbleOptions.new!(
+                                             Keyword.merge(
+                                               ReqLLM.Provider.Options.generation_schema().schema,
+                                               @provider_schema
+                                             )
+                                           )
 
-      def provider_extended_generation_schema do
-        base_schema = ReqLLM.Provider.Options.generation_schema().schema
-        provider_specific = @provider_schema
+      def provider_schema, do: @compiled_provider_schema
 
-        merged_schema = Keyword.merge(base_schema, provider_specific)
-        NimbleOptions.new!(merged_schema)
-      end
+      def supported_provider_options, do: @compiled_provider_option_keys
+
+      def provider_extended_generation_schema, do: @compiled_extended_generation_schema
+
+      unquote(
+        if define_wire_protocol? do
+          quote do
+            @doc false
+            @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) :: atom()
+            def resolved_wire_protocol(_model, operation, _opts)
+                when operation in [:chat, :object],
+                do: unquote(wire_protocol)
+
+            def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+          end
+        end
+      )
     end
   end
 
@@ -758,6 +617,13 @@ defmodule ReqLLM.Provider do
     provider_id = Keyword.fetch!(opts, :id)
     default_base_url = Keyword.fetch!(opts, :default_base_url)
     default_env_key = Keyword.get(opts, :default_env_key)
+    supported_operations = Keyword.get(opts, :supported_operations)
+    auth = Keyword.get(opts, :auth)
+
+    first_party? = match?(["ReqLLM", "Providers" | _], Module.split(__CALLER__.module))
+
+    wire_protocol =
+      Keyword.get(opts, :wire_protocol, if(first_party?, do: :openai_chat, else: nil))
 
     if !is_atom(provider_id) do
       raise ArgumentError, "Provider :id must be an atom, got: #{inspect(provider_id)}"
@@ -773,6 +639,25 @@ defmodule ReqLLM.Provider do
             "Provider :default_env_key must be a string, got: #{inspect(default_env_key)}"
     end
 
+    if supported_operations &&
+         !(is_list(supported_operations) and Enum.all?(supported_operations, &is_atom/1)) do
+      raise ArgumentError,
+            "Provider :supported_operations must be a list of atoms, got: " <>
+              inspect(supported_operations)
+    end
+
+    if wire_protocol && !(is_atom(wire_protocol) and not is_boolean(wire_protocol)) do
+      raise ArgumentError,
+            "Provider :wire_protocol must be an atom or false/nil, got: " <>
+              inspect(wire_protocol)
+    end
+
+    if auth && auth not in [:bearer, :optional_bearer, :none] do
+      raise ArgumentError,
+            "Provider :auth must be one of :bearer, :optional_bearer, or :none, got: " <>
+              inspect(auth)
+    end
+
     quote do
       @behaviour ReqLLM.Provider
 
@@ -780,6 +665,8 @@ defmodule ReqLLM.Provider do
 
       Module.register_attribute(__MODULE__, :provider_schema, accumulate: false)
       @provider_schema []
+      @req_llm_provider_id unquote(provider_id)
+      @req_llm_wire_protocol unquote(wire_protocol)
 
       def provider_id, do: unquote(provider_id)
       def default_base_url, do: unquote(default_base_url)
@@ -788,7 +675,47 @@ defmodule ReqLLM.Provider do
       unquote(
         if default_env_key do
           quote do
+            @impl ReqLLM.Provider
             def default_env_key, do: unquote(default_env_key)
+          end
+        end
+      )
+
+      unquote(
+        if auth do
+          quote do
+            @doc false
+            def default_auth, do: unquote(auth)
+          end
+        end
+      )
+
+      unquote(
+        if supported_operations do
+          quote do
+            @impl ReqLLM.Provider
+            def prepare_request(operation, model_spec, input, opts)
+                when operation in unquote(supported_operations) do
+              ReqLLM.Provider.Defaults.prepare_request(
+                __MODULE__,
+                operation,
+                model_spec,
+                input,
+                opts
+              )
+            end
+
+            def prepare_request(operation, _model_spec, _input, _opts) do
+              {:error,
+               ReqLLM.Error.Invalid.Parameter.exception(
+                 parameter:
+                   "operation: #{inspect(operation)} not supported by " <>
+                     "#{inspect(__MODULE__)}. Supported operations: " <>
+                     inspect(unquote(supported_operations))
+               )}
+            end
+
+            defoverridable prepare_request: 4
           end
         end
       )

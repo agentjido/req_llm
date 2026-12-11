@@ -1,7 +1,9 @@
 defmodule ReqLLM.Provider.AdapterTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Provider.Adapter
+  alias ReqLLM.Test.Helpers
 
   @moduletag contract: :provider_extension
 
@@ -31,12 +33,10 @@ defmodule ReqLLM.Provider.AdapterTest do
       end
     end
 
-    def attach(request, _model, _opts), do: request
-    def encode_body(request), do: request
-    def decode_response(request_response), do: request_response
+    def decode_response(_request, _response), do: {:error, :not_implemented}
 
     defp request(operation, model, input, opts) do
-      {:ok, %Req.Request{private: %{callback_arguments: {operation, model, input, opts}}}}
+      {:ok, Request.new(private: %{callback_arguments: {operation, model, input, opts}})}
     end
   end
 
@@ -66,12 +66,12 @@ defmodule ReqLLM.Provider.AdapterTest do
       temperature: 0.2,
       provider_options: [external: %{value: 1}],
       compiled_schema: schema,
-      req_http_options: [retry: false],
+      http_options: [retry: false],
       temperature: 0.9
     ]
 
     for operation <- @operations do
-      assert {:ok, %Req.Request{private: %{callback_arguments: arguments}}} =
+      assert {:ok, %Request{private: %{callback_arguments: arguments}}} =
                Adapter.prepare_request(BareProvider, operation, model, input, opts)
 
       assert arguments === {operation, model, input, opts}
@@ -83,7 +83,7 @@ defmodule ReqLLM.Provider.AdapterTest do
 
   test "buffered preparation returns the provider's exact request or error value" do
     model = %LLMDB.Model{provider: :external_adapter, id: "external"}
-    request = Req.Request.put_private(Req.new(), :opaque, make_ref())
+    request = Request.new(private: %{opaque: make_ref()})
 
     error =
       ReqLLM.Error.Invalid.Parameter.exception(parameter: "external provider rejected its input")
@@ -124,30 +124,27 @@ defmodule ReqLLM.Provider.AdapterTest do
   for provider <- [DefaultProvider, ExplicitDefaultsProvider] do
     @provider provider
 
-    test "#{inspect(provider)} keeps inherited buffered preparation and Req pipeline steps" do
+    test "#{inspect(provider)} keeps inherited buffered preparation and Provider 2.0 metadata" do
       provider = @provider
       model = %LLMDB.Model{provider: provider.provider_id(), id: "external-model"}
       opts = [api_key: "adapter-test-key", temperature: 0.3]
 
-      assert {:ok, %Req.Request{} = request} =
+      assert {:ok, %Request{} = request} =
                Adapter.prepare_request(provider, :chat, model, "Hello", opts)
 
       assert {:ok, direct_request} = provider.prepare_request(:chat, model, "Hello", opts)
-      direct_context = ReqLLM.Telemetry.request_context(direct_request)
-      context = ReqLLM.Telemetry.request_context(request)
-      refute context.request_id == direct_context.request_id
+      assert request === direct_request
 
-      assert ReqLLM.Telemetry.put_request_context(request, %{
-               context
-               | request_id: direct_context.request_id
-             }) === direct_request
+      assert request.method == :post
+      assert request.url == "/chat/completions"
+      assert Request.build_url(request) == "https://adapter.example/v1/chat/completions"
+      assert Helpers.request_header(request, "authorization") == "Bearer adapter-test-key"
 
-      assert request.url.path == "/chat/completions"
-      assert request.options[:model] == "external-model"
-      assert request.options[:temperature] == 0.3
-      assert request.options[:auth] == {:bearer, "adapter-test-key"}
-      assert request.request_steps[:llm_encode_body] == (&provider.encode_body/1)
-      assert request.response_steps[:llm_decode_response] == (&provider.decode_response/1)
+      body = Helpers.decoded_request_body(request)
+      assert body["model"] == "external-model"
+      assert body["temperature"] == 0.3
+      assert request.private.provider_mod == provider
+      assert request.private.operation == :chat
     end
 
     test "#{inspect(provider)} preserves its unsupported-operation error" do

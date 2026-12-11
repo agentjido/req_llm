@@ -3,12 +3,28 @@ defmodule ReqLLM.Providers.AmazonBedrock.Auth do
 
   import ReqLLM.Providers.AmazonBedrock.Endpoint, only: [service: 1]
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.AmazonBedrock
   alias ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter
 
   @dialyzer :no_match
 
   @aws_credential_keys [:api_key, :access_key_id, :secret_access_key, :session_token, :region]
+  @sigv4_stripped_headers [
+    "authorization",
+    "x-amz-date",
+    "x-amz-content-sha256",
+    "x-amz-security-token",
+    "x-amz-s3session-token",
+    "host"
+  ]
+  @sigv4_passthrough_opts [
+    :unsigned_headers,
+    :uri_escape_path,
+    :apply_checksum_header,
+    :auth_scheme,
+    :s3express_session
+  ]
 
   @doc false
 
@@ -128,22 +144,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.Auth do
 
   @doc false
 
-  def put_aws_sigv4(request, %{api_key: api_key}, endpoint, model_family)
-      when is_binary(api_key) do
-    {name, value} = api_key_header(api_key, endpoint, model_family)
-    Req.Request.put_header(request, name, value)
-  end
-
-  def put_aws_sigv4(request, aws_creds, endpoint, _model_family) do
-    if AWSAuthAdapter.credentials?(aws_creds) do
-      AWSAuthAdapter.attach_request(request, credentials: aws_creds, service: service(endpoint))
-    else
-      request
-    end
-  end
-
-  @doc false
-
   def sign_aws_request(finch_request, %{api_key: api_key}, _base_url, endpoint, model_family)
       when is_binary(api_key) do
     normalized_headers =
@@ -190,6 +190,158 @@ defmodule ReqLLM.Providers.AmazonBedrock.Auth do
     else
       finch_request
     end
+  end
+
+  @doc false
+  @spec sigv4_before_attempt(term(), keyword()) :: (Request.t() -> Request.t())
+  def sigv4_before_attempt(aws_creds, opts \\ []) when is_list(opts) do
+    fn %Request{} = request ->
+      sign_http_request(request, aws_creds, opts)
+    end
+  end
+
+  @doc false
+  @spec sign_http_request(Request.t(), term(), keyword()) :: Request.t()
+  def sign_http_request(request, aws_creds, opts \\ [])
+
+  def sign_http_request(%Request{} = request, %{api_key: api_key}, opts)
+      when is_binary(api_key) and is_list(opts) do
+    endpoint = Keyword.get(opts, :endpoint, :runtime)
+    model_family = Keyword.get(opts, :model_family)
+    {header_name, header_value} = api_key_header(api_key, endpoint, model_family)
+
+    clean_headers =
+      request.headers
+      |> normalize_headers_list()
+      |> Enum.reject(fn {key, _value} -> key == header_name end)
+
+    %{request | headers: clean_headers ++ [{header_name, header_value}]}
+  end
+
+  def sign_http_request(%Request{} = request, aws_creds, opts) when is_list(opts) do
+    case normalize_sigv4_credentials(aws_creds) do
+      {:ok, creds} ->
+        url = resolve_request_url(request)
+        {body_for_request, default_payload} = normalize_body(request.body)
+        payload = Keyword.get(opts, :payload, default_payload)
+        clean_headers = strip_sigv4_headers(request.headers)
+        method = request.method |> to_string() |> String.upcase()
+        signing_opts = build_signing_opts(clean_headers, payload, opts)
+
+        signed_headers =
+          AWSAuthAdapter.sign_authorization_header(
+            creds,
+            method,
+            url,
+            resolve_service(opts),
+            signing_opts
+          )
+
+        %{request | headers: Enum.sort_by(signed_headers, &elem(&1, 0)), body: body_for_request}
+
+      :skip ->
+        request
+    end
+  end
+
+  defp normalize_sigv4_credentials(aws_creds) do
+    cond do
+      AWSAuthAdapter.credentials?(aws_creds) ->
+        AWSAuthAdapter.ensure_sigv4_available!()
+        {:ok, aws_creds}
+
+      iam_credentials_map?(aws_creds) ->
+        AWSAuthAdapter.ensure_sigv4_available!()
+        {:ok, AWSAuthAdapter.from_map(aws_creds)}
+
+      iam_credentials_keyword?(aws_creds) ->
+        AWSAuthAdapter.ensure_sigv4_available!()
+        {:ok, AWSAuthAdapter.from_map(aws_creds)}
+
+      true ->
+        :skip
+    end
+  end
+
+  defp iam_credentials_map?(value) when is_map(value) do
+    is_binary(Map.get(value, :access_key_id)) and is_binary(Map.get(value, :secret_access_key))
+  end
+
+  defp iam_credentials_map?(_value), do: false
+
+  defp iam_credentials_keyword?(value) when is_list(value) do
+    Keyword.keyword?(value) and is_binary(Keyword.get(value, :access_key_id)) and
+      is_binary(Keyword.get(value, :secret_access_key))
+  end
+
+  defp iam_credentials_keyword?(_value), do: false
+
+  defp resolve_service(opts) do
+    case Keyword.fetch(opts, :service) do
+      {:ok, service_name} -> service_name
+      :error -> service(Keyword.get(opts, :endpoint, :runtime))
+    end
+  end
+
+  defp build_signing_opts(headers, payload, opts) do
+    base_opts = [headers: headers, payload: payload]
+
+    base_opts =
+      case Keyword.get(opts, :region) do
+        nil -> base_opts
+        region -> Keyword.put(base_opts, :region, region)
+      end
+
+    base_opts =
+      case resolve_timestamp(opts) do
+        nil -> base_opts
+        timestamp -> Keyword.put(base_opts, :timestamp, timestamp)
+      end
+
+    base_opts ++ Keyword.take(opts, @sigv4_passthrough_opts)
+  end
+
+  defp resolve_timestamp(opts) do
+    case Keyword.get(opts, :clock) do
+      clock when is_function(clock, 0) -> normalize_timestamp(clock.())
+      nil -> opts |> Keyword.get(:timestamp) |> normalize_timestamp()
+    end
+  end
+
+  defp normalize_timestamp(nil), do: nil
+  defp normalize_timestamp(%NaiveDateTime{} = datetime), do: datetime
+  defp normalize_timestamp(%DateTime{} = datetime), do: DateTime.to_naive(datetime)
+
+  defp normalize_body(nil), do: {nil, ""}
+  defp normalize_body(body) when is_binary(body), do: {body, body}
+
+  defp normalize_body(body) when is_list(body) do
+    binary = IO.iodata_to_binary(body)
+    {binary, binary}
+  end
+
+  defp normalize_body({:stream, _} = body), do: {body, :unsigned}
+
+  defp strip_sigv4_headers(headers) do
+    headers
+    |> normalize_headers_list()
+    |> Enum.reject(fn {key, _value} -> key in @sigv4_stripped_headers end)
+  end
+
+  defp normalize_headers_list(nil), do: []
+
+  defp normalize_headers_list(headers) when is_list(headers) or is_map(headers) do
+    Enum.map(headers, fn {key, value} ->
+      {key |> to_string() |> String.downcase(:ascii), value}
+    end)
+  end
+
+  defp resolve_request_url(%Request{params: nil} = request) do
+    Request.build_url(%{request | params: []})
+  end
+
+  defp resolve_request_url(%Request{} = request) do
+    Request.build_url(request)
   end
 
   defp api_key_header(api_key, :mantle, "anthropic"), do: {"x-api-key", api_key}

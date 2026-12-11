@@ -2,9 +2,9 @@ defmodule ReqLLM.Transcription.OpenAICompatible do
   @moduledoc false
 
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.HTTPRequest
 
-  def build_request(model, audio_data, opts, endpoint, credential) do
-    http_opts = Keyword.get(opts, :req_http_options, [])
+  def build_request(provider, model, audio_data, opts, endpoint, headers) do
     media_type = Keyword.get(opts, :media_type, "audio/mpeg")
     timeout = Keyword.get(opts, :receive_timeout, 120_000)
     filename = "audio.#{Defaults.media_type_to_extension(media_type)}"
@@ -18,36 +18,28 @@ defmodule ReqLLM.Transcription.OpenAICompatible do
       |> put_field({:language, opts[:language]})
       |> put_provider_fields(opts[:provider_options])
 
-    Req.new(
-      [
-        url: endpoint.path,
-        method: :post,
-        base_url: endpoint.base_url,
-        receive_timeout: timeout,
-        form_multipart: fields
-      ] ++
-        auth_options(credential) ++ Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
+    private =
+      HTTPRequest.base_private(provider, model, :transcription, opts, %{
+        audio_bytes: byte_size(audio_data),
+        media_type: media_type
+      })
+
+    HTTPRequest.build(
+      method: :post,
+      base_url: endpoint.base_url,
+      url: endpoint.path,
+      headers: headers,
+      opts: opts,
+      default_timeout: timeout,
+      default_pool_timeout: true,
+      request_options: %{
+        form_multipart: fields,
+        operation: :transcription,
+        model: endpoint.provider_model_id
+      },
+      private: private
     )
-    |> put_authorization(credential)
-    |> ReqLLM.Step.Retry.attach(opts)
-    |> ReqLLM.Step.Error.attach()
-    |> ReqLLM.Step.Telemetry.attach(
-      model,
-      opts
-      |> Keyword.put(:operation, :transcription)
-      |> Keyword.put(:audio_bytes, byte_size(audio_data))
-      |> Keyword.put(:media_type, media_type)
-    )
-    |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
   end
-
-  defp auth_options(:none), do: []
-  defp auth_options(token), do: [auth: {:bearer, token}]
-
-  defp put_authorization(request, :none), do: ReqLLM.Auth.validate_request!(request, :none)
-
-  defp put_authorization(request, token),
-    do: Req.Request.put_header(request, "authorization", "Bearer #{token}")
 
   defp put_provider_fields(fields, opts) when is_list(opts) or is_map(opts) do
     Enum.reduce(opts, fields, fn field, acc -> put_field(acc, field) end)

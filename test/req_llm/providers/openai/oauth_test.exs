@@ -1,6 +1,7 @@
 defmodule Provider.OpenAI.OAuthTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Response
   alias ReqLLM.Providers.OpenAI.OAuth
   alias ReqLLM.Test.HTTPAdapter
 
@@ -41,8 +42,8 @@ defmodule Provider.OpenAI.OAuthTest do
   end
 
   defp response_adapter(status, body) do
-    fn request ->
-      {request, %Req.Response{status: status, body: body}}
+    fn _request ->
+      {:ok, Response.new(status: status, body: body)}
     end
   end
 

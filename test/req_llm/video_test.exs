@@ -1,6 +1,8 @@
 defmodule ReqLLM.VideoTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Test.WorkflowHTTP
   alias ReqLLM.Video
   alias ReqLLM.Video.Task, as: VideoTask
@@ -21,9 +23,12 @@ defmodule ReqLLM.VideoTest do
 
     @impl true
     def prepare_request(operation, model, input, opts) do
-      prepare = opts[:prepare] || opts[:req_http_options][:prepare]
+      prepare = opts[:prepare] || opts[:http_options][:prepare]
       prepare.(operation, model, input, opts)
     end
+
+    @impl true
+    def decode_response(_request, response), do: {:ok, response.body}
   end
 
   setup_all do
@@ -58,7 +63,7 @@ defmodule ReqLLM.VideoTest do
       assert call(@operation,
                prepare: prepare,
                schema: schema,
-               req_http_options: %{receive_timeout: 1234},
+               http_options: %{receive_timeout: 1234},
                duplicate: :first,
                duplicate: :second
              ) == {:ok, @body}
@@ -67,7 +72,7 @@ defmodule ReqLLM.VideoTest do
                       ^expected_input, opts}
 
       assert opts[:schema] == schema
-      assert opts[:req_http_options] == %{receive_timeout: 1234}
+      assert opts[:http_options] == %{receive_timeout: 1234}
       assert Keyword.get_values(opts, :duplicate) == [:first, :second]
       refute Keyword.has_key?(opts, :poll_interval)
       refute Keyword.has_key?(opts, :timeout)
@@ -89,20 +94,21 @@ defmodule ReqLLM.VideoTest do
       assert Exception.message(error) == "API request failed (422): HTTP 422: Request failed"
     end
 
-    test "#{operation} passes preparation and transport errors through unchanged" do
-      for error <- [{:provider_rejected, @operation}, %Req.TransportError{reason: :closed}] do
-        prepare = fn _operation, _model, _input, _opts ->
-          case error do
-            %Req.TransportError{} ->
-              {:ok, WorkflowHTTP.request(error)}
+    test "#{operation} passes preparation errors through and wraps transport errors" do
+      prepare_err = {:provider_rejected, @operation}
 
-            _ ->
-              {:error, error}
-          end
-        end
+      assert call(@operation,
+               prepare: fn _operation, _model, _input, _opts -> {:error, prepare_err} end
+             ) == {:error, prepare_err}
 
-        assert call(@operation, prepare: prepare) == {:error, error}
-      end
+      transport_err = %Mint.TransportError{reason: :closed}
+
+      assert {:error, %ReqLLM.Error.API.Request{cause: ^transport_err}} =
+               call(@operation,
+                 prepare: fn _operation, _model, _input, _opts ->
+                   {:ok, WorkflowHTTP.request(transport_err)}
+                 end
+               )
     end
 
     test "#{operation} enforces total_timeout during the request" do
@@ -110,7 +116,7 @@ defmodule ReqLLM.VideoTest do
         {:ok,
          WorkflowHTTP.request(fn request ->
            receive do
-             :finish_request -> {request, %Req.Response{status: 200, body: @body}}
+             :finish_request -> {request, %HTTPResponse{status: 200, body: @body}}
            end
          end)}
       end
@@ -150,12 +156,12 @@ defmodule ReqLLM.VideoTest do
          send(owner, {:poll, attempt, request.private[:signature]})
 
          case attempt do
-           1 -> {request, %Req.Response{status: 200, body: %VideoTask{task_id: "task-1"}}}
-           2 -> {request, %Req.TransportError{reason: :closed}}
-           3 -> {request, %Req.Response{status: 200, body: @task}}
+           1 -> {request, %HTTPResponse{status: 200, body: %VideoTask{task_id: "task-1"}}}
+           2 -> {request, %Mint.TransportError{reason: :closed}}
+           3 -> {request, %HTTPResponse{status: 200, body: @task}}
          end
        end)
-       |> Req.Request.put_private(:signature, signature)}
+       |> HTTPRequest.put_private(:signature, signature)}
     end
 
     assert {:ok, @task} =
@@ -178,13 +184,13 @@ defmodule ReqLLM.VideoTest do
          :counters.add(counter, 1, 1)
 
          case :counters.get(counter, 1) do
-           2 -> {request, %Req.Response{status: 200, body: %VideoTask{task_id: "task-1"}}}
-           _ -> {request, %Req.TransportError{reason: :closed}}
+           2 -> {request, %HTTPResponse{status: 200, body: %VideoTask{task_id: "task-1"}}}
+           _ -> {request, %Mint.TransportError{reason: :closed}}
          end
        end)}
     end
 
-    assert {:error, %Req.TransportError{reason: :closed}} =
+    assert {:error, %ReqLLM.Error.API.Request{cause: %Mint.TransportError{reason: :closed}}} =
              call(:video_wait, prepare: prepare, poll_interval: 0, max_transient_retries: 1)
 
     assert :counters.get(counter, 1) == 3
@@ -198,7 +204,7 @@ defmodule ReqLLM.VideoTest do
       {:ok,
        WorkflowHTTP.request(fn request ->
          send(owner, :poll)
-         {request, %Req.Response{status: 200, body: %VideoTask{task_id: "task-1"}}}
+         {request, %HTTPResponse{status: 200, body: %VideoTask{task_id: "task-1"}}}
        end)}
     end
 
@@ -220,7 +226,7 @@ defmodule ReqLLM.VideoTest do
          status = if :counters.get(counter, 1) == 2, do: :succeeded, else: :running
 
          {request,
-          %Req.Response{status: 200, body: %VideoTask{task_id: "task-1", status: status}}}
+          %HTTPResponse{status: 200, body: %VideoTask{task_id: "task-1", status: status}}}
        end)}
     end
 
@@ -252,7 +258,7 @@ defmodule ReqLLM.VideoTest do
                @model,
                [prompt: "A cat", first_frame_image: {:upload, "bytes", "image/png"}],
                prepare: prepare,
-               req_http_options: [prepare: prepare],
+               http_options: [prepare: prepare],
                api_key: "key",
                filename: "frame.png"
              )
@@ -279,7 +285,7 @@ defmodule ReqLLM.VideoTest do
                @model,
                [prompt: "A cat", first_frame_image: {:upload, "bytes", "image/png"}],
                prepare: prepare,
-               req_http_options: [prepare: prepare]
+               http_options: [prepare: prepare]
              )
 
     assert_receive {:prepared, :video_upload}
@@ -297,7 +303,7 @@ defmodule ReqLLM.VideoTest do
           {:ok,
            WorkflowHTTP.request(fn request ->
              Process.sleep(15)
-             {request, %Req.Response{status: 200, body: @video_file}}
+             {request, %HTTPResponse{status: 200, body: @video_file}}
            end)}
 
         :video ->
@@ -306,7 +312,7 @@ defmodule ReqLLM.VideoTest do
           {:ok,
            WorkflowHTTP.request(fn request ->
              send(owner, :unexpected_create_request)
-             {request, %Req.Response{status: 200, body: @task}}
+             {request, %HTTPResponse{status: 200, body: @task}}
            end)}
       end
     end
@@ -316,7 +322,7 @@ defmodule ReqLLM.VideoTest do
                @model,
                [prompt: "A cat", first_frame_image: {:upload, "bytes", "image/png"}],
                prepare: prepare,
-               req_http_options: [prepare: prepare],
+               http_options: [prepare: prepare],
                total_timeout: 25
              )
 
@@ -336,6 +342,6 @@ defmodule ReqLLM.VideoTest do
   defp call(:video_retrieve, opts), do: Video.retrieve_file(@model, 42, opts)
 
   defp request(body, status \\ 200) do
-    WorkflowHTTP.request(%Req.Response{status: status, body: body})
+    WorkflowHTTP.request(%HTTPResponse{status: status, body: body})
   end
 end

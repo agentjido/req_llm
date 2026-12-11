@@ -1,5 +1,5 @@
 defmodule ReqLLM.OCRPlanningTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   @moduletag contract: :public_api
 
@@ -12,7 +12,7 @@ defmodule ReqLLM.OCRPlanningTest do
         project_id: "test-project",
         region: "us-central1"
       ],
-      req_http_options: [plug: {Req.Test, __MODULE__}],
+      http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__}],
       max_retries: 0
     ]
 
@@ -20,10 +20,8 @@ defmodule ReqLLM.OCRPlanningTest do
   end
 
   test "returns the OCR result shape through the planning input", %{model: model, opts: opts} do
-    Req.Test.stub(__MODULE__, fn conn ->
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(200, ~s({"pages":[{"index":0,"markdown":"Only"}]}))
+    ReqLLM.HTTP.Test.stub(__MODULE__, fn _req ->
+      ReqLLM.HTTP.Test.json(%{"pages" => [%{"index" => 0, "markdown" => "Only"}]})
     end)
 
     assert {:ok, %{markdown: "Only", pages: [%{index: 0, markdown: "Only", images: []}]}} =

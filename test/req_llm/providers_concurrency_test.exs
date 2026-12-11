@@ -10,9 +10,7 @@ defmodule ReqLLM.ProvidersConcurrencyTest do
       def default_base_url, do: "https://example.invalid"
       def supported_provider_options, do: []
       def prepare_request(_, _, _, _), do: {:error, :unused}
-      def attach(request, _, _), do: request
-      def encode_body(request), do: request
-      def decode_response(response), do: response
+      def decode_response(_, _), do: {:error, :unused}
     end
   end
 

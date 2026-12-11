@@ -37,11 +37,8 @@ defmodule ReqLLM.Provider.OptionsTest do
 
     def translate_options(_operation, _model, opts), do: {opts, []}
 
-    # Required Provider callbacks (stubs)
-    def attach(_request, _model, _opts), do: nil
     def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-    def encode_body(_request), do: nil
-    def decode_response(_response), do: nil
+    def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
   # Provider without custom schema for fallback testing
@@ -52,11 +49,8 @@ defmodule ReqLLM.Provider.OptionsTest do
     def default_base_url, do: "https://api.simple.com"
     def supported_provider_options, do: []
 
-    # Required Provider callbacks (stubs)
-    def attach(_request, _model, _opts), do: nil
     def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-    def encode_body(_request), do: nil
-    def decode_response(_response), do: nil
+    def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
   # Provider for testing config-based base_url override
@@ -81,10 +75,8 @@ defmodule ReqLLM.Provider.OptionsTest do
       {opts, ["translation warning"]}
     end
 
-    def attach(_request, _model, _opts), do: nil
     def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-    def encode_body(_request), do: nil
-    def decode_response(_response), do: nil
+    def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
   describe "Options.process/4 - core functionality" do
@@ -173,7 +165,6 @@ defmodule ReqLLM.Provider.OptionsTest do
       opts = []
 
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
-      # Should have default values
       assert processed[:stream] == false
       assert processed[:n] == 1
     end
@@ -245,7 +236,6 @@ defmodule ReqLLM.Provider.OptionsTest do
         temperature: 0.7,
         provider_options: [
           custom_option: "valid",
-          # should be integer
           another_option: "invalid_type"
         ]
       ]
@@ -368,38 +358,31 @@ defmodule ReqLLM.Provider.OptionsTest do
     end
 
     test "works across different providers" do
-      # Test with MockProvider
       model1 = %LLMDB.Model{provider: :mock, id: "test-model", limits: %{output: 50}}
       assert {:ok, processed1} = Options.process(MockProvider, :chat, model1, [])
       assert processed1[:max_tokens] == 50
 
-      # Test with SimpleProvider
       model2 = %LLMDB.Model{provider: :simple, id: "test-model", limits: %{output: 75}}
       assert {:ok, processed2} = Options.process(SimpleProvider, :chat, model2, [])
       assert processed2[:max_tokens] == 75
     end
 
     test "extraction happens before provider translation" do
-      # MockProvider translates max_tokens -> max_completion_tokens for o1 models
       model = %LLMDB.Model{provider: :mock, id: "o1-preview", limits: %{output: 1000}}
       opts = []
 
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
 
-      # max_tokens should be extracted from model.limit.output, then translated
       assert processed[:max_completion_tokens] == 1000
       refute Keyword.has_key?(processed, :max_tokens)
     end
 
     test "does not extract max_tokens: 0 (embedding models)" do
-      # Embedding models have max_tokens: 0 in their limit.output
-      # This should NOT be extracted as it's not a valid max_tokens value
       model = %LLMDB.Model{provider: :mock, id: "embedding-model", limits: %{output: 0}}
       opts = [temperature: 0.5]
 
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
 
-      # max_tokens: 0 should NOT be extracted
       refute Keyword.has_key?(processed, :max_tokens)
       assert processed[:temperature] == 0.5
     end
@@ -487,7 +470,6 @@ defmodule ReqLLM.Provider.OptionsTest do
           model: model,
           model_family: "anthropic",
           response_formatter: ReqLLM.Providers.AmazonBedrock.Anthropic,
-          plug: {Req.Test, []},
           retry: :transient,
           temperature: 0.3
         )
@@ -553,31 +535,57 @@ defmodule ReqLLM.Provider.OptionsTest do
     end
   end
 
-  describe "Options.process/4 - req_http_options handling" do
-    test "preserves req_http_options for merging into Req request" do
+  describe "Options.process/4 - http_options handling" do
+    test "preserves http_options for ReqLLM.HTTP.Client" do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}
 
       opts = [
         temperature: 0.7,
-        req_http_options: [
-          timeout: 60_000,
-          retry_attempts: 5
+        http_options: [
+          receive_timeout: 60_000,
+          max_retries: 5
         ]
       ]
 
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
       assert processed[:temperature] == 0.7
-      assert processed[:req_http_options][:timeout] == 60_000
-      assert processed[:req_http_options][:retry_attempts] == 5
+      assert processed[:http_options][:receive_timeout] == 60_000
+      assert processed[:http_options][:max_retries] == 5
     end
 
-    test "handles missing req_http_options gracefully" do
+    test "normalizes map http_options into a keyword list" do
+      model = %LLMDB.Model{provider: :mock, id: "test-model"}
+
+      opts = [
+        temperature: 0.7,
+        http_options: %{receive_timeout: 15_000}
+      ]
+
+      assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
+      assert processed[:temperature] == 0.7
+      assert processed[:http_options] == [receive_timeout: 15_000]
+    end
+
+    test "handles missing http_options gracefully" do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}
       opts = [temperature: 0.7]
 
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
       assert processed[:temperature] == 0.7
-      refute Keyword.has_key?(processed, :req_http_options)
+      refute Keyword.has_key?(processed, :http_options)
+    end
+
+    test "rejects removed req_http_options with actionable error" do
+      model = %LLMDB.Model{provider: :mock, id: "test-model"}
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: msg}} =
+               Options.process(MockProvider, :chat, model,
+                 temperature: 0.7,
+                 req_http_options: [timeout: 60_000]
+               )
+
+      assert msg =~ ":req_http_options was removed"
+      assert msg =~ ":http_options"
     end
   end
 
@@ -618,10 +626,8 @@ defmodule ReqLLM.Provider.OptionsTest do
       {opts, []}
     end
 
-    def attach(_request, _model, _opts), do: nil
     def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-    def encode_body(_request), do: nil
-    def decode_response(_response), do: nil
+    def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
   describe "Options.process/4 - translate_options preserves provider_options changes" do
@@ -697,7 +703,6 @@ defmodule ReqLLM.Provider.OptionsTest do
 
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
 
-      # max_tokens should be renamed to max_completion_tokens
       assert processed[:temperature] == 0.7
       assert processed[:max_completion_tokens] == 1000
       refute Keyword.has_key?(processed, :max_tokens)
@@ -728,7 +733,6 @@ defmodule ReqLLM.Provider.OptionsTest do
 
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
 
-      # max_tokens should be translated to max_completion_tokens by the mock provider
       assert processed[:max_completion_tokens] == 1000
       refute Keyword.has_key?(processed, :max_tokens)
       assert %ReqLLM.Context{} = processed[:context]
@@ -781,8 +785,7 @@ defmodule ReqLLM.Provider.OptionsTest do
 
       opts = [
         temperature: 0.7,
-        # Internal keys that should bypass validation
-        req_http_options: %{unknown: "value"},
+        http_options: %{unknown: "value"},
         fixture: :test_fixture,
         operation: :embedding,
         text: "input text",
@@ -792,7 +795,7 @@ defmodule ReqLLM.Provider.OptionsTest do
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
 
       assert processed[:temperature] == 0.7
-      assert processed[:req_http_options] == %{unknown: "value"}
+      assert processed[:http_options] == [unknown: "value"]
       assert processed[:fixture] == :test_fixture
       assert processed[:operation] == :embedding
       assert processed[:text] == "input text"
@@ -802,12 +805,10 @@ defmodule ReqLLM.Provider.OptionsTest do
     test "validates context when provided" do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}
 
-      # Valid context
       valid_opts = [temperature: 0.7, context: %ReqLLM.Context{messages: []}]
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, valid_opts)
       assert %ReqLLM.Context{} = processed[:context]
 
-      # Invalid context should raise specific error
       invalid_opts = [temperature: 0.7, context: "invalid"]
 
       assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
@@ -821,11 +822,9 @@ defmodule ReqLLM.Provider.OptionsTest do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}
       invalid_opts = [temperature: "invalid"]
 
-      # process/4 returns error tuple
       assert {:error, %ReqLLM.Error.Unknown.Unknown{}} =
                Options.process(MockProvider, :chat, model, invalid_opts)
 
-      # process!/4 raises exception
       assert_raise NimbleOptions.ValidationError, fn ->
         Options.process!(MockProvider, :chat, model, invalid_opts)
       end
@@ -851,11 +850,8 @@ defmodule ReqLLM.Provider.OptionsTest do
         )
       end
 
-      # Required Provider callbacks (stubs)
-      def attach(_request, _model, _opts), do: nil
       def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-      def encode_body(_request), do: nil
-      def decode_response(_response), do: nil
+      def decode_response(_request, _response), do: {:error, :not_implemented}
     end
 
     test "detects when provider options shadow core generation options" do
@@ -903,7 +899,6 @@ defmodule ReqLLM.Provider.OptionsTest do
 
       opts = [
         temperature: 0.7,
-        # This matches provider schema
         custom_option: "should be nested",
         unknown_option: "totally unknown"
       ]
@@ -925,7 +920,6 @@ defmodule ReqLLM.Provider.OptionsTest do
 
       opts = [
         temperature: 0.7,
-        # Similar to custom_option
         custon_option: "typo in custom_option"
       ]
 
@@ -942,7 +936,6 @@ defmodule ReqLLM.Provider.OptionsTest do
 
     test "provides tips for invalid value errors" do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}
-      # Should be a number
       opts = [temperature: "invalid"]
 
       case Options.process(MockProvider, :chat, model, opts) do
@@ -1009,7 +1002,6 @@ defmodule ReqLLM.Provider.OptionsTest do
     test "handles stream/stream? alias conversion" do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}
 
-      # stream? should be converted to stream
       opts_with_alias = [stream?: true, temperature: 0.7]
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts_with_alias)
       assert processed[:stream] == true

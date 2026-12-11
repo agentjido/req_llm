@@ -81,7 +81,7 @@ defmodule ReqLLM.Providers.Azure.ToolsTest do
           deployment: "gpt-4o-vision"
         )
 
-      url = URI.to_string(request.url)
+      url = ReqLLM.HTTP.Request.build_url(request)
       assert url =~ "/chat/completions"
     end
 

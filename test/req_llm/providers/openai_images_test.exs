@@ -4,35 +4,27 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
   @moduletag :capture_log
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Images.OpenAICompatible
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ImagesAPI
   alias ReqLLM.Response
+  alias ReqLLM.Test.Helpers
 
-  test "encode_body/1 builds OpenAI images request JSON" do
-    request =
-      Req.new(url: ImagesAPI.path())
-      |> Req.Request.register_options([
-        :model,
-        :prompt,
-        :n,
-        :size,
-        :response_format,
-        :output_format,
-        :context
-      ])
-      |> Req.Request.merge_options(
+  test "build_body/4 builds OpenAI images request JSON" do
+    model = %LLMDB.Model{id: "gpt-image-1", provider: :openai}
+
+    body =
+      ImagesAPI.build_body(:image, model, %Context{messages: []},
         model: "gpt-image-1",
         prompt: "A lighthouse in a storm",
         n: 1,
         size: "1024x1024",
         response_format: :binary,
-        output_format: :png,
-        context: %Context{messages: []}
+        output_format: :png
       )
-
-    encoded = ImagesAPI.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+      |> Helpers.json_body()
 
     assert body["model"] == "gpt-image-1"
     assert body["prompt"] == "A lighthouse in a storm"
@@ -41,20 +33,17 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
     assert Map.has_key?(body, "response_format") == false
   end
 
-  test "encode_body/1 includes response_format for dall-e models" do
-    request =
-      Req.new(url: ImagesAPI.path())
-      |> Req.Request.register_options([:model, :prompt, :n, :response_format, :context])
-      |> Req.Request.merge_options(
+  test "build_body/4 includes response_format for dall-e models" do
+    model = %LLMDB.Model{id: "dall-e-3", provider: :openai}
+
+    body =
+      ImagesAPI.build_body(:image, model, %Context{messages: []},
         model: "dall-e-3",
         prompt: "A lighthouse in a storm",
         n: 1,
-        response_format: :binary,
-        context: %Context{messages: []}
+        response_format: :binary
       )
-
-    encoded = ImagesAPI.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+      |> Helpers.json_body()
 
     assert body["model"] == "dall-e-3"
     assert body["response_format"] == "b64_json"
@@ -67,33 +56,29 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
              OpenAICompatible.edit_image_form_multipart(opts)
   end
 
-  test "decode_response/1 converts b64_json to ContentPart.image with revised_prompt metadata" do
+  test "decode_response/2 converts b64_json to ContentPart.image with revised_prompt metadata" do
     req =
-      Req.new(url: ImagesAPI.path())
-      |> Req.Request.register_options([:model, :output_format, :context])
-      |> Req.Request.merge_options(
-        model: "gpt-image-1",
-        output_format: :png,
-        context: %Context{messages: []}
+      Request.new(
+        url: ImagesAPI.path(),
+        options: %{model: "gpt-image-1", output_format: :png, context: %Context{messages: []}}
       )
 
-    resp = %Req.Response{
-      status: 200,
-      headers: [],
-      body: %{
-        "created" => 1_234,
-        "data" => [
-          %{"b64_json" => Base.encode64("abc"), "revised_prompt" => "revised"}
-        ]
-      }
-    }
+    resp =
+      HTTPResponse.new(
+        status: 200,
+        headers: [],
+        body: %{
+          "created" => 1_234,
+          "data" => [
+            %{"b64_json" => Base.encode64("abc"), "revised_prompt" => "revised"}
+          ]
+        }
+      )
 
-    {_req, updated} = ImagesAPI.decode_response({req, resp})
+    assert {:ok, %Response{} = decoded} = ImagesAPI.decode_response(req, resp)
+    assert Response.image_data(decoded) == "abc"
 
-    assert %Response{} = updated.body
-    assert Response.image_data(updated.body) == "abc"
-
-    [part] = Response.images(updated.body)
+    [part] = Response.images(decoded)
     assert part.type == :image
     assert part.metadata["revised_prompt"] == nil
     assert part.metadata[:revised_prompt] == "revised"
@@ -392,29 +377,19 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
     end
   end
 
-  test "encode_body/1 sends background, moderation, and output_compression" do
-    request =
-      Req.new(url: ImagesAPI.path())
-      |> Req.Request.register_options([
-        :model,
-        :prompt,
-        :output_format,
-        :background,
-        :moderation,
-        :output_compression,
-        :context
-      ])
-      |> Req.Request.merge_options(
+  test "build_body/4 sends background, moderation, and output_compression" do
+    model = %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
+
+    body =
+      ImagesAPI.build_body(:image, model, %Context{messages: []},
         model: "gpt-image-1.5",
         prompt: "A sticker of a fox",
         output_format: :jpeg,
         background: :opaque,
         moderation: "low",
-        output_compression: 80,
-        context: %Context{messages: []}
+        output_compression: 80
       )
-
-    body = request |> ImagesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      |> Helpers.json_body()
 
     assert body["background"] == "opaque"
     assert body["moderation"] == "low"
@@ -432,9 +407,9 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
              )
 
     refute Map.has_key?(request.options, :response_format)
-    assert request.options[:provider_options][:response_format] == nil
+    assert request.private[:options][:provider_options][:response_format] == nil
 
-    body = request |> ImagesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+    body = Helpers.decoded_request_body(request)
     refute Map.has_key?(body, "response_format")
 
     dall_e = %LLMDB.Model{id: "dall-e-3", provider: :openai}
@@ -445,7 +420,7 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
                response_format: :url
              )
 
-    body = request |> ImagesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+    body = Helpers.decoded_request_body(request)
     assert body["response_format"] == "url"
   end
 
@@ -460,7 +435,7 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
                quality: :low
              )
 
-    body = request |> ImagesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+    body = Helpers.decoded_request_body(request)
     assert body["background"] == "transparent"
     assert body["moderation"] == "low"
     assert body["quality"] == "low"
@@ -514,35 +489,33 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
     refute Keyword.has_key?(form_parts, :moderation)
   end
 
-  test "decode_response/1 takes the media type from the echoed output_format" do
+  test "decode_response/2 takes the media type from the echoed output_format" do
     req =
-      Req.new(url: ImagesAPI.path())
-      |> Req.Request.register_options([:model, :output_format, :context])
-      |> Req.Request.merge_options(
-        model: "gpt-image-1.5",
-        output_format: :png,
-        context: %Context{messages: []}
+      Request.new(
+        url: ImagesAPI.path(),
+        options: %{model: "gpt-image-1.5", output_format: :png, context: %Context{messages: []}}
       )
 
-    resp = %Req.Response{
-      status: 200,
-      headers: [],
-      body: %{
-        "created" => 1_234,
-        "background" => "transparent",
-        "output_format" => "webp",
-        "quality" => "low",
-        "size" => "1024x1024",
-        "data" => [%{"b64_json" => Base.encode64("abc")}]
-      }
-    }
+    resp =
+      HTTPResponse.new(
+        status: 200,
+        headers: [],
+        body: %{
+          "created" => 1_234,
+          "background" => "transparent",
+          "output_format" => "webp",
+          "quality" => "low",
+          "size" => "1024x1024",
+          "data" => [%{"b64_json" => Base.encode64("abc")}]
+        }
+      )
 
-    {_req, updated} = ImagesAPI.decode_response({req, resp})
+    assert {:ok, decoded} = ImagesAPI.decode_response(req, resp)
 
-    [part] = Response.images(updated.body)
+    [part] = Response.images(decoded)
     assert part.media_type == "image/webp"
 
-    meta = updated.body.provider_meta["openai"]
+    meta = decoded.provider_meta["openai"]
     assert meta["background"] == "transparent"
     assert meta["output_format"] == "webp"
     assert meta["quality"] == "low"
@@ -585,7 +558,7 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
 
       for key <- [
             :provider_options,
-            :req_http_options,
+            :http_options,
             :telemetry,
             :receive_timeout,
             :total_timeout,
@@ -649,98 +622,104 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
     assert message =~ "source_image"
   end
 
-  test "decode_response/1 carries the body's token usage alongside image usage" do
+  test "decode_response/2 carries the body's token usage alongside image usage" do
     req =
-      Req.new(url: ImagesAPI.path())
-      |> Req.Request.register_options([:model, :output_format, :size, :quality, :context])
-      |> Req.Request.merge_options(
-        model: "gpt-image-1",
-        output_format: :png,
-        size: "1024x1024",
-        quality: "low",
-        context: %Context{messages: []}
+      Request.new(
+        url: ImagesAPI.path(),
+        options: %{
+          model: "gpt-image-1",
+          output_format: :png,
+          size: "1024x1024",
+          quality: "low",
+          context: %Context{messages: []}
+        }
       )
 
-    resp = %Req.Response{
-      status: 200,
-      headers: [],
-      body: %{
-        "created" => 1_234,
-        "data" => [%{"b64_json" => Base.encode64("abc")}],
-        "usage" => %{
-          "input_tokens" => 14,
-          "output_tokens" => 229,
-          "total_tokens" => 243,
-          "input_tokens_details" => %{"image_tokens" => 0, "text_tokens" => 14}
+    resp =
+      HTTPResponse.new(
+        status: 200,
+        headers: [],
+        body: %{
+          "created" => 1_234,
+          "data" => [%{"b64_json" => Base.encode64("abc")}],
+          "usage" => %{
+            "input_tokens" => 14,
+            "output_tokens" => 229,
+            "total_tokens" => 243,
+            "input_tokens_details" => %{"image_tokens" => 0, "text_tokens" => 14}
+          }
         }
-      }
-    }
+      )
 
-    {_req, updated} = ImagesAPI.decode_response({req, resp})
+    assert {:ok, decoded} = ImagesAPI.decode_response(req, resp)
 
-    usage = updated.body.usage
+    usage = decoded.usage
     assert usage.input_tokens == 14
     assert usage.output_tokens == 229
     assert usage.total_tokens == 243
     assert %{generated: %{count: 1, size_class: "1024x1024:low"}} = usage.image_usage
   end
 
-  test "decode_response/1 bills the size class the response reports, not the one requested" do
+  test "decode_response/2 bills the size class the response reports, not the one requested" do
     req =
-      Req.new(url: ImagesAPI.path())
-      |> Req.Request.register_options([:model, :output_format, :size, :quality, :context])
-      |> Req.Request.merge_options(
-        model: "gpt-image-1.5",
-        output_format: :png,
-        size: "auto",
-        quality: "auto",
-        context: %Context{messages: []}
+      Request.new(
+        url: ImagesAPI.path(),
+        options: %{
+          model: "gpt-image-1.5",
+          output_format: :png,
+          size: "auto",
+          quality: "auto",
+          context: %Context{messages: []}
+        }
       )
 
-    resp = %Req.Response{
-      status: 200,
-      headers: [],
-      body: %{
-        "created" => 1_234,
-        "data" => [%{"b64_json" => Base.encode64("abc")}],
-        "size" => "1536x1024",
-        "quality" => "high",
-        "usage" => %{"input_tokens" => 14, "output_tokens" => 229, "total_tokens" => 243}
-      }
-    }
+    resp =
+      HTTPResponse.new(
+        status: 200,
+        headers: [],
+        body: %{
+          "created" => 1_234,
+          "data" => [%{"b64_json" => Base.encode64("abc")}],
+          "size" => "1536x1024",
+          "quality" => "high",
+          "usage" => %{"input_tokens" => 14, "output_tokens" => 229, "total_tokens" => 243}
+        }
+      )
 
-    {_req, updated} = ImagesAPI.decode_response({req, resp})
+    assert {:ok, decoded} = ImagesAPI.decode_response(req, resp)
 
     assert %{generated: %{count: 1, size_class: "1536x1024:high"}} =
-             updated.body.usage.image_usage
+             decoded.usage.image_usage
   end
 
-  test "decode_response/1 falls back to requested size class when the body omits it" do
+  test "decode_response/2 falls back to requested size class when the body omits it" do
     req =
-      Req.new(url: ImagesAPI.path())
-      |> Req.Request.register_options([:model, :output_format, :size, :quality, :context])
-      |> Req.Request.merge_options(
-        model: "gpt-image-1.5",
-        output_format: :png,
-        size: "1024x1536",
-        quality: "high",
-        context: %Context{messages: []}
+      Request.new(
+        url: ImagesAPI.path(),
+        options: %{
+          model: "gpt-image-1.5",
+          output_format: :png,
+          size: "1024x1536",
+          quality: "high",
+          context: %Context{messages: []}
+        }
       )
 
-    resp = %Req.Response{
-      status: 200,
-      headers: [],
-      body: %{
-        "created" => 1_234,
-        "data" => [%{"b64_json" => Base.encode64("abc")}],
-        "size" => "auto"
-      }
-    }
+    resp =
+      HTTPResponse.new(
+        status: 200,
+        headers: [],
+        body: %{
+          "created" => 1_234,
+          "data" => [%{"b64_json" => Base.encode64("abc")}],
+          "size" => "auto"
+        }
+      )
 
-    {_req, updated} = ImagesAPI.decode_response({req, resp})
+    assert {:ok, decoded} = ImagesAPI.decode_response(req, resp)
 
     assert %{generated: %{count: 1, size_class: "1024x1536:high"}} =
-             updated.body.usage.image_usage
+             decoded.usage.image_usage
   end
 
   test "prepare_request/4 keeps prompt-only image generation on generations JSON endpoint" do
@@ -749,9 +728,9 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
     assert {:ok, request} =
              OpenAI.prepare_request(:image, model, "A lighthouse in a storm", api_key: "test-key")
 
-    assert request.url.path == "/images/generations"
+    assert request.url == "/images/generations"
     assert Map.get(request.options, :form_multipart) == nil
-    assert Req.Request.get_header(request, "content-type") == ["application/json"]
+    assert Request.get_header(request, "content-type") == "application/json"
   end
 
   test "prepare_request/4 sends source_image requests to edits multipart endpoint" do
@@ -769,8 +748,8 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
                user: "user-123"
              )
 
-    assert request.url.path == "/images/edits"
-    assert Req.Request.get_header(request, "content-type") == []
+    assert request.url == "/images/edits"
+    assert Request.get_header(request, "content-type") == nil
 
     form_parts = request.options.form_multipart
     assert form_parts[:model] == "gpt-image-1.5"
@@ -830,81 +809,70 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
     refute Keyword.has_key?(form_parts, :response_format)
   end
 
-  test "decode_response/1 treats any 2xx status as success" do
+  test "decode_response/2 treats any 2xx status as success" do
     req =
-      Req.new(url: ImagesAPI.path())
-      |> Req.Request.register_options([:model, :output_format, :context])
-      |> Req.Request.merge_options(
-        model: "gpt-image-1",
-        output_format: :png,
-        context: %Context{messages: []}
+      Request.new(
+        url: ImagesAPI.path(),
+        options: %{model: "gpt-image-1", output_format: :png, context: %Context{messages: []}}
       )
 
-    resp = %Req.Response{
-      status: 202,
-      headers: [],
-      body: %{"data" => [%{"b64_json" => Base.encode64("abc")}]}
-    }
+    resp =
+      HTTPResponse.new(
+        status: 202,
+        headers: [],
+        body: %{"data" => [%{"b64_json" => Base.encode64("abc")}]}
+      )
 
-    {_req, updated} = ImagesAPI.decode_response({req, resp})
-
-    assert %Response{} = updated.body
-    assert Response.image_data(updated.body) == "abc"
+    assert {:ok, %Response{} = decoded} = ImagesAPI.decode_response(req, resp)
+    assert Response.image_data(decoded) == "abc"
   end
 
-  test "decode_response/1 decodes edit b64_json responses" do
+  test "decode_response/2 decodes edit b64_json responses" do
     req =
-      Req.new(url: ImagesAPI.path(:edit))
-      |> Req.Request.register_options([:model, :output_format, :context])
-      |> Req.Request.merge_options(
-        model: "gpt-image-1.5",
-        output_format: :png,
-        context: %Context{messages: []}
+      Request.new(
+        url: ImagesAPI.path(:edit),
+        options: %{model: "gpt-image-1.5", output_format: :png, context: %Context{messages: []}}
       )
 
-    resp = %Req.Response{
-      status: 200,
-      headers: [],
-      body: %{"data" => [%{"b64_json" => Base.encode64("edit-bytes")}]}
-    }
+    resp =
+      HTTPResponse.new(
+        status: 200,
+        headers: [],
+        body: %{"data" => [%{"b64_json" => Base.encode64("edit-bytes")}]}
+      )
 
-    {_req, updated} = ImagesAPI.decode_response({req, resp})
-
-    assert %Response{} = updated.body
-    assert Response.image_data(updated.body) == "edit-bytes"
+    assert {:ok, %Response{} = decoded} = ImagesAPI.decode_response(req, resp)
+    assert Response.image_data(decoded) == "edit-bytes"
   end
 
   describe "streaming image generation" do
     @png_bytes <<137, 80, 78, 71, 13, 10, 26, 10>>
 
-    test "ImagesAPI.attach_stream/4 builds a streaming generations request" do
+    test "OpenAI.prepare_request/4 with stream: true builds a streaming generations request" do
       model = %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
       context = Context.new([Context.user("A red square")])
 
       {:ok, request} =
-        ImagesAPI.attach_stream(
-          model,
-          context,
-          [
-            api_key: "test-key",
-            stream: true,
-            partial_images: 2,
-            size: "1024x1024",
-            quality: :low,
-            output_format: :png,
-            req_http_options: [headers: [{"x-custom", "yes"}]]
-          ],
-          nil
+        OpenAI.prepare_request(:image, model, context,
+          api_key: "test-key",
+          stream: true,
+          partial_images: 2,
+          size: "1024x1024",
+          quality: :low,
+          output_format: :png,
+          http_options: [headers: [{"x-custom", "yes"}]]
         )
 
-      assert %Finch.Request{method: "POST", host: "api.openai.com"} = request
-      assert request.path == "/v1/images/generations"
-      assert header(request, "authorization") == "Bearer test-key"
-      assert header(request, "accept") == "text/event-stream"
-      assert header(request, "content-type") == "application/json"
-      assert header(request, "x-custom") == "yes"
+      uri = Request.build_uri(request)
+      assert request.method == :post
+      assert uri.host == "api.openai.com"
+      assert uri.path == "/v1/images/generations"
+      assert Request.get_header(request, "authorization") == "Bearer test-key"
+      assert Request.get_header(request, "accept") == "text/event-stream"
+      assert Request.get_header(request, "content-type") == "application/json"
+      assert Request.get_header(request, "x-custom") == "yes"
 
-      body = Jason.decode!(request.body)
+      body = Helpers.decoded_request_body(request)
       assert body["stream"] == true
       assert body["partial_images"] == 2
       assert body["prompt"] == "A red square"
@@ -914,68 +882,70 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
       refute Map.has_key?(body, "response_format")
     end
 
-    test "ImagesAPI.attach_stream/4 rejects a context without user text" do
+    test "OpenAI.prepare_request/4 with stream: true rejects a context without user text" do
       model = %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
       context = Context.new([Context.system("Be helpful")])
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
-               ImagesAPI.attach_stream(model, context, [api_key: "test-key"], nil)
+               OpenAI.prepare_request(:image, model, context, api_key: "test-key", stream: true)
     end
 
-    test "OpenAI.attach_stream/4 routes the :image operation to the images driver" do
+    test "OpenAI.prepare_request/4 routes streaming :image operations to the images driver" do
       model = %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
       context = Context.new([Context.user("A red square")])
 
       {:ok, request} =
-        OpenAI.attach_stream(
-          model,
-          context,
-          [api_key: "test-key", operation: :image, partial_images: 2, quality: :low],
-          nil
+        OpenAI.prepare_request(:image, model, context,
+          api_key: "test-key",
+          stream: true,
+          partial_images: 2,
+          quality: :low
         )
 
-      assert request.path == "/v1/images/generations"
-      body = Jason.decode!(request.body)
+      assert Request.build_uri(request).path == "/v1/images/generations"
+      body = Helpers.decoded_request_body(request)
       assert body["stream"] == true
       assert body["partial_images"] == 2
       assert body["prompt"] == "A red square"
       refute Map.has_key?(body, "messages")
     end
 
-    test "OpenAI.attach_stream/4 accepts idle timeouts without sending them to the API" do
+    test "OpenAI.prepare_request/4 accepts idle timeouts without sending them to the API" do
       model = %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
       context = Context.new([Context.user("A red square")])
 
       for timeout <- [120_000, :infinity] do
         assert {:ok, request} =
-                 OpenAI.attach_stream(
-                   model,
-                   context,
-                   [api_key: "test-key", operation: :image, stream_idle_timeout: timeout],
-                   nil
+                 OpenAI.prepare_request(:image, model, context,
+                   api_key: "test-key",
+                   stream: true,
+                   stream_idle_timeout: timeout
                  )
 
-        body = Jason.decode!(request.body)
+        body = Helpers.decoded_request_body(request)
         assert body["stream"] == true
         refute Map.has_key?(body, "stream_idle_timeout")
       end
     end
 
-    test "OpenAI.attach_stream/4 rejects edits and multi-image requests without a facade" do
+    test "OpenAI.prepare_request/4 rejects streaming edits and multi-image requests" do
       model = %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
       context = Context.new([Context.user("A red square")])
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: n_message}} =
-               OpenAI.attach_stream(model, context, [api_key: "k", operation: :image, n: 2], nil)
+               OpenAI.prepare_request(:image, model, context,
+                 api_key: "k",
+                 stream: true,
+                 n: 2
+               )
 
       assert n_message =~ "single image"
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: edit_message}} =
-               OpenAI.attach_stream(
-                 model,
-                 context,
-                 [api_key: "k", operation: :image, source_image: "png-bytes"],
-                 nil
+               OpenAI.prepare_request(:image, model, context,
+                 api_key: "k",
+                 stream: true,
+                 source_image: "png-bytes"
                )
 
       assert edit_message =~ "streaming image edits are not supported"
@@ -1020,11 +990,5 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
       chat_model = %LLMDB.Model{id: "gpt-4o", provider: :openai}
       assert [] = OpenAI.decode_stream_event(event, chat_model)
     end
-  end
-
-  defp header(%Finch.Request{headers: headers}, name) do
-    Enum.find_value(headers, fn {key, value} ->
-      if String.downcase(key) == name, do: value
-    end)
   end
 end

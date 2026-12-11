@@ -4,6 +4,7 @@ defmodule ReqLLM.AuthTest do
   @moduletag contract: :public_api
 
   alias ReqLLM.Auth
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.OAuth
 
   setup do
@@ -56,7 +57,7 @@ defmodule ReqLLM.AuthTest do
             [headers: %{"aUtHoRiZaTiOn" => "Bearer synthetic-must-not-leak"}]
           ],
           opts <- [
-            [auth_mode: :none, req_http_options: http_opts],
+            [auth_mode: :none, http_options: http_opts],
             [auth_mode: :none] ++ http_opts
           ] do
         assert {:error, message} = Auth.resolve(:openai, opts)
@@ -114,18 +115,17 @@ defmodule ReqLLM.AuthTest do
         }
       })
 
-      Req.Test.stub(ReqLLM.AuthOpenAIRefreshTest, fn conn ->
-        assert conn.method == "POST"
-        assert conn.request_path == "/oauth/token"
+      ReqLLM.HTTP.Test.stub(ReqLLM.AuthOpenAIRefreshTest, fn req ->
+        assert req.method == :post
+        assert Request.build_uri(req).path == "/oauth/token"
 
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
-        params = URI.decode_query(body)
+        params = req.body |> IO.iodata_to_binary() |> URI.decode_query()
 
         assert params["grant_type"] == "refresh_token"
         assert params["refresh_token"] == "refresh-token-123"
         assert params["client_id"] == "app_EMoamEEZ73f0CkXaXp7hrann"
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "access_token" => "fresh-access-token",
           "refresh_token" => "fresh-refresh-token",
           "expires_in" => 3600
@@ -142,7 +142,7 @@ defmodule ReqLLM.AuthTest do
                  provider_options: [
                    auth_mode: :oauth,
                    oauth_file: path,
-                   oauth_http_options: [plug: {Req.Test, ReqLLM.AuthOpenAIRefreshTest}]
+                   oauth_http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.AuthOpenAIRefreshTest}]
                  ]
                )
 
@@ -170,18 +170,17 @@ defmodule ReqLLM.AuthTest do
         }
       })
 
-      Req.Test.stub(ReqLLM.AuthAnthropicRefreshTest, fn conn ->
-        assert conn.method == "POST"
-        assert conn.request_path == "/v1/oauth/token"
+      ReqLLM.HTTP.Test.stub(ReqLLM.AuthAnthropicRefreshTest, fn req ->
+        assert req.method == :post
+        assert Request.build_uri(req).path == "/v1/oauth/token"
 
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
-        params = Jason.decode!(body)
+        params = req.body |> IO.iodata_to_binary() |> Jason.decode!()
 
         assert params["grant_type"] == "refresh_token"
         assert params["refresh_token"] == "refresh-token-123"
         assert params["client_id"] == "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "access_token" => "fresh-access-token",
           "refresh_token" => "fresh-refresh-token",
           "expires_in" => 3600
@@ -198,7 +197,9 @@ defmodule ReqLLM.AuthTest do
                  provider_options: [
                    auth_mode: :oauth,
                    oauth_file: path,
-                   oauth_http_options: [plug: {Req.Test, ReqLLM.AuthAnthropicRefreshTest}]
+                   oauth_http_options: [
+                     adapter: {ReqLLM.HTTP.Test, ReqLLM.AuthAnthropicRefreshTest}
+                   ]
                  ]
                )
 
@@ -234,7 +235,7 @@ defmodule ReqLLM.AuthTest do
 
       File.chmod!(path, 0o600)
 
-      Req.Test.stub(ReqLLM.AuthConcurrentOpenAIRefreshTest, fn conn ->
+      ReqLLM.HTTP.Test.stub(ReqLLM.AuthConcurrentOpenAIRefreshTest, fn _req ->
         request_number = :atomics.add_get(refresh_requests, 1, 1)
 
         if request_number == 1 do
@@ -247,7 +248,7 @@ defmodule ReqLLM.AuthTest do
           end
         end
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "access_token" => "serialized-access-token",
           "refresh_token" => "serialized-refresh-token",
           "expires_in" => 3600
@@ -258,7 +259,9 @@ defmodule ReqLLM.AuthTest do
         provider_options: [
           auth_mode: :oauth,
           oauth_file: path,
-          oauth_http_options: [plug: {Req.Test, ReqLLM.AuthConcurrentOpenAIRefreshTest}]
+          oauth_http_options: [
+            adapter: {ReqLLM.HTTP.Test, ReqLLM.AuthConcurrentOpenAIRefreshTest}
+          ]
         ]
       ]
 

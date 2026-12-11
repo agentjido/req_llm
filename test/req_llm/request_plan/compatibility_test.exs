@@ -1,5 +1,5 @@
 defmodule ReqLLM.RequestPlan.CompatibilityTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias ReqLLM.Providers.{Anthropic, OpenAI}
   alias ReqLLM.RequestPlan
@@ -13,7 +13,7 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
          "/v1/messages"}
       ],
       operation <- [:chat, :object],
-      {stream, transport} <- [{false, :req}, {true, :finch}] do
+      {stream, transport} <- [{false, :finch}, {true, :finch}] do
     @provider provider
     @protocol protocol
     @surface surface
@@ -24,7 +24,7 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
     @stream stream
     @transport transport
 
-    test "pins #{@surface} #{@operation} #{@transport} plans and diagnostics" do
+    test "pins #{@surface} #{@operation} stream=#{@stream} #{@transport} plans and diagnostics" do
       model =
         ReqLLM.model!(%{
           provider: @provider,
@@ -32,7 +32,19 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
           extra: %{wire: %{protocol: @protocol}}
         })
 
-      assert RequestPlan.build(model, @operation, stream: @stream) ==
+      input = %RequestPlan.Input{
+        operation: @operation,
+        model: model,
+        input: nil,
+        options: [stream: @stream]
+      }
+
+      assert RequestPlan.from_input(
+               input,
+               @provider_module,
+               :declared,
+               operation_policy: false
+             ) ==
                {:ok,
                 %RequestPlan{
                   model: model,
@@ -81,8 +93,11 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
   end
 
   test "pins the unsupported-operation errors at both planning boundaries" do
+    model = ReqLLM.model!("openai:gpt-4o-mini")
+    input = %RequestPlan.Input{operation: :image, model: model, input: nil, options: []}
+
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
-             RequestPlan.build("openai:gpt-4o-mini", :image)
+             RequestPlan.from_input(input, OpenAI, :declared, operation_policy: false)
 
     assert parameter == "request planning supports only :chat and :object operations, got: :image"
 
@@ -124,7 +139,7 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
     end
 
     assert_raise KeyError, fn ->
-      OpenAI.attach_stream(router, context, [api_key: "k"], ReqLLM.Finch)
+      OpenAI.prepare_request(:chat, router, context, api_key: "k", stream: true)
     end
 
     assert_raise KeyError, fn ->
@@ -135,8 +150,9 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
       Anthropic.prepare_request(:chat, router, "hi", api_key: "k")
     end
 
-    assert {:error, %ReqLLM.Error.API.Request{}} =
-             Anthropic.attach_stream(router, context, [api_key: "k"], ReqLLM.Finch)
+    assert_raise KeyError, fn ->
+      Anthropic.prepare_request(:chat, router, context, api_key: "k", stream: true)
+    end
 
     assert_raise KeyError, fn ->
       ReqLLM.plan(router, :chat)

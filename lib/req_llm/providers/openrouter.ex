@@ -18,11 +18,13 @@ defmodule ReqLLM.Providers.OpenRouter do
   - `openrouter_repetition_penalty` - Repetition penalty for reducing repetitive text
   - `openrouter_min_p` - Minimum probability threshold for sampling
   - `openrouter_top_a` - Top-a sampling parameter
-  - `openrouter_structured_output_mode` - Enables `:json_schema` structured output (when tool calls are not supported)
+  - `openrouter_structured_output_mode` - Enables `:json_schema` structured output (when tool
+    calls are not supported)
   - `openrouter_usage` - Usage options (e.g., `%{include: true}`)
   - `openrouter_plugins` - Array of plugins (e.g., `[%{id: "web"}]`)
   - `openrouter_session_id` - Session ID for grouping related requests in OpenRouter
-  - `openrouter_prompt_cache_key` - Prompt cache key, sent as `prompt_cache_key` for cache-aware routing
+  - `openrouter_prompt_cache_key` - Prompt cache key, sent as `prompt_cache_key` for cache-aware
+    routing
   - `openrouter_safety_settings` - Google safety filter settings, forwarded to Gemini models
   - `app_referer` - HTTP-Referer header for app identification
   - `app_title` - X-Title header for app title in rankings
@@ -47,10 +49,18 @@ defmodule ReqLLM.Providers.OpenRouter do
     default_base_url: "https://openrouter.ai/api/v1",
     default_env_key: "OPENROUTER_API_KEY"
 
-  import ReqLLM.Provider.Utils, only: [maybe_put: 3]
+  import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1, maybe_put: 3]
 
+  alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Evaluation.Codec, as: EvaluationCodec
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message.ContentPart
+  alias ReqLLM.Message.ReasoningDetails
+  alias ReqLLM.Provider.HTTPRequest
+  alias ReqLLM.Provider.OpenAICompatReasoning
+  alias ReqLLM.Provider.Options
+  alias ReqLLM.Provider.StructuredOutput
 
   require Logger
 
@@ -109,7 +119,9 @@ defmodule ReqLLM.Providers.OpenRouter do
     openrouter_structured_output_mode: [
       type: {:in, [:json_schema]},
       doc:
-        "Structured output mode. Only :json_schema is supported, which enables JSON schema support instead of using tools. Useful when tool calls are not supported by the endpoint."
+        "Structured output mode. Only :json_schema is supported, which enables JSON schema " <>
+          "support instead of using tools. Useful when tool calls are not supported by the " <>
+          "endpoint."
     ],
     openrouter_usage: [
       type: :map,
@@ -126,12 +138,14 @@ defmodule ReqLLM.Providers.OpenRouter do
     openrouter_prompt_cache_key: [
       type: :string,
       doc:
-        "Prompt cache key, sent as the top-level `prompt_cache_key` body field. Requests sharing a key are routed to keep their cached prefix warm"
+        "Prompt cache key, sent as the top-level `prompt_cache_key` body field. Requests " <>
+          "sharing a key are routed to keep their cached prefix warm"
     ],
     openrouter_safety_settings: [
       type: {:list, :map},
       doc:
-        "Google safety filter settings, forwarded to Gemini models as the top-level `safety_settings` body field"
+        "Google safety filter settings, forwarded to Gemini models as the top-level " <>
+          "`safety_settings` body field"
     ],
     dimensions: [
       type: :pos_integer,
@@ -147,18 +161,9 @@ defmodule ReqLLM.Providers.OpenRouter do
     ]
   ]
 
-  # Override attach to add app attribution headers
-  @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts) do
-    # Call the default attach implementation first
-    request = ReqLLM.Provider.Defaults.default_attach(__MODULE__, request, model_input, user_opts)
-
-    # Add OpenRouter app attribution headers during attach so they're available in tests
-    maybe_add_attribution_headers(request, user_opts)
-  end
-
   @doc """
-  Custom prepare_request for :object operations to maintain OpenRouter-specific max_tokens handling.
+  Custom prepare_request for :object operations to maintain OpenRouter-specific max_tokens
+  handling.
 
   Ensures that structured output requests have adequate token limits while delegating
   other operations to the default implementation.
@@ -191,49 +196,30 @@ defmodule ReqLLM.Providers.OpenRouter do
         |> Keyword.delete(:tools)
         |> Keyword.delete(:tool_choice)
       else
-        structured_output_tool =
-          ReqLLM.Tool.new!(
-            name: "structured_output",
-            description: "Generate structured output matching the provided schema",
-            parameter_schema: compiled_schema.schema,
-            callback: fn _args -> {:ok, "structured output generated"} end
-          )
-
-        opts
-        |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-        |> Keyword.put(:tool_choice, %{type: "function", function: %{name: "structured_output"}})
-        |> Keyword.delete(:response_format)
+        StructuredOutput.inject_tool(opts, model_spec,
+          delete_response_format: true,
+          max_tokens_default: false,
+          operation: nil
+        )
       end
 
     opts =
       opts
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
-      |> then(fn opts ->
-        case Keyword.get(opts, :max_tokens) do
-          tokens when is_integer(tokens) and tokens < 200 -> Keyword.put(opts, :max_tokens, 200)
-          _tokens -> opts
-        end
-      end)
+      |> Options.put_model_max_tokens_default(model_spec, fallback: 4096)
+      |> StructuredOutput.ensure_min_max_tokens(200)
+      |> Keyword.put(:operation, :object)
 
-    opts = Keyword.put(opts, :operation, :object)
-
-    ReqLLM.Provider.Defaults.prepare_request(
-      __MODULE__,
-      :chat,
-      model_spec,
-      prompt,
-      opts
-    )
+    prepare_request(:chat, model_spec, prompt, opts)
   end
 
   def prepare_request(:evaluate, model_spec, %{state: state, questions: questions}, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
+    with {:ok, opts} <- normalize_http_options(opts),
+         {:ok, model} <- ReqLLM.model(model_spec),
          {:ok, api_key, _source} <- ReqLLM.Keys.get(model, opts),
          {:ok, provider_preferences} <- evaluation_provider_preferences(opts),
          {:ok, endpoint} <-
            ReqLLM.Evaluation.Execution.endpoint(model, "https://openrouter.ai", opts) do
       timeout = Keyword.get(opts, :receive_timeout, 30_000)
-      http_opts = Keyword.get(opts, :req_http_options, [])
       execution = model.execution.evaluate
 
       body =
@@ -244,30 +230,28 @@ defmodule ReqLLM.Providers.OpenRouter do
         }
         |> maybe_put(:provider, provider_preferences)
 
+      headers = [
+        {"content-type", "application/json"},
+        {"authorization", "Bearer " <> api_key}
+      ]
+
       request =
-        Req.new(
-          [
-            url: ReqLLM.Evaluation.Execution.url(endpoint.base_url, endpoint.path),
-            method: :post,
-            receive_timeout: timeout,
-            json: body
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
+        HTTPRequest.build(
+          method: :post,
+          url: ReqLLM.Evaluation.Execution.url(endpoint.base_url, endpoint.path),
+          headers: headers,
+          opts: opts,
+          default_timeout: timeout,
+          default_pool_timeout: true,
+          request_options: %{json: body},
+          private: HTTPRequest.base_private(__MODULE__, model, :evaluate, opts)
         )
-        |> Req.Request.register_options([:operation])
-        |> Req.Request.merge_options(operation: :evaluate)
-        |> Req.Request.put_header("authorization", "Bearer #{api_key}")
         |> maybe_add_attribution_headers(opts)
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> ReqLLM.Step.Error.attach()
-        |> ReqLLM.Step.Usage.attach(model)
-        |> Req.Request.append_response_steps(llm_decode_response: &decode_response/1)
-        |> ReqLLM.Step.Telemetry.attach(model, opts)
-        |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
 
       {:ok, request}
     else
       {:error, message} when is_binary(message) ->
-        {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: message)}
+        {:error, Parameter.exception(parameter: message)}
 
       {:error, _} = error ->
         error
@@ -275,8 +259,9 @@ defmodule ReqLLM.Providers.OpenRouter do
   end
 
   def prepare_request(:transcription, model_spec, audio_data, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec) do
-      http_opts = Keyword.get(opts, :req_http_options, [])
       media_type = Keyword.get(opts, :media_type, "audio/mpeg")
       language = Keyword.get(opts, :language)
       provider_options = Keyword.get(opts, :provider_options, [])
@@ -295,62 +280,47 @@ defmodule ReqLLM.Providers.OpenRouter do
 
       api_key = ReqLLM.Keys.get!(model, opts)
 
+      headers = [
+        {"content-type", "application/json"},
+        {"authorization", "Bearer " <> api_key}
+      ]
+
+      private =
+        HTTPRequest.base_private(__MODULE__, model, :transcription, opts, %{
+          audio_bytes: byte_size(audio_data),
+          media_type: media_type
+        })
+
       request =
-        Req.new(
-          [
-            url: "/audio/transcriptions",
-            method: :post,
-            base_url: Keyword.get(opts, :base_url, base_url()),
-            receive_timeout: timeout,
-            json: body,
-            auth: {:bearer, api_key}
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
+        HTTPRequest.build(
+          method: :post,
+          base_url: Keyword.get(opts, :base_url, base_url()),
+          url: "/audio/transcriptions",
+          headers: headers,
+          opts: opts,
+          default_timeout: timeout,
+          default_pool_timeout: true,
+          request_options: %{json: body},
+          private: private
         )
-        |> Req.Request.put_header("content-type", "application/json")
-        |> Req.Request.put_header("authorization", "Bearer #{api_key}")
         |> maybe_add_attribution_headers(opts)
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> ReqLLM.Step.Error.attach()
-        |> ReqLLM.Step.Telemetry.attach(
-          model,
-          opts
-          |> Keyword.put(:operation, :transcription)
-          |> Keyword.put(:audio_bytes, byte_size(audio_data))
-          |> Keyword.put(:media_type, media_type)
-        )
-        |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
 
       {:ok, request}
     end
   end
 
   def prepare_request(operation, model_spec, input, opts) do
-    ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
-  end
-
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name) do
-    processed_opts =
-      ReqLLM.Provider.Options.process_stream!(
-        __MODULE__,
-        opts[:operation] || :chat,
-        model,
-        context,
-        opts
-      )
-
-    case validate_openrouter_stream_content(context) do
-      :ok ->
-        ReqLLM.Provider.Defaults.default_attach_stream(
-          __MODULE__,
-          model,
-          context,
-          processed_opts,
-          finch_name
-        )
-
-      {:error, error} ->
-        {:error, error}
+    with :ok <- maybe_validate_stream_content(input, opts),
+         {:ok, request} <-
+           ReqLLM.Provider.Defaults.prepare_request(
+             __MODULE__,
+             operation,
+             model_spec,
+             input,
+             opts
+           ) do
+      processed_opts = Request.get_private(request, :options) || opts
+      {:ok, maybe_add_attribution_headers(request, processed_opts)}
     end
   end
 
@@ -375,7 +345,6 @@ defmodule ReqLLM.Providers.OpenRouter do
 
     opts = Keyword.delete(opts, :reasoning_token_budget)
 
-    # Handle legacy parameter names -> OpenRouter prefixed names
     legacy_mappings = [
       {:models, :openrouter_models},
       {:route, :openrouter_route},
@@ -401,7 +370,6 @@ defmodule ReqLLM.Providers.OpenRouter do
         end
       end)
 
-    # Validate top_k with OpenAI models warning
     {top_k, opts} = Keyword.pop(opts, :openrouter_top_k)
 
     {opts, warnings} =
@@ -419,7 +387,8 @@ defmodule ReqLLM.Providers.OpenRouter do
   end
 
   @doc """
-  Custom body encoding that adds OpenRouter-specific extensions to the default OpenAI-compatible format.
+  Custom body building that adds OpenRouter-specific extensions to the default OpenAI-compatible
+  format.
 
   Adds support for OpenRouter routing and sampling parameters:
   - models (routing preferences)
@@ -428,57 +397,47 @@ defmodule ReqLLM.Providers.OpenRouter do
   - transforms (prompt transforms)
   - top_k, repetition_penalty, min_p, top_a (sampling parameters)
   - top_logprobs (log probabilities)
-
-  Also handles OpenRouter-specific app attribution headers:
-  - HTTP-Referer header for app identification
-  - X-Title header for app title in rankings
   """
   @impl ReqLLM.Provider
-  def encode_body(request) do
-    body = build_body(request)
-    request = ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
-    maybe_add_attribution_headers(request, request.options)
-  end
+  def build_body(operation, model, input, opts) do
+    original_context =
+      if match?(%ReqLLM.Context{}, input), do: input, else: Keyword.get(opts, :context)
 
-  @impl ReqLLM.Provider
-  def build_body(request) do
-    original_context = request.options[:context]
+    stripped_input = OpenAICompatReasoning.strip_from_context(input)
+    stripped_opts = OpenAICompatReasoning.strip_from_opts(opts)
 
-    request
-    |> strip_reasoning_details_from_context()
-    |> ReqLLM.Provider.Defaults.default_build_body()
-    |> encode_openrouter_content_parts(request.options)
-    |> add_embedding_options(request.options)
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, stripped_input, stripped_opts)
+    |> encode_openrouter_content_parts(original_context)
+    |> add_embedding_options(operation, opts)
     |> translate_tool_choice_format()
-    |> encode_reasoning_details_in_messages(original_context)
-    |> maybe_put(:models, request.options[:openrouter_models])
-    |> maybe_put(:route, request.options[:openrouter_route])
-    |> maybe_put(:provider, request.options[:openrouter_provider])
-    |> maybe_put(:transforms, request.options[:openrouter_transforms])
-    |> maybe_put(:top_k, request.options[:openrouter_top_k])
-    |> maybe_put(:repetition_penalty, request.options[:openrouter_repetition_penalty])
-    |> maybe_put(:min_p, request.options[:openrouter_min_p])
-    |> maybe_put(:top_a, request.options[:openrouter_top_a])
-    |> maybe_put(:top_logprobs, request.options[:openrouter_top_logprobs])
-    |> maybe_put(:reasoning_effort, request.options[:reasoning_effort])
-    |> maybe_put(:usage, request.options[:openrouter_usage])
-    |> maybe_put(:plugins, request.options[:openrouter_plugins])
-    |> maybe_put(:session_id, request.options[:openrouter_session_id])
-    |> maybe_put(:prompt_cache_key, request.options[:openrouter_prompt_cache_key])
-    |> maybe_put(:safety_settings, request.options[:openrouter_safety_settings])
-    |> add_openrouter_specific_options(request.options)
-    |> add_stream_options(request.options)
+    |> OpenAICompatReasoning.encode_in_messages(
+      original_context,
+      &encode_single_reasoning_detail/1
+    )
+    |> maybe_put(:models, opts[:openrouter_models])
+    |> maybe_put(:route, opts[:openrouter_route])
+    |> maybe_put(:provider, opts[:openrouter_provider])
+    |> maybe_put(:transforms, opts[:openrouter_transforms])
+    |> maybe_put(:top_k, opts[:openrouter_top_k])
+    |> maybe_put(:repetition_penalty, opts[:openrouter_repetition_penalty])
+    |> maybe_put(:min_p, opts[:openrouter_min_p])
+    |> maybe_put(:top_a, opts[:openrouter_top_a])
+    |> maybe_put(:top_logprobs, opts[:openrouter_top_logprobs])
+    |> maybe_put(:reasoning_effort, opts[:reasoning_effort])
+    |> maybe_put(:usage, opts[:openrouter_usage])
+    |> maybe_put(:plugins, opts[:openrouter_plugins])
+    |> maybe_put(:session_id, opts[:openrouter_session_id])
+    |> maybe_put(:prompt_cache_key, opts[:openrouter_prompt_cache_key])
+    |> maybe_put(:safety_settings, opts[:openrouter_safety_settings])
+    |> add_openrouter_specific_options(opts)
+    |> add_stream_options(opts)
   end
 
-  defp encode_openrouter_content_parts(body, request_options) do
-    context = request_options[:context]
-
-    if match?(%ReqLLM.Context{}, context) do
-      replace_openrouter_content_messages(body, context)
-    else
-      body
-    end
+  defp encode_openrouter_content_parts(body, %ReqLLM.Context{} = context) do
+    replace_openrouter_content_messages(body, context)
   end
+
+  defp encode_openrouter_content_parts(body, _context), do: body
 
   defp replace_openrouter_content_messages(
          %{messages: encoded_messages} = body,
@@ -610,7 +569,8 @@ defmodule ReqLLM.Providers.OpenRouter do
       openrouter_audio_file_part?(part) ->
         raise ReqLLM.Error.Invalid.Message.exception(
                 reason:
-                  "OpenRouter chat audio input supports only mp3 and wav file parts; got #{inspect(part.media_type)}."
+                  "OpenRouter chat audio input supports only mp3 and wav file parts; " <>
+                    "got #{inspect(part.media_type)}."
               )
 
       openrouter_pdf_file_part?(part) ->
@@ -775,6 +735,16 @@ defmodule ReqLLM.Providers.OpenRouter do
 
   defp merge_content_metadata(base, _metadata), do: base
 
+  defp maybe_validate_stream_content(%ReqLLM.Context{} = context, opts) do
+    if Keyword.get(opts, :stream, false) == true do
+      validate_openrouter_stream_content(context)
+    else
+      :ok
+    end
+  end
+
+  defp maybe_validate_stream_content(_input, _opts), do: :ok
+
   defp validate_openrouter_stream_content(%ReqLLM.Context{} = context) do
     messages = ReqLLM.Context.to_list(context)
 
@@ -793,12 +763,17 @@ defmodule ReqLLM.Providers.OpenRouter do
       {:error,
        ReqLLM.Error.Invalid.Message.exception(
          reason:
-           "OpenRouter chat audio input supports only mp3 and wav file parts; got #{inspect(part.media_type)}."
+           "OpenRouter chat audio input supports only mp3 and wav file parts; " <>
+             "got #{inspect(part.media_type)}."
        )}
     end
   end
 
-  defp add_embedding_options(body, request_options) do
+  defp add_embedding_options(body, :embedding, request_options) do
+    put_embedding_options(body, request_options)
+  end
+
+  defp add_embedding_options(body, _operation, request_options) do
     if request_options[:operation] == :embedding do
       put_embedding_options(body, request_options)
     else
@@ -855,24 +830,15 @@ defmodule ReqLLM.Providers.OpenRouter do
     end
   end
 
-  # Helper function for adding OpenRouter-specific body options not covered by defaults
   defp add_openrouter_specific_options(body, request_options) do
-    # Add OpenRouter-specific options that aren't handled by the default encoding
-    openrouter_options = [
-      # OpenRouter supports this but defaults might not include it
-      :logit_bias,
-      # OpenRouter supports multiple completions
-      :n
-    ]
+    openrouter_options = [:logit_bias, :n]
 
     Enum.reduce(openrouter_options, body, fn key, acc ->
       maybe_put(acc, key, request_options[key])
     end)
   end
 
-  # Helper function for adding stream options (mirrors OpenAI implementation)
   defp add_stream_options(body, request_options) do
-    # Automatically include usage data when streaming for better user experience
     if request_options[:stream] do
       maybe_put(body, :stream_options, %{include_usage: true})
     else
@@ -894,8 +860,6 @@ defmodule ReqLLM.Providers.OpenRouter do
     end
   end
 
-  # Normalize tool_choice to OpenAI-compatible format for OpenRouter
-  # OpenRouter expects: "none", "required", or %{type: "function", function: %{name: "..."}}
   defp normalize_tool_choice(nil), do: nil
   defp normalize_tool_choice(:auto), do: nil
   defp normalize_tool_choice("auto"), do: nil
@@ -913,16 +877,14 @@ defmodule ReqLLM.Providers.OpenRouter do
 
   defp normalize_tool_choice(choice), do: choice
 
-  # Helper function for adding OpenRouter app attribution headers
   defp maybe_add_attribution_headers(request, opts) do
-    # Get referer from either request options or passed opts
-    referer = opts[:app_referer] || request.options[:app_referer]
-    title = opts[:app_title] || request.options[:app_title]
+    referer = opts[:app_referer] || option_value(opts[:provider_options], :app_referer)
+    title = opts[:app_title] || option_value(opts[:provider_options], :app_title)
 
     request =
       case referer do
         referer when is_binary(referer) ->
-          Req.Request.put_header(request, "HTTP-Referer", referer)
+          Request.put_header(request, "http-referer", referer)
 
         _ ->
           request
@@ -930,31 +892,39 @@ defmodule ReqLLM.Providers.OpenRouter do
 
     case title do
       title when is_binary(title) ->
-        Req.Request.put_header(request, "X-Title", title)
+        Request.put_header(request, "x-title", title)
 
       _ ->
         request
     end
   end
 
+  defp normalize_http_options(opts) do
+    {:ok, Options.normalize_http_options!(opts)}
+  rescue
+    error in [Parameter] -> {:error, error}
+  end
+
   @impl ReqLLM.Provider
-  def decode_response({req, resp} = args) do
-    case req.options[:operation] do
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
+    operation = Request.get_private(req, :operation) || Request.get_option(req, :operation)
+
+    case operation do
       :evaluate -> decode_evaluation_response(req, resp)
-      _ -> decode_chat_response(args)
+      _ -> decode_chat_response(req, resp)
     end
   end
 
-  defp decode_evaluation_response(req, %Req.Response{status: status} = resp)
+  defp decode_evaluation_response(_req, %HTTPResponse{status: status} = resp)
        when status in 200..299 do
     body = ensure_parsed_body(resp.body)
 
     case EvaluationCodec.decode_response(body, :openrouter) do
       {:ok, result} ->
-        {req, %{resp | body: result}}
+        {:ok, result}
 
       :error ->
-        {req,
+        {:error,
          ReqLLM.HTTPErrorMapping.api_response(
            "Invalid OpenRouter evaluation response",
            status,
@@ -963,202 +933,50 @@ defmodule ReqLLM.Providers.OpenRouter do
     end
   end
 
-  defp decode_evaluation_response(req, %Req.Response{status: status} = resp) do
-    {req,
+  defp decode_evaluation_response(_req, %HTTPResponse{status: status} = resp) do
+    {:error,
      ReqLLM.HTTPErrorMapping.api_response(
        "OpenRouter evaluation failed",
        status,
-       ensure_parsed_body(resp.body)
+       ensure_parsed_body(resp.body),
+       headers: HTTPResponse.take_headers(resp, ["retry-after"])
      )}
   end
 
-  defp decode_chat_response({req, resp} = args) do
-    case resp.status do
-      200 ->
-        body = ensure_parsed_body(resp.body)
+  defp decode_chat_response(req, %HTTPResponse{status: status} = resp)
+       when status in 200..299 do
+    body = ensure_parsed_body(resp.body)
 
-        reasoning_details = extract_reasoning_details(body)
+    reasoning_details =
+      OpenAICompatReasoning.extract_reasoning_details(body,
+        normalize: &ReasoningDetails.from_openai_compatible(&1, :openrouter, &2, "openrouter-v1")
+      )
 
-        body_with_tool_calls =
-          case extract_deepseek_tool_calls(body) do
-            {:ok, updated_body} -> updated_body
-            :no_tool_calls -> body
-          end
+    body_with_tool_calls = OpenAICompatReasoning.apply_deepseek_tool_calls(body)
 
-        {req, resp_with_decoded} =
-          ReqLLM.Provider.Defaults.default_decode_response(
-            {req, %{resp | body: body_with_tool_calls}}
-          )
+    case ReqLLM.Provider.Defaults.default_decode_response(
+           req,
+           %{resp | body: body_with_tool_calls}
+         ) do
+      {:ok, decoded} ->
+        {:ok, OpenAICompatReasoning.attach_to_response(decoded, reasoning_details)}
 
-        updated_resp = attach_reasoning_details_to_response(resp_with_decoded, reasoning_details)
-
-        {req, updated_resp}
-
-      _ ->
-        ReqLLM.Provider.Defaults.default_decode_response(args)
+      {:error, _reason} = error ->
+        error
     end
   end
 
-  defp extract_deepseek_tool_calls(body) when is_map(body) do
-    with %{"choices" => [first_choice | _]} <- body,
-         %{"message" => %{"reasoning" => reasoning}} when is_binary(reasoning) <- first_choice do
-      case parse_deepseek_tool_calls(reasoning) do
-        [] ->
-          :no_tool_calls
-
-        tool_calls ->
-          updated_message =
-            first_choice["message"]
-            |> Map.put("tool_calls", tool_calls)
-            |> Map.update("content", "", fn content ->
-              if content == "", do: clean_reasoning_text(reasoning), else: content
-            end)
-
-          updated_choice = Map.put(first_choice, "message", updated_message)
-          updated_choices = [updated_choice | tl(body["choices"])]
-          updated_body = Map.put(body, "choices", updated_choices)
-
-          {:ok, updated_body}
-      end
-    else
-      _ -> :no_tool_calls
-    end
+  defp decode_chat_response(req, resp) do
+    ReqLLM.Provider.Defaults.default_decode_response(req, resp)
   end
 
-  defp extract_deepseek_tool_calls(_), do: :no_tool_calls
-
-  defp parse_deepseek_tool_calls(reasoning) do
-    ~r/<｜tool▁call▁begin｜>([^<]+)<｜tool▁sep｜>({[^}]+})<｜tool▁call▁end｜>/
-    |> Regex.scan(reasoning, capture: :all_but_first)
-    |> Enum.with_index()
-    |> Enum.map(fn {[name, args_json], index} ->
-      %{
-        "id" => "call_#{index}",
-        "type" => "function",
-        "function" => %{
-          "name" => name,
-          "arguments" => args_json
-        }
-      }
-    end)
-  end
-
-  defp clean_reasoning_text(reasoning) do
-    reasoning
-    |> String.replace(~r/<｜tool▁calls▁begin｜>.*<｜tool▁calls▁end｜>/s, "")
-    |> String.trim()
-  end
-
-  defp extract_reasoning_details(body) when is_map(body) do
-    with %{"choices" => [first_choice | _]} <- body,
-         %{"message" => %{"reasoning_details" => details}} when is_list(details) <- first_choice do
-      if Enum.all?(details, &is_map/1) do
-        details
-        |> Enum.with_index()
-        |> Enum.map(&normalize_reasoning_detail/1)
-      end
-    else
-      _ -> nil
-    end
-  end
-
-  defp extract_reasoning_details(_), do: nil
-
-  defp normalize_reasoning_detail({raw, fallback_index}) do
-    ReqLLM.Message.ReasoningDetails.from_openai_compatible(
-      raw,
-      :openrouter,
-      fallback_index,
-      "openrouter-v1"
-    )
-  end
-
-  defp strip_reasoning_details_from_context(%Req.Request{options: options} = request) do
-    case options[:context] do
-      %ReqLLM.Context{} = context ->
-        messages = ReqLLM.Context.to_list(context)
-
-        stripped_messages =
-          Enum.map(messages, fn
-            %ReqLLM.Message{} = message -> %{message | reasoning_details: nil}
-            message -> message
-          end)
-
-        put_in(request.options[:context], %{context | messages: stripped_messages})
-
-      _ ->
-        request
-    end
-  end
-
-  defp encode_reasoning_details_in_messages(body, %ReqLLM.Context{} = context) do
-    context_messages = ReqLLM.Context.to_list(context)
-
-    cond do
-      is_list(Map.get(body, :messages)) ->
-        updated_messages = encode_messages_reasoning_details(body.messages, context_messages)
-        Map.put(body, :messages, updated_messages)
-
-      is_list(Map.get(body, "messages")) ->
-        updated_messages = encode_messages_reasoning_details(body["messages"], context_messages)
-        Map.put(body, "messages", updated_messages)
-
-      true ->
-        body
-    end
-  end
-
-  defp encode_reasoning_details_in_messages(body, _context), do: body
-
-  defp encode_messages_reasoning_details(encoded_messages, context_messages)
-       when length(encoded_messages) == length(context_messages) do
-    encoded_messages
-    |> Enum.zip(context_messages)
-    |> Enum.map(fn {encoded_message, context_message} ->
-      encode_message_reasoning_details(encoded_message, context_message)
-    end)
-  end
-
-  defp encode_messages_reasoning_details(encoded_messages, _context_messages),
-    do: encoded_messages
-
-  defp encode_message_reasoning_details(encoded_message, %ReqLLM.Message{
-         reasoning_details: details
-       })
-       when is_list(details) and details != [] do
-    encoded_details =
-      details
-      |> Enum.map(&encode_single_reasoning_detail/1)
-      |> Enum.reject(&is_nil/1)
-
-    put_encoded_reasoning_details(encoded_message, encoded_details)
-  end
-
-  defp encode_message_reasoning_details(encoded_message, _context_message), do: encoded_message
-
-  defp put_encoded_reasoning_details(message, []) when is_map(message) do
-    message
-    |> Map.delete(:reasoning_details)
-    |> Map.delete("reasoning_details")
-  end
-
-  defp put_encoded_reasoning_details(%{} = message, details) do
-    cond do
-      Map.has_key?(message, :role) -> Map.put(message, :reasoning_details, details)
-      Map.has_key?(message, "role") -> Map.put(message, "reasoning_details", details)
-      true -> Map.put(message, :reasoning_details, details)
-    end
-  end
-
-  defp encode_single_reasoning_detail(
-         %ReqLLM.Message.ReasoningDetails{provider: :openrouter} = detail
-       ) do
+  defp encode_single_reasoning_detail(%ReasoningDetails{provider: :openrouter} = detail) do
     detail
-    |> ReqLLM.Message.ReasoningDetails.to_openai_compatible()
+    |> ReasoningDetails.to_openai_compatible()
     |> Map.put_new("type", "reasoning.text")
   end
 
-  defp encode_single_reasoning_detail(%ReqLLM.Message.ReasoningDetails{provider: provider}) do
+  defp encode_single_reasoning_detail(%ReasoningDetails{provider: provider}) do
     Logger.debug("Skipping non-OpenRouter reasoning detail from provider: #{inspect(provider)}")
     nil
   end
@@ -1201,57 +1019,6 @@ defmodule ReqLLM.Providers.OpenRouter do
 
   defp ensure_map(map) when is_map(map), do: map
   defp ensure_map(_), do: %{}
-
-  defp attach_reasoning_details_to_response(resp, nil), do: resp
-
-  defp attach_reasoning_details_to_response(%Req.Response{body: body} = resp, details)
-       when is_struct(body, ReqLLM.Response) do
-    case body.message do
-      nil ->
-        resp
-
-      message ->
-        updated_message = Map.put(message, :reasoning_details, details)
-
-        updated_context =
-          case ReqLLM.Context.to_list(body.context) do
-            [] ->
-              %{body.context | messages: [updated_message]}
-
-            msgs ->
-              {init, [last]} = Enum.split(msgs, -1)
-
-              if is_struct(last, ReqLLM.Message) and last.role == message.role do
-                updated_last = Map.put(last, :reasoning_details, details)
-                %{body.context | messages: init ++ [updated_last]}
-              else
-                %{body.context | messages: msgs}
-              end
-          end
-
-        updated_body = %{body | message: updated_message, context: updated_context}
-        %{resp | body: updated_body}
-    end
-  end
-
-  defp attach_reasoning_details_to_response(resp, _details), do: resp
-
-  defp ensure_parsed_body(body) when is_binary(body) do
-    case Jason.decode(body) do
-      {:ok, parsed} -> parsed
-      {:error, _} -> body
-    end
-  end
-
-  defp ensure_parsed_body(body), do: body
-
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_chat
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
   @doc false
   @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()

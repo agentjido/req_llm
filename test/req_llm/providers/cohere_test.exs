@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.CohereTest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Cohere, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Cohere
 
   defp rerank_model(model_id \\ "rerank-v3.5") do
@@ -26,12 +27,14 @@ defmodule ReqLLM.Providers.CohereTest do
           top_n: 1
         )
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/v2/rerank"
+      body = decoded_request_body(request)
+
+      assert %Request{} = request
+      assert request.url == "/v2/rerank"
       assert request.method == :post
-      assert request.options[:query] == "capital of the US"
-      assert request.options[:documents] == ["Nevada", "Washington"]
-      assert request.options[:top_n] == 1
+      assert body["query"] == "capital of the US"
+      assert body["documents"] == ["Nevada", "Washington"]
+      assert body["top_n"] == 1
     end
 
     test "prepare_request honors an explicit rerank path" do
@@ -45,41 +48,36 @@ defmodule ReqLLM.Providers.CohereTest do
           rerank_path: "/v1/rerank"
         )
 
-      assert request.url.path == "/v1/rerank"
+      assert request.url == "/v1/rerank"
     end
   end
 
   describe "authentication wiring" do
-    test "attach adds Bearer authorization header" do
-      attached = Cohere.attach(Req.new(), rerank_model(), [])
+    test "prepare_request adds Bearer authorization header" do
+      {:ok, request} =
+        Cohere.prepare_request(
+          :rerank,
+          rerank_model(),
+          %{query: "capital of the US", documents: ["Nevada", "Washington"]},
+          []
+        )
 
-      assert String.starts_with?(List.first(attached.headers["authorization"]), "Bearer ")
+      assert String.starts_with?(request_header(request, "authorization"), "Bearer ")
     end
   end
 
   describe "body encoding" do
-    test "encode_body produces valid Cohere rerank JSON" do
-      request =
-        Req.new()
-        |> Req.Request.register_options([
-          :model,
-          :query,
-          :documents,
-          :top_n,
-          :max_tokens_per_doc,
-          :priority
-        ])
-        |> Req.Request.merge_options(
-          model: "rerank-v3.5",
-          query: "capital of the US",
-          documents: ["Nevada", "Washington"],
+    test "build_body produces valid Cohere rerank JSON" do
+      body =
+        Cohere.build_body(
+          :rerank,
+          rerank_model(),
+          %{query: "capital of the US", documents: ["Nevada", "Washington"]},
           top_n: 1,
           max_tokens_per_doc: 2048,
           priority: 3
         )
-
-      encoded = Cohere.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+        |> decoded_request_body()
 
       assert body == %{
                "model" => "rerank-v3.5",
@@ -94,33 +92,25 @@ defmodule ReqLLM.Providers.CohereTest do
 
   describe "response decoding" do
     test "decode_response parses successful JSON responses" do
-      req = Req.new()
+      req = http_request()
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
+      resp =
+        http_response(200, %{
           "id" => "rerank-1",
           "results" => [%{"index" => 1, "relevance_score" => 0.98}]
-        }
-      }
+        })
 
-      {_req, decoded_resp} = Cohere.decode_response({req, resp})
+      assert {:ok, decoded} = Cohere.decode_response(req, resp)
 
-      assert decoded_resp.body["id"] == "rerank-1"
-      assert decoded_resp.body["results"] == [%{"index" => 1, "relevance_score" => 0.98}]
+      assert decoded["id"] == "rerank-1"
+      assert decoded["results"] == [%{"index" => 1, "relevance_score" => 0.98}]
     end
 
     test "decode_response converts API failures into exceptions" do
-      req = Req.new()
+      req = http_request()
+      resp = http_response(401, %{"message" => "invalid api key"})
 
-      resp = %Req.Response{
-        status: 401,
-        body: %{"message" => "invalid api key"}
-      }
-
-      {_req, error} = Cohere.decode_response({req, resp})
-
-      assert %ReqLLM.Error.API.Response{} = error
+      assert {:error, %ReqLLM.Error.API.Response{} = error} = Cohere.decode_response(req, resp)
       assert error.status == 401
     end
   end

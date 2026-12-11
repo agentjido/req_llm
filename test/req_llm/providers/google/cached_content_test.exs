@@ -3,7 +3,10 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
 
   @moduletag provider: :google
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.Google.CachedContent
+  alias ReqLLM.Test.Helpers
 
   describe "create/1" do
     @tag :integration
@@ -94,16 +97,17 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
     end
   end
 
-  describe "base_url and req_http_options" do
+  describe "base_url and http_options" do
     test "create/1 defaults to the Google AI Studio base URL" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "POST"
-        assert conn.host == "generativelanguage.googleapis.com"
-        assert conn.request_path == "/v1beta/cachedContents"
-        assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"]
-        assert conn.query_string == ""
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
+        assert req.method == :post
+        assert uri.host == "generativelanguage.googleapis.com"
+        assert uri.path == "/v1beta/cachedContents"
+        assert Request.get_header(req, "x-goog-api-key") == "test-key"
+        assert uri.query == nil
 
-        Req.Test.json(conn, %{"name" => "cachedContents/test-cache"})
+        HTTPTest.json(%{"name" => "cachedContents/test-cache"})
       end)
 
       assert {:ok, cache} =
@@ -112,27 +116,27 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
                  model: "gemini-2.5-flash",
                  api_key: "test-key",
                  contents: [%{role: "user", parts: [%{text: "Content to cache"}]}],
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert cache.name == "cachedContents/test-cache"
     end
 
     test "create/1 sends the request to a custom base URL" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "POST"
-        assert conn.host == "localhost"
-        assert conn.port == 9999
-        assert conn.request_path == "/custom/v1beta/cachedContents"
-        assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"]
-        assert conn.query_string == ""
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
+        assert req.method == :post
+        assert uri.host == "localhost"
+        assert uri.port == 9999
+        assert uri.path == "/custom/v1beta/cachedContents"
+        assert Request.get_header(req, "x-goog-api-key") == "test-key"
+        assert uri.query == nil
 
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
-        payload = Jason.decode!(body)
+        payload = Helpers.decoded_request_body(req)
         assert payload["model"] == "models/gemini-2.5-flash"
         assert [%{"role" => "user"}] = payload["contents"]
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "name" => "cachedContents/test-cache",
           "createTime" => "2025-01-01T00:00:00Z",
           "expireTime" => "2025-01-01T01:00:00Z"
@@ -146,7 +150,7 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
                  api_key: "test-key",
                  contents: [%{role: "user", parts: [%{text: "Content to cache"}]}],
                  base_url: "http://localhost:9999/custom/v1beta/",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert cache.name == "cachedContents/test-cache"
@@ -155,14 +159,15 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
     end
 
     test "get/1 sends the request to a custom base URL" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "GET"
-        assert conn.host == "localhost"
-        assert conn.request_path == "/custom/v1beta/cachedContents/abc123"
-        assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"]
-        assert conn.query_string == ""
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
+        assert req.method == :get
+        assert uri.host == "localhost"
+        assert uri.path == "/custom/v1beta/cachedContents/abc123"
+        assert Request.get_header(req, "x-goog-api-key") == "test-key"
+        assert uri.query == nil
 
-        Req.Test.json(conn, %{"name" => "cachedContents/abc123"})
+        HTTPTest.json(%{"name" => "cachedContents/abc123"})
       end)
 
       assert {:ok, cache} =
@@ -171,22 +176,23 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
                  name: "cachedContents/abc123",
                  api_key: "test-key",
                  base_url: "http://localhost/custom/v1beta",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert cache.name == "cachedContents/abc123"
     end
 
     test "list/1 sends the request to a custom base URL" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "GET"
-        assert conn.host == "localhost"
-        assert conn.request_path == "/custom/v1beta/cachedContents"
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
+        assert req.method == :get
+        assert uri.host == "localhost"
+        assert uri.path == "/custom/v1beta/cachedContents"
 
-        assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"]
-        assert URI.decode_query(conn.query_string) == %{"pageSize" => "5", "pageToken" => "next"}
+        assert Request.get_header(req, "x-goog-api-key") == "test-key"
+        assert URI.decode_query(uri.query || "") == %{"pageSize" => "5", "pageToken" => "next"}
 
-        Req.Test.json(conn, %{"cachedContents" => [%{"name" => "cachedContents/abc123"}]})
+        HTTPTest.json(%{"cachedContents" => [%{"name" => "cachedContents/abc123"}]})
       end)
 
       assert {:ok, %{"cachedContents" => [cache]}} =
@@ -196,25 +202,25 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
                  page_size: 5,
                  page_token: "next",
                  base_url: "http://localhost/custom/v1beta",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert cache["name"] == "cachedContents/abc123"
     end
 
     test "update/1 sends the request to a custom base URL" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "PATCH"
-        assert conn.host == "localhost"
-        assert conn.request_path == "/custom/v1beta/cachedContents/abc123"
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
+        assert req.method == :patch
+        assert uri.host == "localhost"
+        assert uri.path == "/custom/v1beta/cachedContents/abc123"
 
-        assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"]
-        assert URI.decode_query(conn.query_string) == %{"updateMask" => "ttl"}
+        assert Request.get_header(req, "x-goog-api-key") == "test-key"
+        assert URI.decode_query(uri.query || "") == %{"updateMask" => "ttl"}
 
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
-        assert %{"ttl" => "7200s"} = Jason.decode!(body)
+        assert %{"ttl" => "7200s"} = Helpers.decoded_request_body(req)
 
-        Req.Test.json(conn, %{"name" => "cachedContents/abc123"})
+        HTTPTest.json(%{"name" => "cachedContents/abc123"})
       end)
 
       assert {:ok, cache} =
@@ -224,21 +230,22 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
                  ttl: "7200s",
                  api_key: "test-key",
                  base_url: "http://localhost/custom/v1beta",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert cache.name == "cachedContents/abc123"
     end
 
     test "delete/1 sends the request to a custom base URL" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "DELETE"
-        assert conn.host == "localhost"
-        assert conn.request_path == "/custom/v1beta/cachedContents/abc123"
-        assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"]
-        assert conn.query_string == ""
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
+        assert req.method == :delete
+        assert uri.host == "localhost"
+        assert uri.path == "/custom/v1beta/cachedContents/abc123"
+        assert Request.get_header(req, "x-goog-api-key") == "test-key"
+        assert uri.query == nil
 
-        Req.Test.json(conn, %{})
+        HTTPTest.json(%{})
       end)
 
       assert :ok =
@@ -247,7 +254,7 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
                  name: "cachedContents/abc123",
                  api_key: "test-key",
                  base_url: "http://localhost/custom/v1beta",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
   end
@@ -286,14 +293,14 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
         end
 
       test "#{operation}/1 accepts google_auth_header: false" do
-        Req.Test.stub(__MODULE__, fn conn ->
-          assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == []
-          params = URI.decode_query(conn.query_string)
+        HTTPTest.stub(__MODULE__, fn req ->
+          assert Request.get_header(req, "x-goog-api-key") == nil
+          params = URI.decode_query(Request.build_uri(req).query || "")
           assert params["key"] == "test-key"
 
           unquote(parameter_assertions)
 
-          Req.Test.json(conn, %{"name" => "cachedContents/test-cache"})
+          HTTPTest.json(%{"name" => "cachedContents/test-cache"})
         end)
 
         opts = [
@@ -306,7 +313,7 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
           ttl: "7200s",
           page_size: 5,
           page_token: "next",
-          req_http_options: [plug: {Req.Test, __MODULE__}]
+          http_options: [adapter: {HTTPTest, __MODULE__}]
         ]
 
         unquote(operation_assertion)
@@ -316,7 +323,6 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
 
   describe "cached_content parameter in requests" do
     test "Google provider schema accepts cached_content option" do
-      # Verify the provider schema accepts cached_content
       assert :cached_content in ReqLLM.Providers.Google.supported_provider_options()
     end
   end

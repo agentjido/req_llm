@@ -4,7 +4,7 @@ defmodule ReqLLM.StreamingCleanupTest do
   alias ReqLLM.{Context, StreamChunk, Streaming, StreamResponse}
 
   defmodule FailingHTTP do
-    def attach_stream(_, _, _, _), do: {:error, :probe_setup_failed}
+    def prepare_request(_, _, _, _), do: {:error, :probe_setup_failed}
   end
 
   defmodule FailingWS do
@@ -13,9 +13,14 @@ defmodule ReqLLM.StreamingCleanupTest do
   end
 
   defmodule LocalHTTP do
-    def attach_stream(_, _, opts, _) do
-      body = Jason.encode!(%{thinking: %{type: "enabled"}})
-      {:ok, Finch.build(:post, opts[:base_url], [{"content-type", "application/json"}], body)}
+    def prepare_request(:chat, _model, _context, opts) do
+      {:ok,
+       ReqLLM.HTTP.Request.new(
+         method: :post,
+         url: opts[:base_url],
+         headers: [{"content-type", "application/json"}],
+         options: %{json: %{thinking: %{type: "enabled"}}}
+       )}
     end
 
     def decode_stream_event(event, model),

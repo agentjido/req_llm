@@ -67,6 +67,8 @@ defmodule ReqLLM.Telemetry do
   - `ReqLLM.Telemetry.OpenTelemetry` — dependency-free OTel mapper
   """
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Provider.FinishReason
   alias ReqLLM.Response
   alias ReqLLM.Telemetry.Payload
@@ -76,7 +78,7 @@ defmodule ReqLLM.Telemetry do
     only: [
       requested_reasoning: 4,
       disable_effective_reasoning: 1,
-      effective_reasoning: 4,
+      start_reasoning: 6,
       fetch_value: 2,
       fetch_value: 3
     ]
@@ -113,7 +115,7 @@ defmodule ReqLLM.Telemetry do
 
   @type payload_mode :: :none | :raw
   @type lifecycle_mode :: :sync | :stream
-  @type transport :: :req | :finch | :websocket | :in_process
+  @type transport :: :finch | :websocket | :in_process
   @type reasoning_contract ::
           :openai_effort
           | :openai_or_thinking
@@ -180,7 +182,7 @@ defmodule ReqLLM.Telemetry do
   def experimental_events, do: @experimental_events
 
   @doc """
-  Returns the private key used to store telemetry context on Req requests.
+  Returns the private key used to store telemetry context on HTTP requests.
   """
   @spec request_context_key() :: atom()
   def request_context_key, do: @request_context_key
@@ -192,7 +194,7 @@ defmodule ReqLLM.Telemetry do
   def new_context(%LLMDB.Model{} = model, opts, extra \\ []) do
     operation = Keyword.get(extra, :operation, Keyword.get(opts, :operation, :chat))
     mode = Keyword.get(extra, :mode, :sync)
-    transport = Keyword.get(extra, :transport, :req)
+    transport = Keyword.get(extra, :transport, :finch)
 
     reasoning_contract =
       Keyword.get(extra, :reasoning_contract, reasoning_contract_for(model, opts))
@@ -245,6 +247,24 @@ defmodule ReqLLM.Telemetry do
     )
   end
 
+  @doc """
+  Initializes and attaches a buffered request telemetry context onto a `ReqLLM.HTTP.Request`.
+  """
+  @spec attach_request(Request.t(), LLMDB.Model.t(), keyword(), keyword()) :: Request.t()
+  def attach_request(%Request{} = req, %LLMDB.Model{} = model, opts \\ [], extra \\ []) do
+    resolved_operation =
+      req.options[:operation] || req.private[:operation] || Keyword.get(opts, :operation, :chat)
+
+    extra =
+      extra
+      |> Keyword.put_new(:operation, resolved_operation)
+      |> Keyword.put_new(:transport, :finch)
+
+    original_opts = Keyword.get(opts, :telemetry_original_opts, opts)
+    context = lifecycle_context(model, original_opts, extra, req)
+    put_request_context(req, context)
+  end
+
   @doc false
   @spec start_stream(LLMDB.Model.t(), keyword(), keyword(), any(), any()) :: context()
   def start_stream(%LLMDB.Model{} = model, opts, extra, request_source, server_source) do
@@ -274,23 +294,14 @@ defmodule ReqLLM.Telemetry do
     started_system_time = System.system_time()
     measurement = %{system_time: started_system_time}
 
-    reasoning_contract =
-      reasoning_contract_for(context.model, context.original_opts, request_source)
-
-    requested_reasoning =
-      requested_reasoning(
+    {reasoning_contract, requested_reasoning, effective_reasoning} =
+      start_reasoning(
         context.model,
         context.operation,
         context.original_opts,
-        reasoning_contract
-      )
-
-    effective_reasoning =
-      effective_reasoning(
-        context.model,
-        context.operation,
-        request_source,
-        reasoning_contract
+        context.reasoning_contract,
+        context.requested_reasoning,
+        request_source
       )
 
     context =
@@ -427,7 +438,8 @@ defmodule ReqLLM.Telemetry do
   @doc """
   Observes a terminal response and updates response and reasoning state.
   """
-  def observe_response(context, %Req.Response{body: body} = response) do
+  @spec observe_response(context(), any()) :: context()
+  def observe_response(context, %HTTPResponse{body: body} = response) do
     usage = usage_from_response(response)
     response_summary = Summary.summarize_response(context.operation, body)
 
@@ -440,7 +452,6 @@ defmodule ReqLLM.Telemetry do
     |> observe_reasoning_from_response(body)
   end
 
-  @spec observe_response(context(), any()) :: context()
   def observe_response(context, response) do
     usage = usage_from_response(response)
     response_summary = Summary.summarize_response(context.operation, response)
@@ -567,15 +578,15 @@ defmodule ReqLLM.Telemetry do
   end
 
   @doc false
-  @spec buffered_token_usage(Req.Request.t(), LLMDB.Model.t(), map(), map()) :: map()
-  def buffered_token_usage(%Req.Request{} = req, %LLMDB.Model{} = model, priced_usage, tokens) do
+  @spec buffered_token_usage(Request.t(), LLMDB.Model.t(), map(), map()) :: map()
+  def buffered_token_usage(%Request{} = req, %LLMDB.Model{} = model, priced_usage, tokens) do
     measurements = token_usage_measurements(:buffered, priced_usage, tokens)
 
     source = %{
       request_id: req.private[:req_llm_request_id],
-      operation: req.options[:operation] || :chat,
+      operation: req.options[:operation] || req.private[:operation] || :chat,
       mode: :sync,
-      transport: :req
+      transport: :finch
     }
 
     emit_token_usage(model, measurements, token_usage_facts(source, model))
@@ -633,26 +644,32 @@ defmodule ReqLLM.Telemetry do
   end
 
   @doc """
-  Reads telemetry context from a Req request.
+  Reads telemetry context from an HTTP request.
   """
-  @spec request_context(Req.Request.t()) :: context() | nil
-  def request_context(%Req.Request{private: private}) do
+  @spec request_context(Request.t() | map() | term()) :: context() | nil
+  def request_context(%Request{private: private}) do
     private[@request_context_key]
   end
 
+  def request_context(%{private: private}) when is_map(private) do
+    private[@request_context_key]
+  end
+
+  def request_context(_other), do: nil
+
   @doc """
-  Stores telemetry context in a Req request.
+  Stores telemetry context in an HTTP request.
   """
-  @spec put_request_context(Req.Request.t(), context()) :: Req.Request.t()
-  def put_request_context(%Req.Request{} = request, context) do
+  @spec put_request_context(Request.t(), context()) :: Request.t()
+  def put_request_context(%Request{} = request, context) do
     request
-    |> Req.Request.put_private(@request_context_key, context)
-    |> Req.Request.put_private(:req_llm_request_id, context.request_id)
+    |> Request.put_private(@request_context_key, context)
+    |> Request.put_private(:req_llm_request_id, context.request_id)
   end
 
   @doc false
-  @spec put_evaluation_question_count(Req.Request.t(), non_neg_integer()) :: Req.Request.t()
-  def put_evaluation_question_count(%Req.Request{} = request, count) do
+  @spec put_evaluation_question_count(Request.t(), non_neg_integer()) :: Request.t()
+  def put_evaluation_question_count(%Request{} = request, count) do
     case request_context(request) do
       %{operation: :evaluate, request_summary: summary} = context ->
         put_request_context(request, %{
@@ -666,10 +683,10 @@ defmodule ReqLLM.Telemetry do
   end
 
   @doc """
-  Stores telemetry context in a Req response private map.
+  Stores telemetry context in an HTTP response private map.
   """
-  @spec put_response_context(Req.Response.t(), context()) :: Req.Response.t()
-  def put_response_context(%Req.Response{} = response, context) do
+  @spec put_response_context(HTTPResponse.t(), context()) :: HTTPResponse.t()
+  def put_response_context(%HTTPResponse{} = response, context) do
     req_llm_private =
       response.private
       |> Map.get(:req_llm, %{})
@@ -680,10 +697,10 @@ defmodule ReqLLM.Telemetry do
   end
 
   @doc """
-  Extracts token usage metadata from a Req response private map.
+  Extracts token usage metadata from an HTTP response private map or decoded response.
   """
   @spec usage_from_response(any()) :: map() | nil
-  def usage_from_response(%Req.Response{private: private}) do
+  def usage_from_response(%HTTPResponse{private: private}) do
     get_in(private, [:req_llm, :usage])
   end
 
@@ -1172,7 +1189,7 @@ defmodule ReqLLM.Telemetry do
     summary_state[:finish_reason]
   end
 
-  defp finish_reason_from_response(%Req.Response{body: body, private: private}) do
+  defp finish_reason_from_response(%HTTPResponse{body: body, private: private}) do
     if get_in(private, [:req_llm, :failure_classification]) do
       :error
     else
@@ -1189,7 +1206,7 @@ defmodule ReqLLM.Telemetry do
 
   defp finish_reason_from_response(_), do: nil
 
-  defp http_status_from_response(%Req.Response{status: status}), do: status
+  defp http_status_from_response(%HTTPResponse{status: status}), do: status
   defp http_status_from_response(%{status: status}) when is_integer(status), do: status
   defp http_status_from_response(_), do: nil
 

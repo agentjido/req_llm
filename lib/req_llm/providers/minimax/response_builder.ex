@@ -17,6 +17,7 @@ defmodule ReqLLM.Providers.Minimax.ResponseBuilder do
 
   alias ReqLLM.Message
   alias ReqLLM.Provider.Defaults.ResponseBuilder, as: DefaultBuilder
+  alias ReqLLM.Provider.OpenAICompatReasoning
   alias ReqLLM.Provider.Reduction
 
   @impl ReqLLM.Provider.ResponseBuilder
@@ -42,31 +43,19 @@ defmodule ReqLLM.Providers.Minimax.ResponseBuilder do
        when is_list(details) do
     assembled_details = assemble_reasoning_details(details)
     message = %{response.message | reasoning_details: assembled_details}
-    context = update_context_message(response.context, response.message, assembled_details)
+
+    context =
+      OpenAICompatReasoning.attach_to_context(
+        response.context,
+        response.message,
+        assembled_details,
+        insert_when_empty: false
+      )
+
     %{response | message: message, context: context}
   end
 
   defp assemble_response_reasoning_details(response), do: response
-
-  defp update_context_message(%ReqLLM.Context{} = context, message, details) do
-    messages = ReqLLM.Context.to_list(context)
-
-    case messages do
-      [] ->
-        context
-
-      _ ->
-        {init, [last]} = Enum.split(messages, -1)
-
-        if is_struct(last, Message) and last.role == message.role do
-          %{context | messages: init ++ [%{last | reasoning_details: details}]}
-        else
-          context
-        end
-    end
-  end
-
-  defp update_context_message(context, _message, _details), do: context
 
   defp assemble_reasoning_details(details) do
     details

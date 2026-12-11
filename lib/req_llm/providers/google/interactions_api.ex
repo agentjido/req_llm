@@ -15,9 +15,17 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   alias ReqLLM.Error.API.Response, as: ResponseError
   alias ReqLLM.Error.API.Timeout, as: TimeoutError
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
+  alias ReqLLM.Error.Invalid.ProviderFileReference, as: InvalidProviderFileReference
+  alias ReqLLM.FixtureCapture
+  alias ReqLLM.HTTP.Operation
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.Options, as: ProviderOptions
   alias ReqLLM.Provider.Utils
+  alias ReqLLM.ProviderFileReference
   alias ReqLLM.Providers.Google
   alias ReqLLM.Providers.Google.InteractionsAPI.Decoder
   alias ReqLLM.Providers.Google.InteractionsAPI.Encoder
@@ -27,12 +35,29 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   alias ReqLLM.Providers.Google.InteractionsAPI.Stream
   alias ReqLLM.StreamChunk
   alias ReqLLM.Streaming
+  alias ReqLLM.Telemetry
   alias ReqLLM.TimeoutBudget
 
   @default_receive_timeout 120_000
   @default_poll_interval 5_000
   @default_wait_timeout 600_000
   @default_max_transient_retries 3
+
+  @transport_option_keys [
+    :total_timeout,
+    :max_retries,
+    :retry_statuses,
+    :retry,
+    :retry_delay,
+    :on_retry,
+    :pool_timeout,
+    :request_timeout,
+    :pool_strategy,
+    :receive_timeout,
+    :telemetry_context
+  ]
+
+  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
   @interactions_only_keys [
     :agent,
@@ -147,8 +172,28 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   defdelegate effective_base_url(opts), to: Helpers
 
   @doc false
+  @spec prepare_request(atom(), term(), term(), keyword()) ::
+          {:ok, HTTPRequest.t()} | {:error, Exception.t()}
+  def prepare_request(operation, model_spec, prompt, opts) when is_list(opts) do
+    with {:ok, normalized_opts} <- normalize_http_opts(opts),
+         {:ok, model} <- ReqLLM.model(model_spec),
+         {:ok, context} <- Context.normalize(prompt, normalized_opts) do
+      process_opts =
+        normalized_opts
+        |> maybe_strip_stream_opts()
+        |> Keyword.put(:context, context)
+        |> Keyword.put(:operation, operation)
+
+      with {:ok, processed_opts} <-
+             ProviderOptions.process(Google, operation, model, process_opts) do
+        prepare_request(operation, model, context, normalized_opts, processed_opts)
+      end
+    end
+  end
+
+  @doc false
   @spec prepare_request(atom(), LLMDB.Model.t(), Context.t(), keyword(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, Exception.t()}
+          {:ok, HTTPRequest.t()} | {:error, Exception.t()}
   def prepare_request(
         operation,
         %LLMDB.Model{} = model,
@@ -159,7 +204,10 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     resume_id = Helpers.get_opt(processed_opts, :interactions_resume_id)
     resuming? = Helpers.non_empty_binary?(resume_id)
 
-    with :ok <- validate_options(processed_opts),
+    with {:ok, raw_opts} <- normalize_http_opts(raw_opts),
+         {:ok, processed_opts} <- normalize_http_opts(processed_opts),
+         :ok <- validate_google_model(model),
+         :ok <- validate_options(processed_opts),
          :ok <-
            if(resuming?,
              do: :ok,
@@ -168,17 +216,58 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
          :ok <-
            if(resuming?,
              do: :ok,
-             else: ReqLLM.ProviderFileReference.validate_context(context, :google)
+             else: ProviderFileReference.validate_context(context, :google)
            ) do
       explicit_thoughts? = Helpers.explicit_option?(raw_opts, :google_include_thoughts)
       cleaned_opts = drop_default_include_thoughts(processed_opts, explicit_thoughts?)
       effective_url = Helpers.effective_base_url(raw_opts, cleaned_opts)
       final_opts = Keyword.put(cleaned_opts, :base_url, effective_url)
+      stream? = resuming? or Keyword.get(final_opts, :stream, false) == true
+      final_opts = if(resuming?, do: Keyword.put(final_opts, :stream, true), else: final_opts)
+      api_key = ReqLLM.Keys.get!(model, final_opts)
+      use_header_auth? = Helpers.use_header_auth?(final_opts)
+      http_options_map = extract_http_options_map(final_opts)
 
-      final_opts =
-        if(resuming?, do: Keyword.put(final_opts, :stream, true), else: final_opts)
+      body_map =
+        if resuming? do
+          nil
+        else
+          Google.validate_interactions_gemini_options!(operation, model, final_opts)
+          Encoder.build_request_body(model, context, final_opts)
+        end
 
-      http_opts = Keyword.get(final_opts, :req_http_options, [])
+      timeout =
+        Keyword.get(
+          final_opts,
+          :receive_timeout,
+          Application.get_env(:req_llm, :receive_timeout, @default_receive_timeout)
+        )
+
+      method = if(resuming?, do: :get, else: :post)
+
+      path =
+        if(resuming?,
+          do: "/interactions/#{Helpers.encode_path_segment(resume_id)}",
+          else: "/interactions"
+        )
+
+      base_headers =
+        [{"api-revision", Helpers.api_revision()}]
+        |> maybe_append_header(not resuming?, "content-type", "application/json")
+        |> maybe_append_header(stream?, "accept", "text/event-stream")
+        |> maybe_append_header(use_header_auth?, "x-goog-api-key", api_key)
+
+      custom_headers = Utils.extract_custom_headers(http_options_map)
+
+      params =
+        build_interactions_query_params(
+          raw_opts,
+          final_opts,
+          http_options_map,
+          resuming?,
+          use_header_auth?,
+          api_key
+        )
 
       req_keys =
         Google.supported_provider_options() ++
@@ -206,86 +295,71 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
             :google_api_type
           ]
 
-      timeout =
-        Keyword.get(
-          final_opts,
-          :receive_timeout,
-          Application.get_env(:req_llm, :receive_timeout, @default_receive_timeout)
-        )
+      metadata_options =
+        final_opts
+        |> Keyword.take(req_keys)
+        |> Map.new()
+        |> Map.merge(%{
+          operation: operation,
+          model: model.id,
+          base_url: effective_url,
+          google_api_type: :interactions,
+          stream: stream?,
+          context: context
+        })
 
-      method = if(resuming?, do: :get, else: :post)
+      request_options =
+        final_opts
+        |> build_transport_options(http_options_map, timeout)
+        |> Map.merge(metadata_options)
+        |> maybe_put_json_option(body_map)
 
-      path =
-        if(resuming?,
-          do: "/interactions/#{Helpers.encode_path_segment(resume_id)}",
-          else: "/interactions"
-        )
-
-      headers =
-        if resuming? or Keyword.get(final_opts, :stream) == true do
-          [{"api-revision", Helpers.api_revision()}, {"accept", "text/event-stream"}]
-        else
-          [{"api-revision", Helpers.api_revision()}]
-        end
-
-      request =
-        Req.new(
-          [
-            url: path,
-            method: method,
-            params: [],
-            receive_timeout: timeout
-          ] ++ http_opts
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(final_opts, req_keys) ++
-            [
-              operation: operation,
-              model: model.id,
-              base_url: effective_url,
-              google_api_type: :interactions
-            ] ++ if(resuming?, do: [stream: true], else: [])
-        )
-        |> Req.Request.put_headers(headers)
-        |> Google.attach(model, final_opts)
+      private =
+        %{
+          model: model,
+          req_llm_model: model,
+          operation: operation,
+          context: context,
+          stream: stream?,
+          options: final_opts,
+          provider_mod: Google,
+          google_api_type: :interactions,
+          interactions_resume_id: resume_id,
+          telemetry_original_opts: Keyword.get(final_opts, :telemetry_original_opts),
+          req_llm_pricing_context: Keyword.get(final_opts, :pricing_context),
+          fixture: Keyword.get(final_opts, :fixture)
+        }
+        |> maybe_put_canonical_json(body_map)
 
       request =
-        if resuming? do
-          resume_params = Stream.resume_query_params(final_opts)
-          existing_params = request.options[:params] || []
-          Req.Request.merge_options(request, params: resume_params ++ existing_params)
-        else
-          request
-        end
+        HTTPRequest.new(
+          method: method,
+          base_url: effective_url,
+          url: path,
+          params: params,
+          headers: base_headers,
+          before_attempt: Map.get(http_options_map, :before_attempt),
+          on_finch_request:
+            Keyword.get(final_opts, :on_finch_request) ||
+              Keyword.get(raw_opts, :on_finch_request) ||
+              Map.get(http_options_map, :on_finch_request),
+          post_decode: Map.get(http_options_map, :post_decode),
+          options: request_options,
+          private: private
+        )
+        |> HTTPRequest.put_headers(custom_headers)
+        |> Telemetry.attach_request(
+          model,
+          Keyword.get(final_opts, :telemetry_original_opts) || raw_opts,
+          operation: operation
+        )
+        |> FixtureCapture.attach_fixture(model, final_opts)
 
       {:ok, request}
     end
-  end
-
-  @doc false
-  @spec encode_body(Req.Request.t()) :: Req.Request.t()
-  def encode_body(%Req.Request{} = request) do
-    resume_id = Helpers.get_opt(request.options, :interactions_resume_id)
-
-    if Helpers.non_empty_binary?(resume_id) or
-         (request.method == :get and is_nil(request.options[:context])) do
-      request
-    else
-      opts = Enum.to_list(request.options)
-
-      case validate_options(opts) do
-        :ok -> :ok
-        {:error, error} -> raise error
-      end
-
-      model = request.private[:req_llm_model] || request.options[:model]
-      operation = request.options[:operation] || :chat
-      Google.validate_interactions_gemini_options!(operation, model, opts)
-      context = request.options[:context] || %Context{messages: []}
-      body = Encoder.build_request_body(model, context, opts)
-      put_in(request, [Access.key!(:options), :json], body)
-    end
+  rescue
+    error in [Parameter, InvalidProvider, InvalidProviderFileReference] ->
+      {:error, error}
   end
 
   @doc false
@@ -293,68 +367,27 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   defdelegate build_request_body(model_or_id, context, opts), to: Encoder
 
   @doc false
-  @spec decode_response({Req.Request.t(), Req.Response.t()}) ::
-          {Req.Request.t(), Req.Response.t() | Exception.t()}
-  def decode_response({req, %Req.Response{status: status} = resp}) when status in 200..299 do
-    if req.options[:stream] == true do
-      Defaults.default_decode_response({req, resp})
+  @spec decode_response(HTTPRequest.t(), HTTPResponse.t()) ::
+          {:ok, term()} | {:error, Exception.t()}
+  def decode_response(%HTTPRequest{} = req, %HTTPResponse{status: status} = resp)
+      when status in 200..299 do
+    if stream_request?(req) do
+      Defaults.default_decode_response(req, resp)
     else
-      case Utils.ensure_parsed_body(resp.body) do
-        %{} = body ->
-          model = resolve_response_model(req, body)
-          context = req.options[:context] || %Context{messages: []}
-          background? = Helpers.truthy_opt?(req.options, :background)
-
-          if body["status"] == "failed" and not background? do
-            err =
-              ResponseError.exception(
-                reason: Decoder.extract_failure_reason(body),
-                status: status,
-                response_body: body
-              )
-
-            {req, err}
-          else
-            case Decoder.decode_interaction_body(body, model, context, Enum.to_list(req.options)) do
-              {:ok, decoded} ->
-                {req, %{resp | body: decoded}}
-
-              {:error, reason} ->
-                err =
-                  ResponseError.exception(
-                    reason: "Failed to decode Google Interactions response: #{inspect(reason)}",
-                    status: status,
-                    response_body: body
-                  )
-
-                {req, err}
-            end
-          end
-
-        other ->
-          err =
-            ResponseError.exception(
-              reason: "Unexpected non-JSON-object response from Google Interactions API",
-              status: status,
-              response_body: other
-            )
-
-          {req, err}
-      end
+      decode_success_interaction(req, resp, status)
     end
   end
 
-  def decode_response({req, %Req.Response{status: status} = resp}) do
+  def decode_response(%HTTPRequest{}, %HTTPResponse{status: status} = resp) do
     body = Utils.ensure_parsed_body(resp.body)
 
-    err =
-      ResponseError.exception(
-        reason: Decoder.extract_http_error_reason(body, "Google Interactions API error"),
-        status: status,
-        response_body: body
-      )
-
-    {req, err}
+    {:error,
+     ResponseError.exception(
+       reason: Decoder.extract_http_error_reason(body, "Google Interactions API error"),
+       status: status,
+       headers: HTTPResponse.take_headers(resp, ["retry-after"]),
+       response_body: body
+     )}
   end
 
   @doc false
@@ -372,11 +405,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   @spec extract_usage(map() | ReqLLM.Response.t(), LLMDB.Model.t() | nil) ::
           {:ok, map()} | {:error, atom()}
   defdelegate extract_usage(body, model), to: Decoder
-
-  @doc false
-  @spec attach_stream(LLMDB.Model.t(), Context.t(), keyword(), atom()) ::
-          {:ok, Finch.Request.t()} | {:error, Exception.t()}
-  defdelegate attach_stream(model, context, opts, finch_name), to: Stream
 
   @doc false
   @spec stream_event?(term()) :: boolean()
@@ -420,16 +448,24 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   def get(interaction_id, opts) when is_binary(interaction_id) and is_list(opts) do
-    with :ok <- validate_non_empty_interaction_id(interaction_id),
-         {:ok, model} <- resolve_lifecycle_model(opts),
+    with {:ok, normalized_opts} <- normalize_http_opts(opts),
+         :ok <- validate_non_empty_interaction_id(interaction_id),
+         {:ok, model} <- resolve_lifecycle_model(normalized_opts),
          path = "/interactions/#{Helpers.encode_path_segment(interaction_id)}",
-         {:ok, %Req.Response{status: status, body: body}} when status in 200..299 <-
-           execute_lifecycle_request(:get, path, model, opts, interaction_id, :interactions_get) do
+         {:ok, %HTTPResponse{status: status, body: body}} when status in 200..299 <-
+           execute_lifecycle_request(
+             :get,
+             path,
+             model,
+             normalized_opts,
+             interaction_id,
+             :interactions_get
+           ) do
       case Utils.ensure_parsed_body(body) do
         %{} = parsed ->
-          context = Keyword.get(opts, :context) || %Context{messages: []}
-          effective_model = resolve_lifecycle_model_from_body(opts, parsed, model)
-          Decoder.decode_interaction_body(parsed, effective_model, context, opts)
+          context = Keyword.get(normalized_opts, :context) || %Context{messages: []}
+          effective_model = resolve_lifecycle_model_from_body(normalized_opts, parsed, model)
+          Decoder.decode_interaction_body(parsed, effective_model, context, normalized_opts)
 
         other ->
           {:error,
@@ -440,7 +476,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
            )}
       end
     else
-      {:ok, %Req.Response{status: status, body: body}} ->
+      {:ok, %HTTPResponse{status: status, body: body}} ->
         parsed = Utils.ensure_parsed_body(body)
 
         {:error,
@@ -467,23 +503,24 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   def cancel(interaction_id, opts) when is_binary(interaction_id) and is_list(opts) do
-    with :ok <- validate_non_empty_interaction_id(interaction_id),
-         {:ok, model} <- resolve_lifecycle_model(opts),
+    with {:ok, normalized_opts} <- normalize_http_opts(opts),
+         :ok <- validate_non_empty_interaction_id(interaction_id),
+         {:ok, model} <- resolve_lifecycle_model(normalized_opts),
          path = "/interactions/#{Helpers.encode_path_segment(interaction_id)}/cancel",
-         {:ok, %Req.Response{status: status, body: body}} when status in 200..299 <-
+         {:ok, %HTTPResponse{status: status, body: body}} when status in 200..299 <-
            execute_lifecycle_request(
              :post,
              path,
              model,
-             opts,
+             normalized_opts,
              interaction_id,
              :interactions_cancel
            ) do
       case Utils.ensure_parsed_body(body) do
         %{} = parsed ->
-          context = Keyword.get(opts, :context) || %Context{messages: []}
-          effective_model = resolve_lifecycle_model_from_body(opts, parsed, model)
-          Decoder.decode_interaction_body(parsed, effective_model, context, opts)
+          context = Keyword.get(normalized_opts, :context) || %Context{messages: []}
+          effective_model = resolve_lifecycle_model_from_body(normalized_opts, parsed, model)
+          Decoder.decode_interaction_body(parsed, effective_model, context, normalized_opts)
 
         other ->
           {:error,
@@ -494,7 +531,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
            )}
       end
     else
-      {:ok, %Req.Response{status: status, body: body}} ->
+      {:ok, %HTTPResponse{status: status, body: body}} ->
         parsed = Utils.ensure_parsed_body(body)
 
         {:error,
@@ -520,21 +557,22 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   def delete(interaction_id, opts) when is_binary(interaction_id) and is_list(opts) do
-    with :ok <- validate_non_empty_interaction_id(interaction_id),
-         {:ok, model} <- resolve_lifecycle_model(opts),
+    with {:ok, normalized_opts} <- normalize_http_opts(opts),
+         :ok <- validate_non_empty_interaction_id(interaction_id),
+         {:ok, model} <- resolve_lifecycle_model(normalized_opts),
          path = "/interactions/#{Helpers.encode_path_segment(interaction_id)}",
-         {:ok, %Req.Response{status: status}} when status in 200..299 <-
+         {:ok, %HTTPResponse{status: status}} when status in 200..299 <-
            execute_lifecycle_request(
              :delete,
              path,
              model,
-             opts,
+             normalized_opts,
              interaction_id,
              :interactions_delete
            ) do
       :ok
     else
-      {:ok, %Req.Response{status: status, body: body}} ->
+      {:ok, %HTTPResponse{status: status, body: body}} ->
         parsed = Utils.ensure_parsed_body(body)
 
         {:error,
@@ -572,12 +610,13 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     wait_timeout = Keyword.get(opts, :timeout, @default_wait_timeout)
     retries = Keyword.get(opts, :max_transient_retries, @default_max_transient_retries)
 
-    with :ok <- validate_non_empty_interaction_id(interaction_id),
+    with {:ok, normalized_opts} <- normalize_http_opts(opts),
+         :ok <- validate_non_empty_interaction_id(interaction_id),
          :ok <- validate_wait_options(poll_interval, wait_timeout, retries) do
       get_opts =
-        opts
+        normalized_opts
         |> Keyword.drop([:poll_interval, :timeout, :max_transient_retries])
-        |> Keyword.update(:req_http_options, [retry: false], &Keyword.put_new(&1, :retry, false))
+        |> update_http_options_disable_retry()
 
       deadline = TimeoutBudget.deadline(total_timeout: wait_timeout)
 
@@ -617,12 +656,14 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
 
   def stream(interaction_id, opts) when is_binary(interaction_id) and is_list(opts) do
     if Helpers.non_empty_binary?(interaction_id) do
-      with {:ok, model} <- resolve_lifecycle_model(opts) do
-        context = Keyword.get(opts, :context) || %Context{messages: []}
+      with {:ok, normalized_opts} <- normalize_http_opts(opts),
+           {:ok, model} <- resolve_lifecycle_model(normalized_opts) do
+        context = Keyword.get(normalized_opts, :context) || %Context{messages: []}
 
         stream_opts =
-          opts
+          normalized_opts
           |> Keyword.drop([:model, :context])
+          |> fold_stream_transport_opts()
           |> Keyword.put(:interactions_resume_id, interaction_id)
           |> Keyword.put(:google_api, :interactions)
 
@@ -850,7 +891,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   defp http_404_metadata?(%{error: error}), do: http_404_error?(error)
   defp http_404_metadata?(_), do: false
 
-  defp http_404_error?(%ReqLLM.Error.API.Request{status: 404}), do: true
+  defp http_404_error?(%RequestError{status: 404}), do: true
   defp http_404_error?(%ResponseError{status: 404}), do: true
   defp http_404_error?(%{cause: cause}) when not is_nil(cause), do: http_404_error?(cause)
 
@@ -887,7 +928,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     else
       configured_timeout =
         Keyword.get(get_opts, :receive_timeout) ||
-          get_in(get_opts, [:req_http_options, :receive_timeout]) ||
+          http_option_value(get_opts, :receive_timeout) ||
           @default_receive_timeout
 
       poll_opts = Keyword.put(get_opts, :receive_timeout, min(configured_timeout, remaining))
@@ -950,9 +991,10 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     do: true
 
   defp transient_error?(%RequestError{status: nil}), do: true
-  defp transient_error?(%Req.TransportError{}), do: true
   defp transient_error?(%Mint.TransportError{}), do: true
+  defp transient_error?(%Mint.HTTPError{}), do: true
   defp transient_error?(%Finch.TransportError{}), do: true
+  defp transient_error?(%Finch.HTTPError{}), do: true
 
   defp transient_error?(error) do
     case ReqLLM.Streaming.Failure.classify(error) do
@@ -974,13 +1016,13 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
 
     with {:ok, request} <-
            build_lifecycle_request(method, path, model, request_opts, lifecycle_operation),
-         {:ok, %Req.Response{status: 404}} = resp <- Req.request(request) do
+         {:ok, %HTTPResponse{status: 404}} = resp <- run_lifecycle_http(request) do
       if v1beta_fallback_eligible?(request_opts, request) do
         v1beta_opts = build_v1beta_fallback_opts(request_opts)
 
         with {:ok, retry_req} <-
                build_lifecycle_request(method, path, model, v1beta_opts, lifecycle_operation) do
-          Req.request(retry_req)
+          run_lifecycle_http(retry_req)
         end
       else
         resp
@@ -988,8 +1030,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     end
   end
 
-  defp v1beta_fallback_eligible?(opts, request) do
-    base_url = request.options[:base_url]
+  defp run_lifecycle_http(%HTTPRequest{} = request) do
+    Operation.request(request, rescue: true)
+  end
+
+  defp v1beta_fallback_eligible?(opts, %HTTPRequest{} = request) do
+    base_url = request.base_url || request.options[:base_url]
 
     is_nil(Helpers.get_opt(opts, :google_api_version)) and
       not Helpers.non_empty_binary?(Helpers.get_opt(opts, :agent)) and
@@ -1023,62 +1069,62 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   defp build_lifecycle_request(method, path, model, opts, lifecycle_operation) do
-    case ReqLLM.Keys.get(model, opts) do
-      {:ok, api_key, _source} ->
-        base_url = Helpers.effective_base_url(opts)
-        http_opts = Keyword.get(opts, :req_http_options, [])
-        use_header_auth? = Helpers.use_header_auth?(opts)
+    with {:ok, http_opts} <- Operation.fetch_http_options(opts),
+         {:ok, api_key, _source} <- ReqLLM.Keys.get(model, opts) do
+      base_url = Helpers.effective_base_url(opts)
+      use_header_auth? = Helpers.use_header_auth?(opts)
 
-        receive_timeout =
-          Keyword.get(opts, :receive_timeout) ||
-            Keyword.get(http_opts, :receive_timeout) ||
-            @default_receive_timeout
+      receive_timeout =
+        Operation.resolve_receive_timeout(opts, http_opts, @default_receive_timeout)
 
-        merged_http_opts = Defaults.merge_finch_options(http_opts, pool_timeout: receive_timeout)
+      base_headers =
+        [{"api-revision", Helpers.api_revision()}, {"accept", "application/json"}] ++
+          if(use_header_auth?, do: [{"x-goog-api-key", api_key}], else: [])
 
-        base_headers =
-          [{"api-revision", Helpers.api_revision()}, {"accept", "application/json"}] ++
-            if(use_header_auth?, do: [{"x-goog-api-key", api_key}], else: [])
+      auth_params = if(use_header_auth?, do: [], else: [key: api_key])
+      custom_headers = normalize_http_headers(Keyword.get(http_opts, :headers, []))
+      custom_params = http_opts |> Keyword.get(:params, []) |> Enum.to_list()
 
-        auth_params = if(use_header_auth?, do: [], else: [key: api_key])
-        custom_headers = normalize_http_headers(Keyword.get(merged_http_opts, :headers, []))
-        custom_params = merged_http_opts |> Keyword.get(:params, []) |> Enum.to_list()
+      merged_params =
+        if auth_params == [] do
+          custom_params
+        else
+          Enum.reject(custom_params, fn {k, _v} -> to_string(k) == "key" end) ++ auth_params
+        end
 
-        merged_params =
-          if auth_params == [] do
-            custom_params
-          else
-            Enum.reject(custom_params, fn {k, _v} -> to_string(k) == "key" end) ++ auth_params
-          end
+      rest_http_opts =
+        Keyword.drop(http_opts, [
+          :headers,
+          :params,
+          :method,
+          :url,
+          :base_url,
+          :redirect,
+          :receive_timeout
+        ])
 
-        rest_http_opts =
-          Keyword.drop(merged_http_opts, [
-            :headers,
-            :params,
-            :method,
-            :url,
-            :base_url,
-            :redirect,
-            :receive_timeout
-          ])
+      req =
+        [receive_timeout: receive_timeout, base_url: base_url]
+        |> Keyword.merge(rest_http_opts)
+        |> Keyword.merge(
+          method: method,
+          url: path,
+          base_url: base_url,
+          headers: base_headers,
+          params: merged_params,
+          redirect: false
+        )
+        |> Operation.build_request()
+        |> HTTPRequest.put_headers(custom_headers)
+        |> HTTPRequest.put_private(:req_llm_model, model)
+        |> HTTPRequest.put_private(:model, model)
+        |> HTTPRequest.put_private(:operation, lifecycle_operation)
+        |> Telemetry.attach_request(model, opts, operation: lifecycle_operation)
 
-        req =
-          rest_http_opts
-          |> Keyword.merge(
-            method: method,
-            url: path,
-            base_url: base_url,
-            headers: base_headers,
-            params: merged_params,
-            redirect: false,
-            receive_timeout: receive_timeout
-          )
-          |> Req.new()
-          |> Req.Request.put_headers(custom_headers)
-          |> ReqLLM.Step.Error.attach()
-          |> ReqLLM.Step.Telemetry.attach(model, opts, operation: lifecycle_operation)
-
-        {:ok, req}
+      {:ok, req}
+    else
+      {:error, %Parameter{} = error} ->
+        {:error, error}
 
       {:error, msg} when is_binary(msg) ->
         {:error, Parameter.exception(parameter: msg)}
@@ -1157,16 +1203,180 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   defp resolve_response_model(req, body) do
-    case req.private[:req_llm_model] do
+    case req.private[:req_llm_model] || req.private[:model] do
       %LLMDB.Model{} = model ->
         model
 
       _ ->
+        opts = request_decode_opts(req)
+
         model_id =
-          body["model"] || body["agent"] || req.options[:agent] || req.options[:model] ||
-            "google-interactions"
+          body["model"] || body["agent"] || Helpers.get_opt(opts, :agent) ||
+            Helpers.get_opt(opts, :model) || "google-interactions"
 
         Helpers.lookup_google_model(model_id)
+    end
+  end
+
+  defp decode_success_interaction(req, resp, status) do
+    case Utils.ensure_parsed_body(resp.body) do
+      %{} = body ->
+        model = resolve_response_model(req, body)
+        context = request_context(req)
+        req_opts = request_decode_opts(req)
+        background? = Helpers.truthy_opt?(req_opts, :background)
+
+        if body["status"] == "failed" and not background? do
+          {:error,
+           ResponseError.exception(
+             reason: Decoder.extract_failure_reason(body),
+             status: status,
+             response_body: body
+           )}
+        else
+          case Decoder.decode_interaction_body(body, model, context, req_opts) do
+            {:ok, decoded} ->
+              {:ok, decoded}
+
+            {:error, reason} ->
+              {:error,
+               ResponseError.exception(
+                 reason: "Failed to decode Google Interactions response: #{inspect(reason)}",
+                 status: status,
+                 response_body: body
+               )}
+          end
+        end
+
+      other ->
+        {:error,
+         ResponseError.exception(
+           reason: "Unexpected non-JSON-object response from Google Interactions API",
+           status: status,
+           response_body: other
+         )}
+    end
+  end
+
+  defp stream_request?(%HTTPRequest{} = req) do
+    req.private[:stream] == true or req.options[:stream] == true
+  end
+
+  defp request_context(%HTTPRequest{} = req) do
+    req.private[:context] || req.options[:context] || %Context{messages: []}
+  end
+
+  defp request_decode_opts(%HTTPRequest{} = req) do
+    private_opts =
+      case req.private[:options] do
+        opts when is_list(opts) -> opts
+        opts when is_map(opts) -> Enum.to_list(opts)
+        _ -> []
+      end
+
+    Keyword.merge(private_opts, Enum.to_list(req.options))
+  end
+
+  defp normalize_http_opts(opts) when is_list(opts) do
+    {:ok, ProviderOptions.normalize_http_options!(opts)}
+  rescue
+    error in [Parameter] ->
+      {:error, error}
+  end
+
+  defp validate_google_model(%LLMDB.Model{provider: provider}) do
+    if provider == Google.provider_id() do
+      :ok
+    else
+      {:error, InvalidProvider.exception(provider: provider)}
+    end
+  end
+
+  defp extract_http_options_map(opts) do
+    opts
+    |> Keyword.get(:http_options, [])
+    |> Map.new()
+  end
+
+  defp build_transport_options(opts, http_options_map, default_timeout) do
+    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
+    cleaned_http = Map.drop(http_options_map, [:headers, :params | @hook_keys])
+
+    %{receive_timeout: default_timeout}
+    |> Map.merge(top_level)
+    |> Map.merge(cleaned_http)
+  end
+
+  defp build_interactions_query_params(
+         raw_opts,
+         final_opts,
+         http_options_map,
+         resuming?,
+         use_header_auth?,
+         api_key
+       ) do
+    http_params = http_options_map |> Map.get(:params, []) |> Enum.to_list()
+    direct_params = raw_opts |> Keyword.get(:params, []) |> Enum.to_list()
+    resume_params = if(resuming?, do: Stream.resume_query_params(final_opts), else: [])
+    combined = http_params ++ direct_params ++ resume_params
+
+    if use_header_auth? do
+      combined
+    else
+      filtered = Enum.reject(combined, fn {k, _v} -> to_string(k) == "key" end)
+      filtered ++ [key: api_key]
+    end
+  end
+
+  defp maybe_append_header(headers, false, _name, _value), do: headers
+  defp maybe_append_header(headers, true, name, value), do: headers ++ [{name, value}]
+
+  defp maybe_put_json_option(options, nil), do: options
+  defp maybe_put_json_option(options, body_map), do: Map.put(options, :json, body_map)
+
+  defp maybe_put_canonical_json(private, nil), do: private
+
+  defp maybe_put_canonical_json(private, body_map),
+    do: Map.put(private, :llm_canonical_json, body_map)
+
+  defp maybe_strip_stream_opts(opts) do
+    if Keyword.get(opts, :stream) == true do
+      ProviderOptions.strip_stream_request_options(opts)
+    else
+      opts
+    end
+  end
+
+  defp fold_stream_transport_opts(opts) do
+    {transport_extra, rest} =
+      Keyword.split(opts, [:params, :pool_timeout, :retry, :retry_log_level])
+
+    if transport_extra == [] do
+      rest
+    else
+      existing = rest |> Keyword.get(:http_options, []) |> Enum.to_list()
+      Keyword.put(rest, :http_options, Keyword.merge(transport_extra, existing))
+    end
+  end
+
+  defp update_http_options_disable_retry(opts) do
+    case Keyword.fetch(opts, :http_options) do
+      :error ->
+        Keyword.put(opts, :http_options, retry: false)
+
+      {:ok, http_opts} when is_list(http_opts) ->
+        Keyword.put(opts, :http_options, Keyword.put_new(http_opts, :retry, false))
+
+      {:ok, http_opts} when is_map(http_opts) ->
+        Keyword.put(opts, :http_options, Map.put_new(http_opts, :retry, false))
+    end
+  end
+
+  defp http_option_value(opts, key) do
+    case Keyword.get(opts, :http_options) do
+      http_opts when is_list(http_opts) -> Keyword.get(http_opts, key)
+      http_opts when is_map(http_opts) -> Map.get(http_opts, key)
+      _ -> nil
     end
   end
 

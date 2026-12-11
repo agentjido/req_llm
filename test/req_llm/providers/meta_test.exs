@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.MetaTest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Meta, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Message.ReasoningDetails
@@ -46,14 +47,14 @@ defmodule ReqLLM.Providers.MetaTest do
       {:ok, request} =
         Meta.prepare_request(:chat, meta_model(), "Hello world", reasoning_effort: :low)
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/responses"
+      assert %Request{} = request
+      assert request.url == "/responses"
       assert request.method == :post
-      assert request.options[:base_url] == "https://api.meta.ai/v1"
-      assert request.options[:api_mod] == ResponsesAPI
-      assert request.options[:provider_options][:store] == false
+      assert request.base_url == "https://api.meta.ai/v1"
+      assert request.private[:api_mod] == ResponsesAPI
+      assert request.private[:options][:provider_options][:store] == false
 
-      assert request.options[:provider_options][:include] == [
+      assert request.private[:options][:provider_options][:include] == [
                "reasoning.encrypted_content"
              ]
     end
@@ -71,7 +72,7 @@ defmodule ReqLLM.Providers.MetaTest do
           provider_options: %{store: true}
         )
 
-      body = request |> Meta.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = decoded_request_body(request)
 
       assert body["text"]["format"]["type"] == "json_schema"
       assert body["text"]["format"]["strict"] == true
@@ -124,11 +125,9 @@ defmodule ReqLLM.Providers.MetaTest do
       assert Enum.any?(warnings, &(&1 =~ "Meta API minimum (16)"))
     end
 
-    test "encode_body emits Meta-compatible Responses fields" do
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "muse-spark-1.1",
+    test "build_body emits Meta-compatible Responses fields" do
+      body =
+        Meta.build_body(:chat, meta_model(), context_fixture(),
           stream: false,
           max_output_tokens: 512,
           reasoning_effort: "high",
@@ -145,13 +144,10 @@ defmodule ReqLLM.Providers.MetaTest do
               }
             }
           ]
-        ],
-        private: %{req_llm_model: meta_model()}
-      }
+        )
 
-      encoded_request = Meta.encode_body(request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(encoded_request))
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["model"] == "muse-spark-1.1"
       assert decoded["max_output_tokens"] == 512
@@ -165,7 +161,7 @@ defmodule ReqLLM.Providers.MetaTest do
       assert is_list(decoded["input"])
     end
 
-    test "encode_body replays Meta encrypted reasoning details" do
+    test "build_body replays Meta encrypted reasoning details" do
       reasoning_detail = %ReasoningDetails{
         text: "Check the facts",
         signature: "encrypted-meta-reasoning",
@@ -187,12 +183,7 @@ defmodule ReqLLM.Providers.MetaTest do
         ]
       }
 
-      request = %Req.Request{
-        options: [context: context, model: "muse-spark-1.1"],
-        private: %{req_llm_model: meta_model()}
-      }
-
-      body = request |> Meta.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = Meta.build_body(:chat, meta_model(), context, []) |> decoded_request_body()
 
       assert [%{"role" => "user"}, reasoning, %{"role" => "assistant"}] = body["input"]
       assert reasoning["type"] == "reasoning"
@@ -202,33 +193,34 @@ defmodule ReqLLM.Providers.MetaTest do
   end
 
   describe "authentication and streaming" do
-    test "attach adds bearer authentication and Responses pipeline steps" do
-      attached = Meta.attach(Req.new(), meta_model(), api_key: "test-key-12345")
+    test "prepare_request adds bearer authentication and Responses metadata" do
+      {:ok, request} =
+        Meta.prepare_request(:chat, meta_model(), "Hello", api_key: "test-key-12345")
 
-      assert ["Bearer test-key-12345"] = attached.headers["authorization"]
-      assert :llm_encode_body in Keyword.keys(attached.request_steps)
-      assert :llm_decode_response in Keyword.keys(attached.response_steps)
+      assert request_header(request, "authorization") == "Bearer test-key-12345"
+      assert request.private[:provider_mod] == Meta
+      assert request.private[:api_mod] == ResponsesAPI
     end
 
-    test "attach_stream builds a stateless Meta Responses request" do
+    test "prepare_request with stream: true builds a stateless Meta Responses request" do
       {:ok, request} =
-        Meta.attach_stream(
+        Meta.prepare_request(
+          :chat,
           meta_model(),
           context_fixture(),
-          [
-            api_key: "test-key-12345",
-            max_tokens: 128,
-            reasoning_effort: :low,
-            provider_options: [prompt_cache_retention: "in_memory"]
-          ],
-          ReqLLM.Finch
+          api_key: "test-key-12345",
+          stream: true,
+          max_tokens: 128,
+          reasoning_effort: :low,
+          provider_options: [prompt_cache_retention: "in_memory"]
         )
 
-      assert request.method == "POST"
-      assert request.path == "/v1/responses"
-      assert Map.new(request.headers)["Authorization"] == "Bearer test-key-12345"
+      assert %Request{method: :post} = request
+      assert Request.build_uri(request).path == "/v1/responses"
+      assert request_header(request, "authorization") == "Bearer test-key-12345"
+      assert request_header(request, "accept") == "text/event-stream"
 
-      decoded = Jason.decode!(request.body)
+      decoded = decoded_request_body(request)
       assert decoded["stream"] == true
       assert decoded["max_output_tokens"] == 128
       assert decoded["reasoning"] == %{"effort" => "low"}
@@ -238,19 +230,20 @@ defmodule ReqLLM.Providers.MetaTest do
       refute Map.has_key?(decoded, "max_tokens")
     end
 
-    test "attach_stream uses the wire model ID from explicit model specs" do
+    test "prepare_request with stream: true uses the wire model ID from explicit model specs" do
       model = %{meta_model() | id: "friendly-name", provider_model_id: "muse-spark-wire-id"}
 
       {:ok, request} =
-        Meta.attach_stream(
+        Meta.prepare_request(
+          :chat,
           model,
           context_fixture(),
-          [base_url: "https://proxy.example/v1/"],
-          ReqLLM.Finch
+          stream: true,
+          base_url: "https://proxy.example/v1/"
         )
 
-      assert request.path == "/v1/responses"
-      assert Jason.decode!(request.body)["model"] == "muse-spark-wire-id"
+      assert Request.build_uri(request).path == "/v1/responses"
+      assert decoded_request_body(request)["model"] == "muse-spark-wire-id"
     end
   end
 
@@ -279,26 +272,26 @@ defmodule ReqLLM.Providers.MetaTest do
         }
       }
 
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "muse-spark-1.1",
-          operation: :chat,
-          stream: false
-        ],
-        private: %{req_llm_model: meta_model()}
-      }
+      request =
+        http_request(
+          private: %{
+            model: meta_model(),
+            req_llm_model: meta_model(),
+            context: context_fixture(),
+            operation: :chat,
+            stream: false
+          }
+        )
 
-      {_request, response} =
-        Meta.decode_response({request, %Req.Response{status: 200, body: body}})
+      assert {:ok, %ReqLLM.Response{} = response} =
+               Meta.decode_response(request, http_response(200, body))
 
-      assert %ReqLLM.Response{} = response.body
-      assert ReqLLM.Response.text(response.body) == "The answer is 42."
-      assert ReqLLM.Response.thinking(response.body) == "Think carefully."
-      assert response.body.usage.input_tokens == 10
-      assert response.body.usage.output_tokens == 8
-      assert response.body.usage.reasoning_tokens == 3
-      assert [%ReasoningDetails{provider: :meta}] = response.body.message.reasoning_details
+      assert ReqLLM.Response.text(response) == "The answer is 42."
+      assert ReqLLM.Response.thinking(response) == "Think carefully."
+      assert response.usage.input_tokens == 10
+      assert response.usage.output_tokens == 8
+      assert response.usage.reasoning_tokens == 3
+      assert [%ReasoningDetails{provider: :meta}] = response.message.reasoning_details
     end
 
     test "decode_stream_event preserves Meta reasoning identity" do

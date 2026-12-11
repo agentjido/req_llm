@@ -1,17 +1,13 @@
 defmodule ReqLLM.TransportTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Client
+  alias ReqLLM.HTTP.Pool
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response
   alias ReqLLM.TimeoutBudget
 
   @finch ReqLLM.TransportTest.Finch
-
-  defmodule OptionsAdapter do
-    def run(request), do: {request, %Req.Response{status: 200, body: request.options}}
-  end
-
-  defmodule FailingAdapter do
-    def run(_request), do: raise("adapter failed")
-  end
 
   defmodule CompletionPlug do
     @behaviour Plug
@@ -51,32 +47,46 @@ defmodule ReqLLM.TransportTest do
           {[receive_timeout: :infinity], 30_000},
           {[receive_timeout: 42_000, finch: [pool_timeout: 10]], 10}
         ] do
-      request = Req.new([url: "https://example.invalid", adapter: OptionsAdapter] ++ options)
+      {_finch_name, finch_opts, _build_opts} = Pool.resolve_finch_options(Map.new(options), [])
+      assert finch_opts[:pool_timeout] == expected
 
-      assert {:ok, response} = TimeoutBudget.request(request, :infinity)
-      assert response.body.finch[:pool_timeout] == expected
+      request =
+        Request.new(
+          [
+            url: "https://example.invalid",
+            adapter: fn req -> {:ok, Response.new(status: 200, body: req.options)} end
+          ] ++ options
+        )
+
+      assert {:ok, response} =
+               TimeoutBudget.run(:infinity, &Client.request(request, deadline: &1))
+
+      assert is_map(response.body)
     end
   end
 
   test "preserves nested Finch timeout options" do
-    request =
-      Req.new(
-        url: "https://example.invalid",
-        adapter: OptionsAdapter,
-        receive_timeout: 42_000,
-        finch: [name: @finch, pool_timeout: 10, pool_tag: :bulk]
+    {finch_name, finch_opts, build_opts} =
+      Pool.resolve_finch_options(
+        %{receive_timeout: 42_000, finch: [name: @finch, pool_timeout: 10, pool_tag: :bulk]},
+        []
       )
 
-    assert {:ok, response} = TimeoutBudget.request(request, :infinity)
-    assert response.body.finch == [name: @finch, pool_timeout: 10, pool_tag: :bulk]
+    assert finch_name == @finch
+    assert finch_opts[:pool_timeout] == 10
+    assert build_opts[:pool_tag] == :bulk
   end
 
   test "preserves unrelated adapter exceptions with finite and unlimited budgets" do
-    request = Req.new(url: "https://example.invalid", adapter: FailingAdapter)
+    request =
+      Request.new(
+        url: "https://example.invalid",
+        adapter: fn _req -> raise "adapter failed" end
+      )
 
     for deadline <- [:infinity, TimeoutBudget.deadline(total_timeout: 1_000)] do
       assert_raise RuntimeError, "adapter failed", fn ->
-        TimeoutBudget.request(request, deadline)
+        TimeoutBudget.run(deadline, &Client.request(request, deadline: &1))
       end
     end
   end
@@ -182,7 +192,7 @@ defmodule ReqLLM.TransportTest do
       api_key: "test",
       receive_timeout: 10_000,
       max_retries: 0,
-      req_http_options: [headers: [{"x-test-call", label}]] ++ http_opts
+      http_options: [headers: [{"x-test-call", label}]] ++ http_opts
     ]
   end
 end

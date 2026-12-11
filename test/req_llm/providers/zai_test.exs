@@ -9,6 +9,8 @@ defmodule ReqLLM.Providers.ZaiTest do
 
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1]
+
   alias ReqLLM.Context
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Zai
@@ -19,7 +21,7 @@ defmodule ReqLLM.Providers.ZaiTest do
       {:ok, request} =
         ZaiCoder.prepare_request(:chat, "zai_coder:glm-4.5-flash", "Hello", api_key: "test")
 
-      assert request.options[:base_url] == "https://api.z.ai/api/coding/paas/v4"
+      assert request.base_url == "https://api.z.ai/api/coding/paas/v4"
     end
 
     test "zai_coder preserves explicit base_url overrides" do
@@ -29,11 +31,11 @@ defmodule ReqLLM.Providers.ZaiTest do
           base_url: "https://proxy.example.com/v1"
         )
 
-      assert request.options[:base_url] == "https://proxy.example.com/v1"
+      assert request.base_url == "https://proxy.example.com/v1"
     end
   end
 
-  describe "encode_body/1" do
+  describe "build_body/4" do
     test "drops assistant thinking parts when encoding history" do
       {:ok, model} = ReqLLM.model("zai:glm-4.5")
 
@@ -44,10 +46,9 @@ defmodule ReqLLM.Providers.ZaiTest do
           Context.user("What did you say?")
         ])
 
-      request = %Req.Request{options: [context: context, model: model.model, stream: false]}
-
-      encoded_request = Zai.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      decoded =
+        Zai.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       [_user_msg, assistant_msg, _followup_msg] = decoded["messages"]
 
@@ -67,10 +68,9 @@ defmodule ReqLLM.Providers.ZaiTest do
           Context.user("repeat")
         ])
 
-      request = %Req.Request{options: [context: context, model: model.model, stream: false]}
-
-      encoded_request = Zai.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      decoded =
+        Zai.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       [assistant_msg, user_msg] = decoded["messages"]
 
@@ -90,10 +90,9 @@ defmodule ReqLLM.Providers.ZaiTest do
           Context.tool_result("call_123", "get_weather", "{\"temp\": 20}")
         ])
 
-      request = %Req.Request{options: [context: context, model: model.model, stream: false]}
-
-      encoded_request = Zai.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      decoded =
+        Zai.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       [_user_msg, assistant_msg, tool_result_msg] = decoded["messages"]
 

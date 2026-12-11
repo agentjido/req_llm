@@ -85,12 +85,12 @@ defmodule ReqLLM.RedirectTest do
     refute_received {:request, :destination, _, _, _}
   end
 
-  test "req_http_options can explicitly enable redirects", %{base_url: base_url} do
+  test "http_options can explicitly enable redirects", %{base_url: base_url} do
     assert {:ok, response} =
              ReqLLM.generate_text(
                %{provider: :anthropic, id: "claude-sonnet-4-5"},
                "Hello",
-               request_options(base_url) ++ [req_http_options: [redirect: true]]
+               request_options(base_url) ++ [http_options: [redirect: true]]
              )
 
     assert ReqLLM.Response.text(response) == "hello"
@@ -121,7 +121,7 @@ defmodule ReqLLM.RedirectTest do
     assert {:ok, _response} =
              ReqLLM.Providers.Google.CachedContent.list(
                request_options(base_url) ++
-                 [provider: :google, req_http_options: [redirect: true]]
+                 [provider: :google, http_options: [redirect: true]]
              )
 
     assert_receive {:request, :origin, "127.0.0.1", _, _}

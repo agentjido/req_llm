@@ -1,6 +1,9 @@
 defmodule ReqLLM.RuntimeTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.RequestPlan
   alias ReqLLM.Runtime
 
@@ -10,6 +13,14 @@ defmodule ReqLLM.RuntimeTest do
     def prepare_request(operation, model, input, opts) do
       send(opts[:owner], {:prepared, operation, model, input, opts})
       {:ok, opts[:request]}
+    end
+
+    def decode_response(_request, %HTTPResponse{body: body}) when is_binary(body) do
+      {:ok, {:decoded, body}}
+    end
+
+    def decode_response(_request, %HTTPResponse{body: body}) do
+      {:ok, body}
     end
   end
 
@@ -25,35 +36,31 @@ defmodule ReqLLM.RuntimeTest do
     end
   end
 
-  test "executes the provider's Req pipeline before applying the operation result policy" do
+  test "executes the provider's HTTP pipeline before applying the operation result policy" do
     model = %LLMDB.Model{provider: :runtime_test, id: "outside-the-catalog"}
     input = <<0, 1, 255>>
     schema = NimbleOptions.new!(value: [type: :string])
+    stub = {__MODULE__, :execute_pipeline}
+
+    HTTPTest.expect(stub, fn %Request{} = req ->
+      assert Request.get_header(req, "x-provider") == "prepared"
+      HTTPTest.text(202, "wire response")
+    end)
 
     request =
-      Req.new(
+      Request.new(
         url: "https://runtime.example",
-        plug: fn conn ->
-          assert Plug.Conn.get_req_header(conn, "x-provider") == ["prepared"]
-          Plug.Conn.send_resp(conn, 202, "wire response")
-        end
-      )
-      |> Req.Request.append_request_steps(
-        provider_encode: &Req.Request.put_header(&1, "x-provider", "prepared")
-      )
-      |> Req.Request.append_response_steps(
-        provider_decode: fn {request, response} ->
-          {request, %{response | body: {:decoded, response.body}}}
-        end
+        before_attempt: &Request.put_header(&1, "x-provider", "prepared"),
+        adapter: {HTTPTest, stub}
       )
 
     opts = [owner: self(), request: request, schema: schema, duplicate: 1, duplicate: 2]
 
     input_plan = %RequestPlan.Input{operation: :ocr, model: model, input: input, options: opts}
-    assert {:ok, plan} = RequestPlan.from_input(input_plan, Provider, :req)
+    assert {:ok, plan} = RequestPlan.from_input(input_plan, Provider, :finch)
     result_ref = make_ref()
 
-    policy = fn %Req.Response{status: 202, body: {:decoded, "wire response"}} ->
+    policy = fn %HTTPResponse{status: 202, body: {:decoded, "wire response"}} ->
       {:ok, result_ref}
     end
 
@@ -66,33 +73,33 @@ defmodule ReqLLM.RuntimeTest do
     owner = self()
     model = %LLMDB.Model{provider: :runtime_test, id: "outside-the-catalog"}
     schema = NimbleOptions.new!(value: [type: :string])
+    stub = {__MODULE__, :prepare_once}
 
-    request =
-      Req.new(
-        url: "https://runtime.example",
-        adapter: fn request ->
-          send(owner, {:sent, Req.Request.get_header(request, "x-operation")})
-          {request, Req.Response.new(status: 202, body: :provider_result)}
-        end
-      )
+    HTTPTest.stub(stub, fn %Request{} = req ->
+      send(owner, {:sent, Request.get_header(req, "x-operation")})
+      HTTPResponse.new(status: 202, body: :provider_result)
+    end)
+
+    request = Request.new(url: "https://runtime.example", adapter: {HTTPTest, stub})
 
     opts = [owner: owner, request: request, schema: schema, duplicate: 1, duplicate: 2]
 
     input_plan = %RequestPlan.Input{operation: :video, model: model, input: :input, options: opts}
-    assert {:ok, plan} = RequestPlan.from_input(input_plan, Provider, :req)
-    assert {:ok, ^request} = Runtime.prepare(plan, :input)
+    assert {:ok, plan} = RequestPlan.from_input(input_plan, Provider, :finch)
+    assert {:ok, %Request{} = prepared} = Runtime.prepare(plan, :input)
+    assert prepared.url == "https://runtime.example"
     assert_receive {:prepared, :video, ^model, :input, ^opts}
     refute_received {:sent, _}
 
-    request = Req.Request.put_header(request, "x-operation", "transformed")
+    prepared = Request.put_header(prepared, "x-operation", "transformed")
 
     for _ <- 1..2 do
       assert {:ok, :operation_result} =
-               Runtime.execute_prepared(request, :infinity, fn
-                 %Req.Response{status: 202, body: :provider_result} -> {:ok, :operation_result}
+               Runtime.execute_prepared(prepared, :infinity, fn
+                 %HTTPResponse{status: 202, body: :provider_result} -> {:ok, :operation_result}
                end)
 
-      assert_receive {:sent, ["transformed"]}
+      assert_receive {:sent, "transformed"}
     end
 
     refute_received {:prepared, _, _, _, _}
@@ -119,13 +126,12 @@ defmodule ReqLLM.RuntimeTest do
   end
 
   test "passes completed HTTP errors to the result policy unchanged" do
-    response = Req.Response.new(status: 422, body: %{"error" => "invalid input"})
+    response = HTTPResponse.new(status: 422, body: %{"error" => "invalid input"})
+    stub = {__MODULE__, :http_error}
 
-    request =
-      Req.new(
-        url: "https://runtime.example",
-        adapter: fn request -> {request, response} end
-      )
+    HTTPTest.expect(stub, fn _req -> response end)
+
+    request = Request.new(url: "https://runtime.example", adapter: {HTTPTest, stub})
 
     assert {:error, {:operation_error, ^response}} =
              Runtime.execute_prepared(request, :infinity, fn response ->
@@ -144,7 +150,7 @@ defmodule ReqLLM.RuntimeTest do
       options: [error: error]
     }
 
-    assert {:ok, plan} = RequestPlan.from_input(input_plan, Provider, :req)
+    assert {:ok, plan} = RequestPlan.from_input(input_plan, Provider, :finch)
 
     assert Runtime.prepare(plan, :input) == {:error, error}
 
@@ -152,24 +158,28 @@ defmodule ReqLLM.RuntimeTest do
              {:error, error}
   end
 
-  test "passes transport errors through without applying the policy" do
-    error = %Req.TransportError{reason: :closed}
+  test "wraps transport errors without applying the policy" do
+    error = %Mint.TransportError{reason: :closed}
+    stub = {__MODULE__, :transport_error}
+
+    HTTPTest.expect(stub, fn _req -> {:error, error} end)
 
     request =
-      Req.new(
+      Request.new(
         url: "https://runtime.example",
         retry: false,
-        adapter: fn request -> {request, error} end
+        adapter: {HTTPTest, stub}
       )
 
-    assert Runtime.execute_prepared(request, :infinity, fn _ ->
-             flunk("unexpected result policy")
-           end) == {:error, error}
+    assert {:error, %ReqLLM.Error.API.Request{cause: ^error}} =
+             Runtime.execute_prepared(request, :infinity, fn _ ->
+               flunk("unexpected result policy")
+             end)
   end
 
   test "preserves expired deadlines without sending or applying the policy" do
     request =
-      Req.new(
+      Request.new(
         url: "https://runtime.example",
         adapter: fn _ -> flunk("unexpected transport execution") end
       )

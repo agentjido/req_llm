@@ -3,12 +3,14 @@ defmodule ReqLLM.EmbeddingPlanningTest do
 
   @moduletag contract: :public_api
 
+  alias ReqLLM.HTTP.Test, as: HTTPTest
+
   defmodule HTTP do
   end
 
   test "embed returns a single vector through the planning input" do
-    Req.Test.stub(HTTP, fn conn ->
-      Req.Test.json(conn, %{
+    HTTPTest.stub(HTTP, fn _req ->
+      HTTPTest.json(%{
         "data" => [%{"embedding" => [0.1, 0.2], "index" => 0}],
         "usage" => %{"prompt_tokens" => 1, "total_tokens" => 1}
       })
@@ -19,7 +21,7 @@ defmodule ReqLLM.EmbeddingPlanningTest do
                "openai:text-embedding-3-small",
                "Hello",
                api_key: "test-key",
-               req_http_options: [plug: {Req.Test, HTTP}]
+               http_options: [adapter: {HTTPTest, HTTP}]
              )
   end
 

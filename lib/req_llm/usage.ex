@@ -6,7 +6,6 @@ defmodule ReqLLM.Usage do
   canonical usage shape.
   """
 
-  alias ReqLLM.MapAccess
   alias ReqLLM.Usage.Normalize
 
   @counter_keys [
@@ -92,32 +91,7 @@ defmodule ReqLLM.Usage do
   produce a derived total.
   """
   @spec normalize(map() | any()) :: map()
-  def normalize(usage) when is_map(usage) do
-    normalized = Normalize.normalize(usage)
-
-    input_tokens = Map.fetch!(normalized, :input_tokens)
-    output_tokens = Map.fetch!(normalized, :output_tokens)
-
-    total_tokens =
-      case MapAccess.get(normalized, :total_tokens) do
-        nil ->
-          derive_total_tokens(
-            input_tokens,
-            output_tokens,
-            Map.fetch!(normalized, :tool_use_input_tokens)
-          )
-
-        value ->
-          value
-      end
-
-    normalized
-    |> Map.put(:input_tokens, input_tokens)
-    |> Map.put(:output_tokens, output_tokens)
-    |> Map.put(:total_tokens, total_tokens)
-    |> Map.put(:input, input_tokens)
-    |> Map.put(:output, output_tokens)
-  end
+  def normalize(usage) when is_map(usage), do: Normalize.normalize(usage)
 
   def normalize(_) do
     Map.take(@zero_usage, [
@@ -246,13 +220,6 @@ defmodule ReqLLM.Usage do
   defp merge_value(_key, existing, incoming) do
     if is_number(existing) and is_number(incoming), do: max(existing, incoming), else: incoming
   end
-
-  defp derive_total_tokens(input_tokens, output_tokens, tool_use_input_tokens)
-       when is_number(input_tokens) and is_number(output_tokens) and
-              is_number(tool_use_input_tokens),
-       do: input_tokens + output_tokens + tool_use_input_tokens
-
-  defp derive_total_tokens(_, _, _), do: nil
 
   defp zero_usage_map(usage) do
     Map.new(usage, fn

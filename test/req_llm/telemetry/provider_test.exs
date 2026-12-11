@@ -1,7 +1,8 @@
 defmodule ReqLLM.TelemetryProviderTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.Step.Telemetry
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Telemetry
 
   @reasoning_cases [
     %{
@@ -308,34 +309,27 @@ defmodule ReqLLM.TelemetryProviderTest do
   defp reasoning_snapshot(provider_mod, model_attrs, opts) do
     model = ReqLLM.model!(model_attrs)
     {:ok, request} = provider_mod.prepare_request(:chat, model, "Hello", opts)
+    original_opts = Request.get_private(request, :telemetry_original_opts) || opts
+
+    request =
+      request
+      |> materialize_request_body()
+      |> Telemetry.attach_request(model, original_opts,
+        operation: :chat,
+        mode: :sync,
+        transport: :finch
+      )
 
     request
-    |> materialize_request_body()
-    |> Telemetry.handle_request()
-    |> ReqLLM.Telemetry.request_context()
-    |> ReqLLM.Telemetry.reasoning_metadata()
+    |> Telemetry.request_context()
+    |> Telemetry.start_request(request)
+    |> Telemetry.reasoning_metadata()
     |> Map.fetch!(:reasoning)
   end
 
-  defp materialize_request_body(%Req.Request{request_steps: request_steps} = request) do
-    case request_steps[:llm_encode_body] do
-      nil ->
-        cond do
-          match?({:json, _}, request.body) ->
-            {:json, body} = request.body
-            %{request | body: Jason.encode!(body)}
-
-          request.options[:json] ->
-            %{request | body: Jason.encode!(request.options[:json])}
-
-          true ->
-            request
-        end
-
-      encode_step ->
-        request
-        |> encode_step.()
-        |> Req.Steps.encode_body()
-    end
+  defp materialize_request_body(%Request{body: nil, options: %{json: json}} = request) do
+    %{request | body: Jason.encode!(json)}
   end
+
+  defp materialize_request_body(%Request{} = request), do: request
 end

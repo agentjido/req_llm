@@ -5,6 +5,8 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.OpenAICodex, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Providers.OpenAICodex
 
   describe "request preparation" do
@@ -20,11 +22,14 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
           ]
         )
 
-      assert request.url.path == "/codex/responses"
-      assert request.headers["authorization"] == ["Bearer #{jwt_with_account_id("acct_123")}"]
-      assert request.headers["chatgpt-account-id"] == ["acct_123"]
-      assert request.headers["originator"] == ["pi"]
-      refute Map.has_key?(request.headers, "x-openai-internal-codex-responses-lite")
+      assert request.url == "https://chatgpt.com/backend-api/codex/responses"
+
+      assert request_header(request, "authorization") ==
+               "Bearer #{jwt_with_account_id("acct_123")}"
+
+      assert request_header(request, "chatgpt-account-id") == "acct_123"
+      assert request_header(request, "originator") == "pi"
+      assert request_header(request, "x-openai-internal-codex-responses-lite") == nil
     end
 
     test "prepare_request automatically enables Responses Lite from model metadata" do
@@ -38,7 +43,7 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
           ]
         )
 
-      assert request.headers["x-openai-internal-codex-responses-lite"] == ["true"]
+      assert request_header(request, "x-openai-internal-codex-responses-lite") == "true"
     end
 
     test "prepare_request preserves max reasoning effort for GPT-5.6" do
@@ -53,8 +58,7 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
           ]
         )
 
-      encoded_request = OpenAICodex.encode_body(request)
-      body = Jason.decode!(encoded_request.body)
+      body = decoded_request_body(request)
 
       assert body["reasoning"]["effort"] == "max"
     end
@@ -80,11 +84,10 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
           provider_options: [oauth_file: path]
         )
 
-      assert request.headers["authorization"] == [
+      assert request_header(request, "authorization") ==
                "Bearer #{jwt_with_account_id("acct_file_prepare")}"
-             ]
 
-      assert request.headers["chatgpt-account-id"] == ["acct_file_prepare"]
+      assert request_header(request, "chatgpt-account-id") == "acct_file_prepare"
     end
 
     test "prepare_request rejects api_key auth mode" do
@@ -97,12 +100,12 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
       end
     end
 
-    test "attach rejects anonymous auth modes" do
+    test "prepare_request rejects anonymous auth modes" do
       {:ok, model} = ReqLLM.model("openai_codex:gpt-5.3-codex-spark")
 
       for mode <- [:none, "none"] do
         assert_raise ReqLLM.Error.Invalid.Parameter, ~r/requires.*:oauth/, fn ->
-          OpenAICodex.attach(Req.new(), model, provider_options: [auth_mode: mode])
+          OpenAICodex.prepare_request(:chat, model, "Hello", provider_options: [auth_mode: mode])
         end
       end
     end
@@ -124,19 +127,19 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
         ]
 
         {:ok, buffered} = OpenAICodex.prepare_request(:chat, model, context, opts)
-        assert buffered.headers["x-client-request-id"] == ["thread-456"]
-        assert buffered.headers["session-id"] == ["session-123"]
-        assert buffered.headers["thread-id"] == ["thread-456"]
-        refute Map.has_key?(buffered.headers, "session_id")
+        assert request_header(buffered, "x-client-request-id") == "thread-456"
+        assert request_header(buffered, "session-id") == "session-123"
+        assert request_header(buffered, "thread-id") == "thread-456"
+        assert request_header(buffered, "session_id") == nil
+        assert decoded_request_body(buffered)["prompt_cache_key"] == "cache-override"
 
-        assert Jason.decode!(OpenAICodex.encode_body(buffered).body)["prompt_cache_key"] ==
-                 "cache-override"
+        {:ok, sse} =
+          OpenAICodex.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
 
-        {:ok, sse} = OpenAICodex.attach_stream(model, context, opts, nil)
         assert {"x-client-request-id", "thread-456"} in sse.headers
         assert {"session-id", "session-123"} in sse.headers
         assert {"thread-id", "thread-456"} in sse.headers
-        assert Jason.decode!(sse.body)["prompt_cache_key"] == "cache-override"
+        assert decoded_request_body(sse)["prompt_cache_key"] == "cache-override"
 
         {:ok, websocket} = OpenAICodex.attach_websocket_stream(model, context, opts)
         assert {"x-client-request-id", "thread-456"} in websocket.headers
@@ -161,17 +164,16 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
 
         for _ <- 1..2 do
           {:ok, buffered} = OpenAICodex.prepare_request(:chat, model, context, opts)
-          assert buffered.headers["session-id"] == ["session-123"]
+          assert request_header(buffered, "session-id") == "session-123"
+          assert decoded_request_body(buffered)["prompt_cache_key"] == "session-123"
+          assert request_header(buffered, "x-client-request-id") == nil
+          assert request_header(buffered, "thread-id") == nil
 
-          assert Jason.decode!(OpenAICodex.encode_body(buffered).body)["prompt_cache_key"] ==
-                   "session-123"
+          {:ok, sse} =
+            OpenAICodex.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
 
-          refute Map.has_key?(buffered.headers, "x-client-request-id")
-          refute Map.has_key?(buffered.headers, "thread-id")
-
-          {:ok, sse} = OpenAICodex.attach_stream(model, context, opts, nil)
           assert {"session-id", "session-123"} in sse.headers
-          assert Jason.decode!(sse.body)["prompt_cache_key"] == "session-123"
+          assert decoded_request_body(sse)["prompt_cache_key"] == "session-123"
           refute List.keymember?(sse.headers, "x-client-request-id", 0)
           refute List.keymember?(sse.headers, "thread-id", 0)
 
@@ -195,20 +197,18 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
         opts = [provider_options: [access_token: jwt_with_account_id("acct_cache")]]
 
         {:ok, buffered} = OpenAICodex.prepare_request(:chat, model, context, opts)
+        refute Map.has_key?(decoded_request_body(buffered), "prompt_cache_key")
 
-        refute Map.has_key?(
-                 Jason.decode!(OpenAICodex.encode_body(buffered).body),
-                 "prompt_cache_key"
-               )
+        {:ok, sse} =
+          OpenAICodex.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
 
-        {:ok, sse} = OpenAICodex.attach_stream(model, context, opts, nil)
-        refute Map.has_key?(Jason.decode!(sse.body), "prompt_cache_key")
+        refute Map.has_key?(decoded_request_body(sse), "prompt_cache_key")
 
         {:ok, websocket} = OpenAICodex.attach_websocket_stream(model, context, opts)
         refute Map.has_key?(websocket.canonical_json, "prompt_cache_key")
 
         for header <- ["session-id", "thread-id", "session_id", "thread_id"] do
-          refute Map.has_key?(buffered.headers, header)
+          refute List.keymember?(buffered.headers, header, 0)
           refute List.keymember?(sse.headers, header, 0)
           refute List.keymember?(websocket.headers, header, 0)
         end
@@ -244,13 +244,16 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
           ]
 
           {:ok, buffered} = OpenAICodex.prepare_request(:chat, model, context, opts)
-          {:ok, sse} = OpenAICodex.attach_stream(model, context, opts, nil)
+
+          {:ok, sse} =
+            OpenAICodex.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
           {:ok, websocket} = OpenAICodex.attach_websocket_stream(model, context, opts)
           [frame] = websocket.initial_messages
 
           for {headers, body} <- [
-                {buffered.headers, Jason.decode!(OpenAICodex.encode_body(buffered).body)},
-                {Map.new(sse.headers), Jason.decode!(sse.body)},
+                {Map.new(buffered.headers), decoded_request_body(buffered)},
+                {Map.new(sse.headers), decoded_request_body(sse)},
                 {Map.new(websocket.headers), Jason.decode!(frame)}
               ] do
             client = body["client_metadata"]
@@ -290,7 +293,7 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
     end
   end
 
-  describe "attach_stream/4" do
+  describe "streaming prepare_request/4" do
     test "builds SSE request against codex backend with combined instructions" do
       {:ok, model} = ReqLLM.model("openai_codex:gpt-5.3-codex-spark")
 
@@ -302,26 +305,23 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
         ])
 
       {:ok, request} =
-        OpenAICodex.attach_stream(
-          model,
-          context,
-          [
-            provider_options: [
-              auth_mode: :oauth,
-              access_token: jwt_with_account_id("acct_stream")
-            ]
-          ],
-          nil
+        OpenAICodex.prepare_request(:chat, model, context,
+          stream: true,
+          provider_options: [
+            auth_mode: :oauth,
+            access_token: jwt_with_account_id("acct_stream")
+          ]
         )
 
-      assert request.scheme == :https
-      assert request.host == "chatgpt.com"
-      assert request.path == "/backend-api/codex/responses"
+      uri = Request.build_uri(request)
+      assert uri.scheme == "https"
+      assert uri.host == "chatgpt.com"
+      assert uri.path == "/backend-api/codex/responses"
       assert {"accept", "text/event-stream"} in request.headers
       assert {"openai-beta", "responses=experimental"} in request.headers
       refute {"x-openai-internal-codex-responses-lite", "true"} in request.headers
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
 
       assert body["instructions"] == "You are a mining analyst.\n\nUse bullet points."
       assert body["model"] == "gpt-5.3-codex-spark"
@@ -338,21 +338,17 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
       context = ReqLLM.context([ReqLLM.Context.user("Say hi")])
 
       {:ok, request} =
-        OpenAICodex.attach_stream(
-          model,
-          context,
-          [
-            provider_options: [
-              auth_mode: :oauth,
-              access_token: jwt_with_account_id("acct_lite_stream")
-            ]
-          ],
-          nil
+        OpenAICodex.prepare_request(:chat, model, context,
+          stream: true,
+          provider_options: [
+            auth_mode: :oauth,
+            access_token: jwt_with_account_id("acct_lite_stream")
+          ]
         )
 
       assert {"x-openai-internal-codex-responses-lite", "true"} in request.headers
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
 
       refute Map.has_key?(body, "instructions")
       refute Map.has_key?(body, "tools")
@@ -381,24 +377,20 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
         ])
 
       {:ok, request} =
-        OpenAICodex.attach_stream(
-          model,
-          context,
-          [
-            tools: [
-              %{"type" => "web_search"},
-              %{"type" => "image_generation"},
-              local_tool
-            ],
-            provider_options: [
-              auth_mode: :oauth,
-              access_token: jwt_with_account_id("acct_lite_contract")
-            ]
+        OpenAICodex.prepare_request(:chat, model, context,
+          stream: true,
+          tools: [
+            %{"type" => "web_search"},
+            %{"type" => "image_generation"},
+            local_tool
           ],
-          nil
+          provider_options: [
+            auth_mode: :oauth,
+            access_token: jwt_with_account_id("acct_lite_contract")
+          ]
         )
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
       [additional_tools, user_message] = body["input"]
 
       assert [%{"type" => "function", "name" => "lookup"}] = additional_tools["tools"]
@@ -497,11 +489,9 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
       context = ReqLLM.context([ReqLLM.Context.user("Tell me about FMG")])
 
       {:ok, request} =
-        OpenAICodex.attach_stream(
-          model,
-          context,
-          [provider_options: [oauth_file: path]],
-          nil
+        OpenAICodex.prepare_request(:chat, model, context,
+          stream: true,
+          provider_options: [oauth_file: path]
         )
 
       assert {"authorization", "Bearer #{jwt_with_account_id("acct_file_stream")}"} in request.headers
@@ -524,19 +514,15 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
         ReqLLM.context([assistant, tool_result, ReqLLM.Context.user("Use the tool result")])
 
       {:ok, request} =
-        OpenAICodex.attach_stream(
-          model,
-          context,
-          [
-            provider_options: [
-              auth_mode: :oauth,
-              access_token: jwt_with_account_id("acct_resume")
-            ]
-          ],
-          nil
+        OpenAICodex.prepare_request(:chat, model, context,
+          stream: true,
+          provider_options: [
+            auth_mode: :oauth,
+            access_token: jwt_with_account_id("acct_resume")
+          ]
         )
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
 
       refute Map.has_key?(body, "previous_response_id")
       assert body["store"] == false
@@ -557,48 +543,36 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
         ])
 
       {:ok, request} =
-        OpenAICodex.attach_stream(
-          model,
-          context,
-          [
-            provider_options: [
-              auth_mode: :oauth,
-              access_token: jwt_with_account_id("acct_context_resume")
-            ]
-          ],
-          nil
+        OpenAICodex.prepare_request(:chat, model, context,
+          stream: true,
+          provider_options: [
+            auth_mode: :oauth,
+            access_token: jwt_with_account_id("acct_context_resume")
+          ]
         )
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
 
       refute Map.has_key?(body, "previous_response_id")
       assert body["store"] == false
     end
 
     test "omits previous_response_id for explicit tool_outputs resume while keeping store=false" do
-      # Tool-resume turns (those carrying function_call_output items) follow a
-      # distinct backend contract that deliberately drops previous_response_id
-      # (see #613). That is independent of the store/previous_response_id
-      # coupling fixed in ResponsesAPI.build_request_body/4 and is preserved here.
       {:ok, model} = ReqLLM.model("openai_codex:gpt-5.3-codex-spark")
       context = ReqLLM.context([ReqLLM.Context.user("Use the provided tool output")])
 
       {:ok, request} =
-        OpenAICodex.attach_stream(
-          model,
-          context,
-          [
-            provider_options: [
-              auth_mode: :oauth,
-              access_token: jwt_with_account_id("acct_manual_resume"),
-              previous_response_id: "resp_prev_manual",
-              tool_outputs: [[call_id: "call_456", output: %{result: "manual"}]]
-            ]
-          ],
-          nil
+        OpenAICodex.prepare_request(:chat, model, context,
+          stream: true,
+          provider_options: [
+            auth_mode: :oauth,
+            access_token: jwt_with_account_id("acct_manual_resume"),
+            previous_response_id: "resp_prev_manual",
+            tool_outputs: [[call_id: "call_456", output: %{result: "manual"}]]
+          ]
         )
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
 
       refute Map.has_key?(body, "previous_response_id")
       assert body["store"] == false
@@ -710,16 +684,16 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
     end
   end
 
-  describe "decode_response/1" do
+  describe "decode_response/2" do
     test "builds a normal response from a full SSE body" do
       {:ok, model} = ReqLLM.model("openai_codex:gpt-5.3-codex-spark")
+      context = ReqLLM.context("Reply with exactly OK.")
 
-      req = %Req.Request{
-        options: [
-          model: model.id,
-          context: ReqLLM.context("Reply with exactly OK.")
-        ]
-      }
+      req =
+        Request.new(
+          options: %{model: model.id, context: context},
+          private: %{model: model, req_llm_model: model, context: context}
+        )
 
       body = """
       data: {"type":"response.output_text.delta","delta":"OK"}
@@ -728,14 +702,14 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
 
       """
 
-      resp = %Req.Response{status: 200, body: body}
+      resp = HTTPResponse.new(status: 200, body: body)
 
-      {_, decoded} = OpenAICodex.decode_response({req, resp})
+      {:ok, decoded} = OpenAICodex.decode_response(req, resp)
 
-      assert %ReqLLM.Response{} = decoded.body
-      assert ReqLLM.Response.text(decoded.body) == "OK"
-      assert decoded.body.finish_reason == :stop
-      assert decoded.body.usage[:input_tokens] == 4
+      assert %ReqLLM.Response{} = decoded
+      assert ReqLLM.Response.text(decoded) == "OK"
+      assert decoded.finish_reason == :stop
+      assert decoded.usage[:input_tokens] == 4
     end
   end
 
@@ -746,10 +720,13 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
       test "#{transport} replays decoded Codex reasoning before the tool call and result" do
         for model_id <- ["gpt-5.3-codex-spark", "gpt-6.1-sol"] do
           model = ReqLLM.model!("openai_codex:#{model_id}")
+          input_context = ReqLLM.context("Add 2 and 3")
 
-          request = %Req.Request{
-            options: %{model: model.id, context: ReqLLM.context("Add 2 and 3")}
-          }
+          request =
+            Request.new(
+              options: %{model: model.id, context: input_context},
+              private: %{model: model, req_llm_model: model, context: input_context}
+            )
 
           reasoning = codex_reasoning_item()
           call = codex_function_call_item()
@@ -773,10 +750,9 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
           sse =
             "data: #{Jason.encode!(call_event)}\n\ndata: #{Jason.encode!(event)}\n\ndata: [DONE]\n\n"
 
-          {_, decoded} =
-            OpenAICodex.decode_response({request, %Req.Response{status: 200, body: sse}})
+          {:ok, response} =
+            OpenAICodex.decode_response(request, HTTPResponse.new(status: 200, body: sse))
 
-          response = decoded.body
           assert %ReqLLM.Response{} = response
           assert [%{id: "call_add"}] = response.message.tool_calls
 
@@ -959,11 +935,13 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
     case transport do
       :buffered ->
         {:ok, request} = OpenAICodex.prepare_request(:chat, model, context, opts)
-        request |> OpenAICodex.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        decoded_request_body(request)
 
       :sse ->
-        {:ok, request} = OpenAICodex.attach_stream(model, context, opts, nil)
-        ReqLLM.Test.Helpers.json_body(request)
+        {:ok, request} =
+          OpenAICodex.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+        decoded_request_body(request)
 
       :websocket ->
         {:ok, config} = OpenAICodex.attach_websocket_stream(model, context, opts)

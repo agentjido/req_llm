@@ -5,7 +5,7 @@ happens between interactions: policy, approvals, tool execution, persistence,
 loop termination, retries of completed steps, and the decision to call a model
 again.
 
-This guide describes the stable V1 boundary for that integration. It uses the
+This guide describes the stable public boundary for that integration. It uses the
 same public API as an application calling ReqLLM directly; there is no parallel
 host facade or agent runtime.
 

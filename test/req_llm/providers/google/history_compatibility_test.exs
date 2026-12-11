@@ -12,7 +12,7 @@ defmodule ReqLLM.Providers.Google.HistoryCompatibilityTest do
   end
 
   describe "consecutive role merging for parallel tool results" do
-    test "encode_body merges multiple tool results into a single user entry" do
+    test "build_body merges multiple tool results into a single user entry" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
 
       context =
@@ -36,17 +36,8 @@ defmodule ReqLLM.Providers.Google.HistoryCompatibilityTest do
           Context.tool_result("call_2", "get_weather", "58F cloudy")
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, model, context, stream: false)
+      decoded = decoded_request_body(body)
       contents = decoded["contents"]
 
       tool_result_entries =
@@ -65,7 +56,7 @@ defmodule ReqLLM.Providers.Google.HistoryCompatibilityTest do
       assert "get_weather" in names
     end
 
-    test "encode_body preserves non-consecutive same-role entries separately" do
+    test "build_body preserves non-consecutive same-role entries separately" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
 
       context =
@@ -75,24 +66,15 @@ defmodule ReqLLM.Providers.Google.HistoryCompatibilityTest do
           Context.user("How are you?")
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, model, context, stream: false)
+      decoded = decoded_request_body(body)
       contents = decoded["contents"]
 
       user_entries = Enum.filter(contents, &(&1["role"] == "user"))
       assert length(user_entries) == 2
     end
 
-    test "encode_body merges multiple tool results followed by multiple user messages into two separate user entries" do
+    test "build_body merges multiple tool results and follow-up user messages separately" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
 
       context =
@@ -118,17 +100,8 @@ defmodule ReqLLM.Providers.Google.HistoryCompatibilityTest do
           Context.user("Did the tool calls succeed?")
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          operation: :chat
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, model, context, stream: false)
+      decoded = decoded_request_body(body)
       contents = decoded["contents"]
 
       tool_result_entries =
@@ -153,7 +126,7 @@ defmodule ReqLLM.Providers.Google.HistoryCompatibilityTest do
         end)
 
       assert length(non_tool_result_user_entries) == 2,
-             "Expected 2 non-tool result user messages (initial message and merged follow-up messages), got #{length(non_tool_result_user_entries)}"
+             "Expected 2 non-tool user messages, got #{length(non_tool_result_user_entries)}"
 
       [initial_user, merged_follow_up_user] = non_tool_result_user_entries
 
@@ -308,9 +281,10 @@ defmodule ReqLLM.Providers.Google.HistoryCompatibilityTest do
     opts = [api_key: "test"]
 
     {:ok, request} = Google.prepare_request(:chat, model, context, opts)
-    body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
-    {:ok, stream_request} = Google.attach_stream(model, context, opts, nil)
 
-    [body, Jason.decode!(stream_request.body)]
+    {:ok, stream_request} =
+      Google.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+    [decoded_request_body(request), decoded_request_body(stream_request)]
   end
 end

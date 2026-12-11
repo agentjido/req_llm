@@ -23,7 +23,7 @@ defmodule ReqLLM.Doctor do
   @schema_version 1
   @status_order %{"ok" => 0, "warning" => 1, "error" => 2}
   @operations [:chat, :object]
-  @version_apps [:req_llm, :llm_db, :req, :finch]
+  @version_apps [:req_llm, :llm_db, :finch]
   @oauth_default_files ["oauth.json", "auth.json"]
 
   @type status :: String.t()

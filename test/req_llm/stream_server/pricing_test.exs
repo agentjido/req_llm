@@ -3,6 +3,8 @@ defmodule ReqLLM.StreamServer.PricingTest do
 
   import ReqLLM.Test.StreamServerHelpers
 
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.StreamChunk
   alias ReqLLM.StreamServer
@@ -357,17 +359,25 @@ defmodule ReqLLM.StreamServer.PricingTest do
   end
 
   defp buffered_usage(model, body, url) do
-    request = %Req.Request{
-      url: URI.parse(url),
-      options: %{model: model.id, context: ReqLLM.Context.new([])},
-      private: %{req_llm_model: model}
-    }
+    request =
+      HTTPRequest.new(
+        method: :post,
+        url: url,
+        options: %{
+          model: model.id,
+          context: ReqLLM.Context.new([]),
+          adapter: fn _req -> HTTPTest.json(body) end
+        },
+        private: %{
+          model: model,
+          req_llm_model: model,
+          provider_mod: OpenAI,
+          context: ReqLLM.Context.new([])
+        }
+      )
 
-    {request, response} =
-      OpenAI.decode_response({request, %Req.Response{status: 200, body: body}})
-
-    {_request, response} = ReqLLM.Step.Usage.handle({request, response})
-    response.body.usage
+    {:ok, response} = ReqLLM.Runtime.execute_prepared(request, :infinity)
+    response.usage
   end
 
   defp drain(server) do

@@ -72,8 +72,11 @@ defmodule ReqLLM.Providers.GoogleCompatibilityTest do
         operation <- [:chat, :object] do
       opts = [operation: operation, compiled_schema: schema]
 
-      request = %Req.Request{options: Keyword.merge(opts, model: id, context: context)}
-      body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body =
+        operation
+        |> Google.build_body(id, context, opts)
+        |> ReqLLM.Test.Helpers.decoded_request_body()
+
       refute Map.has_key?(body["generationConfig"], "candidateCount")
 
       vertex_body = ReqLLM.Providers.GoogleVertex.Gemini.format_request(id, context, opts)
@@ -89,7 +92,7 @@ defmodule ReqLLM.Providers.GoogleCompatibilityTest do
     end
 
     assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
-      Google.encode_body(%Req.Request{options: [model: model.id, temperature: 0.7]})
+      Google.build_body(:chat, model.id, nil, temperature: 0.7)
     end
   end
 

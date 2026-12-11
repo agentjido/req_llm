@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.InferenceTest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Inference, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Inference
 
   defp inference_model(model_id \\ "deepseek-v4.1-flash-1017") do
@@ -52,8 +53,8 @@ defmodule ReqLLM.Providers.InferenceTest do
         Inference.prepare_request(:chat, inference_model(), "Hello", temperature: 0.2)
 
       assert request.method == :post
-      assert request.url.path == "/chat/completions"
-      assert request.options[:base_url] == "https://api.inference.net/v1"
+      assert request.url == "/chat/completions"
+      assert request.base_url == "https://api.inference.net/v1"
     end
 
     test "respects the US-only base URL override" do
@@ -62,21 +63,21 @@ defmodule ReqLLM.Providers.InferenceTest do
           base_url: "https://us.api.inference.net/v1"
         )
 
-      assert request.options[:base_url] == "https://us.api.inference.net/v1"
+      assert request.base_url == "https://us.api.inference.net/v1"
     end
 
     test "replaces the legacy catalog URL with the current provider URL" do
       model = %{inference_model() | base_url: "https://inference.net/v1"}
       {:ok, request} = Inference.prepare_request(:chat, model, "Hello", [])
 
-      assert request.options[:base_url] == "https://api.inference.net/v1"
+      assert request.base_url == "https://api.inference.net/v1"
     end
 
     test "preserves a custom model URL" do
       model = %{inference_model() | base_url: "https://inference.example/v1"}
       {:ok, request} = Inference.prepare_request(:chat, model, "Hello", [])
 
-      assert request.options[:base_url] == "https://inference.example/v1"
+      assert request.base_url == "https://inference.example/v1"
     end
 
     test "rejects operations not implemented by the ReqLLM provider" do
@@ -97,7 +98,7 @@ defmodule ReqLLM.Providers.InferenceTest do
           ]
         )
 
-      body = request |> Inference.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = decoded_request_body(request)
 
       assert body["model"] == "deepseek-v4.1-flash-1017"
       assert body["reasoning_effort"] == "high"
@@ -110,7 +111,7 @@ defmodule ReqLLM.Providers.InferenceTest do
       {:ok, request} =
         Inference.prepare_request(:chat, inference_model(), "Hello", reasoning_effort: :default)
 
-      body = request |> Inference.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = decoded_request_body(request)
       refute Map.has_key?(body, "reasoning_effort")
     end
 
@@ -130,7 +131,7 @@ defmodule ReqLLM.Providers.InferenceTest do
           tool_choice: %{type: "tool", name: "get_weather"}
         )
 
-      body = request |> Inference.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = decoded_request_body(request)
 
       assert body["tool_choice"] == %{
                "type" => "function",
@@ -154,7 +155,7 @@ defmodule ReqLLM.Providers.InferenceTest do
           compiled_schema: compiled
         )
 
-      body = request |> Inference.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = decoded_request_body(request)
 
       refute Map.has_key?(body, "tools")
 
@@ -187,17 +188,22 @@ defmodule ReqLLM.Providers.InferenceTest do
       assert processed[:reasoning_effort] == :minimal
 
       assert {:ok, request} =
-               Inference.attach_stream(model, context_fixture(), processed, :finch)
+               Inference.prepare_request(
+                 :chat,
+                 model,
+                 context_fixture(),
+                 Keyword.put(processed, :stream, true)
+               )
 
-      body = request.body |> IO.iodata_to_binary() |> Jason.decode!()
+      body = decoded_request_body(request)
       assert body["reasoning_effort"] == "minimal"
     end
   end
 
   describe "observability headers" do
     test "adds task, environment, and metadata headers to normal requests" do
-      attached =
-        Inference.attach(Req.new(), inference_model(),
+      {:ok, request} =
+        Inference.prepare_request(:chat, inference_model(), "Hello",
           provider_options: [
             inference_environment: "development",
             inference_task_id: "task-123",
@@ -205,46 +211,57 @@ defmodule ReqLLM.Providers.InferenceTest do
           ]
         )
 
-      assert attached.headers["x-inference-environment"] == ["development"]
-      assert attached.headers["x-inference-task-id"] == ["task-123"]
-      assert attached.headers["x-inference-metadata-user-id"] == ["user-456"]
-      assert attached.headers["x-inference-metadata-attempt"] == ["2"]
+      assert request_header(request, "x-inference-environment") == "development"
+      assert request_header(request, "x-inference-task-id") == "task-123"
+      assert request_header(request, "x-inference-metadata-user-id") == "user-456"
+      assert request_header(request, "x-inference-metadata-attempt") == "2"
     end
 
     test "adds the same headers to streaming requests" do
-      config =
-        Inference.streaming_http(inference_model(), "test-key",
+      {:ok, request} =
+        Inference.prepare_request(:chat, inference_model(), context_fixture(),
+          api_key: "test-key",
+          stream: true,
           inference_environment: "production",
           inference_task_id: "stream-123",
           inference_metadata: %{"chat-id" => "chat-456"}
         )
 
-      assert {"Authorization", "Bearer test-key"} in config.headers
-      assert {"x-inference-environment", "production"} in config.headers
-      assert {"x-inference-task-id", "stream-123"} in config.headers
-      assert {"x-inference-metadata-chat-id", "chat-456"} in config.headers
+      assert request_header(request, "authorization") == "Bearer test-key"
+      assert request_header(request, "accept") == "text/event-stream"
+      assert request_header(request, "x-inference-environment") == "production"
+      assert request_header(request, "x-inference-task-id") == "stream-123"
+      assert request_header(request, "x-inference-metadata-chat-id") == "chat-456"
     end
 
     test "uses the current endpoint for streaming when catalog metadata is stale" do
       model = %{inference_model() | base_url: "https://inference.net/v1"}
 
       assert {:ok, request} =
-               Inference.attach_stream(model, context_fixture(), [api_key: "test-key"], :finch)
+               Inference.prepare_request(:chat, model, context_fixture(),
+                 api_key: "test-key",
+                 stream: true
+               )
 
-      assert request.scheme == :https
-      assert request.host == "api.inference.net"
-      assert request.path == "/v1/chat/completions"
+      uri = Request.build_uri(request)
+      assert uri.scheme == "https"
+      assert uri.host == "api.inference.net"
+      assert uri.path == "/v1/chat/completions"
     end
 
     test "rejects invalid metadata header names and values" do
       assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
-        Inference.streaming_http(inference_model(), "test-key",
+        Inference.prepare_request(:chat, inference_model(), context_fixture(),
+          api_key: "test-key",
+          stream: true,
           inference_metadata: %{"bad key" => "value"}
         )
       end
 
       assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
-        Inference.streaming_http(inference_model(), "test-key",
+        Inference.prepare_request(:chat, inference_model(), context_fixture(),
+          api_key: "test-key",
+          stream: true,
           inference_metadata: %{"safe-key" => "bad\r\nvalue"}
         )
       end
@@ -269,24 +286,26 @@ defmodule ReqLLM.Providers.InferenceTest do
 
   describe "response decoding" do
     test "decodes an OpenAI-compatible response" do
-      request = %Req.Request{
-        options: [context: context_fixture(), model: "deepseek-v4.1-flash-1017", operation: :chat],
-        private: %{req_llm_model: inference_model()}
-      }
+      request =
+        http_request(
+          private: %{
+            context: context_fixture(),
+            model: inference_model(),
+            operation: :chat
+          }
+        )
 
-      response = %Req.Response{
-        status: 200,
-        body:
+      response =
+        http_response(
+          200,
           openai_format_json_fixture(
             model: "deepseek-v4.1-flash-1017",
             content: "Hello from Inference.net"
           )
-      }
+        )
 
-      {_request, decoded} = Inference.decode_response({request, response})
-
-      assert %ReqLLM.Response{} = decoded.body
-      assert ReqLLM.Response.text(decoded.body) == "Hello from Inference.net"
+      assert {:ok, %ReqLLM.Response{} = decoded} = Inference.decode_response(request, response)
+      assert ReqLLM.Response.text(decoded) == "Hello from Inference.net"
     end
   end
 end

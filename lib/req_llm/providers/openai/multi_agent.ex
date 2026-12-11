@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.OpenAI.MultiAgent do
   @moduledoc false
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.OpenAI.Astra
 
   @beta "responses_multi_agent=v1"
@@ -38,11 +39,25 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
     end
   end
 
-  def put_http_header(request, model_name) do
-    Enum.reduce(headers(request.options, model_name), request, fn {key, value}, req ->
-      existing = Req.Request.get_header(req, key)
-      values = Enum.uniq(existing ++ [value])
-      Req.Request.put_header(req, key, Enum.join(values, ","))
+  def put_http_header(%Request{} = request, model_name) do
+    private_opts = Request.get_private(request, :options) || []
+    opts = Map.merge(Map.new(request.options), Map.new(private_opts))
+
+    Enum.reduce(headers(opts, model_name), request, fn {key, value}, req ->
+      case Request.get_header(req, key) do
+        nil ->
+          Request.put_header(req, key, value)
+
+        current ->
+          values =
+            current
+            |> String.split(",", trim: true)
+            |> Enum.map(&String.trim/1)
+            |> Kernel.++([value])
+            |> Enum.uniq()
+
+          Request.put_header(req, key, Enum.join(values, ","))
+      end
     end)
   end
 

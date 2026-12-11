@@ -1,31 +1,33 @@
 defmodule ReqLLM.Providers.OpenAI.OAuth do
   @moduledoc false
 
+  alias ReqLLM.HTTP.Response
+  alias ReqLLM.OAuth
+
   @client_id "app_EMoamEEZ73f0CkXaXp7hrann"
   @token_url "https://auth.openai.com/oauth/token"
   @jwt_claim_path "https://api.openai.com/auth"
 
-  @spec refresh(map(), keyword()) :: {:ok, map()} | {:error, String.t()}
-  def refresh(credentials, opts) when is_map(credentials) do
-    http_options = Keyword.get(opts, :oauth_http_options, [])
-    refresh_token = credentials[:refresh]
+  @spec refresh(map(), keyword() | map()) :: {:ok, map()} | {:error, String.t()}
+  def refresh(credentials, opts \\ []) when is_map(credentials) do
+    refresh_token = credentials[:refresh] || credentials["refresh"]
 
-    case Req.post(
+    case OAuth.post_token(
            [
              url: @token_url,
-             redirect: false,
              headers: [{"content-type", "application/x-www-form-urlencoded"}],
              form: [
                grant_type: "refresh_token",
                refresh_token: refresh_token,
                client_id: @client_id
              ]
-           ] ++ http_options
+           ],
+           opts
          ) do
-      {:ok, %Req.Response{status: status, body: body}} when status in 200..299 ->
+      {:ok, %Response{status: status, body: body}} when status in 200..299 ->
         decode_refresh_body(body)
 
-      {:ok, %Req.Response{status: status, body: body}} ->
+      {:ok, %Response{status: status, body: body}} ->
         {:error, refresh_error(status, body)}
 
       {:error, exception} ->

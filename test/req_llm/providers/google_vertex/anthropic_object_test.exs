@@ -4,6 +4,8 @@ defmodule ReqLLM.Providers.GoogleVertex.AnthropicObjectTest do
   @moduletag category: :core
   @moduletag provider: :anthropic
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Providers.GoogleVertex.Anthropic, as: VertexAnthropic
 
   @schema %{
@@ -68,7 +70,7 @@ defmodule ReqLLM.Providers.GoogleVertex.AnthropicObjectTest do
     end
   end
 
-  describe "decode_response/1 forwards the structured-output mode" do
+  describe "decode_response/2 forwards the structured-output mode" do
     @object %{"question" => "q", "options" => ["a", "b", "c", "d"]}
 
     defp decode(extra_options) do
@@ -89,14 +91,15 @@ defmodule ReqLLM.Providers.GoogleVertex.AnthropicObjectTest do
       }
 
       request =
-        Req.new()
-        |> Req.Request.put_private(:model, model)
+        Request.new(
+          options: Map.new([operation: :object] ++ extra_options),
+          private: %{model: model, operation: :object}
+        )
 
-      request = %{request | options: Map.new([operation: :object] ++ extra_options)}
-
-      {_req, %Req.Response{body: decoded}} =
+      {:ok, decoded} =
         ReqLLM.Providers.GoogleVertex.decode_response(
-          {request, %Req.Response{status: 200, body: body}}
+          request,
+          HTTPResponse.new(status: 200, body: body)
         )
 
       decoded

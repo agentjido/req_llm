@@ -2,6 +2,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
   use ExUnit.Case, async: true
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.GoogleVertex
   alias ReqLLM.Providers.GoogleVertex.OpenAICompat
 
@@ -24,7 +25,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
       ]
 
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context, opts)
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
 
       assert url =~
                "endpoints/openapi/chat/completions"
@@ -40,14 +41,17 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
       opts = [
         access_token: "fake-token",
         project_id: "test-project",
-        region: "us-central1"
+        region: "us-central1",
+        stream: true
       ]
 
-      {:ok, finch_request} = GoogleVertex.attach_stream(model, context, opts, nil)
+      {:ok, request} = GoogleVertex.prepare_request(:chat, model, context, opts)
+      uri = Request.build_uri(request)
 
-      assert finch_request.path =~ "endpoints/openapi/chat/completions"
-      refute finch_request.path =~ "publishers/"
-      refute finch_request.path =~ "streamRawPredict"
+      assert uri.path =~ "endpoints/openapi/chat/completions"
+      refute uri.path =~ "publishers/"
+      refute uri.path =~ "streamRawPredict"
+      assert Request.get_header(request, "accept") == "text/event-stream"
     end
 
     test "openai_compat model includes project and region in path" do
@@ -61,7 +65,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
       ]
 
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context, opts)
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
 
       assert url =~ "projects/my-project"
       assert url =~ "locations/europe-west1"
@@ -139,7 +143,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
       ]
 
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context, opts)
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
 
       assert url =~ "us-central1-aiplatform.googleapis.com"
       assert url =~ "projects/test-project"
@@ -161,7 +165,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
       ]
 
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context, opts)
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
 
       assert url =~ "eu-west4-aiplatform.googleapis.com"
       assert url =~ "projects/top-project"
@@ -174,8 +178,6 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
 
       assert model.extra[:family] == "glm"
 
-      # Verify it doesn't raise and routes through the openai_compat path
-      # by calling extract_usage (which internally calls get_formatter -> get_model_family)
       body = %{"usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5}}
       assert {:ok, _} = GoogleVertex.extract_usage(body, model)
     end
@@ -192,8 +194,6 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
     test "Claude model still resolves via prefix matching" do
       {:ok, model} = ReqLLM.model("google_vertex:claude-haiku-4-5@20251001")
 
-      # Claude models have claude-prefixed extra.family values too,
-      # but should be caught by the primary prefix match on model ID
       body = %{"usage" => %{"input_tokens" => 10, "output_tokens" => 5}}
       assert {:ok, _} = GoogleVertex.extract_usage(body, model)
     end
@@ -319,7 +319,6 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
 
       body = OpenAICompat.format_request("zai-org/glm-4.7-maas", context, opts)
 
-      # Should have tools with structured_output
       assert is_list(body[:tools])
 
       tool_names =
@@ -329,7 +328,6 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
 
       assert "structured_output" in tool_names
 
-      # Should force tool_choice to structured_output
       assert body[:tool_choice] == %{type: "function", function: %{name: "structured_output"}}
     end
   end
@@ -491,7 +489,6 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
       }
 
       assert {:ok, response} = OpenAICompat.parse_response(body, model, context: input_context)
-      # Should have the input messages plus the assistant response
       assert length(response.context.messages) >= 2
     end
   end

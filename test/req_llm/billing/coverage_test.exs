@@ -1,6 +1,9 @@
 defmodule ReqLLM.BillingCoverageTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Runtime
   alias ReqLLM.Usage.{Cost, Normalize}
 
   defmodule InProcess do
@@ -254,8 +257,15 @@ defmodule ReqLLM.BillingCoverageTest do
         usage: usage
       }
 
-      request = %Req.Request{options: %{}, private: %{req_llm_model: model}}
-      {_, sync} = ReqLLM.Step.Usage.handle({request, %Req.Response{body: body}})
+      request =
+        Request.new(
+          method: :post,
+          url: "https://billing.example/v1/chat/completions",
+          options: %{adapter: fn _req -> {:ok, HTTPResponse.new(status: 200, body: body)} end},
+          private: %{req_llm_model: model}
+        )
+
+      {:ok, sync} = Runtime.execute_prepared(request, :infinity, &{:ok, &1})
       assert sync.body.usage.pricing.status == :unknown
       refute Map.has_key?(sync.body.usage, :total_cost)
       assert sync.private.req_llm.usage.pricing.status == :unknown
@@ -280,8 +290,8 @@ defmodule ReqLLM.BillingCoverageTest do
 
     on_exit(fn -> :telemetry.detach(id) end)
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      Req.Test.json(conn, %{
+    ReqLLM.HTTP.Test.stub(__MODULE__, fn _req ->
+      ReqLLM.HTTP.Test.json(%{
         "created" => 1,
         "data" => [%{"b64_json" => Base.encode64("image")}]
       })
@@ -309,7 +319,7 @@ defmodule ReqLLM.BillingCoverageTest do
                api_key: "probe",
                size: "1536x1024",
                quality: :medium,
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__}]
              )
 
     assert response.usage.pricing.status == :unknown

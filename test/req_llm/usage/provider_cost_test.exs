@@ -3,7 +3,10 @@ defmodule ReqLLM.Usage.ProviderCostTest do
 
   import ExUnit.CaptureLog
 
-  alias ReqLLM.Step.Usage, as: UsageStep
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Runtime
+  alias ReqLLM.Telemetry
   alias ReqLLM.Usage.Cost
   alias ReqLLM.Usage.ProviderCost
 
@@ -16,30 +19,30 @@ defmodule ReqLLM.Usage.ProviderCostTest do
     )
   end
 
-  defp priced_request(model_spec) do
+  defp priced_request(model_spec, response) do
     model = ReqLLM.model!(model_spec)
 
-    UsageStep.attach(
-      %Req.Request{
-        private: %{req_llm_model: model, req_llm_request_id: @request_id},
-        options: [model: model]
-      },
+    ctx =
       model
+      |> Telemetry.new_context([], operation: :chat, mode: :sync, transport: :finch)
+      |> Map.put(:request_id, @request_id)
+
+    Request.new(
+      url: "https://openrouter.ai/api/v1/chat/completions",
+      adapter: fn _req -> {:ok, response} end,
+      private: %{req_llm_model: model, model: model, operation: :chat}
     )
+    |> Telemetry.put_request_context(ctx)
   end
 
   defp price(raw_body, model_spec) do
-    request = priced_request(model_spec)
-
-    {_request, response} =
-      UsageStep.handle({request, %Req.Response{status: 200, body: raw_body, private: %{}}})
-
+    http_response = HTTPResponse.new(status: 200, body: raw_body)
+    request = priced_request(model_spec, http_response)
+    {:ok, response} = Runtime.execute_prepared(request, :infinity, &{:ok, &1})
     response
   end
 
   defp price_decoded_response(usage, model_spec) do
-    request = priced_request(model_spec)
-
     body = %ReqLLM.Response{
       id: "provider-cost",
       model: model_spec,
@@ -52,9 +55,9 @@ defmodule ReqLLM.Usage.ProviderCostTest do
       stream: nil
     }
 
-    {_request, response} =
-      UsageStep.handle({request, %Req.Response{status: 200, body: body, private: %{}}})
-
+    http_response = HTTPResponse.new(status: 200, body: body)
+    request = priced_request(model_spec, http_response)
+    {:ok, response} = Runtime.execute_prepared(request, :infinity, &{:ok, &1})
     response
   end
 

@@ -5,85 +5,84 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
 
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [request_header: 2]
+
   alias ReqLLM.Providers.Azure
 
-  describe "attach/3" do
+  describe "prepare_request/4 authentication headers" do
     test "sets api-key header for regular api keys" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
+          model,
+          context,
           api_key: "test-api-key",
-          context: context,
+          deployment: "gpt-4o",
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      assert Req.Request.get_header(request, "api-key") == ["test-api-key"]
-      refute Req.Request.get_header(request, "authorization") |> Enum.any?(&(&1 =~ "Bearer"))
+      assert request_header(request, "api-key") == "test-api-key"
+      assert request_header(request, "authorization") == nil
     end
 
     test "sets Authorization Bearer header when api_key starts with 'Bearer '" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
+          model,
+          context,
           api_key: "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test",
-          context: context,
+          deployment: "gpt-4o",
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      assert Req.Request.get_header(request, "authorization") == [
+      assert request_header(request, "authorization") ==
                "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test"
-             ]
 
-      assert Req.Request.get_header(request, "api-key") == []
+      assert request_header(request, "api-key") == nil
     end
 
     test "Bearer token takes precedence over model family for Claude models" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
+          model,
+          context,
           api_key: "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test",
-          context: context,
+          deployment: "claude-deployment",
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      assert Req.Request.get_header(request, "authorization") == [
+      assert request_header(request, "authorization") ==
                "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test"
-             ]
 
-      assert Req.Request.get_header(request, "x-api-key") == []
+      assert request_header(request, "x-api-key") == nil
     end
 
     test "sets content-type header" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
+          model,
+          context,
           api_key: "test-api-key",
-          context: context,
+          deployment: "gpt-4o",
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      assert Req.Request.get_header(request, "content-type") == ["application/json"]
+      assert request_header(request, "content-type") == "application/json"
     end
   end
 
@@ -118,20 +117,18 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
         {:ok, model} = ReqLLM.model("azure:gpt-4o")
         context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-        {:ok, finch_request} =
-          Azure.attach_stream(
+        {:ok, request} =
+          Azure.prepare_request(
+            :chat,
             model,
             context,
-            [
-              api_key: "explicit-key",
-              deployment: "my-deployment",
-              base_url: "https://my-resource.openai.azure.com/openai"
-            ],
-            :req_llm_finch
+            api_key: "explicit-key",
+            deployment: "my-deployment",
+            base_url: "https://my-resource.openai.azure.com/openai",
+            stream: true
           )
 
-        header_map = Map.new(finch_request.headers)
-        assert header_map["api-key"] == "explicit-key"
+        assert request_header(request, "api-key") == "explicit-key"
       after
         if original_env,
           do: System.put_env("AZURE_OPENAI_API_KEY", original_env),
@@ -145,34 +142,33 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      result =
-        Azure.attach_stream(
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/api_key/i, fn ->
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [api_key: "", base_url: "https://my-resource.openai.azure.com/openai"],
-          :req_llm_finch
+          api_key: "",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
-
-      assert {:error, _} = result
+      end
     end
 
     test "accepts api_key with special characters" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "sk-test_key+with/special=chars",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "sk-test_key+with/special=chars",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      header_map = Map.new(finch_request.headers)
-      assert header_map["api-key"] == "sk-test_key+with/special=chars"
+      assert request_header(request, "api-key") == "sk-test_key+with/special=chars"
     end
 
     test "trims whitespace from api_key" do
@@ -187,7 +183,7 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      api_key_header = get_header(request.headers, "api-key")
+      api_key_header = request_header(request, "api-key")
       assert api_key_header == "test-api-key" or api_key_header == "  test-api-key  "
     end
 
@@ -255,27 +251,17 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
+          model,
+          context,
           api_key: "Bearer   eyJhbGciOiJSUzI1NiJ9.test   ",
-          context: context,
+          deployment: "gpt-4o",
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      assert Req.Request.get_header(request, "authorization") == [
-               "Bearer eyJhbGciOiJSUzI1NiJ9.test"
-             ]
-    end
-  end
-
-  defp get_header(headers, key) do
-    case Enum.find(headers, fn {k, _v} -> k == key end) do
-      {_, [value | _]} -> value
-      {_, value} when is_binary(value) -> value
-      nil -> nil
+      assert request_header(request, "authorization") == "Bearer eyJhbGciOiJSUzI1NiJ9.test"
     end
   end
 end

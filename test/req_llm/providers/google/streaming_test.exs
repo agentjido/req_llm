@@ -6,7 +6,9 @@ defmodule ReqLLM.Providers.Google.StreamingTest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Google, async: true
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Google
+  alias ReqLLM.Streaming.FinchClient
 
   describe "stream protocol parsing" do
     test "emits complete JSON array elements before the array is closed" do
@@ -325,21 +327,20 @@ defmodule ReqLLM.Providers.Google.StreamingTest do
         "modelVersion" => "gemini-2.5-pro"
       }
 
-      mock_resp = %Req.Response{status: 200, body: google_response}
+      mock_resp = http_response(200, google_response)
       {:ok, model} = ReqLLM.model("google:gemini-2.5-pro")
 
-      mock_req = %Req.Request{
-        options: [context: context_fixture(), stream: false, model: model.model]
-      }
+      mock_req =
+        http_request(private: %{model: model, context: context_fixture(), operation: :chat})
 
-      {_req, resp} = Google.decode_response({mock_req, mock_resp})
+      assert {:ok, response} = Google.decode_response(mock_req, mock_resp)
 
-      refute ReqLLM.Response.finish_reason(resp.body) == :stop,
+      refute ReqLLM.Response.finish_reason(response) == :stop,
              "an abort must not be reported as a clean stop"
 
-      assert ReqLLM.Response.finish_reason(resp.body) == :error
-      assert resp.body.provider_meta["finish_reason_raw"] == "UNEXPECTED_TOOL_CALL"
-      assert resp.body.provider_meta["finish_message"] == "Unexpected tool call"
+      assert ReqLLM.Response.finish_reason(response) == :error
+      assert response.provider_meta["finish_reason_raw"] == "UNEXPECTED_TOOL_CALL"
+      assert response.provider_meta["finish_message"] == "Unexpected tool call"
     end
 
     test "streamed responses carry the raw finishReason and finishMessage like buffered ones" do
@@ -420,7 +421,8 @@ defmodule ReqLLM.Providers.Google.StreamingTest do
     test "default streaming uses header auth", %{model: model, context: context} do
       opts = [api_key: "test-api-key"]
 
-      {:ok, finch_request} = Google.attach_stream(model, context, opts, nil)
+      {:ok, finch_request, _http_context, _canonical_json} =
+        FinchClient.build_stream_request(Google, model, context, opts, ReqLLM.Finch)
 
       assert finch_request.query == "alt=sse"
       assert has_header_value?(finch_request.headers, "x-goog-api-key", "test-api-key")
@@ -435,7 +437,8 @@ defmodule ReqLLM.Providers.Google.StreamingTest do
         provider_options: [google_auth_header: true]
       ]
 
-      {:ok, finch_request} = Google.attach_stream(model, context, opts, nil)
+      {:ok, finch_request, _http_context, _canonical_json} =
+        FinchClient.build_stream_request(Google, model, context, opts, ReqLLM.Finch)
 
       refute finch_request.query =~ "key="
       assert finch_request.query == "alt=sse"
@@ -448,40 +451,59 @@ defmodule ReqLLM.Providers.Google.StreamingTest do
         provider_options: [google_auth_header: false]
       ]
 
-      {:ok, finch_request} = Google.attach_stream(model, context, opts, nil)
+      {:ok, finch_request, _http_context, _canonical_json} =
+        FinchClient.build_stream_request(Google, model, context, opts, ReqLLM.Finch)
 
       assert finch_request.query =~ "key=test-api-key"
       assert finch_request.query =~ "alt=sse"
       refute has_header?(finch_request.headers, "x-goog-api-key")
     end
 
-    test "debug logging redacts query auth", %{model: model, context: context} do
+    test "debug logging and URL sanitization redact query auth", %{
+      model: model,
+      context: context
+    } do
+      opts = [
+        api_key: "query-auth-secret",
+        provider_options: [google_auth_header: false]
+      ]
+
       log =
         ExUnit.CaptureLog.capture_log([level: :debug], fn ->
-          assert {:ok, _request} =
-                   Google.attach_stream(
-                     model,
-                     context,
-                     [
-                       api_key: "query-auth-secret",
-                       provider_options: [google_auth_header: false]
-                     ],
-                     nil
-                   )
+          assert {:ok, _request, _http_context, _canonical_json} =
+                   FinchClient.build_stream_request(Google, model, context, opts, ReqLLM.Finch)
         end)
 
-      assert log =~ "key=[REDACTED]"
       refute log =~ "query-auth-secret"
+
+      {:ok, http_request} =
+        Google.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+      sanitized_url =
+        http_request
+        |> Request.build_url()
+        |> ReqLLM.Provider.Utils.sanitize_url()
+
+      assert sanitized_url =~ "key=[REDACTED]"
+      assert sanitized_url =~ "alt=sse"
+      refute sanitized_url =~ "query-auth-secret"
     end
 
-    test "debug logging excludes the default auth credential", %{model: model, context: context} do
+    test "debug logging and HTTPContext exclude the default auth credential", %{
+      model: model,
+      context: context
+    } do
+      opts = [api_key: "header-auth-secret"]
+
       log =
         ExUnit.CaptureLog.capture_log([level: :debug], fn ->
-          assert {:ok, _request} =
-                   Google.attach_stream(model, context, [api_key: "header-auth-secret"], nil)
+          assert {:ok, finch_request, http_context, _canonical_json} =
+                   FinchClient.build_stream_request(Google, model, context, opts, ReqLLM.Finch)
+
+          assert finch_request.query == "alt=sse"
+          refute inspect(http_context) =~ "header-auth-secret"
         end)
 
-      assert log =~ "alt=sse"
       refute log =~ "header-auth-secret"
     end
 
@@ -495,7 +517,8 @@ defmodule ReqLLM.Providers.Google.StreamingTest do
         provider_options: [google_auth_header: true]
       ]
 
-      {:ok, finch_request} = Google.attach_stream(model, context, opts, nil)
+      {:ok, finch_request, _http_context, _canonical_json} =
+        FinchClient.build_stream_request(Google, model, context, opts, ReqLLM.Finch)
 
       assert finch_request.host == "openai-proxy.example.com"
       refute finch_request.query =~ "key="

@@ -137,21 +137,13 @@ defmodule ReqLLM.Providers.VeniceTest do
   end
 
   describe "body encoding" do
-    test "encode_body with minimal context" do
+    test "build_body with minimal context" do
       {:ok, model} = ReqLLM.model(%{provider: :venice, id: "venice-uncensored"})
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = Venice.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Venice.build_body(:chat, model, context, stream: false)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["model"] == "venice-uncensored"
       assert is_list(decoded["messages"])
@@ -159,25 +151,21 @@ defmodule ReqLLM.Providers.VeniceTest do
       refute Map.has_key?(decoded, "venice_parameters")
     end
 
-    test "encode_body with Venice parameters" do
+    test "build_body with Venice parameters" do
       {:ok, model} = ReqLLM.model(%{provider: :venice, id: "venice-uncensored"})
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Venice.build_body(:chat, model, context,
           stream: false,
           venice_parameters: %{
             character_slug: "test-char",
             enable_web_search: "on"
           }
-        ]
-      }
+        )
 
-      updated_request = Venice.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert Map.has_key?(decoded, "venice_parameters")
       venice_params = decoded["venice_parameters"]
@@ -185,26 +173,22 @@ defmodule ReqLLM.Providers.VeniceTest do
       assert venice_params["enable_web_search"] == "on"
     end
 
-    test "encode_body converts atom keys to string keys in venice_parameters" do
+    test "build_body converts atom keys to string keys in venice_parameters" do
       {:ok, model} = ReqLLM.model(%{provider: :venice, id: "venice-uncensored"})
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Venice.build_body(:chat, model, context,
           stream: false,
           venice_parameters: %{
             strip_thinking_response: true,
             disable_thinking: false,
             include_venice_system_prompt: false
           }
-        ]
-      }
+        )
 
-      updated_request = Venice.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       venice_params = decoded["venice_parameters"]
       assert venice_params["strip_thinking_response"] == true
@@ -212,7 +196,7 @@ defmodule ReqLLM.Providers.VeniceTest do
       assert venice_params["include_venice_system_prompt"] == false
     end
 
-    test "encode_body with both tools and venice_parameters" do
+    test "build_body with both tools and venice_parameters" do
       {:ok, model} = ReqLLM.model("venice:zai-org-glm-4.7")
       context = context_fixture()
 
@@ -224,21 +208,17 @@ defmodule ReqLLM.Providers.VeniceTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Venice.build_body(:chat, model, context,
           stream: false,
           tools: [tool],
           venice_parameters: %{
             enable_web_search: "auto",
             enable_web_citations: true
           }
-        ]
-      }
+        )
 
-      updated_request = Venice.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert is_list(decoded["tools"])
       assert Map.has_key?(decoded, "venice_parameters")
@@ -248,33 +228,38 @@ defmodule ReqLLM.Providers.VeniceTest do
   end
 
   describe "response decoding" do
-    test "decode_response handles streaming responses" do
-      mock_resp = %Req.Response{
-        status: 200,
-        body: []
-      }
-
+    test "decode_response handles buffered responses" do
+      {:ok, model} = ReqLLM.model(%{provider: :venice, id: "venice-uncensored"})
       context = context_fixture()
-      model = "venice-uncensored"
-      mock_stream = ["Hello", " world", "!"]
+      body = openai_format_json_fixture(model: "venice-uncensored", content: "Hello world!")
+      mock_resp = http_response(200, body)
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: true, model: model],
-        private: %{real_time_stream: mock_stream}
-      }
+      mock_req =
+        http_request(
+          private: %{
+            model: model,
+            req_llm_model: model,
+            context: context,
+            operation: :chat
+          }
+        )
 
-      {req, resp} = Venice.decode_response({mock_req, mock_resp})
+      assert {:ok, %ReqLLM.Response{} = response} = Venice.decode_response(mock_req, mock_resp)
+      assert ReqLLM.Response.text(response) == "Hello world!"
+      assert response.model == "venice-uncensored"
+    end
 
-      assert req == mock_req
-      assert %ReqLLM.Response{} = resp.body
+    test "decode_stream_event handles streaming chunks" do
+      {:ok, model} = ReqLLM.model(%{provider: :venice, id: "venice-uncensored"})
+      event = %{data: %{"choices" => [%{"index" => 0, "delta" => %{"content" => "Hello"}}]}}
 
-      response = resp.body
-      assert response.stream? == true
-      assert response.stream == mock_stream
-      assert response.model == model
+      assert [%ReqLLM.StreamChunk{type: :content, text: "Hello"}] =
+               Venice.decode_stream_event(event, model)
     end
 
     test "decode_response handles API errors" do
+      {:ok, model} = ReqLLM.model(%{provider: :venice, id: "venice-uncensored"})
+
       error_body = %{
         "error" => %{
           "message" => "Invalid API key",
@@ -282,21 +267,13 @@ defmodule ReqLLM.Providers.VeniceTest do
         }
       }
 
-      mock_resp = %Req.Response{
-        status: 401,
-        body: error_body
-      }
-
+      mock_resp = http_response(401, error_body)
       context = context_fixture()
+      mock_req = http_request(private: %{context: context, model: model, req_llm_model: model})
 
-      mock_req = %Req.Request{
-        options: [context: context, id: "venice-uncensored"]
-      }
+      assert {:error, %ReqLLM.Error.API.Response{} = error} =
+               Venice.decode_response(mock_req, mock_resp)
 
-      {req, error} = Venice.decode_response({mock_req, mock_resp})
-
-      assert req == mock_req
-      assert %ReqLLM.Error.API.Response{} = error
       assert error.status == 401
     end
   end

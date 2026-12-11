@@ -1,8 +1,11 @@
 defmodule ReqLLM.Providers.Google.DecisionsAPITest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Google.DecisionsAPI
+  alias ReqLLM.Test.Helpers
 
   @model %{
     provider: :google,
@@ -46,32 +49,34 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
   }
 
   test "evaluates all question types through the public API with Google authentication and usage" do
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.method == "POST"
-      assert conn.host == "generativelanguage.googleapis.com"
-      assert conn.request_path == "/v1beta/decisions"
-      assert conn.query_string == ""
-      assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"]
-      assert Plug.Conn.get_req_header(conn, "authorization") == []
-      assert conn.body_params["model"] == "gemini-decision-1"
-      assert conn.body_params["input"] == "My mug arrived broken"
-      assert conn.body_params["questions"]["damaged"]["type"] == "noul"
+    HTTPTest.stub(__MODULE__, fn req ->
+      uri = Request.build_uri(req)
+      body_params = Helpers.decoded_request_body(req)
+      assert req.method == :post
+      assert uri.host == "generativelanguage.googleapis.com"
+      assert uri.path == "/v1beta/decisions"
+      assert uri.query == nil
+      assert Request.get_header(req, "x-goog-api-key") == "test-key"
+      assert Request.get_header(req, "authorization") == nil
+      assert body_params["model"] == "gemini-decision-1"
+      assert body_params["input"] == "My mug arrived broken"
+      assert body_params["questions"]["damaged"]["type"] == "noul"
 
-      assert conn.body_params["questions"]["damaged"]["criteria"] == %{
+      assert body_params["questions"]["damaged"]["criteria"] == %{
                "true_description" => "Broken item",
                "false_description" => "Intact item"
              }
 
-      assert conn.body_params["questions"]["team"]["criteria"]["support"] == "Product problems"
+      assert body_params["questions"]["team"]["criteria"]["support"] == "Product problems"
 
-      assert conn.body_params["questions"]["severity"]["criteria"] == [
+      assert body_params["questions"]["severity"]["criteria"] == [
                "Minor",
                "Major",
                "Critical"
              ]
 
-      assert Enum.sort(Map.keys(conn.body_params)) == ["input", "model", "questions"]
-      Req.Test.json(conn, response_body())
+      assert Enum.sort(Map.keys(body_params)) == ["input", "model", "questions"]
+      HTTPTest.json(response_body())
     end)
 
     for model <- [@model, ReqLLM.model!(@model)] do
@@ -104,9 +109,10 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
 
   test "serializes JSON states as text rather than interpreting them as media blocks" do
     for state <- [%{type: "image", uri: "plain-data"}, ["a", %{value: 2}]] do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert Jason.decode!(conn.body_params["input"]) == Jason.decode!(Jason.encode!(state))
-        Req.Test.json(conn, response_body())
+      HTTPTest.stub(__MODULE__, fn req ->
+        body_params = Helpers.decoded_request_body(req)
+        assert Jason.decode!(body_params["input"]) == Jason.decode!(Jason.encode!(state))
+        HTTPTest.json(response_body())
       end)
 
       assert {:ok, _} = ReqLLM.evaluate(@model, state, @questions, options())
@@ -127,8 +133,10 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
         ])
       ])
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.body_params["input"] == [
+    HTTPTest.stub(__MODULE__, fn req ->
+      body_params = Helpers.decoded_request_body(req)
+
+      assert body_params["input"] == [
                %{"type" => "text", "text" => "Inspect these files.\n"},
                %{
                  "type" => "image",
@@ -164,20 +172,21 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
                }
              ]
 
-      refute Map.has_key?(conn.body_params, "contents")
-      Req.Test.json(conn, response_body())
+      refute Map.has_key?(body_params, "contents")
+      HTTPTest.json(response_body())
     end)
 
     assert {:ok, _} = ReqLLM.evaluate(@model, context, @questions, options())
   end
 
   test "honors endpoint overrides and the explicit query authentication option" do
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.host == "proxy.example"
-      assert conn.request_path == "/gateway/v1beta/custom-decisions"
-      assert URI.decode_query(conn.query_string) == %{"key" => "test-key"}
-      assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == []
-      Req.Test.json(conn, response_body())
+    HTTPTest.stub(__MODULE__, fn req ->
+      uri = Request.build_uri(req)
+      assert uri.host == "proxy.example"
+      assert uri.path == "/gateway/v1beta/custom-decisions"
+      assert URI.decode_query(uri.query || "") == %{"key" => "test-key"}
+      assert Request.get_header(req, "x-goog-api-key") == nil
+      HTTPTest.json(response_body())
     end)
 
     for provider_opts <- [
@@ -312,7 +321,7 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
           update_in(body, ["answers"], &Map.delete(&1, "team")),
           put_in(body, ["usage", "total_input_tokens"], "invalid")
         ] do
-      Req.Test.stub(__MODULE__, &Req.Test.json(&1, invalid))
+      HTTPTest.stub(__MODULE__, fn _req -> HTTPTest.json(invalid) end)
 
       assert {:error, %ReqLLM.Error.API.Request{status: 200, response_body: ^invalid}} =
                ReqLLM.evaluate(@model, "text", @questions, options())
@@ -322,8 +331,8 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
   test "preserves provider error details" do
     error = %{"error" => %{"code" => "safety", "message" => "Request blocked"}}
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      conn |> Plug.Conn.put_status(400) |> Req.Test.json(error)
+    HTTPTest.stub(__MODULE__, fn _req ->
+      HTTPTest.json(400, error)
     end)
 
     assert {:error, exception} = ReqLLM.evaluate(@model, "text", @questions, options())
@@ -346,10 +355,10 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
     assert body["questions"]["select"]["criteria"] == %{"true" => "Yes", "false" => "No"}
   end
 
-  defp options, do: [api_key: "test-key", req_http_options: [plug: {Req.Test, __MODULE__}]]
+  defp options, do: [api_key: "test-key", http_options: [adapter: {HTTPTest, __MODULE__}]]
 
   defp no_http_options do
-    [api_key: "test-key", req_http_options: [adapter: fn _ -> flunk("HTTP must not run") end]]
+    [api_key: "test-key", http_options: [adapter: fn _ -> flunk("HTTP must not run") end]]
   end
 
   defp response_body do

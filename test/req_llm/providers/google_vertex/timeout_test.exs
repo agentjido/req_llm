@@ -21,11 +21,11 @@ defmodule ReqLLM.Providers.GoogleVertex.TimeoutTest do
     end
   end
 
-  test "preserves req_http_options precedence over the top-level receive_timeout" do
+  test "preserves http_options precedence over the top-level receive_timeout" do
     assert {:ok, request} =
              prepare_request(true,
                receive_timeout: 240_000,
-               req_http_options: [receive_timeout: 300_000]
+               http_options: [receive_timeout: 300_000]
              )
 
     assert request.options.receive_timeout == 300_000

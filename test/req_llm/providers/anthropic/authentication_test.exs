@@ -5,86 +5,74 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Anthropic, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Anthropic
 
-  describe "request preparation & pipeline wiring" do
-    test "attach configures authentication and pipeline" do
+  describe "request preparation & authentication" do
+    test "prepare_request configures API-key authentication headers" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       opts = [temperature: 0.5, max_tokens: 50]
 
-      request = Req.new() |> Anthropic.attach(model, opts)
+      assert {:ok, %Request{} = request} =
+               Anthropic.prepare_request(:chat, model, "Hello", opts)
 
-      # Verify authentication
-      api_key_header = Enum.find(request.headers, fn {name, _} -> name == "x-api-key" end)
-      assert api_key_header != nil
-
-      version_header = Enum.find(request.headers, fn {name, _} -> name == "anthropic-version" end)
-      assert version_header != nil
-
-      # Verify pipeline steps
-      request_steps = Keyword.keys(request.request_steps)
-      response_steps = Keyword.keys(request.response_steps)
-
-      assert :llm_encode_body in request_steps
-      assert :llm_decode_response in response_steps
+      assert request_header(request, "x-api-key") != nil
+      assert request_header(request, "anthropic-version") != nil
+      assert request_header(request, "content-type") == "application/json"
     end
 
-    test "attach custom api_key option" do
+    test "prepare_request uses custom api_key option" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       custom_key = "custom_api_key_123"
 
-      request =
-        Req.new()
-        |> Anthropic.attach(model, api_key: custom_key)
+      assert {:ok, %Request{} = request} =
+               Anthropic.prepare_request(:chat, model, "Hello", api_key: custom_key)
 
-      assert request.options.api_key == custom_key
+      assert request_header(request, "x-api-key") == custom_key
     end
 
-    test "attach supports oauth access_token auth" do
+    test "prepare_request supports oauth access_token auth" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       oauth_token = "oauth-anthropic-token-123"
 
-      request =
-        Req.new()
-        |> Anthropic.attach(model,
-          provider_options: [auth_mode: :oauth, access_token: oauth_token]
-        )
+      assert {:ok, %Request{} = request} =
+               Anthropic.prepare_request(:chat, model, "Hello",
+                 provider_options: [auth_mode: :oauth, access_token: oauth_token]
+               )
 
-      assert request.headers["authorization"] == ["Bearer #{oauth_token}"]
-      refute Map.has_key?(request.headers, "x-api-key")
-      refute Map.has_key?(request.headers, "user-agent")
-      refute Map.has_key?(request.headers, "x-app")
-      refute Map.has_key?(request.headers, "anthropic-beta")
-      refute Map.has_key?(request.options, :params)
+      assert request_header(request, "authorization") == "Bearer #{oauth_token}"
+      assert request_header(request, "x-api-key") == nil
+      assert request_header(request, "user-agent") == nil
+      assert request_header(request, "x-app") == nil
+      assert request_header(request, "anthropic-beta") == nil
+      assert Request.build_uri(request).query == nil
     end
 
-    test "attach supports Claude subscription OAuth compatibility" do
+    test "prepare_request supports Claude subscription OAuth compatibility" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       oauth_token = "oauth-anthropic-token-123"
 
-      request =
-        Req.new()
-        |> Anthropic.attach(model,
-          provider_options: [
-            auth_mode: :oauth,
-            access_token: oauth_token,
-            with_claude_subscription: true
-          ]
-        )
+      assert {:ok, %Request{} = request} =
+               Anthropic.prepare_request(:chat, model, "Hello",
+                 provider_options: [
+                   auth_mode: :oauth,
+                   access_token: oauth_token,
+                   with_claude_subscription: true
+                 ]
+               )
 
-      assert request.headers["authorization"] == ["Bearer #{oauth_token}"]
-      refute Map.has_key?(request.headers, "x-api-key")
-      assert request.headers["user-agent"] == ["claude-cli/2.1.322 (external, cli)"]
-      assert request.headers["x-app"] == ["claude-code"]
+      assert request_header(request, "authorization") == "Bearer #{oauth_token}"
+      assert request_header(request, "x-api-key") == nil
+      assert request_header(request, "user-agent") == "claude-cli/2.1.322 (external, cli)"
+      assert request_header(request, "x-app") == "claude-code"
 
-      assert request.headers["anthropic-beta"] == [
+      assert request_header(request, "anthropic-beta") ==
                "oauth-2025-04-20,interleaved-thinking-2025-05-14"
-             ]
 
-      assert request.options[:params][:beta] == "true"
+      assert query_param(request, "beta") == "true"
     end
 
-    test "encode_body shapes oauth requests for Claude subscription tokens" do
+    test "build_body shapes oauth requests for Claude subscription tokens" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       context =
@@ -93,14 +81,12 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
           ReqLLM.Context.user("Hello from oauth")
         ])
 
-      request =
-        Req.new()
-        |> Req.Request.register_options([:context, :model])
-        |> Req.Request.merge_options(context: context, model: model.model)
-        |> Req.Request.put_private(:req_llm_claude_subscription?, true)
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        Anthropic.build_body(:chat, model, context,
+          credential: %{kind: :oauth_access_token, token: "oauth-token"},
+          with_claude_subscription: true
+        )
+        |> decoded_request_body()
 
       [billing_block, identity_block, original_system_block] = decoded["system"]
 
@@ -119,20 +105,19 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
       assert original_system_block["text"] == "You are helpful."
     end
 
-    test "attach combines Claude subscription and manual beta headers" do
+    test "prepare_request combines Claude subscription and manual beta headers" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
-      request =
-        Req.new()
-        |> Anthropic.attach(model,
-          anthropic_beta: ["top-level-beta"],
-          provider_options: [
-            auth_mode: :oauth,
-            access_token: "oauth-anthropic-token-123",
-            with_claude_subscription: true,
-            anthropic_beta: ["provider-beta", "interleaved-thinking-2025-05-14"]
-          ]
-        )
+      assert {:ok, %Request{} = request} =
+               Anthropic.prepare_request(:chat, model, "Hello",
+                 anthropic_beta: ["top-level-beta"],
+                 provider_options: [
+                   auth_mode: :oauth,
+                   access_token: "oauth-anthropic-token-123",
+                   with_claude_subscription: true,
+                   anthropic_beta: ["provider-beta", "interleaved-thinking-2025-05-14"]
+                 ]
+               )
 
       features = req_beta_features(request)
 
@@ -152,22 +137,22 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
           ReqLLM.Context.user("Hello from prepared oauth")
         ])
 
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          with_claude_subscription: true,
-          anthropic_beta: ["top-level-beta"],
-          provider_options: [
-            auth_mode: :oauth,
-            access_token: "oauth-prepared-token"
-          ],
-          max_tokens: 64
-        )
+      assert {:ok, %Request{} = request} =
+               Anthropic.prepare_request(:chat, model, context,
+                 with_claude_subscription: true,
+                 anthropic_beta: ["top-level-beta"],
+                 provider_options: [
+                   auth_mode: :oauth,
+                   access_token: "oauth-prepared-token"
+                 ],
+                 max_tokens: 64
+               )
 
-      assert request.headers["authorization"] == ["Bearer oauth-prepared-token"]
-      refute Map.has_key?(request.headers, "x-api-key")
-      assert request.headers["user-agent"] == ["claude-cli/2.1.322 (external, cli)"]
-      assert request.headers["x-app"] == ["claude-code"]
-      assert request.options[:params][:beta] == "true"
+      assert request_header(request, "authorization") == "Bearer oauth-prepared-token"
+      assert request_header(request, "x-api-key") == nil
+      assert request_header(request, "user-agent") == "claude-cli/2.1.322 (external, cli)"
+      assert request_header(request, "x-app") == "claude-code"
+      assert query_param(request, "beta") == "true"
 
       features = req_beta_features(request)
 
@@ -175,7 +160,7 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
       assert "oauth-2025-04-20" in features
       assert "interleaved-thinking-2025-05-14" in features
 
-      decoded = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      decoded = decoded_request_body(request)
 
       assert decoded["model"] == "claude-sonnet-4-5-20250929"
       assert decoded["max_tokens"] == 64
@@ -193,7 +178,7 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
       assert original_system_block["text"] == "You are helpful."
     end
 
-    test "attach_stream shapes oauth requests" do
+    test "streaming prepare_request shapes oauth requests" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       context =
@@ -202,32 +187,27 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
           ReqLLM.Context.user("Hello from streaming oauth")
         ])
 
-      {:ok, finch_request} =
-        Anthropic.attach_stream(
-          model,
-          context,
-          [
-            anthropic_beta: ["stream-top-level-beta"],
-            provider_options: [
-              auth_mode: :oauth,
-              access_token: "oauth-stream-token",
-              with_claude_subscription: true
-            ]
-          ],
-          nil
-        )
+      assert {:ok, %Request{} = request} =
+               Anthropic.prepare_request(:chat, model, context,
+                 stream: true,
+                 anthropic_beta: ["stream-top-level-beta"],
+                 provider_options: [
+                   auth_mode: :oauth,
+                   access_token: "oauth-stream-token",
+                   with_claude_subscription: true
+                 ]
+               )
 
-      headers = Map.new(finch_request.headers)
-      decoded = Jason.decode!(finch_request.body)
-      query = URI.decode_query(finch_request.query)
+      decoded = decoded_request_body(request)
 
-      assert headers["authorization"] == "Bearer oauth-stream-token"
-      refute Map.has_key?(headers, "x-api-key")
-      assert headers["user-agent"] == "claude-cli/2.1.322 (external, cli)"
-      assert headers["x-app"] == "claude-code"
-      assert query["beta"] == "true"
+      assert request_header(request, "authorization") == "Bearer oauth-stream-token"
+      assert request_header(request, "x-api-key") == nil
+      assert request_header(request, "user-agent") == "claude-cli/2.1.322 (external, cli)"
+      assert request_header(request, "x-app") == "claude-code"
+      assert query_param(request, "beta") == "true"
+      assert decoded["stream"] == true
 
-      features = beta_features(headers["anthropic-beta"])
+      features = req_beta_features(request)
 
       assert "stream-top-level-beta" in features
       assert "oauth-2025-04-20" in features
@@ -254,24 +234,6 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
       {:ok, model: model, context: context, opts: opts}
     end
 
-    test "attach uses the nested version for headers and billing", %{
-      model: model,
-      context: context,
-      opts: opts
-    } do
-      request =
-        Req.new()
-        |> Req.Request.register_options([:context])
-        |> Anthropic.attach(model,
-          context: context,
-          provider_options: Keyword.put(opts, :claude_code_version, "2.1.999")
-        )
-
-      assert request.headers["user-agent"] == ["claude-cli/2.1.999 (external, cli)"]
-      body = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
-      assert_custom_billing_header(body)
-    end
-
     test "prepare_request accepts top-level and nested version overrides", %{
       model: model,
       context: context,
@@ -283,13 +245,12 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
           ] do
         {:ok, request} = Anthropic.prepare_request(:chat, model, context, opts ++ version_opts)
 
-        assert request.headers["user-agent"] == ["claude-cli/2.1.999 (external, cli)"]
-        body = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
-        assert_custom_billing_header(body)
+        assert request_header(request, "user-agent") == "claude-cli/2.1.999 (external, cli)"
+        assert_custom_billing_header(decoded_request_body(request))
       end
     end
 
-    test "attach_stream uses the override for headers and billing", %{
+    test "streaming prepare_request uses the override for headers and billing", %{
       model: model,
       context: context,
       opts: opts
@@ -298,10 +259,11 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
             [claude_code_version: "2.1.999"],
             [provider_options: [claude_code_version: "2.1.999"]]
           ] do
-        {:ok, request} = Anthropic.attach_stream(model, context, opts ++ version_opts, nil)
+        {:ok, request} =
+          Anthropic.prepare_request(:chat, model, context, opts ++ version_opts ++ [stream: true])
 
-        assert Map.new(request.headers)["user-agent"] == "claude-cli/2.1.999 (external, cli)"
-        assert_custom_billing_header(Jason.decode!(request.body))
+        assert request_header(request, "user-agent") == "claude-cli/2.1.999 (external, cli)"
+        assert_custom_billing_header(decoded_request_body(request))
       end
     end
 
@@ -316,20 +278,20 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
         opts = auth_opts ++ [provider_options: [claude_code_version: "2.1.999"]]
         {:ok, request} = Anthropic.prepare_request(:chat, model, context, opts)
 
-        refute Map.has_key?(request.headers, "user-agent")
-        refute Map.has_key?(request.headers, "x-app")
-        body = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        assert request_header(request, "user-agent") == nil
+        assert request_header(request, "x-app") == nil
+        body = decoded_request_body(request)
         refute Map.has_key?(body, "system")
         refute Map.has_key?(body, "claude_code_version")
 
-        {:ok, stream_request} = Anthropic.attach_stream(model, context, opts, nil)
-        headers = Map.new(stream_request.headers)
+        {:ok, stream_request} =
+          Anthropic.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
 
-        refute Map.has_key?(headers, "user-agent")
-        refute Map.has_key?(headers, "x-app")
-        body = Jason.decode!(stream_request.body)
-        refute Map.has_key?(body, "system")
-        refute Map.has_key?(body, "claude_code_version")
+        assert request_header(stream_request, "user-agent") == nil
+        assert request_header(stream_request, "x-app") == nil
+        stream_body = decoded_request_body(stream_request)
+        refute Map.has_key?(stream_body, "system")
+        refute Map.has_key?(stream_body, "claude_code_version")
       end
     end
 
@@ -337,7 +299,9 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
       opts = opts ++ [provider_options: [claude_code_version: 123]]
 
       assert {:error, _} = Anthropic.prepare_request(:chat, model, context, opts)
-      assert {:error, _} = Anthropic.attach_stream(model, context, opts, nil)
+
+      assert {:error, _} =
+               Anthropic.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
     end
   end
 
@@ -348,9 +312,16 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
     refute Map.has_key?(body, "claude_code_version")
   end
 
-  defp req_beta_features(%Req.Request{} = request) do
-    request.headers["anthropic-beta"]
-    |> List.first()
+  defp query_param(%Request{} = request, key) do
+    case Request.build_uri(request).query do
+      nil -> nil
+      query -> URI.decode_query(query)[key]
+    end
+  end
+
+  defp req_beta_features(%Request{} = request) do
+    request
+    |> request_header("anthropic-beta")
     |> beta_features()
   end
 

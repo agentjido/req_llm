@@ -49,13 +49,12 @@ defmodule ReqLLM.Providers.AlibabaContract do
               provider_options: [enable_search: true, enable_thinking: true]
             )
 
-          assert request.options[:dashscope_parameters] == %{
+          assert request.private[:options][:dashscope_parameters] == %{
                    enable_search: true,
                    enable_thinking: true
                  }
 
-          encoded_request = @provider.encode_body(request)
-          decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+          decoded = decoded_request_body(request)
 
           assert decoded["enable_search"] == true
           assert decoded["enable_thinking"] == true
@@ -75,8 +74,7 @@ defmodule ReqLLM.Providers.AlibabaContract do
               compiled_schema: Map.put(compiled_schema, :name, "person_schema")
             )
 
-          encoded_request = @provider.encode_body(request)
-          decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+          decoded = decoded_request_body(request)
 
           assert decoded["response_format"]["type"] == "json_schema"
           assert decoded["response_format"]["json_schema"]["name"] == "person_schema"
@@ -196,21 +194,13 @@ defmodule ReqLLM.Providers.AlibabaContract do
       end
 
       describe "body encoding" do
-        test "encode_body with minimal context" do
+        test "build_body with minimal context" do
           model = model_fixture()
           context = context_fixture()
 
-          mock_request = %Req.Request{
-            options: [
-              context: context,
-              model: model.model,
-              stream: false
-            ]
-          }
-
-          updated_request = @provider.encode_body(mock_request)
-          assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-          decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+          body = @provider.build_body(:chat, model, context, stream: false)
+          assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+          decoded = decoded_request_body(body)
 
           assert decoded["model"] == "qwen-plus"
           assert is_list(decoded["messages"])
@@ -219,25 +209,21 @@ defmodule ReqLLM.Providers.AlibabaContract do
           refute Map.has_key?(decoded, "enable_thinking")
         end
 
-        test "encode_body with search parameters" do
+        test "build_body with search parameters" do
           model = model_fixture()
           context = context_fixture()
 
-          mock_request = %Req.Request{
-            options: [
-              context: context,
-              model: model.model,
+          body =
+            @provider.build_body(:chat, model, context,
               stream: false,
               dashscope_parameters: %{
                 enable_search: true,
                 search_options: %{search_strategy: @search_strategy, enable_source: true}
               }
-            ]
-          }
+            )
 
-          updated_request = @provider.encode_body(mock_request)
-          assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-          decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+          assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+          decoded = decoded_request_body(body)
 
           assert decoded["enable_search"] == true
           assert Map.has_key?(decoded, "search_options")
@@ -246,51 +232,38 @@ defmodule ReqLLM.Providers.AlibabaContract do
           assert search_opts["enable_source"] == true
         end
 
-        test "encode_body with thinking parameters" do
+        test "build_body with thinking parameters" do
           model = model_fixture()
           context = context_fixture()
 
-          mock_request = %Req.Request{
-            options: [
-              context: context,
-              model: model.model,
+          body =
+            @provider.build_body(:chat, model, context,
               stream: false,
               dashscope_parameters: %{
                 enable_thinking: true,
                 thinking_budget: @thinking_budget
               }
-            ]
-          }
+            )
 
-          updated_request = @provider.encode_body(mock_request)
-          assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-          decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+          assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+          decoded = decoded_request_body(body)
 
           assert decoded["enable_thinking"] == true
           assert decoded["thinking_budget"] == @thinking_budget
         end
 
-        test "encode_body with top_k sampling" do
+        test "build_body with top_k sampling" do
           model = model_fixture()
           context = context_fixture()
 
-          mock_request = %Req.Request{
-            options: [
-              context: context,
-              model: model.model,
-              stream: false,
-              top_k: 50
-            ]
-          }
-
-          updated_request = @provider.encode_body(mock_request)
-          assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-          decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+          body = @provider.build_body(:chat, model, context, stream: false, top_k: 50)
+          assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+          decoded = decoded_request_body(body)
 
           assert decoded["top_k"] == 50
         end
 
-        test "encode_body with tools and DashScope parameters" do
+        test "build_body with tools and DashScope parameters" do
           model = model_fixture()
           context = context_fixture()
 
@@ -302,21 +275,17 @@ defmodule ReqLLM.Providers.AlibabaContract do
               callback: fn _ -> {:ok, "result"} end
             )
 
-          mock_request = %Req.Request{
-            options: [
-              context: context,
-              model: model.model,
+          body =
+            @provider.build_body(:chat, model, context,
               stream: false,
               tools: [tool],
               dashscope_parameters: %{
                 enable_search: true,
                 repetition_penalty: @repetition_penalty
               }
-            ]
-          }
+            )
 
-          updated_request = @provider.encode_body(mock_request)
-          decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+          decoded = decoded_request_body(body)
 
           assert is_list(decoded["tools"])
           assert decoded["enable_search"] == true
@@ -325,24 +294,20 @@ defmodule ReqLLM.Providers.AlibabaContract do
       end
 
       describe "streaming request encoding" do
-        test "attach_stream translates DashScope options before encoding" do
+        test "prepare_request streaming translates DashScope options before encoding" do
           model = model_fixture()
           context = context_fixture()
 
           {:ok, request} =
-            @provider.attach_stream(
-              model,
-              context,
-              [
-                enable_search: true,
-                enable_thinking: true,
-                incremental_output: true,
-                top_k: 50
-              ],
-              ReqLLM.Finch
+            @provider.prepare_request(:chat, model, context,
+              stream: true,
+              enable_search: true,
+              enable_thinking: true,
+              incremental_output: true,
+              top_k: 50
             )
 
-          decoded = ReqLLM.Test.Helpers.json_body(request)
+          decoded = decoded_request_body(request)
 
           assert decoded["enable_search"] == true
           assert decoded["enable_thinking"] == true
@@ -351,26 +316,22 @@ defmodule ReqLLM.Providers.AlibabaContract do
           assert decoded["stream"] == true
         end
 
-        test "attach_stream honors nested provider_options" do
+        test "prepare_request streaming honors nested provider_options" do
           model = model_fixture()
           context = context_fixture()
 
           {:ok, request} =
-            @provider.attach_stream(
-              model,
-              context,
-              [
-                provider_options: [
-                  enable_search: true,
-                  enable_thinking: true,
-                  incremental_output: true
-                ],
-                top_k: 50
+            @provider.prepare_request(:chat, model, context,
+              stream: true,
+              provider_options: [
+                enable_search: true,
+                enable_thinking: true,
+                incremental_output: true
               ],
-              ReqLLM.Finch
+              top_k: 50
             )
 
-          decoded = ReqLLM.Test.Helpers.json_body(request)
+          decoded = decoded_request_body(request)
 
           assert decoded["enable_search"] == true
           assert decoded["enable_thinking"] == true
@@ -381,30 +342,24 @@ defmodule ReqLLM.Providers.AlibabaContract do
       end
 
       describe "response decoding" do
-        test "decode_response handles streaming responses" do
-          mock_resp = %Req.Response{
-            status: 200,
-            body: []
-          }
+        test "decode_stream_event handles streaming chunks" do
+          model = model_fixture()
 
-          context = context_fixture()
-          model_id = "qwen-plus"
-          mock_stream = ["Hello", " world", "!"]
+          events = [
+            %{data: %{"choices" => [%{"delta" => %{"content" => "Hello"}}]}},
+            %{data: %{"choices" => [%{"delta" => %{"content" => " world"}}]}},
+            %{data: %{"choices" => [%{"finish_reason" => "stop"}]}},
+            %{data: "[DONE]"}
+          ]
 
-          mock_req = %Req.Request{
-            options: [context: context, stream: true, model: model_id],
-            private: %{real_time_stream: mock_stream}
-          }
+          chunks = Enum.flat_map(events, &@provider.decode_stream_event(&1, model))
 
-          {req, resp} = @provider.decode_response({mock_req, mock_resp})
-
-          assert req == mock_req
-          assert %ReqLLM.Response{} = resp.body
-
-          response = resp.body
-          assert response.stream? == true
-          assert response.stream == mock_stream
-          assert response.model == model_id
+          assert [
+                   %ReqLLM.StreamChunk{type: :content, text: "Hello"},
+                   %ReqLLM.StreamChunk{type: :content, text: " world"},
+                   %ReqLLM.StreamChunk{type: :meta, metadata: %{finish_reason: :stop}},
+                   %ReqLLM.StreamChunk{type: :meta, metadata: %{terminal?: true}}
+                 ] = chunks
         end
 
         test "decode_response handles API errors" do
@@ -415,21 +370,12 @@ defmodule ReqLLM.Providers.AlibabaContract do
             }
           }
 
-          mock_resp = %Req.Response{
-            status: 401,
-            body: error_body
-          }
+          mock_resp = http_response(401, error_body)
+          mock_req = http_request(private: %{context: context_fixture(), model: model_fixture()})
 
-          context = context_fixture()
+          assert {:error, %ReqLLM.Error.API.Response{} = error} =
+                   @provider.decode_response(mock_req, mock_resp)
 
-          mock_req = %Req.Request{
-            options: [context: context, id: "qwen-plus"]
-          }
-
-          {req, error} = @provider.decode_response({mock_req, mock_resp})
-
-          assert req == mock_req
-          assert %ReqLLM.Error.API.Response{} = error
           assert error.status == 401
         end
       end

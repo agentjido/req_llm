@@ -2,9 +2,12 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
   use ExUnit.Case, async: false
 
   alias ReqLLM.{Context, Error}
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.OpenAI.Responses
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
+  alias ReqLLM.Test.Helpers
 
   @astra %{provider: :openai, id: "gpt-6.3-astra"}
   @clock %{"type" => "clock"}
@@ -26,8 +29,8 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
                  max_tokens: 1024
                )
 
-      assert request.url.path == "/responses"
-      body = Jason.decode!(OpenAI.encode_body(request).body)
+      assert request.url == "/responses"
+      body = Helpers.decoded_request_body(request)
       assert body["reasoning"] == %{"effort" => effort}
       assert body["max_output_tokens"] == 1024
       refute Map.has_key?(body, "tools")
@@ -44,8 +47,8 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
       ExUnit.CaptureIO.with_io(:stderr, fn -> ReqLLM.model!("openai:gpt-6.3-astra") end)
 
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, "Hello", @opts)
-    assert request.url.path == "/responses"
-    body = Jason.decode!(OpenAI.encode_body(request).body)
+    assert request.url == "/responses"
+    body = Helpers.decoded_request_body(request)
     assert body["model"] == @astra.id
     assert body["reasoning"] == @reasoning
     assert body["tools"] == [@clock]
@@ -75,11 +78,10 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     ]
 
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
-    assert {:ok, stream} = OpenAI.attach_stream(model, context, opts, ReqLLM.Finch)
+    assert {:ok, stream} = OpenAI.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
     assert {:ok, socket} = OpenAI.attach_websocket_stream(model, context, opts)
 
-    for json <- [OpenAI.encode_body(request).body, stream.body, hd(socket.initial_messages)] do
-      body = Jason.decode!(json)
+    for body <- [Helpers.decoded_request_body(request), Helpers.decoded_request_body(stream), Jason.decode!(hd(socket.initial_messages))] do
       assert body["model"] == "gpt-6.3-astra"
       assert body["reasoning"] == Map.put(@reasoning, "summary", "auto")
       assert body["include"] == ["web_search_call.action.sources", "reasoning.encrypted_content"]
@@ -93,20 +95,19 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
   end
 
   test "background submission keeps one clock and the previous response ID" do
-    Req.Test.expect(__MODULE__, fn conn ->
-      {:ok, json, conn} = Plug.Conn.read_body(conn)
-      body = Jason.decode!(json)
+    HTTPTest.expect(__MODULE__, fn request ->
+      body = Helpers.decoded_request_body(request)
       assert body["background"]
       assert body["previous_response_id"] == "resp_prior"
       assert body["reasoning"] == @reasoning
       assert body["tools"] == [@clock]
 
-      Req.Test.json(conn, %{id: "resp_next", status: "queued", model: @astra.id, output: []})
+      HTTPTest.json(%{id: "resp_next", status: "queued", model: @astra.id, output: []})
     end)
 
     opts = [
       api_key: "local-test-key",
-      req_http_options: [plug: {Req.Test, __MODULE__}],
+      http_options: [adapter: {HTTPTest, __MODULE__}],
       tools: [%{type: :clock}],
       provider_options: [persistent_reasoning: true, previous_response_id: "resp_prior"]
     ]
@@ -145,7 +146,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
   test "catalog support takes precedence over name inference and is opt-in" do
     model = %{catalog_model(@mode) | id: "custom-astra", provider_model_id: "custom-astra"}
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, "Hello", @opts)
-    assert Jason.decode!(OpenAI.encode_body(request).body)["reasoning"] == @reasoning
+    assert Helpers.decoded_request_body(request)["reasoning"] == @reasoning
 
     assert {:ok, request} =
              OpenAI.prepare_request(:chat, model, "Hello",
@@ -153,7 +154,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
                provider_options: [persistent_reasoning: false]
              )
 
-    body = Jason.decode!(OpenAI.encode_body(request).body)
+    body = Helpers.decoded_request_body(request)
     refute Map.has_key?(body, "reasoning")
     refute Map.has_key?(body, "tools")
   end
@@ -228,8 +229,8 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     body = %{"model" => model.id, "id" => "resp_2", "status" => "completed", "output" => items}
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
 
-    {_, %{body: buffered}} =
-      ResponsesAPI.decode_response({request, %Req.Response{status: 200, body: body}})
+    assert {:ok, buffered} =
+      ResponsesAPI.decode_response(request, %HTTPResponse{status: 200, body: body})
 
     streamed = stream_response(model, context, opts, body)
 
@@ -238,7 +239,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
       assert {:ok, next} = OpenAI.prepare_request(:chat, model, follow_up, opts)
 
       assert [%{"role" => "user"} | replayed] =
-               Jason.decode!(OpenAI.encode_body(next).body)["input"]
+               Helpers.decoded_request_body(next)["input"]
 
       result = %{"type" => "function_call_output", "call_id" => "call_1", "output" => "OK"}
       assert replayed == items ++ [result]
@@ -253,8 +254,8 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     body = %{"model" => model.id, "id" => "resp_1", "status" => "completed", "output" => items}
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
 
-    {_, %{body: buffered}} =
-      ResponsesAPI.decode_response({request, %Req.Response{status: 200, body: body}})
+    assert {:ok, buffered} =
+      ResponsesAPI.decode_response(request, %HTTPResponse{status: 200, body: body})
 
     for response <- [buffered, stream_response(model, context, opts, body)] do
       refute Map.has_key?(response.message.metadata, :responses_replay)
@@ -276,8 +277,8 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     body = %{"model" => model.id, "id" => "resp_1", "status" => "completed", "output" => items}
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, @opts)
 
-    {_, %{body: buffered}} =
-      ResponsesAPI.decode_response({request, %Req.Response{status: 200, body: body}})
+    assert {:ok, buffered} =
+      ResponsesAPI.decode_response(request, %HTTPResponse{status: 200, body: body})
 
     streamed = stream_response(model, context, @opts, body)
 
@@ -293,12 +294,12 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
   test "background responses preserve hosted calls from the request or returned reasoning settings" do
     items = [%{"type" => "web_search_call", "id" => "ws_1", "status" => "completed"}]
     body = %{"model" => @astra.id, "id" => "resp_1", "status" => "completed", "output" => items}
-    opts = [api_key: "local-test-key", req_http_options: [plug: {Req.Test, __MODULE__}]]
+    opts = [api_key: "local-test-key", http_options: [adapter: {HTTPTest, __MODULE__}]]
 
-    Req.Test.expect(__MODULE__, fn conn -> Req.Test.json(conn, body) end)
+    HTTPTest.expect(__MODULE__, fn _request -> HTTPTest.json(body) end)
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      Req.Test.json(conn, Map.put(body, "reasoning", @reasoning))
+    HTTPTest.expect(__MODULE__, fn _request ->
+      HTTPTest.json(Map.put(body, "reasoning", @reasoning))
     end)
 
     assert {:ok, submitted} =

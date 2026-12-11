@@ -23,12 +23,15 @@ defmodule ReqLLM.OCRExecutionTest do
       end
 
       {:ok,
-       Req.new(
+       ReqLLM.HTTP.Request.new(
+         method: :post,
          url: "https://ocr.example",
-         plug: fn conn ->
-           send(test_pid, :unexpected_ocr_request)
-           Plug.Conn.send_resp(conn, 200, ~s({"pages":[]}))
-         end
+         options: %{
+           adapter: fn _req ->
+             send(test_pid, :unexpected_ocr_request)
+             ReqLLM.HTTP.Test.json(%{"pages" => []})
+           end
+         }
        )}
     end
   end
@@ -42,7 +45,7 @@ defmodule ReqLLM.OCRExecutionTest do
         project_id: "test-project",
         region: "us-central1"
       ],
-      req_http_options: [plug: {Req.Test, __MODULE__}],
+      http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__}],
       max_retries: 0
     ]
 
@@ -59,16 +62,16 @@ defmodule ReqLLM.OCRExecutionTest do
       attach_telemetry()
       test_pid = self()
 
-      Req.Test.stub(__MODULE__, fn conn ->
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
+      ReqLLM.HTTP.Test.stub(__MODULE__, fn req ->
+        body = IO.iodata_to_binary(req.body)
         send(test_pid, {:ocr_request, Jason.decode!(body)})
 
-        conn
-        |> Plug.Conn.put_resp_content_type("application/json")
-        |> Plug.Conn.send_resp(
-          201,
-          ~s({"pages":[{"index":1,"markdown":"Second"},{"index":0,"markdown":"First"}]})
-        )
+        ReqLLM.HTTP.Test.json(201, %{
+          "pages" => [
+            %{"index" => 1, "markdown" => "Second"},
+            %{"index" => 0, "markdown" => "First"}
+          ]
+        })
       end)
 
       assert {:ok,
@@ -102,7 +105,7 @@ defmodule ReqLLM.OCRExecutionTest do
       assert start_meta.operation == :ocr
       assert start_meta.mode == :sync
       assert start_meta.provider == :google_vertex
-      assert start_meta.transport == :req
+      assert start_meta.transport == :finch
       assert start_meta.model.id == "mistral-ocr-2505"
       assert start_meta.request_summary.document_bytes == 8
       assert stop_meta.request_id == start_meta.request_id
@@ -117,11 +120,11 @@ defmodule ReqLLM.OCRExecutionTest do
     attach_telemetry()
     test_pid = self()
 
-    Req.Test.stub(__MODULE__, fn conn ->
+    ReqLLM.HTTP.Test.stub(__MODULE__, fn _req ->
       send(test_pid, :ocr_request_started)
 
       receive do
-        :finish_request -> Plug.Conn.send_resp(conn, 200, ~s({"pages":[]}))
+        :finish_request -> ReqLLM.HTTP.Test.json(%{"pages" => []})
       end
     end)
 
@@ -138,7 +141,7 @@ defmodule ReqLLM.OCRExecutionTest do
     assert exception_meta.request_id == start_meta.request_id
     assert exception_meta.operation == :ocr
     assert exception_meta.provider == :google_vertex
-    assert exception_meta.transport == :req
+    assert exception_meta.transport == :finch
     refute_received {:ocr_event, [:req_llm, :request, :stop], _, _}
   end
 

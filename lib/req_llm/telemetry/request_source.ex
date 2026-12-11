@@ -1,37 +1,43 @@
-defprotocol ReqLLM.Telemetry.RequestSource do
+defmodule ReqLLM.Telemetry.RequestSource do
   @moduledoc """
   Extracts the upstream server (`address`, `port`, `path`) from a request
   representation for the telemetry context's `server` map.
 
-  Implementations exist for `Req.Request` (the standard request path) and
-  `ReqLLM.Streaming.Fixtures.HTTPContext` (the streaming-client wrapper).
-  Anything else falls through to the `Any` implementation and returns `%{}`.
+  Handles `ReqLLM.HTTP.Request`, `URI`, and `ReqLLM.Streaming.Fixtures.HTTPContext`.
+  Anything else returns `%{}`.
   """
 
-  @fallback_to_any true
+  alias ReqLLM.HTTP.Request
 
   @doc """
   Returns the server map for `source`. Keys are atoms; absent fields are
   dropped. Returns `%{}` when the source carries no usable URL.
   """
-  @spec server(t) :: map()
-  def server(source)
-end
+  @spec server(term()) :: map()
+  def server(%Request{url: nil, base_url: nil}), do: %{}
 
-defimpl ReqLLM.Telemetry.RequestSource, for: Any do
-  def server(_source), do: %{}
-end
+  def server(%Request{} = request) do
+    request
+    |> Request.build_uri()
+    |> server()
+  end
 
-defimpl ReqLLM.Telemetry.RequestSource, for: Req.Request do
-  def server(%{url: %URI{} = uri}) do
+  def server(%URI{host: nil, path: path}) when path in [nil, ""], do: %{}
+
+  def server(%URI{} = uri) do
+    port = if is_binary(uri.host) and uri.host != "", do: uri.port
+
     %{}
     |> put_present(:address, uri.host)
-    |> put_present(:port, uri.port)
+    |> put_present(:port, port)
     |> put_present(:path, sanitize_path(uri.path))
   end
 
-  def server(%{url: url}) when is_binary(url) do
-    server(%Req.Request{url: URI.parse(url)})
+  def server(%{__struct__: ReqLLM.Streaming.Fixtures.HTTPContext, url: url})
+      when is_binary(url) and url != "" do
+    url
+    |> URI.parse()
+    |> server()
   end
 
   def server(_source), do: %{}
@@ -45,12 +51,4 @@ defimpl ReqLLM.Telemetry.RequestSource, for: Req.Request do
   defp put_present(map, _key, nil), do: map
   defp put_present(map, _key, ""), do: map
   defp put_present(map, key, value), do: Map.put(map, key, value)
-end
-
-defimpl ReqLLM.Telemetry.RequestSource, for: ReqLLM.Streaming.Fixtures.HTTPContext do
-  def server(%{url: url}) when is_binary(url) do
-    ReqLLM.Telemetry.RequestSource.server(%Req.Request{url: url})
-  end
-
-  def server(_source), do: %{}
 end

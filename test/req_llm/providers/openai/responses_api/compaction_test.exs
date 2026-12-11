@@ -1,7 +1,7 @@
 defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
-  import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [build_request: 1, build_response: 2]
+  import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [build_body: 1, decode_response: 2]
 
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
@@ -12,7 +12,7 @@ defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
       "encrypted_content" => "opaque-compaction-payload"
     }
 
-    test "decode_response/1 keeps compaction items as provider blocks on the message" do
+    test "decode_response/2 keeps compaction items as provider blocks on the message" do
       response_body = %{
         "id" => "resp_123",
         "model" => "gpt-5.4",
@@ -23,21 +23,19 @@ defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
         "usage" => %{"input_tokens" => 10, "output_tokens" => 5}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
-
-      assert %ReqLLM.Response{} = resp.body
-      assert ReqLLM.Response.text(resp.body) == "Answer"
+      assert {:ok, %ReqLLM.Response{} = response} = decode_response(200, response_body)
+      assert ReqLLM.Response.text(response) == "Answer"
 
       assert [%ReqLLM.Message.ContentPart{type: :provider_block} = part | _] =
-               resp.body.message.content
+               response.message.content
 
       assert part.data == @compaction_item
       assert part.metadata.provider == :openai
       assert part.metadata.block_type == "compaction"
-      assert ReqLLM.Compaction.compaction_message?(resp.body.message)
+      assert ReqLLM.Compaction.compaction_message?(response.message)
 
       assert [%ReqLLM.Message.ContentPart{type: :provider_block}] =
-               ReqLLM.Response.provider_items(resp.body)
+               ReqLLM.Response.provider_items(response)
     end
 
     test "decode_stream_event/2 surfaces a completed compaction item once" do
@@ -82,7 +80,7 @@ defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
       assert [%ReqLLM.Message.ContentPart{type: :provider_block}] = response.message.content
     end
 
-    test "encode_body/1 replays compaction blocks as top-level input items before reasoning" do
+    test "build_body/4 replays compaction blocks as top-level input items before reasoning" do
       reasoning_detail = %ReqLLM.Message.ReasoningDetails{
         text: "Plan",
         signature: "enc",
@@ -109,8 +107,8 @@ defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
         ])
 
       body =
-        build_request(context: context, provider_options: [store: false])
-        |> ResponsesAPI.encode_body()
+        [context: context, provider_options: [store: false]]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert [compaction, reasoning, assistant, user] = body["input"]
@@ -121,7 +119,7 @@ defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
       assert user["role"] == "user"
     end
 
-    test "encode_body/1 drops compaction blocks owned by another provider" do
+    test "build_body/4 drops compaction blocks owned by another provider" do
       assistant_msg = %ReqLLM.Message{
         role: :assistant,
         content: [
@@ -131,14 +129,14 @@ defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
       }
 
       body =
-        build_request(context: ReqLLM.Context.new([assistant_msg]))
-        |> ResponsesAPI.encode_body()
+        [context: ReqLLM.Context.new([assistant_msg])]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       refute Enum.any?(body["input"], &(&1["type"] == "compaction"))
     end
 
-    test "encode_body/1 skips compaction replay when chaining via previous_response_id" do
+    test "build_body/4 skips compaction replay when chaining via previous_response_id" do
       assistant_msg = %ReqLLM.Message{
         role: :assistant,
         content: [
@@ -149,15 +147,15 @@ defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
       }
 
       body =
-        build_request(context: ReqLLM.Context.new([assistant_msg, ReqLLM.Context.user("Next")]))
-        |> ResponsesAPI.encode_body()
+        [context: ReqLLM.Context.new([assistant_msg, ReqLLM.Context.user("Next")])]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert body["previous_response_id"] == "resp_prev"
       refute Enum.any?(body["input"], &(&1["type"] == "compaction"))
     end
 
-    test "encode_body/1 replays Azure-owned items into Azure requests" do
+    test "build_body/4 replays Azure-owned items into Azure requests" do
       reasoning_detail = %ReqLLM.Message.ReasoningDetails{
         text: "Plan",
         signature: "enc",
@@ -177,13 +175,17 @@ defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
         reasoning_details: [reasoning_detail]
       }
 
-      request = build_request(context: ReqLLM.Context.new([assistant_msg]))
+      context = ReqLLM.Context.new([assistant_msg])
 
-      azure_request =
-        %{request | options: Map.put(request.options, :req_llm_model, azure_model("gpt-5"))}
+      azure_body =
+        [context: context, req_llm_model: azure_model("gpt-5")]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
-      azure_body = azure_request |> ResponsesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
-      openai_body = request |> ResponsesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      openai_body =
+        [context: context]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert Enum.map(azure_body["input"], & &1["type"]) == ["compaction", "reasoning", nil]
       refute Enum.any?(openai_body["input"], &(&1["type"] in ["compaction", "reasoning"]))
@@ -239,11 +241,11 @@ defmodule Provider.OpenAI.ResponsesAPI.CompactionTest do
       assert body == %{"model" => "gpt-5.4", "previous_response_id" => "resp_1"}
     end
 
-    test "build_body/1 routes the compact operation" do
-      request = build_request(context: ReqLLM.Context.new([ReqLLM.Context.user("Hi")]))
-      request = %{request | options: Map.put(request.options, :operation, :compact)}
-
-      body = request |> ResponsesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+    test "build_body/4 routes the compact operation" do
+      body =
+        [context: ReqLLM.Context.new([ReqLLM.Context.user("Hi")]), operation: :compact]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert Map.keys(body) == ["input", "model"]
     end

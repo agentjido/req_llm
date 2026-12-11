@@ -21,20 +21,14 @@ defmodule ReqLLM.Providers.StepFunAI do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request), do: Shared.build_body(request)
-
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name) do
-    Shared.attach_stream(__MODULE__, model, context, opts, finch_name)
+  def build_body(operation, model, input, opts) do
+    Shared.build_body(operation, model, input, opts)
   end
 
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_chat
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+  @impl ReqLLM.Provider
+  def decode_response(request, response) do
+    Shared.decode_response(request, response)
+  end
 
   @doc false
   @spec resolved_model_operations() :: [atom()]

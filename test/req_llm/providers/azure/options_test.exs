@@ -12,6 +12,9 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
 
   use ExUnit.Case, async: false
 
+  import ReqLLM.Test.Helpers, only: [http_request: 1, http_response: 2]
+
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Azure
 
   describe "warning messages" do
@@ -244,8 +247,7 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           provider_options: [api_version: "2024-02-01"]
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2024-02-01"
+      assert request.url =~ "api-version=2024-02-01"
     end
 
     test "accepts valid service_tier values" do
@@ -267,16 +269,17 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
     test "rejects invalid service_tier values" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
 
-      assert_raise MatchError, fn ->
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "my-deployment",
-          provider_options: [service_tier: "invalid"]
-        )
-      end
+      assert {:error, error} =
+               Azure.prepare_request(
+                 :chat,
+                 model,
+                 "Hello",
+                 base_url: "https://my-resource.openai.azure.com/openai",
+                 deployment: "my-deployment",
+                 provider_options: [service_tier: "invalid"]
+               )
+
+      assert Exception.message(error) =~ "service_tier"
     end
 
     test "accepts dimensions for embedding models" do
@@ -292,7 +295,7 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           provider_options: [dimensions: 512]
         )
 
-      assert %Req.Request{} = request
+      assert %Request{} = request
     end
 
     test "accepts encoding_format for embedding models" do
@@ -308,7 +311,7 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           provider_options: [encoding_format: "base64"]
         )
 
-      assert %Req.Request{} = request
+      assert %Request{} = request
     end
 
     test "embedding format_request includes dimensions" do
@@ -349,7 +352,7 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           provider_options: [anthropic_prompt_cache: true]
         )
 
-      assert %Req.Request{} = request
+      assert %Request{} = request
     end
 
     test "accepts anthropic_prompt_cache_ttl for Claude models" do
@@ -366,7 +369,7 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           provider_options: [anthropic_prompt_cache: true, anthropic_prompt_cache_ttl: "1h"]
         )
 
-      assert %Req.Request{} = request
+      assert %Request{} = request
     end
   end
 
@@ -394,15 +397,11 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
       request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url, :operation, :model])
-        |> Req.Request.merge_options(context: context, operation: :chat, model: model.id)
-        |> Azure.attach(model,
-          api_key: "test-api-key",
-          context: context,
-          base_url: "https://my-resource.openai.azure.com/openai"
+        http_request(
+          method: :post,
+          url: "/test",
+          private: %{context: context, model: model, operation: :chat}
         )
-        |> Req.Request.put_private(:model, model)
 
       body = %{
         "id" => "chatcmpl-123",
@@ -428,11 +427,9 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
         "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 30, "total_tokens" => 40}
       }
 
-      response = %Req.Response{status: 200, body: body}
+      response = http_response(200, body)
 
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %Req.Response{body: %ReqLLM.Response{}} = result
+      assert {:ok, %ReqLLM.Response{}} = Azure.decode_response(request, response)
     end
 
     test "Claude formatter does not include n parameter" do
@@ -459,8 +456,7 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           provider_options: [api_version: "2024-02-01"]
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2024-02-01"
+      assert request.url =~ "api-version=2024-02-01"
     end
 
     test "accepts preview API version format" do
@@ -475,8 +471,7 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           provider_options: [api_version: "2024-08-01-preview"]
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2024-08-01-preview"
+      assert request.url =~ "api-version=2024-08-01-preview"
     end
 
     test "uses default API version when not specified" do
@@ -490,8 +485,7 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version="
+      assert request.url =~ "api-version="
     end
   end
 
@@ -563,7 +557,6 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           refute Keyword.has_key?(provider_opts, :anthropic_prompt_cache)
           refute Keyword.has_key?(provider_opts, :anthropic_prompt_cache_ttl)
           refute Keyword.has_key?(provider_opts, :anthropic_version)
-          # service_tier should remain (it's valid for OpenAI)
           assert Keyword.has_key?(provider_opts, :service_tier)
         end)
 
@@ -583,7 +576,6 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
         capture_log(fn ->
           {translated, _warnings} = Azure.OpenAI.pre_validate_options(:chat, model, opts)
           provider_opts = translated[:provider_options] || []
-          # additional_model_request_fields should be removed entirely (was only thinking)
           refute Keyword.has_key?(provider_opts, :additional_model_request_fields)
         end)
 
@@ -635,7 +627,6 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
           refute Keyword.has_key?(provider_opts, :additional_model_request_fields)
         end)
 
-      # Both warnings should be logged
       assert log =~ "anthropic_prompt_cache"
       assert log =~ "thinking config is Anthropic-specific"
     end
@@ -661,12 +652,9 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
 
     test "handles non-keyword-list provider_options gracefully" do
       model = %LLMDB.Model{id: "gpt-4o", provider: :azure, capabilities: %{}}
-      # This shouldn't happen in practice, but the code should handle it
       opts = [provider_options: %{anthropic_prompt_cache: true}]
 
-      # Should not crash
       {translated, _warnings} = Azure.OpenAI.pre_validate_options(:chat, model, opts)
-      # Options are returned as-is since we can't process a map as keyword list
       assert translated[:provider_options] == %{anthropic_prompt_cache: true}
     end
 

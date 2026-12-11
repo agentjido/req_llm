@@ -37,7 +37,7 @@ defmodule ReqLLM.Providers.GoogleVersionTest do
                  opts
                )
 
-      assert request.options[:base_url] == "https://generativelanguage.googleapis.com/v1beta"
+      assert request.base_url == "https://generativelanguage.googleapis.com/v1beta"
     end
 
     test "defaults to v1beta without explicit version" do
@@ -51,7 +51,7 @@ defmodule ReqLLM.Providers.GoogleVersionTest do
                  opts
                )
 
-      assert request.options[:base_url] == "https://generativelanguage.googleapis.com/v1beta"
+      assert request.base_url == "https://generativelanguage.googleapis.com/v1beta"
     end
   end
 end

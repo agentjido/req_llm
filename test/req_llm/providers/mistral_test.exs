@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.MistralTest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Mistral, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Mistral
 
   defp mistral_model(model_id \\ "mistral-small-latest") do
@@ -37,20 +38,18 @@ defmodule ReqLLM.Providers.MistralTest do
           dimensions: 512
         )
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/embeddings"
+      assert %Request{} = request
+      assert request.url == "/embeddings"
       assert request.method == :post
     end
   end
 
   describe "body encoding" do
-    test "encode_body maps Mistral chat-specific fields" do
+    test "build_body maps Mistral chat-specific fields" do
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "mistral-small-latest",
+      body =
+        Mistral.build_body(:chat, mistral_model(), context,
           stream: false,
           seed: 7,
           parallel_tool_calls: false,
@@ -60,11 +59,9 @@ defmodule ReqLLM.Providers.MistralTest do
           metadata: [trace_id: "abc123"],
           prediction: [type: "content", content: "Hello"],
           response_format: [type: "json_object"]
-        ]
-      }
+        )
 
-      updated_request = Mistral.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["random_seed"] == 7
       assert decoded["parallel_tool_calls"] == false
@@ -77,21 +74,16 @@ defmodule ReqLLM.Providers.MistralTest do
       refute Map.has_key?(decoded, "seed")
     end
 
-    test "encode_body maps embedding-specific fields" do
-      mock_request = %Req.Request{
-        options: [
-          operation: :embedding,
-          model: "mistral-embed",
-          text: ["hello world"],
+    test "build_body maps embedding-specific fields" do
+      body =
+        Mistral.build_body(:embedding, mistral_model("mistral-embed"), ["hello world"],
           dimensions: 512,
           encoding_format: "base64",
           output_dtype: "int8",
           metadata: %{scope: "test"}
-        ]
-      }
+        )
 
-      updated_request = Mistral.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["model"] == "mistral-embed"
       assert decoded["input"] == ["hello world"]
@@ -103,28 +95,25 @@ defmodule ReqLLM.Providers.MistralTest do
   end
 
   describe "streaming support" do
-    test "attach_stream applies translated options to the request body" do
-      {:ok, finch_request} =
-        Mistral.attach_stream(
+    test "prepare_request with stream: true applies translated options to the request body" do
+      {:ok, request} =
+        Mistral.prepare_request(
+          :chat,
           mistral_model(),
           context_fixture(),
-          [
-            api_key: "test-key-12345",
-            seed: 99,
-            parallel_tool_calls: false,
-            prompt_mode: :reasoning
-          ],
-          MyApp.Finch
+          api_key: "test-key-12345",
+          stream: true,
+          seed: 99,
+          parallel_tool_calls: false,
+          prompt_mode: :reasoning
         )
 
-      assert %Finch.Request{} = finch_request
-      assert finch_request.method == "POST"
-      assert String.contains?(finch_request.path, "/chat/completions")
+      assert %Request{method: :post} = request
+      assert String.contains?(Request.build_uri(request).path, "/chat/completions")
+      assert request_header(request, "authorization") == "Bearer test-key-12345"
+      assert request_header(request, "accept") == "text/event-stream"
 
-      headers_map = Map.new(finch_request.headers)
-      assert headers_map["Authorization"] == "Bearer test-key-12345"
-
-      decoded = Jason.decode!(finch_request.body)
+      decoded = decoded_request_body(request)
       assert decoded["random_seed"] == 99
       assert decoded["parallel_tool_calls"] == false
       assert decoded["prompt_mode"] == "reasoning"

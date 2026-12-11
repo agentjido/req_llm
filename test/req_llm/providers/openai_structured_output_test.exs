@@ -31,7 +31,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
           compiled_schema: compiled_schema
         )
 
-      response_format = get_in(request.options, [:provider_options, :response_format])
+      response_format = get_in(request.private[:options], [:provider_options, :response_format])
       assert response_format[:json_schema][:strict] == true
     end
 
@@ -50,15 +50,13 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
           provider_options: [openai_json_schema_strict: false]
         )
 
-      response_format = get_in(request.options, [:provider_options, :response_format])
+      response_format = get_in(request.private[:options], [:provider_options, :response_format])
       assert response_format[:json_schema][:strict] == false
     end
 
     test "openai_json_schema_strict: false does not enforce strict schema requirements" do
       model = chat_completions_model()
 
-      # Schema with additionalProperties: {} (like Ecto :map fields generate)
-      # This would fail with strict: true because {} lacks a 'type' key
       json_schema = %{
         "type" => "object",
         "properties" => %{
@@ -80,11 +78,10 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
           provider_options: [openai_json_schema_strict: false]
         )
 
-      response_format = get_in(request.options, [:provider_options, :response_format])
+      response_format = get_in(request.private[:options], [:provider_options, :response_format])
 
-      # With strict: false, the schema should pass through without modification
       assert response_format[:json_schema][:strict] == false
-      # The nested additionalProperties: {} should remain unchanged
+
       assert response_format[:json_schema][:schema]["properties"]["metadata"][
                "additionalProperties"
              ] == %{}
@@ -125,7 +122,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       {:ok, request} = ReqLLM.Providers.OpenAI.prepare_request(:chat, model, "test", [])
 
-      provider_opts = request.options[:provider_options] || []
+      provider_opts = request.private[:options][:provider_options] || []
       mode = Keyword.get(provider_opts, :openai_structured_output_mode, :auto)
 
       assert mode == :auto
@@ -150,7 +147,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       {:ok, request} = ReqLLM.Providers.OpenAI.prepare_request(:chat, model, "test", [])
 
-      provider_opts = request.options[:provider_options] || []
+      provider_opts = request.private[:options][:provider_options] || []
       parallel = Keyword.get(provider_opts, :openai_parallel_tool_calls)
 
       assert parallel == nil
@@ -364,11 +361,9 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       schema = ReqLLM.Schema.to_openai_format(tool)
 
-      # Verify the tool format is correct
       assert schema["type"] == "function"
       assert schema["function"]["name"] == "get_weather"
       assert schema["function"]["description"] == "Get weather information"
-      # The JSON schema should pass through unchanged
       assert schema["function"]["parameters"] == json_schema
     end
 
@@ -393,9 +388,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       schema = ReqLLM.Schema.to_openai_format(tool)
 
-      # Verify strict mode is included
       assert schema["function"]["strict"] == true
-      # Verify JSON schema passes through
       assert schema["function"]["parameters"] == json_schema
     end
 
@@ -439,9 +432,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       schema = ReqLLM.Schema.to_openai_format(tool)
 
-      # Complex schema should pass through unchanged
       assert schema["function"]["parameters"] == complex_schema
-      # Verify complex features are preserved
       assert schema["function"]["parameters"]["properties"]["filter"]["oneOf"]
       assert schema["function"]["parameters"]["properties"]["timestamp"]["format"] == "date-time"
 
@@ -468,7 +459,6 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
           callback: fn _ -> {:ok, %{}} end
         )
 
-      # Should successfully prepare request with map-based tool
       {:ok, request} =
         ReqLLM.Providers.OpenAI.prepare_request(
           :chat,
@@ -477,12 +467,11 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
           tools: [tool]
         )
 
-      assert %Req.Request{} = request
-      assert request.options[:tools] == [tool]
+      assert %ReqLLM.HTTP.Request{} = request
+      assert request.private[:options][:tools] == [tool]
     end
 
     test "equivalent keyword and map schemas produce same OpenAI format" do
-      # Keyword schema
       keyword_tool =
         Tool.new!(
           name: "test_kw",
@@ -494,7 +483,6 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
           callback: fn _ -> {:ok, %{}} end
         )
 
-      # Equivalent map schema
       map_schema = %{
         "type" => "object",
         "properties" => %{
@@ -552,7 +540,6 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       params = body[:tools] |> hd() |> get_in(["function", "parameters"])
 
-      # Top-level IS enforced
       assert params["additionalProperties"] == false
       assert Enum.sort(params["required"]) == ["address", "name"]
 
@@ -592,9 +579,13 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
         )
 
       schema =
-        get_in(request.options, [:provider_options, :response_format, :json_schema, :schema])
+        get_in(request.private[:options], [
+          :provider_options,
+          :response_format,
+          :json_schema,
+          :schema
+        ])
 
-      # Top-level IS enforced
       assert schema["additionalProperties"] == false
       assert Enum.sort(schema["required"]) == ["metadata", "name"]
 

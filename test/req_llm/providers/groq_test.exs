@@ -3,7 +3,7 @@ defmodule ReqLLM.Providers.GroqTest do
   Provider-level tests for Groq implementation.
 
   Tests the provider contract directly without going through Generation layer.
-  Focus: prepare_request -> attach -> request -> decode pipeline.
+  Focus: prepare_request -> build_body -> decode_response pipeline.
   """
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Groq, async: true
@@ -19,7 +19,7 @@ defmodule ReqLLM.Providers.GroqTest do
       id: "openai/gpt-oss-120b",
       model: "openai/gpt-oss-120b",
       provider: :groq,
-      capabilities: %{chat: true, streaming: true},
+      capabilities: %{chat: true, streaming: %{text: true}},
       limits: %{context: 131_072, output: 8192}
     }
   end
@@ -72,21 +72,18 @@ defmodule ReqLLM.Providers.GroqTest do
       {:ok, model} = ReqLLM.model("groq:llama-3.1-8b-instant")
       prompt = "Hello world"
 
-      # Unsupported operation
       {:error, error} = Groq.prepare_request(:unsupported, model, prompt, [])
       assert %ReqLLM.Error.Invalid.Parameter{} = error
 
-      # Provider mismatch
       {:ok, wrong_model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
 
-      assert_raise ReqLLM.Error.Invalid.Provider, fn ->
-        Req.new() |> Groq.attach(wrong_model, [])
-      end
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               Groq.prepare_request(:chat, wrong_model, prompt, [])
     end
   end
 
   describe "body encoding & context translation" do
-    test "encode_body preserves atom tool_choice values" do
+    test "build_body preserves atom tool_choice values" do
       {:ok, model} = ReqLLM.model("groq:llama-3.1-8b-instant")
       context = context_fixture()
 
@@ -101,56 +98,46 @@ defmodule ReqLLM.Providers.GroqTest do
         )
 
       for tool_choice <- [:auto, :none, :required] do
-        mock_request = %Req.Request{
-          options: [
-            context: context,
-            model: model.model,
+        body =
+          Groq.build_body(:chat, model, context,
             stream: false,
             tools: [tool],
             tool_choice: tool_choice
-          ]
-        }
+          )
 
-        updated_request = Groq.encode_body(mock_request)
-        assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+        decoded = decoded_request_body(body)
 
         assert is_list(decoded["tools"])
         assert decoded["tool_choice"] == to_string(tool_choice)
       end
     end
 
-    test "encode_body with response_format" do
+    test "build_body with response_format" do
       {:ok, model} = ReqLLM.model("groq:llama-3.1-8b-instant")
       context = context_fixture()
 
       response_format = %{type: "json_object"}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Groq.build_body(:chat, model, context,
           stream: false,
           response_format: response_format
-        ]
-      }
+        )
 
-      updated_request = Groq.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["response_format"] == %{"type" => "json_object"}
     end
 
-    test "encode_body provider-specific options with skip values" do
+    test "build_body provider-specific options with skip values" do
       {:ok, model} = ReqLLM.model("groq:llama-3.1-8b-instant")
       context = context_fixture()
 
       test_cases = [
-        # Skip values should not appear in JSON
         {[service_tier: "auto"], fn json -> refute Map.has_key?(json, "service_tier") end},
         {[reasoning_effort: "default"],
          fn json -> refute Map.has_key?(json, "reasoning_effort") end},
-        # Non-skip values should appear
         {[service_tier: "performance"],
          fn json -> assert json["service_tier"] == "performance" end},
         {[reasoning_effort: "high"], fn json -> assert json["reasoning_effort"] == "high" end},
@@ -162,15 +149,13 @@ defmodule ReqLLM.Providers.GroqTest do
       ]
 
       for {provider_opts, assertion} <- test_cases do
-        options = [context: context, model: model.model, stream: false] ++ provider_opts
-        mock_request = %Req.Request{options: options}
-        updated_request = Groq.encode_body(mock_request)
-        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        body = Groq.build_body(:chat, model, context, [stream: false] ++ provider_opts)
+        decoded = decoded_request_body(body)
         assertion.(decoded)
       end
     end
 
-    test "encode_body handles standard OpenAI options" do
+    test "build_body handles standard OpenAI options" do
       {:ok, model} = ReqLLM.model("groq:llama-3.1-8b-instant")
       context = context_fixture()
 
@@ -193,27 +178,20 @@ defmodule ReqLLM.Providers.GroqTest do
       ]
 
       for {options, assertion} <- test_cases do
-        full_options = [context: context, model: model.model, stream: false] ++ options
-        mock_request = %Req.Request{options: full_options}
-        updated_request = Groq.encode_body(mock_request)
-        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        body = Groq.build_body(:chat, model, context, [stream: false] ++ options)
+        decoded = decoded_request_body(body)
         assertion.(decoded)
       end
     end
 
-    test "encode_body omits unsupported reasoning fields from assistant history" do
-      mock_request = %Req.Request{
-        options: [
-          context: reasoning_context(),
-          model: "openai/gpt-oss-120b",
+    test "build_body omits unsupported reasoning fields from assistant history" do
+      body =
+        Groq.build_body(:chat, groq_gpt_oss_model(), reasoning_context(),
           stream: false,
           reasoning_effort: "high"
-        ]
-      }
+        )
 
-      updated_request = Groq.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
+      decoded = decoded_request_body(body)
       assistant_message = Enum.find(decoded["messages"], &(&1["role"] == "assistant"))
 
       assert decoded["reasoning_effort"] == "high"
@@ -222,20 +200,14 @@ defmodule ReqLLM.Providers.GroqTest do
       refute Map.has_key?(assistant_message, "reasoning_details")
     end
 
-    test "attach_stream omits unsupported reasoning fields from assistant history" do
+    test "prepare_request streaming omits unsupported reasoning fields from assistant history" do
       {:ok, request} =
-        Groq.attach_stream(
-          groq_gpt_oss_model(),
-          reasoning_context(),
-          [reasoning_effort: :high],
-          ReqLLM.Finch
+        Groq.prepare_request(:chat, groq_gpt_oss_model(), reasoning_context(),
+          stream: true,
+          reasoning_effort: :high
         )
 
-      decoded =
-        request.body
-        |> IO.iodata_to_binary()
-        |> Jason.decode!()
-
+      decoded = decoded_request_body(request)
       assistant_message = Enum.find(decoded["messages"], &(&1["role"] == "assistant"))
 
       assert decoded["stream"] == true
@@ -247,65 +219,34 @@ defmodule ReqLLM.Providers.GroqTest do
   end
 
   describe "response decoding & normalization" do
-    test "decode_response handles streaming responses" do
-      # Create a mock Req response with streaming body
-      mock_resp = %Req.Response{
-        status: 200,
-        body: []
-      }
+    test "decode_stream_event handles streaming chunks" do
+      {:ok, model} = ReqLLM.model("groq:llama-3.1-8b-instant")
 
-      # Create a mock request with context and model and real-time stream
-      context = context_fixture()
-      model = "llama-3.1-8b-instant"
+      events = [
+        %{data: %{"choices" => [%{"delta" => %{"content" => "Hello"}}]}},
+        %{data: %{"choices" => [%{"delta" => %{"content" => " world"}}]}},
+        %{data: %{"choices" => [%{"finish_reason" => "stop"}]}},
+        %{data: "[DONE]"}
+      ]
 
-      # Mock the real-time stream that would be created by the Stream step
-      mock_stream = ["Hello", " world", "!"]
+      chunks = Enum.flat_map(events, &Groq.decode_stream_event(&1, model))
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: true, model: model],
-        private: %{real_time_stream: mock_stream}
-      }
-
-      # Test decode_response directly
-      {req, resp} = Groq.decode_response({mock_req, mock_resp})
-
-      assert req == mock_req
-      assert %ReqLLM.Response{} = resp.body
-
-      response = resp.body
-      assert response.stream? == true
-      assert response.stream == mock_stream
-      assert response.model == model
-
-      # Verify context is preserved (original messages only in streaming)
-      assert length(response.context.messages) == 2
-
-      # Verify stream structure and processing
-      assert response.usage == %{
-               input_tokens: 0,
-               output_tokens: 0,
-               total_tokens: 0,
-               cached_tokens: 0,
-               reasoning_tokens: 0
-             }
-
-      assert response.finish_reason == nil
-      assert is_map(response.provider_meta)
-      # In test scenario with mock stream, no http_task is created
+      assert [
+               %ReqLLM.StreamChunk{type: :content, text: "Hello"},
+               %ReqLLM.StreamChunk{type: :content, text: " world"},
+               %ReqLLM.StreamChunk{type: :meta, metadata: %{finish_reason: :stop}},
+               %ReqLLM.StreamChunk{type: :meta, metadata: %{terminal?: true}}
+             ] = chunks
     end
   end
 
   describe "option translation" do
     test "provider uses default translate_options/3" do
-      # Groq uses default pass-through translate_options implementation
       assert function_exported?(Groq, :translate_options, 3)
     end
 
     test "provider-specific option handling" do
-      # Test that provider-specific options are present in the provider schema
       schema_keys = Groq.provider_schema().schema |> Keyword.keys()
-
-      # Test that these options are supported
       supported_opts = Groq.supported_provider_options()
 
       for provider_option <- schema_keys do

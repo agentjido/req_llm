@@ -5,6 +5,8 @@ defmodule ReqLLM.RerankTest do
 
   import ReqLLM.Test.Helpers, only: [pricing_from_cost: 1]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Rerank
 
   defp setup_telemetry do
@@ -71,16 +73,16 @@ defmodule ReqLLM.RerankTest do
     setup do
       setup_telemetry()
 
-      Req.Test.stub(__MODULE__.SingleBatch, fn conn ->
-        body = conn.body_params
+      HTTPTest.stub(__MODULE__.SingleBatch, fn req ->
+        body = req.body |> IO.iodata_to_binary() |> Jason.decode!()
 
-        assert conn.request_path == "/v2/rerank"
+        assert Request.build_uri(req).path == "/v2/rerank"
         assert body["model"] == "rerank-v3.5"
         assert body["query"] == "capital of the United States?"
         assert body["documents"] == ["Carson City", "Washington, D.C.", "Saipan"]
         assert body["top_n"] == 2
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "id" => "rerank-single",
           "results" => [
             %{"index" => 1, "relevance_score" => 0.99},
@@ -94,8 +96,8 @@ defmodule ReqLLM.RerankTest do
         })
       end)
 
-      Req.Test.stub(__MODULE__.Batching, fn conn ->
-        body = conn.body_params
+      HTTPTest.stub(__MODULE__.Batching, fn req ->
+        body = req.body |> IO.iodata_to_binary() |> Jason.decode!()
 
         response =
           case body["documents"] do
@@ -123,7 +125,7 @@ defmodule ReqLLM.RerankTest do
               }
           end
 
-        Req.Test.json(conn, response)
+        HTTPTest.json(response)
       end)
 
       :ok
@@ -162,7 +164,7 @@ defmodule ReqLLM.RerankTest do
           query: "capital of the United States?",
           documents: ["Carson City", "Washington, D.C.", "Saipan"],
           top_n: 2,
-          req_http_options: [plug: {Req.Test, __MODULE__.SingleBatch}]
+          http_options: [adapter: {HTTPTest, __MODULE__.SingleBatch}]
         )
 
       assert %ReqLLM.RerankResponse{} = response
@@ -191,7 +193,7 @@ defmodule ReqLLM.RerankTest do
           documents: ["Doc 1", "Doc 2", "Doc 3", "Doc 4"],
           batch_size: 2,
           top_n: 2,
-          req_http_options: [plug: {Req.Test, __MODULE__.Batching}]
+          http_options: [adapter: {HTTPTest, __MODULE__.Batching}]
         )
 
       assert response.id == "rerank-batch-1, rerank-batch-2"
@@ -221,7 +223,7 @@ defmodule ReqLLM.RerankTest do
           query: "capital of the United States?",
           documents: ["Carson City", "Washington, D.C.", "Saipan"],
           top_n: 2,
-          req_http_options: [plug: {Req.Test, __MODULE__.SingleBatch}]
+          http_options: [adapter: {HTTPTest, __MODULE__.SingleBatch}]
         )
 
       assert response.meta == %{
@@ -237,10 +239,8 @@ defmodule ReqLLM.RerankTest do
     end
 
     test "returns request errors for non-success responses" do
-      Req.Test.stub(__MODULE__.HTTPError, fn conn ->
-        conn
-        |> Plug.Conn.put_status(500)
-        |> Req.Test.json(%{"error" => %{"message" => "server error"}})
+      HTTPTest.stub(__MODULE__.HTTPError, fn _req ->
+        HTTPTest.json(500, %{"error" => %{"message" => "server error"}})
       end)
 
       assert {:error, %ReqLLM.Error.API.Request{status: 500, response_body: body}} =
@@ -249,15 +249,15 @@ defmodule ReqLLM.RerankTest do
                  query: "capital of the United States?",
                  documents: ["Carson City", "Washington, D.C.", "Saipan"],
                  max_retries: 0,
-                 req_http_options: [plug: {Req.Test, __MODULE__.HTTPError}]
+                 http_options: [adapter: {HTTPTest, __MODULE__.HTTPError}]
                )
 
       assert body == %{"error" => %{"message" => "server error"}}
     end
 
     test "returns response errors for malformed rerank payloads" do
-      Req.Test.stub(__MODULE__.InvalidPayload, fn conn ->
-        Req.Test.json(conn, %{"results" => [%{"index" => "bad", "relevance_score" => 0.9}]})
+      HTTPTest.stub(__MODULE__.InvalidPayload, fn _req ->
+        HTTPTest.json(%{"results" => [%{"index" => "bad", "relevance_score" => 0.9}]})
       end)
 
       assert {:error, %ReqLLM.Error.API.Response{reason: "Invalid rerank response format"}} =
@@ -265,13 +265,13 @@ defmodule ReqLLM.RerankTest do
                  %{provider: :cohere, id: "rerank-v3.5"},
                  query: "capital of the United States?",
                  documents: ["Carson City", "Washington, D.C.", "Saipan"],
-                 req_http_options: [plug: {Req.Test, __MODULE__.InvalidPayload}]
+                 http_options: [adapter: {HTTPTest, __MODULE__.InvalidPayload}]
                )
     end
 
     test "returns response errors when rerank indices do not map to documents" do
-      Req.Test.stub(__MODULE__.OutOfRangePayload, fn conn ->
-        Req.Test.json(conn, %{"results" => [%{"index" => 9, "relevance_score" => 0.9}]})
+      HTTPTest.stub(__MODULE__.OutOfRangePayload, fn _req ->
+        HTTPTest.json(%{"results" => [%{"index" => 9, "relevance_score" => 0.9}]})
       end)
 
       assert {:error, %ReqLLM.Error.API.Response{reason: "Invalid rerank response format"}} =
@@ -279,7 +279,7 @@ defmodule ReqLLM.RerankTest do
                  %{provider: :cohere, id: "rerank-v3.5"},
                  query: "capital of the United States?",
                  documents: ["Carson City", "Washington, D.C.", "Saipan"],
-                 req_http_options: [plug: {Req.Test, __MODULE__.OutOfRangePayload}]
+                 http_options: [adapter: {HTTPTest, __MODULE__.OutOfRangePayload}]
                )
     end
 
@@ -302,7 +302,7 @@ defmodule ReqLLM.RerankTest do
                  query: "capital of the United States?",
                  documents: ["Carson City", "Washington, D.C.", "Saipan"],
                  top_n: 2,
-                 req_http_options: [plug: {Req.Test, __MODULE__.SingleBatch}]
+                 http_options: [adapter: {HTTPTest, __MODULE__.SingleBatch}]
                )
 
       assert response.id == "rerank-single"
@@ -322,8 +322,8 @@ defmodule ReqLLM.RerankTest do
 
   describe "rerank!/2" do
     test "returns responses on success" do
-      Req.Test.stub(__MODULE__.BangSingleBatch, fn conn ->
-        Req.Test.json(conn, %{
+      HTTPTest.stub(__MODULE__.BangSingleBatch, fn _req ->
+        HTTPTest.json(%{
           "id" => "rerank-single",
           "results" => [%{"index" => 0, "relevance_score" => 0.99}]
         })
@@ -334,7 +334,7 @@ defmodule ReqLLM.RerankTest do
           %{provider: :cohere, id: "rerank-v3.5"},
           query: "capital",
           documents: ["Washington, D.C."],
-          req_http_options: [plug: {Req.Test, __MODULE__.BangSingleBatch}]
+          http_options: [adapter: {HTTPTest, __MODULE__.BangSingleBatch}]
         )
 
       assert response.results == [

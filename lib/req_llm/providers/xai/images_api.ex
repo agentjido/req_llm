@@ -5,62 +5,49 @@ defmodule ReqLLM.Providers.XAI.ImagesAPI do
   Implements request/response handling for xAI image generation.
   """
 
-  @behaviour ReqLLM.Providers.OpenAI.API
-
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Response
 
-  @impl true
+  @spec path() :: String.t()
   def path, do: "/images/generations"
 
-  @impl true
-  def encode_body(request) do
-    opts = if is_map(request.options), do: request.options, else: Map.new(request.options)
+  @spec build_body(atom(), LLMDB.Model.t() | String.t(), String.t() | nil, keyword() | map()) ::
+          map()
+  def build_body(:image, model, prompt, opts) do
+    opts_map = to_options_map(opts)
 
-    body =
-      %{
-        "model" => opts[:model],
-        "prompt" => opts[:prompt],
-        "n" => opts[:n] || 1,
-        "response_format" => xai_response_format(opts[:response_format])
-      }
-      |> maybe_put_string("aspect_ratio", opts[:aspect_ratio])
-
-    request
-    |> put_in([Access.key!(:options), :json], body)
+    %{
+      "model" => model_id(model) || opts_map[:model],
+      "prompt" => prompt || opts_map[:prompt],
+      "n" => opts_map[:n] || 1,
+      "response_format" => xai_response_format(opts_map[:response_format])
+    }
+    |> maybe_put_string("aspect_ratio", opts_map[:aspect_ratio])
   end
 
-  @impl true
-  def decode_response({req, resp}) do
+  @spec decode_response(Request.t(), HTTPResponse.t()) ::
+          {:ok, Response.t()} | {:error, Exception.t()}
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
     case resp.status do
       200 ->
         body = ensure_parsed_body(resp.body)
-        merged_response = decode_images_response(req, body)
-        {req, %{resp | body: merged_response}}
+        {:ok, decode_images_response(req, body)}
 
       status ->
-        err =
-          ReqLLM.Error.API.Response.exception(
-            reason: "xAI Images API error",
-            status: status,
-            response_body: resp.body
-          )
-
-        {req, err}
+        {:error,
+         ReqLLM.Error.API.Response.exception(
+           reason: "xAI Images API error",
+           status: status,
+           headers: HTTPResponse.take_headers(resp, ["retry-after"]),
+           response_body: resp.body
+         )}
     end
-  end
-
-  @impl true
-  def decode_stream_event(_event, _model), do: []
-
-  @impl true
-  def attach_stream(_model, _context, _opts, _finch_name) do
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(parameter: "streaming not supported for :image")}
   end
 
   defp decode_images_response(req, %{} = body) do
@@ -81,8 +68,10 @@ defmodule ReqLLM.Providers.XAI.ImagesAPI do
 
     base_response = %Response{
       id: image_response_id(),
-      model: req.options[:model] || "unknown",
-      context: req.options[:context] || %Context{messages: []},
+      model: request_model_id(req),
+      context:
+        Request.get_private(req, :context) || Request.get_option(req, :context) ||
+          %Context{messages: []},
       message: message,
       object: nil,
       stream?: false,
@@ -132,6 +121,20 @@ defmodule ReqLLM.Providers.XAI.ImagesAPI do
   end
 
   defp maybe_put_string(body, _key, _), do: body
+
+  defp request_model_id(req) do
+    model_id(Request.get_private(req, :model) || Request.get_private(req, :req_llm_model)) ||
+      Request.get_option(req, :model) ||
+      "unknown"
+  end
+
+  defp model_id(%LLMDB.Model{} = model), do: model.provider_model_id || model.id
+  defp model_id(id) when is_binary(id), do: id
+  defp model_id(_other), do: nil
+
+  defp to_options_map(opts) when is_map(opts), do: opts
+  defp to_options_map(opts) when is_list(opts), do: Map.new(opts)
+  defp to_options_map(_other), do: %{}
 
   defp image_response_id do
     "img_" <> (:crypto.strong_rand_bytes(12) |> Base.url_encode64(padding: false))

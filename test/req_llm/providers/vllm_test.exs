@@ -18,9 +18,9 @@ defmodule ReqLLM.Providers.VLLMTest do
     assert {:ok, request} =
              VLLM.prepare_request(:embedding, model, "Follow the white rabbit.", dimensions: 32)
 
-    assert request.url.path == "/embeddings"
+    assert request.url == "/embeddings"
     assert request.method == :post
-    assert VLLM.build_body(request).dimensions == 32
+    assert decoded_request_body(request)["dimensions"] == 32
   end
 
   test "encodes tools for OpenAI-compatible servers" do
@@ -34,16 +34,9 @@ defmodule ReqLLM.Providers.VLLMTest do
         callback: fn _ -> {:ok, "sunny"} end
       )
 
-    request = %Req.Request{
-      options: [
-        context: context_fixture(),
-        model: model.model,
-        stream: false,
-        tools: [tool]
-      ]
-    }
-
-    body = request |> VLLM.encode_body() |> ReqLLM.Test.Helpers.json_body()
+    body =
+      VLLM.build_body(:chat, model, context_fixture(), stream: false, tools: [tool])
+      |> decoded_request_body()
 
     assert [%{"function" => %{"name" => "get_weather"}}] = body["tools"]
   end

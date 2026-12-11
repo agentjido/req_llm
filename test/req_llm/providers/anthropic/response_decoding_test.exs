@@ -114,47 +114,35 @@ defmodule ReqLLM.Providers.Anthropic.ResponseDecodingTest do
     end
 
     test "decode_response handles non-streaming responses" do
-      # Create a mock Anthropic-format response
       mock_json_response = anthropic_format_json_fixture()
-
-      # Create a mock Req response
-      mock_resp = %Req.Response{
-        status: 200,
-        body: mock_json_response
-      }
-
-      # Create a mock request with context
+      mock_resp = http_response(200, mock_json_response)
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
-      mock_req = %Req.Request{
-        options: [context: context, stream: false, id: "anthropic:claude-sonnet-4-5-20250929"]
-      }
+      mock_req =
+        http_request(
+          method: :post,
+          options: %{stream: false, model: model.id},
+          private: %{model: model, context: context, operation: :chat}
+        )
 
-      # Test decode_response directly
-      {req, resp} = Anthropic.decode_response({mock_req, mock_resp})
+      assert {:ok, %ReqLLM.Response{} = response} =
+               Anthropic.decode_response(mock_req, mock_resp)
 
-      assert req == mock_req
-      assert %ReqLLM.Response{} = resp.body
-
-      response = resp.body
       assert is_binary(response.id)
       assert response.model == model.model
       assert response.stream? == false
 
-      # Verify message normalization
       assert response.message.role == :assistant
       text = ReqLLM.Response.text(response)
       assert is_binary(text)
       assert String.length(text) > 0
       assert response.finish_reason in [:stop, :length]
 
-      # Verify usage normalization
       assert is_integer(response.usage.input_tokens)
       assert is_integer(response.usage.output_tokens)
       assert is_integer(response.usage.total_tokens)
 
-      # Verify context advancement (original + assistant)
       assert length(response.context.messages) == 3
       assert List.last(response.context.messages).role == :assistant
     end
@@ -228,21 +216,18 @@ defmodule ReqLLM.Providers.Anthropic.ResponseDecodingTest do
         response.usage.reasoning_tokens
       end
 
-      # The shape the Messages API actually returns for adaptive thinking.
       assert decode.(%{
                "input_tokens" => 5,
                "output_tokens" => 210,
                "output_tokens_details" => %{"thinking_tokens" => 192}
              }) == 192
 
-      # The pre-existing top-level field keeps working.
       assert decode.(%{
                "input_tokens" => 5,
                "output_tokens" => 210,
                "reasoning_output_tokens" => 192
              }) == 192
 
-      # Absent from both places: zero rather than nil.
       assert decode.(%{"input_tokens" => 5, "output_tokens" => 2}) == 0
     end
   end

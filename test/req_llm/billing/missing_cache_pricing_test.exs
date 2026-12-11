@@ -1,6 +1,8 @@
 defmodule ReqLLM.MissingCachePricingTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Usage.Cost
 
   defmodule InProcess do
@@ -88,8 +90,17 @@ defmodule ReqLLM.MissingCachePricingTest do
       usage: usage()
     }
 
-    request = %Req.Request{options: %{}, private: %{req_llm_model: model}}
-    {_, sync} = ReqLLM.Step.Usage.handle({request, %Req.Response{body: body}})
+    request =
+      HTTPRequest.new(
+        method: :post,
+        url: "https://openrouter.ai/api/v1/chat/completions",
+        options: %{
+          adapter: fn _req -> {:ok, HTTPResponse.new(status: 200, body: body)} end
+        },
+        private: %{req_llm_model: model}
+      )
+
+    {:ok, sync} = ReqLLM.Runtime.execute_prepared(request, :infinity, &{:ok, &1})
     expected = %{status: :unknown, reason: {:missing_component, :cache_read}}
     assert sync.body.usage.pricing == expected
     assert sync.private.req_llm.usage.pricing == expected

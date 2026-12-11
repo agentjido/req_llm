@@ -1,6 +1,10 @@
 defmodule ReqLLM.Providers.ContractTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response
+  alias ReqLLM.Test.Helpers
+
   @contracts [
     {ReqLLM.Providers.AlibabaCN, :alibaba_cn, "https://dashscope.aliyuncs.com/compatible-mode/v1",
      "DASHSCOPE_API_KEY"},
@@ -186,82 +190,82 @@ defmodule ReqLLM.Providers.ContractTest do
     test "#{provider_id} wires OpenAI-compatible chat requests" do
       model = compatible_model(@provider_id, @model_id)
 
-      assert {:ok, %Req.Request{} = request} =
+      assert {:ok, %Request{} = request} =
                @provider.prepare_request(:chat, model, "Hello", temperature: 0.7)
 
       assert request.method == :post
-      assert request.url.path == "/chat/completions"
-      assert request.options[:base_url] == @base_url
+      assert String.ends_with?(Request.build_uri(request).path || "", "/chat/completions")
+      assert request.base_url == @base_url
 
       assert {:ok, overridden} =
                @provider.prepare_request(:chat, model, "Hello",
                  base_url: "https://proxy.example.com/v1"
                )
 
-      assert overridden.options[:base_url] == "https://proxy.example.com/v1"
+      assert overridden.base_url == "https://proxy.example.com/v1"
     end
 
-    test "#{provider_id} wires OpenAI-compatible authentication and pipeline steps" do
+    test "#{provider_id} wires OpenAI-compatible authentication and body options" do
       model = compatible_model(@provider_id, @model_id)
 
-      request =
-        @provider.attach(Req.new(), model,
-          api_key: "contract-key",
-          temperature: 0.5,
-          max_tokens: 50
-        )
+      assert {:ok, %Request{} = request} =
+               @provider.prepare_request(:chat, model, "Hello",
+                 api_key: "contract-key",
+                 temperature: 0.5,
+                 max_tokens: 50
+               )
 
-      assert request.headers["authorization"] == ["Bearer contract-key"]
-      assert request.options[:model] == model.model
-      assert request.options[:temperature] == 0.5
-      assert request.options[:max_tokens] == 50
-      assert :llm_encode_body in Keyword.keys(request.request_steps)
-      assert :llm_decode_response in Keyword.keys(request.response_steps)
+      assert Request.get_header(request, "authorization") == "Bearer contract-key"
+
+      body = Helpers.decoded_request_body(request)
+      assert body["model"] == model.model
+      assert body["temperature"] == 0.5
+      assert (body["max_tokens"] || body["max_completion_tokens"]) == 50
     end
 
     test "#{provider_id} wires OpenAI-compatible request and response codecs" do
       model = compatible_model(@provider_id, @model_id)
+      context = ReqLLM.ProviderCase.context_fixture()
 
-      request = %Req.Request{
-        options: [
-          context: ReqLLM.ProviderCase.context_fixture(),
-          model: model.model,
-          stream: false,
-          temperature: 0.7
-        ]
-      }
+      encoded =
+        build_contract_body(@provider, model, context, stream: false, temperature: 0.7)
 
-      encoded = @provider.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      iodata = Helpers.json_iodata(encoded)
+      body = Helpers.json_body(encoded)
 
-      assert is_binary(IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(encoded)))
-      ReqLLM.ProviderCase.assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(encoded))
+      assert is_binary(IO.iodata_to_binary(iodata))
+      ReqLLM.ProviderCase.assert_no_duplicate_json_keys(iodata)
       assert body["model"] == @model_id
       assert [%{"role" => "system"}, %{"role" => "user"}] = body["messages"]
       assert body["stream"] == false
       assert body["temperature"] == 0.7
       refute Map.has_key?(body, "tools")
 
-      response = %Req.Response{
-        status: 200,
-        body:
-          ReqLLM.ProviderCase.openai_format_json_fixture(
-            model: @model_id,
-            content: "contract response"
-          )
-      }
+      http_response =
+        Response.new(
+          status: 200,
+          body:
+            ReqLLM.ProviderCase.openai_format_json_fixture(
+              model: @model_id,
+              content: "contract response"
+            )
+        )
 
-      request = %Req.Request{
-        options: [
-          context: ReqLLM.ProviderCase.context_fixture(),
-          model: @model_id,
-          operation: :chat
-        ]
-      }
+      request =
+        Request.new(
+          method: :post,
+          options: %{model: @model_id, operation: :chat},
+          private: %{
+            model: model,
+            req_llm_model: model,
+            context: context,
+            operation: :chat
+          }
+        )
 
-      {_request, decoded} = @provider.decode_response({request, response})
+      assert {:ok, %ReqLLM.Response{} = response} =
+               @provider.decode_response(request, http_response)
 
-      assert %ReqLLM.Response{} = response = decoded.body
       assert is_binary(response.id)
       assert response.model == @model_id
       assert response.stream? == false
@@ -276,6 +280,7 @@ defmodule ReqLLM.Providers.ContractTest do
 
     test "#{provider_id} encodes OpenAI-compatible tools and tool choice" do
       model = compatible_model(@provider_id, @model_id)
+      context = ReqLLM.ProviderCase.context_fixture()
 
       tool =
         ReqLLM.Tool.new!(
@@ -285,19 +290,10 @@ defmodule ReqLLM.Providers.ContractTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      request = %Req.Request{
-        options: [
-          context: ReqLLM.ProviderCase.context_fixture(),
-          model: model.model,
-          stream: false,
-          tools: [tool]
-        ]
-      }
+      encoded = build_contract_body(@provider, model, context, stream: false, tools: [tool])
+      body = Helpers.json_body(encoded)
 
-      encoded = @provider.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      ReqLLM.ProviderCase.assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(encoded))
+      ReqLLM.ProviderCase.assert_no_duplicate_json_keys(Helpers.json_iodata(encoded))
       refute Map.has_key?(body, "tool_choice")
 
       assert [
@@ -315,19 +311,14 @@ defmodule ReqLLM.Providers.ContractTest do
                }
              ] = body["tools"]
 
-      chosen_request = %{
-        request
-        | options:
-            Keyword.put(request.options, :tool_choice, %{
-              type: "function",
-              function: %{name: "contract_tool"}
-            })
-      }
-
       chosen_body =
-        chosen_request
-        |> @provider.encode_body()
-        |> ReqLLM.Test.Helpers.json_body()
+        @provider
+        |> build_contract_body(model, context,
+          stream: false,
+          tools: [tool],
+          tool_choice: %{type: "function", function: %{name: "contract_tool"}}
+        )
+        |> Helpers.json_body()
 
       assert chosen_body["tool_choice"] == %{
                "type" => "function",
@@ -373,11 +364,19 @@ defmodule ReqLLM.Providers.ContractTest do
           {[base_url: "https://api.uberllm.dev/v1"], "api.uberllm.dev"}
         ] do
       assert {:ok, request} = provider.prepare_request(:chat, model, context, request_opts)
-      assert request.options[:base_url] == "https://#{host}/v1"
+      assert request.base_url == "https://#{host}/v1"
 
-      assert {:ok, stream} = provider.attach_stream(model, context, request_opts, ReqLLM.Finch)
-      assert stream.host == host
-      assert stream.path == "/v1/chat/completions"
+      assert {:ok, stream} =
+               provider.prepare_request(
+                 :chat,
+                 model,
+                 context,
+                 Keyword.put(request_opts, :stream, true)
+               )
+
+      uri = Request.build_uri(stream)
+      assert uri.host == host
+      assert uri.path == "/v1/chat/completions"
     end
   end
 
@@ -421,9 +420,8 @@ defmodule ReqLLM.Providers.ContractTest do
     test "#{provider_id} rejects a model from another provider" do
       wrong_model = %LLMDB.Model{id: "gpt-4", model: "gpt-4", provider: :openai}
 
-      assert_raise ReqLLM.Error.Invalid.Provider, fn ->
-        @provider.attach(Req.new(), wrong_model, api_key: "contract-key")
-      end
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               @provider.prepare_request(:chat, wrong_model, "Hello", api_key: "contract-key")
     end
   end
 
@@ -442,12 +440,12 @@ defmodule ReqLLM.Providers.ContractTest do
                  compiled_schema: schema
                )
 
-      assert low_limit_request.options[:max_tokens] == 200
+      assert low_limit_request.private[:options][:max_tokens] == 200
 
       assert {:ok, default_limit_request} =
                @provider.prepare_request(:object, model, context, compiled_schema: schema)
 
-      assert default_limit_request.options[:max_tokens] == model.limits.output
+      assert default_limit_request.private[:options][:max_tokens] == model.limits.output
 
       assert {:ok, sufficient_limit_request} =
                @provider.prepare_request(:object, model, context,
@@ -455,8 +453,18 @@ defmodule ReqLLM.Providers.ContractTest do
                  compiled_schema: schema
                )
 
-      assert sufficient_limit_request.options[:max_tokens] == 1000
+      assert sufficient_limit_request.private[:options][:max_tokens] == 1000
     end
+  end
+
+  defp build_contract_body(provider, model, context, opts) do
+    body =
+      case provider.build_body(:chat, model, context, opts) do
+        {:ok, map} -> map
+        map when is_map(map) -> map
+      end
+
+    ReqLLM.Schema.apply_property_ordering(body)
   end
 
   defp private_for_model(nil), do: %{}
@@ -474,22 +482,20 @@ defmodule ReqLLM.Providers.ContractTest do
     @reason reason
 
     test "#{provider_id} decodes non-success API responses" do
-      private = private_for_model(@private_model_spec)
+      context = ReqLLM.ProviderCase.context_fixture()
+      private = Map.put(private_for_model(@private_model_spec), :context, context)
 
-      request = %Req.Request{
-        options:
-          Keyword.put(
-            [context: ReqLLM.ProviderCase.context_fixture()],
-            @model_option,
-            @model_id
-          ),
-        private: private
-      }
+      request =
+        Request.new(
+          method: :post,
+          options: Map.new([{@model_option, @model_id}, {:context, context}]),
+          private: private
+        )
 
-      response = %Req.Response{status: @status, body: @body}
+      response = Response.new(status: @status, body: @body)
 
-      assert {^request, %ReqLLM.Error.API.Response{} = error} =
-               @provider.decode_response({request, response})
+      assert {:error, %ReqLLM.Error.API.Response{} = error} =
+               @provider.decode_response(request, response)
 
       assert error.status == @status
       assert error.reason == @reason

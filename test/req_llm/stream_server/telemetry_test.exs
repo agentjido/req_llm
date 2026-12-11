@@ -102,9 +102,7 @@ defmodule ReqLLM.StreamServer.TelemetryProvider do
   def decode_stream_event(_event, _model), do: []
 
   def prepare_request(_op, _model, _data, _opts), do: {:error, :not_implemented}
-  def attach(_req, _model, _opts), do: {:error, :not_implemented}
-  def encode_body(_req), do: {:error, :not_implemented}
-  def decode_response(_resp), do: {:error, :not_implemented}
+  def decode_response(_req, _resp), do: {:error, :not_implemented}
 end
 
 defmodule ReqLLM.StreamServer.TelemetryTest do
@@ -114,6 +112,20 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
   import ReqLLM.Test.StreamServerHelpers
 
   alias ReqLLM.StreamServer
+
+  defmodule FastInProcessProvider do
+    @moduledoc false
+
+    def stream_transport(_model, _opts), do: :in_process
+
+    def attach_in_process_stream(_model, _context, _opts) do
+      {:ok,
+       [
+         ReqLLM.StreamChunk.text("answer"),
+         ReqLLM.StreamChunk.meta(%{finish_reason: :stop, terminal?: true})
+       ]}
+    end
+  end
 
   @events [
     [:req_llm, :request, :start],
@@ -151,7 +163,7 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
     :ok
   end
 
-  test "buffers retry timing until telemetry context is installed" do
+  test "emits retry timing when telemetry context is installed" do
     model = reasoning_model()
     server = start_server(provider_mod: ReqLLM.StreamServer.TelemetryProvider, model: model)
 
@@ -164,11 +176,6 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
       http_status: 429
     }
 
-    StreamServer.retry_event(server, retry)
-
-    assert :sys.get_state(server).pending_retry_events == [retry]
-    refute_received {:telemetry_event, [:req_llm, :request, :retry], _, _}
-
     telemetry_context =
       model
       |> ReqLLM.Telemetry.new_context(
@@ -180,6 +187,7 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
       |> ReqLLM.Telemetry.start_request(%{})
 
     assert :ok = StreamServer.set_telemetry_context(server, telemetry_context)
+    StreamServer.retry_event(server, retry)
 
     assert_receive {:telemetry_event, [:req_llm, :request, :retry], measurements, metadata}
     assert measurements.duration == 100
@@ -225,53 +233,15 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
     refute_received {:telemetry_event, [:req_llm, :request, :stop], _, _}
   end
 
-  test "buffers fast HTTP events until streaming telemetry context is installed" do
+  test "installs telemetry before processing fast transport events" do
     model = reasoning_model()
-    server = start_server(provider_mod: ReqLLM.StreamServer.TelemetryProvider, model: model)
-    task = mock_http_task(server)
+    context = ReqLLM.Context.new([user("hello")])
 
-    :sys.replace_state(server, fn state ->
-      %{state | telemetry_pending?: true, status: :streaming}
-    end)
+    assert {:ok, response} =
+             ReqLLM.Streaming.start_stream(FastInProcessProvider, model, context, [])
 
-    StreamServer.http_event(server, {:status, 200})
-
-    producer =
-      Task.async(fn ->
-        StreamServer.http_event(
-          server,
-          {:data, "data: #{Jason.encode!(%{"type" => "content", "text" => "answer"})}\n\n"}
-        )
-
-        StreamServer.http_event(
-          server,
-          {:data, "data: #{Jason.encode!(%{"type" => "finish", "finish_reason" => "stop"})}\n\n"}
-        )
-
-        StreamServer.http_event(server, :done)
-      end)
-
-    assert %{pending_http_events: [_, _]} = await_pending_http_events(server, 2)
-    assert Process.alive?(producer.pid)
-
-    refute_received {:telemetry_event, [:req_llm, :request, :start], _, _}
-    refute_received {:telemetry_event, [:req_llm, :request, :stop], _, _}
-
-    telemetry_context =
-      model
-      |> ReqLLM.Telemetry.new_context(
-        [context: ReqLLM.Context.new([user("hello")])],
-        mode: :stream,
-        transport: :finch,
-        operation: :chat
-      )
-      |> ReqLLM.Telemetry.start_request(%{})
-
-    assert :ok = StreamServer.set_telemetry_context(server, telemetry_context)
-    assert :ok = Task.await(producer)
-    send(server, {:EXIT, task.pid, :normal})
-    assert {:ok, metadata} = StreamServer.await_metadata(server, 500)
-    assert metadata.finish_reason == :stop
+    assert ReqLLM.StreamResponse.text(response) == "answer"
+    assert ReqLLM.StreamResponse.finish_reason(response) == :stop
 
     assert_receive {:telemetry_event, [:req_llm, :request, :start], _, start_meta}
     assert_receive {:telemetry_event, [:req_llm, :request, :stop], _, stop_meta}
@@ -279,7 +249,7 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
     assert stop_meta.finish_reason == :stop
     refute Map.has_key?(stop_meta, :builtin_tool_timing)
 
-    StreamServer.cancel(server)
+    ReqLLM.StreamResponse.close(response)
   end
 
   test "emits streaming request, reasoning, and token usage events with shared request_id" do
@@ -680,22 +650,5 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
       id: "test-reasoning-model",
       capabilities: %{reasoning: %{enabled: true}}
     }
-  end
-
-  defp await_pending_http_events(server, count, attempts \\ 100)
-
-  defp await_pending_http_events(_server, _count, 0) do
-    flunk("pending HTTP events were not buffered")
-  end
-
-  defp await_pending_http_events(server, count, attempts) do
-    state = :sys.get_state(server)
-
-    if length(state.pending_http_events) >= count do
-      state
-    else
-      Process.sleep(5)
-      await_pending_http_events(server, count, attempts - 1)
-    end
   end
 end

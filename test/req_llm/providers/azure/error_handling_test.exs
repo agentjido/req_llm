@@ -10,22 +10,15 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
 
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [http_request: 1, http_response: 2]
+
   alias ReqLLM.Providers.Azure
 
   describe "decode_response error handling" do
     test "extracts error message from standard Azure error format" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
-          api_key: "test-api-key",
-          context: context,
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
+      request = decode_request(model, context)
 
       error_body = %{
         "error" => %{
@@ -35,11 +28,11 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
         }
       }
 
-      response = %Req.Response{status: 401, body: error_body}
+      response = http_response(401, error_body)
 
-      {_req, result} = Azure.decode_response({request, response})
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 401
       assert result.reason =~ "authentication_error"
       assert result.reason =~ "invalid_api_key"
@@ -48,24 +41,13 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
     test "extracts error message from simple error format" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
-          api_key: "test-api-key",
-          context: context,
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-
+      request = decode_request(model, context)
       error_body = %{"error" => %{"message" => "Rate limit exceeded"}}
+      response = http_response(429, error_body)
 
-      response = %Req.Response{status: 429, body: error_body}
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 429
       assert result.reason =~ "Rate limit exceeded"
     end
@@ -73,24 +55,12 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
     test "handles string error body" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
+      request = decode_request(model, context)
+      response = http_response(503, "Service unavailable")
 
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url])
-        |> Req.Request.merge_options(context: context)
-        |> Azure.attach(model,
-          api_key: "test-api-key",
-          context: context,
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      error_body = "Service unavailable"
-
-      response = %Req.Response{status: 503, body: error_body}
-
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 503
       assert result.reason == "Service unavailable"
     end
@@ -98,43 +68,17 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
     test "handles successful response with missing expected fields gracefully" do
       model = traditional_openai_model()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
+      request = decode_request(model, context)
+      response = http_response(200, %{"unexpected" => "response"})
 
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url, :operation, :model])
-        |> Req.Request.merge_options(
-          context: context,
-          operation: :chat,
-          model: model.id
-        )
-        |> Azure.attach(model,
-          api_key: "test-api-key",
-          context: context,
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-        |> Req.Request.put_private(:model, model)
-
-      malformed_body = %{"unexpected" => "response"}
-
-      response = %Req.Response{status: 200, body: malformed_body}
-
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %Req.Response{body: %ReqLLM.Response{}} = result
-      assert result.body.finish_reason == nil
+      assert {:ok, %ReqLLM.Response{} = result} = Azure.decode_response(request, response)
+      assert result.finish_reason == nil
     end
 
     test "extracts error from nested Azure error structure" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
+      request = decode_request(model, context)
 
       error_body = %{
         "error" => %{
@@ -147,11 +91,11 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
         }
       }
 
-      response = %Req.Response{status: 404, body: error_body}
+      response = http_response(404, error_body)
 
-      {_req, result} = Azure.decode_response({request, response})
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 404
       assert result.reason =~ "DeploymentNotFound"
     end
@@ -159,28 +103,23 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
     test "handles quota exceeded error" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
+      request = decode_request(model, context)
 
       error_body = %{
         "error" => %{
           "code" => "429",
           "message" =>
-            "Requests to the ChatCompletions_Create Operation under Azure OpenAI API version 2024-08-01-preview have exceeded token rate limit of your current OpenAI S0 pricing tier."
+            "Requests to the ChatCompletions_Create Operation under Azure OpenAI API version " <>
+              "2024-08-01-preview have exceeded token rate limit of your current OpenAI S0 " <>
+              "pricing tier."
         }
       }
 
-      response = %Req.Response{status: 429, body: error_body}
+      response = http_response(429, error_body)
 
-      {_req, result} = Azure.decode_response({request, response})
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 429
       assert result.reason =~ "rate limit" or result.reason =~ "429"
     end
@@ -188,20 +127,14 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
     test "handles content filter error" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
+      request = decode_request(model, context)
 
       error_body = %{
         "error" => %{
           "code" => "content_filter",
           "message" =>
-            "The response was filtered due to the prompt triggering Azure OpenAI's content management policy.",
+            "The response was filtered due to the prompt triggering Azure OpenAI's content " <>
+              "management policy.",
           "status" => 400,
           "innererror" => %{
             "code" => "ResponsibleAIPolicyViolation",
@@ -213,11 +146,11 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
         }
       }
 
-      response = %Req.Response{status: 400, body: error_body}
+      response = http_response(400, error_body)
 
-      {_req, result} = Azure.decode_response({request, response})
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 400
       assert result.reason =~ "content_filter"
     end
@@ -225,37 +158,19 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
     test "handles plain text error response" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
+      request = decode_request(model, context)
+      response = http_response(500, "Internal Server Error")
 
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      response = %Req.Response{status: 500, body: "Internal Server Error"}
-
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 500
     end
 
     test "handles response with empty choices array" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url, :operation, :model])
-        |> Req.Request.merge_options(context: context, operation: :chat, model: model.id)
-        |> Azure.attach(model,
-          api_key: "test-api-key",
-          context: context,
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-        |> Req.Request.put_private(:model, model)
+      request = decode_request(model, context)
 
       body = %{
         "id" => "chatcmpl-123",
@@ -265,27 +180,15 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
         "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 0, "total_tokens" => 10}
       }
 
-      response = %Req.Response{status: 200, body: body}
+      response = http_response(200, body)
 
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %Req.Response{body: %ReqLLM.Response{}} = result
+      assert {:ok, %ReqLLM.Response{}} = Azure.decode_response(request, response)
     end
 
     test "handles response with null content" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url, :operation, :model])
-        |> Req.Request.merge_options(context: context, operation: :chat, model: model.id)
-        |> Azure.attach(model,
-          api_key: "test-api-key",
-          context: context,
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-        |> Req.Request.put_private(:model, model)
+      request = decode_request(model, context)
 
       body = %{
         "id" => "chatcmpl-123",
@@ -301,27 +204,15 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
         "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 0, "total_tokens" => 10}
       }
 
-      response = %Req.Response{status: 200, body: body}
+      response = http_response(200, body)
 
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %Req.Response{body: %ReqLLM.Response{}} = result
+      assert {:ok, %ReqLLM.Response{}} = Azure.decode_response(request, response)
     end
 
     test "handles response with tool_calls but missing function field" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(url: "/test", method: :post)
-        |> Req.Request.register_options([:context, :api_key, :base_url, :operation, :model])
-        |> Req.Request.merge_options(context: context, operation: :chat, model: model.id)
-        |> Azure.attach(model,
-          api_key: "test-api-key",
-          context: context,
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-        |> Req.Request.put_private(:model, model)
+      request = decode_request(model, context)
 
       body = %{
         "id" => "chatcmpl-123",
@@ -341,11 +232,9 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
         "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5, "total_tokens" => 15}
       }
 
-      response = %Req.Response{status: 200, body: body}
+      response = http_response(200, body)
 
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %Req.Response{} = result
+      assert {:ok, %ReqLLM.Response{}} = Azure.decode_response(request, response)
     end
   end
 
@@ -385,14 +274,7 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
     test "handles 401 Unauthorized error" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
+      request = decode_request(model, context)
 
       error_body = %{
         "error" => %{
@@ -401,25 +283,18 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
         }
       }
 
-      response = %Req.Response{status: 401, body: error_body}
+      response = http_response(401, error_body)
 
-      {_req, result} = Azure.decode_response({request, response})
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 401
     end
 
     test "handles 403 Forbidden error" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
+      request = decode_request(model, context)
 
       error_body = %{
         "error" => %{
@@ -428,99 +303,75 @@ defmodule ReqLLM.Providers.Azure.ErrorHandlingTest do
         }
       }
 
-      response = %Req.Response{status: 403, body: error_body}
+      response = http_response(403, error_body)
 
-      {_req, result} = Azure.decode_response({request, response})
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 403
     end
 
     test "handles 408 Request Timeout error" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
-
+      request = decode_request(model, context)
       error_body = %{"error" => %{"message" => "Request timed out"}}
+      response = http_response(408, error_body)
 
-      response = %Req.Response{status: 408, body: error_body}
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 408
     end
 
     test "handles 502 Bad Gateway error" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
+      request = decode_request(model, context)
+      response = http_response(502, "Bad Gateway")
 
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      response = %Req.Response{status: 502, body: "Bad Gateway"}
-
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 502
     end
 
     test "handles 503 Service Unavailable error" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
+      request = decode_request(model, context)
 
       error_body = %{
         "error" => %{"message" => "The server is temporarily unable to handle the request."}
       }
 
-      response = %Req.Response{status: 503, body: error_body}
+      response = http_response(503, error_body)
 
-      {_req, result} = Azure.decode_response({request, response})
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 503
     end
 
     test "handles 504 Gateway Timeout error" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
+      request = decode_request(model, context)
+      response = http_response(504, "Gateway Timeout")
 
-      request =
-        Req.new(
-          method: :post,
-          url: "https://test.openai.azure.com/openai/deployments/test/chat/completions"
-        )
-        |> Req.Request.put_private(:context, context)
-        |> Req.Request.put_private(:model, model)
+      assert {:error, %ReqLLM.Error.API.Response{} = result} =
+               Azure.decode_response(request, response)
 
-      response = %Req.Response{status: 504, body: "Gateway Timeout"}
-
-      {_req, result} = Azure.decode_response({request, response})
-
-      assert %ReqLLM.Error.API.Response{} = result
       assert result.status == 504
     end
+  end
+
+  defp decode_request(model, context) do
+    http_request(
+      method: :post,
+      url: "https://test.openai.azure.com/openai/deployments/test/chat/completions",
+      private: %{context: context, model: model, operation: :chat}
+    )
   end
 
   defp traditional_openai_model do

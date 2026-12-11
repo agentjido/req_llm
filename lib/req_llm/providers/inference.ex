@@ -25,12 +25,15 @@ defmodule ReqLLM.Providers.Inference do
       )
   """
 
+  import ReqLLM.Provider.Utils, only: [maybe_put: 3]
+
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Provider.HTTPRequest
+
   use ReqLLM.Provider,
     id: :inference,
     default_base_url: "https://api.inference.net/v1",
     default_env_key: "INFERENCE_API_KEY"
-
-  import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
   @reasoning_efforts [:none, :minimal, :low, :medium, :high, :xhigh, :max]
   @provider_schema [
@@ -59,7 +62,7 @@ defmodule ReqLLM.Providers.Inference do
       doc: "Task identifier sent in x-inference-task-id"
     ],
     inference_metadata: [
-      type: :map,
+      type: {:map, {:or, [:atom, :string]}, :any},
       doc: "Metadata sent as x-inference-metadata-* headers"
     ]
   ]
@@ -83,14 +86,16 @@ defmodule ReqLLM.Providers.Inference do
       }
     }
 
-    opts =
-      opts
-      |> put_base_url(model_spec)
-      |> Keyword.put(:response_format, response_format)
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
-      |> Keyword.put(:operation, :object)
+    with {:ok, model} <- ReqLLM.model(model_spec) do
+      opts =
+        opts
+        |> put_base_url(model)
+        |> Keyword.put(:response_format, response_format)
+        |> ReqLLM.Provider.Options.put_model_max_tokens_default(model, fallback: 4096)
+        |> Keyword.put(:operation, :object)
 
-    ReqLLM.Provider.Defaults.prepare_request(__MODULE__, :chat, model_spec, prompt, opts)
+      prepare_request(:chat, model, prompt, opts)
+    end
   end
 
   def prepare_request(operation, _model_spec, _input, _opts)
@@ -102,41 +107,27 @@ defmodule ReqLLM.Providers.Inference do
   end
 
   def prepare_request(operation, model_spec, input, opts) do
-    ReqLLM.Provider.Defaults.prepare_request(
-      __MODULE__,
-      operation,
-      model_spec,
-      input,
-      put_base_url(opts, model_spec)
-    )
-  end
-
-  @impl ReqLLM.Provider
-  def attach(request, model, opts) do
-    ReqLLM.Provider.Defaults.default_attach(__MODULE__, request, model, opts)
-    |> put_observability_headers(opts)
-  end
-
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name) do
-    opts = put_base_url(opts, model)
-
-    processed_opts =
-      ReqLLM.Provider.Options.process_stream!(
-        __MODULE__,
-        opts[:operation] || :chat,
-        model,
-        context,
+    opts =
+      if Keyword.get(opts, :stream, false) == true do
         opts
-      )
+        |> HTTPRequest.strip_stream_request_options()
+        |> Keyword.put(:stream, true)
+      else
+        opts
+      end
 
-    ReqLLM.Provider.Defaults.default_attach_stream(
-      __MODULE__,
-      model,
-      context,
-      processed_opts,
-      finch_name
-    )
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         {:ok, request} <-
+           ReqLLM.Provider.Defaults.prepare_request(
+             __MODULE__,
+             operation,
+             model,
+             input,
+             put_base_url(opts, model)
+           ) do
+      processed_opts = Request.get_private(request, :options) || opts
+      {:ok, put_observability_headers(request, processed_opts)}
+    end
   end
 
   @impl ReqLLM.Provider
@@ -162,27 +153,14 @@ defmodule ReqLLM.Providers.Inference do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    request
-    |> ReqLLM.Provider.Defaults.default_build_body()
+  def build_body(operation, model, input, opts) do
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
     |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
-    |> maybe_put(:reasoning_effort, wire_reasoning_effort(request.options[:reasoning_effort]))
-    |> maybe_put(:reasoning, request.options[:reasoning])
-    |> maybe_put(:service_tier, request.options[:service_tier])
-    |> maybe_put(:verbosity, request.options[:verbosity])
-    |> maybe_put(:response_format, request.options[:response_format])
-  end
-
-  @doc false
-  def streaming_http(_model, api_key, opts) do
-    %{
-      path: "/chat/completions",
-      headers:
-        [
-          {"Authorization", "Bearer " <> api_key},
-          {"Content-Type", "application/json"}
-        ] ++ observability_headers(opts)
-    }
+    |> maybe_put(:reasoning_effort, wire_reasoning_effort(opts[:reasoning_effort]))
+    |> maybe_put(:reasoning, opts[:reasoning])
+    |> maybe_put(:service_tier, opts[:service_tier])
+    |> maybe_put(:verbosity, opts[:verbosity])
+    |> maybe_put(:response_format, opts[:response_format])
   end
 
   defp maybe_put_reasoning_effort(opts, nil), do: opts
@@ -197,7 +175,7 @@ defmodule ReqLLM.Providers.Inference do
 
   defp put_observability_headers(request, opts) do
     Enum.reduce(observability_headers(opts), request, fn {name, value}, req ->
-      Req.Request.put_header(req, name, value)
+      Request.put_header(req, name, value)
     end)
   end
 
@@ -281,12 +259,4 @@ defmodule ReqLLM.Providers.Inference do
       _config -> nil
     end
   end
-
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_chat
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

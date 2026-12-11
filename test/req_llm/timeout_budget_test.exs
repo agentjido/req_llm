@@ -1,6 +1,9 @@
 defmodule ReqLLM.TimeoutBudgetTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Client
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.TimeoutBudget
 
   setup do
@@ -53,21 +56,20 @@ defmodule ReqLLM.TimeoutBudgetTest do
     attempts = :atomics.new(1, [])
 
     request =
-      Req.new(
+      Request.new(
         url: "https://example.invalid",
-        adapter: fn request ->
+        max_retries: 3,
+        adapter: fn _request ->
           :atomics.add(attempts, 1, 1)
           Process.sleep(50)
-          {request, %Req.TransportError{reason: :closed}}
+          {:error, %Mint.TransportError{reason: :closed}}
         end
       )
-      |> ReqLLM.Step.Retry.attach(max_retries: 3)
 
     assert {:error, %ReqLLM.Error.API.Timeout{kind: :total, timeout: 80}} =
-             TimeoutBudget.request(request, TimeoutBudget.deadline(total_timeout: 80))
+             run_request(request, TimeoutBudget.deadline(total_timeout: 80))
 
     assert :atomics.get(attempts, 1) == 2
-    refute_received {ReqLLM.TimeoutBudget, _capture_ref, _context}
   end
 
   test "stops retrying once the deadline passes, even when the caller wakes late" do
@@ -85,64 +87,64 @@ defmodule ReqLLM.TimeoutBudgetTest do
       end)
 
     request =
-      Req.new(
+      Request.new(
         url: "https://example.invalid",
-        adapter: fn request ->
+        max_retries: 3,
+        adapter: fn _request ->
           if :atomics.add_get(attempts, 1, 1) == 1, do: send(starver, :attempt_started)
           Process.sleep(150)
-          {request, %Req.TransportError{reason: :timeout}}
+          {:error, %Mint.TransportError{reason: :timeout}}
         end
       )
-      |> ReqLLM.Step.Retry.attach(max_retries: 3)
 
     assert {:error, _timeout} =
-             TimeoutBudget.request(request, TimeoutBudget.deadline(total_timeout: 100))
+             run_request(request, TimeoutBudget.deadline(total_timeout: 100))
 
     assert :atomics.get(attempts, 1) == 1
   end
 
   test "does not retry when the requested delay exceeds the remaining budget" do
     request =
-      Req.new(
+      Request.new(
         url: "https://example.invalid",
         retry: fn _, _ -> {:delay, 5_000} end,
-        adapter: fn request -> {request, %Req.TransportError{reason: :closed}} end
+        adapter: fn _request -> {:error, %Mint.TransportError{reason: :closed}} end
       )
 
-    assert {:error, %Req.TransportError{reason: :closed}} =
-             TimeoutBudget.request(request, TimeoutBudget.deadline(total_timeout: 1_000))
+    assert {:error, %Mint.TransportError{reason: :closed}} =
+             run_request(request, TimeoutBudget.deadline(total_timeout: 1_000))
   end
 
   test "allows a retry that succeeds before the deadline" do
     attempts = :atomics.new(1, [])
 
     request =
-      Req.new(
+      Request.new(
         url: "https://example.invalid",
-        adapter: fn request ->
+        max_retries: 1,
+        adapter: fn _request ->
           case :atomics.add_get(attempts, 1, 1) do
-            1 -> {request, %Req.TransportError{reason: :closed}}
-            2 -> {request, Req.Response.new(status: 200)}
+            1 -> {:error, %Mint.TransportError{reason: :closed}}
+            2 -> {:ok, HTTPResponse.new(status: 200)}
           end
         end
       )
-      |> ReqLLM.Step.Retry.attach(max_retries: 1)
 
-    assert {:ok, %Req.Response{status: 200}} =
-             TimeoutBudget.request(request, TimeoutBudget.deadline(total_timeout: 1_000))
+    assert {:ok, %HTTPResponse{status: 200}} =
+             run_request(request, TimeoutBudget.deadline(total_timeout: 1_000))
 
     assert :atomics.get(attempts, 1) == 2
   end
 
   test "preserves request exceptions under a finite budget" do
     request =
-      Req.new(
+      Request.new(
         url: "https://example.invalid",
         adapter: fn _request -> raise "adapter failed" end
       )
 
     assert_raise RuntimeError, "adapter failed", fn ->
-      TimeoutBudget.request(request, TimeoutBudget.deadline(total_timeout: 1_000))
+      run_request(request, TimeoutBudget.deadline(total_timeout: 1_000))
     end
   end
 
@@ -161,17 +163,17 @@ defmodule ReqLLM.TimeoutBudgetTest do
       test_pid = self()
 
       request =
-        Req.new(
+        Request.new(
           url: "https://example.invalid",
-          adapter: fn request ->
+          adapter: fn _request ->
             send(test_pid, {:request_ctx, self(), :otel_ctx.get_current()})
-            {request, Req.Response.new(status: 200)}
+            {:ok, HTTPResponse.new(status: 200)}
           end
         )
 
       try do
-        assert {:ok, %Req.Response{status: 200}} =
-                 TimeoutBudget.request(request, TimeoutBudget.deadline(total_timeout: @budget))
+        assert {:ok, %HTTPResponse{status: 200}} =
+                 run_request(request, TimeoutBudget.deadline(total_timeout: @budget))
 
         assert_received {:request_ctx, request_pid, ^caller_ctx}
         assert :otel_tracer.current_span_ctx() == parent
@@ -193,19 +195,19 @@ defmodule ReqLLM.TimeoutBudgetTest do
     token = :otel_ctx.attach(caller_ctx)
 
     request =
-      Req.new(
+      Request.new(
         url: "https://example.invalid",
-        adapter: fn request ->
+        adapter: fn _request ->
           assert :otel_ctx.get_current() == caller_ctx
           :otel_ctx.set_value(:task_only, true)
-          {request, Req.Response.new(status: 200)}
+          {:ok, HTTPResponse.new(status: 200)}
         end
       )
 
     try do
       for _ <- 1..2 do
-        assert {:ok, %Req.Response{status: 200}} =
-                 TimeoutBudget.request(request, TimeoutBudget.deadline(total_timeout: 1_000))
+        assert {:ok, %HTTPResponse{status: 200}} =
+                 run_request(request, TimeoutBudget.deadline(total_timeout: 1_000))
 
         assert :otel_ctx.get_current() == caller_ctx
       end
@@ -218,20 +220,24 @@ defmodule ReqLLM.TimeoutBudgetTest do
     token = :otel_ctx.attach(:otel_ctx.new())
 
     request =
-      Req.new(
+      Request.new(
         url: "https://example.invalid",
-        adapter: fn request ->
+        adapter: fn _request ->
           assert :otel_ctx.get_current() == %{}
-          {request, Req.Response.new(status: 200)}
+          {:ok, HTTPResponse.new(status: 200)}
         end
       )
 
     try do
-      assert {:ok, %Req.Response{status: 200}} =
-               TimeoutBudget.request(request, TimeoutBudget.deadline(total_timeout: 1_000))
+      assert {:ok, %HTTPResponse{status: 200}} =
+               run_request(request, TimeoutBudget.deadline(total_timeout: 1_000))
     after
       :otel_ctx.detach(token)
     end
+  end
+
+  defp run_request(request, deadline) do
+    TimeoutBudget.run(deadline, &Client.request(request, deadline: &1))
   end
 
   defp restore_env(key, nil), do: Application.delete_env(:req_llm, key)

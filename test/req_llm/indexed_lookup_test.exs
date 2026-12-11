@@ -27,8 +27,7 @@ defmodule ReqLLM.IndexedLookupTest do
                api_key: "test-key"
              )
 
-    encoded = ReqLLM.Providers.OpenRouter.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+    body = ReqLLM.Test.Helpers.json_body(request)
     assert body["model"] == "example/new-model-2026-12"
   end
 

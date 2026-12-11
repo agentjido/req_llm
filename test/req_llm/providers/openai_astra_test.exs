@@ -2,7 +2,9 @@ defmodule ReqLLM.Providers.OpenAIAstraTest do
   use ExUnit.Case, async: true
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.OpenAI
+  alias ReqLLM.Test.Helpers
 
   @model_spec "openai:gpt-6-astra"
   @api_key "astra-request-test-key"
@@ -20,10 +22,10 @@ defmodule ReqLLM.Providers.OpenAIAstraTest do
                  max_tokens: 2048
                )
 
-      body = request |> OpenAI.encode_body() |> Map.fetch!(:body) |> Jason.decode!()
+      body = Helpers.decoded_request_body(request)
 
       assert request.private.req_llm_request_plan.surface == :openai_responses
-      assert request.url.path == "/responses"
+      assert request.url == "/responses"
       assert body["model"] == "gpt-6-astra"
       assert body["max_output_tokens"] == 2048
       assert body["reasoning"] == %{"effort" => Atom.to_string(effort)}
@@ -37,7 +39,7 @@ defmodule ReqLLM.Providers.OpenAIAstraTest do
     assert {:ok, request} =
              OpenAI.prepare_request(:chat, model, "Hello", api_key: @api_key)
 
-    assert request.url.path == "/responses"
+    assert request.url == "/responses"
     assert request.options[:api_mod] == OpenAI.ResponsesAPI
   end
 
@@ -71,10 +73,12 @@ defmodule ReqLLM.Providers.OpenAIAstraTest do
     ]
 
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
-    body = request |> OpenAI.encode_body() |> Map.fetch!(:body) |> Jason.decode!()
+    body = Helpers.decoded_request_body(request)
 
-    assert {:ok, stream_request} = OpenAI.attach_stream(model, context, opts, ReqLLM.Finch)
-    stream_body = Jason.decode!(stream_request.body)
+    assert {:ok, stream_request} =
+             OpenAI.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+    stream_body = Helpers.decoded_request_body(stream_request)
 
     websocket_opts =
       Keyword.update!(
@@ -93,7 +97,7 @@ defmodule ReqLLM.Providers.OpenAIAstraTest do
     refute Map.has_key?(websocket_event, "stream")
     refute Map.has_key?(websocket_event, "background")
 
-    assert stream_request.path == "/v1/responses"
+    assert Request.build_uri(stream_request).path == "/v1/responses"
     assert websocket.url == "wss://api.openai.com/v1/responses"
     assert stream_body["stream"] == true
     assert body["stream"] == false

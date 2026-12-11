@@ -6,11 +6,12 @@ defmodule ReqLLM.Providers.AmazonBedrockPromptCacheTest do
   use ExUnit.Case, async: false
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Test.Helpers
   alias ReqLLM.Tool
 
   setup do
-    # Mock AWS credentials for testing
     System.put_env("AWS_ACCESS_KEY_ID", "test_key")
     System.put_env("AWS_SECRET_ACCESS_KEY", "test_secret")
     System.put_env("AWS_REGION", "us-east-1")
@@ -23,9 +24,8 @@ defmodule ReqLLM.Providers.AmazonBedrockPromptCacheTest do
     {:ok, context: context, model: model}
   end
 
-  # Helper: Determine which API was chosen based on URL
   defp get_api_type(request) do
-    url_str = to_string(request.url)
+    url_str = Request.build_url(request)
 
     cond do
       String.contains?(url_str, "converse") -> :converse
@@ -35,8 +35,7 @@ defmodule ReqLLM.Providers.AmazonBedrockPromptCacheTest do
   end
 
   defp request_body(request) do
-    prepared = Req.Request.prepare(request)
-    Jason.decode!(prepared.body)
+    Helpers.decoded_request_body(request)
   end
 
   defp test_tool do
@@ -98,7 +97,10 @@ defmodule ReqLLM.Providers.AmazonBedrockPromptCacheTest do
                request_body(request)["system"]
     end
 
-    test "explicit use_converse: false with tools goes native", %{context: context, model: model} do
+    test "explicit use_converse: false with tools goes native", %{
+      context: context,
+      model: model
+    } do
       {:ok, request} =
         AmazonBedrock.prepare_request(:chat, model, context,
           tools: [test_tool()],
@@ -120,8 +122,13 @@ defmodule ReqLLM.Providers.AmazonBedrockPromptCacheTest do
 
       assert get_api_type(request) == :converse
 
-      assert List.last(request_body(request)["messages"]) |> Map.fetch!("content") |> List.last() ==
-               %{"text" => "test message"}
+      last_content =
+        request_body(request)["messages"]
+        |> List.last()
+        |> Map.fetch!("content")
+        |> List.last()
+
+      assert last_content == %{"text" => "test message"}
     end
 
     test "handles empty tools list same as no tools", %{context: context, model: model} do
@@ -151,13 +158,14 @@ defmodule ReqLLM.Providers.AmazonBedrockPromptCacheTest do
         ReqLLM.model!(%{provider: :amazon_bedrock, id: "us.anthropic.claude-sonnet-4-6"})
 
       opts = [api_key: "test_key", tools: [deferred_tool()]] ++ opts
+      stream_opts = Keyword.put(opts, :stream, true)
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
       assert get_api_type(request) == :native
-      assert stream.path =~ "/invoke-with-response-stream"
+      assert Request.build_uri(stream).path =~ "/invoke-with-response-stream"
 
-      [request_body(request), Jason.decode!(stream.body)]
+      [request_body(request), request_body(stream)]
     end
 
     test "uses InvokeModel when tool search is enabled", %{context: context} do
@@ -204,11 +212,12 @@ defmodule ReqLLM.Providers.AmazonBedrockPromptCacheTest do
     defp bodies(context, opts) do
       model = claude_37()
       opts = cached_tool_opts(opts)
+      stream_opts = Keyword.put(opts, :stream, true)
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-      [request_body(request), Jason.decode!(stream.body)]
+      [request_body(request), request_body(stream)]
     end
 
     defp both_routes(context, opts) do
@@ -241,15 +250,19 @@ defmodule ReqLLM.Providers.AmazonBedrockPromptCacheTest do
           do: assert(body["tool_choice"] == %{"type" => "tool", "name" => "lookup"})
     end
 
-    test "rejects tool_choice none on Converse and keeps it on InvokeModel", %{context: context} do
+    test "rejects tool_choice none on Converse and keeps it on InvokeModel", %{
+      context: context
+    } do
       opts = cached_tool_opts(tool_choice: :none)
+      stream_opts = Keyword.put(opts, :stream, true)
 
       assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
         AmazonBedrock.prepare_request(:chat, claude_37(), context, opts)
       end
 
-      assert {:error, {:bedrock_stream_build_failed, %ReqLLM.Error.Invalid.Parameter{}}} =
-               AmazonBedrock.attach_stream(claude_37(), context, opts, ReqLLM.Finch)
+      assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
+        AmazonBedrock.prepare_request(:chat, claude_37(), context, stream_opts)
+      end
 
       for body <- bodies(context, tool_choice: :none, provider_options: [use_converse: false]),
           do: assert(body["tool_choice"] == %{"type" => "none"})
@@ -333,19 +346,15 @@ defmodule ReqLLM.Providers.AmazonBedrockPromptCacheTest do
         provider_options: [prompt_cache: true, use_converse: true]
       ]
 
-      {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
+      stream_opts = Keyword.put(opts, :stream, true)
 
-      {:ok, stream} =
-        AmazonBedrock.attach_stream(
-          model,
-          context,
-          [operation: :object] ++ opts,
-          ReqLLM.Finch
-        )
+      {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
+      {:ok, stream} = AmazonBedrock.prepare_request(:object, model, context, stream_opts)
 
       assert get_api_type(request) == :converse
+      assert Request.build_uri(stream).path =~ "/converse-stream"
 
-      for body <- [request_body(request), Jason.decode!(stream.body)] do
+      for body <- [request_body(request), request_body(stream)] do
         assert [%{"toolSpec" => %{"name" => "structured_output"}}, %{"cachePoint" => _}] =
                  body["toolConfig"]["tools"]
 

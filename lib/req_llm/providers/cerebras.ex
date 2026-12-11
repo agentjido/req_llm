@@ -38,19 +38,12 @@ defmodule ReqLLM.Providers.Cerebras do
   @provider_schema []
 
   @impl ReqLLM.Provider
-  def encode_body(request) do
-    body = build_body(request)
-    ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
-  end
-
-  @impl ReqLLM.Provider
-  def build_body(request) do
-    model = request.private[:req_llm_model]
-
-    ReqLLM.Provider.Defaults.default_build_body(request)
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
     |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
     |> add_strict_to_tools(model)
-    |> maybe_put(:parallel_tool_calls, request.options[:parallel_tool_calls])
+    |> maybe_put(:parallel_tool_calls, opts[:parallel_tool_calls])
     |> normalize_assistant_content()
   end
 
@@ -91,8 +84,6 @@ defmodule ReqLLM.Providers.Cerebras do
   defp supports_strict_tools?(%LLMDB.Model{} = model) do
     ReqLLM.ModelHelpers.tools_strict?(model)
   end
-
-  defp supports_strict_tools?(_), do: false
 
   defp strip_unsupported_schema_constraints(%{"function" => _} = tool) do
     update_in(tool, ["function", "parameters"], fn params ->
@@ -162,12 +153,4 @@ defmodule ReqLLM.Providers.Cerebras do
   end
 
   defp normalize_assistant_message(message), do: message
-
-  @doc false
-  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
-    do: :openai_chat
-
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 end

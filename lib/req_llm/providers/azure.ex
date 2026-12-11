@@ -225,7 +225,6 @@ defmodule ReqLLM.Providers.Azure do
   alias ReqLLM.Providers.Azure.RequestPreparation
   alias ReqLLM.Providers.Azure.ResponseDecoder
   alias ReqLLM.Providers.Azure.StreamDecoder
-  alias ReqLLM.Providers.Azure.StreamRequest
 
   @anthropic_version "2023-06-01"
 
@@ -363,34 +362,8 @@ defmodule ReqLLM.Providers.Azure do
   - `:evaluate` - Decision evaluation via Microsoft's Foundry SystemOne endpoint
   """
   @impl ReqLLM.Provider
-
   def prepare_request(operation, model_spec, input, opts),
     do: RequestPreparation.prepare_request(operation, model_spec, input, opts)
-
-  @doc """
-  Attaches Azure-specific authentication and pipeline steps to a request.
-
-  Authentication is determined by the api_key format:
-  - If api_key starts with "Bearer ", uses `Authorization: Bearer` header
-  - Otherwise, uses `api-key` header for OpenAI models, `x-api-key` for Claude
-
-  Also adds model-family specific headers (e.g., `anthropic-version` for Claude models).
-  """
-  @impl ReqLLM.Provider
-
-  def attach(request, model_input, user_opts),
-    do: RequestPreparation.attach(request, model_input, user_opts)
-
-  @doc """
-  Pass-through encoding - body is pre-encoded by formatters in `prepare_request`.
-
-  This follows the same pattern as Amazon Bedrock where the model-family-specific
-  formatter handles body encoding during request preparation.
-  """
-  @impl ReqLLM.Provider
-  def encode_body(request) do
-    request
-  end
 
   @doc """
   Decodes Azure API responses using the appropriate model-family formatter.
@@ -399,20 +372,8 @@ defmodule ReqLLM.Providers.Azure do
   based on the model. Handles both successful responses and error extraction.
   """
   @impl ReqLLM.Provider
-
-  def decode_response({request, response}),
-    do: ResponseDecoder.decode_response({request, response})
-
-  @doc """
-  Builds a Finch request for streaming responses.
-
-  Constructs the appropriate endpoint URL based on model family and adds
-  Azure-specific headers (`api-key`, `anthropic-version` for Claude).
-  """
-  @impl ReqLLM.Provider
-
-  def attach_stream(model, context, opts, finch_name),
-    do: StreamRequest.attach_stream(model, context, opts, finch_name)
+  def decode_response(request, response),
+    do: ResponseDecoder.decode_response(request, response)
 
   @doc """
   Decodes Server-Sent Events for streaming responses.

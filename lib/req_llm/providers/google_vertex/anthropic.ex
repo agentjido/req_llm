@@ -81,7 +81,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   text in `:json_schema` mode (`output_config.format`), or from the
   `structured_output` tool call otherwise. The mode is read from `opts`, so the
   caller must forward `anthropic_structured_output_mode` into response decoding
-  (see `decode_response/1`).
+  (see `decode_response/2`).
   """
   def parse_response(body, %LLMDB.Model{} = vertex_model, opts) when is_map(body) do
     model_id =
@@ -95,39 +95,29 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
 
   Vertex Claude uses Anthropic's native SSE format.
   """
-  def decode_stream_event(event, model) do
-    Anthropic.Response.decode_stream_event(event, model)
-  end
+  defdelegate decode_stream_event(event, model), to: Anthropic.Response
 
   @doc """
   Initializes streaming state for Claude thinking blocks.
   """
-  def init_stream_state do
-    Anthropic.Response.init_stream_state()
-  end
+  defdelegate init_stream_state(), to: Anthropic.Response
 
   @doc """
   Decodes Server-Sent Events with stateful thinking-block assembly.
   """
-  def decode_stream_event(event, model, state) do
-    Anthropic.Response.decode_stream_event(event, model, state)
-  end
+  defdelegate decode_stream_event(event, model, state), to: Anthropic.Response
 
   @doc """
   Flushes any buffered streaming thinking blocks.
   """
-  def flush_stream_state(model, state) do
-    Anthropic.Response.flush_stream_state(model, state)
-  end
+  defdelegate flush_stream_state(model, state), to: Anthropic.Response
 
   @doc """
   Extracts usage metadata from the response body.
 
   Delegates to the native Anthropic provider.
   """
-  def extract_usage(body, model) do
-    Anthropic.extract_usage(body, model)
-  end
+  defdelegate extract_usage(body, model), to: Anthropic
 
   @doc """
   Cleans up thinking config if incompatible with other options.
@@ -135,9 +125,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   Delegates to shared PlatformReasoning module.
   See `ReqLLM.Providers.Anthropic.PlatformReasoning.maybe_clean_thinking_after_translation/2`.
   """
-  def maybe_clean_thinking_after_translation(opts, operation) do
-    PlatformReasoning.maybe_clean_thinking_after_translation(opts, operation)
-  end
+  defdelegate maybe_clean_thinking_after_translation(opts, operation), to: PlatformReasoning
 
   @doc false
   @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()

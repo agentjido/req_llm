@@ -1,8 +1,12 @@
 defmodule ReqLLM.Providers.OpenAICodex.ResponsesLite do
   @moduledoc false
 
+  alias ReqLLM.HTTP.Request
+
   @header "x-openai-internal-codex-responses-lite"
-  @hosted_tool_types ~w(web_search web_search_preview file_search mcp x_search code_interpreter image_generation)
+  @hosted_tool_types ~w(
+    web_search web_search_preview file_search mcp x_search code_interpreter image_generation
+  )
   @remote_image_omission "image content omitted because remote image URLs are not supported"
 
   @bundled_model_metadata %{
@@ -24,10 +28,10 @@ defmodule ReqLLM.Providers.OpenAICodex.ResponsesLite do
     if enabled?(model), do: apply_lite_contract(body), else: body
   end
 
-  @spec put_req_header(Req.Request.t(), LLMDB.Model.t()) :: Req.Request.t()
-  def put_req_header(request, %LLMDB.Model{} = model) do
+  @spec put_req_header(Request.t(), LLMDB.Model.t()) :: Request.t()
+  def put_req_header(%Request{} = request, %LLMDB.Model{} = model) do
     if enabled?(model) do
-      Req.Request.put_header(request, @header, "true")
+      Request.put_header(request, @header, "true")
     else
       request
     end

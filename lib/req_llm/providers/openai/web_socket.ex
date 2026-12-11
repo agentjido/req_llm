@@ -6,7 +6,7 @@ defmodule ReqLLM.Providers.OpenAI.WebSocket do
 
   @spec headers(LLMDB.Model.t(), keyword()) :: [{String.t(), String.t()}]
   def headers(%LLMDB.Model{} = model, opts) do
-    custom_headers = ReqLLM.Provider.Utils.extract_custom_headers(opts[:req_http_options])
+    custom_headers = ReqLLM.Provider.Utils.extract_custom_headers(opts[:http_options])
 
     ReqLLM.Providers.OpenAI.auth_header_list(
       ReqLLM.Providers.OpenAI.resolve_request_credential!(model, opts)
@@ -20,7 +20,7 @@ defmodule ReqLLM.Providers.OpenAI.WebSocket do
     WebSocketSession.start_link(responses_url(model, opts),
       headers: headers(model, opts),
       connect_timeout: Keyword.get(opts, :connect_timeout, 10_000),
-      req_http_options: Keyword.get(opts, :req_http_options)
+      http_options: Keyword.get(opts, :http_options)
     )
   end
 

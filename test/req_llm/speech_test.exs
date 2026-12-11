@@ -15,6 +15,9 @@ defmodule ReqLLM.SpeechTest do
 
   import ReqLLM.Test.Helpers, only: [pricing_from_cost: 1]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Speech
   alias ReqLLM.Speech.DetailedResult
   alias ReqLLM.Speech.Result
@@ -32,22 +35,17 @@ defmodule ReqLLM.SpeechTest do
 
     @impl ReqLLM.Provider
     def prepare_request(:speech, model, text, opts) do
-      http_opts = Keyword.get(opts, :req_http_options, [])
+      http_opts = opts |> Keyword.get(:http_options, []) |> Map.new()
 
       request =
-        Req.new(
-          [
-            url: "/audio/speech",
-            method: :post,
-            base_url: default_base_url(),
-            body: text,
-            decode_body: false
-          ] ++ http_opts
+        Request.new(
+          method: :post,
+          base_url: default_base_url(),
+          url: "/audio/speech",
+          body: text,
+          options: Map.merge(%{decode_body: false}, http_opts),
+          private: %{model: model, operation: :speech, provider_mod: __MODULE__}
         )
-        |> Req.Request.append_response_steps(
-          speech_test_metadata: &__MODULE__.put_test_metadata/1
-        )
-        |> ReqLLM.Step.Telemetry.attach(model, Keyword.put(opts, :operation, :speech))
 
       {:ok, request}
     end
@@ -55,16 +53,6 @@ defmodule ReqLLM.SpeechTest do
     @impl ReqLLM.Provider
     def extract_usage(_body, _model) do
       {:ok, %{input: 10, output: 4, total_tokens: 14}}
-    end
-
-    @doc false
-    def put_test_metadata({request, response}) do
-      private =
-        Map.put(response.private, :req_llm_request_plan, %{
-          warnings: ["input speech-secret was ignored"]
-        })
-
-      {request, %{response | private: private}}
     end
   end
 
@@ -75,13 +63,8 @@ defmodule ReqLLM.SpeechTest do
   end
 
   setup do
-    Req.Test.stub(__MODULE__, fn conn ->
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(
-        400,
-        Jason.encode!(%{"error" => %{"message" => "bad request"}})
-      )
+    HTTPTest.stub(__MODULE__, fn _req ->
+      HTTPTest.json(400, %{"error" => %{"message" => "bad request"}})
     end)
 
     :ok
@@ -144,7 +127,7 @@ defmodule ReqLLM.SpeechTest do
       assert {:error, error} =
                Speech.speak("openai:tts-1", "Hello world",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert Exception.message(error) =~ "Speech generation failed"
@@ -178,14 +161,21 @@ defmodule ReqLLM.SpeechTest do
 
       on_exit(fn -> :telemetry.detach(handler_id) end)
 
-      Req.Test.stub(DetailedHTTP, fn conn ->
+      HTTPTest.stub(DetailedHTTP, fn _req ->
         send(test_pid, :detailed_request)
 
-        conn
-        |> Plug.Conn.put_resp_content_type("audio/mpeg")
-        |> Plug.Conn.put_resp_header("x-request-id", "provider_req_123")
-        |> Plug.Conn.put_resp_header("openai-processing-ms", "8")
-        |> Plug.Conn.send_resp(200, audio)
+        HTTPResponse.new(
+          status: 200,
+          headers: [
+            {"content-type", "audio/mpeg"},
+            {"x-request-id", "provider_req_123"},
+            {"openai-processing-ms", "8"}
+          ],
+          body: audio,
+          private: %{
+            req_llm_request_plan: %{warnings: ["input speech-secret was ignored"]}
+          }
+        )
       end)
 
       model = %LLMDB.Model{
@@ -199,7 +189,7 @@ defmodule ReqLLM.SpeechTest do
                  model,
                  "speech-secret",
                  output_format: :mp3,
-                 req_http_options: [plug: {Req.Test, DetailedHTTP}]
+                 http_options: [adapter: {HTTPTest, DetailedHTTP}]
                )
 
       assert_receive :detailed_request
@@ -245,10 +235,8 @@ defmodule ReqLLM.SpeechTest do
     test "omits metadata that the provider and request pipeline do not supply" do
       audio = <<1, 2, 3, 4>>
 
-      Req.Test.stub(SparseDetailedHTTP, fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type("audio/mpeg")
-        |> Plug.Conn.send_resp(200, audio)
+      HTTPTest.stub(SparseDetailedHTTP, fn _req ->
+        HTTPTest.binary(200, audio, "audio/mpeg")
       end)
 
       assert {:ok, %DetailedResult{result: %Result{audio: ^audio}} = detailed} =
@@ -256,7 +244,7 @@ defmodule ReqLLM.SpeechTest do
                  %LLMDB.Model{id: "tts-1", provider: :openai},
                  "Hello",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, SparseDetailedHTTP}]
+                 http_options: [adapter: {HTTPTest, SparseDetailedHTTP}]
                )
 
       assert detailed.call_metadata.model == "tts-1"
@@ -271,7 +259,7 @@ defmodule ReqLLM.SpeechTest do
     end
 
     test "bang variant raises the same HTTP error as the legacy facade" do
-      opts = [api_key: "test-key", req_http_options: [plug: {Req.Test, __MODULE__}]]
+      opts = [api_key: "test-key", http_options: [adapter: {HTTPTest, __MODULE__}]]
 
       legacy_error =
         assert_raise ReqLLM.Error.API.Request, fn ->

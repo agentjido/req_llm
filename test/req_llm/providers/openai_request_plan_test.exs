@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.OpenAIRequestPlanTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.OpenAI
 
   @api_key "request-plan-test-key"
@@ -19,14 +20,14 @@ defmodule ReqLLM.Providers.OpenAIRequestPlanTest do
         assert {:ok, request} =
                  OpenAI.prepare_request(:chat, model, context, api_key: @api_key)
 
-        assert request.url.path == path
+        assert request.url == path
         assert request.options[:api_mod] == api_module
 
         assert %{
                  operation: :chat,
                  provider: :openai,
                  surface: ^surface,
-                 transport: :req,
+                 transport: :finch,
                  provider_module: OpenAI,
                  api_module: ^api_module,
                  warnings: []
@@ -46,13 +47,13 @@ defmodule ReqLLM.Providers.OpenAIRequestPlanTest do
                  compiled_schema: schema
                )
 
-      assert request.url.path == "/responses"
+      assert request.url == "/responses"
       assert request.options[:api_mod] == OpenAI.ResponsesAPI
 
       assert %{
                operation: :object,
                surface: :openai_responses,
-               transport: :req,
+               transport: :finch,
                api_module: OpenAI.ResponsesAPI
              } = request.private[:req_llm_request_plan]
     end
@@ -68,9 +69,9 @@ defmodule ReqLLM.Providers.OpenAIRequestPlanTest do
 
       for {model, surface, api_module, path} <- cases do
         assert {:ok, request} =
-                 OpenAI.attach_stream(model, context, [api_key: @api_key], ReqLLM.Finch)
+                 OpenAI.prepare_request(:chat, model, context, api_key: @api_key, stream: true)
 
-        assert request.path == path
+        assert Request.build_uri(request).path == path
 
         assert %{
                  operation: :chat,
@@ -117,7 +118,7 @@ defmodule ReqLLM.Providers.OpenAIRequestPlanTest do
                  api_key: @api_key
                )
 
-      assert request.url.path == "/chat/completions"
+      assert request.url == "/chat/completions"
 
       assert request.private[:req_llm_request_plan].warnings == [
                "Defaulted to OpenAI Chat Completions because model wire metadata is absent"
@@ -136,7 +137,7 @@ defmodule ReqLLM.Providers.OpenAIRequestPlanTest do
                    api_key: @api_key
                  )
 
-        assert request.url.path == "/chat/completions"
+        assert request.url == "/chat/completions"
 
         assert %{surface: :openai_chat_completions, api_module: ReqLLM.Providers.OpenAI.ChatAPI} =
                  request.private[:req_llm_request_plan]

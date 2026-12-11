@@ -19,11 +19,30 @@ defmodule ReqLLM.Streaming.WebSocketSession do
     http_fallback?: false
   ]
 
+  @dependency_error """
+  WebSocket streaming requires the websockex dependency.
+  Please add {:websockex, "~> 0.5.1"} to your mix.exs dependencies.
+  """
+
   @type t :: pid()
+
+  @spec ensure_websockex_loaded() :: :ok | {:error, Exception.t()}
+  def ensure_websockex_loaded do
+    case Code.ensure_loaded(WebSockex) do
+      {:module, _module} ->
+        :ok
+
+      {:error, _reason} ->
+        {:error, ReqLLM.Error.API.Request.exception(reason: String.trim(@dependency_error))}
+    end
+  end
 
   @spec start_link(String.t(), keyword()) :: GenServer.on_start()
   def start_link(url, opts \\ []) when is_binary(url) do
-    GenServer.start_link(__MODULE__, {url, opts})
+    case ensure_websockex_loaded() do
+      :ok -> GenServer.start_link(__MODULE__, {url, opts})
+      {:error, _reason} = error -> error
+    end
   end
 
   @spec await_connected(t(), timeout()) :: :ok | {:error, term()}
@@ -92,12 +111,12 @@ defmodule ReqLLM.Streaming.WebSocketSession do
       socket_connect_timeout: connect_timeout,
       socket_recv_timeout: connect_timeout
     ]
-    |> Keyword.merge(req_http_tls_options(Keyword.get(opts, :req_http_options)))
+    |> Keyword.merge(http_tls_options(Keyword.get(opts, :http_options)))
     |> Keyword.merge(Keyword.take(opts, [:cacerts, :ssl_options]))
   end
 
-  defp req_http_tls_options(req_http_options) do
-    case req_http_options |> option(:connect_options) |> option(:transport_opts) do
+  defp http_tls_options(http_options) do
+    case http_options |> option(:connect_options) |> option(:transport_opts) do
       transport_opts when is_list(transport_opts) -> [ssl_options: transport_opts]
       transport_opts when is_map(transport_opts) -> [ssl_options: Map.to_list(transport_opts)]
       _ -> []

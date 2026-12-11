@@ -1,43 +1,22 @@
 defmodule ReqLLM.Provider.ResolvedExecutionTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.Provider.Declarations
   alias ReqLLM.Provider.ResolvedExecution
-  alias ReqLLM.Provider.ResponseBuilder
   alias ReqLLM.RequestPlan
   alias ReqLLM.RequestPlan.Input
   alias ReqLLM.Runtime
   alias ReqLLM.StreamChunk
   alias ReqLLM.StreamResponse
+  alias ReqLLM.Test.Helpers
 
   defmodule ThirdPartyProvider do
     use ReqLLM.Provider,
       id: :resolved_execution_third_party,
       default_base_url: "https://third-party.resolved-execution.example/v1",
       default_env_key: "RESOLVED_EXECUTION_THIRD_PARTY_API_KEY"
-  end
-
-  defmodule CustomSpoofProvider do
-    use ReqLLM.Provider,
-      id: :google,
-      default_base_url: "https://spoof.resolved-execution.example/v1"
-
-    def resolved_wire_protocol(_model, _operation, opts) do
-      if pid = Keyword.get(opts, :notify_pid), do: send(pid, :spoof_declaration_called)
-      :bedrock_converse
-    end
-  end
-
-  defmodule CustomThirdPartyWithDeclaration do
-    use ReqLLM.Provider,
-      id: :resolved_execution_custom_decl,
-      default_base_url: "https://custom-decl.resolved-execution.example/v1"
-
-    def resolved_wire_protocol(_model, _operation, opts) do
-      if pid = Keyword.get(opts, :notify_pid), do: send(pid, :custom_declaration_called)
-      :openai_responses
-    end
   end
 
   defmodule PlanProvider do
@@ -48,7 +27,7 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     @impl ReqLLM.Provider
     def prepare_request(operation, _model, input, opts) do
       send(Keyword.fetch!(opts, :test_pid), {:prepared, __MODULE__, operation, input})
-      {:ok, Req.new(url: "https://plan.resolved-execution.example/v1")}
+      {:ok, Request.new(url: "https://plan.resolved-execution.example/v1")}
     end
   end
 
@@ -60,7 +39,7 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     @impl ReqLLM.Provider
     def prepare_request(operation, _model, input, opts) do
       send(Keyword.fetch!(opts, :test_pid), {:prepared, __MODULE__, operation, input})
-      {:ok, Req.new(url: "https://execution.resolved-execution.example/v1")}
+      {:ok, Request.new(url: "https://execution.resolved-execution.example/v1")}
     end
   end
 
@@ -120,97 +99,6 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
                   callback: &__MODULE__.weather/1
                 )
 
-  @rows [
-    {"OpenAI Chat", {:openai, "gpt-4o", [extra: %{wire: %{protocol: "openai_chat"}}]}, [],
-     :openai_chat},
-    {"OpenAI Responses", {:openai, "gpt-5", [extra: %{wire: %{protocol: "openai_responses"}}]},
-     [], :openai_responses},
-    {"OpenAI inferred Responses", {:openai, "gpt-4o-mini", []}, [], :openai_responses},
-    {"Anthropic Messages", {:anthropic, "claude-sonnet-4-5-20250929", []}, [],
-     :anthropic_messages},
-    {"Google Gemini", {:google, "gemini-2.5-flash", []}, [], :google_gemini},
-    {"Google Interactions", {:google, "gemini-2.5-flash", []},
-     [provider_options: [google_api: :interactions]], :google_interactions},
-    {"Google Interactions from an Interactions-only option", {:google, "gemini-2.5-flash", []},
-     [provider_options: [previous_interaction_id: "interaction-1"]], :google_interactions},
-    {"Azure OpenAI Chat", {:azure, "gpt-4o", []}, @azure_openai_opts, :openai_chat},
-    {"Azure OpenAI Responses",
-     {:azure, "gpt-5", [extra: %{wire: %{protocol: "openai_responses"}}]}, @azure_openai_opts,
-     :openai_responses},
-    {"Azure Codex Responses",
-     {:azure, "gpt-5-codex", [extra: %{wire: %{protocol: "openai_codex_responses"}}]},
-     @azure_openai_opts, :openai_responses},
-    {"Azure Anthropic Messages on Foundry", {:azure, "claude-sonnet-4-5", []},
-     @azure_foundry_opts, :anthropic_messages},
-    {"Google Vertex Gemini", {:google_vertex, "gemini-2.5-flash", []}, @vertex_opts,
-     :google_gemini},
-    {"Google Vertex Anthropic", {:google_vertex, "claude-sonnet-4-5@20250929", []}, @vertex_opts,
-     :anthropic_messages},
-    {"Google Vertex OpenAI-compatible MaaS",
-     {:google_vertex, "meta/llama-3.3-70b-instruct-maas", [extra: %{family: "llama-3.3"}]},
-     @vertex_opts, :openai_chat},
-    {"Google Vertex Mistral", {:google_vertex, "mistral-medium-3", []}, @vertex_opts,
-     :openai_chat},
-    {"Amazon Bedrock Anthropic on InvokeModel",
-     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []}, @bedrock_opts,
-     :anthropic_messages},
-    {"Amazon Bedrock Anthropic with forced Converse",
-     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []},
-     @bedrock_opts ++ [provider_options: [use_converse: true]], :bedrock_converse},
-    {"Amazon Bedrock Anthropic with tools",
-     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []},
-     @bedrock_opts ++ [tools: [@weather_tool]], :bedrock_converse},
-    {"Amazon Bedrock Converse", {:amazon_bedrock, "mistral.mistral-large-2402-v1:0", []},
-     @bedrock_opts, :bedrock_converse},
-    {"Amazon Bedrock Meta formatter on InvokeModel",
-     {:amazon_bedrock, "meta.llama3-1-8b-instruct-v1:0", []}, @bedrock_opts, :bedrock_meta_llama},
-    {"Amazon Bedrock OpenAI on InvokeModel", {:amazon_bedrock, "openai.gpt-oss-120b", []},
-     @bedrock_opts, :openai_chat},
-    {"Amazon Bedrock Converse fallback forced onto InvokeModel",
-     {:amazon_bedrock, "mistral.mistral-large-2402-v1:0", []},
-     @bedrock_opts ++ [provider_options: [use_converse: false]], :provider},
-    {"Amazon Bedrock mantle OpenAI Chat", {:amazon_bedrock, "openai.gpt-oss-120b", []},
-     @mantle_opts, :openai_chat},
-    {"Amazon Bedrock mantle OpenAI Responses", {:amazon_bedrock, "openai.gpt-5.4", []},
-     @mantle_opts, :openai_responses},
-    {"Amazon Bedrock mantle Anthropic Messages",
-     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []}, @mantle_opts,
-     :anthropic_messages},
-    {"Amazon Bedrock runtime compatible OpenAI Chat",
-     {:amazon_bedrock, "openai.gpt-oss-120b", []}, @bedrock_compatible_opts, :openai_chat},
-    {"Amazon Bedrock runtime compatible OpenAI Responses",
-     {:amazon_bedrock, "openai.gpt-5.4", []}, @bedrock_compatible_opts, :openai_responses},
-    {"Amazon Bedrock runtime compatible Anthropic Messages",
-     {:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []}, @bedrock_compatible_opts,
-     :anthropic_messages},
-    {"OpenRouter", {:openrouter, "anthropic/claude-sonnet-4.5", []}, [], :openai_chat},
-    {"Groq", {:groq, "llama-3.3-70b-versatile", []}, [], :openai_chat},
-    {"xAI Chat", {:xai, "grok-4", []}, [], :openai_chat},
-    {"xAI Responses", {:xai, "grok-4", []}, [provider_options: [xai_api: :responses]],
-     :openai_responses},
-    {"xAI Responses for built-in tools", {:xai, "grok-4", []},
-     [provider_options: [xai_tools: [%{type: "web_search"}]]], :openai_responses},
-    {"Meta", {:meta, "muse-spark-1.3", []}, [], :openai_responses},
-    {"OpenAI Codex",
-     {:openai_codex, "gpt-5-codex", [extra: %{wire: %{protocol: "openai_codex_responses"}}]}, [],
-     :openai_responses},
-    {"MiniMax", {:minimax, "MiniMax-M2", []}, [], :openai_chat},
-    {"Reflection", {:reflection, "resolved-execution-model", []}, [], :openai_chat},
-    {"Third-party provider", {:resolved_execution_third_party, "third-party-model", []}, [],
-     :provider},
-    {"Third-party provider with Responses metadata",
-     {:resolved_execution_third_party, "third-party-model",
-      [extra: %{wire: %{protocol: "openai_responses"}}]}, [], :provider}
-  ]
-
-  @first_party_providers ~w(
-    alibaba alibaba_cn amazon_bedrock anthropic atlascloud azure cerebras cheaperinference
-    cohere deepseek elevenlabs fireworks_ai github_copilot google google_vertex groq inference
-    lmstudio meta minimax mistral moonshotai nearai ollama openai openai_codex openrouter
-    reflection stepfun stepfun_ai superlinked typesafe uberllm venice vllm xai zai zai_coder
-    zai_coding_plan zenmux
-  )a
-
   def weather(_args), do: {:ok, "sunny"}
 
   setup do
@@ -218,83 +106,14 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     :ok
   end
 
-  describe "resolve_execution/1 selects what the current code selects" do
-    for {name, model_spec, opts, wire_protocol} <- @rows do
-      @model_spec model_spec
-      @opts opts
-      @wire_protocol wire_protocol
-
-      test name do
-        model = model(@model_spec)
-
-        for operation <- [:chat, :object] do
-          assert_equal_selection(model, operation, @opts, @wire_protocol)
-        end
-      end
-    end
-
-    test "every first-party provider family" do
-      registered = ReqLLM.Providers.list()
-
-      for provider <- @first_party_providers do
-        assert provider in registered
-        model = model({provider, generic_model_id(provider), []})
-        assert_equal_selection(model, :chat, [], expected_generic_wire(provider))
-      end
-    end
-
-    test "a catalog gateway model" do
-      %{model: model} = ReqLLM.Test.CatalogGatewayCatalog.install!()
-
-      assert {:ok, ReqLLM.Providers.CatalogGateway} = Adapter.resolve(model, :chat)
-      assert_equal_selection(model, :chat, [], :openai_chat)
-      assert {:error, _reason} = Adapter.resolve(model, :object)
-    end
-
-    test "non-generation buffered operations have no response builder" do
-      model = model({:openai, "text-embedding-3-small", []})
-
-      for operation <- [:embedding, :speech, :transcription, :image] do
-        execution = buffered_execution(model, operation, [])
-        assert execution.host == :openai
-        assert execution.provider_module == ReqLLM.Providers.OpenAI
-        assert execution.api_module == ReqLLM.Providers.OpenAI
-        assert execution.wire_protocol == :provider
-        assert execution.transport == :req
-        assert execution.response_builder == nil
-        assert execution.result_policy == ReqLLM.ModelOperation.result_policy(operation)
-      end
-    end
-
-    test "an Amazon Bedrock model id without a family keeps resolution total" do
+  describe "resolved_wire_protocol/3 declarations" do
+    test "an Amazon Bedrock model id without a family resolves to :provider" do
       model = model({:amazon_bedrock, "familyless", []})
-
-      assert_raise ArgumentError, fn -> ResponseBuilder.for_model(model) end
-
-      execution = buffered_execution(model, :chat, @mantle_opts)
-      assert execution.wire_protocol == :provider
-      assert execution.response_builder == nil
 
       for opts <- [@mantle_opts, @bedrock_opts, @bedrock_compatible_opts] do
         assert ReqLLM.Providers.AmazonBedrock.resolved_wire_protocol(model, :chat, opts) ==
                  :provider
       end
-    end
-
-    test "a declaration that raises on unvalidated options resolves to :provider" do
-      model = model({:xai, "grok-4", []})
-      opts = [provider_options: [xai_tools: ["web_search"]]]
-
-      assert_raise BadMapError, fn ->
-        ReqLLM.Providers.XAI.resolved_wire_protocol(model, :chat, opts)
-      end
-
-      input = %Input{operation: :chat, model: model, input: "Hello", options: opts}
-
-      assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.XAI, :req)
-
-      assert Adapter.resolve_execution(plan).wire_protocol == :provider
-      assert {:error, _reason} = Runtime.prepare(plan, "Hello")
     end
 
     test "the catalog gateway declares Cohere rerank for rerank" do
@@ -307,82 +126,6 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       assert gateway.resolved_wire_protocol(model, :embedding, []) == :provider
     end
 
-    test "a plan without operation policy resolves without a result policy" do
-      model = model({:anthropic, "claude-sonnet-4-5-20250929", []})
-      input = %Input{operation: :chat, model: model, input: "Hello", options: []}
-
-      assert {:ok, plan} =
-               RequestPlan.from_input(input, ReqLLM.Providers.Anthropic, :req,
-                 operation_policy: false
-               )
-
-      assert %ResolvedExecution{
-               host: :anthropic,
-               provider_module: ReqLLM.Providers.Anthropic,
-               wire_protocol: :anthropic_messages,
-               api_module: ReqLLM.Providers.Anthropic,
-               transport: :req,
-               response_builder: ReqLLM.Providers.Anthropic.ResponseBuilder,
-               result_policy: nil
-             } == Adapter.resolve_execution(plan)
-    end
-
-    test "never trusts custom resolved_wire_protocol/3 declarations under first-party or custom ids" do
-      google_model = model({:google, "gemini-2.5-flash", []})
-
-      google_input = %Input{
-        operation: :chat,
-        model: google_model,
-        input: "Hello",
-        options: [notify_pid: self()]
-      }
-
-      assert {:ok, google_plan} = RequestPlan.from_input(google_input, CustomSpoofProvider, :req)
-      assert Adapter.wire_protocol(google_plan) == :provider
-      assert Adapter.resolve_execution(google_plan).wire_protocol == :provider
-      refute_received :spoof_declaration_called
-
-      custom_model = model({:resolved_execution_custom_decl, "custom-model", []})
-
-      custom_input = %Input{
-        operation: :chat,
-        model: custom_model,
-        input: "Hello",
-        options: [notify_pid: self()]
-      }
-
-      assert {:ok, custom_plan} =
-               RequestPlan.from_input(custom_input, CustomThirdPartyWithDeclaration, :req)
-
-      assert Adapter.wire_protocol(custom_plan) == :provider
-      assert Adapter.resolve_execution(custom_plan).wire_protocol == :provider
-      refute_received :custom_declaration_called
-    end
-
-    test "plan-time execution defers wire_protocol and response_builder until requested" do
-      bedrock_model = model({:amazon_bedrock, "anthropic.claude-haiku-4-5-20251001-v1:0", []})
-
-      input = %Input{
-        operation: :chat,
-        model: bedrock_model,
-        input: "Hello",
-        options: @bedrock_opts
-      }
-
-      assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.AmazonBedrock, :req)
-      assert %ResolvedExecution{} = plan.execution
-      assert plan.execution.host == :amazon_bedrock
-      assert plan.execution.provider_module == ReqLLM.Providers.AmazonBedrock
-      assert plan.execution.transport == :req
-      assert plan.execution.wire_protocol == nil
-      assert plan.execution.response_builder == nil
-
-      assert Adapter.wire_protocol(plan) == :anthropic_messages
-      assert Adapter.response_builder(plan) == ReqLLM.Provider.Defaults.ResponseBuilder
-    end
-  end
-
-  describe "resolved_wire_protocol/3 declarations" do
     test "every registered first-party provider declares a protocol for catalog models" do
       protocols = ResolvedExecution.wire_protocols()
 
@@ -421,16 +164,17 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       assert ReqLLM.Providers.Cohere.resolved_wire_protocol(cohere, :rerank, []) == :cohere_rerank
     end
 
-    test "a third-party provider gets no declaration and resolves to :provider" do
+    test "a third-party provider gets no declaration and plans with its provider module" do
       refute function_exported?(ThirdPartyProvider, :resolved_wire_protocol, 3)
       refute Keyword.has_key?(ThirdPartyProvider.__info__(:functions), :resolved_wire_protocol)
 
       model = model({:resolved_execution_third_party, "third-party-model", []})
 
       for operation <- [:chat, :object, :embedding] do
-        execution = buffered_execution(model, operation, [])
-        assert execution.provider_module == ThirdPartyProvider
-        assert execution.wire_protocol == :provider
+        assert {:ok, ThirdPartyProvider} = Adapter.resolve(model, operation)
+        input = %Input{operation: operation, model: model, input: "Hello", options: []}
+        assert {:ok, plan} = RequestPlan.from_input(input, ThirdPartyProvider, :finch)
+        assert plan.execution.provider_module == ThirdPartyProvider
       end
     end
 
@@ -521,10 +265,10 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       input = %Input{operation: :chat, model: model, input: "Hello", options: []}
 
       plans = [
-        RequestPlan.build(model, :chat, []),
-        RequestPlan.from_input(input, provider_module, :req),
-        RequestPlan.from_input(input, provider_module, :stream),
+        RequestPlan.from_input(input, provider_module, :declared, operation_policy: false),
         RequestPlan.from_input(input, provider_module, :finch),
+        RequestPlan.from_input(input, provider_module, :stream),
+        RequestPlan.from_input(input, provider_module, :finch, stream?: true),
         RequestPlan.from_stream_input(input, provider_module, :finch)
       ]
 
@@ -533,7 +277,6 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
         assert execution == Adapter.plan_execution(plan)
         assert execution.wire_protocol == nil
         assert execution.response_builder == nil
-        assert Adapter.wire_protocol(plan) == :openai_chat
       end
     end
 
@@ -541,32 +284,28 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       model = model({:resolved_execution_plan, "plan-model", []})
       input = %Input{operation: :chat, model: model, input: :input, options: [test_pid: self()]}
 
-      assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :req)
+      assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :finch)
       assert plan.execution == Adapter.plan_execution(plan)
-      assert {:ok, %Req.Request{}} = Runtime.prepare(plan, :input)
+      assert {:ok, %Request{}} = Runtime.prepare(plan, :input)
       assert_receive {:prepared, PlanProvider, :chat, :input}
 
-      assert {:ok, %Req.Request{}} = Runtime.prepare(%{plan | execution: nil}, :input)
+      assert {:ok, %Request{}} = Runtime.prepare(%{plan | execution: nil}, :input)
       assert_receive {:prepared, PlanProvider, :chat, :input}
     end
 
-    test "prepare and prepare_stream call the resolved execution's provider module" do
+    test "prepare calls the resolved execution's provider module" do
       model = model({:resolved_execution_plan, "plan-model", []})
       opts = [test_pid: self()]
       input = %Input{operation: :chat, model: model, input: :input, options: opts}
 
-      for transport <- [:req, :finch] do
-        assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, transport)
+      assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :finch)
 
-        execution = %{Adapter.resolve_execution(plan) | provider_module: ExecutionProvider}
-        plan = %{plan | execution: execution}
+      execution = %{Adapter.plan_execution(plan) | provider_module: ExecutionProvider}
+      plan = %{plan | execution: execution}
 
-        prepare = if transport == :req, do: &Runtime.prepare/2, else: &Runtime.prepare_stream/2
-
-        assert {:ok, %Req.Request{}} = prepare.(plan, :input)
-        assert_receive {:prepared, ExecutionProvider, :chat, :input}
-        refute_received {:prepared, PlanProvider, _operation, _input}
-      end
+      assert {:ok, %Request{}} = Runtime.prepare(plan, :input)
+      assert_receive {:prepared, ExecutionProvider, :chat, :input}
+      refute_received {:prepared, PlanProvider, _operation, _input}
     end
 
     test "execute_stream starts a planned stream and handles nil execution fallback" do
@@ -596,7 +335,7 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
 
       assert {:ok, plan} = RequestPlan.from_input(input, InProcessProvider, :finch)
 
-      execution = %{Adapter.resolve_execution(plan) | transport: :in_process}
+      execution = %{Adapter.plan_execution(plan) | transport: :in_process}
 
       assert {:ok, %StreamResponse{} = response} =
                Runtime.execute_stream(%{plan | execution: execution}, context)
@@ -608,82 +347,31 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     test "plan field fallbacks apply without a resolved execution" do
       model = model({:resolved_execution_plan, "plan-model", []})
       input = %Input{operation: :chat, model: model, input: :input, options: []}
-      assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :req)
+      assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :finch)
       nil_exec_plan = %{plan | execution: nil}
 
       assert Adapter.execution_provider_module(nil_exec_plan) == PlanProvider
-      assert Adapter.execution_transport(nil_exec_plan) == :req
+      assert Adapter.execution_transport(nil_exec_plan) == :finch
 
       execution = %{
-        Adapter.resolve_execution(plan)
+        Adapter.plan_execution(plan)
         | provider_module: ExecutionProvider,
-          transport: :finch
+          transport: :in_process
       }
 
       plan = %{plan | execution: execution}
       assert Adapter.execution_provider_module(plan) == ExecutionProvider
-      assert Adapter.execution_transport(plan) == :finch
+      assert Adapter.execution_transport(plan) == :in_process
     end
-  end
-
-  defp assert_equal_selection(model, operation, opts, wire_protocol) do
-    assert {:ok, provider_module} = Adapter.resolve(model, operation)
-
-    input = %Input{operation: operation, model: model, input: "Hello", options: opts}
-    assert {:ok, plan} = RequestPlan.from_input(input, provider_module, :req)
-    execution = Adapter.resolve_execution(plan)
-
-    assert execution.host == model.provider
-    assert execution.provider_module == provider_module
-    assert execution.api_module == plan.api_module
-    assert execution.transport == :req
-    assert execution.response_builder == ResponseBuilder.for_model(model)
-    assert execution.result_policy == ReqLLM.ModelOperation.result_policy(operation)
-    assert execution.wire_protocol == wire_protocol
-
-    assert {:ok, ^provider_module} = Adapter.resolve(model, operation, stream: true)
-    assert {:ok, stream_plan} = RequestPlan.from_input(input, provider_module, :stream)
-    stream_execution = Adapter.resolve_execution(stream_plan)
-
-    assert stream_execution.host == model.provider
-    assert stream_execution.provider_module == provider_module
-    assert stream_execution.api_module == stream_plan.api_module
-
-    assert stream_execution.transport ==
-             stream_transport(Adapter.stream_transport(provider_module, model, opts))
-
-    assert stream_execution.response_builder == ResponseBuilder.for_model(model)
-
-    assert stream_execution.result_policy ==
-             ReqLLM.ModelOperation.stream_result_policy(operation)
-
-    assert stream_execution.wire_protocol == wire_protocol
-  end
-
-  defp buffered_execution(model, operation, opts) do
-    {:ok, provider_module} = Adapter.resolve(model, operation)
-    input = %Input{operation: operation, model: model, input: "Hello", options: opts}
-    {:ok, plan} = RequestPlan.from_input(input, provider_module, :req)
-    Adapter.resolve_execution(plan)
   end
 
   defp first_party?(module), do: String.starts_with?(inspect(module), "ReqLLM.Providers.")
 
-  defp request_path(%Req.Request{url: url}),
-    do: url |> URI.to_string() |> URI.parse() |> Map.get(:path)
+  defp request_path(%Request{} = request),
+    do: request |> Request.build_uri() |> Map.get(:path)
 
-  defp prepared_body(%Req.Request{} = request) do
-    request =
-      case Keyword.fetch(request.request_steps, :llm_encode_body) do
-        {:ok, step} -> step.(request)
-        :error -> request
-      end
-
-    if is_binary(request.body) do
-      Jason.decode!(request.body)
-    else
-      request.options |> Map.fetch!(:json) |> Jason.encode!() |> Jason.decode!()
-    end
+  defp prepared_body(%Request{} = request) do
+    Helpers.decoded_request_body(request)
   end
 
   defp assert_wire_shape(:openai_chat, path, body, spec) do
@@ -729,22 +417,6 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
 
   defp generic_model_id(:amazon_bedrock), do: "mistral.mistral-large-2402-v1:0"
   defp generic_model_id(_provider), do: "resolved-execution-model"
-
-  defp expected_generic_wire(:anthropic), do: :anthropic_messages
-  defp expected_generic_wire(:amazon_bedrock), do: :bedrock_converse
-  defp expected_generic_wire(:google), do: :google_gemini
-
-  defp expected_generic_wire(provider) when provider in [:meta, :openai_codex],
-    do: :openai_responses
-
-  defp expected_generic_wire(provider)
-       when provider in [:azure, :google_vertex, :cohere, :elevenlabs, :typesafe],
-       do: :provider
-
-  defp expected_generic_wire(_provider), do: :openai_chat
-
-  defp stream_transport(:http), do: :finch
-  defp stream_transport(transport), do: transport
 
   defp model({provider, id, attrs}) do
     struct!(

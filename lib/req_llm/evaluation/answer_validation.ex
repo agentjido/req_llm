@@ -3,54 +3,82 @@ defmodule ReqLLM.Evaluation.AnswerValidation do
 
   alias ReqLLM.Error.API.Response, as: ResponseError
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTPErrorMapping
   alias ReqLLM.Response
 
   @protocols ["typesafe_systemone", "openrouter_decisions"]
 
+  @spec validate_protocol(LLMDB.Model.t(), :strict | nil) :: :ok | {:error, Exception.t()}
   def validate_protocol(_model, nil), do: :ok
 
   def validate_protocol(model, :strict) do
     if get_in(model.execution || %{}, [:evaluate, :wire_protocol]) in @protocols do
       :ok
     else
-      {:error,
-       Parameter.exception(
-         parameter:
-           "strict answer validation requires TypeSafe System One or OpenRouter Decisions"
-       )}
+      err =
+        Parameter.exception(
+          parameter:
+            "strict answer validation requires TypeSafe System One or OpenRouter Decisions"
+        )
+
+      {:error, err}
     end
   end
 
-  def attach(request, nil, _questions), do: request
+  @spec attach(Request.t(), :strict | nil, map()) :: Request.t()
+  def attach(%Request{} = request, nil, _questions), do: request
 
-  def attach(request, :strict, questions) do
-    {leading, trailing} =
-      Enum.split_while(request.response_steps, fn {name, _step} -> name != :llm_telemetry_stop end)
-
-    step = {:llm_validate_evaluation_answers, &validate_response(&1, questions)}
-    %{request | response_steps: leading ++ [step | trailing]}
+  def attach(%Request{} = request, :strict, questions) when is_map(questions) do
+    request_body = request.body
+    Request.append_post_decode(request, &validate_decoded(&1, questions, request_body))
   end
 
-  defp validate_response(
-         {request, %Req.Response{status: status, body: %Response{} = body}} = pair,
-         questions
-       )
-       when status in 200..299 do
-    case validate_answers(questions, body.object) do
+  @doc false
+  @spec validate_decoded(term(), map(), term()) :: {:ok, term()} | {:error, Exception.t()}
+  def validate_decoded(decoded, questions, request_body \\ nil)
+
+  def validate_decoded(%Response{} = decoded, questions, request_body) do
+    case validate_answers(questions, decoded.object) do
       :ok ->
-        pair
+        {:ok, decoded}
 
       {:error, reason} ->
-        {request,
-         ResponseError.exception(
-           reason: reason,
-           status: status,
-           response_body: body.provider_meta[:raw_response] || body.object
-         )}
+        err =
+          ResponseError.exception(
+            reason: reason,
+            status: 200,
+            response_body: decoded.provider_meta[:raw_response] || decoded.object
+          )
+
+        {:error, HTTPErrorMapping.from_exception(err, request_body: request_body)}
     end
   end
 
-  defp validate_response(pair, _questions), do: pair
+  def validate_decoded(
+        %HTTPResponse{status: status, body: %Response{} = body} = http_response,
+        questions,
+        request_body
+      )
+      when status in 200..299 do
+    case validate_answers(questions, body.object) do
+      :ok ->
+        {:ok, http_response}
+
+      {:error, reason} ->
+        err =
+          ResponseError.exception(
+            reason: reason,
+            status: status,
+            response_body: body.provider_meta[:raw_response] || body.object
+          )
+
+        {:error, HTTPErrorMapping.from_exception(err, request_body: request_body)}
+    end
+  end
+
+  def validate_decoded(other, _questions, _request_body), do: {:ok, other}
 
   defp validate_answers(questions, answers) when is_map(answers) do
     Enum.reduce_while(questions, :ok, fn {name, question}, :ok ->

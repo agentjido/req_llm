@@ -3,11 +3,12 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
   Provider-level tests for AmazonBedrock implementation.
 
   Tests the provider contract directly without going through Generation layer.
-  Focus: prepare_request -> attach -> request -> decode pipeline.
+  Focus: prepare_request -> before_attempt -> decode_response pipeline.
   """
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.AmazonBedrock
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.AmazonBedrock
 
   setup do
@@ -17,7 +18,6 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
       "AWS_REGION"
     ])
 
-    # Set up fake AWS credentials for testing
     System.put_env("AWS_ACCESS_KEY_ID", "AKIATESTKEY123")
     System.put_env("AWS_SECRET_ACCESS_KEY", "testSecretKey456")
     System.put_env("AWS_REGION", "us-east-1")
@@ -28,18 +28,15 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
     test "supported options include AWS-specific keys" do
       supported = AmazonBedrock.supported_provider_options()
 
-      # Should support AWS credential options (provider-specific)
       assert :api_key in supported
       assert :access_key_id in supported
       assert :secret_access_key in supported
       assert :session_token in supported
       assert :region in supported
 
-      # Standard generation options should NOT be in provider-specific options
       refute :temperature in supported
       refute :max_tokens in supported
 
-      # But they should be in the extended schema
       extended_schema = AmazonBedrock.provider_extended_generation_schema()
       extended_keys = Keyword.keys(extended_schema.schema)
       assert :temperature in extended_keys
@@ -61,53 +58,53 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/model/anthropic.claude-3-haiku-20240307-v1:0/invoke"
+      assert %Request{} = request
+
+      assert Request.build_uri(request).path ==
+               "/model/anthropic.claude-3-haiku-20240307-v1:0/invoke"
+
       assert request.method == :post
 
-      # Check that body contains proper Anthropic format
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
       assert body["anthropic_version"] == "bedrock-2023-05-31"
       assert body["max_tokens"] == 100
       assert body["temperature"] == 0.7
     end
 
-    test "attach configures authentication and pipeline" do
+    test "prepare_request configures SigV4 before_attempt authentication" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
       opts = [
         temperature: 0.5,
         max_tokens: 50,
-        context: context_fixture(),
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST"
       ]
 
-      request = Req.new() |> AmazonBedrock.attach(model, opts)
+      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context_fixture(), opts)
 
-      # Verify pipeline steps are configured
-      request_steps = Keyword.keys(request.request_steps)
-      assert :aws_sigv4 in request_steps
-      assert :put_aws_sigv4 in request_steps
-
-      response_steps = Keyword.keys(request.response_steps)
-      assert :llm_decode_response in response_steps
+      assert %Request{} = request
+      assert is_list(request.before_attempt)
+      assert length(request.before_attempt) == 1
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert request_header(signed, "authorization") =~ "AWS4-HMAC-SHA256"
+      assert request_header(signed, "x-amz-date") != nil
     end
 
-    test "attach with streaming option configures SSE" do
+    test "prepare_request with stream: true configures streaming endpoint" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
       opts = [
         stream: true,
-        context: context_fixture(),
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST"
       ]
 
-      request = Req.new() |> AmazonBedrock.attach(model, opts)
+      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context_fixture(), opts)
 
-      # Should configure streaming endpoint
-      assert request.url.path =~ "invoke-with-response-stream"
+      assert %Request{} = request
+      assert Request.build_uri(request).path =~ "invoke-with-response-stream"
+      assert request_header(request, "accept") == "application/vnd.amazon.eventstream"
     end
 
     test "uses Converse API as fallback for models without dedicated formatters" do
@@ -119,15 +116,12 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
         secret_access_key: "secretTEST"
       ]
 
-      # Models without dedicated formatters should use Converse API
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      # Converse API uses /converse endpoint
-      assert request.url.path =~ "/converse"
+      assert Request.build_uri(request).path =~ "/converse"
     end
 
     test "error handling for missing credentials" do
-      # Clear environment variables
       System.delete_env("AWS_ACCESS_KEY_ID")
       System.delete_env("AWS_SECRET_ACCESS_KEY")
       System.delete_env("AWS_BEARER_TOKEN_BEDROCK")
@@ -151,13 +145,11 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      # Should create valid request with Bearer token
-      assert %Req.Request{} = request
-      assert request.url.host == "bedrock-runtime.us-east-1.amazonaws.com"
+      assert %Request{} = request
+      assert Request.build_uri(request).host == "bedrock-runtime.us-east-1.amazonaws.com"
 
-      # Check Authorization header is set to Bearer token
-      headers = Req.Request.get_header(request, "authorization")
-      assert headers == ["Bearer test-api-key-123"]
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert request_header(signed, "authorization") == "Bearer test-api-key-123"
     end
 
     test "API key authentication via provider options" do
@@ -171,17 +163,14 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      # Should create valid request with Bearer token
-      assert %Req.Request{} = request
-      assert request.url.host == "bedrock-runtime.us-west-2.amazonaws.com"
+      assert %Request{} = request
+      assert Request.build_uri(request).host == "bedrock-runtime.us-west-2.amazonaws.com"
 
-      # Check Authorization header is set to Bearer token
-      headers = Req.Request.get_header(request, "authorization")
-      assert headers == ["Bearer test-api-key-456"]
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert request_header(signed, "authorization") == "Bearer test-api-key-456"
     end
 
     test "API key takes precedence over IAM credentials" do
-      # Set both IAM and API key
       System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
       System.put_env("AWS_SECRET_ACCESS_KEY", "secretTEST")
 
@@ -195,9 +184,8 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      # Should use Bearer token, not AWS SigV4
-      headers = Req.Request.get_header(request, "authorization")
-      assert headers == ["Bearer test-api-key-789"]
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert request_header(signed, "authorization") == "Bearer test-api-key-789"
     end
 
     test "uses region from options" do
@@ -211,7 +199,7 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
       ]
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
+      assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
     end
 
     test "includes session token when provided via streaming" do
@@ -219,68 +207,68 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
       context = context_fixture()
 
       opts = [
+        stream: true,
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST",
         session_token: "TOKEN123"
       ]
 
-      # Session tokens are added as headers in streaming requests
-      {:ok, finch_request} =
-        AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
-
-      headers_map = Map.new(finch_request.headers)
-      # AWS session tokens are passed via x-amz-security-token header
-      # The test in additional_test.exs verifies this correctly
-      assert headers_map["x-amz-security-token"] == "TOKEN123"
+      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert request_header(signed, "x-amz-security-token") == "TOKEN123"
     end
   end
 
   describe "streaming support" do
-    test "attach_stream builds proper Finch request" do
+    test "prepare_request with stream: true builds proper HTTP request" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
       context = context_fixture()
 
       opts = [
+        stream: true,
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST",
         region: "us-west-2"
       ]
 
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
+      assert {:ok, %Request{} = request} =
+               AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert finch_request.scheme == :https
-      assert finch_request.host == "bedrock-runtime.us-west-2.amazonaws.com"
-      assert finch_request.path =~ "invoke-with-response-stream"
-      assert finch_request.method == "POST"
+      uri = Request.build_uri(request)
+      assert uri.scheme == "https"
+      assert uri.host == "bedrock-runtime.us-west-2.amazonaws.com"
+      assert uri.path =~ "invoke-with-response-stream"
+      assert request.method == :post
 
-      headers_map = Map.new(finch_request.headers)
-      assert headers_map["accept"] == "application/vnd.amazon.eventstream"
-      assert headers_map["content-type"] == "application/json"
-      assert headers_map["authorization"] =~ "AWS4-HMAC-SHA256"
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert request_header(signed, "accept") == "application/vnd.amazon.eventstream"
+      assert request_header(signed, "content-type") == "application/json"
+      assert request_header(signed, "authorization") =~ "AWS4-HMAC-SHA256"
     end
 
-    test "attach_stream with API key authentication" do
+    test "prepare_request with stream: true and API key authentication" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
       context = context_fixture()
 
       opts = [
+        stream: true,
         api_key: "test-api-key-streaming-123",
         region: "us-west-2"
       ]
 
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
+      assert {:ok, %Request{} = request} =
+               AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert finch_request.scheme == :https
-      assert finch_request.host == "bedrock-runtime.us-west-2.amazonaws.com"
-      assert finch_request.path =~ "invoke-with-response-stream"
-      assert finch_request.method == "POST"
+      uri = Request.build_uri(request)
+      assert uri.scheme == "https"
+      assert uri.host == "bedrock-runtime.us-west-2.amazonaws.com"
+      assert uri.path =~ "invoke-with-response-stream"
+      assert request.method == :post
 
-      headers_map = Map.new(finch_request.headers)
-      assert headers_map["accept"] == "application/vnd.amazon.eventstream"
-      assert headers_map["content-type"] == "application/json"
-      assert headers_map["authorization"] == "Bearer test-api-key-streaming-123"
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert request_header(signed, "accept") == "application/vnd.amazon.eventstream"
+      assert request_header(signed, "content-type") == "application/json"
+      assert request_header(signed, "authorization") == "Bearer test-api-key-streaming-123"
     end
   end
 
@@ -300,9 +288,6 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
       assert usage["output_tokens"] == 100
     end
 
-    # extract_content is not a public function in the provider
-    # Content extraction is handled internally by the formatter
-
     test "wrap_response handles Response struct" do
       response = %AmazonBedrock.Response{payload: %{"data" => "test"}}
       assert AmazonBedrock.wrap_response(response) == response
@@ -313,9 +298,6 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
       wrapped = AmazonBedrock.wrap_response(data)
       assert %AmazonBedrock.Response{payload: ^data} = wrapped
     end
-
-    # decode_response is a step function that expects {req, resp} tuples
-    # It's used internally by the request pipeline, not called directly
   end
 
   describe "ResponseBuilder - streaming reasoning_details extraction" do
@@ -452,8 +434,8 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      # The URL path must include the "global." prefix
-      assert request.url.path == "/model/global.anthropic.claude-opus-4-6-v1/invoke"
+      assert Request.build_uri(request).path ==
+               "/model/global.anthropic.claude-opus-4-6-v1/invoke"
     end
 
     test "global prefix is preserved for Claude Sonnet 4.6" do
@@ -469,7 +451,9 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
       assert model.provider == :amazon_bedrock
       assert model.provider_model_id == "global.anthropic.claude-sonnet-4-6"
-      assert request.url.path == "/model/global.anthropic.claude-sonnet-4-6/invoke"
+
+      assert Request.build_uri(request).path ==
+               "/model/global.anthropic.claude-sonnet-4-6/invoke"
     end
 
     test "us prefix is preserved in URL when model spec includes it" do
@@ -485,8 +469,7 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      # The URL path must include the "us." prefix
-      assert request.url.path ==
+      assert Request.build_uri(request).path ==
                "/model/us.anthropic.claude-opus-4-1-20250805-v1:0/invoke"
     end
 
@@ -503,8 +486,7 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      # No prefix, so the path should use the base model ID
-      assert request.url.path ==
+      assert Request.build_uri(request).path ==
                "/model/anthropic.claude-3-haiku-20240307-v1:0/invoke"
     end
 
@@ -520,15 +502,13 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      # The streaming URL path must include the "global." prefix
-      assert request.url.path ==
+      assert Request.build_uri(request).path ==
                "/model/global.anthropic.claude-opus-4-6-v1/invoke-with-response-stream"
     end
 
     test "provider_model_id is set to prefixed ID after model resolution" do
       {:ok, model} = ReqLLM.model("amazon_bedrock:global.anthropic.claude-opus-4-6-v1")
 
-      # provider_model_id should contain the full prefixed model ID
       assert model.provider_model_id == "global.anthropic.claude-opus-4-6-v1"
     end
 
@@ -536,8 +516,6 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
       {:ok, model} =
         ReqLLM.model("amazon_bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
-      # For models without prefix, provider_model_id should match the id
-      # (or be nil if LLMDB doesn't set it, but id should be the base)
       effective_id = model.provider_model_id || model.id
       assert effective_id == "anthropic.claude-3-haiku-20240307-v1:0"
     end
@@ -549,9 +527,4 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
       assert is_nil(model.provider_model_id)
     end
   end
-end
-
-# Test double for Finch
-defmodule ReqLLM.Providers.AmazonBedrockProviderTest.TestFinch do
-  @moduledoc false
 end

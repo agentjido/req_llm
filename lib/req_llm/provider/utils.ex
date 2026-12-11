@@ -109,15 +109,15 @@ defmodule ReqLLM.Provider.Utils do
   @doc """
   Sets a JSON content-type header unless the request carries a multipart form.
 
-  Multipart requests must let Req compute the multipart boundary content type;
-  a pre-set application/json header would suppress it.
+  Multipart requests compute their own boundary content type; a pre-set
+  `application/json` header would suppress it.
   """
-  @spec maybe_put_json_content_type(Req.Request.t()) :: Req.Request.t()
-  def maybe_put_json_content_type(request) do
+  @spec maybe_put_json_content_type(ReqLLM.HTTP.Request.t()) :: ReqLLM.HTTP.Request.t()
+  def maybe_put_json_content_type(%ReqLLM.HTTP.Request{} = request) do
     if request.options[:form_multipart] do
       request
     else
-      Req.Request.put_header(request, "content-type", "application/json")
+      ReqLLM.HTTP.Request.put_header(request, "content-type", "application/json")
     end
   end
 
@@ -256,19 +256,10 @@ defmodule ReqLLM.Provider.Utils do
   def sanitize_url(url), do: url
 
   @doc """
-  Extracts custom headers from req_http_options for use in streaming requests.
+  Extracts custom headers from `:http_options` for HTTP/streaming requests.
 
-  The req_http_options keyword list may contain a :headers key with a list of
-  header tuples. This function extracts those headers for use when building
-  Finch requests for streaming.
-
-  ## Parameters
-
-  - `req_http_options` - Keyword list of HTTP options (may contain :headers)
-
-  ## Returns
-
-  List of header tuples {name, value} to be added to the request.
+  The `:http_options` keyword list or map may contain a `:headers` key with a
+  list of `{name, value}` header tuples.
 
   ## Examples
 
@@ -284,15 +275,15 @@ defmodule ReqLLM.Provider.Utils do
   @spec extract_custom_headers(keyword() | map() | nil) :: [{binary(), binary()}]
   def extract_custom_headers(nil), do: []
 
-  def extract_custom_headers(req_http_options) when is_list(req_http_options) do
-    case Keyword.get(req_http_options, :headers) do
+  def extract_custom_headers(http_options) when is_list(http_options) do
+    case Keyword.get(http_options, :headers) do
       headers when is_list(headers) -> headers
       _ -> []
     end
   end
 
-  def extract_custom_headers(req_http_options) when is_map(req_http_options) do
-    case Map.get(req_http_options, :headers) do
+  def extract_custom_headers(http_options) when is_map(http_options) do
+    case Map.get(http_options, :headers) do
       headers when is_list(headers) -> headers
       _ -> []
     end

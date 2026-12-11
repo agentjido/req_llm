@@ -2,9 +2,12 @@ defmodule ReqLLM.Providers.OpenAIAstraFeaturesTest do
   use ExUnit.Case, async: true
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.OpenAI.Responses
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
+  alias ReqLLM.Test.Helpers
   alias ReqLLM.ToolCall
 
   @model "openai:gpt-6-astra"
@@ -23,9 +26,8 @@ defmodule ReqLLM.Providers.OpenAIAstraFeaturesTest do
       opts = Keyword.put(opts, :api_key, "local-test-key")
       assert {:error, _} = OpenAI.prepare_request(:chat, model, context, opts)
 
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
-        OpenAI.attach_stream(model, context, opts, ReqLLM.Finch)
-      end
+      assert {:error, _} =
+               OpenAI.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
 
       assert {:error, _} = OpenAI.attach_websocket_stream(model, context, opts)
     end
@@ -274,18 +276,19 @@ defmodule ReqLLM.Providers.OpenAIAstraFeaturesTest do
         Keyword.put(opts, :api_key, "local-test-key")
       )
 
-    request |> OpenAI.encode_body() |> Map.fetch!(:body) |> Jason.decode!()
+    Helpers.decoded_request_body(request)
   end
 
   defp decode(body, model, context) do
-    request = %Req.Request{
-      options: %{model: model.id, context: context, operation: :chat},
-      private: %{req_llm_model: model}
-    }
+    request =
+      Request.new(
+        options: %{model: model.id, context: context, operation: :chat},
+        private: %{model: model, req_llm_model: model, context: context, operation: :chat}
+      )
 
-    {_, response} =
-      ResponsesAPI.decode_response({request, %Req.Response{status: 200, body: body}})
+    {:ok, response} =
+      ResponsesAPI.decode_response(request, HTTPResponse.new(status: 200, body: body))
 
-    response.body
+    response
   end
 end

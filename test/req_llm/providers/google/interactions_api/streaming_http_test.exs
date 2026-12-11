@@ -4,49 +4,48 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingHTTPTest do
   import ReqLLM.Test.Google.InteractionsAPIHelpers, only: [sse_frame: 2]
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.Google
   alias ReqLLM.Providers.Google.InteractionsAPI
   alias ReqLLM.StreamResponse
   alias ReqLLM.Test.Google.InteractionsAPIHelpers.SSEPlug
+  alias ReqLLM.Test.Helpers
 
   @model_id "google:gemini-4-hydrogen"
   @api_key "test-stream-key"
 
-  describe "attach_stream/4" do
+  describe "streaming request preparation" do
     test "builds POST /v1/interactions for models and v1beta for agents without alt=sse" do
       {:ok, model} = ReqLLM.model(@model_id)
       context = Context.new([Context.user("Stream hello")])
 
-      {:ok, finch_req} =
-        Google.attach_stream(
-          model,
-          context,
-          [api_key: @api_key, google_api: :interactions],
-          :default
+      {:ok, http_req} =
+        Google.prepare_request(:chat, model, context,
+          api_key: @api_key,
+          stream: true,
+          google_api: :interactions
         )
 
-      assert finch_req.method == "POST"
-      assert finch_req.host == "generativelanguage.googleapis.com"
-      assert finch_req.path == "/v1/interactions"
-      assert finch_req.query == nil
-      assert {"api-revision", "2026-05-20"} in finch_req.headers
-      assert {"accept", "text/event-stream"} in finch_req.headers
-      assert {"x-goog-api-key", @api_key} in finch_req.headers
+      uri = Request.build_uri(http_req)
+      assert http_req.method == :post
+      assert uri.host == "generativelanguage.googleapis.com"
+      assert uri.path == "/v1/interactions"
+      assert uri.query == nil
+      assert {"api-revision", "2026-05-20"} in http_req.headers
+      assert {"accept", "text/event-stream"} in http_req.headers
+      assert {"x-goog-api-key", @api_key} in http_req.headers
 
-      decoded = Jason.decode!(IO.iodata_to_binary(finch_req.body))
+      decoded = Helpers.decoded_request_body(http_req)
       assert decoded["model"] == "gemini-4-hydrogen"
       assert decoded["stream"] == true
 
       {:ok, custom_hdr_req} =
-        Google.attach_stream(
-          model,
-          context,
-          [
-            api_key: @api_key,
-            google_api: :interactions,
-            req_http_options: [headers: [{"Accept", "application/x-ndjson"}]]
-          ],
-          :default
+        Google.prepare_request(:chat, model, context,
+          api_key: @api_key,
+          stream: true,
+          google_api: :interactions,
+          http_options: [headers: [{"Accept", "application/x-ndjson"}]]
         )
 
       accept_headers =
@@ -55,60 +54,45 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingHTTPTest do
       assert accept_headers == [{"accept", "application/x-ndjson"}]
 
       {:ok, default_agent_req} =
-        Google.attach_stream(
-          model,
-          context,
-          [
-            api_key: @api_key,
-            agent: "deep-research-pro-preview-12-2025"
-          ],
-          :default
+        Google.prepare_request(:chat, model, context,
+          api_key: @api_key,
+          stream: true,
+          agent: "deep-research-pro-preview-12-2025"
         )
 
-      assert default_agent_req.path == "/v1beta/interactions"
+      assert Request.build_uri(default_agent_req).path == "/v1beta/interactions"
 
       {:ok, explicit_v1beta_req} =
-        Google.attach_stream(
-          model,
-          context,
-          [
-            api_key: @api_key,
-            base_url: "https://generativelanguage.googleapis.com/v1beta/",
-            google_api: :interactions
-          ],
-          :default
+        Google.prepare_request(:chat, model, context,
+          api_key: @api_key,
+          stream: true,
+          base_url: "https://generativelanguage.googleapis.com/v1beta/",
+          google_api: :interactions
         )
 
-      assert explicit_v1beta_req.path == "/v1beta/interactions"
+      assert Request.build_uri(explicit_v1beta_req).path == "/v1beta/interactions"
 
       {:ok, explicit_v1_req} =
-        Google.attach_stream(
-          model,
-          context,
-          [
-            api_key: @api_key,
-            base_url: "https://generativelanguage.googleapis.com/v1",
-            agent: "deep-research-pro-preview-12-2025"
-          ],
-          :default
+        Google.prepare_request(:chat, model, context,
+          api_key: @api_key,
+          stream: true,
+          base_url: "https://generativelanguage.googleapis.com/v1",
+          agent: "deep-research-pro-preview-12-2025"
         )
 
-      assert explicit_v1_req.path == "/v1/interactions"
+      assert Request.build_uri(explicit_v1_req).path == "/v1/interactions"
 
       {:ok, agent_req} =
-        Google.attach_stream(
-          model,
-          context,
-          [
-            api_key: @api_key,
-            agent: "deep-research-pro-preview-12-2025",
-            google_auth_header: false
-          ],
-          :default
+        Google.prepare_request(:chat, model, context,
+          api_key: @api_key,
+          stream: true,
+          agent: "deep-research-pro-preview-12-2025",
+          google_auth_header: false
         )
 
-      assert agent_req.path == "/v1beta/interactions"
-      assert agent_req.query == URI.encode_query(key: @api_key)
+      agent_uri = Request.build_uri(agent_req)
+      assert agent_uri.path == "/v1beta/interactions"
+      assert agent_uri.query == URI.encode_query(key: @api_key)
       refute Enum.any?(agent_req.headers, fn {k, _} -> String.downcase(k) == "x-goog-api-key" end)
     end
 
@@ -117,64 +101,54 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingHTTPTest do
       context = Context.new([Context.user("Stream hello")])
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
-               Google.attach_stream(
-                 model,
-                 context,
-                 [api_key: @api_key, interactions_resume_id: "   "],
-                 :default
+               Google.prepare_request(:chat, model, context,
+                 api_key: @api_key,
+                 stream: true,
+                 interactions_resume_id: "   "
                )
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
-               Google.attach_stream(
-                 model,
-                 Context.new([]),
-                 [api_key: @api_key, google_api: :interactions],
-                 :default
+               Google.prepare_request(:chat, model, Context.new([]),
+                 api_key: @api_key,
+                 stream: true,
+                 google_api: :interactions
                )
 
       assert {:error, _} =
-               Google.attach_stream(
-                 model,
-                 Context.new([]),
-                 [
-                   api_key: @api_key,
-                   interactions_resume_id: "int_invalid",
-                   unknown_bad_opt: :nope
-                 ],
-                 :default
+               Google.prepare_request(:chat, model, Context.new([]),
+                 api_key: @api_key,
+                 stream: true,
+                 interactions_resume_id: "int_invalid",
+                 unknown_bad_opt: :nope
                )
     end
 
     test "strips content-type on resume GET and merges proxy base_url query params" do
       {:ok, model} = ReqLLM.model(@model_id)
 
-      {:ok, resume_finch} =
-        Google.attach_stream(
-          model,
-          Context.new([]),
-          [api_key: @api_key, interactions_resume_id: "int_get_only"],
-          nil
+      {:ok, resume_req} =
+        Google.prepare_request(:chat, model, Context.new([]),
+          api_key: @api_key,
+          stream: true,
+          interactions_resume_id: "int_get_only"
         )
 
-      refute Enum.any?(resume_finch.headers, fn {k, _} -> k == "content-type" end)
+      refute Enum.any?(resume_req.headers, fn {k, _} -> k == "content-type" end)
 
-      {:ok, param_finch} =
-        Google.attach_stream(
-          model,
-          Context.new([Context.user("Hi")]),
-          [
-            api_key: @api_key,
-            google_api: :interactions,
-            base_url: "https://proxy.example.com/v1?tenant=acme",
-            params: [trace: "1"],
-            req_http_options: [params: [region: "us"]],
-            provider_options: [google_auth_header: false]
-          ],
-          :default
+      {:ok, param_req} =
+        Google.prepare_request(:chat, model, Context.new([Context.user("Hi")]),
+          api_key: @api_key,
+          stream: true,
+          google_api: :interactions,
+          base_url: "https://proxy.example.com/v1?tenant=acme",
+          params: [trace: "1"],
+          http_options: [params: [region: "us"]],
+          provider_options: [google_auth_header: false]
         )
 
-      assert param_finch.path == "/v1/interactions"
-      decoded_query = URI.decode_query(param_finch.query)
+      param_uri = Request.build_uri(param_req)
+      assert param_uri.path == "/v1/interactions"
+      decoded_query = URI.decode_query(param_uri.query || "")
 
       assert decoded_query == %{
                "tenant" => "acme",
@@ -189,7 +163,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingHTTPTest do
           google_api: :interactions
         )
 
-      assert req.options[:operation] == :chat
+      assert Request.get_private(req, :operation) == :chat
     end
   end
 
@@ -368,15 +342,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingHTTPTest do
         }
       }
 
-      buffered_plug = fn conn ->
-        Req.Test.json(%{conn | status: 200}, buffered_payload)
+      buffered_adapter = fn _req ->
+        HTTPTest.json(200, buffered_payload)
       end
 
       {:ok, buffered_resp} =
         ReqLLM.generate_text(@model_id, "What is the answer?",
           api_key: @api_key,
           google_api: :interactions,
-          req_http_options: [plug: buffered_plug]
+          http_options: [adapter: buffered_adapter]
         )
 
       assert ReqLLM.Response.text(streamed_resp) == ReqLLM.Response.text(buffered_resp)

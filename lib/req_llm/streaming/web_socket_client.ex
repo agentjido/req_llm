@@ -33,7 +33,8 @@ defmodule ReqLLM.Streaming.WebSocketClient do
         start_fixture_replay(fixture_path, stream_server_pid, model)
 
       :no_fixture ->
-        with {:ok, config} <- build_stream_request(provider_mod, model, context, opts),
+        with :ok <- WebSocketSession.ensure_websockex_loaded(),
+             {:ok, config} <- build_stream_request(provider_mod, model, context, opts),
              {:ok, task_pid} <-
                start_streaming_task(config, stream_server_pid, provider_mod, model, context, opts) do
           {:ok, task_pid, config.http_context, config.canonical_json}
@@ -149,7 +150,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
            headers: config.headers,
            initial_messages: config.initial_messages,
            connect_timeout: connect_timeout,
-           req_http_options: Keyword.get(opts, :req_http_options)
+           http_options: Keyword.get(opts, :http_options)
          ) do
       {:ok, session_pid} ->
         result =

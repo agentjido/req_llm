@@ -114,7 +114,41 @@ defmodule ReqLLM.Providers.XAI do
     default_env_key: "XAI_API_KEY"
 
   import ReqLLM.Provider.Utils,
-    only: [maybe_put: 3, maybe_put_skip: 4, ensure_parsed_body: 1, stringify_keys: 1]
+    only: [
+      ensure_parsed_body: 1,
+      extract_custom_headers: 1,
+      maybe_put: 3,
+      maybe_put_skip: 4,
+      stringify_keys: 1
+    ]
+
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.Options
+
+  @transport_option_keys [
+    :total_timeout,
+    :max_retries,
+    :retry_statuses,
+    :retry,
+    :retry_delay,
+    :on_retry,
+    :pool_timeout,
+    :request_timeout,
+    :pool_strategy,
+    :receive_timeout,
+    :telemetry_context
+  ]
+  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
+  @image_unsupported_params [
+    :size,
+    :output_format,
+    :quality,
+    :style,
+    :negative_prompt,
+    :seed,
+    :user
+  ]
 
   @provider_schema [
     max_completion_tokens: [
@@ -180,18 +214,19 @@ defmodule ReqLLM.Providers.XAI do
   """
   @impl ReqLLM.Provider
   def prepare_request(:object, model_spec, prompt, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-    {:ok, model} = ReqLLM.model(model_spec)
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- validate_provider(model) do
+      compiled_schema = Keyword.fetch!(opts, :compiled_schema)
+      opts_with_tokens = ensure_min_tokens(model, opts)
+      mode = determine_output_mode(model, opts_with_tokens)
 
-    opts_with_tokens = ensure_min_tokens(model, opts)
-    mode = determine_output_mode(model, opts_with_tokens)
+      case mode do
+        :json_schema ->
+          prepare_json_schema_request(model_spec, prompt, compiled_schema, opts_with_tokens)
 
-    case mode do
-      :json_schema ->
-        prepare_json_schema_request(model_spec, prompt, compiled_schema, opts_with_tokens)
-
-      :tool_strict ->
-        prepare_tool_strict_request(model_spec, prompt, compiled_schema, opts_with_tokens)
+        :tool_strict ->
+          prepare_tool_strict_request(model_spec, prompt, compiled_schema, opts_with_tokens)
+      end
     end
   end
 
@@ -213,32 +248,17 @@ defmodule ReqLLM.Providers.XAI do
 
   @impl ReqLLM.Provider
   def prepare_request(:image, model_spec, prompt_or_messages, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, context, prompt} <- image_context(prompt_or_messages, opts),
-         opts_with_context = Keyword.put(opts, :context, context),
-         http_opts = Keyword.get(opts, :req_http_options, []),
-         Process.put(:req_llm_xai_image_explicit_opts, MapSet.new(Keyword.keys(opts))),
-         {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(__MODULE__, :image, model, opts_with_context) do
-      api_mod = ReqLLM.Providers.XAI.ImagesAPI
-      path = api_mod.path()
+    opts = Options.normalize_http_options!(opts)
 
-      req_keys =
-        supported_provider_options() ++
-          [
-            :context,
-            :operation,
-            :model,
-            :prompt,
-            :n,
-            :aspect_ratio,
-            :response_format,
-            :user,
-            :provider_options,
-            :req_http_options,
-            :api_mod,
-            :base_url
-          ]
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- validate_provider(model),
+         {:ok, context, prompt} <-
+           ReqLLM.Images.OpenAICompatible.image_context(prompt_or_messages, opts),
+         opts_with_context = Keyword.put(opts, :context, context),
+         {:ok, processed_opts} <-
+           Options.process(__MODULE__, :image, model, opts_with_context) do
+      api_mod = ReqLLM.Providers.XAI.ImagesAPI
+      body = api_mod.build_body(:image, model, prompt, processed_opts)
 
       timeout =
         Keyword.get(
@@ -247,29 +267,17 @@ defmodule ReqLLM.Providers.XAI do
           Application.get_env(:req_llm, :image_receive_timeout, 120_000)
         )
 
-      request =
-        Req.new(
-          [
-            url: path,
-            method: :post,
-            receive_timeout: timeout
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, req_keys) ++
-            [
-              operation: :image,
-              model: model.id,
-              prompt: prompt,
-              context: context,
-              base_url: Keyword.get(processed_opts, :base_url, default_base_url()),
-              api_mod: api_mod
-            ]
-        )
-        |> attach(model, processed_opts)
-
-      {:ok, request}
+      {:ok,
+       build_http_request(
+         api_mod.path(),
+         model,
+         processed_opts,
+         body,
+         false,
+         timeout,
+         %{operation: :image, api_mod: api_mod, context: context, prompt: prompt},
+         true
+       )}
     end
   end
 
@@ -279,101 +287,119 @@ defmodule ReqLLM.Providers.XAI do
   end
 
   defp prepare_chat_request(model_spec, prompt, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- validate_provider(model),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          :ok <- validate_attachments(context),
          opts_with_context = Keyword.put(opts, :context, context),
-         http_opts = Keyword.get(opts, :req_http_options, []),
          {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(__MODULE__, :chat, model, opts_with_context) do
+           Options.process(__MODULE__, :chat, model, opts_with_context) do
+      operation =
+        Keyword.get(processed_opts, :operation, Keyword.get(opts, :operation, :chat))
+
       use_responses = use_responses_api?(processed_opts)
-
-      req_keys =
-        supported_provider_options() ++
-          [
-            :context,
-            :operation,
-            :text,
-            :stream,
-            :model,
-            :provider_options,
-            :xai_api_type
-          ]
-
+      xai_api_type = if use_responses, do: :responses, else: :chat
       path = if use_responses, do: "/responses", else: "/chat/completions"
+      stream? = Keyword.get(processed_opts, :stream, false) == true
 
-      request =
-        Req.new(
-          [
-            url: path,
-            method: :post,
-            receive_timeout: Keyword.get(processed_opts, :receive_timeout, 30_000)
-          ] ++ http_opts
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, req_keys) ++
-            [
-              model: model.id,
-              base_url: Keyword.get(processed_opts, :base_url, default_base_url()),
-              xai_api_type: if(use_responses, do: :responses, else: :chat)
-            ]
-        )
-        |> attach(model, processed_opts)
-        |> Req.Request.put_private(:req_llm_model, model)
+      body =
+        build_body(operation, model, context, processed_opts)
+        |> ReqLLM.Schema.apply_property_ordering()
 
-      {:ok, request}
-    end
-  end
+      default_timeout =
+        if stream? do
+          Application.get_env(
+            :req_llm,
+            :stream_receive_timeout,
+            Application.get_env(:req_llm, :receive_timeout, 30_000)
+          )
+        else
+          30_000
+        end
 
-  defp image_context(prompt_or_messages, opts) do
-    context_result =
-      case Keyword.get(opts, :context) do
-        %ReqLLM.Context{} = context -> {:ok, context}
-        _ -> ReqLLM.Context.normalize(prompt_or_messages, opts)
-      end
-
-    with {:ok, context} <- context_result,
-         {:ok, prompt} <- extract_image_prompt(context) do
-      {:ok, context, prompt}
-    end
-  end
-
-  defp extract_image_prompt(%ReqLLM.Context{} = context) do
-    messages = ReqLLM.Context.to_list(context)
-
-    last_user =
-      messages
-      |> Enum.reverse()
-      |> Enum.find(&(&1.role == :user))
-
-    prompt =
-      case last_user do
-        nil ->
-          ""
-
-        %ReqLLM.Message{content: content} when is_list(content) ->
-          content
-          |> Enum.filter(&(&1.type == :text))
-          |> Enum.map_join("", & &1.text)
-
-        %ReqLLM.Message{content: content} when is_binary(content) ->
-          content
-
-        _ ->
-          ""
-      end
-      |> String.trim()
-
-    if prompt == "" do
-      {:error,
-       ReqLLM.Error.Invalid.Parameter.exception(
-         parameter: "image generation requires a non-empty user text prompt"
+      {:ok,
+       build_http_request(
+         path,
+         model,
+         processed_opts,
+         body,
+         stream?,
+         default_timeout,
+         %{operation: operation, context: context, xai_api_type: xai_api_type},
+         false
        )}
-    else
-      {:ok, prompt}
     end
   end
+
+  defp build_http_request(
+         path,
+         model,
+         processed_opts,
+         body,
+         stream?,
+         default_timeout,
+         extra_private,
+         put_pool_timeout?
+       ) do
+    api_key = ReqLLM.Keys.get!(model, processed_opts)
+    http_options = processed_opts |> Keyword.get(:http_options, []) |> Map.new()
+
+    headers =
+      [
+        {"content-type", "application/json"},
+        {"authorization", "Bearer " <> api_key}
+      ]
+      |> maybe_append_accept_sse(stream?)
+      |> Kernel.++(extract_custom_headers(http_options))
+
+    base_url = Options.effective_base_url(__MODULE__, model, processed_opts)
+    top_level = processed_opts |> Keyword.take(@transport_option_keys) |> Map.new()
+    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
+
+    request_options =
+      %{receive_timeout: default_timeout}
+      |> Map.merge(top_level)
+      |> Map.merge(cleaned_http)
+      |> maybe_put_pool_timeout(put_pool_timeout?, default_timeout)
+      |> Map.put(:json, body)
+
+    private =
+      %{
+        model: model,
+        req_llm_model: model,
+        stream: stream?,
+        options: processed_opts,
+        provider_mod: __MODULE__,
+        telemetry_original_opts: Keyword.get(processed_opts, :telemetry_original_opts),
+        req_llm_pricing_context: Keyword.get(processed_opts, :pricing_context),
+        fixture: Keyword.get(processed_opts, :fixture)
+      }
+      |> Map.merge(extra_private)
+
+    Request.new(
+      method: :post,
+      base_url: base_url,
+      url: path,
+      headers: headers,
+      before_attempt: Map.get(http_options, :before_attempt),
+      on_finch_request:
+        Keyword.get(processed_opts, :on_finch_request) ||
+          Map.get(http_options, :on_finch_request),
+      post_decode: Map.get(http_options, :post_decode),
+      options: request_options,
+      private: private
+    )
+  end
+
+  defp maybe_append_accept_sse(headers, false), do: headers
+  defp maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
+
+  defp maybe_put_pool_timeout(options, true, timeout),
+    do: Map.put_new(options, :pool_timeout, timeout)
+
+  defp maybe_put_pool_timeout(options, false, _timeout), do: options
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
@@ -406,12 +432,6 @@ defmodule ReqLLM.Providers.XAI do
   @spec resolved_model_operations() :: [atom()]
   def resolved_model_operations, do: [:image]
 
-  # `xai_api` (and `xai_tools`) can sit either at the top level (when the
-  # caller passes them directly) or nested under `:provider_options` (which
-  # is how `ReqLLM.Provider.Options.process!/4` re-shapes provider-schema
-  # keys before they reach `attach_stream`). Read from both locations so
-  # the explicit `xai_api: :responses` toggle works on both the
-  # `prepare_request` and `attach_stream` paths.
   defp use_responses_api?(opts) do
     case resolve_xai_api(opts) do
       :responses ->
@@ -456,7 +476,7 @@ defmodule ReqLLM.Providers.XAI do
 
   @dialyzer {:nowarn_function, prepare_json_schema_request: 4}
   @spec prepare_json_schema_request(term(), term(), map(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, ReqLLM.Error.t()}
+          {:ok, Request.t()} | {:error, ReqLLM.Error.t()}
   defp prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
     schema_name = Map.get(compiled_schema, :name, "output_schema")
     json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
@@ -504,7 +524,7 @@ defmodule ReqLLM.Providers.XAI do
 
   @dialyzer {:nowarn_function, prepare_tool_strict_request: 4}
   @spec prepare_tool_strict_request(term(), term(), map(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, ReqLLM.Error.t()}
+          {:ok, Request.t()} | {:error, ReqLLM.Error.t()}
   defp prepare_tool_strict_request(model_spec, prompt, compiled_schema, opts) do
     structured_output_tool =
       ReqLLM.Tool.new!(
@@ -742,64 +762,14 @@ defmodule ReqLLM.Providers.XAI do
     end
   end
 
-  @doc """
-  Custom attach_stream that ensures translate_options is called for streaming requests.
-
-  This is necessary because the default streaming path doesn't call translate_options,
-  which means xAI-specific option normalization (max_tokens -> max_completion_tokens,
-  reasoning_effort translation, etc.) wouldn't be applied to streaming requests.
-  """
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name) do
-    processed_opts =
-      ReqLLM.Provider.Options.process_stream!(
-        __MODULE__,
-        opts[:operation] || :chat,
-        model,
-        context,
-        opts
-      )
-
-    base_url = ReqLLM.Provider.Options.effective_base_url(__MODULE__, model, processed_opts)
-
-    opts_with_base_url =
-      processed_opts
-      |> Keyword.put(:base_url, base_url)
-      |> Keyword.put(:req_llm_model, model)
-
-    use_responses = use_responses_api?(opts_with_base_url)
-
-    opts_with_base_url =
-      if use_responses do
-        tools = List.wrap(Keyword.get(opts_with_base_url, :tools, []))
-        xai_tools = List.wrap(Keyword.get(opts_with_base_url, :xai_tools, []))
-        merged_tools = tools ++ xai_tools
-
-        if merged_tools == [] do
-          opts_with_base_url
-        else
-          Keyword.put(opts_with_base_url, :tools, merged_tools)
-        end
-      else
-        opts_with_base_url
+  def pre_validate_options(:image, _model, opts) do
+    warnings =
+      for param <- @image_unsupported_params,
+          not is_nil(Keyword.get(opts, param)) do
+        "#{param} is not supported for xAI image generation and will be ignored"
       end
 
-    if use_responses do
-      ReqLLM.Providers.OpenAI.ResponsesAPI.attach_stream(
-        model,
-        context,
-        opts_with_base_url,
-        finch_name
-      )
-    else
-      ReqLLM.Provider.Defaults.default_attach_stream(
-        __MODULE__,
-        model,
-        context,
-        opts_with_base_url,
-        finch_name
-      )
-    end
+    {opts, warnings}
   end
 
   def pre_validate_options(_operation, _model, opts) do
@@ -808,10 +778,8 @@ defmodule ReqLLM.Providers.XAI do
 
   @impl ReqLLM.Provider
   def translate_options(:image, _model, opts) do
-    explicit_keys = Process.delete(:req_llm_xai_image_explicit_opts) || MapSet.new()
-    {opts, warnings} = drop_image_unsupported(opts, explicit_keys)
-    {opts, openai_warnings} = ReqLLM.Images.drop_openai_only_options(opts, "xAI")
-    {opts, Enum.reverse(warnings) ++ openai_warnings}
+    opts = Keyword.drop(opts, @image_unsupported_params)
+    ReqLLM.Images.drop_openai_only_options(opts, "xAI")
   end
 
   def translate_options(_operation, model, opts) do
@@ -930,25 +898,6 @@ defmodule ReqLLM.Providers.XAI do
   defp reasoning_effort_supported?(%{id: "grok-4" <> _}), do: true
   defp reasoning_effort_supported?(_), do: false
 
-  defp drop_image_unsupported(opts, explicit_keys) do
-    unsupported_params = [:size, :output_format, :quality, :style, :negative_prompt, :seed, :user]
-
-    Enum.reduce(unsupported_params, {opts, []}, fn param, {acc_opts, acc_warnings} ->
-      case Keyword.pop(acc_opts, param) do
-        {nil, remaining_opts} ->
-          {remaining_opts, acc_warnings}
-
-        {_value, remaining_opts} ->
-          if MapSet.member?(explicit_keys, param) do
-            warning = "#{param} is not supported for xAI image generation and will be ignored"
-            {remaining_opts, [warning | acc_warnings]}
-          else
-            {remaining_opts, acc_warnings}
-          end
-      end
-    end)
-  end
-
   defp split_xai_tools(nil), do: {[], []}
 
   defp split_xai_tools(tools) when is_list(tools) do
@@ -1066,7 +1015,7 @@ defmodule ReqLLM.Providers.XAI do
   defp responses_stream_event?(_), do: false
 
   @doc """
-  Custom body encoding that adds xAI-specific extensions to the default OpenAI-compatible format.
+  Builds the xAI request body map with xAI-specific extensions.
 
   Adds support for:
   - max_completion_tokens (preferred over max_tokens for Grok-4)
@@ -1076,61 +1025,45 @@ defmodule ReqLLM.Providers.XAI do
   - stream_options (streaming configuration)
   """
   @impl ReqLLM.Provider
-  def encode_body(request) do
-    api_mod = request.options[:api_mod]
+  def build_body(operation, %LLMDB.Model{} = model, input, opts) do
+    if use_responses_api?(opts) do
+      build_responses_body(operation, model, input, opts)
+    else
+      body = ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
+      tools = merge_xai_tools(body[:tools], opts_get(opts, :xai_tools))
 
-    cond do
-      api_mod ->
-        api_mod.encode_body(request)
-
-      request.options[:xai_api_type] == :responses ->
-        encode_responses_body(request)
-
-      true ->
-        body = build_body(request)
-        ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
+      body
+      |> maybe_put(:max_completion_tokens, opts_get(opts, :max_completion_tokens))
+      |> maybe_put(:reasoning_effort, opts_get(opts, :reasoning_effort))
+      |> maybe_put_skip(:parallel_tool_calls, opts_get(opts, :parallel_tool_calls), [true])
+      |> maybe_put(:stream_options, opts_get(opts, :stream_options))
+      |> maybe_put(:tools, tools)
     end
   end
 
-  @impl ReqLLM.Provider
-  def build_body(request) do
-    body = ReqLLM.Provider.Defaults.default_build_body(request)
-    tools = merge_xai_tools(body[:tools], request.options[:xai_tools])
+  defp build_responses_body(operation, model, input, opts) do
+    responses_opts =
+      opts
+      |> merge_xai_tools_for_responses()
+      |> normalize_responses_token_limit()
 
-    body
-    |> maybe_put(:max_completion_tokens, request.options[:max_completion_tokens])
-    |> maybe_put(:reasoning_effort, request.options[:reasoning_effort])
-    |> maybe_put_skip(:parallel_tool_calls, request.options[:parallel_tool_calls], [true])
-    |> maybe_put(:stream_options, request.options[:stream_options])
-    |> maybe_put(:tools, tools)
+    ReqLLM.Providers.OpenAI.ResponsesAPI.build_body(operation, model, input, responses_opts)
   end
 
-  defp encode_responses_body(request) do
-    request
-    |> merge_xai_tools_for_responses()
-    |> normalize_responses_token_limit()
-    |> ReqLLM.Providers.OpenAI.ResponsesAPI.encode_body()
-  end
-
-  defp merge_xai_tools_for_responses(%Req.Request{} = request) do
-    opts = request.options
+  defp merge_xai_tools_for_responses(opts) do
     tools = List.wrap(opts_get(opts, :tools, []))
     xai_tools = normalize_xai_tools(opts_get(opts, :xai_tools, []))
     merged_tools = tools ++ xai_tools
 
-    opts =
-      opts
-      |> opts_delete(:xai_tools)
-      |> maybe_put_tools(merged_tools)
-
-    %{request | options: opts}
+    opts
+    |> opts_delete(:xai_tools)
+    |> maybe_put_tools(merged_tools)
   end
 
   defp maybe_put_tools(opts, []), do: opts_delete(opts, :tools)
   defp maybe_put_tools(opts, tools), do: opts_put(opts, :tools, tools)
 
-  defp normalize_responses_token_limit(%Req.Request{} = request) do
-    opts = request.options
+  defp normalize_responses_token_limit(opts) do
     max_output_tokens = opts_get(opts, :max_output_tokens)
     max_completion_tokens = opts_get(opts, :max_completion_tokens)
 
@@ -1141,66 +1074,55 @@ defmodule ReqLLM.Providers.XAI do
         opts
       end
 
-    opts = opts_delete(opts, :max_completion_tokens)
-    %{request | options: opts}
+    opts_delete(opts, :max_completion_tokens)
   end
 
   defp opts_get(opts, key, default \\ nil) do
-    cond do
-      is_list(opts) -> Keyword.get(opts, key, default)
-      is_map(opts) -> ReqLLM.MapAccess.get(opts, key, default)
-      true -> default
-    end
+    Keyword.get(opts, key, default)
   end
 
   defp opts_put(opts, key, value) do
-    cond do
-      is_list(opts) -> Keyword.put(opts, key, value)
-      is_map(opts) -> Map.put(opts, key, value)
-      true -> opts
-    end
+    Keyword.put(opts, key, value)
   end
 
   defp opts_delete(opts, key) do
-    cond do
-      is_list(opts) -> Keyword.delete(opts, key)
-      is_map(opts) -> Map.delete(opts, key)
-      true -> opts
-    end
+    Keyword.delete(opts, key)
   end
 
   @doc """
-  Decodes xAI API responses based on operation type and streaming mode.
+  Decodes xAI API responses based on operation type.
 
   ## Response Handling
 
-  - **Chat operations**: Converts to ReqLLM.Response struct
-  - **Streaming**: Creates response with chunk stream
-  - **Non-streaming**: Merges context with assistant response
+  - **Chat / Object operations**: Converts to `ReqLLM.Response` struct with merged context
+  - **Image operations**: Delegates to `ReqLLM.Providers.XAI.ImagesAPI`
 
   ## Error Handling
 
-  Non-200 status codes are converted to ReqLLM.Error.API.Response exceptions.
+  Non-200 status codes are converted to `ReqLLM.Error.API.Response` exceptions.
   """
   @impl ReqLLM.Provider
-  def decode_response({req, resp}) do
-    api_mod = req.options[:api_mod]
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
+    api_mod = Request.get_private(req, :api_mod) || Request.get_option(req, :api_mod)
+
+    xai_api_type =
+      Request.get_private(req, :xai_api_type) || Request.get_option(req, :xai_api_type)
 
     cond do
       api_mod ->
-        api_mod.decode_response({req, resp})
+        api_mod.decode_response(req, resp)
 
-      req.options[:xai_api_type] == :responses ->
+      xai_api_type == :responses ->
         raw_body = resp.body
 
-        case ReqLLM.Providers.OpenAI.ResponsesAPI.decode_response({req, resp}) do
-          {req, %Req.Response{} = decoded_resp} ->
-            decoded_resp =
-              decoded_resp
+        case ReqLLM.Providers.OpenAI.ResponsesAPI.decode_response(req, resp) do
+          {:ok, %ReqLLM.Response{} = decoded} ->
+            updated =
+              decoded
               |> merge_responses_tool_usage(raw_body)
               |> put_watermark_metadata(resp.headers)
 
-            {req, decoded_resp}
+            {:ok, updated}
 
           other ->
             other
@@ -1209,101 +1131,72 @@ defmodule ReqLLM.Providers.XAI do
       true ->
         case resp.status do
           200 ->
-            {req, decoded_resp} = decode_success_response(req, resp)
-            {req, put_watermark_metadata(decoded_resp, resp.headers)}
+            case decode_success_response(req, resp) do
+              {:ok, decoded} -> {:ok, put_watermark_metadata(decoded, resp.headers)}
+              {:error, _reason} = error -> error
+            end
 
           status ->
-            decode_error_response(req, resp, status)
+            decode_error_response(resp, status)
         end
     end
   end
 
-  defp merge_responses_tool_usage(%Req.Response{} = resp, raw_body) do
+  defp merge_responses_tool_usage(%ReqLLM.Response{} = response, raw_body) do
     case extract_usage(raw_body, nil) do
       {:ok, usage} ->
         normalized = ReqLLM.Usage.Normalize.normalize(usage)
         tool_usage = normalized[:tool_usage]
 
-        case resp.body do
-          %ReqLLM.Response{usage: response_usage}
-          when is_map(response_usage) and is_map(tool_usage) ->
-            updated_usage = Map.put(response_usage, :tool_usage, tool_usage)
-            %{resp | body: %{resp.body | usage: updated_usage}}
+        case response.usage do
+          response_usage when is_map(response_usage) and is_map(tool_usage) ->
+            %{response | usage: Map.put(response_usage, :tool_usage, tool_usage)}
 
-          _ ->
-            resp
+          _other ->
+            response
         end
 
-      _ ->
-        resp
+      _other ->
+        response
     end
   end
 
-  defp put_watermark_metadata(
-         %Req.Response{body: %ReqLLM.Response{} = response} = resp,
-         headers
-       ) do
+  defp put_watermark_metadata(%ReqLLM.Response{} = response, headers) do
     provider_meta =
       ReqLLM.Providers.XAI.Watermark.put_provider_metadata(response.provider_meta, headers)
 
-    %{resp | body: %{response | provider_meta: provider_meta}}
+    %{response | provider_meta: provider_meta}
   end
 
-  defp put_watermark_metadata(resp, _headers), do: resp
-
   defp decode_success_response(req, resp) do
-    operation = req.options[:operation]
+    operation = Request.get_private(req, :operation) || Request.get_option(req, :operation)
     decode_chat_response(req, resp, operation)
   end
 
-  defp decode_error_response(req, resp, status) do
-    err =
-      ReqLLM.Error.API.Response.exception(
-        reason: "xAI API error",
-        status: status,
-        response_body: resp.body
-      )
-
-    {req, err}
+  defp decode_error_response(resp, status) do
+    {:error,
+     ReqLLM.Error.API.Response.exception(
+       reason: "xAI API error",
+       status: status,
+       headers: HTTPResponse.take_headers(resp, ["retry-after"]),
+       response_body: resp.body
+     )}
   end
 
   defp decode_chat_response(req, resp, operation) do
-    model_name = ReqLLM.ModelId.normalize(req.options[:model], "xai")
-    model = LLMDB.Model.new!(%{id: model_name, provider: :xai})
-    is_streaming = req.options[:stream] == true
-
-    if is_streaming do
-      decode_streaming_response(req, resp, model_name)
-    else
-      decode_non_streaming_response(req, resp, model, operation)
-    end
+    model = resolve_request_model(req)
+    decode_buffered_response(req, resp, model, operation)
   end
 
-  defp decode_streaming_response(req, resp, model_name) do
-    # Real-time streaming - use the stream created by Stream step
-    # The request has already been initiated by the initial Req.request call
-    # We just need to return the configured stream, not make another request
-    real_time_stream = Req.Request.get_private(req, :real_time_stream, [])
+  defp resolve_request_model(req) do
+    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+      %LLMDB.Model{} = model ->
+        model
 
-    response = %ReqLLM.Response{
-      id: "stream-#{System.unique_integer([:positive])}",
-      model: model_name,
-      context: req.options[:context] || %ReqLLM.Context{messages: []},
-      message: nil,
-      stream?: true,
-      stream: real_time_stream,
-      usage: %{
-        input_tokens: 0,
-        output_tokens: 0,
-        total_tokens: 0,
-        cached_tokens: 0,
-        reasoning_tokens: 0
-      },
-      finish_reason: nil,
-      provider_meta: %{}
-    }
-
-    {req, %{resp | body: response}}
+      _other ->
+        model_name = ReqLLM.ModelId.normalize(Request.get_option(req, :model), "xai")
+        LLMDB.Model.new!(%{id: model_name, provider: :xai})
+    end
   end
 
   defp decode_buffered_body(body, model) do
@@ -1312,17 +1205,18 @@ defmodule ReqLLM.Providers.XAI do
     end
   end
 
-  defp decode_non_streaming_response(req, resp, model, operation) do
+  defp decode_buffered_response(req, resp, model, operation) do
     body = ensure_parsed_body(resp.body)
 
     case body do
       body when is_map(body) ->
         {:ok, response} = decode_buffered_body(body, model)
+        extract_opts = Request.get_private(req, :options) || req.options
 
         final_response =
           case operation do
             :object ->
-              ReqLLM.Provider.ObjectExtraction.put_tool_call_object(response, req.options,
+              ReqLLM.Provider.ObjectExtraction.put_tool_call_object(response, extract_opts,
                 text: :without_tool_calls
               )
 
@@ -1330,22 +1224,23 @@ defmodule ReqLLM.Providers.XAI do
               response
           end
 
-        merged_response = merge_response_with_context(req, final_response)
-        {req, %{resp | body: merged_response}}
+        {:ok, merge_response_with_context(req, final_response)}
 
       _ ->
-        error =
-          ReqLLM.Error.API.Response.exception(
-            reason: "xAI response decode error: invalid body",
-            response_body: body
-          )
-
-        {req, error}
+        {:error,
+         ReqLLM.Error.API.Response.exception(
+           reason: "xAI response decode error: invalid body",
+           response_body: body
+         )}
     end
   end
 
   defp merge_response_with_context(req, response) do
-    context = req.options[:context] || %ReqLLM.Context{messages: []}
+    context =
+      Request.get_private(req, :context) ||
+        Request.get_option(req, :context) ||
+        %ReqLLM.Context{messages: []}
+
     ReqLLM.Context.merge_response(context, response)
   end
 
@@ -1392,6 +1287,12 @@ defmodule ReqLLM.Providers.XAI do
   end
 
   defp maybe_add_additional_properties(schema, false), do: schema
+
+  defp validate_provider(%LLMDB.Model{provider: :xai}), do: :ok
+
+  defp validate_provider(%LLMDB.Model{provider: provider}) do
+    {:error, ReqLLM.Error.Invalid.Provider.exception(provider: provider)}
+  end
 
   defp validate_attachments(context) do
     case ReqLLM.Provider.Defaults.validate_image_only_attachments(context) do

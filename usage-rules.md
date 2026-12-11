@@ -1,6 +1,6 @@
 # ReqLLM Usage Rules
 
-ReqLLM provides two API layers for AI interactions: high-level convenience functions and low-level Req plugin access.
+ReqLLM provides two API layers for AI interactions: high-level convenience functions and low-level `ReqLLM.HTTP` client control over Finch.
 
 ## High-Level API
 
@@ -28,13 +28,11 @@ response.usage
 ### Streaming
 
 ```elixir
-# New API returns StreamResponse struct
+# Returns StreamResponse struct
 {:ok, response} = ReqLLM.stream_text("anthropic:claude-haiku-4-5", "Write a story")
 response.stream
 |> Stream.each(&IO.write(&1.text))
 |> Stream.run()
-
-# Note: stream_text! is deprecated, use stream_text/3 instead
 ```
 
 ### Structured Objects
@@ -79,14 +77,14 @@ ReqLLM.generate_text("anthropic:claude-haiku-4-5", "Hello")
 ReqLLM.generate_text({:anthropic, "claude-3-sonnet-20240229", temperature: 0.7}, "Hello")
 
 # Model struct
-model = %ReqLLM.Model{provider: :anthropic, model: "claude-3-sonnet-20240229", max_tokens: 100}
-ReqLLM.generate_text(model, "Hello")
+model = ReqLLM.model!(%{provider: :anthropic, id: "claude-3-sonnet-20240229"})
+ReqLLM.generate_text(model, "Hello", max_tokens: 100)
 ```
 
 ### Key Management
 
 ```elixir
-# Keys loaded from .env under Mix
+# Keys loaded from .env under Mix when optional {:dotenvy, "~> 1.2"} is installed
 # ANTHROPIC_API_KEY=sk-ant-...
 # OPENAI_API_KEY=sk-...
 
@@ -102,39 +100,43 @@ ReqLLM.generate_text("openai:gpt-4", "Hello", api_key: "sk-...")
 
 ### Non-Streaming Requests
 
-Direct Req plugin access for custom HTTP control:
+Direct HTTP request control via `ReqLLM.HTTP.Request`, `ReqLLM.HTTP.Client`, `ReqLLM.HTTP.Response`, and `decode_response/2`:
 
 ```elixir
-# Canonical implementation from ReqLLM.Generation.generate_text/3
-with {:ok, model} <- ReqLLM.Model.from("anthropic:claude-haiku-4-5"),
+# Low-level HTTP request execution
+with {:ok, model} <- ReqLLM.model("anthropic:claude-haiku-4-5"),
      {:ok, provider_module} <- ReqLLM.provider(model.provider),
-     {:ok, request} <- provider_module.prepare_request(:chat, model, "Hello!", temperature: 0.7),
-     {:ok, %Req.Response{body: response}} <- Req.request(request) do
+     {:ok, %ReqLLM.HTTP.Request{} = request} <-
+       provider_module.prepare_request(:chat, model, "Hello!", temperature: 0.7),
+     {:ok, %ReqLLM.HTTP.Response{status: 200} = http_response} <-
+       ReqLLM.HTTP.Client.request(request),
+     {:ok, response} <- provider_module.decode_response(request, http_response) do
   {:ok, response}
 end
 
-# Custom headers and middleware
-{:ok, model} = ReqLLM.Model.from("anthropic:claude-haiku-4-5")
+# Custom headers and :http_options
+{:ok, model} = ReqLLM.model("anthropic:claude-haiku-4-5")
 {:ok, provider_module} = ReqLLM.provider(model.provider)
-{:ok, request} = provider_module.prepare_request(:chat, model, "Hello!")
 
-custom_request = 
+{:ok, request} =
+  provider_module.prepare_request(:chat, model, "Hello!",
+    http_options: [receive_timeout: 60_000]
+  )
+
+custom_request =
   request
-  |> Req.Request.put_header("x-request-id", "my-id")
-  |> Req.Request.put_header("x-source", "my-app")
+  |> ReqLLM.HTTP.Request.put_header("x-request-id", "my-id")
+  |> ReqLLM.HTTP.Request.put_header("x-source", "my-app")
 
-{:ok, response} = Req.request(custom_request)
+{:ok, http_response} = ReqLLM.HTTP.Client.request(custom_request)
+{:ok, response} = provider_module.decode_response(custom_request, http_response)
 ```
 
-Native ReqLLM telemetry still applies to this low-level Req path, so `provider_module.prepare_request/4` plus `Req.request/1` participates in `[:req_llm, :request, ...]`, `[:req_llm, :reasoning, ...]`, and `[:req_llm, :token_usage]`.
+For full request telemetry (`[:req_llm, :request, ...]`, `[:req_llm, :reasoning, ...]`, and `[:req_llm, :token_usage]`), usage/cost calculation, and deadline tracking on low-level requests, execute planned requests through `ReqLLM.Runtime` or use the high-level APIs.
 
 ### Streaming Requests
 
-**IMPORTANT**: Streaming uses Finch, not Req. The `prepare_request/4` and `attach/3` callbacks do NOT work for streaming operations.
-
-If you need observability across both sync and streaming requests, attach to ReqLLM's native telemetry events instead of relying on Req middleware alone.
-
-For custom streaming, use the provider's `attach_stream/4` callback or use `ReqLLM.Streaming.start_stream/4`:
+Streaming and buffered requests share the unified `prepare_request/4` pipeline over Finch (`ReqLLM.HTTP.Client.stream/4` and `ReqLLM.Streaming.start_stream/4`). Attach to ReqLLM's native telemetry events for unified observability across both buffered and streaming requests.
 
 ```elixir
 # High-level streaming API (recommended)
@@ -142,16 +144,17 @@ For custom streaming, use the provider's `attach_stream/4` callback or use `ReqL
 response.stream |> Stream.each(&IO.write(&1.text)) |> Stream.run()
 
 # Low-level streaming (for advanced use cases)
-{:ok, model} = ReqLLM.Model.from("anthropic:claude-haiku-4-5")
+{:ok, model} = ReqLLM.model("anthropic:claude-haiku-4-5")
 {:ok, provider_module} = ReqLLM.provider(model.provider)
 context = ReqLLM.Context.new("Hello!")
 
-{:ok, stream_response} = ReqLLM.Streaming.start_stream(
-  provider_module,
-  model,
-  context,
-  timeout: 60_000
-)
+{:ok, stream_response} =
+  ReqLLM.Streaming.start_stream(
+    provider_module,
+    model,
+    context,
+    receive_timeout: 60_000
+  )
 
 stream_response.stream
 |> Stream.each(&IO.write(&1.text))
@@ -179,4 +182,5 @@ end
 - `:tools` - Function calling definitions
 - `:system_prompt` - System message
 - `:provider_options` - Provider-specific parameters
+- `:http_options` - Finch transport options, custom headers, hooks, and retry settings
 - `:api_key` - Override stored key

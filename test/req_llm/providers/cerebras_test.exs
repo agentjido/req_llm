@@ -8,7 +8,7 @@ defmodule ReqLLM.Providers.CerebrasTest do
   alias ReqLLM.Providers.Cerebras
 
   describe "body encoding" do
-    test "encode_body preserves atom tool_choice values" do
+    test "build_body preserves atom tool_choice values" do
       {:ok, model} = ReqLLM.model("cerebras:gpt-oss-120b")
       context = context_fixture()
 
@@ -23,26 +23,22 @@ defmodule ReqLLM.Providers.CerebrasTest do
         )
 
       for tool_choice <- [:auto, :none, :required] do
-        mock_request = %Req.Request{
-          options: [
-            context: context,
-            model: model.model,
+        body =
+          Cerebras.build_body(:chat, model, context,
             stream: false,
             tools: [tool],
             tool_choice: tool_choice
-          ]
-        }
+          )
 
-        updated_request = Cerebras.encode_body(mock_request)
-        assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+        decoded = decoded_request_body(body)
 
         assert is_list(decoded["tools"])
         assert decoded["tool_choice"] == to_string(tool_choice)
       end
     end
 
-    test "encode_body preserves function-specific tool_choice" do
+    test "build_body preserves function-specific tool_choice" do
       {:ok, model} = ReqLLM.model("cerebras:gpt-oss-120b")
       context = context_fixture()
 
@@ -56,19 +52,15 @@ defmodule ReqLLM.Providers.CerebrasTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Cerebras.build_body(:chat, model, context,
           stream: false,
           tools: [tool],
           tool_choice: %{type: "function", function: %{name: "specific_tool"}}
-        ]
-      }
+        )
 
-      updated_request = Cerebras.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["tool_choice"] == %{
                "type" => "function",
@@ -76,7 +68,7 @@ defmodule ReqLLM.Providers.CerebrasTest do
              }
     end
 
-    test "encode_body includes parallel_tool_calls when provided" do
+    test "build_body includes parallel_tool_calls when provided" do
       {:ok, model} = ReqLLM.model("cerebras:gpt-oss-120b")
       context = context_fixture()
 
@@ -90,19 +82,15 @@ defmodule ReqLLM.Providers.CerebrasTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        Cerebras.build_body(:chat, model, context,
           stream: false,
           tools: [tool],
           parallel_tool_calls: false
-        ]
-      }
+        )
 
-      updated_request = Cerebras.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["parallel_tool_calls"] == false
     end

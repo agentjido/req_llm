@@ -208,7 +208,7 @@ Passed via `:provider_options` keyword:
 ### `anthropic_structured_output_mode`
 
 - **Type**: `:auto` | `:json_schema`
-- **Purpose**: How Claude answers `generate_object/4`. `:auto` forces a `structured_output` tool; `:json_schema` sends the schema as [structured output](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html) (`outputConfig.textFormat` on Converse, `output_config.format` on InvokeModel and bedrock-mantle), keeps the thinking and effort fields that the forced tool drops, and keeps the declared property order. It fails before sending on Converse with cited documents, which Bedrock does not combine with structured output. Bedrock compiles a new schema on its first use, which AWS says can take a few minutes: pass a longer `req_http_options: [receive_timeout: ...]` if that first request times out
+- **Purpose**: How Claude answers `generate_object/4`. `:auto` forces a `structured_output` tool; `:json_schema` sends the schema as [structured output](https://docs.aws.amazon.com/bedrock/latest/userguide/structured-output.html) (`outputConfig.textFormat` on Converse, `output_config.format` on InvokeModel and bedrock-mantle), keeps the thinking and effort fields that the forced tool drops, and keeps the declared property order. It fails before sending on Converse with cited documents, which Bedrock does not combine with structured output. Bedrock compiles a new schema on its first use, which AWS says can take a few minutes: pass a longer `http_options: [receive_timeout: ...]` if that first request times out
 - **Tools**: in `:json_schema` mode the tools a request defines stay callable, so the model can answer with a tool call and no object. That includes the stub tools sent for a history that holds tool calls, which Bedrock requires. `:auto` forces the answer
 - **Default**: `:auto`
 - **Example**: `provider_options: [anthropic_structured_output_mode: :json_schema]`
@@ -290,7 +290,7 @@ needs access to the input and output locations.
 ```
 
 Pass `:inference_profile_arn` to submit through an eligible profile for the
-selected model. Req reuses the same submission token on transient retries. To
+selected model. ReqLLM reuses the same submission token on transient retries. To
 retry across separate calls or process restarts, persist a unique token for the
 logical submission before the first call and pass it every time.
 

@@ -13,15 +13,15 @@ defmodule ReqLLM.Provider.AdapterLoadingTest do
     install_unloaded_provider(provider, tmp_dir)
     model = %LLMDB.Model{provider: :external_adapter, id: "cold-model"}
     {:ok, context} = ReqLLM.Context.normalize("Hello")
-    request = Req.Request.put_private(Req.new(), :opaque, make_ref())
-    finch_request = Finch.build(:post, "https://adapter.example/cold")
+    request = ReqLLM.HTTP.Request.new(private: %{opaque: make_ref()})
+    stream_request = ReqLLM.HTTP.Request.new(method: :post, url: "https://adapter.example/cold")
     parser = &ReqLLM.Streaming.SSE.accumulate_and_parse/2
     chunks = [ReqLLM.StreamChunk.text("Hello")]
     websocket = %{url: "wss://adapter.example/cold", headers: []}
 
     opts = [
       prepared_result: {:ok, request},
-      stream_result: {:ok, finch_request},
+      stream_result: {:ok, stream_request},
       parser: parser,
       chunks: chunks,
       websocket: websocket
@@ -46,11 +46,12 @@ defmodule ReqLLM.Provider.AdapterLoadingTest do
     unload(provider)
     assert Adapter.prepare_request(provider, :ocr, model, "document", opts) === {:ok, request}
 
-    assert provider.attach_stream(model, context, opts, ColdFinch) === {:ok, finch_request}
+    stream_opts = Keyword.put(opts, :stream, true)
+    assert provider.prepare_request(:chat, model, context, stream_opts) === {:ok, stream_request}
     unload(provider)
 
-    assert Adapter.attach_stream(provider, model, context, opts, ColdFinch) ===
-             {:ok, finch_request}
+    assert Adapter.prepare_request(provider, :chat, model, context, stream_opts) ===
+             {:ok, stream_request}
 
     assert Adapter.stream_transport(provider, model, opts) ===
              provider.stream_transport(model, opts)
@@ -79,13 +80,17 @@ defmodule ReqLLM.Provider.AdapterLoadingTest do
           defmodule unquote(provider) do
             @behaviour ReqLLM.Provider
 
-            def prepare_request(_operation, _model, _input, opts), do: opts[:prepared_result]
-            def attach(request, _model, _opts), do: request
-            def encode_body(request), do: request
-            def decode_response(request_response), do: request_response
+            def prepare_request(_operation, _model, _input, opts) do
+              if Keyword.get(opts, :stream, false) do
+                opts[:stream_result]
+              else
+                opts[:prepared_result]
+              end
+            end
+
+            def decode_response(_request, response), do: {:ok, response}
             def stream_transport(_model, _opts), do: :websocket
             def stream_protocol_parser(_model, opts), do: opts[:parser]
-            def attach_stream(_model, _context, opts, _finch_name), do: opts[:stream_result]
             def attach_in_process_stream(_model, _context, opts), do: {:ok, opts[:chunks]}
             def attach_websocket_stream(_model, _context, opts), do: {:ok, opts[:websocket]}
           end

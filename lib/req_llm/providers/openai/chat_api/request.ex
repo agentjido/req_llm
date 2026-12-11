@@ -6,18 +6,17 @@ defmodule ReqLLM.Providers.OpenAI.ChatAPI.Request do
   alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
   @doc false
-  @spec build_body(ReqLLM.Context.t(), String.t(), keyword(), atom()) :: map()
+  @spec build_body(term(), String.t(), keyword(), atom()) :: map()
   def build_body(context, model_name, opts, operation) do
-    request =
-      Req.new(method: :post, url: URI.parse("https://example.com/temp"))
-      |> Map.put(:body, {:json, %{}})
-      |> Map.put(
-        :options,
-        Map.new([model: model_name, context: context, operation: operation] ++ opts)
-      )
-
-    body = %{} = ReqLLM.Provider.Defaults.default_build_body(request)
     request_options = opts |> Map.new() |> Map.to_list()
+
+    model =
+      case Keyword.get(request_options, :req_llm_model) do
+        %LLMDB.Model{} = existing -> existing
+        _other -> %LLMDB.Model{provider: :openai, id: model_name}
+      end
+
+    body = ReqLLM.Provider.Defaults.default_build_body(operation, model, context, request_options)
 
     case operation do
       :embedding ->

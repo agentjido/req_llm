@@ -1,19 +1,29 @@
 defmodule ReqLLM.Providers.StepFun.Shared do
   @moduledoc false
 
+  import ReqLLM.Provider.Utils, only: [maybe_put: 3]
+
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTPErrorMapping
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.HTTPRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.Streaming.SSE
 
   @speech_models ~w(stepaudio-3-tts stepaudio-2.5-tts)
   @transcription_models ~w(stepaudio-3-asr-max stepaudio-2.5-asr)
 
+  @spec provider_schema() :: keyword()
   def provider_schema do
     [
-      reasoning_format: [type: {:in, ~w(general deepseek-style)}, doc: "Reasoning response field"],
+      reasoning_format: [
+        type: {:in, ~w(general deepseek-style)},
+        doc: "Reasoning response field"
+      ],
       instruction: [type: :string, doc: "Speech delivery instructions"],
       volume: [type: :float, doc: "Speech volume multiplier"],
       sample_rate: [type: :pos_integer, doc: "Speech output sample rate"],
@@ -22,10 +32,15 @@ defmodule ReqLLM.Providers.StepFun.Shared do
       stream_format: [type: {:in, ~w(audio sse)}, doc: "Speech response format"],
       return_url: [type: :boolean, doc: "Return an audio URL instead of audio bytes"],
       enable_itn: [type: :boolean, doc: "Normalize numbers and dates in transcripts"],
-      audio_format: [type: :map, doc: "ASR input format, including PCM rate, bits, and channel"]
+      audio_format: [
+        type: :map,
+        doc: "ASR input format, including PCM rate, bits, and channel"
+      ]
     ]
   end
 
+  @spec prepare_request(module(), atom(), term(), term(), keyword()) ::
+          {:ok, Request.t()} | {:error, Exception.t()}
   def prepare_request(provider, :speech, model_spec, text, opts) do
     with {:ok, model} <- ReqLLM.model(model_spec),
          :ok <- require_model(model, @speech_models, :speech),
@@ -34,7 +49,7 @@ defmodule ReqLLM.Providers.StepFun.Shared do
         opts
         |> Keyword.get(:provider_options, [])
         |> Map.new()
-        |> put_optional(:language, opts[:language])
+        |> maybe_put(:language, opts[:language])
 
       opts =
         opts
@@ -47,6 +62,8 @@ defmodule ReqLLM.Providers.StepFun.Shared do
   end
 
   def prepare_request(provider, :transcription, model_spec, audio, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec),
          :ok <- require_model(model, @transcription_models, :transcription),
          {:ok, format} <- input_format(opts) do
@@ -54,8 +71,8 @@ defmodule ReqLLM.Providers.StepFun.Shared do
 
       transcription =
         %{model: model.provider_model_id || model.id}
-        |> put_optional(:language, opts[:language])
-        |> put_optional(:enable_itn, option(provider_options, :enable_itn))
+        |> maybe_put(:language, opts[:language])
+        |> maybe_put(:enable_itn, option(provider_options, :enable_itn))
 
       body = %{
         audio: %{
@@ -66,36 +83,31 @@ defmodule ReqLLM.Providers.StepFun.Shared do
 
       timeout = Keyword.get(opts, :receive_timeout, 120_000)
       key = ReqLLM.Keys.get!(model, opts)
-      http_opts = Keyword.get(opts, :req_http_options, [])
 
-      request =
-        Req.new(
-          [
-            url: "/audio/asr/sse",
-            method: :post,
-            base_url: Options.effective_base_url(provider, model, opts),
-            receive_timeout: timeout,
-            json: body,
-            auth: {:bearer, key},
-            decode_body: false
-          ] ++ Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.put_header("accept", "text/event-stream")
-        |> Req.Request.put_header("authorization", "Bearer " <> key)
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> ReqLLM.Step.Error.attach()
-        |> Req.Request.append_response_steps(
-          llm_decode_response: &decode_transcription_response/1
-        )
-        |> ReqLLM.Step.Telemetry.attach(
-          model,
-          opts
-          |> Keyword.put(:operation, :transcription)
-          |> Keyword.put(:audio_bytes, byte_size(audio))
-        )
-        |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
+      headers = [
+        {"content-type", "application/json"},
+        {"accept", "text/event-stream"},
+        {"authorization", "Bearer " <> key}
+      ]
 
-      {:ok, request}
+      private =
+        HTTPRequest.base_private(provider, model, :transcription, opts, %{
+          audio_bytes: byte_size(audio),
+          media_type: Keyword.get(opts, :media_type, "audio/mpeg")
+        })
+
+      {:ok,
+       HTTPRequest.build(
+         method: :post,
+         base_url: Options.effective_base_url(provider, model, opts),
+         url: "/audio/asr/sse",
+         headers: headers,
+         opts: opts,
+         default_timeout: timeout,
+         default_pool_timeout: true,
+         request_options: %{json: body, decode_body: false},
+         private: private
+       )}
     end
   end
 
@@ -111,37 +123,71 @@ defmodule ReqLLM.Providers.StepFun.Shared do
     invalid("StepFun does not support #{operation} through this provider")
   end
 
-  def attach_stream(provider, model, context, opts, finch_name) do
-    with :ok <- require_chat_model(model) do
-      Defaults.default_attach_stream(provider, model, context, opts, finch_name)
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    context =
+      case input do
+        %Context{} = ctx -> ctx
+        _other -> opts[:context]
+      end
+
+    wire_context = encode_media_context(context)
+    opts_with_wire = Keyword.put(opts, :context, wire_context)
+    provider_opts = opts[:provider_options] || []
+
+    reasoning_format =
+      opts[:reasoning_format] || provider_opts[:reasoning_format] || "deepseek-style"
+
+    Defaults.default_build_body(operation, model, wire_context, opts_with_wire)
+    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+    |> restore_media_content(context)
+    |> Map.put(:reasoning_format, reasoning_format)
+    |> maybe_put(:reasoning_effort, reasoning_effort(opts[:reasoning_effort]))
+  end
+
+  @spec decode_response(Request.t(), HTTPResponse.t()) ::
+          {:ok, term()} | {:error, Exception.t()}
+  def decode_response(%Request{} = request, %HTTPResponse{} = response) do
+    operation =
+      Request.get_private(request, :operation) || Request.get_option(request, :operation)
+
+    case operation do
+      :transcription -> decode_transcription_response(request, response)
+      :speech -> decode_speech_response(request, response)
+      _other -> Defaults.default_decode_response(request, response)
     end
   end
 
-  def build_body(request) do
-    context = request.options[:context]
-    wire_context = encode_media_context(context)
-
-    request = %{request | options: Map.put(request.options, :context, wire_context)}
-
-    request
-    |> Defaults.default_build_body()
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
-    |> restore_media_content(context)
-    |> Map.put(:reasoning_format, request.options[:reasoning_format] || "deepseek-style")
-    |> put_optional(:reasoning_effort, reasoning_effort(request.options[:reasoning_effort]))
+  @spec decode_transcription_response(Request.t(), HTTPResponse.t()) ::
+          {:ok, map()} | {:error, Exception.t()}
+  def decode_transcription_response(
+        %Request{},
+        %HTTPResponse{status: status, body: body}
+      )
+      when status in 200..299 and is_binary(body) do
+    decode_transcript(body)
   end
 
   def decode_transcription_response(
-        {request, %Req.Response{status: status, body: body} = response}
+        %Request{},
+        %HTTPResponse{status: status, body: body}
       )
-      when status in 200..299 and is_binary(body) do
-    case decode_transcript(body) do
-      {:ok, transcript} -> {request, %{response | body: transcript}}
-      {:error, error} -> {request, error}
-    end
+      when status in 200..299 and is_map(body) do
+    {:ok, body}
   end
 
-  def decode_transcription_response(request_response), do: request_response
+  def decode_transcription_response(%Request{} = request, %HTTPResponse{} = response) do
+    {:error, HTTPErrorMapping.from_http_response(request, response)}
+  end
+
+  defp decode_speech_response(%Request{}, %HTTPResponse{status: status, body: body})
+       when status in 200..299 do
+    {:ok, body}
+  end
+
+  defp decode_speech_response(%Request{} = request, %HTTPResponse{} = response) do
+    {:error, HTTPErrorMapping.from_http_response(request, response)}
+  end
 
   defp decode_transcript(body) do
     body
@@ -166,7 +212,7 @@ defmodule ReqLLM.Providers.StepFun.Shared do
         "[DONE]" ->
           {:cont, {:ok, transcript}}
 
-        _ ->
+        _other ->
           {:halt, invalid_response("StepFun returned an invalid transcription event")}
       end
     end)
@@ -210,7 +256,7 @@ defmodule ReqLLM.Providers.StepFun.Shared do
   defp media_format("audio/mp4"), do: "m4a"
   defp media_format("audio/m4a"), do: "m4a"
   defp media_format("audio/pcm"), do: "pcm"
-  defp media_format(_), do: nil
+  defp media_format(_other), do: nil
 
   defp require_binary_speech(opts) do
     provider_options = Map.new(Keyword.get(opts, :provider_options, []))
@@ -274,6 +320,8 @@ defmodule ReqLLM.Providers.StepFun.Shared do
     }
   end
 
+  defp restore_media_content(body, _context), do: body
+
   defp restore_media_message(encoded, %Message{content: content}) when is_list(content) do
     if Enum.any?(content, &media_part?/1) do
       Map.put(encoded, :content, Enum.flat_map(content, &encode_content_part/1))
@@ -288,7 +336,7 @@ defmodule ReqLLM.Providers.StepFun.Shared do
 
   defp media_part?(%ContentPart{type: :file, media_type: "audio/" <> _}), do: true
 
-  defp media_part?(_), do: false
+  defp media_part?(_other), do: false
 
   defp encode_content_part(%ContentPart{type: :file, data: data, media_type: media_type})
        when is_binary(data) and
@@ -329,9 +377,6 @@ defmodule ReqLLM.Providers.StepFun.Shared do
   defp reasoning_effort(nil), do: nil
   defp reasoning_effort(:default), do: nil
   defp reasoning_effort(effort), do: to_string(effort)
-
-  defp put_optional(map, _key, nil), do: map
-  defp put_optional(map, key, value), do: Map.put(map, key, value)
 
   defp option(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
 

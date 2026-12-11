@@ -498,8 +498,11 @@ defmodule ReqLLM.Providers.Google.Options do
   end
 
   @doc false
-  def interactions_request?(%Req.Request{} = req) do
-    case req.options[:google_api_type] do
+  def interactions_request?(%ReqLLM.HTTP.Request{} = req) do
+    api_type =
+      ReqLLM.HTTP.Request.get_private(req, :google_api_type) || req.options[:google_api_type]
+
+    case api_type do
       :interactions ->
         true
 
@@ -507,10 +510,11 @@ defmodule ReqLLM.Providers.Google.Options do
         false
 
       _ ->
-        opts_list = Enum.to_list(req.options)
+        opts = ReqLLM.HTTP.Request.get_private(req, :options) || Enum.to_list(req.options)
+        operation = ReqLLM.HTTP.Request.get_private(req, :operation) || req.options[:operation]
 
-        req.options[:operation] in [:chat, :object, nil] and
-          InteractionsAPI.interactions_mode?(opts_list)
+        operation in [:chat, :object, nil] and
+          InteractionsAPI.interactions_mode?(opts)
     end
   end
 

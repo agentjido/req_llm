@@ -135,18 +135,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   SSE event parsing.
   """
   def parse_stream_chunk(chunk, opts) when is_map(chunk) do
-    # First, unwrap the Bedrock AWS event stream encoding
     with {:ok, event} <- AmazonBedrock.Response.unwrap_stream_chunk(chunk) do
-      # Create a model struct for Anthropic.Response.decode_stream_event
       model_id = ReqLLM.ModelId.normalize(opts[:model], "bedrock-anthropic")
       model = LLMDB.Model.new!(%{id: model_id, provider: :anthropic})
 
-      # Delegate to native Anthropic SSE event parsing
-      # decode_stream_event expects %{data: event_data} format
-      chunks = Anthropic.Response.decode_stream_event(%{data: event}, model)
-
-      # Return first chunk if any, or nil
-      case chunks do
+      case Anthropic.Response.decode_stream_event(%{data: event}, model) do
         [chunk | _] -> {:ok, chunk}
         [] -> {:ok, nil}
       end
@@ -166,10 +159,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   and `output_tokens`. This differs from Anthropic's direct API which returns
   `reasoning_tokens` as a separate field.
   """
-  def extract_usage(body, model) do
-    # Delegate to native Anthropic extract_usage
-    Anthropic.extract_usage(body, model)
-  end
+  defdelegate extract_usage(body, model), to: Anthropic
 
   @doc false
   @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()

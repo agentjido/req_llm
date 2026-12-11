@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.GitHubCopilotTest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.GitHubCopilot
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.GitHubCopilot
 
   import ExUnit.CaptureIO
@@ -184,39 +185,35 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
           provider_options: [github_copilot_integration_id: "req-llm-test"]
         )
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/chat/completions"
+      assert %Request{} = request
+      assert request.url == "/chat/completions"
       assert request.method == :post
-      assert request.options[:auth] == {:bearer, "test-token"}
-      assert request.options[:model] == "gpt-4o-mini"
-      assert header_value(request.headers, "authorization") == "Bearer test-token"
-      assert header_value(request.headers, "copilot-integration-id") == "req-llm-test"
+      assert decoded_request_body(request)["model"] == "gpt-4o-mini"
+      assert request_header(request, "authorization") == "Bearer test-token"
+      assert request_header(request, "copilot-integration-id") == "req-llm-test"
     end
 
-    test "attach_stream builds an OpenAI-compatible Copilot streaming request" do
+    test "prepare_request builds an OpenAI-compatible Copilot streaming request" do
       model = ReqLLM.model!(%{provider: :github_copilot, id: "gpt-4o-mini"})
       context = context_fixture()
 
       {:ok, request} =
-        GitHubCopilot.attach_stream(
-          model,
-          context,
-          [
-            api_key: "test-token",
-            max_tokens: 40,
-            github_copilot_integration_id: "req-llm-stream-test"
-          ],
-          nil
+        GitHubCopilot.prepare_request(:chat, model, context,
+          api_key: "test-token",
+          max_tokens: 40,
+          stream: true,
+          github_copilot_integration_id: "req-llm-stream-test"
         )
 
-      assert request.method == "POST"
-      assert request.path == "/chat/completions"
-      assert request.host == "api.githubcopilot.com"
-      assert {"Authorization", "Bearer test-token"} in request.headers
-      assert {"Copilot-Integration-Id", "req-llm-stream-test"} in request.headers
-      assert {"Accept", "text/event-stream"} in request.headers
+      uri = Request.build_uri(request)
+      assert request.method == :post
+      assert uri.path == "/chat/completions"
+      assert uri.host == "api.githubcopilot.com"
+      assert request_header(request, "authorization") == "Bearer test-token"
+      assert request_header(request, "copilot-integration-id") == "req-llm-stream-test"
+      assert request_header(request, "accept") == "text/event-stream"
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
       assert body["model"] == "gpt-4o-mini"
       assert body["stream"] == true
       assert body["stream_options"] == %{"include_usage" => true}
@@ -237,14 +234,11 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
           callback: fn _args -> {:ok, 5} end
         )
 
-      {:ok, request} =
-        GitHubCopilot.prepare_request(:chat, model, "Use add for 2 + 3",
-          api_key: "test-token",
+      body =
+        GitHubCopilot.build_body(:chat, model, context_fixture(),
           tools: [tool],
           tool_choice: %{type: "tool", name: "add"}
         )
-
-      body = GitHubCopilot.build_body(request)
 
       assert body[:tool_choice] == %{type: "function", function: %{name: "add"}}
     end
@@ -258,21 +252,12 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
         })
 
       {:ok, request} =
-        GitHubCopilot.attach_stream(model, context_fixture(), [api_key: "test-token"], nil)
+        GitHubCopilot.prepare_request(:chat, model, context_fixture(),
+          api_key: "test-token",
+          stream: true
+        )
 
-      assert request.host == "api.individual.githubcopilot.com"
-    end
-  end
-
-  defp header_value(headers, name) do
-    {_, value} =
-      Enum.find(headers, fn {header_name, _value} ->
-        String.downcase(header_name) == name
-      end)
-
-    case value do
-      [single] -> single
-      other -> other
+      assert Request.build_uri(request).host == "api.individual.githubcopilot.com"
     end
   end
 end

@@ -469,10 +469,12 @@ defmodule ReqLLM.ModelInputRouterContractTest do
       router = %SendingRouter{result: {:ok, routed_model}, test_pid: self()}
       test_pid = self()
 
-      Req.Test.stub(__MODULE__.RoutedHTTP, fn conn ->
-        send(test_pid, {:wire_request, conn.request_path, conn.body_params})
+      ReqLLM.HTTP.Test.stub(__MODULE__.RoutedHTTP, fn req ->
+        uri = ReqLLM.HTTP.Request.build_uri(req)
+        decoded_body = req.body |> IO.iodata_to_binary() |> Jason.decode!()
+        send(test_pid, {:wire_request, uri.path, decoded_body})
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "id" => "response-1",
           "model" => "wire-id",
           "choices" => [%{"message" => %{"role" => "assistant", "content" => "Hello"}}],
@@ -485,7 +487,7 @@ defmodule ReqLLM.ModelInputRouterContractTest do
                  api_key: "test-key",
                  system_prompt: "Be brief",
                  routing_context: %{tenant: "acme"},
-                 req_http_options: [plug: {Req.Test, __MODULE__.RoutedHTTP}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__.RoutedHTTP}]
                )
 
       assert response.model == "wire-id"

@@ -1,6 +1,7 @@
 defmodule ReqLLM.RerankExecutionTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.RerankResponse
   alias ReqLLM.Test.WorkflowHTTP
 
@@ -16,6 +17,9 @@ defmodule ReqLLM.RerankExecutionTest do
     def prepare_request(operation, model, input, opts) do
       Keyword.fetch!(opts, :prepare).(operation, model, input, opts)
     end
+
+    @impl true
+    def decode_response(_request, response), do: {:ok, response.body}
   end
 
   setup_all do
@@ -43,7 +47,7 @@ defmodule ReqLLM.RerankExecutionTest do
             %{"id" => "c", "results" => [%{"index" => 0, "relevance_score" => 0.95}]}
         end
 
-      response = %Req.Response{
+      response = %HTTPResponse{
         status: 201,
         body: body,
         private: %{req_llm: %{usage: %{input_cost: 0.25, total_cost: 0.25}}}
@@ -70,7 +74,7 @@ defmodule ReqLLM.RerankExecutionTest do
                top_n: 2,
                prepare: prepare,
                schema: schema,
-               req_http_options: http_options,
+               http_options: http_options,
                duplicate: :first,
                duplicate: :second
              )
@@ -82,7 +86,7 @@ defmodule ReqLLM.RerankExecutionTest do
       refute Keyword.has_key?(opts, :query)
       refute Keyword.has_key?(opts, :documents)
       assert opts[:schema] == schema
-      assert opts[:req_http_options] == http_options
+      assert opts[:http_options] == http_options
       assert Keyword.get_values(opts, :duplicate) == [:first, :second]
     end
 
@@ -92,7 +96,7 @@ defmodule ReqLLM.RerankExecutionTest do
   test "keeps top_n on a single batch" do
     prepare = fn :rerank, _model, %{documents: ["one"]}, opts ->
       assert opts[:top_n] == 1
-      {:ok, request(%Req.Response{status: 200, body: %{"results" => []}})}
+      {:ok, request(%HTTPResponse{status: 200, body: %{"results" => []}})}
     end
 
     assert {:ok, %RerankResponse{results: [], meta: %{batch_count: 1}}} =
@@ -108,8 +112,8 @@ defmodule ReqLLM.RerankExecutionTest do
 
       response =
         case documents do
-          ["one"] -> %Req.Response{status: 200, body: %{"results" => []}}
-          ["two"] -> %Req.Response{status: 422, body: body}
+          ["one"] -> %HTTPResponse{status: 200, body: %{"results" => []}}
+          ["two"] -> %HTTPResponse{status: 422, body: body}
         end
 
       {:ok, request(response)}
@@ -134,21 +138,25 @@ defmodule ReqLLM.RerankExecutionTest do
     refute_received {:batch, _}
   end
 
-  test "passes preparation and transport errors through unchanged" do
-    for error <- [{:provider_rejected, :documents}, %Req.TransportError{reason: :closed}] do
-      prepare = fn :rerank, _model, _input, _opts ->
-        case error do
-          %Req.TransportError{} ->
-            {:ok, WorkflowHTTP.request(error)}
+  test "passes preparation errors through and wraps transport errors" do
+    prepare_err = {:provider_rejected, :documents}
 
-          _ ->
-            {:error, error}
-        end
-      end
+    assert ReqLLM.rerank(@model,
+             query: "rank",
+             documents: ["one"],
+             prepare: fn :rerank, _model, _input, _opts -> {:error, prepare_err} end
+           ) == {:error, prepare_err}
 
-      assert ReqLLM.rerank(@model, query: "rank", documents: ["one"], prepare: prepare) ==
-               {:error, error}
-    end
+    transport_err = %Mint.TransportError{reason: :closed}
+
+    assert {:error, %ReqLLM.Error.API.Request{cause: ^transport_err}} =
+             ReqLLM.rerank(@model,
+               query: "rank",
+               documents: ["one"],
+               prepare: fn :rerank, _model, _input, _opts ->
+                 {:ok, WorkflowHTTP.request(transport_err)}
+               end
+             )
   end
 
   test "shares the original total timeout across batches and preparation" do
@@ -164,7 +172,7 @@ defmodule ReqLLM.RerankExecutionTest do
           {:ok,
            WorkflowHTTP.request(fn request ->
              Process.sleep(batch_delay)
-             {request, %Req.Response{status: 200, body: %{"results" => []}}}
+             {request, %HTTPResponse{status: 200, body: %{"results" => []}}}
            end)}
 
         ["two"] ->
@@ -173,7 +181,7 @@ defmodule ReqLLM.RerankExecutionTest do
           {:ok,
            WorkflowHTTP.request(fn request ->
              send(owner, :unexpected_second_batch_request)
-             {request, %Req.Response{status: 200, body: %{"results" => []}}}
+             {request, %HTTPResponse{status: 200, body: %{"results" => []}}}
            end)}
       end
     end

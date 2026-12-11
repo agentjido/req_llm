@@ -3,7 +3,8 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
 
   @moduletag contract: :public_api
 
-  alias ReqLLM.Step.Telemetry, as: StepTelemetry
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Test, as: HTTPTest
 
   defmodule SSEPlug do
     @behaviour Plug
@@ -263,7 +264,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
 
       Enum.each([start, stop], fn %{metadata: metadata} ->
         assert metadata.mode == :sync
-        assert metadata.transport == :req
+        assert metadata.transport == :finch
         assert metadata.operation == :chat
         assert metadata.provider == :openrouter
         assert metadata.request_summary == @request_summary
@@ -295,7 +296,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
       assert stop.metadata.finish_reason == :stop
       assert stop.metadata.http_status == 200
       assert token_usage.metadata.mode == :sync
-      assert token_usage.metadata.transport == :req
+      assert token_usage.metadata.transport == :finch
       refute Map.has_key?(start.metadata, :streaming)
       refute Map.has_key?(stop.metadata, :streaming)
     end
@@ -337,7 +338,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
       assert exception.metadata.finish_reason == :error
       assert exception.metadata.http_status == 500
       assert exception.metadata.mode == :sync
-      assert exception.metadata.transport == :req
+      assert exception.metadata.transport == :finch
       assert exception.metadata.usage == nil
       assert exception.metadata.response_summary.text_bytes == 0
       refute Map.has_key?(exception.metadata, :streaming)
@@ -619,11 +620,11 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
                [:cost, :tokens]
     end
 
-    test "mode and transport differ" do
+    test "mode matches buffered vs stream while transport is finch" do
       buffered = event(run_buffered(:ok), @start).metadata
       streamed = event(run_streamed(:ok), @start).metadata
 
-      assert {buffered.mode, buffered.transport} == {:sync, :req}
+      assert {buffered.mode, buffered.transport} == {:sync, :finch}
       assert {streamed.mode, streamed.transport} == {:stream, :finch}
       assert buffered.request_options.stream? == false
       assert streamed.request_options.stream? == true
@@ -663,7 +664,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
       assert streamed.cause == nil
       assert buffered.request_body == nil
       assert streamed.request_body == nil
-      assert is_map(buffered.headers)
+      assert is_list(buffered.headers)
       assert is_list(streamed.headers)
       assert buffered.retryable == nil
       assert streamed.retryable == true
@@ -800,7 +801,11 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
         )
 
       default_context =
-        ReqLLM.Telemetry.new_context(model(), [], operation: :chat, mode: :sync, transport: :req)
+        ReqLLM.Telemetry.new_context(model(), [],
+          operation: :chat,
+          mode: :sync,
+          transport: :finch
+        )
 
       ReqLLM.Telemetry.exception_request(default_context, outer)
       default_events = finish(collect_events(), [default_context.request_id])
@@ -814,7 +819,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
         ReqLLM.Telemetry.new_context(model(), [telemetry: [payloads: :raw]],
           operation: :chat,
           mode: :sync,
-          transport: :req
+          transport: :finch
         )
 
       ReqLLM.Telemetry.exception_request(raw_context, outer)
@@ -886,7 +891,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
                  request_id: "direct-2",
                  operation: :chat,
                  mode: :sync,
-                 transport: :req
+                 transport: :finch
                )
 
       assert_receive {:contract_event, _pid, @token_usage, measurements, metadata}
@@ -906,7 +911,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
                request_id: "direct-2",
                operation: :chat,
                mode: :sync,
-               transport: :req
+               transport: :finch
              }
     end
 
@@ -1050,12 +1055,18 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
     model = ReqLLM.model!(spec)
     {:ok, request} = provider_mod.prepare_request(:chat, model, "Hello", opts)
 
-    request =
-      request
-      |> materialize_request_body()
-      |> StepTelemetry.handle_request()
+    encoded_request = materialize_request_body(request)
 
-    request_id = ReqLLM.Telemetry.request_context(request).request_id
+    attached =
+      ReqLLM.Telemetry.attach_request(encoded_request, model, opts,
+        operation: :chat,
+        mode: :sync,
+        transport: :finch
+      )
+
+    context = ReqLLM.Telemetry.request_context(attached)
+    started = ReqLLM.Telemetry.start_request(context, encoded_request)
+    request_id = started.request_id
 
     assert_receive {:contract_event, _pid, @start, _measurements,
                     %{request_id: ^request_id} = metadata}
@@ -1079,34 +1090,32 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
     metadata.reasoning
   end
 
-  defp materialize_request_body(%Req.Request{request_steps: request_steps} = request) do
-    case request_steps[:llm_encode_body] do
-      nil ->
-        cond do
-          match?({:json, _}, request.body) ->
-            {:json, body} = request.body
-            %{request | body: Jason.encode!(body)}
-
-          request.options[:json] ->
-            %{request | body: Jason.encode!(request.options[:json])}
-
-          true ->
-            request
-        end
-
-      encode_step ->
+  defp materialize_request_body(%HTTPRequest{} = request) do
+    cond do
+      is_binary(request.body) ->
         request
-        |> encode_step.()
-        |> Req.Steps.encode_body()
+
+      Map.has_key?(request.options, :json) ->
+        %{request | body: Jason.encode!(request.options[:json])}
+
+      true ->
+        request
     end
   end
 
   defp run_buffered(outcome, opts \\ []) do
-    plug = fn conn -> buffered_response(conn, outcome, Keyword.get(opts, :reasoning, false)) end
+    stub_name = {__MODULE__.BufferedHTTP, System.unique_integer([:positive])}
+
+    HTTPTest.stub(stub_name, fn _req ->
+      buffered_response(outcome, Keyword.get(opts, :reasoning, false))
+    end)
 
     request_opts =
-      [api_key: @api_key, max_retries: 0, req_http_options: [plug: plug]] ++
-        request_opts(opts)
+      [
+        api_key: @api_key,
+        max_retries: 0,
+        http_options: [adapter: {HTTPTest, stub_name}]
+      ] ++ request_opts(opts)
 
     result = ReqLLM.generate_text(Keyword.get(opts, :model, model()), @prompt, request_opts)
     assert match?({:ok, _}, result) == (outcome == :ok)
@@ -1176,14 +1185,14 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
     })
   end
 
-  defp buffered_response(conn, :ok, reasoning?) do
+  defp buffered_response(:ok, reasoning?) do
     message =
       %{"role" => "assistant", "content" => @response_text}
       |> then(fn message ->
         if reasoning?, do: Map.put(message, "reasoning", @thought), else: message
       end)
 
-    Req.Test.json(conn, %{
+    HTTPTest.json(%{
       "id" => "contract-1",
       "model" => "contract-model",
       "choices" => [%{"index" => 0, "message" => message, "finish_reason" => "stop"}],
@@ -1191,10 +1200,8 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
     })
   end
 
-  defp buffered_response(conn, :fail, _reasoning?) do
-    conn
-    |> Plug.Conn.put_status(500)
-    |> Req.Test.json(%{"error" => %{"message" => "contract-failure"}})
+  defp buffered_response(:fail, _reasoning?) do
+    HTTPTest.json(500, %{"error" => %{"message" => "contract-failure"}})
   end
 
   defp collect_events(acc \\ []) do

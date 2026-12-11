@@ -37,10 +37,11 @@ defmodule ReqLLM.WrapperPlatformContractTest do
     @provider_schema [contract_route: [type: :string]]
 
     @impl ReqLLM.Provider
-    def build_body(request) do
-      body = ReqLLM.Provider.Defaults.default_build_body(request)
+    def build_body(operation, model, input, opts) do
+      body = ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
+      provider_opts = Keyword.get(opts, :provider_options, [])
 
-      case request.options[:contract_route] do
+      case opts[:contract_route] || provider_opts[:contract_route] do
         nil -> body
         route -> Map.put(body, :route, route)
       end
@@ -399,7 +400,7 @@ defmodule ReqLLM.WrapperPlatformContractTest do
         assert_auth_header(buffered_headers(request), row.auth)
 
         for {name, value} <- row.extra_headers do
-          assert Req.Request.get_header(request, name) == [value]
+          assert ReqLLM.HTTP.Request.get_header(request, name) == value
         end
 
         assert_body_keys(body, row.body_keys, row.absent_keys)
@@ -411,21 +412,22 @@ defmodule ReqLLM.WrapperPlatformContractTest do
         row = @row
         model = model(row.model)
 
-        assert {:ok, %Finch.Request{} = finch_request} =
-                 row.module.attach_stream(model, context(), row.opts, ReqLLM.Finch)
+        stream_opts = Keyword.put(row.opts, :stream, true)
 
-        headers =
-          Map.new(finch_request.headers, fn {name, value} -> {String.downcase(name), value} end)
+        assert {:ok, %ReqLLM.HTTP.Request{} = raw_request} =
+                 row.module.prepare_request(:chat, model, context(), stream_opts)
 
-        body = Jason.decode!(finch_request.body)
+        {:ok, stream_request} = ReqLLM.HTTP.Request.run_before_attempt(raw_request)
+        headers = buffered_headers(stream_request)
+        body = buffered_body(stream_request)
 
-        assert finch_request.method == "POST"
-        assert stream_url(finch_request) == row.stream_url
+        assert stream_request.method == :post
+        assert buffered_url(stream_request) == row.stream_url
         assert headers["accept"] == row.stream_accept
         assert_stream_auth_header(headers, row.auth)
 
         for {name, value} <- row.extra_headers do
-          assert headers[name] == value
+          assert headers[String.downcase(name)] == value
         end
 
         assert Map.take(body, Map.keys(row.stream_marker)) == row.stream_marker
@@ -444,8 +446,17 @@ defmodule ReqLLM.WrapperPlatformContractTest do
 
         assert ResponseBuilder.for_model(model) == row.builder
 
+        declared_input = %RequestPlan.Input{
+          operation: :chat,
+          model: model,
+          input: nil,
+          options: []
+        }
+
         assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-                 RequestPlan.build(model, :chat, [])
+                 RequestPlan.from_input(declared_input, row.module, :declared,
+                   operation_policy: false
+                 )
 
         assert Exception.message(error) =~
                  "request planning does not define an execution surface for provider #{inspect(provider)}"
@@ -458,12 +469,12 @@ defmodule ReqLLM.WrapperPlatformContractTest do
         }
 
         assert {:ok, %RequestPlan{} = buffered_plan} =
-                 RequestPlan.from_input(input, row.module, :req)
+                 RequestPlan.from_input(input, row.module, :finch)
 
         assert {:ok, %RequestPlan{} = stream_plan} =
                  RequestPlan.from_input(input, row.module, :stream)
 
-        for {plan, transport} <- [{buffered_plan, :req}, {stream_plan, :finch}] do
+        for {plan, transport} <- [{buffered_plan, :finch}, {stream_plan, :finch}] do
           assert %RequestPlan{
                    provider: ^provider,
                    surface: :provider,
@@ -517,12 +528,17 @@ defmodule ReqLLM.WrapperPlatformContractTest do
         opts = [provider_options: provider_options]
 
         assert {:ok, request} = GoogleVertex.prepare_request(:chat, model, context(), opts)
-        assert request.url.host == host
+        assert ReqLLM.HTTP.Request.build_uri(request).host == host
 
-        assert {:ok, finch_request} =
-                 GoogleVertex.attach_stream(model, context(), opts, ReqLLM.Finch)
+        assert {:ok, stream_request} =
+                 GoogleVertex.prepare_request(
+                   :chat,
+                   model,
+                   context(),
+                   Keyword.put(opts, :stream, true)
+                 )
 
-        assert finch_request.host == host
+        assert ReqLLM.HTTP.Request.build_uri(stream_request).host == host
       end
     end
 
@@ -730,10 +746,16 @@ defmodule ReqLLM.WrapperPlatformContractTest do
 
       model = model({:azure, "claude-sonnet-4-5", []})
 
-      assert {:ok, finch_request} =
-               Azure.attach_stream(model, context(), @azure_foundry_opts, ReqLLM.Finch)
+      assert {:ok, stream_request} =
+               Azure.prepare_request(
+                 :chat,
+                 model,
+                 context(),
+                 Keyword.put(@azure_foundry_opts, :stream, true)
+               )
 
-      assert length(Regex.scan(~r/"model":/, finch_request.body)) == 2
+      stream_json = Jason.encode!(stream_request.options[:json])
+      assert length(Regex.scan(~r/"model":/, stream_json)) == 2
     end
   end
 
@@ -770,29 +792,25 @@ defmodule ReqLLM.WrapperPlatformContractTest do
   end
 
   defp buffered_request(row, opts) do
-    assert {:ok, %Req.Request{} = request} =
+    assert {:ok, %ReqLLM.HTTP.Request{} = request} =
              row.module.prepare_request(:chat, model(row.model), context(), opts)
 
     request
   end
 
   defp claude_request(module, model_spec, context, opts) do
-    assert {:ok, %Req.Request{} = request} =
+    assert {:ok, %ReqLLM.HTTP.Request{} = request} =
              module.prepare_request(:chat, model(model_spec), context, opts)
 
     request
   end
 
-  defp run_request_step(request, step_name) do
-    case List.keyfind(request.request_steps, step_name, 0) do
-      {^step_name, step} -> step.(request)
-      nil -> request
-    end
+  defp run_before_attempt!(request) do
+    {:ok, updated} = ReqLLM.HTTP.Request.run_before_attempt(request)
+    updated
   end
 
   defp buffered_body(request) do
-    request = run_request_step(request, :llm_encode_body)
-
     if is_binary(request.body) do
       Jason.decode!(request.body)
     else
@@ -800,24 +818,23 @@ defmodule ReqLLM.WrapperPlatformContractTest do
     end
   end
 
-  defp buffered_headers(request), do: run_request_step(request, :gcp_vertex_auth).headers
+  defp buffered_headers(request) do
+    request
+    |> run_before_attempt!()
+    |> Map.fetch!(:headers)
+    |> Map.new(fn {name, value} -> {String.downcase(name), value} end)
+  end
 
-  defp buffered_url(%Req.Request{url: %URI{host: nil} = url, options: options}),
-    do: options.base_url <> URI.to_string(url)
-
-  defp buffered_url(%Req.Request{url: url}), do: URI.to_string(url)
-
-  defp stream_url(%Finch.Request{} = request) do
-    query = if request.query in [nil, ""], do: "", else: "?" <> request.query
-    "#{request.scheme}://#{request.host}#{request.path}#{query}"
+  defp buffered_url(%ReqLLM.HTTP.Request{} = request) do
+    ReqLLM.HTTP.Request.build_url(request)
   end
 
   defp assert_auth_header(headers, {name, value}) do
-    assert Map.get(headers, name) == [value]
+    assert Map.get(headers, String.downcase(name)) == value
   end
 
   defp assert_stream_auth_header(headers, {name, value}) do
-    assert headers[name] == value
+    assert headers[String.downcase(name)] == value
   end
 
   defp assert_first_message_content(_body, nil), do: :ok
@@ -841,20 +858,46 @@ defmodule ReqLLM.WrapperPlatformContractTest do
     request = buffered_request(row, opts)
 
     case row.observe do
-      :api_version_query -> URI.decode_query(request.url.query)["api-version"]
-      :region_host -> region_from_host(request.url.host)
-      {:body, key} -> buffered_body(request)[key]
+      :api_version_query ->
+        request
+        |> ReqLLM.HTTP.Request.build_uri()
+        |> Map.fetch!(:query)
+        |> URI.decode_query()
+        |> Map.get("api-version")
+
+      :region_host ->
+        request |> ReqLLM.HTTP.Request.build_uri() |> Map.fetch!(:host) |> region_from_host()
+
+      {:body, key} ->
+        buffered_body(request)[key]
     end
   end
 
   defp observe_stream(row, opts) do
-    assert {:ok, %Finch.Request{} = finch_request} =
-             row.module.attach_stream(model(row.model), context(), opts, ReqLLM.Finch)
+    assert {:ok, %ReqLLM.HTTP.Request{} = stream_request} =
+             row.module.prepare_request(
+               :chat,
+               model(row.model),
+               context(),
+               Keyword.put(opts, :stream, true)
+             )
 
     case row.observe do
-      :api_version_query -> URI.decode_query(finch_request.query)["api-version"]
-      :region_host -> region_from_host(finch_request.host)
-      {:body, key} -> Jason.decode!(finch_request.body)[key]
+      :api_version_query ->
+        stream_request
+        |> ReqLLM.HTTP.Request.build_uri()
+        |> Map.fetch!(:query)
+        |> URI.decode_query()
+        |> Map.get("api-version")
+
+      :region_host ->
+        stream_request
+        |> ReqLLM.HTTP.Request.build_uri()
+        |> Map.fetch!(:host)
+        |> region_from_host()
+
+      {:body, key} ->
+        buffered_body(stream_request)[key]
     end
   end
 
@@ -888,10 +931,14 @@ defmodule ReqLLM.WrapperPlatformContractTest do
 
   defp decode_openai_chat(target, body, operation) do
     {module, request} = openai_chat_request(target)
-    request = Req.Request.merge_options(request, operation: operation)
 
-    assert {_request, %Req.Response{body: %ReqLLM.Response{} = response}} =
-             module.decode_response({request, %Req.Response{status: 200, body: body}})
+    request =
+      request
+      |> ReqLLM.HTTP.Request.merge_options(operation: operation)
+      |> ReqLLM.HTTP.Request.put_private(:operation, operation)
+
+    assert {:ok, %ReqLLM.Response{} = response} =
+             module.decode_response(request, ReqLLM.HTTP.Response.new(status: 200, body: body))
 
     response
   end

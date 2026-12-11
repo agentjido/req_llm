@@ -18,7 +18,7 @@ Add `req_llm` to your list of dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:req_llm, "~> 1.0.0"}
+    {:req_llm, "~> 2.0"}
   ]
 end
 ```
@@ -83,7 +83,7 @@ See the [Model Specs](model-specs.md) guide for the full model-spec workflow, in
 Keys are loaded with clear precedence: per-request → in-memory → app config → env vars → .env files:
 
 ```elixir
-# By default, .env loads at startup under Mix and is skipped in releases.
+# By default, .env loads at startup under Mix (when optional {:dotenvy, "~> 1.2"} is added) and is skipped in releases.
 # Set config :req_llm, load_dotenv: true or false to override in any environment.
 # Add to your .env file for local development:
 # ANTHROPIC_API_KEY=sk-ant-...

@@ -7,7 +7,9 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
 
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.ElevenLabs
+  alias ReqLLM.Test.Helpers
 
   @api_key [api_key: "test-key-123"]
 
@@ -55,7 +57,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
       assert {:ok, request} =
                ElevenLabs.prepare_request(:speech, model, "Hello world", @api_key)
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
       assert url =~ "/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM"
     end
 
@@ -65,8 +67,8 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
       assert {:ok, request} =
                ElevenLabs.prepare_request(:speech, model, "Hello world", @api_key)
 
-      assert Req.Request.get_header(request, "xi-api-key") == ["test-key-123"]
-      assert Req.Request.get_header(request, "authorization") == []
+      assert Request.get_header(request, "xi-api-key") == "test-key-123"
+      assert Request.get_header(request, "authorization") == nil
     end
 
     test "uses custom voice in URL when specified" do
@@ -80,7 +82,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
                  @api_key ++ [voice: "custom-voice-id"]
                )
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
       assert url =~ "/v1/text-to-speech/custom-voice-id"
     end
 
@@ -95,7 +97,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
                  @api_key ++ [output_format: :mp3]
                )
 
-      assert request.options.params == [output_format: "mp3_44100_128"]
+      assert request.params == [output_format: "mp3_44100_128"]
     end
 
     test "maps :pcm format to ElevenLabs format string" do
@@ -109,7 +111,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
                  @api_key ++ [output_format: :pcm]
                )
 
-      assert request.options.params == [output_format: "pcm_44100"]
+      assert request.params == [output_format: "pcm_44100"]
     end
 
     test "maps :opus format to ElevenLabs format string" do
@@ -123,7 +125,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
                  @api_key ++ [output_format: :opus]
                )
 
-      assert request.options.params == [output_format: "opus_48000_64"]
+      assert request.params == [output_format: "opus_48000_64"]
     end
 
     test "includes model_id and text in body" do
@@ -132,7 +134,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
       assert {:ok, request} =
                ElevenLabs.prepare_request(:speech, model, "Hello world", @api_key)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["text"] == "Hello world"
       assert body["model_id"] == "eleven_multilingual_v2"
     end
@@ -143,7 +145,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
       assert {:ok, request} =
                ElevenLabs.prepare_request(:speech, model, "Hola", @api_key ++ [language: "es"])
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["language_code"] == "es"
     end
 
@@ -159,7 +161,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
                    [provider_options: [stability: 0.5, similarity_boost: 0.8]]
                )
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["voice_settings"]["stability"] == 0.5
       assert body["voice_settings"]["similarity_boost"] == 0.8
     end
@@ -170,7 +172,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
       assert {:ok, request} =
                ElevenLabs.prepare_request(:speech, model, "Hello", @api_key)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       refute Map.has_key?(body, "voice_settings")
     end
 
@@ -185,7 +187,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
                  @api_key ++ [base_url: "https://custom.api.com"]
                )
 
-      assert request.options.base_url == "https://custom.api.com"
+      assert request.base_url == "https://custom.api.com"
     end
   end
 
@@ -196,7 +198,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
       assert {:ok, request} =
                ElevenLabs.prepare_request(:transcription, model, "audio-bytes", @api_key)
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
       assert url =~ "/v1/speech-to-text"
     end
 
@@ -206,8 +208,8 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
       assert {:ok, request} =
                ElevenLabs.prepare_request(:transcription, model, "audio-bytes", @api_key)
 
-      assert Req.Request.get_header(request, "xi-api-key") == ["test-key-123"]
-      assert Req.Request.get_header(request, "authorization") == []
+      assert Request.get_header(request, "xi-api-key") == "test-key-123"
+      assert Request.get_header(request, "authorization") == nil
     end
 
     test "includes model_id and language_code in multipart body" do
@@ -246,7 +248,7 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
 
       form_parts = request.options.form_multipart
 
-      assert request.options.params == [enable_logging: false]
+      assert request.params == [enable_logging: false]
       assert form_parts[:diarize] == "true"
       assert form_parts[:timestamps_granularity] == "word"
       assert Keyword.get_values(form_parts, :keyterms) == ["ReqLLM", "ElevenLabs"]

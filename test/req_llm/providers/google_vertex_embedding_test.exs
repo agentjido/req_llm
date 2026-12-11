@@ -9,6 +9,8 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
 
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.GoogleVertex
 
@@ -44,10 +46,10 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
   end
 
   defp decode(body) do
-    request = %Req.Request{options: %{operation: :embedding}}
-    response = %Req.Response{status: 200, body: body}
-    {_req, decoded} = GoogleVertex.decode_embedding_response({request, response})
-    decoded.body
+    request = Request.new(private: %{operation: :embedding})
+    response = HTTPResponse.new(status: 200, body: body)
+    {:ok, decoded} = GoogleVertex.decode_embedding_response(request, response)
+    decoded
   end
 
   describe "multimodal_embedding?/1" do
@@ -70,7 +72,7 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
 
   describe "prepare_request(:embedding, ...) embedContent" do
     test "posts a single input to embedContent" do
-      url = URI.to_string(prepare!(@multimodal_spec, "Hello world").url)
+      url = Request.build_url(prepare!(@multimodal_spec, "Hello world"))
 
       assert url =~
                "us-central1-aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/publishers/google/models/gemini-embedding-2:embedContent"
@@ -85,7 +87,7 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
     test "uses embedContent for gemini-embedding-001 too" do
       request = prepare!(@model_spec, "Hello", task_type: "RETRIEVAL_QUERY")
 
-      assert URI.to_string(request.url) =~ "gemini-embedding-001:embedContent"
+      assert Request.build_url(request) =~ "gemini-embedding-001:embedContent"
 
       assert request.options[:json] == %{
                "content" => %{"parts" => [%{"text" => "Hello"}]},
@@ -120,7 +122,7 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
     test "posts a list of inputs to batchEmbedContents with the config on each request" do
       request = prepare!(@multimodal_spec, ["Hello", "World"], dimensions: 256)
 
-      assert URI.to_string(request.url) =~ "gemini-embedding-2:batchEmbedContents"
+      assert Request.build_url(request) =~ "gemini-embedding-2:batchEmbedContents"
 
       assert request.options[:json] == %{
                "requests" => [
@@ -139,7 +141,7 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
     test "uses the multi-region host for us and eu" do
       request = prepare!(@multimodal_spec, "Hello", region: "us")
 
-      assert URI.to_string(request.url) =~
+      assert Request.build_url(request) =~
                "aiplatform.us.rep.googleapis.com/v1/projects/test-project/locations/us/publishers/google/models/gemini-embedding-2:embedContent"
     end
   end
@@ -335,7 +337,7 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
 
   describe "prepare_request(:embedding, ...) predict" do
     test "builds the predict endpoint URL for text models" do
-      url = URI.to_string(prepare!(@predict_spec, "Hello world").url)
+      url = Request.build_url(prepare!(@predict_spec, "Hello world"))
 
       assert url =~
                "us-central1-aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/publishers/google/models/text-embedding-005:predict"
@@ -390,7 +392,7 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
     test "uses global base URL" do
       request = prepare!(@model_spec, "Hello", region: "global")
 
-      assert URI.to_string(request.url) =~
+      assert Request.build_url(request) =~
                "aiplatform.googleapis.com/v1/projects/test-project/locations/global"
     end
   end
@@ -414,7 +416,7 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
       {:ok, request} =
         GoogleVertex.prepare_request(:embedding, @model_spec, "Hello world", opts)
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
       assert url =~ "us-central1-aiplatform.googleapis.com"
       assert url =~ "projects/test-project"
     end
@@ -434,13 +436,13 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
       {:ok, request} =
         GoogleVertex.prepare_request(:embedding, @model_spec, "Hello", opts)
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
       assert url =~ "eu-west1-aiplatform.googleapis.com"
       assert url =~ "projects/top-project"
     end
   end
 
-  describe "decode_embedding_response/1" do
+  describe "decode_embedding_response/2" do
     test "normalizes an embedContent response" do
       body = %{
         "embedding" => %{"values" => [0.1, -0.2, 0.3]},
@@ -501,22 +503,24 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
             %{"embedding" => %{}},
             %{"predictions" => [%{"embeddings" => %{"values" => [0.1]}}, %{"embeddings" => %{}}]}
           ] do
-        request = %Req.Request{options: %{operation: :embedding}}
-        response = %Req.Response{status: 200, body: body}
+        request = Request.new(private: %{operation: :embedding})
+        response = HTTPResponse.new(status: 200, body: body)
 
-        assert {_req, %ReqLLM.Error.API.Response{status: 200} = error} =
-                 GoogleVertex.decode_embedding_response({request, response})
+        assert {:error, %ReqLLM.Error.API.Response{status: 200} = error} =
+                 GoogleVertex.decode_embedding_response(request, response)
 
         assert Exception.message(error) =~ "has no vector at index"
       end
     end
 
-    test "passes through non-200 responses unchanged" do
-      request = %Req.Request{options: %{operation: :embedding}}
-      response = %Req.Response{status: 400, body: %{"error" => "bad request"}}
+    test "returns structured API error for non-200 responses" do
+      request = Request.new(private: %{operation: :embedding})
+      response = HTTPResponse.new(status: 400, body: %{"error" => "bad request"})
 
-      {_req, decoded} = GoogleVertex.decode_embedding_response({request, response})
-      assert decoded.body == %{"error" => "bad request"}
+      assert {:error, %ReqLLM.Error.API.Response{status: 400} = error} =
+               GoogleVertex.decode_embedding_response(request, response)
+
+      assert error.response_body == %{"error" => "bad request"}
     end
   end
 

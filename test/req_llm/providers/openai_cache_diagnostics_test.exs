@@ -1,7 +1,10 @@
 defmodule ReqLLM.Providers.OpenAICacheDiagnosticsTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.{Context, Providers.OpenAI}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Providers.OpenAI
+  alias ReqLLM.Test.Helpers
 
   test "Responses sends the comparison ID and preserves buffered diagnostics" do
     model = ReqLLM.model!(%{provider: :openai, id: "gpt-6.1-sol"})
@@ -13,9 +16,7 @@ defmodule ReqLLM.Providers.OpenAICacheDiagnosticsTest do
                provider_options: [prompt_cache_options: options]
              )
 
-    request = OpenAI.encode_body(request)
-
-    assert Jason.decode!(request.body)["prompt_cache_options"] ==
+    assert Helpers.decoded_request_body(request)["prompt_cache_options"] ==
              %{"comparison_response_id" => "resp_baseline"}
 
     diagnostics = %{
@@ -37,11 +38,11 @@ defmodule ReqLLM.Providers.OpenAICacheDiagnosticsTest do
       }
     }
 
-    {_, response} =
-      OpenAI.ResponsesAPI.decode_response({request, Req.Response.new(status: 200, body: body)})
+    {:ok, response} =
+      OpenAI.ResponsesAPI.decode_response(request, HTTPResponse.new(status: 200, body: body))
 
-    assert response.body.provider_meta["prompt_cache_diagnostics"] == diagnostics
-    assert response.body.usage.input_tokens == 6000
+    assert response.provider_meta["prompt_cache_diagnostics"] == diagnostics
+    assert response.usage.input_tokens == 6000
   end
 
   test "stream completion preserves all diagnostic result types" do

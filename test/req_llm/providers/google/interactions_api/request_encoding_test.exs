@@ -3,6 +3,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
 
   alias ReqLLM.Context
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Google
@@ -40,7 +41,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           provider_options: [service_tier: :priority, store: true, background: false]
         )
 
-      body = Google.encode_body(req).options[:json]
+      body = req.options[:json]
 
       assert body["model"] == "gemini-4-hydrogen"
       assert body["system_instruction"] == "System line 1\n\nSystem line 2"
@@ -81,7 +82,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           ]
         )
 
-      assert Google.encode_body(request).options[:json]["safety_settings"] == [
+      assert request.options[:json]["safety_settings"] == [
                %{"type" => "hate_speech", "threshold" => "block_medium_and_above"},
                %{"type" => "harassment", "threshold" => "off", "method" => "severity"}
              ]
@@ -98,7 +99,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           environment: "sandbox-1"
         )
 
-      agent_body = Google.encode_body(agent_req).options[:json]
+      agent_body = agent_req.options[:json]
       assert agent_body["agent"] == "deep-research-pro-preview-12-2025"
       assert agent_body["agent_config"] == %{"thinking_summaries" => "auto"}
       assert agent_body["environment"] == "sandbox-1"
@@ -141,7 +142,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           provider_options: [labels: %{"env" => "prod"}]
         )
 
-      assert Google.encode_body(label_req).options[:json]["labels"] == %{"env" => "prod"}
+      assert label_req.options[:json]["labels"] == %{"env" => "prod"}
 
       {:ok, explicit_beta_req} =
         Google.prepare_request(:chat, @model_id, "Hi",
@@ -150,7 +151,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           base_url: "https://generativelanguage.googleapis.com/v1beta"
         )
 
-      assert explicit_beta_req.options[:base_url] ==
+      assert explicit_beta_req.base_url ==
                "https://generativelanguage.googleapis.com/v1beta"
 
       uri_struct = URI.parse("https://example.com/item?id=1")
@@ -452,7 +453,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           previous_interaction_id: "int_turn_1"
         )
 
-      tool_delta_body = Google.encode_body(tool_delta_req).options[:json]
+      tool_delta_body = tool_delta_req.options[:json]
       assert tool_delta_body["previous_interaction_id"] == "int_turn_1"
 
       assert tool_delta_body["input"] == [
@@ -499,7 +500,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           previous_interaction_id: "int_turn_text"
         )
 
-      user_delta_body = Google.encode_body(user_delta_req).options[:json]
+      user_delta_body = user_delta_req.options[:json]
       assert user_delta_body["input"] == "Second question"
 
       unmatched_mixed_context =
@@ -520,7 +521,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           previous_interaction_id: "int_unmatched"
         )
 
-      mixed_delta_body = Google.encode_body(mixed_delta_req).options[:json]
+      mixed_delta_body = mixed_delta_req.options[:json]
 
       assert mixed_delta_body["input"] == [
                %{
@@ -638,15 +639,13 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
         )
 
       assert resume_req.method == :get
-      assert resume_req.url.path == "/interactions/int_resume%2F1"
+      assert resume_req.url == "/interactions/int_resume%2F1"
 
-      assert Keyword.get(resume_req.options[:params], :stream) == "true"
-      assert Keyword.get(resume_req.options[:params], :last_event_id) == "evt_7"
-      assert Keyword.get(resume_req.options[:params], :key) == @api_key
-      assert Req.Request.get_header(resume_req, "accept") == ["text/event-stream"]
-
-      encoded_resume = Google.encode_body(resume_req)
-      assert encoded_resume.options[:json] == nil
+      assert Keyword.get(resume_req.params, :stream) == "true"
+      assert Keyword.get(resume_req.params, :last_event_id) == "evt_7"
+      assert Keyword.get(resume_req.params, :key) == @api_key
+      assert Request.get_header(resume_req, "accept") == "text/event-stream"
+      assert resume_req.options[:json] == nil
 
       {:ok, create_req} =
         Google.prepare_request(:chat, @model_id, "Hi",
@@ -687,13 +686,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
 
       assert prefill_resume_req.method == :get
       assert prefill_resume_req.options[:stream] == true
-
-      {_req, resp} =
-        Google.decode_response(
-          {prefill_resume_req, Req.Response.new(status: 200, body: Elixir.Stream.map([], & &1))}
-        )
-
-      assert %ReqLLM.Response{stream?: true} = resp.body
+      assert Request.get_private(prefill_resume_req, :stream) == true
+      assert Request.get_header(prefill_resume_req, "accept") == "text/event-stream"
+      assert prefill_resume_req.options[:json] == nil
 
       {:ok, nested_resume_req} =
         Google.prepare_request(:chat, @model_id, "Ignored",
@@ -704,22 +699,22 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           ]
         )
 
-      encoded_nested_resume = Google.encode_body(nested_resume_req)
-      assert encoded_nested_resume.method == :get
-      assert encoded_nested_resume.options[:json] == nil
+      assert nested_resume_req.method == :get
+      assert nested_resume_req.options[:json] == nil
     end
 
-    test "re-validates mutated options on encode_body" do
+    test "rejects conflicting store and previous_interaction_id options on prepare_request" do
       {:ok, model} = ReqLLM.model(@model_id)
 
-      mutated_req =
-        Req.new(url: "/interactions", method: :post)
-        |> Google.attach(model, api_key: @api_key, provider_options: [google_api: :interactions])
-        |> Req.Request.merge_options(store: false, previous_interaction_id: "int_prev")
-
-      assert_raise Parameter, fn ->
-        Google.encode_body(mutated_req)
-      end
+      assert {:error, %Parameter{}} =
+               Google.prepare_request(:chat, model, "Hello",
+                 api_key: @api_key,
+                 provider_options: [
+                   google_api: :interactions,
+                   store: false,
+                   previous_interaction_id: "int_prev"
+                 ]
+               )
     end
   end
 
@@ -1329,7 +1324,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           reasoning_effort: :low
         )
 
-      obj_body = Google.encode_body(obj_req).options[:json]
+      obj_body = obj_req.options[:json]
 
       assert obj_body["response_format"]["type"] == "text"
       assert obj_body["response_format"]["mime_type"] == "application/json"
@@ -1347,7 +1342,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           provider_options: [google_include_thoughts: false]
         )
 
-      explicit_body = Google.encode_body(explicit_req).options[:json]
+      explicit_body = explicit_req.options[:json]
       assert explicit_body["generation_config"]["thinking_summaries"] == "none"
       assert explicit_body["generation_config"]["max_output_tokens"] == 50
 
@@ -1484,7 +1479,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
           ]
         )
 
-      body = Google.encode_body(req).options[:json]
+      body = req.options[:json]
 
       assert body["generation_config"]["tool_choice"] == %{
                "allowed_tools" => %{"mode" => "any", "tools" => ["get_quote"]}

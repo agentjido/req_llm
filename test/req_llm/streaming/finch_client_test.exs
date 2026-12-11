@@ -182,7 +182,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
       assert context.status == nil
       assert context.resp_headers == nil
 
-      # Sensitive headers should be sanitized
       assert String.contains?(context.req_headers["authorization"], "REDACTED")
       assert String.contains?(context.req_headers["x-api-key"], "REDACTED")
       assert context.req_headers["content-type"] == "application/json"
@@ -230,7 +229,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
 
       context = HTTPContext.new("https://api.example.com", :post, sensitive_headers)
 
-      # All sensitive headers should be sanitized
       sensitive_keys = [
         "authorization",
         "x-api-key",
@@ -246,7 +244,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
         assert String.contains?(context.req_headers[key], "REDACTED")
       end)
 
-      # Safe headers should remain unchanged
       assert context.req_headers["safe-header"] == "safe-value"
     end
 
@@ -314,23 +311,24 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     defmodule ErrorProvider do
-      def attach_stream(_model, _context, _opts, _finch_name), do: {:error, :boom}
+      def prepare_request(_op, _model, _input, _opts), do: {:error, :boom}
     end
 
     defmodule LargeBodyProvider do
-      def attach_stream(_model, _context, _opts, _finch_name) do
+      def prepare_request(_op, _model, _input, opts) do
         {:ok,
-         Finch.build(
-           :post,
-           "https://example.com/stream",
-           [{"content-type", "application/json"}],
-           String.duplicate("x", 70_000)
+         ReqLLM.HTTP.Request.new(
+           method: :post,
+           url: "https://example.com/stream",
+           headers: [{"content-type", "application/json"}],
+           body: String.duplicate("x", 70_000),
+           options: Map.new(opts)
          )}
       end
     end
 
     defmodule IodataBodyProvider do
-      def attach_stream(_model, _context, _opts, _finch_name) do
+      def prepare_request(_op, _model, _input, opts) do
         body =
           Jason.encode_to_iodata!(%{
             messages: [%{role: "user", content: "Test"}],
@@ -338,28 +336,29 @@ defmodule ReqLLM.Streaming.FinchClientTest do
           })
 
         {:ok,
-         Finch.build(
-           :post,
-           "https://example.com/stream",
-           [{"content-type", "application/json"}],
-           body
+         ReqLLM.HTTP.Request.new(
+           method: :post,
+           url: "https://example.com/stream",
+           headers: [{"content-type", "application/json"}],
+           body: body,
+           options: Map.new(opts)
          )}
       end
     end
 
     defmodule LiveStreamProvider do
-      def attach_stream(_model, _context, opts, _finch_name) do
-        body =
-          opts
-          |> Keyword.get(:request_body, %{"thinking" => %{"type" => "enabled"}})
-          |> Jason.encode!()
+      def prepare_request(_op, _model, _input, opts) do
+        body = Keyword.get(opts, :request_body, %{"thinking" => %{"type" => "enabled"}})
+        http_opts = opts |> Keyword.get(:http_options, []) |> Map.new()
 
         {:ok,
-         Finch.build(
-           :post,
-           Keyword.fetch!(opts, :stream_url),
-           [{"content-type", "application/json"}],
-           body
+         ReqLLM.HTTP.Request.new(
+           method: :post,
+           url: Keyword.fetch!(opts, :stream_url),
+           headers: [{"content-type", "application/json"}],
+           json: body,
+           on_finch_request: Keyword.get(opts, :on_finch_request),
+           options: http_opts
          )}
       end
     end
@@ -394,7 +393,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
           stream_server
         )
 
-      # Should succeed and return proper HTTPContext structure
       assert {:ok, task_pid, http_context, canonical_json} = result
       assert is_pid(task_pid)
       assert %HTTPContext{} = http_context
@@ -405,7 +403,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
       assert is_map(http_context.req_headers)
     end
 
-    test "accepts iodata request bodies from provider attach_stream" do
+    test "accepts iodata request bodies from provider prepare_request" do
       {:ok, stream_server} = MockStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
 
@@ -425,7 +423,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
       assert canonical_json["messages"] == [%{"role" => "user", "content" => "Test"}]
     end
 
-    test "returns provider_build_failed when provider attach_stream returns an error" do
+    test "returns provider_build_failed when provider prepare_request returns an error" do
       {:ok, stream_server} = MockStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
 
@@ -466,7 +464,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
 
     test "rejects large bodies with mixed protocols from request connection options" do
       {:ok, context} = Context.normalize("Test")
-      opts = [req_http_options: [connect_options: [protocols: [:http1, :http2]]]]
+      opts = [http_options: [connect_options: [protocols: [:http1, :http2]]]]
 
       assert {:error, {:provider_build_failed, {:http2_body_too_large, 70_000, [:http1, :http2]}}} =
                FinchClient.build_stream_request(
@@ -481,7 +479,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     test "uses request connection protocols instead of the configured pool protocols" do
       Application.put_env(:req_llm, :finch, pools: %{default: [protocols: [:http1, :http2]]})
       {:ok, context} = Context.normalize("Test")
-      opts = [req_http_options: [connect_options: [protocols: [:http1]]]]
+      opts = [http_options: [connect_options: [protocols: [:http1]]]]
 
       assert {:ok, _, _, _} =
                FinchClient.build_stream_request(
@@ -495,7 +493,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
 
     test "rejects invalid connection options before sending a request" do
       {:ok, context} = Context.normalize("Test")
-      opts = [req_http_options: [connect_options: [invalid_connection_option: true]]]
+      opts = [http_options: [connect_options: [invalid_connection_option: true]]]
 
       assert {:error, {:build_request_failed, %ArgumentError{}}} =
                FinchClient.build_stream_request(
@@ -588,7 +586,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  [
                    stream_url: stream_url,
                    on_finch_request: &%{&1 | pool_tag: :custom},
-                   req_http_options: [connect_options: [timeout: 1_000]]
+                   http_options: [connect_options: [timeout: 1_000]]
                  ],
                  finch_name
                )
@@ -758,6 +756,79 @@ defmodule ReqLLM.Streaming.FinchClientTest do
       refute log =~ "Metadata collection failed"
     end
 
+    defmodule ProviderTimeoutStreamProvider do
+      def prepare_request(_op, _model, _input, opts) do
+        http_opts =
+          opts
+          |> Keyword.get(:http_options, [])
+          |> Map.new()
+          |> Map.put_new(:receive_timeout, 123_456)
+
+        {:ok,
+         ReqLLM.HTTP.Request.new(
+           method: :post,
+           url: Keyword.get(opts, :stream_url, "https://example.com/stream"),
+           headers: [{"content-type", "application/json"}],
+           json: %{stream: true},
+           options: http_opts
+         )}
+      end
+    end
+
+    test "preserves provider-resolved receive_timeout and clamps streaming retries to budget" do
+      {:ok, stream_server} = EventStreamServer.start_link()
+      {:ok, context} = Context.normalize("Test")
+      model = %LLMDB.Model{provider: :test, id: "test"}
+      test_pid = self()
+
+      adapter = fn req, acc, callback ->
+        send(test_pid, {:seen_receive_timeout, req.options[:receive_timeout]})
+        acc = callback.({:status, 200}, acc)
+        acc = callback.({:headers, [{"content-type", "text/event-stream"}]}, acc)
+        acc = callback.({:data, "data: [DONE]\n\n"}, acc)
+        {:ok, acc}
+      end
+
+      assert {:ok, task_pid, _http_context, _canonical_json} =
+               FinchClient.start_stream(
+                 ProviderTimeoutStreamProvider,
+                 model,
+                 context,
+                 [http_options: [adapter: adapter]],
+                 stream_server
+               )
+
+      ref = Process.monitor(task_pid)
+      assert_receive {:seen_receive_timeout, 123_456}, 1_000
+      assert_receive {:DOWN, ^ref, :process, ^task_pid, :normal}, 1_000
+
+      attempts = :atomics.new(1, [])
+
+      rate_limit_adapter = fn _req, acc, callback ->
+        :atomics.add(attempts, 1, 1)
+        acc = callback.({:status, 429}, acc)
+        acc = callback.({:headers, [{"retry-after", "5"}]}, acc)
+        {:ok, acc}
+      end
+
+      assert {:ok, budget_task, _ctx, _json} =
+               FinchClient.start_stream(
+                 ProviderTimeoutStreamProvider,
+                 model,
+                 context,
+                 [
+                   max_retries: 3,
+                   total_timeout: 80,
+                   http_options: [adapter: rate_limit_adapter]
+                 ],
+                 stream_server
+               )
+
+      budget_ref = Process.monitor(budget_task)
+      assert_receive {:DOWN, ^budget_ref, :process, ^budget_task, :normal}, 1_000
+      assert :atomics.get(attempts, 1) == 1
+    end
+
     test "captures finch process exits as stream server errors" do
       port = reserve_port()
       start_supervised!({Bandit, plug: StreamingRouter, port: port})
@@ -787,10 +858,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
 
   describe "provider URL and endpoint mapping" do
     test "maps provider modules to correct base URLs" do
-      # Test internal URL mapping by checking if FinchClient would build correct URLs
-      # We can't easily test the private functions directly, but we can verify
-      # the expected behavior through other means or by checking logged output
-
       providers_and_expected_urls = [
         {ReqLLM.Providers.OpenAI, "https://api.openai.com/v1", "/chat/completions"},
         {ReqLLM.Providers.Anthropic, "https://api.anthropic.com", "/v1/messages"},
@@ -804,8 +871,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
       Enum.each(providers_and_expected_urls, fn {provider_mod, base_url, endpoint} ->
         expected_full_url = "#{base_url}#{endpoint}"
 
-        # We expect these to be the URLs that would be built
-        # This test documents the expected behavior even if we can't easily test it
         assert is_atom(provider_mod)
         assert String.starts_with?(base_url, "https://")
         assert String.starts_with?(endpoint, "/")
@@ -816,11 +881,8 @@ defmodule ReqLLM.Streaming.FinchClientTest do
 
   describe "request body structure" do
     test "fallback body builder creates valid streaming JSON" do
-      # Test the fallback body builder that should work when provider encode_body fails
       {:ok, _context} = Context.normalize("Hello world")
 
-      # Since the actual fallback function is private, we test the expected structure
-      # by documenting what it should produce
       expected_structure = %{
         "model" => "gpt-4",
         "messages" => [
@@ -834,7 +896,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
         "max_tokens" => 100
       }
 
-      # Verify the structure is valid JSON
       json_string = Jason.encode!(expected_structure)
       decoded = Jason.decode!(json_string)
 
@@ -857,7 +918,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
         "Cache-Control" => "no-cache"
       }
 
-      # These should be the base headers set for all streaming requests
       assert expected_headers["Accept"] == "text/event-stream"
       assert expected_headers["Content-Type"] == "application/json"
       assert expected_headers["Cache-Control"] == "no-cache"

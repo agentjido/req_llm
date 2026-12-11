@@ -36,7 +36,7 @@ defmodule ReqLLM.Providers.Google.ImageDecoder do
     base_response = %ReqLLM.Response{
       id: image_response_id(),
       model: model_name,
-      context: req.options[:context] || %ReqLLM.Context{messages: []},
+      context: request_context(req),
       message: message,
       object: nil,
       stream?: false,
@@ -60,7 +60,7 @@ defmodule ReqLLM.Providers.Google.ImageDecoder do
     base_response = %ReqLLM.Response{
       id: image_response_id(),
       model: model_name,
-      context: req.options[:context] || %ReqLLM.Context{messages: []},
+      context: request_context(req),
       message: %ReqLLM.Message{role: :assistant, content: content_parts},
       object: nil,
       stream?: false,
@@ -120,6 +120,18 @@ defmodule ReqLLM.Providers.Google.ImageDecoder do
   end
 
   defp decode_inline_data(_), do: nil
+
+  defp request_context(%ReqLLM.HTTP.Request{} = req) do
+    ReqLLM.HTTP.Request.get_private(req, :context) ||
+      ReqLLM.HTTP.Request.get_option(req, :context) ||
+      %ReqLLM.Context{messages: []}
+  end
+
+  defp request_context(%{options: options}) when is_map(options) or is_list(options) do
+    options[:context] || %ReqLLM.Context{messages: []}
+  end
+
+  defp request_context(_req), do: %ReqLLM.Context{messages: []}
 
   defp image_response_id do
     "img_" <> (:crypto.strong_rand_bytes(12) |> Base.url_encode64(padding: false))

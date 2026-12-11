@@ -10,9 +10,32 @@ defmodule ReqLLM.Providers.OpenAICodex do
     id: :openai_codex,
     default_base_url: "https://chatgpt.com/backend-api"
 
+  import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1]
+
+  alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
   alias ReqLLM.Providers.OpenAICodex.{ResponsesLite, TurnMetadata}
+
+  @transport_option_keys [
+    :total_timeout,
+    :max_retries,
+    :retry_statuses,
+    :retry,
+    :retry_delay,
+    :on_retry,
+    :pool_timeout,
+    :request_timeout,
+    :pool_strategy,
+    :receive_timeout,
+    :telemetry_context
+  ]
+
+  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
   @provider_schema [
     access_token: [
@@ -34,7 +57,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
     ],
     oauth_http_options: [
       type: {:list, :any},
-      doc: "Req options for OAuth refresh HTTP requests"
+      doc: "HTTP options for OAuth refresh requests"
     ],
     chatgpt_account_id: [
       type: :string,
@@ -144,63 +167,32 @@ defmodule ReqLLM.Providers.OpenAICodex do
 
   @impl ReqLLM.Provider
   def prepare_request(:chat, model_spec, prompt, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
+    with :ok <- validate_http_options(opts),
+         {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- validate_provider(model),
+         :ok <- ensure_oauth_mode!(opts),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
-         opts_with_context = Keyword.put(opts, :context, context),
-         http_opts = Keyword.get(opts, :req_http_options, []),
-         {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(__MODULE__, :chat, model, opts_with_context) do
-      req_keys =
-        supported_provider_options() ++
-          [
-            :context,
-            :operation,
-            :text,
-            :stream,
-            :model,
-            :provider_options,
-            :stream_transport,
-            :defer_http_events_until_telemetry?,
-            :service_tier,
-            :max_completion_tokens,
-            :reasoning_effort
-          ]
-
-      timeout = get_timeout(processed_opts)
-
-      request =
-        Req.new(
-          [
-            url: codex_path(),
-            method: :post,
-            receive_timeout: timeout
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, req_keys) ++
-            [
-              model: model.id,
-              base_url:
-                ReqLLM.Provider.Options.effective_base_url(__MODULE__, model, processed_opts)
-            ]
-        )
-        |> attach(model, processed_opts)
-
-      {:ok, request}
+         operation = Keyword.get(opts, :operation, :chat),
+         stream? = Keyword.get(opts, :stream, false) == true,
+         process_input = prepare_options_input(opts, model, context, operation, stream?),
+         {:ok, processed_opts} <- Options.process(__MODULE__, :chat, model, process_input) do
+      {:ok, build_chat_http_request(model, operation, context, stream?, opts, processed_opts)}
     end
   end
 
   def prepare_request(:object, model_spec, prompt, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-    {:ok, model} = ReqLLM.model(model_spec)
+    with :ok <- validate_http_options(opts),
+         {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- validate_provider(model) do
+      compiled_schema = Keyword.fetch!(opts, :compiled_schema)
 
-    case OpenAI.determine_output_mode(model, opts) do
-      :json_schema ->
-        prepare_json_schema_request(model_spec, prompt, compiled_schema, opts)
+      case OpenAI.determine_output_mode(model, opts) do
+        :json_schema ->
+          prepare_json_schema_request(model_spec, prompt, compiled_schema, opts)
 
-      :tool_strict ->
-        prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts)
+        :tool_strict ->
+          prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts)
+      end
     end
   end
 
@@ -209,62 +201,19 @@ defmodule ReqLLM.Providers.OpenAICodex do
   end
 
   @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts) do
-    {:ok, %LLMDB.Model{} = model} = ReqLLM.model(model_input)
-
-    if model.provider != __MODULE__.provider_id() do
-      raise ReqLLM.Error.Invalid.Provider.exception(provider: model.provider)
-    end
-
-    ensure_oauth_mode!(user_opts)
-
-    credential = ReqLLM.Auth.resolve!(model, user_opts)
-    account_id = resolve_account_id!(credential, user_opts)
-    originator = codex_originator(user_opts)
-    extra_option_keys = ReqLLM.Provider.Defaults.extra_option_keys(__MODULE__)
-
-    request
-    |> Req.Request.put_header("content-type", "application/json")
-    |> Req.Request.put_header("authorization", "Bearer #{credential.token}")
-    |> Req.Request.put_header("chatgpt-account-id", account_id)
-    |> Req.Request.put_header("originator", originator)
-    |> Req.Request.put_headers(identity_headers(user_opts))
-    |> ResponsesLite.put_req_header(model)
-    |> Req.Request.register_options([@codex_model_option | extra_option_keys])
-    |> Req.Request.merge_options(
-      ReqLLM.Provider.Defaults.finch_option(request) ++
-        [
-          {@codex_model_option, model},
-          {:model, model.provider_model_id || model.id},
-          {:auth, {:bearer, credential.token}}
-        ] ++ user_opts
-    )
-    |> attach_retry(user_opts)
-    |> ReqLLM.Step.Error.attach()
-    |> Req.Request.append_request_steps(llm_encode_body: &encode_body/1)
-    |> Req.Request.append_response_steps(llm_decode_response: &decode_response/1)
-    |> ReqLLM.Step.Usage.attach(model)
-    |> ReqLLM.Step.Fixture.maybe_attach(model, user_opts)
+  def build_body(_operation, %LLMDB.Model{} = model, context, opts) do
+    build_codex_body(context, model, opts, nil)
+    |> ReqLLM.Schema.apply_property_ordering()
   end
 
   @impl ReqLLM.Provider
-  def encode_body(request) do
-    context = request.options[:context] || %ReqLLM.Context{messages: []}
-    model = request.options[@codex_model_option]
-    body = build_codex_body(context, model, request.options, request)
-    encoded = body |> ReqLLM.Schema.apply_property_ordering() |> Jason.encode!()
-    Map.put(request, :body, encoded)
+  def decode_response(%Request{} = req, %HTTPResponse{status: 200, body: body} = resp)
+      when is_binary(body) do
+    decode_sse_response(req, resp, body)
   end
 
-  @impl ReqLLM.Provider
-  def decode_response({req, resp}) do
-    case resp do
-      %Req.Response{status: 200, body: body} when is_binary(body) ->
-        decode_sse_response({req, resp, body})
-
-      _ ->
-        ResponsesAPI.decode_response({req, resp})
-    end
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
+    ResponsesAPI.decode_response(req, resp)
   end
 
   @impl ReqLLM.Provider
@@ -283,77 +232,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
   end
 
   @impl ReqLLM.Provider
-  def stream_transport(_model, opts) do
-    provider_opts = Keyword.get(opts, :provider_options, [])
-    session = Keyword.get(provider_opts, :openai_websocket_session)
-
-    case Keyword.get(provider_opts, :openai_stream_transport, :sse) do
-      transport when transport in [:websocket, "websocket"] ->
-        if websocket_session_fell_back?(session), do: :http, else: :websocket
-
-      _ ->
-        :http
-    end
-  end
-
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, _finch_name) do
-    opts =
-      opts
-      |> normalize_stream_opts()
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(model,
-        key: :max_completion_tokens
-      )
-      |> then(fn opts ->
-        ReqLLM.Provider.Options.process_stream!(
-          __MODULE__,
-          opts[:operation] || :chat,
-          model,
-          context,
-          opts
-        )
-      end)
-
-    ensure_oauth_mode!(opts)
-
-    credential = ReqLLM.Auth.resolve!(model, opts)
-    account_id = resolve_account_id!(credential, opts)
-    base_url = ReqLLM.Provider.Options.effective_base_url(__MODULE__, model, opts)
-
-    cleaned_opts =
-      opts
-      |> Keyword.delete(:finch_name)
-      |> Keyword.delete(:compiled_schema)
-      |> Keyword.put(:provider_options, Keyword.get(opts, :provider_options, []))
-      |> Keyword.put(:stream, true)
-      |> Keyword.put(:model, model.id)
-      |> Keyword.put(:context, context)
-      |> Keyword.put(:base_url, base_url)
-
-    body = build_codex_body(context, model, cleaned_opts, nil)
-    url = codex_url(base_url)
-
-    headers =
-      [
-        {"authorization", "Bearer " <> credential.token},
-        {"chatgpt-account-id", account_id},
-        {"originator", codex_originator(opts)},
-        {"content-type", "application/json"},
-        {"accept", "text/event-stream"},
-        {"openai-beta", "responses=experimental"}
-      ]
-      |> Kernel.++(identity_headers(opts))
-      |> ResponsesLite.put_header(model)
-
-    encoded = body |> ReqLLM.Schema.apply_property_ordering() |> Jason.encode!()
-    {:ok, Finch.build(:post, url, headers, encoded)}
-  rescue
-    error ->
-      {:error,
-       ReqLLM.Error.API.Request.exception(
-         reason: "Failed to build OpenAI Codex streaming request: #{Exception.message(error)}"
-       )}
-  end
+  defdelegate stream_transport(model, opts), to: OpenAI
 
   def attach_websocket_stream(model, context, opts) do
     opts =
@@ -412,31 +291,25 @@ defmodule ReqLLM.Providers.OpenAICodex do
   end
 
   def start_responses_session(%LLMDB.Model{} = model, opts \\ []) do
+    Options.normalize_http_options!(opts)
+
     opts =
       __MODULE__
-      |> ReqLLM.Provider.Options.process!(:chat, model, opts)
+      |> Options.process!(:chat, model, opts)
       |> normalize_stream_opts()
 
     ensure_oauth_mode!(opts)
 
     credential = ReqLLM.Auth.resolve!(model, opts)
     account_id = resolve_account_id!(credential, opts)
-    base_url = ReqLLM.Provider.Options.effective_base_url(__MODULE__, model, opts)
+    base_url = Options.effective_base_url(__MODULE__, model, opts)
 
     ReqLLM.Streaming.WebSocketSession.start_link(codex_websocket_url(base_url),
       headers: websocket_headers(model, credential.token, account_id, opts),
       connect_timeout: Keyword.get(opts, :connect_timeout, 10_000),
-      req_http_options: Keyword.get(opts, :req_http_options)
+      http_options: Keyword.get(opts, :http_options)
     )
   end
-
-  defp websocket_session_fell_back?(session) when is_pid(session) do
-    ReqLLM.Streaming.WebSocketSession.http_fallback?(session)
-  catch
-    :exit, _reason -> false
-  end
-
-  defp websocket_session_fell_back?(_session), do: false
 
   defp build_codex_body(context, %LLMDB.Model{} = model, opts, request) do
     opts = opts |> ensure_provider_options() |> force_store_false()
@@ -620,10 +493,12 @@ defmodule ReqLLM.Providers.OpenAICodex do
     auth_mode = Keyword.get(opts, :auth_mode) || Keyword.get(provider_opts, :auth_mode) || :oauth
 
     if auth_mode not in [:oauth, "oauth"] do
-      raise ReqLLM.Error.Invalid.Parameter.exception(
+      raise Parameter.exception(
               parameter: "OpenAI Codex requires provider_options[:auth_mode] to be :oauth"
             )
     end
+
+    :ok
   end
 
   defp resolve_account_id!(credential, opts) do
@@ -632,7 +507,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
         opts |> provider_options() |> Keyword.get(:chatgpt_account_id)
 
     explicit || credential.account_id ||
-      raise ReqLLM.Error.Invalid.Parameter.exception(
+      raise Parameter.exception(
               parameter:
                 "OpenAI Codex requires :chatgpt_account_id or an OAuth token containing chatgpt_account_id"
             )
@@ -671,7 +546,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
     ]
     |> Kernel.++(identity_headers(opts, codex_request_id(opts)))
     |> ResponsesLite.put_header(model)
-    |> Kernel.++(ReqLLM.Provider.Utils.extract_custom_headers(opts[:req_http_options]))
+    |> Kernel.++(extract_custom_headers(opts[:http_options]))
   end
 
   defp effective_model_id(%LLMDB.Model{provider_model_id: id}) when is_binary(id), do: id
@@ -723,108 +598,143 @@ defmodule ReqLLM.Providers.OpenAICodex do
   defp normalize_codex_verbosity(value) when is_atom(value), do: Atom.to_string(value)
   defp normalize_codex_verbosity(value) when is_binary(value), do: value
 
-  defp attach_retry(request, opts) do
-    max_retries = Keyword.get(opts, :max_retries, 3)
+  defp build_chat_http_request(model, operation, context, stream?, raw_opts, processed_opts) do
+    ensure_oauth_mode!(processed_opts)
 
-    Req.Request.merge_options(request,
-      retry: &should_retry?/2,
-      max_retries: max_retries,
-      retry_log_level: false
+    credential = ReqLLM.Auth.resolve!(model, processed_opts)
+    account_id = resolve_account_id!(credential, processed_opts)
+    http_options = processed_opts |> Keyword.get(:http_options, []) |> Map.new()
+    base_url = Options.effective_base_url(__MODULE__, model, processed_opts)
+
+    body_opts =
+      processed_opts
+      |> Keyword.put(:stream, stream?)
+      |> Keyword.put(:model, effective_model_id(model))
+
+    body = build_body(operation, model, context, body_opts)
+
+    request_options =
+      raw_opts
+      |> Keyword.merge(processed_opts)
+      |> build_transport_options(http_options, get_timeout(processed_opts))
+      |> Map.put(:json, body)
+      |> Map.put(:model, effective_model_id(model))
+      |> Map.put(:operation, operation)
+      |> Map.put(:stream, stream?)
+      |> Map.put(@codex_model_option, model)
+
+    headers =
+      [
+        {"content-type", "application/json"},
+        {"authorization", "Bearer " <> credential.token},
+        {"chatgpt-account-id", account_id},
+        {"originator", codex_originator(processed_opts)}
+      ]
+      |> maybe_append_stream_headers(stream?)
+      |> Kernel.++(identity_headers(processed_opts))
+      |> Kernel.++(extract_custom_headers(http_options))
+
+    private = %{
+      model: model,
+      req_llm_model: model,
+      operation: operation,
+      context: context,
+      stream: stream?,
+      options: processed_opts,
+      provider_mod: __MODULE__,
+      telemetry_original_opts: Keyword.get(processed_opts, :telemetry_original_opts),
+      req_llm_pricing_context: Keyword.get(processed_opts, :pricing_context),
+      fixture: Keyword.get(processed_opts, :fixture)
+    }
+
+    on_finch =
+      Keyword.get(processed_opts, :on_finch_request) || Map.get(http_options, :on_finch_request)
+
+    Request.new(
+      method: :post,
+      url: codex_url(base_url),
+      headers: headers,
+      before_attempt: Map.get(http_options, :before_attempt),
+      on_finch_request: on_finch,
+      post_decode: Map.get(http_options, :post_decode),
+      options: request_options,
+      private: private
     )
+    |> ResponsesLite.put_req_header(model)
   end
 
-  def should_retry?(request, response_or_exception) do
-    case ReqLLM.RetryPolicy.decide(:codex, 0, response_or_exception, nil, request: request) do
-      {:retry, delay} -> {:delay, delay}
-      :halt -> false
-    end
+  defp prepare_options_input(opts, model, context, operation, true) do
+    opts
+    |> normalize_stream_opts()
+    |> Options.put_model_max_tokens_default(model, key: :max_completion_tokens)
+    |> Options.strip_stream_request_options()
+    |> Keyword.merge(context: context, operation: operation, stream: true)
+  end
+
+  defp prepare_options_input(opts, _model, context, _operation, false) do
+    Keyword.put(opts, :context, context)
+  end
+
+  defp validate_http_options(opts), do: OpenAI.validate_http_options(opts)
+
+  defp validate_provider(%LLMDB.Model{provider: :openai_codex}), do: :ok
+
+  defp validate_provider(%LLMDB.Model{provider: provider}),
+    do: {:error, InvalidProvider.exception(provider: provider)}
+
+  defp build_transport_options(opts, http_options, default_timeout) do
+    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
+    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
+
+    %{receive_timeout: default_timeout, retry: :codex}
+    |> Map.merge(top_level)
+    |> Map.merge(cleaned_http)
+  end
+
+  defp maybe_append_stream_headers(headers, false), do: headers
+
+  defp maybe_append_stream_headers(headers, true) do
+    headers ++
+      [
+        {"accept", "text/event-stream"},
+        {"openai-beta", "responses=experimental"}
+      ]
   end
 
   defp prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
-    schema_name = Map.get(compiled_schema, :name, "output_schema")
-    json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
-
-    provider_opts = Keyword.get(opts, :provider_options, [])
-    strict = Keyword.get(provider_opts, :openai_json_schema_strict, true)
-
-    json_schema =
-      if strict do
-        enforce_strict_schema_requirements(json_schema)
-      else
-        json_schema
-      end
-
-    response_format = %{
-      type: "json_schema",
-      json_schema: %{
-        name: schema_name,
-        strict: strict,
-        schema: json_schema
-      }
-    }
-
     opts_with_format =
-      opts
-      |> Keyword.update(
-        :provider_options,
-        [response_format: response_format, openai_parallel_tool_calls: false],
-        fn existing_provider_opts ->
-          existing_provider_opts
-          |> Keyword.put(:response_format, response_format)
-          |> Keyword.put(:openai_parallel_tool_calls, false)
-        end
-      )
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(
+      OpenAI.json_schema_object_opts(
         model_spec,
+        compiled_schema,
+        opts,
         key: :max_completion_tokens,
         fallback: 4096
       )
-      |> Keyword.put(:operation, :object)
 
     prepare_request(:chat, model_spec, prompt, opts_with_format)
   end
 
   defp prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts) do
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        strict: true,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
     opts_with_tool =
-      opts
-      |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-      |> Keyword.put(:tool_choice, %{
-        type: "function",
-        function: %{name: "structured_output"}
-      })
-      |> Keyword.update(
-        :provider_options,
-        [],
-        &Keyword.put(&1, :openai_parallel_tool_calls, false)
-      )
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(
+      OpenAI.strict_tool_object_opts(
         model_spec,
+        compiled_schema,
+        opts,
         key: :max_completion_tokens,
         fallback: 4096
       )
-      |> Keyword.put(:operation, :object)
 
     prepare_request(:chat, model_spec, prompt, opts_with_tool)
   end
 
-  defp enforce_strict_schema_requirements(schema) do
-    ReqLLM.Providers.OpenAI.AdapterHelpers.enforce_strict_recursive(schema)
-  end
+  defp decode_sse_response(req, resp, body) do
+    model = resolve_codex_model(req)
 
-  defp decode_sse_response({req, resp, body}) do
-    {:ok, model} =
-      ReqLLM.model(%{provider: :openai_codex, id: req.options[:model] || req.options[:id]})
+    context =
+      Request.get_private(req, :context) ||
+        Request.get_option(req, :context) ||
+        %ReqLLM.Context{messages: []}
 
-    context = req.options[:context] || %ReqLLM.Context{messages: []}
     events = ReqLLM.Streaming.SSE.parse_sse_binary(body)
     state = ResponsesAPI.init_stream_state()
 
@@ -839,24 +749,38 @@ defmodule ReqLLM.Providers.OpenAICodex do
 
     case builder.build_response(chunks, metadata, context: context, model: model) do
       {:ok, response} ->
-        {req, %{resp | body: response}}
+        {:ok, response}
 
       {:error, error} ->
-        {req,
+        {:error,
          ReqLLM.Error.API.Response.exception(
            reason: "Failed to decode OpenAI Codex SSE response: #{Exception.message(error)}",
            status: resp.status,
+           headers: HTTPResponse.take_headers(resp, ["retry-after"]),
            response_body: body
          )}
     end
   rescue
     error ->
-      {req,
+      {:error,
        ReqLLM.Error.API.Response.exception(
          reason: "Failed to decode OpenAI Codex SSE response: #{Exception.message(error)}",
          status: resp.status,
+         headers: HTTPResponse.take_headers(resp, ["retry-after"]),
          response_body: body
        )}
+  end
+
+  defp resolve_codex_model(req) do
+    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+      %LLMDB.Model{} = model ->
+        model
+
+      _other ->
+        model_id = Request.get_option(req, :model) || Request.get_option(req, :id)
+        {:ok, model} = ReqLLM.model(%{provider: :openai_codex, id: model_id})
+        model
+    end
   end
 
   defp extract_metadata(chunks) do

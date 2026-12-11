@@ -80,6 +80,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   """
   @behaviour ReqLLM.Providers.OpenAI.API
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.InputItems
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.RequestEncoder
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder
@@ -87,6 +89,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.StreamState
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.Transport
+  alias ReqLLM.Providers.OpenAI.ResponsesAPI.Usage
 
   @impl true
   def path, do: "/responses"
@@ -96,25 +99,30 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   def compact_path, do: "/responses/compact"
 
   @impl true
-  def encode_body(request) do
-    body = build_body(request)
-    encoded = body |> ReqLLM.Schema.apply_property_ordering() |> Jason.encode!()
+  def build_body(operation, %LLMDB.Model{} = model, context, opts) do
+    model_name = model.provider_model_id || model.id
 
-    request
-    |> ReqLLM.Providers.OpenAI.MultiAgent.put_http_header(body["model"])
-    |> Map.put(:body, encoded)
-  end
+    synth_request = %Request{
+      options:
+        opts
+        |> Keyword.merge(model: model_name, operation: operation, req_llm_model: model)
+        |> Map.new(),
+      private: %{
+        model: model,
+        req_llm_model: model,
+        operation: operation,
+        context: context
+      }
+    }
 
-  def build_body(request) do
-    context = request.options[:context] || %ReqLLM.Context{messages: []}
-    model_name = request.options[:model] || request.options[:id]
-    opts = request.options
+    body =
+      if operation == :compact do
+        build_compact_body(context, model_name, opts, synth_request)
+      else
+        build_request_body(context, model_name, opts, synth_request, model.provider)
+      end
 
-    if opts[:operation] == :compact do
-      build_compact_body(context, model_name, opts, request)
-    else
-      build_request_body(context, model_name, opts, request)
-    end
+    ReqLLM.Schema.apply_property_ordering(body)
   end
 
   @doc """
@@ -130,7 +138,34 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     do: RequestEncoder.build_compact_body(context, model_name, opts, request)
 
   @impl true
-  def decode_response({req, resp}), do: ResponseDecoder.decode_response({req, resp})
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp),
+    do: ResponseDecoder.decode_response(req, resp)
+
+  @doc false
+  @spec decode_body(term(), LLMDB.Model.t() | nil, keyword() | map()) ::
+          {:ok, ReqLLM.Response.t()} | {:error, Exception.t()}
+  def decode_body(body, model, opts \\ []),
+    do: ResponseDecoder.decode_body(body, model, opts)
+
+  @doc false
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) ::
+          {:ok, map()} | {:error, :no_usage_found}
+  def extract_usage(body, _model) do
+    parsed_body = ReqLLM.Provider.Utils.ensure_parsed_body(body)
+
+    case parsed_body do
+      %{"usage" => usage} when is_map(usage) ->
+        normalized =
+          usage
+          |> Usage.response_token_usage()
+          |> Usage.normalize_responses_usage(parsed_body)
+
+        {:ok, normalized}
+
+      _ ->
+        {:error, :no_usage_found}
+    end
+  end
 
   @impl true
   def decode_stream_event(event, model), do: StreamDecoder.decode_stream_event(event, model)
@@ -153,10 +188,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     do: InputItems.encode_input_items(context, model_name, target_provider, replay_output_items?)
 
   @impl true
-  def attach_stream(model, context, opts, finch_name),
-    do: Transport.attach_stream(model, context, opts, finch_name)
-
-  @impl true
   def attach_websocket_stream(model, context, opts),
     do: Transport.attach_websocket_stream(model, context, opts)
 
@@ -165,7 +196,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     do: RequestEncoder.encode_text_format(response_format, verbosity)
 
   @doc false
-  @spec buffered_output(map(), LLMDB.Model.t(), Req.Request.t()) ::
+  @spec buffered_output(map(), LLMDB.Model.t(), Request.t() | map()) ::
           {[ReqLLM.StreamChunk.t()], map()}
   def buffered_output(body, model, req), do: ResponseDecoder.buffered_output(body, model, req)
 

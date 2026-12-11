@@ -8,7 +8,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.Batch do
 
   alias ReqLLM.Batch.Job
   alias ReqLLM.Error
-  alias ReqLLM.Providers.AmazonBedrock.{AWSAuthAdapter, BatchJSONL}
+  alias ReqLLM.HTTP.Operation
+  alias ReqLLM.HTTP.Response
+  alias ReqLLM.Providers.AmazonBedrock.Auth
+  alias ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter
+  alias ReqLLM.Providers.AmazonBedrock.BatchJSONL
 
   @job_path "/model-invocation-job"
   @job_arn ~r/\Aarn:aws(?:-[a-z0-9-]+)?:bedrock:([a-z0-9-]{1,20}):[0-9]{12}:model-invocation-job\/([a-z0-9]{12})\z/
@@ -19,7 +23,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Batch do
     secret_access_key: [type: :string],
     session_token: [type: :string],
     region: [type: :string],
-    req_http_options: [type: :keyword_list, default: []]
+    http_options: [type: :keyword_list, default: []]
   ]
   @submit_schema NimbleOptions.new!(
                    @request_options ++
@@ -47,10 +51,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.Batch do
   `AWS_DEFAULT_REGION`, in that order. It defaults to `us-east-1`.
   Provide IAM credentials via the standard AWS environment variables or the
   `:access_key_id`, `:secret_access_key`, and `:session_token` options.
-  `:req_http_options` controls Req settings.
+  `:http_options` controls `ReqLLM.HTTP.Client` settings.
 
-  Req retries transient submission failures with the same token. Supply and
-  persist `:client_request_token` before submission to reuse it across calls.
+  Transient submission failures are retried with the same token and freshly
+  re-signed AWS SigV4 headers. Supply and persist `:client_request_token` before
+  submission to reuse it across calls.
   """
   @impl true
   def submit(model, input_uri, opts) do
@@ -160,23 +165,34 @@ defmodule ReqLLM.Providers.AmazonBedrock.Batch do
         if String.starts_with?(region, "cn-"), do: "amazonaws.com.cn", else: "amazonaws.com"
 
       url = "https://bedrock.#{region}.#{suffix}#{path}"
+      default_retry = if request_opts[:method] == :get, do: :safe_transient, else: false
+      retry = Keyword.get(request_opts, :retry, default_retry)
 
-      opts[:req_http_options]
-      |> Keyword.merge(request_opts)
-      |> Keyword.merge(url: url, redirect: false, http_errors: :return)
-      |> Req.new()
-      |> AWSAuthAdapter.attach_request(
-        credentials: credentials,
-        service: "bedrock",
-        region: region
+      before_attempt =
+        Auth.sigv4_before_attempt(credentials, service: "bedrock", region: region)
+
+      [
+        url: url,
+        retry: retry,
+        before_attempt: before_attempt
+      ]
+      |> Keyword.merge(Keyword.delete(request_opts, :retry))
+      |> Operation.build_request()
+      |> Operation.execute(
+        [
+          http_options: opts[:http_options],
+          opts: opts,
+          on_transport_error: fn error ->
+            Error.API.Request.exception(reason: "Bedrock batch request failed", cause: error)
+          end
+        ],
+        &handle_response/1
       )
-      |> Req.request()
-      |> handle_response()
     end
   end
 
   defp credentials(opts) do
-    :ok = AWSAuthAdapter.ensure_available!()
+    :ok = AWSAuthAdapter.ensure_sigv4_available!()
 
     case Keyword.take(opts, @credential_keys) do
       [] -> AWSAuthAdapter.from_env()
@@ -194,28 +210,26 @@ defmodule ReqLLM.Providers.AmazonBedrock.Batch do
     error in RuntimeError -> {:error, invalid_parameter(String.trim(Exception.message(error)))}
   end
 
-  defp handle_response({:ok, %{status: 200, body: body}}), do: {:ok, body}
+  defp handle_response(%Response{status: 200, body: body}), do: {:ok, body}
 
-  defp handle_response({:ok, response}) do
+  defp handle_response(%Response{} = response) do
     {:error,
      Error.API.Request.exception(
        reason: "Bedrock batch request rejected",
        status: response.status,
        response_body: response.body,
-       provider_code: response |> Req.Response.get_header("x-amzn-errortype") |> List.first()
+       provider_code: Response.get_header(response, "x-amzn-errortype")
      )}
-  end
-
-  defp handle_response({:error, error}) do
-    {:error, Error.API.Request.exception(reason: "Bedrock batch request failed", cause: error)}
   end
 
   defp validate_options(opts, schema) do
     with true <- Keyword.keyword?(opts),
+         {:ok, opts} <- Operation.normalize_http_options(opts),
          {:ok, opts} <- NimbleOptions.validate(opts, schema) do
       {:ok, opts}
     else
       false -> {:error, invalid_parameter("expected a keyword list of Bedrock batch options")}
+      {:error, %Error.Invalid.Parameter{} = error} -> {:error, error}
       {:error, error} -> {:error, invalid_parameter(Exception.message(error))}
     end
   end

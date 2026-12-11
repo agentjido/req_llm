@@ -3,7 +3,7 @@ defmodule ReqLLM.Usage.Pipeline do
 
   # One usage and cost path for buffered and streamed results.
   #
-  # `ReqLLM.Step.Usage` reads a buffered response and writes the result back.
+  # `ReqLLM.Runtime` reads a buffered response and writes the result back.
   # `ReqLLM.StreamServer` collects usage reports as chunks arrive and decides
   # when to price. Both call these pure functions for every step they share:
   # normalization, the merge of usage reports, the pricing context, the cost

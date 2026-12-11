@@ -24,19 +24,23 @@ defmodule ReqLLM.Billing do
   def calculate_with_diagnostics(_usage, nil, _context), do: {:ok, nil}
 
   def calculate_with_diagnostics(usage, %LLMDB.Model{} = model, context) when is_map(usage) do
-    with true <- Pricing.components(model) != [],
+    raw_components = Pricing.components(model)
+
+    with true <- raw_components != [],
          true <-
            Tool.valid_usage?(MapAccess.get_raw(usage, :tool_usage)) and
              Image.valid_usage?(MapAccess.get_raw(usage, :image_usage)),
-         {:ok, meters} <- meters(usage, model),
-         {:ok, modality} <- modality_counts(usage, model, meters),
+         parsed_components <- Enum.map(raw_components, &Component.from/1),
+         {:ok, meters} <- meters(usage, parsed_components),
+         {:ok, modality} <- modality_counts(usage, model, parsed_components, meters),
          meters <- Map.put(meters, :modality, modality),
          {:ok, write_groups} <- cache_write_groups(usage, meters),
          {:ok, context} <- selection_context(context, meters),
          selection <- LLMDB.Pricing.components_for(model, context),
          main_meters <- if(write_groups, do: %{meters | cache_write: 0}, else: meters),
-         {:ok, rates, modifiers} <- selected_components(selection, main_meters, usage),
-         :ok <- validate_coverage(rates, selection, main_meters, usage),
+         {:ok, rates, modifiers, unresolved} <-
+           selected_components(selection, main_meters, usage),
+         :ok <- validate_coverage(rates, unresolved, main_meters, usage),
          true <-
            tool_coverage?(rates, usage) and image_coverage?(rates, main_meters, usage, model),
          main_rates <-
@@ -47,10 +51,17 @@ defmodule ReqLLM.Billing do
              main_meters,
              usage,
              {rates, modifiers},
-             {model, context, priced_facts(model, context)}
+             {model, raw_components, context, priced_facts(raw_components, context)}
            ),
          {:ok, write_items} <-
-           price_cache_write_groups(model, context, meters, usage, write_groups) do
+           price_cache_write_groups(
+             model,
+             raw_components,
+             context,
+             meters,
+             usage,
+             write_groups
+           ) do
       {:ok, cost_summary(items ++ write_items, model)}
     else
       {:error, {:missing_component, _meter}} = error -> error
@@ -74,7 +85,7 @@ defmodule ReqLLM.Billing do
 
   defp selection_context(_, _), do: :error
 
-  defp meters(usage, model) do
+  defp meters(usage, components) do
     input = usage_number(usage, [:input_tokens, :input])
     output = usage_number(usage, [:output_tokens, :output])
     cache_read = usage_number(usage, [:cache_read_tokens, :cached_tokens, :cached_input], 0)
@@ -100,9 +111,9 @@ defmodule ReqLLM.Billing do
          valid_token_count?(cache_read) and valid_token_count?(cache_write) and
          valid_token_count?(reasoning) and is_boolean(includes_cached) and
          is_boolean(add_reasoning) and
-         (input_reported or not input_component?(model)) and
+         (input_reported or not input_component?(components)) and
          (output_reported or
-            not token_component?(model, :output)) and complete do
+            not token_component?(components, :output)) and complete do
       uncached = if includes_cached, do: input - cache_read - cache_write, else: input
       prompt = if includes_cached, do: input, else: input + cache_read + cache_write
 
@@ -127,9 +138,7 @@ defmodule ReqLLM.Billing do
     end
   end
 
-  defp modality_counts(usage, model, meters) do
-    components = Pricing.components(model) |> Enum.map(&Component.from/1)
-
+  defp modality_counts(usage, model, components, meters) do
     if Enum.any?(components, &(&1.meter in @modality_meters)) do
       input_details = MapAccess.get(usage, :input_tokens_details, %{})
       output_details = MapAccess.get(usage, :output_tokens_details)
@@ -181,15 +190,12 @@ defmodule ReqLLM.Billing do
   defp valid_count?(value), do: is_number(value) and value >= 0
   defp valid_token_count?(value), do: is_integer(value) and value >= 0
 
-  defp token_component?(model, key) do
-    model
-    |> Pricing.components()
-    |> Enum.map(&Component.from/1)
-    |> Enum.any?(&(meter_key(&1) == key))
+  defp token_component?(components, key) do
+    Enum.any?(components, &(meter_key(&1) == key))
   end
 
-  defp input_component?(model) do
-    Enum.any?([:input, :cache_read, :cache_write], &token_component?(model, &1))
+  defp input_component?(components) do
+    Enum.any?(components, &(meter_key(&1) in [:input, :cache_read, :cache_write]))
   end
 
   defp cache_write_groups(usage, meters) do
@@ -218,9 +224,10 @@ defmodule ReqLLM.Billing do
     end
   end
 
-  defp price_cache_write_groups(_model, _context, _meters, _usage, nil), do: {:ok, []}
+  defp price_cache_write_groups(_model, _raw_components, _context, _meters, _usage, nil),
+    do: {:ok, []}
 
-  defp price_cache_write_groups(model, context, meters, usage, groups) do
+  defp price_cache_write_groups(model, raw_components, context, meters, usage, groups) do
     Enum.reduce_while(groups, {:ok, []}, fn {ttl, count}, {:ok, items} ->
       group_meters = %{
         meters
@@ -234,15 +241,16 @@ defmodule ReqLLM.Billing do
       group_context = context |> Map.delete("cache_ttl") |> Map.put(:cache_ttl, ttl)
 
       group_facts =
-        model
+        raw_components
         |> priced_facts(group_context)
         |> Map.delete("cache_ttl")
         |> Map.put(:cache_ttl, ttl)
 
       selection = LLMDB.Pricing.components_for(model, group_context)
 
-      with {:ok, rates, modifiers} <- selected_components(selection, group_meters, usage),
-           :ok <- validate_coverage(rates, selection, group_meters, usage),
+      with {:ok, rates, modifiers, unresolved} <-
+             selected_components(selection, group_meters, usage),
+           :ok <- validate_coverage(rates, unresolved, group_meters, usage),
            write_rates <- Enum.filter(rates, &(meter_key(&1) == :cache_write)),
            {:ok, write_items} <-
              price_components(
@@ -250,7 +258,7 @@ defmodule ReqLLM.Billing do
                group_meters,
                usage,
                {rates, modifiers},
-               {model, group_context, group_facts}
+               {model, raw_components, group_context, group_facts}
              ) do
         {:cont, {:ok, items ++ write_items}}
       else
@@ -277,7 +285,7 @@ defmodule ReqLLM.Billing do
          Enum.any?(rates, &unsupported_rate?/1) do
       :error
     else
-      {:ok, rates, modifiers}
+      {:ok, rates, modifiers, unresolved}
     end
   end
 
@@ -327,14 +335,9 @@ defmodule ReqLLM.Billing do
     end
   end
 
-  defp validate_coverage(rates, selection, meters, usage) do
+  defp validate_coverage(rates, unresolved, meters, usage) do
     selected_keys = Enum.map(rates, &meter_key/1)
-
-    candidate_keys =
-      Enum.map(
-        selection.components ++ selection.unresolved,
-        &(&1 |> Component.from() |> meter_key())
-      )
+    candidate_keys = selected_keys ++ Enum.map(unresolved, &meter_key/1)
 
     required_keys =
       @token_meters
@@ -417,7 +420,7 @@ defmodule ReqLLM.Billing do
          meters,
          usage,
          {resolution_rates, modifiers},
-         {model, context, facts}
+         {model, raw_components, context, facts}
        ) do
     meters = %{
       meters
@@ -429,7 +432,7 @@ defmodule ReqLLM.Billing do
     billable = for {component, {:ok, count}} <- entries, count > 0, do: component
     legacy_lookup = legacy_rate_lookup(resolution_rates, modifiers)
 
-    with {:ok, lookup} <- rate_lookup(model, context, billable, legacy_lookup) do
+    with {:ok, lookup} <- rate_lookup(model, raw_components, context, billable, legacy_lookup) do
       price_entries(entries, lookup, legacy_lookup, usage, facts)
     end
   end
@@ -466,12 +469,13 @@ defmodule ReqLLM.Billing do
     end
   end
 
-  defp rate_lookup(_model, _context, [], legacy_lookup), do: {:ok, legacy_lookup}
+  defp rate_lookup(_model, _raw_components, _context, [], legacy_lookup),
+    do: {:ok, legacy_lookup}
 
-  defp rate_lookup(model, context, rates, legacy_lookup) do
+  defp rate_lookup(model, raw_components, context, rates, legacy_lookup) do
     with {:module, pricing} <- Code.ensure_loaded(LLMDB.Pricing),
          true <- function_exported?(pricing, :resolve, 2) do
-      catalog_rate_lookup(pricing, model, context, rates, legacy_lookup)
+      catalog_rate_lookup(pricing, model, raw_components, context, rates, legacy_lookup)
     else
       _ -> {:ok, legacy_lookup}
     end
@@ -488,10 +492,10 @@ defmodule ReqLLM.Billing do
     end
   end
 
-  defp catalog_rate_lookup(pricing, model, context, rates, legacy_lookup) do
+  defp catalog_rate_lookup(pricing, model, raw_components, context, rates, legacy_lookup) do
     meter_key = Function.capture(pricing, :meter_key, 1)
     resolve = Function.capture(pricing, :resolve, 2)
-    components = Map.new(Pricing.components(model), &{MapAccess.get(&1, :id), &1})
+    components = Map.new(raw_components, &{MapAccess.get(&1, :id), &1})
 
     keys =
       Map.new(rates, fn %{id: id} ->
@@ -502,9 +506,18 @@ defmodule ReqLLM.Billing do
       {:ok,
        fn component ->
          case Map.get(resolved, Map.fetch!(keys, component.id)) do
-           %{component_id: id, rate: rate, per: per} ->
+           %{component_id: id, rate: rate, per: per} = entry ->
              if id == Component.id_string(component) do
-               {:ok, rate, per, resolved_rate_inputs(component, rate, per, legacy_lookup)}
+               modifier_ids = Map.get(entry, :modifier_ids, [])
+
+               rate_inputs =
+                 if is_nil(component.derives_from) and modifier_ids == [] do
+                   %{rate: rate, per: per, multipliers: []}
+                 else
+                   resolved_rate_inputs(component, rate, per, legacy_lookup)
+                 end
+
+               {:ok, rate, per, rate_inputs}
              else
                :error
              end
@@ -642,9 +655,8 @@ defmodule ReqLLM.Billing do
 
   # Keep scalar comparison inputs without copying request data that a condition
   # only checks for presence, such as an entire request body.
-  defp priced_facts(model, context) do
-    model
-    |> Pricing.components()
+  defp priced_facts(raw_components, context) do
+    raw_components
     |> Enum.flat_map(
       &[MapAccess.get_raw(&1, :applies_when), MapAccess.get_raw(&1, :excludes_when)]
     )

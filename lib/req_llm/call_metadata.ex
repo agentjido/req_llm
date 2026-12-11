@@ -1,6 +1,7 @@
 defmodule ReqLLM.CallMetadata do
   @moduledoc false
 
+  alias ReqLLM.HTTP.Response
   alias ReqLLM.Response.Projection
 
   @cost_keys [:cost, :input_cost, :output_cost, :reasoning_cost, :total_cost]
@@ -11,8 +12,8 @@ defmodule ReqLLM.CallMetadata do
     "x-amzn-requestid"
   ]
 
-  @spec from_req_response(Req.Response.t(), LLMDB.Model.t(), keyword()) :: map()
-  def from_req_response(%Req.Response{} = response, %LLMDB.Model{} = model, opts \\ []) do
+  @spec from_http_response(Response.t(), LLMDB.Model.t(), keyword()) :: map()
+  def from_http_response(%Response{} = response, %LLMDB.Model{} = model, opts \\ []) do
     sources = metadata_sources(response, opts)
 
     %{
@@ -73,13 +74,13 @@ defmodule ReqLLM.CallMetadata do
     opts
     |> Keyword.get(:timings)
     |> Kernel.||(%{})
-    |> put_available(:provider_ms, provider_processing_ms(response.headers))
+    |> put_available(:provider_ms, provider_processing_ms(response))
     |> reject_unavailable()
     |> non_empty_map()
   end
 
-  defp provider_processing_ms(headers) do
-    headers
+  defp provider_processing_ms(response) do
+    response
     |> first_header(["openai-processing-ms", "x-envoy-upstream-service-time"])
     |> parse_number()
   end
@@ -106,7 +107,7 @@ defmodule ReqLLM.CallMetadata do
   defp body_provider_metadata(_body), do: %{}
 
   defp provider_request_id(response) do
-    first_header(response.headers, @provider_request_id_headers) || body_request_id(response.body)
+    first_header(response, @provider_request_id_headers) || body_request_id(response.body)
   end
 
   defp body_request_id(body) when is_map(body) do
@@ -118,34 +119,14 @@ defmodule ReqLLM.CallMetadata do
 
   defp body_request_id(_body), do: nil
 
-  defp first_header(headers, names) do
-    Enum.find_value(names, &header_value(headers, &1))
-  end
-
-  defp header_value(headers, name) when is_map(headers) do
-    headers
-    |> Enum.find_value(fn {key, value} ->
-      if String.downcase(to_string(key)) == name, do: normalize_header_value(value)
+  defp first_header(%Response{} = response, names) do
+    Enum.find_value(names, fn name ->
+      case Response.get_header(response, name) do
+        value when is_binary(value) and value != "" -> value
+        _other -> nil
+      end
     end)
   end
-
-  defp header_value(headers, name) when is_list(headers) do
-    headers
-    |> Enum.find_value(fn
-      {key, value} ->
-        if String.downcase(to_string(key)) == name, do: normalize_header_value(value)
-
-      _other ->
-        nil
-    end)
-  end
-
-  defp header_value(_headers, _name), do: nil
-
-  defp normalize_header_value([value | _rest]), do: normalize_header_value(value)
-
-  defp normalize_header_value(value) when is_binary(value) and value != "", do: value
-  defp normalize_header_value(_value), do: nil
 
   defp parse_number(value) when is_binary(value) do
     case Float.parse(value) do

@@ -4,11 +4,12 @@ defmodule ReqLLM.RequestPlanTest do
   import ExUnit.CaptureIO
 
   alias ReqLLM.RequestPlan
+  alias ReqLLM.RequestPlan.Input
 
-  describe "build/3" do
+  describe "from_input/4 :declared" do
     test "plans OpenAI Responses without changing caller options" do
       assert {:ok, plan} =
-               RequestPlan.build("openai:gpt-4o-mini", :chat,
+               plan_declared("openai:gpt-4o-mini", :chat,
                  max_tokens: 100,
                  temperature: 0.2
                )
@@ -17,7 +18,7 @@ defmodule ReqLLM.RequestPlanTest do
       assert plan.operation == :chat
       assert plan.provider == :openai
       assert plan.surface == :openai_responses
-      assert plan.transport == :req
+      assert plan.transport == :finch
       assert plan.provider_module == ReqLLM.Providers.OpenAI
       assert plan.api_module == ReqLLM.Providers.OpenAI.ResponsesAPI
       assert plan.options == [max_tokens: 100, temperature: 0.2]
@@ -26,7 +27,7 @@ defmodule ReqLLM.RequestPlanTest do
 
     test "plans inferred OpenAI Chat Completions and Finch streaming" do
       assert {:ok, plan} =
-               RequestPlan.build("openai:chat-latest", :chat,
+               plan_declared("openai:chat-latest", :chat,
                  temperature: 0.3,
                  stream: true
                )
@@ -42,7 +43,7 @@ defmodule ReqLLM.RequestPlanTest do
 
     test "plans Anthropic Messages over Finch" do
       assert {:ok, plan} =
-               RequestPlan.build("anthropic:claude-sonnet-4-5-20250929", :object, stream: true)
+               plan_declared("anthropic:claude-sonnet-4-5-20250929", :object, stream: true)
 
       assert plan.operation == :object
       assert plan.provider == :anthropic
@@ -57,19 +58,19 @@ defmodule ReqLLM.RequestPlanTest do
       model = ReqLLM.model!("openai:gpt-4o-mini")
 
       assert {:ok, from_string} =
-               RequestPlan.build("openai:gpt-4o-mini", :chat,
+               plan_declared("openai:gpt-4o-mini", :chat,
                  temperature: 0.2,
                  max_tokens: 64
                )
 
       assert {:ok, from_tuple} =
-               RequestPlan.build(
+               plan_declared(
                  {:openai, "gpt-4o-mini", [max_tokens: 64, temperature: 0.2]},
                  :chat
                )
 
       assert {:ok, from_model} =
-               RequestPlan.build(model, :chat, max_tokens: 64, temperature: 0.2)
+               plan_declared(model, :chat, max_tokens: 64, temperature: 0.2)
 
       assert from_string == from_tuple
       assert from_tuple == from_model
@@ -85,14 +86,14 @@ defmodule ReqLLM.RequestPlanTest do
 
       model = ReqLLM.model!(model_spec)
 
-      assert RequestPlan.build(model_spec, :chat, temperature: 0.4) ==
-               RequestPlan.build(model, :chat, temperature: 0.4)
+      assert plan_declared(model_spec, :chat, temperature: 0.4) ==
+               plan_declared(model, :chat, temperature: 0.4)
     end
 
     test "normalizes raw model structs like current execution" do
       raw_model = %LLMDB.Model{provider: :openai, id: "gpt-4o-mini"}
 
-      assert {:ok, plan} = RequestPlan.build(raw_model, :chat)
+      assert {:ok, plan} = plan_declared(raw_model, :chat)
 
       assert plan.model.id == "gpt-4o-mini"
       assert plan.model.model == "gpt-4o-mini"
@@ -108,7 +109,7 @@ defmodule ReqLLM.RequestPlanTest do
       assert capture_io(:stderr, fn ->
                send(
                  self(),
-                 RequestPlan.build(model_input, :chat,
+                 plan_declared(model_input, :chat,
                    provider_options: [openai_stream_transport: :websocket]
                  )
                )
@@ -125,7 +126,7 @@ defmodule ReqLLM.RequestPlanTest do
 
     test "selects WebSocket only for streaming OpenAI Responses" do
       assert {:ok, plan} =
-               RequestPlan.build("openai:gpt-4o-mini", :chat,
+               plan_declared("openai:gpt-4o-mini", :chat,
                  stream: true,
                  provider_options: [openai_stream_transport: :websocket]
                )
@@ -136,7 +137,7 @@ defmodule ReqLLM.RequestPlanTest do
 
     test "does not treat the internal transport flag as the provider selector" do
       assert {:ok, plan} =
-               RequestPlan.build("openai:gpt-4o-mini", :chat,
+               plan_declared("openai:gpt-4o-mini", :chat,
                  stream: true,
                  stream_transport: :websocket
                )
@@ -146,7 +147,7 @@ defmodule ReqLLM.RequestPlanTest do
 
     test "rejects an unsupported operation before execution" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               RequestPlan.build("openai:gpt-4o-mini", :image)
+               plan_declared("openai:gpt-4o-mini", :image)
 
       assert Exception.message(error) =~ "supports only :chat and :object"
     end
@@ -159,14 +160,14 @@ defmodule ReqLLM.RequestPlanTest do
       }
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               RequestPlan.build(model, :chat)
+               plan_declared(model, :chat)
 
       assert Exception.message(error) =~ "wire protocol \"openai_chat\" is invalid"
     end
 
     test "rejects WebSocket for OpenAI Chat Completions" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               RequestPlan.build("openai:chat-latest", :chat,
+               plan_declared("openai:chat-latest", :chat,
                  stream: true,
                  provider_options: [openai_stream_transport: :websocket]
                )
@@ -177,7 +178,7 @@ defmodule ReqLLM.RequestPlanTest do
 
     test "rejects WebSocket for Anthropic Messages" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               RequestPlan.build("anthropic:claude-sonnet-4-5-20250929", :chat,
+               plan_declared("anthropic:claude-sonnet-4-5-20250929", :chat,
                  stream: true,
                  provider_options: [openai_stream_transport: :websocket]
                )
@@ -188,17 +189,40 @@ defmodule ReqLLM.RequestPlanTest do
 
     test "rejects invalid stream settings with typed errors" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{} = stream_error} =
-               RequestPlan.build("openai:gpt-4o-mini", :chat, stream: :yes)
+               plan_declared("openai:gpt-4o-mini", :chat, stream: :yes)
 
       assert Exception.message(stream_error) =~ ":stream must be a boolean"
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{} = transport_error} =
-               RequestPlan.build("openai:gpt-4o-mini", :chat,
+               plan_declared("openai:gpt-4o-mini", :chat,
                  stream: true,
                  stream_transport: :udp
                )
 
       assert Exception.message(transport_error) =~ "unsupported internal stream transport"
+    end
+  end
+
+  defp plan_declared(model_input, operation, opts \\ []) do
+    with {merged_opts, input_warnings} <-
+           ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
+         {:ok, %LLMDB.Model{} = model} <- resolve_plan_model(model_input),
+         {:ok, provider_module} <- ReqLLM.provider(model.provider) do
+      input = %Input{operation: operation, model: model, input: nil, options: merged_opts}
+
+      RequestPlan.from_input(input, provider_module, :declared,
+        input_warnings: input_warnings,
+        operation_policy: false
+      )
+    end
+  end
+
+  defp resolve_plan_model(%LLMDB.Model{} = model), do: ReqLLM.model(model)
+  defp resolve_plan_model(%{} = model) when not is_struct(model), do: ReqLLM.model(model)
+
+  defp resolve_plan_model(model_input) do
+    with {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input) do
+      ReqLLM.model(model)
     end
   end
 
