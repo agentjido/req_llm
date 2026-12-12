@@ -8,54 +8,36 @@ defmodule ReqLLM.ContextConversationalTest do
 
   describe "append/2" do
     test "appends single message" do
-      context = Context.new([Context.system("Start")])
-      message = Context.user("Hello")
-
-      result = Context.append(context, message)
-
-      assert %Context{messages: messages} = result
-      assert length(messages) == 2
-      assert List.last(messages).role == :user
+      [system, user, _] = conversation()
+      assert %Context{messages: [^system, ^user]} = Context.append(Context.new([system]), user)
     end
 
     test "appends multiple messages" do
-      context = Context.new([Context.system("Start")])
-      messages = [Context.user("Hello"), Context.assistant("Hi")]
-
-      result = Context.append(context, messages)
-
-      assert %Context{messages: result_messages} = result
-      assert length(result_messages) == 3
-      roles = Enum.map(result_messages, & &1.role)
-      assert roles == [:system, :user, :assistant]
+      [system | rest] = messages = conversation()
+      assert %Context{messages: ^messages} = Context.append(Context.new([system]), rest)
     end
   end
 
   describe "prepend/2" do
     test "prepends single message" do
-      context = Context.new([Context.user("Hello")])
-      message = Context.system("Start")
-
-      result = Context.prepend(context, message)
-
-      assert %Context{messages: messages} = result
-      assert length(messages) == 2
-      assert List.first(messages).role == :system
+      [system, user, _] = conversation()
+      assert %Context{messages: [^system, ^user]} = Context.prepend(Context.new([user]), system)
     end
   end
 
   describe "concat/2" do
     test "concatenates two contexts" do
-      context1 = Context.new([Context.system("Start")])
-      context2 = Context.new([Context.user("Hello"), Context.assistant("Hi")])
+      [system | rest] = messages = conversation()
 
-      result = Context.concat(context1, context2)
-
-      assert %Context{messages: messages} = result
-      assert length(messages) == 3
-      roles = Enum.map(messages, & &1.role)
-      assert roles == [:system, :user, :assistant]
+      assert %Context{messages: ^messages} =
+               Context.concat(Context.new([system]), Context.new(rest))
     end
+  end
+
+  defp conversation do
+    messages = [Context.system("Start"), Context.user("Hello"), Context.assistant("Hi")]
+    assert Enum.map(messages, & &1.role) == [:system, :user, :assistant]
+    messages
   end
 
   describe "tool_result/2" do

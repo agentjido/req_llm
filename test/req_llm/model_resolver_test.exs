@@ -13,8 +13,8 @@ defmodule ReqLLM.ModelResolverTest do
   end
 
   setup do
-    assert {:ok, :model_resolver_test} = ReqLLM.Providers.register(TestProvider)
-    on_exit(fn -> ReqLLM.Providers.unregister(:model_resolver_test) end)
+    ReqLLM.Test.ProviderRegistration.register_provider(TestProvider)
+    assert {:ok, TestProvider} = ReqLLM.Providers.get(:model_resolver_test)
     :ok
   end
 
@@ -46,28 +46,24 @@ defmodule ReqLLM.ModelResolverTest do
   end
 
   test "resolves every supported static input form" do
-    active_model =
-      :openai
-      |> LLMDB.models()
-      |> Enum.find(fn candidate ->
-        candidate.retired != true and candidate.catalog_only != true and
-          match?({:ok, %LLMDB.Model{provider: :openai}, []}, resolve("openai:#{candidate.id}"))
-      end)
+    id = "gpt-4o-mini"
+    assert {:ok, catalog} = LLMDB.model({:openai, id})
+    refute catalog.retired
+    refute catalog.catalog_only
 
-    assert %LLMDB.Model{provider: :openai, id: model_id} = active_model
-    {:ok, catalog_model, []} = resolve("openai:#{model_id}")
+    assert {:ok, %LLMDB.Model{provider: :openai, id: ^id} = resolved, []} =
+             resolve("openai:#{id}")
 
-    inputs = [
-      {:openai, id: model_id},
-      {:openai, model_id, temperature: 0.2},
-      %{provider: :openai, id: model_id},
-      %{"provider" => "openai", "id" => model_id},
-      catalog_model
-    ]
-
-    for input <- inputs do
-      assert {:ok, %LLMDB.Model{provider: :openai, id: ^model_id}, []} =
-               resolve(input)
+    for {form, input} <- [
+          keyword: {:openai, id: id},
+          tuple: {:openai, id, temperature: 0.2},
+          atoms: %{provider: :openai, id: id},
+          strings: %{"provider" => "openai", "id" => id},
+          catalog: catalog,
+          resolved: resolved
+        ] do
+      assert {:ok, %LLMDB.Model{provider: :openai, id: ^id}, []} = resolve(input),
+             "Failed to resolve the #{form} input"
     end
   end
 

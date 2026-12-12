@@ -7,15 +7,11 @@ defmodule ReqLLM.SchemaTest do
   describe "compile/1" do
     test "compiles valid keyword schemas" do
       schema = [name: [type: :string, required: true], age: [type: :pos_integer, default: 0]]
-      assert {:ok, result} = Schema.compile(schema)
-      assert result.schema == schema
-      assert %NimbleOptions{} = result.compiled
+      assert {:ok, %{schema: ^schema, compiled: %NimbleOptions{}}} = Schema.compile(schema)
     end
 
     test "compiles empty schema" do
-      assert {:ok, result} = Schema.compile([])
-      assert result.schema == []
-      assert %NimbleOptions{} = result.compiled
+      assert {:ok, %{schema: [], compiled: %NimbleOptions{}}} = Schema.compile([])
     end
 
     test "returns error for invalid input types" do
@@ -24,8 +20,18 @@ defmodule ReqLLM.SchemaTest do
     end
 
     test "returns error for malformed schema" do
-      assert {:error, %ReqLLM.Error.Validation.Error{}} = Schema.compile([:invalid])
-      assert {:error, %ReqLLM.Error.Validation.Error{}} = Schema.compile(name: :invalid)
+      for schema <- [[:invalid], [name: :invalid]] do
+        assert {:error,
+                %ReqLLM.Error.Validation.Error{tag: :invalid_schema, context: [schema: ^schema]}} =
+                 Schema.compile(schema)
+      end
+    end
+
+    test "compiles Zoi fields with their descriptions and required keys" do
+      schema = Zoi.object(%{name: Zoi.string(metadata: [description: "Full name"])})
+      assert {:ok, %{schema: json, compiled: nil}} = Schema.compile(schema)
+      assert json["required"] == ["name"]
+      assert %{"description" => "Full name", "type" => "string"} = json["properties"]["name"]
     end
   end
 
@@ -61,7 +67,8 @@ defmodule ReqLLM.SchemaTest do
       assert result["properties"]["tags"]["type"] == "array"
       assert result["properties"]["tags"]["items"]["type"] == "string"
       assert result["properties"]["active"]["type"] == "boolean"
-      assert Enum.sort(result["required"]) == ["active", "name"]
+      assert result["required"] == ["name", "active"]
+      assert result["propertyOrdering"] == ["name", "age", "tags", "active"]
     end
 
     test "adds propertyOrdering in declared field order" do
@@ -79,18 +86,13 @@ defmodule ReqLLM.SchemaTest do
     test "handles lists with a map subtype" do
       tag_schema = {:map, [title: [type: :string, required: true], id: [type: :integer]]}
 
-      schema = [
-        tags: [type: {:list, tag_schema}]
-      ]
-
-      result = Schema.to_json(schema)
-
-      assert result["properties"]["tags"]["type"] == "array"
-      assert result["properties"]["tags"]["items"]["type"] == "object"
-      assert result["properties"]["tags"]["items"]["properties"]["title"]["type"] == "string"
-      assert result["properties"]["tags"]["items"]["properties"]["id"]["type"] == "integer"
-      assert result["properties"]["tags"]["items"]["required"] == ["title"]
-      assert result["properties"]["tags"]["items"]["propertyOrdering"] == ["title", "id"]
+      result = Schema.to_json(tags: [type: {:list, tag_schema}])
+      assert %{"type" => "array", "items" => items} = result["properties"]["tags"]
+      assert items["type"] == "object"
+      assert items["properties"]["title"]["type"] == "string"
+      assert items["properties"]["id"]["type"] == "integer"
+      assert items["required"] == ["title"]
+      assert items["propertyOrdering"] == ["title", "id"]
     end
 
     test "preserves doc option in nested map properties" do
@@ -111,13 +113,14 @@ defmodule ReqLLM.SchemaTest do
 
       result = Schema.to_json(schema)
 
-      assert result["properties"]["concepts"]["description"] == "List of concepts"
-
-      assert result["properties"]["concepts"]["items"]["properties"]["label"]["description"] ==
-               "Canonical name"
-
-      assert result["properties"]["concepts"]["items"]["properties"]["count"]["description"] ==
-               "Item count"
+      assert result["required"] == ["concepts"]
+      concepts = result["properties"]["concepts"]
+      assert concepts["description"] == "List of concepts"
+      assert concepts["items"]["required"] == ["label"]
+      assert concepts["items"]["propertyOrdering"] == ["label", "count"]
+      properties = concepts["items"]["properties"]
+      assert properties["label"]["description"] == "Canonical name"
+      assert properties["count"]["description"] == "Item count"
     end
 
     test "handles schema without required fields" do
@@ -128,7 +131,7 @@ defmodule ReqLLM.SchemaTest do
       refute Map.has_key?(result, "required")
     end
 
-    test "reverses field order for required fields" do
+    test "preserves the declared order of required fields" do
       schema = [
         c: [type: :string, required: true],
         a: [type: :string, required: true],
@@ -1141,33 +1144,22 @@ defmodule ReqLLM.SchemaTest do
   end
 
   describe "map pass-through support" do
-    test "compile/1 with map returns wrapped schema with nil compiled" do
-      json_schema = %{
-        "type" => "object",
-        "properties" => %{
-          "location" => %{"type" => "string"},
-          "units" => %{"type" => "string", "enum" => ["celsius", "fahrenheit"]}
-        },
-        "required" => ["location"]
-      }
+    @weather_schema %{
+      "type" => "object",
+      "properties" => %{
+        "location" => %{"type" => "string"},
+        "units" => %{"type" => "string", "enum" => ["celsius", "fahrenheit"]}
+      },
+      "required" => ["location"]
+    }
 
-      assert {:ok, result} = Schema.compile(json_schema)
-      assert result.schema == json_schema
-      assert result.compiled == nil
+    test "compile/1 with map returns wrapped schema with nil compiled" do
+      assert {:ok, %{schema: @weather_schema, compiled: nil}} == Schema.compile(@weather_schema)
     end
 
     test "to_json/1 with map returns map unchanged" do
-      json_schema = %{
-        "type" => "object",
-        "properties" => %{
-          "location" => %{"type" => "string"},
-          "units" => %{"type" => "string", "enum" => ["celsius", "fahrenheit"]}
-        },
-        "required" => ["location"],
-        "additionalProperties" => false
-      }
-
-      assert Schema.to_json(json_schema) == json_schema
+      schema = Map.put(@weather_schema, "additionalProperties", false)
+      assert Schema.to_json(schema) == schema
     end
 
     test "equivalent keyword list and map produce compatible output" do

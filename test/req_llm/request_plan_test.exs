@@ -84,10 +84,14 @@ defmodule ReqLLM.RequestPlanTest do
         extra: %{wire: %{protocol: "openai_chat"}}
       }
 
+      assert {:error, :not_found} = LLMDB.model({:openai, "custom-chat"})
       model = ReqLLM.model!(model_spec)
-
-      assert plan_declared(model_spec, :chat, temperature: 0.4) ==
-               plan_declared(model, :chat, temperature: 0.4)
+      assert {:ok, plan} = plan_declared(model_spec, :chat, temperature: 0.4)
+      assert {:ok, ^plan} = plan_declared(model, :chat, temperature: 0.4)
+      assert plan.model.id == "custom-chat"
+      assert plan.model.base_url == "https://llm.example.test/v1"
+      assert plan.surface == :openai_chat_completions
+      assert plan.options == [temperature: 0.4]
     end
 
     test "normalizes raw model structs like current execution" do

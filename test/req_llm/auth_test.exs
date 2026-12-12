@@ -3,15 +3,14 @@ defmodule ReqLLM.AuthTest do
 
   @moduletag contract: :public_api
 
+  import ReqLLM.Test.OAuthFixture
+
   alias ReqLLM.Auth
   alias ReqLLM.HTTP.Request
   alias ReqLLM.OAuth
 
   setup do
-    tmp_dir = Path.join(System.tmp_dir!(), "req_llm_auth_#{System.unique_integer([:positive])}")
-    File.mkdir_p!(tmp_dir)
-    on_exit(fn -> File.rm_rf(tmp_dir) end)
-    {:ok, tmp_dir: tmp_dir}
+    {:ok, tmp_dir: oauth_dir!()}
   end
 
   describe "resolve/2 with anonymous auth" do
@@ -444,29 +443,7 @@ defmodule ReqLLM.AuthTest do
     end
   end
 
-  defp write_oauth_file(path, payload) do
-    File.write!(path, Jason.encode_to_iodata!(payload, pretty: true))
-  end
-
-  defp future_expiry do
-    System.system_time(:millisecond) + 60_000
-  end
-
   defp past_expiry do
     System.system_time(:millisecond) - 60_000
-  end
-
-  defp jwt_with_account_id(account_id) do
-    header =
-      %{"alg" => "none", "typ" => "JWT"} |> Jason.encode!() |> Base.url_encode64(padding: false)
-
-    payload =
-      %{
-        "https://api.openai.com/auth" => %{"chatgpt_account_id" => account_id}
-      }
-      |> Jason.encode!()
-      |> Base.url_encode64(padding: false)
-
-    "#{header}.#{payload}.sig"
   end
 end

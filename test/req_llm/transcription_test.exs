@@ -78,14 +78,6 @@ defmodule ReqLLM.TranscriptionTest do
   end
 
   describe "transcribe/3 - audio resolution" do
-    setup do
-      HTTPTest.stub(AudioResolutionHTTP, fn _req ->
-        HTTPTest.json(%{"text" => "resolved"})
-      end)
-
-      :ok
-    end
-
     test "rejects non-existent file path" do
       assert {:error, error} =
                Transcription.transcribe("openai:whisper-1", "/nonexistent/audio.mp3")
@@ -109,26 +101,28 @@ defmodule ReqLLM.TranscriptionTest do
     end
 
     test "accepts binary audio data" do
-      assert {:ok, %Result{text: "resolved"}} =
-               Transcription.transcribe(
-                 "openai:whisper-1",
-                 {:binary, "fake audio", "audio/mpeg"},
-                 api_key: "test-key",
-                 http_options: [adapter: {HTTPTest, AudioResolutionHTTP}]
-               )
+      assert_resolved_audio({:binary, "fake audio", "audio/mpeg"}, "fake audio")
     end
 
     test "accepts base64 audio data" do
       encoded = Base.encode64("fake audio data")
-
-      assert {:ok, %Result{text: "resolved"}} =
-               Transcription.transcribe(
-                 "openai:whisper-1",
-                 {:base64, encoded, "audio/mpeg"},
-                 api_key: "test-key",
-                 http_options: [adapter: {HTTPTest, AudioResolutionHTTP}]
-               )
+      assert_resolved_audio({:base64, encoded, "audio/mpeg"}, "fake audio data")
     end
+  end
+
+  defp assert_resolved_audio(input, expected) do
+    HTTPTest.stub(AudioResolutionHTTP, fn req ->
+      body = IO.iodata_to_binary(req.body)
+      assert body =~ "\r\n\r\n#{expected}\r\n"
+      assert body =~ "audio/mpeg"
+      HTTPTest.json(%{"text" => "resolved"})
+    end)
+
+    assert {:ok, %Result{text: "resolved"}} =
+             Transcription.transcribe("openai:whisper-1", input,
+               api_key: "test-key",
+               http_options: [adapter: {HTTPTest, AudioResolutionHTTP}]
+             )
   end
 
   describe "transcribe/3 - model validation" do
@@ -231,20 +225,11 @@ defmodule ReqLLM.TranscriptionTest do
   describe "transcribe_detailed/3" do
     test "wraps the unchanged result with redacted metadata from one request" do
       test_pid = self()
-      handler_id = "transcription-detailed-#{System.unique_integer([:positive])}"
 
-      :telemetry.attach_many(
-        handler_id,
+      ReqLLM.Test.TelemetryEvents.attach(
         [[:req_llm, :token_usage], [:req_llm, :request, :stop]],
-        fn event, _measurements, metadata, _config ->
-          if metadata.model.id == "transcription-metadata-test" do
-            send(test_pid, {event, metadata})
-          end
-        end,
-        nil
+        "transcription-metadata-test"
       )
-
-      on_exit(fn -> :telemetry.detach(handler_id) end)
 
       HTTPTest.stub(DetailedHTTP, fn _req ->
         send(test_pid, :detailed_request)
@@ -288,18 +273,13 @@ defmodule ReqLLM.TranscriptionTest do
       assert_receive :detailed_request
       refute_received :detailed_request
 
-      assert_receive {[:req_llm, :request, :stop], request_stop}
+      assert_receive {:telemetry_event, [:req_llm, :request, :stop], _, request_stop}
       assert request_stop.operation == :transcription
       assert request_stop.usage.tokens.input_tokens == 10
 
-      assert_receive {[:req_llm, :token_usage], %{operation: :transcription}}
+      assert_receive {:telemetry_event, [:req_llm, :token_usage], _, %{operation: :transcription}}
 
-      assert detailed.result == %Result{
-               text: "Hello world",
-               segments: [%{text: "Hello world", start_second: 0.0, end_second: 1.0}],
-               language: "en",
-               duration_in_seconds: 1.0
-             }
+      assert %Result{} = detailed.result
 
       assert Map.from_struct(detailed.result) == %{
                text: "Hello world",
@@ -343,14 +323,15 @@ defmodule ReqLLM.TranscriptionTest do
                  http_options: [adapter: {HTTPTest, SparseDetailedHTTP}]
                )
 
-      assert detailed.call_metadata.model == "whisper-1"
-      assert detailed.call_metadata.provider == :openai
-      assert is_binary(detailed.call_metadata.request_id)
-      assert detailed.call_metadata.timings.request_ms > 0
-      refute Map.has_key?(detailed.call_metadata, :response_id)
-      refute Map.has_key?(detailed.call_metadata, :usage)
-      refute Map.has_key?(detailed.call_metadata, :warnings)
-      refute Map.has_key?(detailed.call_metadata, :provider_metadata)
+      metadata = detailed.call_metadata
+      assert metadata.model == "whisper-1"
+      assert metadata.provider == :openai
+      assert is_binary(metadata.request_id)
+      assert metadata.timings.request_ms > 0
+      refute Map.has_key?(metadata, :response_id)
+      refute Map.has_key?(metadata, :usage)
+      refute Map.has_key?(metadata, :warnings)
+      refute Map.has_key?(metadata, :provider_metadata)
     end
 
     test "bang variant raises the same error as the legacy facade" do

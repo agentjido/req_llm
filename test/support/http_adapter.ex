@@ -24,6 +24,12 @@ defmodule ReqLLM.Test.HTTPAdapter do
     [adapter: {HTTPTest, stub_name}]
   end
 
+  @doc "Return a fixed response through an isolated HTTP stub."
+  @spec response_options(integer(), term()) :: keyword()
+  def response_options(status, body) do
+    options(fn _request -> {:ok, Response.new(status: status, body: body)} end)
+  end
+
   @doc """
   Attaches `callback` as the `:adapter` option on `request` via `ReqLLM.HTTP.Test`.
   """

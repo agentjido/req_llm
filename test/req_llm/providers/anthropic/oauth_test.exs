@@ -33,13 +33,11 @@ defmodule Provider.Anthropic.OAuthTest do
               } = credentials} =
                OAuth.refresh(%{refresh: "refresh-token-123"},
                  oauth_http_options:
-                   HTTPAdapter.options(
-                     response_adapter(200, %{
-                       "access_token" => "fresh-access-token",
-                       "refresh_token" => "fresh-refresh-token",
-                       "expires_in" => 3600
-                     })
-                   )
+                   HTTPAdapter.response_options(200, %{
+                     "access_token" => "fresh-access-token",
+                     "refresh_token" => "fresh-refresh-token",
+                     "expires_in" => 3600
+                   })
                )
 
       after_refresh = System.system_time(:millisecond)
@@ -75,12 +73,6 @@ defmodule Provider.Anthropic.OAuthTest do
                OAuth.refresh(%{refresh: "refresh-token-123"},
                  oauth_http_options: HTTPAdapter.options(adapter)
                )
-    end
-  end
-
-  defp response_adapter(status, body) do
-    fn _request ->
-      {:ok, Response.new(status: status, body: body)}
     end
   end
 end

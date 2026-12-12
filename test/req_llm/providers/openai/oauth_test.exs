@@ -1,7 +1,8 @@
 defmodule Provider.OpenAI.OAuthTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.HTTP.Response
+  import ReqLLM.Test.OAuthFixture, only: [jwt_with_account_id: 1]
+
   alias ReqLLM.Providers.OpenAI.OAuth
   alias ReqLLM.Test.HTTPAdapter
 
@@ -19,13 +20,11 @@ defmodule Provider.OpenAI.OAuthTest do
               }} =
                OAuth.refresh(%{"refresh" => "refresh-token-123"},
                  oauth_http_options:
-                   HTTPAdapter.options(
-                     response_adapter(200, %{
-                       "access_token" => access_token,
-                       "refresh_token" => "fresh-refresh-token",
-                       "expires_in" => 3600
-                     })
-                   )
+                   HTTPAdapter.response_options(200, %{
+                     "access_token" => access_token,
+                     "refresh_token" => "fresh-refresh-token",
+                     "expires_in" => 3600
+                   })
                )
 
       assert is_integer(expires)
@@ -39,25 +38,5 @@ defmodule Provider.OpenAI.OAuthTest do
       assert OAuth.account_id_from_token("a.invalid-payload.sig") == nil
       assert OAuth.account_id_from_token(123) == nil
     end
-  end
-
-  defp response_adapter(status, body) do
-    fn _request ->
-      {:ok, Response.new(status: status, body: body)}
-    end
-  end
-
-  defp jwt_with_account_id(account_id) do
-    header =
-      %{"alg" => "none", "typ" => "JWT"} |> Jason.encode!() |> Base.url_encode64(padding: false)
-
-    payload =
-      %{
-        "https://api.openai.com/auth" => %{"chatgpt_account_id" => account_id}
-      }
-      |> Jason.encode!()
-      |> Base.url_encode64(padding: false)
-
-    "#{header}.#{payload}.sig"
   end
 end

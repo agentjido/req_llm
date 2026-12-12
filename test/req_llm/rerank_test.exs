@@ -9,38 +9,6 @@ defmodule ReqLLM.RerankTest do
   alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Rerank
 
-  defp setup_telemetry do
-    test_pid = self()
-    ref = System.unique_integer([:positive])
-    usage_handler_id = "rerank-usage-handler-#{ref}"
-    stop_handler_id = "rerank-stop-handler-#{ref}"
-
-    :telemetry.attach(
-      usage_handler_id,
-      [:req_llm, :token_usage],
-      fn name, measurements, metadata, _ ->
-        send(test_pid, {:telemetry_event, name, measurements, metadata})
-      end,
-      nil
-    )
-
-    :telemetry.attach(
-      stop_handler_id,
-      [:req_llm, :request, :stop],
-      fn name, measurements, metadata, _ ->
-        send(test_pid, {:telemetry_event, name, measurements, metadata})
-      end,
-      nil
-    )
-
-    on_exit(fn ->
-      :telemetry.detach(usage_handler_id)
-      :telemetry.detach(stop_handler_id)
-    end)
-
-    :ok
-  end
-
   describe "validate_model/1" do
     test "accepts catalog rerank models" do
       assert {:ok, %LLMDB.Model{provider: :cohere, id: "rerank-v3.5"} = model} =
@@ -71,7 +39,7 @@ defmodule ReqLLM.RerankTest do
 
   describe "rerank/2" do
     setup do
-      setup_telemetry()
+      ReqLLM.Test.TelemetryEvents.attach([[:req_llm, :token_usage], [:req_llm, :request, :stop]])
 
       HTTPTest.stub(__MODULE__.SingleBatch, fn req ->
         body = req.body |> IO.iodata_to_binary() |> Jason.decode!()

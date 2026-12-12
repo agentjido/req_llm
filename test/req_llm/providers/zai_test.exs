@@ -36,6 +36,40 @@ defmodule ReqLLM.Providers.ZaiTest do
   end
 
   describe "build_body/4" do
+    test "both endpoints translate named tools and include usage for streams" do
+      tool =
+        ReqLLM.Tool.new!(name: "search", description: "Search", callback: fn _ -> {:ok, "ok"} end)
+
+      context = Context.new([Context.user("Find Oslo")])
+
+      for {provider, spec} <- [{Zai, "zai:glm-4.5"}, {ZaiCoder, "zai_coder:glm-4.5-flash"}],
+          choice <- [
+            %{type: "function", name: "search"},
+            %{type: "function", function: %{name: "search"}}
+          ] do
+        model = ReqLLM.model!(spec)
+
+        {opts, []} =
+          provider.translate_options(:chat, model,
+            stream: true,
+            tools: [tool],
+            tool_choice: choice,
+            provider_options: [
+              thinking: %{type: "disabled"},
+              response_format: %{type: "json_object"}
+            ]
+          )
+
+        body = provider.build_body(:chat, model, context, opts) |> decoded_request_body()
+        assert body["tool_choice"] == "auto"
+        assert [%{"type" => "function", "function" => %{"name" => "search"}}] = body["tools"]
+        assert body["thinking"] == %{"type" => "disabled"}
+        assert body["response_format"] == %{"type" => "json_object"}
+        assert body["stream"] == true
+        assert body["stream_options"] == %{"include_usage" => true}
+      end
+    end
+
     test "drops assistant thinking parts when encoding history" do
       {:ok, model} = ReqLLM.model("zai:glm-4.5")
 
@@ -49,6 +83,10 @@ defmodule ReqLLM.Providers.ZaiTest do
       decoded =
         Zai.build_body(:chat, model, context, stream: false)
         |> decoded_request_body()
+
+      for key <- ~w(stream_options tools tool_choice thinking response_format) do
+        refute Map.has_key?(decoded, key)
+      end
 
       [_user_msg, assistant_msg, _followup_msg] = decoded["messages"]
 

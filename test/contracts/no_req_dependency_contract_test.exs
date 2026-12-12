@@ -19,12 +19,12 @@ defmodule ReqLLM.NoReqDependencyContractTest do
     forbidden_modules = Enum.filter(modules, &forbidden_module?/1)
     assert forbidden_modules == []
 
+    ebin = Application.app_dir(:req_llm, "ebin")
+
     violations =
       Enum.flat_map(modules, fn mod ->
-        beam_path = :code.which(mod)
-        assert is_list(beam_path)
-
-        {:ok, {^mod, chunks}} = :beam_lib.chunks(beam_path, [:imports, :atoms])
+        path = Path.join(ebin, "#{mod}.beam") |> String.to_charlist()
+        {:ok, {^mod, chunks}} = :beam_lib.chunks(path, [:imports, :atoms])
 
         imports =
           chunks

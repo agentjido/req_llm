@@ -30,9 +30,12 @@ defmodule ReqLLM.StreamServer.ErrorHandlingTest do
 
       assert Process.alive?(server)
 
-      assert {:error, _} = StreamServer.next(server, 100)
+      assert {:error, {:http_task_failed, :killed}} = StreamServer.next(server, 100)
 
-      StreamServer.cancel(server)
+      server_ref = Process.monitor(server)
+      assert :ok = StreamServer.cancel(server)
+      assert_receive {:DOWN, ^server_ref, :process, ^server, :normal}
+      refute Process.alive?(server)
     end
 
     test "cancellation kills HTTP task and cleans up" do
@@ -41,10 +44,12 @@ defmodule ReqLLM.StreamServer.ErrorHandlingTest do
       task_ref = Process.monitor(task.pid)
 
       assert Process.alive?(task.pid)
+      reader = Task.async(fn -> StreamServer.next(server, :infinity) end)
+      assert :ok = await_waiting_callers(server, [:next])
 
       assert :ok = StreamServer.cancel(server)
-
-      assert_receive {:DOWN, ^task_ref, :process, task_pid, _reason} when task_pid == task.pid
+      assert :halt = Task.await(reader)
+      assert_receive {:DOWN, ^task_ref, :process, task_pid, :cancelled} when task_pid == task.pid
       refute Process.alive?(task.pid)
     end
 

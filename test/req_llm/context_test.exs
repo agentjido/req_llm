@@ -15,8 +15,7 @@ defmodule ReqLLM.ContextTest do
 
     test "creates empty context by default" do
       context = Context.new()
-      assert %Context{messages: []} = context
-      assert context.messages == []
+      assert %Context{messages: [], tools: []} = context
     end
 
     test "creates context with messages list" do
@@ -39,12 +38,19 @@ defmodule ReqLLM.ContextTest do
     end
 
     test "append, prepend, and concat preserve message ordering" do
-      base = Context.new([Context.user("base")])
-      prepended = Context.prepend(base, Context.system("system"))
-      appended = Context.append(prepended, Context.assistant("reply"))
-      concatenated = Context.concat(appended, Context.new([Context.user("follow up")]))
+      system = Context.system("system")
+      user = Context.user("base")
+      reply = Context.assistant("reply")
+      follow_up = Context.user("follow up")
 
-      assert Enum.map(concatenated.messages, & &1.role) == [:system, :user, :assistant, :user]
+      context =
+        Context.new([user])
+        |> Context.prepend(system)
+        |> Context.append(reply)
+        |> Context.concat(Context.new([follow_up]))
+
+      assert context.messages == [system, user, reply, follow_up]
+      assert Enum.map(context.messages, & &1.role) == [:system, :user, :assistant, :user]
     end
   end
 
@@ -88,60 +94,43 @@ defmodule ReqLLM.ContextTest do
 
   describe "role-specific constructors" do
     test "user/2 with string content" do
-      message = Context.user("Hello", %{timestamp: 123})
-
-      assert message.role == :user
-      assert message.metadata == %{timestamp: 123}
-      assert [%ContentPart{type: :text, text: "Hello"}] = message.content
+      assert_text(Context.user("Hello", %{timestamp: 123}), :user, "Hello", %{timestamp: 123})
     end
 
     test "user/1 with string content and default metadata" do
-      message = Context.user("Test message")
-
-      assert message.role == :user
-      assert message.metadata == %{}
+      assert_text(Context.user("Test message"), :user, "Test message", %{})
     end
 
     test "user/2 with content parts list" do
       parts = [ContentPart.text("Hello"), ContentPart.text(" world")]
-      message = Context.user(parts, %{multi: true})
 
-      assert message.role == :user
-      assert message.content == parts
+      assert %Message{role: :user, content: ^parts} =
+               message = Context.user(parts, %{multi: true})
+
       assert message.metadata == %{multi: true}
     end
 
     test "assistant/2 with string content" do
-      message = Context.assistant("Response", %{id: "test"})
-
-      assert message.role == :assistant
-      assert message.metadata == %{id: "test"}
-      assert [%ContentPart{type: :text, text: "Response"}] = message.content
+      assert_text(Context.assistant("Response", %{id: "test"}), :assistant, "Response", %{
+        id: "test"
+      })
     end
 
     test "assistant/2 with content parts list" do
       parts = [ContentPart.text("I can help")]
-      message = Context.assistant(parts)
-
-      assert message.role == :assistant
-      assert message.content == parts
+      assert %Message{role: :assistant, content: ^parts} = message = Context.assistant(parts)
       assert message.metadata == %{}
     end
 
     test "system/2 with string content" do
       message = Context.system("You are helpful", %{version: "1.0"})
-
-      assert message.role == :system
-      assert message.metadata == %{version: "1.0"}
-      assert [%ContentPart{type: :text, text: "You are helpful"}] = message.content
+      assert_text(message, :system, "You are helpful", %{version: "1.0"})
     end
 
     test "system/2 with content parts list" do
       parts = [ContentPart.text("System prompt")]
       message = Context.system(parts, %{config: true})
-
-      assert message.role == :system
-      assert message.content == parts
+      assert %Message{role: :system, content: ^parts} = message
       assert message.metadata == %{config: true}
     end
 
@@ -154,6 +143,11 @@ defmodule ReqLLM.ContextTest do
       assert assistant_message.metadata == %{step: 1}
       assert system_message.metadata == %{source: "test"}
     end
+  end
+
+  defp assert_text(message, role, text, metadata) do
+    assert %Message{role: ^role, content: [%ContentPart{type: :text, text: ^text}]} = message
+    assert message.metadata == metadata
   end
 
   describe "tool-call helpers" do
@@ -380,9 +374,8 @@ defmodule ReqLLM.ContextTest do
         Context.user("Second")
       ]
 
-      result = Enum.into(messages, empty_context)
-
-      roles = Enum.map(result.messages, & &1.role)
+      assert %Context{messages: ^messages} = Enum.into(messages, empty_context)
+      roles = Enum.map(messages, & &1.role)
       assert roles == [:system, :user, :assistant, :user]
     end
   end

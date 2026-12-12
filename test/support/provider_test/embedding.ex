@@ -25,22 +25,11 @@ defmodule ReqLLM.ProviderTest.Embedding do
     skip = Keyword.get(opts, :skip)
 
     quote bind_quoted: [provider: provider, integration?: integration?, skip: skip] do
-      use ExUnit.Case, async: false
-
-      import ExUnit.Case
+      use ReqLLM.ProviderTest.MatrixCase, provider: provider, operation: :embedding
       import ReqLLM.Debug, only: [dbug: 2]
-      import ReqLLM.Test.Helpers
 
-      alias ReqLLM.Test.ModelMatrix
-
-      @moduletag :coverage
-      @moduletag category: :embedding
-      @moduletag provider: provider
       if integration?, do: @moduletag(:integration)
       if skip, do: @moduletag(skip: skip)
-
-      @provider provider
-      @models ModelMatrix.models_for_provider(provider, operation: :embedding)
 
       for model_spec <- @models do
         @model_spec model_spec

@@ -21,52 +21,12 @@ defmodule ReqLLM.EmbeddingTest do
   defmodule SlowHTTP do
   end
 
-  defmodule SingleDimensionMismatchHTTP do
-  end
-
-  defmodule BatchDimensionMismatchHTTP do
-  end
-
   defp vllm_embedding_model do
     LLMDB.Model.new!(%{
       provider: :vllm,
       id: "embedding-model",
       capabilities: %{embeddings: true}
     })
-  end
-
-  defp capture_request_start do
-    handler_id = make_ref()
-
-    :ok =
-      :telemetry.attach(
-        handler_id,
-        [:req_llm, :request, :start],
-        fn _name, _measurements, metadata, test_pid ->
-          if self() == test_pid, do: send(test_pid, {:request_start, metadata})
-        end,
-        self()
-      )
-
-    on_exit(fn -> :telemetry.detach(handler_id) end)
-  end
-
-  defp setup_telemetry do
-    test_pid = self()
-    ref = System.unique_integer([:positive])
-    handler_id = "embedding-usage-handler-#{ref}"
-
-    :telemetry.attach(
-      handler_id,
-      [:req_llm, :token_usage],
-      fn name, measurements, metadata, _ ->
-        send(test_pid, {:telemetry_event, name, measurements, metadata})
-      end,
-      nil
-    )
-
-    on_exit(fn -> :telemetry.detach(handler_id) end)
-    :ok
   end
 
   defp capture_request_start do
@@ -96,7 +56,7 @@ defmodule ReqLLM.EmbeddingTest do
       assert "openai:text-embedding-3-large" in models
       assert "openai:text-embedding-ada-002" in models
 
-      if "google:gemini-embedding-001" in models do
+      if match?({:ok, _}, LLMDB.model("google:gemini-embedding-001")) do
         assert "google:gemini-embedding-001" in models
       end
     end
@@ -113,12 +73,6 @@ defmodule ReqLLM.EmbeddingTest do
   end
 
   describe "validate_model/1" do
-    test "validates OpenAI embedding models" do
-      assert {:ok, model} = Embedding.validate_model("openai:text-embedding-3-small")
-      assert model.provider == :openai
-      assert model.model == "text-embedding-3-small"
-    end
-
     test "validates Google embedding model if available" do
       case Embedding.validate_model("google:gemini-embedding-001") do
         {:ok, model} ->
@@ -126,7 +80,7 @@ defmodule ReqLLM.EmbeddingTest do
           assert model.model == "gemini-embedding-001"
 
         {:error, _} ->
-          :ok
+          assert {:error, _} = LLMDB.model("google:gemini-embedding-001")
       end
     end
 
@@ -140,12 +94,14 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "handles various model input formats" do
-      assert {:ok, _} = Embedding.validate_model("openai:text-embedding-3-small")
+      spec = "openai:text-embedding-3-small"
+      assert {:ok, model} = ReqLLM.model(spec)
 
-      {:ok, model} = ReqLLM.model("openai:text-embedding-3-small")
-      assert {:ok, _} = Embedding.validate_model(model)
-
-      assert {:ok, _} = Embedding.validate_model({:openai, id: "text-embedding-3-small"})
+      for input <- [spec, model, {:openai, id: "text-embedding-3-small"}] do
+        assert {:ok, validated} = Embedding.validate_model(input)
+        assert validated.provider == :openai
+        assert validated.model == "text-embedding-3-small"
+      end
     end
 
     test "accepts inline embedding models outside the catalog" do
@@ -199,49 +155,33 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "rejects a single embedding with unexpected dimensions" do
-      HTTPTest.stub(SingleDimensionMismatchHTTP, fn req ->
-        assert decode_body(req)["dimensions"] == 2
-
-        HTTPTest.json(%{
-          "data" => [%{"embedding" => [0.1, 0.2, 0.3], "index" => 0}]
-        })
-      end)
-
-      assert {:error,
-              %ReqLLM.Error.API.Response{
-                reason: "Embedding dimension mismatch: expected 2, got 3",
-                response_body: %{actual_dimensions: 3, expected_dimensions: 2}
-              }} =
-               Embedding.embed(vllm_embedding_model(), "Hello",
-                 dimensions: 2,
-                 api_key: "test-key",
-                 http_options: [adapter: {HTTPTest, SingleDimensionMismatchHTTP}]
-               )
+      assert_dimension_error("Hello", [%{"embedding" => [0.1, 0.2, 0.3], "index" => 0}])
     end
 
     test "rejects a batch embedding with inconsistent dimensions" do
-      HTTPTest.stub(BatchDimensionMismatchHTTP, fn req ->
-        assert decode_body(req)["dimensions"] == 2
-
-        HTTPTest.json(%{
-          "data" => [
-            %{"embedding" => [0.1, 0.2], "index" => 0},
-            %{"embedding" => [0.3, 0.4, 0.5], "index" => 1}
-          ]
-        })
-      end)
-
-      assert {:error,
-              %ReqLLM.Error.API.Response{
-                reason: "Embedding dimension mismatch: expected 2, got 3",
-                response_body: %{actual_dimensions: 3, expected_dimensions: 2}
-              }} =
-               Embedding.embed(vllm_embedding_model(), ["Hello", "World"],
-                 dimensions: 2,
-                 api_key: "test-key",
-                 http_options: [adapter: {HTTPTest, BatchDimensionMismatchHTTP}]
-               )
+      assert_dimension_error(["Hello", "World"], [
+        %{"embedding" => [0.1, 0.2], "index" => 0},
+        %{"embedding" => [0.3, 0.4, 0.5], "index" => 1}
+      ])
     end
+  end
+
+  defp assert_dimension_error(input, data) do
+    HTTPTest.stub(__MODULE__.DimensionMismatch, fn req ->
+      assert %{"dimensions" => 2, "input" => ^input} = decode_body(req)
+      HTTPTest.json(%{"data" => data})
+    end)
+
+    assert {:error,
+            %ReqLLM.Error.API.Response{
+              reason: "Embedding dimension mismatch: expected 2, got 3",
+              response_body: %{actual_dimensions: 3, expected_dimensions: 2}
+            }} =
+             Embedding.embed(vllm_embedding_model(), input,
+               dimensions: 2,
+               api_key: "test-key",
+               http_options: [adapter: {HTTPTest, __MODULE__.DimensionMismatch}]
+             )
   end
 
   describe "embed/3 - Google Vertex usage metadata" do
@@ -258,7 +198,7 @@ defmodule ReqLLM.EmbeddingTest do
         })
       end)
 
-      setup_telemetry()
+      ReqLLM.Test.TelemetryEvents.attach([[:req_llm, :token_usage]])
     end
 
     test "emits telemetry and returns usage for embeddings" do
@@ -398,33 +338,7 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "reports a data URL in request telemetry by media type and size only" do
-      capture_request_start()
-
-      HTTPTest.stub(__MODULE__.VertexDataUrlTelemetry, fn _req ->
-        HTTPTest.json(%{"embedding" => %{"values" => [1.0]}})
-      end)
-
-      encoded = Base.encode64(:binary.copy(<<255>>, 100))
-
-      assert {:ok, [1.0]} =
-               Embedding.embed(
-                 "google_vertex:gemini-embedding-2",
-                 ReqLLM.Message.ContentPart.image_url("data:image/jpeg;base64," <> encoded),
-                 @vertex_opts ++
-                   [
-                     telemetry: [payloads: :raw],
-                     http_options: [adapter: {HTTPTest, __MODULE__.VertexDataUrlTelemetry}]
-                   ]
-               )
-
-      assert_receive {:request_start,
-                      %{model: %{provider: :google_vertex, id: "gemini-embedding-2"}} = metadata}
-
-      assert %{input: [%{type: :image_url, media_type: "image/jpeg", bytes: 100} = part]} =
-               metadata.request_payload
-
-      refute Map.has_key?(part, :url)
-      refute inspect(metadata, limit: :infinity, printable_limit: :infinity) =~ encoded
+      assert_redacted_url("data:image/jpeg;base64,", 100)
     end
 
     test "rejects media for a text-only Gemini embedding model before sending it" do
@@ -486,33 +400,44 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "reports a mixed-case data URL in request telemetry by media type and size only" do
-      capture_request_start()
+      assert_redacted_url("DaTa:image/jpeg;BASE64,", 30)
+    end
 
-      HTTPTest.stub(__MODULE__.VertexMixedCaseDataUrl, fn req ->
-        assert %{"content" => %{"parts" => [%{"inlineData" => %{"mimeType" => "image/jpeg"}}]}} =
+    defp assert_redacted_url(prefix, size) do
+      capture_request_start()
+      encoded = Base.encode64(:binary.copy(<<255>>, size))
+
+      HTTPTest.stub(__MODULE__.VertexDataUrlTelemetry, fn req ->
+        assert %{
+                 "content" => %{
+                   "parts" => [
+                     %{"inlineData" => %{"mimeType" => "image/jpeg", "data" => ^encoded}}
+                   ]
+                 }
+               } =
                  decode_body(req)
 
         HTTPTest.json(%{"embedding" => %{"values" => [1.0]}})
       end)
 
-      encoded = Base.encode64(:binary.copy(<<255>>, 30))
-
       assert {:ok, [1.0]} =
                Embedding.embed(
                  "google_vertex:gemini-embedding-2",
-                 ReqLLM.Message.ContentPart.image_url("DaTa:image/jpeg;BASE64," <> encoded),
+                 ReqLLM.Message.ContentPart.image_url(prefix <> encoded),
                  @vertex_opts ++
                    [
                      telemetry: [payloads: :raw],
-                     http_options: [adapter: {HTTPTest, __MODULE__.VertexMixedCaseDataUrl}]
+                     http_options: [adapter: {HTTPTest, __MODULE__.VertexDataUrlTelemetry}]
                    ]
                )
 
-      assert_receive {:request_start, metadata}
+      assert_receive {:request_start,
+                      %{model: %{provider: :google_vertex, id: "gemini-embedding-2"}} = metadata}
 
-      assert %{input: [%{type: :image_url, media_type: "image/jpeg", bytes: 30}]} =
+      assert %{input: [%{type: :image_url, media_type: "image/jpeg", bytes: ^size} = part]} =
                metadata.request_payload
 
+      refute Map.has_key?(part, :url)
       refute inspect(metadata, limit: :infinity, printable_limit: :infinity) =~ encoded
     end
 
@@ -624,7 +549,7 @@ defmodule ReqLLM.EmbeddingTest do
         })
       end)
 
-      setup_telemetry()
+      ReqLLM.Test.TelemetryEvents.attach([[:req_llm, :token_usage]])
     end
 
     test "emits telemetry and returns usage for embeddings" do
@@ -763,9 +688,25 @@ defmodule ReqLLM.EmbeddingTest do
     end
   end
 
-  describe "embed_many/3 - basic functionality" do
-    test "handles empty list" do
-      assert {:error, _error} = Embedding.embed("openai:text-embedding-3-small", [])
+  describe "embed/3 - batches" do
+    test "returns vectors in input order when the provider reverses the results" do
+      HTTPTest.stub(__MODULE__.ReversedBatch, fn req ->
+        assert decode_body(req)["input"] == ["second", "first"]
+
+        HTTPTest.json(%{
+          "data" => [
+            %{"index" => 1, "embedding" => [0.1, 0.2]},
+            %{"index" => 0, "embedding" => [0.3, 0.4]}
+          ]
+        })
+      end)
+
+      assert {:ok, [[0.3, 0.4], [0.1, 0.2]]} =
+               Embedding.embed("openai:text-embedding-3-small", ["second", "first"],
+                 dimensions: 2,
+                 api_key: "test-key",
+                 http_options: [adapter: {HTTPTest, __MODULE__.ReversedBatch}]
+               )
     end
 
     test "rejects non-embedding models" do
@@ -861,21 +802,6 @@ defmodule ReqLLM.EmbeddingTest do
 
       assert %ReqLLM.Error.Unknown.Unknown{} = error
       assert %NimbleOptions.ValidationError{} = error.error
-    end
-  end
-
-  describe "integration with ReqLLM.Model" do
-    test "works with ReqLLM.model/1" do
-      {:ok, model} = ReqLLM.model("openai:text-embedding-3-small")
-
-      case Embedding.validate_model(model) do
-        {:ok, validated_model} ->
-          assert validated_model.provider == :openai
-          assert validated_model.model == "text-embedding-3-small"
-
-        {:error, _} ->
-          :ok
-      end
     end
   end
 

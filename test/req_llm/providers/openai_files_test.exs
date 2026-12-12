@@ -10,6 +10,25 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
 
   @api_key "test-openai-file-key"
   @http_opts [adapter: {HTTPTest, __MODULE__}]
+  @file_opts [api_key: @api_key, http_options: @http_opts]
+
+  defp stub_upload(respond) do
+    owner = self()
+
+    HTTPTest.stub(__MODULE__, fn request ->
+      assert request.method == :post
+      assert Request.build_uri(request).path == "/v1/files"
+      assert Request.get_header(request, "authorization") == "Bearer #{@api_key}"
+      assert Request.get_header(request, "content-type") =~ "multipart/form-data"
+      send(owner, :upload)
+      respond.(request)
+    end)
+  end
+
+  defp assert_uploaded_once do
+    assert_received :upload
+    refute_received :upload
+  end
 
   test "anonymous file requests omit authorization even when an API key exists" do
     HTTPTest.stub(__MODULE__, fn req ->
@@ -24,11 +43,7 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
   end
 
   test "uploads once, preserves lifecycle metadata, and reuses the reference" do
-    HTTPTest.stub(__MODULE__, fn req ->
-      assert req.method == :post
-      assert Request.build_uri(req).path == "/v1/files"
-      assert Request.get_header(req, "authorization") == "Bearer #{@api_key}"
-
+    stub_upload(fn req ->
       body = read_request_body(req.body)
 
       assert body =~ "private-pdf-bytes"
@@ -39,16 +54,8 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
       assert body =~ "expires_after[seconds]"
       assert body =~ "3600"
 
-      HTTPTest.json(%{
-        "id" => "file-uploaded-secret",
-        "object" => "file",
-        "bytes" => 17,
-        "created_at" => 1_783_000_000,
-        "expires_at" => 1_783_003_600,
-        "filename" => "report.pdf",
-        "purpose" => "user_data",
-        "status" => "processed"
-      })
+      payload = file_payload("file-uploaded-secret", "report.pdf")
+      HTTPTest.json(%{payload | "bytes" => 17, "expires_at" => 1_783_003_600})
     end)
 
     source = ContentPart.file("private-pdf-bytes", "report.pdf", "application/pdf")
@@ -84,9 +91,14 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
 
     assert [%{"content" => content}] = body["input"]
 
-    assert Enum.any?(content, fn part ->
-             part["type"] == "input_file" and part["file_id"] == "file-uploaded-secret"
-           end)
+    assert [
+             %{"type" => "input_text", "text" => "Summarize"},
+             %{"type" => "input_file", "file_id" => "file-uploaded-secret"} = input
+           ] = content
+
+    refute Map.has_key?(input, "file_data")
+    refute Jason.encode!(body) =~ "private-pdf-bytes"
+    assert_uploaded_once()
   end
 
   test "supports fixture-backed upload responses" do
@@ -103,17 +115,13 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
     assert ContentPart.owned_file?(file)
   end
 
-  test "streams local paths into multipart uploads" do
-    tmp_dir =
-      Path.join(System.tmp_dir!(), "req_llm_openai_files_#{System.unique_integer([:positive])}")
-
-    File.mkdir_p!(tmp_dir)
-    on_exit(fn -> File.rm_rf!(tmp_dir) end)
-
+  @tag :tmp_dir
+  test "streams local paths into multipart uploads", %{tmp_dir: tmp_dir} do
     path = Path.join(tmp_dir, "streamed.pdf")
     File.write!(path, "streamed-path-bytes")
 
-    HTTPTest.stub(__MODULE__, fn req ->
+    stub_upload(fn req ->
+      assert {:stream, _} = req.body
       body = read_request_body(req.body)
       assert body =~ "streamed-path-bytes"
       assert body =~ "streamed.pdf"
@@ -121,7 +129,9 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
     end)
 
     assert {:ok, file} =
-             Files.upload(path, api_key: @api_key, http_options: @http_opts)
+             Files.upload(path, @file_opts)
+
+    assert_uploaded_once()
 
     assert file.file_id == "file-streamed-path"
     assert file.filename == "streamed.pdf"
@@ -130,6 +140,7 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
 
   test "retrieves, lists, paginates, and deletes owned files" do
     HTTPTest.stub(__MODULE__, fn req ->
+      assert Request.get_header(req, "authorization") == "Bearer #{@api_key}"
       uri = Request.build_uri(req)
 
       case {req.method, uri.path} do
@@ -163,15 +174,15 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
       end
     end)
 
-    opts = [api_key: @api_key, http_options: @http_opts]
-
-    assert {:ok, retrieved} = Files.retrieve("file-retrieve", opts)
+    assert {:ok, retrieved} = Files.retrieve("file-retrieve", @file_opts)
+    assert retrieved.file_id == "file-retrieve"
+    assert ContentPart.owned_file?(retrieved)
     assert retrieved.filename == "retrieved.pdf"
     assert retrieved.media_type == "application/pdf"
 
     assert {:ok, %Files.Page{files: [first, second], has_more: true}} =
              Files.list(
-               opts ++
+               @file_opts ++
                  [after: retrieved, limit: 2, order: :asc, purpose: :user_data]
              )
 
@@ -180,7 +191,7 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
     assert second.file_id == "file-list-2"
     assert second.media_type == "image/png"
 
-    assert {:ok, true} = Files.delete(retrieved, opts)
+    assert {:ok, true} = Files.delete(retrieved, @file_opts)
   end
 
   test "rejects foreign references before I/O and permits expired-file cleanup" do
@@ -206,11 +217,11 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
     end)
 
     assert {:ok, true} =
-             Files.delete(expired, api_key: @api_key, http_options: @http_opts)
+             Files.delete(expired, @file_opts)
   end
 
   test "returns typed, redacted upload errors" do
-    HTTPTest.stub(__MODULE__, fn _req ->
+    stub_upload(fn _req ->
       HTTPTest.json(400, %{
         "error" => %{
           "message" => "unsupported file",
@@ -223,10 +234,10 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
     assert {:error, %ReqLLM.Error.API.Request{status: 400} = error} =
              Files.upload(
                {:binary, "private-upload-contents", "secret.pdf", "application/pdf"},
-               api_key: @api_key,
-               http_options: @http_opts
+               @file_opts
              )
 
+    assert_uploaded_once()
     rendered = inspect(error)
 
     assert Exception.message(error) =~ "unsupported file"
@@ -235,6 +246,49 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
     refute rendered =~ "file-provider-secret"
     refute rendered =~ "private.example"
     assert error.request_body == nil
+  end
+
+  test "maps a missing file to a request error without exposing the reference" do
+    HTTPTest.stub(__MODULE__, fn request ->
+      assert request.method == :get
+      assert Request.build_uri(request).path == "/v1/files/file-missing"
+
+      HTTPTest.json(404, %{
+        "error" => %{"message" => "File unavailable", "file_id" => "file-missing"}
+      })
+    end)
+
+    assert {:error, %ReqLLM.Error.API.Request{status: 404} = error} =
+             Files.retrieve("file-missing", @file_opts)
+
+    assert error.reason == "File unavailable"
+
+    assert error.response_body == %{
+             "error" => %{"message" => "File unavailable", "file_id" => "[REDACTED]"}
+           }
+
+    assert error.request_body == nil
+    refute inspect(error) =~ "file-missing"
+  end
+
+  test "rejects a successful file list with a malformed entry without returning partial data" do
+    HTTPTest.stub(__MODULE__, fn request ->
+      assert request.method == :get
+      assert Request.build_uri(request).path == "/v1/files"
+      HTTPTest.json(%{"object" => "list", "data" => [file_payload("file-valid", "a.pdf"), nil]})
+    end)
+
+    assert {:error,
+            %ReqLLM.Error.API.Request{
+              status: 200,
+              cause: %ReqLLM.Error.API.Response{status: 200} = cause
+            } = error} = Files.list(@file_opts)
+
+    assert cause.reason == "OpenAI Files API returned invalid file list payload"
+    assert error.reason =~ cause.reason
+    assert error.request_body == nil
+    assert error.response_body == %{body_type: :map}
+    refute inspect(error) =~ "file-valid"
   end
 
   test "raw telemetry reports metadata without file bytes or provider IDs" do
@@ -251,7 +305,7 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
 
     on_exit(fn -> :telemetry.detach(handler_id) end)
 
-    HTTPTest.stub(__MODULE__, fn _req ->
+    stub_upload(fn _req ->
       HTTPTest.json(file_payload("file-telemetry-secret", "telemetry.pdf"))
     end)
 
@@ -263,6 +317,7 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
                http_options: @http_opts
              )
 
+    assert_uploaded_once()
     assert_receive {[:req_llm, :request, :start], _measurements, start_metadata}
     assert start_metadata.operation == :file_upload
     refute inspect(start_metadata) =~ "telemetry-private-bytes"

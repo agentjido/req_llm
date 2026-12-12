@@ -11,10 +11,80 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
 
   @model_id "google:gemini-4-hydrogen"
 
+  setup_all do
+    assert {:ok, %LLMDB.Model{provider: :google, id: "gemini-4-hydrogen"} = model} =
+             ReqLLM.model(@model_id)
+
+    %{model: model}
+  end
+
+  defp decode_events(events, model, initial) do
+    Enum.flat_map_reduce(events, initial, fn event, state ->
+      Google.decode_stream_event(event, model, state)
+    end)
+  end
+
+  defp start_step(index, step) do
+    %{
+      event: "step.start",
+      data: %{"event_type" => "step.start", "index" => index, "step" => step}
+    }
+  end
+
+  defp step_delta(index, delta) do
+    %{
+      event: "step.delta",
+      data: %{"event_type" => "step.delta", "index" => index, "delta" => delta}
+    }
+  end
+
+  defp stop_step(index) do
+    %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => index}}
+  end
+
+  defp stop_step(index, step) do
+    %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => index, "step" => step}}
+  end
+
+  defp completed_interaction(id) do
+    %{
+      event: "interaction.completed",
+      data: %{
+        "event_type" => "interaction.completed",
+        "interaction" => %{"id" => id, "status" => "completed"}
+      }
+    }
+  end
+
+  defp assert_tool_usage(chunks, first, cumulative) do
+    assert [
+             %StreamChunk{type: :content_part},
+             %StreamChunk{type: :meta, metadata: %{usage: %{tool_usage: ^first}}},
+             %StreamChunk{type: :content_part},
+             %StreamChunk{type: :meta, metadata: %{usage: %{tool_usage: ^cumulative}}},
+             %StreamChunk{
+               type: :meta,
+               metadata: %{
+                 terminal?: true,
+                 finish_reason: :stop,
+                 usage: %{total_tokens: 60, tool_usage: ^cumulative}
+               }
+             }
+           ] = chunks
+  end
+
+  defp build_media_response(chunks, model) do
+    ResponseBuilder.build_response(chunks, List.last(chunks).metadata,
+      context: Context.new([Context.user("Hi")]),
+      model: model
+    )
+  end
+
   describe "stateful SSE decoding and flush" do
-    test "decodes full multi-step Interactions stream from nil (2.5) and [] (4.0) states" do
+    test "decodes full multi-step Interactions stream from nil (2.5) and [] (4.0) states", %{
+      model: model_4
+    } do
       {:ok, model_25} = ReqLLM.model("google:gemini-2.5-flash")
-      {:ok, model_4} = ReqLLM.model(@model_id)
 
       events = [
         %{
@@ -173,43 +243,29 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
 
       for model <- [model_25, model_4] do
         {chunks, final_state} =
-          Enum.reduce(events, {[], Google.init_stream_state(model)}, fn ev, {acc, st} ->
-            {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-            {acc ++ new_chunks, next_st}
-          end)
+          decode_events(events, model, Google.init_stream_state(model))
 
         {flushed_chunks, flushed_state} = Google.flush_stream_state(model, final_state)
         assert flushed_chunks == []
         assert flushed_state.terminated? == true
 
-        all_chunks = chunks ++ flushed_chunks
-        assert Enum.any?(all_chunks, &match?(%StreamChunk{type: :content, text: "Hello "}, &1))
-
-        assert Enum.any?(
-                 all_chunks,
-                 &match?(%StreamChunk{type: :thinking, text: "Planning "}, &1)
-               )
-
-        assert Enum.any?(all_chunks, fn
-                 %StreamChunk{type: :tool_call, name: "weather", arguments: %{"city" => "NYC"}} ->
-                   true
-
-                 _ ->
-                   false
-               end)
-
-        assert Enum.any?(all_chunks, fn
+        assert [
+                 %StreamChunk{type: :meta},
+                 %StreamChunk{type: :thinking, text: "Planning "},
+                 %StreamChunk{type: :thinking, text: "", metadata: %{signature: "sig_t0"}},
                  %StreamChunk{
                    type: :content_part,
                    content_part: %ContentPart{type: :provider_block}
-                 } ->
-                   true
+                 },
+                 %StreamChunk{type: :meta},
+                 %StreamChunk{type: :content, text: "Hello "},
+                 %StreamChunk{type: :meta},
+                 %StreamChunk{type: :meta},
+                 %StreamChunk{type: :tool_call, name: "weather", arguments: %{"city" => "NYC"}},
+                 %StreamChunk{type: :meta},
+                 %StreamChunk{type: :meta, metadata: %{terminal?: true}} = meta_chunk
+               ] = chunks
 
-                 _ ->
-                   false
-               end)
-
-        meta_chunk = List.last(all_chunks)
         assert meta_chunk.metadata[:finish_reason] == :tool_calls
         assert meta_chunk.metadata[:provider_meta]["last_event_id"] == "evt_17"
         assert meta_chunk.metadata[:usage].total_tokens == 20
@@ -217,37 +273,36 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       end
     end
 
-    test "emits terminal error metadata on error SSE event and flushes truncated streams" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "emits terminal error metadata on error SSE event and flushes truncated streams", %{
+      model: model
+    } do
       init = Google.init_stream_state(model)
 
-      {c1, s1} =
-        Google.decode_stream_event(
-          %{
-            event: "interaction.created",
-            data: %{"event_type" => "interaction.created", "interaction" => %{"id" => "int_err"}}
-          },
-          model,
-          init
-        )
+      events = [
+        %{
+          event: "interaction.created",
+          data: %{"event_type" => "interaction.created", "interaction" => %{"id" => "int_err"}}
+        },
+        step_delta(0, %{"type" => "text", "text" => "Partial"})
+      ]
 
-      {c2, s2} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{"type" => "text", "text" => "Partial"}
-            }
-          },
-          model,
-          s1
-        )
+      {chunks, partial} = decode_events(events, model, init)
+      assert [%StreamChunk{type: :meta}, %StreamChunk{type: :content, text: "Partial"}] = chunks
 
-      {flushed, _} = Google.flush_stream_state(model, s2)
-      meta = List.last(c1 ++ c2 ++ flushed)
-      assert is_list(meta.metadata[:google_interactions_steps])
+      assert {[
+                %StreamChunk{
+                  type: :meta,
+                  metadata: %{
+                    finish_reason: :incomplete,
+                    google_interactions_steps: [
+                      %{
+                        "type" => "model_output",
+                        "content" => [%{"type" => "text", "text" => "Partial"}]
+                      }
+                    ]
+                  }
+                }
+              ], _} = Google.flush_stream_state(model, partial)
 
       {err_chunks, err_state} =
         Google.decode_stream_event(
@@ -259,7 +314,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
             }
           },
           model,
-          s2
+          partial
         )
 
       assert err_state.terminated? == true
@@ -269,6 +324,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
                  type: :meta,
                  metadata:
                    %{
+                     terminal?: true,
+                     finish_reason: :error,
                      error: %ResponseError{reason: "Quota exceeded"},
                      google_interactions_steps: [
                        %{
@@ -282,7 +339,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
 
       {:ok, errored_built} =
         ResponseBuilder.build_response(
-          c1 ++ c2 ++ err_chunks,
+          chunks ++ err_chunks,
           err_meta,
           context: Context.new([Context.user("Hi")]),
           model: model
@@ -296,9 +353,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
                InteractionsAPI.verified_interactions_steps(errored_built.message)
     end
 
-    test "truncated function_call streams never emit empty-args ToolCalls or :tool_calls" do
-      {:ok, model} = ReqLLM.model(@model_id)
-
+    test "truncated function_call streams never emit empty-args ToolCalls or :tool_calls", %{
+      model: model
+    } do
       for partial_json <- [~s({"amount": 100, "to":), ~s({"amount": 100)] do
         trunc_events = [
           %{
@@ -308,36 +365,24 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
               "interaction" => %{"id" => "int_trunc_fc", "status" => "in_progress"}
             }
           },
-          %{
-            event: "step.start",
-            data: %{
-              "event_type" => "step.start",
-              "index" => 0,
-              "step" => %{"type" => "function_call", "id" => "fc_trunc", "name" => "transfer"}
-            }
-          },
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{"type" => "arguments_delta", "arguments" => partial_json}
-            }
-          }
+          start_step(0, %{"type" => "function_call", "id" => "fc_trunc", "name" => "transfer"}),
+          step_delta(0, %{"type" => "arguments_delta", "arguments" => partial_json})
         ]
 
         {chunks, state} =
-          Enum.reduce(trunc_events, {[], Google.init_stream_state(model)}, fn ev, {acc, st} ->
-            {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-            {acc ++ new_chunks, next_st}
-          end)
+          decode_events(trunc_events, model, Google.init_stream_state(model))
 
         {flushed, _} = Google.flush_stream_state(model, state)
         all_chunks = chunks ++ flushed
 
-        refute Enum.any?(all_chunks, &match?(%StreamChunk{type: :tool_call}, &1))
-        meta = List.last(all_chunks)
-        assert meta.metadata[:finish_reason] != :tool_calls
+        assert [%StreamChunk{type: :meta}] = chunks
+
+        assert [
+                 %StreamChunk{
+                   type: :meta,
+                   metadata: %{finish_reason: :incomplete, finish_reason_raw: "in_progress"}
+                 } = meta
+               ] = flushed
 
         {:ok, built} =
           ResponseBuilder.build_response(
@@ -352,9 +397,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       end
     end
 
-    test "incomplete terminal status after completed function_call keeps :incomplete" do
-      {:ok, model} = ReqLLM.model(@model_id)
-
+    test "incomplete terminal status after completed function_call keeps :incomplete", %{
+      model: model
+    } do
       failed_after_fc_events = [
         %{
           event: "interaction.created",
@@ -363,23 +408,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
             "interaction" => %{"id" => "int_fail_fc", "status" => "in_progress"}
           }
         },
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 0,
-            "step" => %{"type" => "function_call", "id" => "fc_ok", "name" => "lookup"}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{"type" => "arguments_delta", "arguments" => ~s({"q":"elixir"})}
-          }
-        },
-        %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 0}},
+        start_step(0, %{"type" => "function_call", "id" => "fc_ok", "name" => "lookup"}),
+        step_delta(0, %{"type" => "arguments_delta", "arguments" => ~s({"q":"elixir"})}),
+        stop_step(0),
         %{
           event: "interaction.completed",
           data: %{
@@ -390,71 +421,49 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       ]
 
       {fc_chunks, _} =
-        Enum.reduce(failed_after_fc_events, {[], Google.init_stream_state(model)}, fn ev,
-                                                                                      {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(failed_after_fc_events, model, Google.init_stream_state(model))
 
-      assert List.last(fc_chunks).metadata[:finish_reason] == :incomplete
+      assert [
+               %StreamChunk{type: :meta},
+               %StreamChunk{
+                 type: :tool_call,
+                 name: "lookup",
+                 arguments: %{"q" => "elixir"},
+                 metadata: %{id: "fc_ok"}
+               },
+               %StreamChunk{type: :meta, metadata: %{finish_reason: :incomplete, terminal?: true}}
+             ] = fc_chunks
     end
 
-    test "preserves wire step index order when step.stop events arrive out of order" do
-      {:ok, model} = ReqLLM.model(@model_id)
-
+    test "preserves wire step index order when step.stop events arrive out of order", %{
+      model: model
+    } do
       events = [
-        %{
-          event: "step.start",
-          data: %{"event_type" => "step.start", "index" => 0, "step" => %{"type" => "thought"}}
-        },
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 1,
-            "step" => %{"type" => "model_output"}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{"type" => "thought_signature", "signature" => "sig_0"}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 1,
-            "delta" => %{"type" => "text", "text" => "Answer"}
-          }
-        },
-        %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 1}},
-        %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 0}},
-        %{
-          event: "interaction.completed",
-          data: %{
-            "event_type" => "interaction.completed",
-            "interaction" => %{"id" => "int_ooo", "status" => "completed"}
-          }
-        }
+        start_step(0, %{"type" => "thought"}),
+        start_step(1, %{"type" => "model_output"}),
+        step_delta(0, %{"type" => "thought_signature", "signature" => "sig_0"}),
+        step_delta(1, %{"type" => "text", "text" => "Answer"}),
+        stop_step(1),
+        stop_step(0),
+        completed_interaction("int_ooo")
       ]
 
       {chunks, _} =
-        Enum.reduce(events, {[], Google.init_stream_state(model)}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(events, model, Google.init_stream_state(model))
 
-      steps = List.last(chunks).metadata[:google_interactions_steps]
+      assert [
+               %StreamChunk{type: :content, text: "Answer"},
+               %StreamChunk{type: :thinking, text: "", metadata: %{signature: "sig_0"}},
+               %StreamChunk{type: :meta, metadata: %{terminal?: true} = metadata}
+             ] = chunks
+
+      steps = metadata.google_interactions_steps
       assert Enum.map(steps, & &1["type"]) == ["thought", "model_output"]
     end
 
-    test "ignores empty usage, preserves start payloads, interleaved blocks, and nil model" do
-      {:ok, model} = ReqLLM.model(@model_id)
-
+    test "ignores empty usage, preserves start payloads, interleaved blocks, and nil model", %{
+      model: model
+    } do
       events = [
         %{
           event: "interaction.created",
@@ -467,70 +476,28 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
             }
           }
         },
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 0,
-            "step" => %{
-              "type" => "thought",
-              "summary" => [%{"type" => "text", "text" => "Initial thought"}],
-              "signature" => "sig_start"
-            }
-          }
-        },
-        %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 0}},
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 1,
-            "step" => %{
-              "type" => "model_output",
-              "content" => [%{"type" => "text", "text" => "Lead "}]
-            }
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 1,
-            "delta" => %{"type" => "text_annotation", "annotations" => [%{"id" => "a1"}]}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 1,
-            "delta" => %{
-              "type" => "image",
-              "data" => Base.encode64(<<1, 2, 3>>),
-              "mime_type" => "image/png"
-            }
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 1,
-            "delta" => %{"type" => "text", "text" => "Tail"}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 1,
-            "delta" => %{
-              "type" => "text",
-              "text" => nil,
-              "annotations" => [%{"id" => "a2"}]
-            }
-          }
-        },
+        start_step(0, %{
+          "type" => "thought",
+          "summary" => [%{"type" => "text", "text" => "Initial thought"}],
+          "signature" => "sig_start"
+        }),
+        stop_step(0),
+        start_step(1, %{
+          "type" => "model_output",
+          "content" => [%{"type" => "text", "text" => "Lead "}]
+        }),
+        step_delta(1, %{"type" => "text_annotation", "annotations" => [%{"id" => "a1"}]}),
+        step_delta(1, %{
+          "type" => "image",
+          "data" => Base.encode64(<<1, 2, 3>>),
+          "mime_type" => "image/png"
+        }),
+        step_delta(1, %{"type" => "text", "text" => "Tail"}),
+        step_delta(1, %{
+          "type" => "text",
+          "text" => nil,
+          "annotations" => [%{"id" => "a2"}]
+        }),
         %{
           event: "step.stop",
           data: %{
@@ -543,23 +510,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
             }
           }
         },
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 2,
-            "step" => %{"type" => "code_execution_result", "id" => "ce_1", "output" => "line1\n"}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 2,
-            "delta" => %{"type" => "code_execution_result", "id" => "ce_1", "output" => "line2"}
-          }
-        },
-        %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 2}},
+        start_step(2, %{"type" => "code_execution_result", "id" => "ce_1", "output" => "line1\n"}),
+        step_delta(2, %{"type" => "code_execution_result", "id" => "ce_1", "output" => "line2"}),
+        stop_step(2),
         %{
           event: "interaction.status_update",
           data: %{
@@ -583,9 +536,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       ]
 
       {chunks, _state} =
-        Enum.reduce(events, {[], InteractionsAPI.init_stream_state(nil)}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = InteractionsAPI.decode_stream_event(ev, nil, st)
-          {acc ++ new_chunks, next_st}
+        Enum.flat_map_reduce(events, InteractionsAPI.init_stream_state(nil), fn event, state ->
+          InteractionsAPI.decode_stream_event(event, nil, state)
         end)
 
       assert Enum.any?(
@@ -629,19 +581,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       assert ReqLLM.Response.annotations(built) == [%{"id" => "a1"}, %{"id" => "a2"}]
     end
 
-    test "supports stateless 2-arity decode_stream_event/2 for signatures and tool calls" do
-      {:ok, model} = ReqLLM.model(@model_id)
-
+    test "supports stateless 2-arity decode_stream_event/2 for signatures and tool calls", %{
+      model: model
+    } do
       sig_chunks =
         Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{"type" => "thought_signature", "signature" => "sig_stateless"}
-            }
-          },
+          step_delta(0, %{"type" => "thought_signature", "signature" => "sig_stateless"}),
           model
         )
 
@@ -649,19 +594,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
 
       stop_chunks =
         Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{
-              "event_type" => "step.stop",
-              "index" => 1,
-              "step" => %{
-                "type" => "function_call",
-                "id" => "fc_stateless",
-                "name" => "lookup",
-                "arguments" => %{"q" => "hi"}
-              }
-            }
-          },
+          stop_step(1, %{
+            "type" => "function_call",
+            "id" => "fc_stateless",
+            "name" => "lookup",
+            "arguments" => %{"q" => "hi"}
+          }),
           model
         )
 
@@ -669,9 +607,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
                stop_chunks
     end
 
-    test "detects prefixed and unwrapped SSE events and initializes from [] state" do
-      {:ok, model} = ReqLLM.model(@model_id)
-
+    test "detects prefixed and unwrapped SSE events and initializes from [] state", %{
+      model: model
+    } do
       assert InteractionsAPI.stream_event?(%{event: "interaction.future_event", data: "{}"})
 
       assert InteractionsAPI.stream_event?(%{
@@ -694,8 +632,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       assert state_from_list.status == "in_progress"
     end
 
-    test "tracks interaction ID across stateful and stateless function steps" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "tracks interaction ID across stateful and stateless function steps", %{model: model} do
       init = Google.init_stream_state(model)
 
       {c1, s1} =
@@ -780,8 +717,29 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
                )
     end
 
-    test "slices completed snapshot steps to current turn after prior tool results" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "a longer completion snapshot fills in missing steps without repeating streamed text" do
+      model = ReqLLM.model!(@model_id)
+      thought = %{"type" => "thought", "signature" => "sig"}
+      reply = %{"type" => "model_output", "content" => [%{"type" => "text", "text" => "Hi"}]}
+      stop = %{event: "step.stop", data: %{"index" => 1, "step" => reply}}
+
+      {chunks, state} = Google.decode_stream_event(stop, model, Google.init_stream_state(model))
+      assert [%StreamChunk{type: :content, text: "Hi"}] = chunks
+
+      completed = %{
+        event: "interaction.completed",
+        data: %{"interaction" => %{"status" => "completed", "steps" => [thought, reply]}}
+      }
+
+      assert {[%StreamChunk{type: :meta, metadata: metadata}], _} =
+               Google.decode_stream_event(completed, model, state)
+
+      assert metadata.google_interactions_steps == [thought, reply]
+    end
+
+    test "slices completed snapshot steps to current turn after prior tool results", %{
+      model: model
+    } do
       init = Google.init_stream_state(model)
 
       {done_chunks, _final_s} =
@@ -829,34 +787,21 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              ]
     end
 
-    test "decodes mid-step resume function_call and ignores unnamed partial calls" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "decodes mid-step resume function_call and ignores unnamed partial calls", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       {[], s_delta} =
         Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{"type" => "arguments_delta", "arguments" => ~s({"city":"SF"})}
-            }
-          },
+          step_delta(0, %{"type" => "arguments_delta", "arguments" => ~s({"city":"SF"})}),
           model,
           init
         )
 
       {fc_chunks, s_fc_stop} =
         Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{
-              "event_type" => "step.stop",
-              "index" => 0,
-              "step" => %{"type" => "function_call", "id" => "fc_resumed", "name" => "weather"}
-            }
-          },
+          stop_step(0, %{"type" => "function_call", "id" => "fc_resumed", "name" => "weather"}),
           model,
           s_delta
         )
@@ -874,10 +819,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
 
       {nil_fc_chunks, s_nil_fc} =
         Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{"event_type" => "step.stop", "index" => 1}
-          },
+          stop_step(1),
           model,
           s_delta
           |> put_in([:steps, 1], %{"type" => "function_call", "_arg_chunks" => [~s({"a":1})]})
@@ -887,55 +829,46 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       refute Map.has_key?(s_nil_fc.completed_steps, 1)
     end
 
-    test "decodes mid-step resume function_call with last_event_id and complete stop args" do
-      {:ok, model} = ReqLLM.model(@model_id)
-
+    test "decodes mid-step resume function_call with last_event_id and complete stop args", %{
+      model: model
+    } do
       init_resumed =
         Google.init_stream_state(model,
           google_api: :interactions,
           last_event_id: "evt_mid"
         )
 
-      {_, mid_fc_1} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{"type" => "arguments_delta", "arguments" => ~s("NYC"})}
-            }
-          },
-          model,
-          init_resumed
-        )
+      assert {[], mid_fc_1} =
+               Google.decode_stream_event(
+                 step_delta(0, %{"type" => "arguments_delta", "arguments" => ~s("NYC"})}),
+                 model,
+                 init_resumed
+               )
 
       {fc_chunks, _} =
         Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{
-              "event_type" => "step.stop",
-              "index" => 0,
-              "step" => %{
-                "type" => "function_call",
-                "id" => "fc_mid",
-                "name" => "get_weather",
-                "arguments" => %{"city" => "NYC"}
-              }
-            }
-          },
+          stop_step(0, %{
+            "type" => "function_call",
+            "id" => "fc_mid",
+            "name" => "get_weather",
+            "arguments" => %{"city" => "NYC"}
+          }),
           model,
           mid_fc_1
         )
 
-      assert [%StreamChunk{type: :tool_call, name: "get_weather", arguments: %{"city" => "NYC"}}] =
+      assert [
+               %StreamChunk{
+                 type: :tool_call,
+                 name: "get_weather",
+                 arguments: %{"city" => "NYC"},
+                 metadata: %{id: "fc_mid"}
+               }
+             ] =
                fc_chunks
     end
 
-    test "replaces partial resumed model_output with full completed snapshot" do
-      {:ok, model} = ReqLLM.model(@model_id)
-
+    test "replaces partial resumed model_output with full completed snapshot", %{model: model} do
       init_resumed =
         Google.init_stream_state(model,
           google_api: :interactions,
@@ -944,35 +877,21 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
 
       {_, mid_text_1} =
         Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{
-              "event_type" => "step.start",
-              "index" => 0,
-              "step" => %{"type" => "model_output"}
-            }
-          },
+          start_step(0, %{"type" => "model_output"}),
           model,
           init_resumed
         )
 
       {_, mid_text_2} =
         Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{"type" => "text", "text" => "partial."}
-            }
-          },
+          step_delta(0, %{"type" => "text", "text" => "partial."}),
           model,
           mid_text_1
         )
 
       {_, mid_text_3} =
         Google.decode_stream_event(
-          %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 0}},
+          stop_step(0),
           model,
           mid_text_2
         )
@@ -1007,165 +926,74 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              ]
     end
 
-    test "merges deltas when step.start arrives out of order after step.delta" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "merges deltas when step.start arrives out of order after step.delta", %{model: model} do
       init = Google.init_stream_state(model, google_api: :interactions)
 
-      {_, s_ooo1} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 2,
-              "delta" => %{"type" => "text", "text" => "World"}
-            }
-          },
-          model,
-          init
-        )
+      events = [
+        step_delta(2, %{"type" => "text", "text" => "World"}),
+        start_step(2, %{
+          "type" => "model_output",
+          "content" => [%{"type" => "text", "text" => "Hello "}]
+        }),
+        stop_step(2)
+      ]
 
-      {_, s_ooo2} =
-        Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{
-              "event_type" => "step.start",
-              "index" => 2,
-              "step" => %{
-                "type" => "model_output",
-                "content" => [%{"type" => "text", "text" => "Hello "}]
-              }
-            }
-          },
-          model,
-          s_ooo1
-        )
+      assert {[%StreamChunk{type: :content, text: "World"}], state} =
+               decode_events(events, model, init)
 
-      {_, s_ooo3} =
-        Google.decode_stream_event(
-          %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 2}},
-          model,
-          s_ooo2
-        )
-
-      assert s_ooo3.completed_steps[2] == %{
+      assert state.completed_steps[2] == %{
                "type" => "model_output",
                "content" => [%{"type" => "text", "text" => "Hello World"}]
              }
     end
 
-    test "coalesces consecutive thought_summary deltas and avoids stop duplication" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "coalesces consecutive thought_summary deltas and avoids stop duplication", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
-      {_, s_t1} =
-        Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{"event_type" => "step.start", "index" => 0, "step" => %{"type" => "thought"}}
-          },
-          model,
-          init
-        )
+      start = start_step(0, %{"type" => "thought"})
 
-      {_, s_t2} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{
-                "type" => "thought_summary",
-                "content" => %{"type" => "text", "text" => "Plan A "}
-              }
-            }
-          },
-          model,
-          s_t1
-        )
+      events = [
+        start,
+        step_delta(0, %{
+          "type" => "thought_summary",
+          "content" => %{"type" => "text", "text" => "Plan A "}
+        }),
+        step_delta(0, %{
+          "type" => "thought_summary",
+          "content" => %{"type" => "text", "text" => "Plan B"}
+        }),
+        stop_step(0)
+      ]
 
-      {_, s_t3} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{
-                "type" => "thought_summary",
-                "content" => %{"type" => "text", "text" => "Plan B"}
-              }
-            }
-          },
-          model,
-          s_t2
-        )
+      assert {[
+                %StreamChunk{type: :thinking, text: "Plan A "},
+                %StreamChunk{type: :thinking, text: "Plan B"}
+              ], combined} =
+               decode_events(events, model, init)
 
-      {_, s_t4} =
-        Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{"event_type" => "step.stop", "index" => 0}
-          },
-          model,
-          s_t3
-        )
-
-      assert s_t4.completed_steps[0]["summary"] == [
+      assert combined.completed_steps[0]["summary"] == [
                %{"type" => "text", "text" => "Plan A Plan B"}
              ]
 
-      {[], td1} =
-        Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{"event_type" => "step.start", "index" => 0, "step" => %{"type" => "thought"}}
-          },
-          model,
-          init
-        )
+      assert {[], started} = Google.decode_stream_event(start, model, init)
+      echoed = %{"type" => "text", "text" => "Echoed"}
 
-      {_, td2} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{
-                "type" => "thought_summary",
-                "content" => %{"type" => "text", "text" => "Echoed"}
-              }
-            }
-          },
-          model,
-          td1
-        )
+      events = [
+        step_delta(0, %{"type" => "thought_summary", "content" => echoed}),
+        stop_step(0, %{"type" => "thought", "summary" => [echoed]})
+      ]
 
-      {_, td3} =
-        Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{
-              "event_type" => "step.stop",
-              "index" => 0,
-              "step" => %{
-                "type" => "thought",
-                "summary" => [%{"type" => "text", "text" => "Echoed"}]
-              }
-            }
-          },
-          model,
-          td2
-        )
+      assert {[%StreamChunk{type: :thinking, text: "Echoed"}], finished} =
+               decode_events(events, model, started)
 
-      assert td3.completed_steps[0]["summary"] == [%{"type" => "text", "text" => "Echoed"}]
+      assert finished.completed_steps[0]["summary"] == [%{"type" => "text", "text" => "Echoed"}]
     end
 
-    test "sets failed terminal error metadata and preserves raw in_progress on flush" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "sets failed terminal error metadata and preserves raw in_progress on flush", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       {failed_done_chunks, _} =
@@ -1211,34 +1039,25 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       assert List.last(flushed_trunc).metadata[:finish_reason_raw] == "in_progress"
     end
 
-    test "preserves step.stop-carried thought summary, signature, and model_output content" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "preserves step.stop-carried thought summary, signature, and model_output content", %{
+      model: model
+    } do
       init = Google.init_stream_state(model)
 
       {[], s1} =
         Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{"event_type" => "step.start", "index" => 0, "step" => %{"type" => "thought"}}
-          },
+          start_step(0, %{"type" => "thought"}),
           model,
           init
         )
 
       {t_stop_chunks, s2} =
         Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{
-              "event_type" => "step.stop",
-              "index" => 0,
-              "step" => %{
-                "type" => "thought",
-                "summary" => [%{"type" => "text", "text" => "Stop-only thought"}],
-                "signature" => "sig_stop_thought"
-              }
-            }
-          },
+          stop_step(0, %{
+            "type" => "thought",
+            "summary" => [%{"type" => "text", "text" => "Stop-only thought"}],
+            "signature" => "sig_stop_thought"
+          }),
           model,
           s1
         )
@@ -1259,42 +1078,34 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
 
       {[], s3} =
         Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{
-              "event_type" => "step.start",
-              "index" => 1,
-              "step" => %{"type" => "model_output"}
-            }
-          },
+          start_step(1, %{"type" => "model_output"}),
           model,
           s2
         )
 
       {m_stop_chunks, s4} =
         Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{
-              "event_type" => "step.stop",
-              "index" => 1,
-              "step" => %{
-                "type" => "model_output",
-                "content" => [
-                  %{
-                    "type" => "text",
-                    "text" => "Stop-only answer",
-                    "annotations" => [%{"id" => "ann_stop"}]
-                  }
-                ]
+          stop_step(1, %{
+            "type" => "model_output",
+            "content" => [
+              %{
+                "type" => "text",
+                "text" => "Stop-only answer",
+                "annotations" => [%{"id" => "ann_stop"}]
               }
-            }
-          },
+            ]
+          }),
           model,
           s3
         )
 
-      assert [%StreamChunk{type: :content_part}] = m_stop_chunks
+      assert [
+               %StreamChunk{
+                 type: :content_part,
+                 content_part: %ContentPart{type: :text, text: "Stop-only answer"}
+               }
+             ] = m_stop_chunks
+
       assert s4.rev_annotations == [%{"id" => "ann_stop"}]
 
       assert s4.completed_steps[1] == %{
@@ -1309,9 +1120,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              }
     end
 
-    test "skips JSON object decoding on incomplete or flushed schema-only streams" do
-      {:ok, model} = ReqLLM.model(@model_id)
-
+    test "skips JSON object decoding on incomplete or flushed schema-only streams", %{
+      model: model
+    } do
       schema_state =
         Google.init_stream_state(model,
           google_api: :interactions,
@@ -1325,35 +1136,21 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
 
       {_, partial_obj_state} =
         Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{
-              "event_type" => "step.start",
-              "index" => 0,
-              "step" => %{"type" => "model_output"}
-            }
-          },
+          start_step(0, %{"type" => "model_output"}),
           model,
           schema_state
         )
 
       {_, partial_obj_state} =
         Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{"type" => "text", "text" => ~s({"ok":)}
-            }
-          },
+          step_delta(0, %{"type" => "text", "text" => ~s({"ok":)}),
           model,
           partial_obj_state
         )
 
       {_, partial_obj_state} =
         Google.decode_stream_event(
-          %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 0}},
+          stop_step(0),
           model,
           partial_obj_state
         )
@@ -1377,8 +1174,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       refute Map.has_key?(List.last(flush_chunks).metadata, :object)
     end
 
-    test "tracks multi-step built-in tool usage across step.stop and flush_stream_state" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "tracks multi-step built-in tool usage across step.stop and flush_stream_state", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       {_, s1} =
@@ -1402,56 +1200,35 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
 
       {_, s2} =
         Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{
-              "event_type" => "step.start",
-              "index" => 1,
-              "step" => %{
-                "type" => "code_execution_call",
-                "id" => "ce_1",
-                "language" => "PYTHON",
-                "code" => "x = "
-              }
-            }
-          },
+          start_step(1, %{
+            "type" => "code_execution_call",
+            "id" => "ce_1",
+            "language" => "PYTHON",
+            "code" => "x = "
+          }),
           model,
           s1
         )
 
       {_, s3} =
         Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 1,
-              "delta" => %{
-                "event_type" => "step.delta",
-                "type" => "code_execution_call",
-                "language" => "PYTHON",
-                "code" => "1"
-              }
-            }
-          },
+          step_delta(1, %{
+            "event_type" => "step.delta",
+            "type" => "code_execution_call",
+            "language" => "PYTHON",
+            "code" => "1"
+          }),
           model,
           s2
         )
 
       {_, s4} =
         Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{
-              "event_type" => "step.stop",
-              "index" => 2,
-              "step" => %{
-                "type" => "google_search_call",
-                "id" => "gs_2",
-                "arguments" => %{"queries" => ["phoenix", "otp"]}
-              }
-            }
-          },
+          stop_step(2, %{
+            "type" => "google_search_call",
+            "id" => "gs_2",
+            "arguments" => %{"queries" => ["phoenix", "otp"]}
+          }),
           model,
           s3
         )
@@ -1472,8 +1249,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
       refute Map.has_key?(ce_step, "event_type")
     end
 
-    test "ignores ping and [DONE] events and decodes binary error SSE wrappers" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "ignores ping and [DONE] events and decodes binary error SSE wrappers", %{model: model} do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       assert {[], ^init} = Google.decode_stream_event(%{event: "ping", data: nil}, model, init)
@@ -1486,275 +1262,141 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
           init
         )
 
-      assert List.last(err_chunks).metadata[:error].reason == "Upstream proxy unavailable"
+      assert [
+               %StreamChunk{
+                 type: :meta,
+                 metadata: %{
+                   terminal?: true,
+                   finish_reason: :error,
+                   error: %ResponseError{reason: "Upstream proxy unavailable"}
+                 }
+               }
+             ] = err_chunks
     end
 
-    test "handles SSE error events with non-map error fields without crashing" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "handles SSE error events with non-map error fields without crashing", %{model: model} do
       init = Google.init_stream_state(model, google_api: :interactions)
 
-      {string_err_chunks, string_err_state} =
-        Google.decode_stream_event(
-          %{
-            event: "error",
-            data: %{"event_type" => "error", "error" => "upstream timeout"}
-          },
-          model,
-          init
-        )
+      for {payload, reason} <- [
+            {%{"error" => "upstream timeout"}, "upstream timeout"},
+            {%{"error" => ["unexpected", "list"]}, "Google Interactions stream error"},
+            {%{"errors" => [%{"code" => "internal", "message" => "Agent failed"}]},
+             "Agent failed"}
+          ] do
+        data = Map.put(payload, "event_type", "error")
+        event = %{event: "error", data: data}
 
-      assert string_err_state.terminated? == true
+        assert {[%StreamChunk{type: :meta, metadata: meta}], %{terminated?: true}} =
+                 Google.decode_stream_event(event, model, init)
 
-      assert [
-               %StreamChunk{
-                 type: :meta,
-                 metadata: %{
-                   finish_reason: :error,
-                   error: %ResponseError{reason: "upstream timeout"}
-                 }
-               }
-             ] = string_err_chunks
+        assert %{
+                 terminal?: true,
+                 finish_reason: :error,
+                 error: %ResponseError{reason: ^reason, response_body: ^data}
+               } = meta
 
-      {list_err_chunks, list_err_state} =
-        Google.decode_stream_event(
-          %{
-            event: "error",
-            data: %{"event_type" => "error", "error" => ["unexpected", "list"]}
-          },
-          model,
-          init
-        )
-
-      assert list_err_state.terminated? == true
-
-      assert [
-               %StreamChunk{
-                 type: :meta,
-                 metadata: %{
-                   finish_reason: :error,
-                   error: %ResponseError{
-                     reason: "Google Interactions stream error",
-                     response_body: %{"error" => ["unexpected", "list"]}
-                   }
-                 }
-               }
-             ] = list_err_chunks
-
-      {errors_list_chunks, _} =
-        Google.decode_stream_event(
-          %{
-            event: "error",
-            data: %{
-              "event_type" => "error",
-              "errors" => [%{"code" => "internal", "message" => "Agent failed"}]
-            }
-          },
-          model,
-          init
-        )
-
-      assert [
-               %StreamChunk{
-                 type: :meta,
-                 metadata: %{
-                   finish_reason: :error,
-                   error: %ResponseError{reason: "Agent failed"},
-                   provider_meta: %{
-                     "errors" => [%{"code" => "internal", "message" => "Agent failed"}]
-                   }
-                 }
-               }
-             ] = errors_list_chunks
+        if Map.has_key?(payload, "errors") do
+          assert meta.provider_meta["errors"] == [
+                   %{"code" => "internal", "message" => "Agent failed"}
+                 ]
+        end
+      end
     end
 
-    test "attaches flat thought_summary and stream signatures to steps" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "attaches flat thought_summary and stream signatures to steps", %{model: model} do
       init = Google.init_stream_state(model, google_api: :interactions)
 
-      {_, s1} =
-        Google.decode_stream_event(
-          %{
-            event: "interaction.created",
-            data: %{
-              "event_type" => "interaction.created",
-              "interaction" => %{"id" => "int_sig", "status" => "in_progress"}
-            }
-          },
-          model,
-          init
-        )
+      created = %{
+        event: "interaction.created",
+        data: %{
+          "event_type" => "interaction.created",
+          "interaction" => %{"id" => "int_sig", "status" => "in_progress"}
+        }
+      }
 
-      {[], s2} =
-        Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{"event_type" => "step.start", "index" => 0, "step" => %{"type" => "thought"}}
-          },
-          model,
-          s1
-        )
+      assert {[%StreamChunk{type: :meta}], state} =
+               Google.decode_stream_event(created, model, init)
 
-      {flat_chunks, s3} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 0,
-              "delta" => %{"type" => "thought_summary", "text" => "Flat thinking"}
-            }
-          },
-          model,
-          s2
-        )
+      assert {[], state} =
+               Google.decode_stream_event(start_step(0, %{"type" => "thought"}), model, state)
 
-      assert [%StreamChunk{type: :thinking, text: "Flat thinking"}] = flat_chunks
+      summary = step_delta(0, %{"type" => "thought_summary", "text" => "Flat thinking"})
 
-      {[], s4} =
-        Google.decode_stream_event(
-          %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 0}},
-          model,
-          s3
-        )
+      assert {[%StreamChunk{type: :thinking, text: "Flat thinking"}], state} =
+               Google.decode_stream_event(summary, model, state)
 
-      {[], s5} =
-        Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{
-              "event_type" => "step.start",
-              "index" => 1,
-              "step" => %{"type" => "function_call", "name" => "lookup"}
-            }
-          },
-          model,
-          s4
-        )
+      assert {[], state} =
+               decode_events(
+                 [
+                   stop_step(0),
+                   start_step(1, %{"type" => "function_call", "name" => "lookup"}),
+                   step_delta(1, %{"type" => "thought_signature", "signature" => "sig_fc_stream"})
+                 ],
+                 model,
+                 state
+               )
 
-      {[], s6} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 1,
-              "delta" => %{"type" => "thought_signature", "signature" => "sig_fc_stream"}
-            }
-          },
-          model,
-          s5
-        )
+      refute Map.has_key?(state.completed_steps[0], "signature")
 
-      {fc_chunks, s7} =
-        Google.decode_stream_event(
-          %{
-            event: "step.stop",
-            data: %{
-              "event_type" => "step.stop",
-              "index" => 1,
-              "step" => %{
-                "type" => "function_call",
-                "name" => "lookup",
-                "arguments" => %{"q" => "ok"}
-              }
-            }
-          },
-          model,
-          s6
-        )
+      call =
+        stop_step(1, %{
+          "type" => "function_call",
+          "name" => "lookup",
+          "arguments" => %{"q" => "ok"}
+        })
 
-      assert [
-               %StreamChunk{
-                 type: :tool_call,
-                 metadata: %{id: "call_int_sig_1", signature: "sig_fc_stream"}
-               }
-             ] = fc_chunks
+      assert {[
+                %StreamChunk{
+                  type: :tool_call,
+                  name: "lookup",
+                  arguments: %{"q" => "ok"},
+                  metadata: %{id: "call_int_sig_1", signature: "sig_fc_stream"}
+                }
+              ], state} = Google.decode_stream_event(call, model, state)
 
-      assert s7.completed_steps[1]["id"] == "call_int_sig_1"
-      assert s7.completed_steps[1]["signature"] == "sig_fc_stream"
+      assert state.completed_steps[1]["id"] == "call_int_sig_1"
+      assert state.completed_steps[1]["signature"] == "sig_fc_stream"
 
-      {[], s8} =
-        Google.decode_stream_event(
-          %{
-            event: "step.start",
-            data: %{
-              "event_type" => "step.start",
-              "index" => 2,
-              "step" => %{"type" => "model_output"}
-            }
-          },
-          model,
-          s7
-        )
+      output = start_step(2, %{"type" => "model_output"})
+      assert {[], state} = Google.decode_stream_event(output, model, state)
+      text = step_delta(2, %{"type" => "text", "text" => "Done"})
 
-      {_, s9} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 2,
-              "delta" => %{"type" => "text", "text" => "Done"}
-            }
-          },
-          model,
-          s8
-        )
+      assert {[%StreamChunk{type: :content, text: "Done"}], state} =
+               Google.decode_stream_event(text, model, state)
 
-      {[], s10} =
-        Google.decode_stream_event(
-          %{
-            event: "step.delta",
-            data: %{
-              "event_type" => "step.delta",
-              "index" => 2,
-              "delta" => %{"type" => "thought_signature", "signature" => "sig_mo_stream"}
-            }
-          },
-          model,
-          s9
-        )
+      signature = step_delta(2, %{"type" => "thought_signature", "signature" => "sig_mo_stream"})
+      assert {[], state} = decode_events([signature, stop_step(2)], model, state)
+      assert state.completed_steps[2]["signature"] == "sig_mo_stream"
+      assert state.completed_steps[1]["signature"] == "sig_fc_stream"
 
-      {[], s11} =
-        Google.decode_stream_event(
-          %{event: "step.stop", data: %{"event_type" => "step.stop", "index" => 2}},
-          model,
-          s10
-        )
+      completed = %{
+        event: "interaction.completed",
+        data: %{"event_type" => "interaction.completed", "interaction" => %{"id" => "int_sig"}}
+      }
 
-      assert s11.completed_steps[2]["signature"] == "sig_mo_stream"
+      assert {[
+                %StreamChunk{
+                  type: :meta,
+                  metadata: %{
+                    terminal?: true,
+                    finish_reason: :tool_calls,
+                    finish_reason_raw: "completed"
+                  }
+                }
+              ], finished} =
+               Google.decode_stream_event(completed, model, state)
 
-      {completed_chunks, s12} =
-        Google.decode_stream_event(
-          %{
-            event: "interaction.completed",
-            data: %{
-              "event_type" => "interaction.completed",
-              "interaction" => %{"id" => "int_sig"}
-            }
-          },
-          model,
-          s11
-        )
+      duplicate = %{
+        event: "interaction.status_update",
+        data: %{"event_type" => "interaction.status_update", "status" => "completed"}
+      }
 
-      assert List.last(completed_chunks).metadata[:finish_reason] == :tool_calls
-      assert List.last(completed_chunks).metadata[:finish_reason_raw] == "completed"
-
-      {dup_chunks, ^s12} =
-        Google.decode_stream_event(
-          %{
-            event: "interaction.status_update",
-            data: %{"event_type" => "interaction.status_update", "status" => "completed"}
-          },
-          model,
-          s12
-        )
-
-      assert dup_chunks == []
+      assert {[], ^finished} = Google.decode_stream_event(duplicate, model, finished)
     end
 
-    test "maps flushed truncated status to :incomplete and status_update cancelled" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "maps flushed truncated status to :incomplete and status_update cancelled", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       {_, trunc_state} =
@@ -1771,8 +1413,13 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
         )
 
       {flushed, _} = Google.flush_stream_state(model, trunc_state)
-      assert List.last(flushed).metadata[:finish_reason] == :incomplete
-      assert List.last(flushed).metadata[:finish_reason_raw] == "in_progress"
+
+      assert [
+               %StreamChunk{
+                 type: :meta,
+                 metadata: %{finish_reason: :incomplete, finish_reason_raw: "in_progress"}
+               }
+             ] = flushed
 
       {status_chunks, _} =
         Google.decode_stream_event(
@@ -1795,8 +1442,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              ] = status_chunks
     end
 
-    test "preserves accumulated usage and tool_usage across interaction.status_update events" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "preserves accumulated usage and tool_usage across interaction.status_update events", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       {_, after_stop} =
@@ -1891,48 +1539,38 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              }
     end
 
-    test "replaces empty step.start text with model_output stop content and annotations" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "replaces empty step.start text with model_output stop content and annotations", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       empty_start_events = [
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 0,
-            "step" => %{
-              "type" => "model_output",
-              "content" => [%{"type" => "text", "text" => ""}]
+        start_step(0, %{
+          "type" => "model_output",
+          "content" => [%{"type" => "text", "text" => ""}]
+        }),
+        stop_step(0, %{
+          "type" => "model_output",
+          "content" => [
+            %{
+              "type" => "text",
+              "text" => "Stop text",
+              "annotations" => [%{"id" => "ann_empty_start"}]
             }
-          }
-        },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 0,
-            "step" => %{
-              "type" => "model_output",
-              "content" => [
-                %{
-                  "type" => "text",
-                  "text" => "Stop text",
-                  "annotations" => [%{"id" => "ann_empty_start"}]
-                }
-              ]
-            }
-          }
-        }
+          ]
+        })
       ]
 
       {empty_start_chunks, empty_start_state} =
-        Enum.reduce(empty_start_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(empty_start_events, model, init)
 
-      assert [%StreamChunk{type: :content_part}] = empty_start_chunks
+      assert [
+               %StreamChunk{
+                 type: :content_part,
+                 content_part: %ContentPart{type: :text, text: "Stop text"}
+               }
+             ] = empty_start_chunks
+
       assert empty_start_state.rev_annotations == [%{"id" => "ann_empty_start"}]
 
       assert empty_start_state.completed_steps[0] == %{
@@ -1947,71 +1585,49 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              }
     end
 
-    test "merges streamed text deltas with model_output stop annotations and media" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "merges streamed text deltas with model_output stop annotations and media", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       delta_plus_stop_events = [
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 0,
-            "step" => %{"type" => "model_output"}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{"type" => "text", "text" => "Streamed "}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{"type" => "text", "text" => "answer"}
-          }
-        },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 0,
-            "step" => %{
-              "type" => "model_output",
-              "content" => [
-                %{
-                  "type" => "text",
-                  "text" => "Streamed answer",
-                  "annotations" => [%{"id" => "ann_stop"}]
-                },
-                %{
-                  "type" => "image",
-                  "uri" => "https://example.com/chart.png",
-                  "mime_type" => "image/png"
-                }
-              ]
+        start_step(0, %{"type" => "model_output"}),
+        step_delta(0, %{"type" => "text", "text" => "Streamed "}),
+        step_delta(0, %{"type" => "text", "text" => "answer"}),
+        stop_step(0, %{
+          "type" => "model_output",
+          "content" => [
+            %{
+              "type" => "text",
+              "text" => "Streamed answer",
+              "annotations" => [%{"id" => "ann_stop"}]
+            },
+            %{
+              "type" => "image",
+              "uri" => "https://example.com/chart.png",
+              "mime_type" => "image/png"
             }
-          }
-        },
-        %{
-          event: "interaction.completed",
-          data: %{
-            "event_type" => "interaction.completed",
-            "interaction" => %{"id" => "int_mo_stop", "status" => "completed"}
-          }
-        }
+          ]
+        }),
+        completed_interaction("int_mo_stop")
       ]
 
       {mo_chunks, mo_state} =
-        Enum.reduce(delta_plus_stop_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(delta_plus_stop_events, model, init)
+
+      assert [
+               %StreamChunk{type: :content, text: "Streamed "},
+               %StreamChunk{type: :content, text: "answer"},
+               %StreamChunk{type: :meta},
+               %StreamChunk{
+                 type: :content_part,
+                 content_part: %ContentPart{
+                   type: :image_url,
+                   url: "https://example.com/chart.png"
+                 }
+               },
+               %StreamChunk{type: :meta, metadata: %{terminal?: true}}
+             ] = mo_chunks
 
       assert mo_state.completed_steps[0] == %{
                "type" => "model_output",
@@ -2030,55 +1646,34 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              }
 
       {:ok, mo_built} =
-        ResponseBuilder.build_response(
-          mo_chunks,
-          List.last(mo_chunks).metadata,
-          context: Context.new([Context.user("Hi")]),
-          model: model
-        )
+        build_media_response(mo_chunks, model)
 
       assert ReqLLM.Response.text(mo_built) == "Streamed answer"
       assert ReqLLM.Response.annotations(mo_built) == [%{"id" => "ann_stop"}]
 
-      assert Enum.any?(
-               mo_built.message.content,
-               &match?(%ContentPart{type: :image_url, url: "https://example.com/chart.png"}, &1)
-             )
+      assert [
+               %ContentPart{type: :text, text: "Streamed answer"},
+               %ContentPart{type: :image_url, url: "https://example.com/chart.png"}
+             ] = mo_built.message.content
     end
 
-    test "prefers step.stop type over earlier thought_signature delta on call and output" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "prefers step.stop type over earlier thought_signature delta on call and output", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       sig_first_fc_events = [
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{"type" => "thought_signature", "signature" => "sig_fc"}
-          }
-        },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 0,
-            "step" => %{
-              "type" => "function_call",
-              "id" => "fc_no_start",
-              "name" => "lookup",
-              "arguments" => %{"q" => "elixir"}
-            }
-          }
-        }
+        step_delta(0, %{"type" => "thought_signature", "signature" => "sig_fc"}),
+        stop_step(0, %{
+          "type" => "function_call",
+          "id" => "fc_no_start",
+          "name" => "lookup",
+          "arguments" => %{"q" => "elixir"}
+        })
       ]
 
       {fc_chunks, fc_state} =
-        Enum.reduce(sig_first_fc_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(sig_first_fc_events, model, init)
 
       assert [
                %StreamChunk{
@@ -2098,32 +1693,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              }
 
       sig_first_mo_events = [
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{"type" => "thought_signature", "signature" => "sig_mo"}
-          }
-        },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 0,
-            "step" => %{
-              "type" => "model_output",
-              "content" => [%{"type" => "text", "text" => "After sig"}]
-            }
-          }
-        }
+        step_delta(0, %{"type" => "thought_signature", "signature" => "sig_mo"}),
+        stop_step(0, %{
+          "type" => "model_output",
+          "content" => [%{"type" => "text", "text" => "After sig"}]
+        })
       ]
 
       {sig_mo_chunks, sig_mo_state} =
-        Enum.reduce(sig_first_mo_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(sig_first_mo_events, model, init)
 
       assert [%StreamChunk{type: :content, text: "After sig"}] = sig_mo_chunks
 
@@ -2134,80 +1712,53 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              }
     end
 
-    test "recovers thought summary from step.stop after empty delta or empty start" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "recovers thought summary from step.stop after empty delta or empty start", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       empty_thought_delta_events = [
-        %{
-          event: "step.start",
-          data: %{"event_type" => "step.start", "index" => 0, "step" => %{"type" => "thought"}}
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{"type" => "thought_summary", "text" => ""}
-          }
-        },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 0,
-            "step" => %{
-              "type" => "thought",
-              "summary" => [%{"type" => "text", "text" => "Stop summary after empty delta"}]
-            }
-          }
-        }
+        start_step(0, %{"type" => "thought"}),
+        step_delta(0, %{"type" => "thought_summary", "text" => ""}),
+        stop_step(0, %{
+          "type" => "thought",
+          "summary" => [%{"type" => "text", "text" => "Stop summary after empty delta"}]
+        })
       ]
 
-      {etd_chunks, _} =
-        Enum.reduce(empty_thought_delta_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+      {etd_chunks, recovered} =
+        decode_events(empty_thought_delta_events, model, init)
 
       assert [%StreamChunk{type: :thinking, text: "Stop summary after empty delta"}] = etd_chunks
 
+      assert recovered.completed_steps[0]["summary"] == [
+               %{"type" => "text", "text" => "Stop summary after empty delta"}
+             ]
+
       empty_thought_start_events = [
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 0,
-            "step" => %{
-              "type" => "thought",
-              "summary" => [%{"type" => "text", "text" => ""}]
-            }
-          }
-        },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 0,
-            "step" => %{
-              "type" => "thought",
-              "summary" => [%{"type" => "text", "text" => "Stop summary after empty start"}]
-            }
-          }
-        }
+        start_step(0, %{
+          "type" => "thought",
+          "summary" => [%{"type" => "text", "text" => ""}]
+        }),
+        stop_step(0, %{
+          "type" => "thought",
+          "summary" => [%{"type" => "text", "text" => "Stop summary after empty start"}]
+        })
       ]
 
-      {ets_chunks, _} =
-        Enum.reduce(empty_thought_start_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+      {ets_chunks, recovered} =
+        decode_events(empty_thought_start_events, model, init)
 
       assert [%StreamChunk{type: :thinking, text: "Stop summary after empty start"}] = ets_chunks
+
+      assert recovered.completed_steps[0]["summary"] == [
+               %{"type" => "text", "text" => "Stop summary after empty start"}
+             ]
     end
 
-    test "preserves grounding tool_usage when later step usage omits grounding metadata" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "preserves grounding tool_usage when later step usage omits grounding metadata", %{
+      model: model
+    } do
       init = Google.init_stream_state(model, google_api: :interactions)
 
       grounding_stream_events = [
@@ -2228,33 +1779,17 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
             }
           }
         },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 1,
-            "step" => %{"type" => "code_execution_call", "id" => "ce_1"}
-          }
-        },
-        %{
-          event: "interaction.completed",
-          data: %{
-            "event_type" => "interaction.completed",
-            "interaction" => %{"id" => "int_grounding_keep", "status" => "completed"}
-          }
-        }
+        stop_step(1, %{"type" => "code_execution_call", "id" => "ce_1"}),
+        completed_interaction("int_grounding_keep")
       ]
 
       {g_chunks, _} =
-        Enum.reduce(grounding_stream_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(grounding_stream_events, model, init)
 
-      assert List.last(g_chunks).metadata[:usage].tool_usage == %{
-               web_search: %{count: 3, unit: :query},
-               code_execution: %{count: 1, unit: :call}
-             }
+      assert_tool_usage(g_chunks, %{web_search: %{count: 3, unit: :query}}, %{
+        web_search: %{count: 3, unit: :query},
+        code_execution: %{count: 1, unit: :call}
+      })
 
       multi_search_stream_events = [
         %{
@@ -2273,167 +1808,96 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
             }
           }
         },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 1,
-            "step" => %{
-              "type" => "google_search_call",
-              "id" => "gs_2",
-              "arguments" => %{"queries" => ["q2"]}
-            }
-          }
-        },
-        %{
-          event: "interaction.completed",
-          data: %{
-            "event_type" => "interaction.completed",
-            "interaction" => %{"id" => "int_multi_search", "status" => "completed"}
-          }
-        }
+        stop_step(1, %{
+          "type" => "google_search_call",
+          "id" => "gs_2",
+          "arguments" => %{"queries" => ["q2"]}
+        }),
+        completed_interaction("int_multi_search")
       ]
 
       {ms_chunks, _} =
-        Enum.reduce(multi_search_stream_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(multi_search_stream_events, model, init)
 
-      assert List.last(ms_chunks).metadata[:usage].tool_usage == %{
-               web_search: %{count: 2, unit: :query}
-             }
+      assert_tool_usage(ms_chunks, %{web_search: %{count: 1, unit: :query}}, %{
+        web_search: %{count: 2, unit: :query}
+      })
     end
 
-    test "deduplicates delta media and preserves step.stop-only text annotations" do
-      {:ok, model} = ReqLLM.model(@model_id)
+    test "deduplicates delta media and preserves step.stop-only text annotations", %{model: model} do
       init = Google.init_stream_state(model, google_api: :interactions)
 
+      image = %{
+        "type" => "image",
+        "data" => Base.encode64(<<4, 5, 6>>),
+        "mime_type" => "image/png"
+      }
+
       dedup_stop_events = [
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 0,
-            "step" => %{"type" => "model_output"}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{"type" => "text", "text" => "Lead", "annotations" => [%{"id" => "a1"}]}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{
+        start_step(0, %{"type" => "model_output"}),
+        step_delta(0, %{"type" => "text", "text" => "Lead", "annotations" => [%{"id" => "a1"}]}),
+        step_delta(0, image),
+        stop_step(0, %{
+          "type" => "model_output",
+          "content" => [
+            %{
+              "type" => "text",
+              "text" => "Lead",
+              "annotations" => [%{"id" => "a1"}, %{"id" => "a2"}]
+            },
+            %{
               "type" => "image",
               "data" => Base.encode64(<<4, 5, 6>>),
               "mime_type" => "image/png"
             }
-          }
-        },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 0,
-            "step" => %{
-              "type" => "model_output",
-              "content" => [
-                %{
-                  "type" => "text",
-                  "text" => "Lead",
-                  "annotations" => [%{"id" => "a1"}, %{"id" => "a2"}]
-                },
-                %{
-                  "type" => "image",
-                  "data" => Base.encode64(<<4, 5, 6>>),
-                  "mime_type" => "image/png"
-                }
-              ]
-            }
-          }
-        },
-        %{
-          event: "interaction.completed",
-          data: %{
-            "event_type" => "interaction.completed",
-            "interaction" => %{"id" => "int_dedup_stop", "status" => "completed"}
-          }
-        }
+          ]
+        }),
+        completed_interaction("int_dedup_stop")
       ]
 
       {dedup_chunks, _} =
-        Enum.reduce(dedup_stop_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(dedup_stop_events, model, init)
 
-      assert Enum.count(dedup_chunks, &(&1.type == :content_part)) == 1
+      assert [
+               %StreamChunk{type: :content, text: "Lead"},
+               %StreamChunk{type: :meta},
+               %StreamChunk{
+                 type: :content_part,
+                 content_part: %ContentPart{
+                   type: :image,
+                   data: <<4, 5, 6>>,
+                   media_type: "image/png"
+                 }
+               },
+               %StreamChunk{type: :meta},
+               %StreamChunk{type: :meta, metadata: %{terminal?: true, finish_reason: :stop}}
+             ] = dedup_chunks
 
       {:ok, dedup_built} =
-        ResponseBuilder.build_response(
-          dedup_chunks,
-          List.last(dedup_chunks).metadata,
-          context: Context.new([Context.user("Hi")]),
-          model: model
-        )
+        build_media_response(dedup_chunks, model)
 
       assert ReqLLM.Response.annotations(dedup_built) == [%{"id" => "a1"}, %{"id" => "a2"}]
 
       ann_only_stop_events = [
-        %{
-          event: "step.start",
-          data: %{
-            "event_type" => "step.start",
-            "index" => 0,
-            "step" => %{"type" => "model_output"}
-          }
-        },
-        %{
-          event: "step.delta",
-          data: %{
-            "event_type" => "step.delta",
-            "index" => 0,
-            "delta" => %{"type" => "text", "text" => "Streamed"}
-          }
-        },
-        %{
-          event: "step.stop",
-          data: %{
-            "event_type" => "step.stop",
-            "index" => 0,
-            "step" => %{
-              "type" => "model_output",
-              "content" => [
-                %{"type" => "text", "text" => "", "annotations" => [%{"id" => "ann_only"}]}
-              ]
-            }
-          }
-        }
+        start_step(0, %{"type" => "model_output"}),
+        step_delta(0, %{"type" => "text", "text" => "Streamed"}),
+        stop_step(0, %{
+          "type" => "model_output",
+          "content" => [
+            %{"type" => "text", "text" => "", "annotations" => [%{"id" => "ann_only"}]}
+          ]
+        })
       ]
 
       {ann_only_chunks, ann_only_state} =
-        Enum.reduce(ann_only_stop_events, {[], init}, fn ev, {acc, st} ->
-          {new_chunks, next_st} = Google.decode_stream_event(ev, model, st)
-          {acc ++ new_chunks, next_st}
-        end)
+        decode_events(ann_only_stop_events, model, init)
 
       assert ann_only_state.rev_annotations == [%{"id" => "ann_only"}]
 
-      assert Enum.any?(
-               ann_only_chunks,
-               &match?(
-                 %StreamChunk{type: :meta, metadata: %{annotations: [%{"id" => "ann_only"}]}},
-                 &1
-               )
-             )
+      assert [
+               %StreamChunk{type: :content, text: "Streamed"},
+               %StreamChunk{type: :meta, metadata: %{annotations: [%{"id" => "ann_only"}]}}
+             ] = ann_only_chunks
 
       assert ann_only_state.completed_steps[0] == %{
                "type" => "model_output",

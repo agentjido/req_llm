@@ -1,9 +1,8 @@
 defmodule ReqLLM.Coverage.Inference.ComprehensiveTest do
   use ExUnit.Case, async: false
 
-  import ReqLLM.Test.Helpers
-
   alias ReqLLM.{Context, Response, StreamResponse}
+  alias ReqLLM.ProviderTest.Inference
   alias ReqLLM.Test.CompatibilityScenario
 
   @moduletag :coverage
@@ -13,47 +12,31 @@ defmodule ReqLLM.Coverage.Inference.ComprehensiveTest do
 
   @tag CompatibilityScenario.tag!(:basic)
   test "generates text" do
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               model(),
-               "Reply with only INFERENCE_OK.",
-               options("basic", temperature: 0.0)
-             )
+    text =
+      Inference.generate_text(
+        model(),
+        "Reply with only INFERENCE_OK.",
+        options("basic", temperature: 0.0)
+      )
 
-    assert Response.text(response) == "INFERENCE_OK"
-    assert response.usage.input_tokens > 0
-    assert response.usage.output_tokens > 0
+    assert text == "INFERENCE_OK"
   end
 
   @tag CompatibilityScenario.tag!(:streaming)
   test "streams text and usage" do
-    assert {:ok, stream} =
-             ReqLLM.stream_text(
-               model(),
-               "Reply with only STREAM_OK.",
-               options("streaming", temperature: 0.0)
-             )
+    text =
+      Inference.stream_text(
+        model(),
+        "Reply with only STREAM_OK.",
+        options("streaming", temperature: 0.0)
+      )
 
-    assert {:ok, response} = StreamResponse.to_response(stream)
-    assert Response.text(response) == "STREAM_OK"
-    assert response.usage.input_tokens > 0
-    assert response.usage.output_tokens > 0
+    assert text == "STREAM_OK"
   end
 
   @tag CompatibilityScenario.tag!(:usage)
   test "returns token usage" do
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               model(),
-               "Reply with one word.",
-               options("usage")
-             )
-
-    assert response.usage.input_tokens > 0
-    assert response.usage.output_tokens > 0
-
-    assert response.usage.total_tokens ==
-             response.usage.input_tokens + response.usage.output_tokens
+    Inference.assert_usage(model(), options("usage"))
   end
 
   @tag CompatibilityScenario.tag!(:reasoning)
@@ -147,14 +130,7 @@ defmodule ReqLLM.Coverage.Inference.ComprehensiveTest do
 
   @tag CompatibilityScenario.tag!(:token_limit)
   test "honors a small token limit" do
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               model(),
-               "Write a long list of numbers.",
-               options("token_limit", max_tokens: 16)
-             )
-
-    assert response.usage.output_tokens <= 16
+    Inference.assert_token_limit(model(), options("token_limit", max_tokens: 16))
   end
 
   defp model do
@@ -162,21 +138,7 @@ defmodule ReqLLM.Coverage.Inference.ComprehensiveTest do
   end
 
   defp options(fixture, extra \\ []) do
-    opts =
-      Keyword.merge(
-        [
-          max_tokens: 256,
-          reasoning_effort: :minimal,
-          max_retries: 0,
-          provider_options: [
-            inference_environment: "fixture",
-            inference_task_id: "reqllm-#{fixture}"
-          ]
-        ],
-        extra
-      )
-
-    fixture_opts(fixture, opts)
+    Inference.options(fixture, "reqllm-", [max_tokens: 256, reasoning_effort: :minimal], extra)
   end
 
   defp add_tool do

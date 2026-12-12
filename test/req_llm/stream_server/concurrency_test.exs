@@ -57,20 +57,30 @@ defmodule ReqLLM.StreamServer.ConcurrencyTest do
       server = start_server()
       _task = mock_http_task(server)
 
-      next_task = Task.async(fn -> StreamServer.next(server, 1000) end)
-      metadata_task = Task.async(fn -> StreamServer.await_metadata(server, 1000) end)
+      first = Task.async(fn -> StreamServer.next(server, 1000) end)
+      assert :ok = await_waiting_callers(server, [:next])
 
+      metadata_task = Task.async(fn -> StreamServer.await_metadata(server, 1000) end)
       assert :ok = await_waiting_callers(server, [:next, :metadata])
 
-      content_data = ~s(data: {"choices": [{"delta": {"content": "text"}}]}\n\n)
+      second = Task.async(fn -> StreamServer.next(server, 1000) end)
+      assert :ok = await_waiting_callers(server, [:next, :metadata, :next])
+
+      content_data = """
+      data: {"choices": [{"delta": {"content": "text"}}]}
+
+      data: {"choices": [{"delta": {"content": "more"}}]}
+
+      """
+
       usage_data = ~s(data: {"usage": {"prompt_tokens": 10, "completion_tokens": 32}}\n\n)
 
       assert :ok = GenServer.call(server, {:http_event, {:data, content_data}})
+      assert :ok = await_waiting_callers(server, [:metadata])
       assert :ok = GenServer.call(server, {:http_event, {:data, usage_data}})
       assert :ok = GenServer.call(server, {:http_event, :done})
 
-      assert {:ok, chunk} = Task.await(next_task)
-      assert chunk.text == "text"
+      assert [{:ok, %{text: "text"}}, {:ok, %{text: "more"}}] = Task.await_many([first, second])
 
       assert {:ok, metadata} = Task.await(metadata_task)
       assert metadata.status == nil
@@ -134,23 +144,6 @@ defmodule ReqLLM.StreamServer.ConcurrencyTest do
       assert Process.alive?(server)
 
       StreamServer.cancel(server)
-    end
-  end
-
-  defp wait_for_backpressure(server, attempts \\ 100)
-
-  defp wait_for_backpressure(_server, 0) do
-    flunk("StreamServer did not apply backpressure")
-  end
-
-  defp wait_for_backpressure(server, attempts) do
-    state = :sys.get_state(server)
-
-    if state.blocked_http_event && :queue.len(state.queue) == 1 do
-      :ok
-    else
-      Process.sleep(10)
-      wait_for_backpressure(server, attempts - 1)
     end
   end
 end

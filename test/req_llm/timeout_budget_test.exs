@@ -7,17 +7,7 @@ defmodule ReqLLM.TimeoutBudgetTest do
   alias ReqLLM.TimeoutBudget
 
   setup do
-    total_timeout = Application.get_env(:req_llm, :total_timeout)
-    stream_idle_timeout = Application.get_env(:req_llm, :stream_idle_timeout)
-
-    on_exit(fn ->
-      restore_env(:total_timeout, total_timeout)
-      restore_env(:stream_idle_timeout, stream_idle_timeout)
-    end)
-
-    Application.delete_env(:req_llm, :total_timeout)
-    Application.delete_env(:req_llm, :stream_idle_timeout)
-    :ok
+    ReqLLM.TestSupport.ApplicationConfig.isolate!([:total_timeout, :stream_idle_timeout])
   end
 
   test "preserves unlimited and legacy defaults when options are omitted" do
@@ -52,88 +42,57 @@ defmodule ReqLLM.TimeoutBudgetTest do
     end
   end
 
-  test "bounds retries within the total deadline" do
-    attempts = :atomics.new(1, [])
+  test "an expired deadline stops a buffered request before dispatch" do
+    deadline = %{timeout: 80, expires_at: System.monotonic_time(:millisecond) - 1}
 
     request =
       Request.new(
         url: "https://example.invalid",
-        max_retries: 3,
-        adapter: fn _request ->
-          :atomics.add(attempts, 1, 1)
-          Process.sleep(50)
-          {:error, %Mint.TransportError{reason: :closed}}
-        end
+        adapter: fn _ -> flunk("expired request reached the adapter") end
       )
 
     assert {:error, %ReqLLM.Error.API.Timeout{kind: :total, timeout: 80}} =
-             run_request(request, TimeoutBudget.deadline(total_timeout: 80))
+             Client.request(request, deadline: deadline)
+  end
 
-    assert :atomics.get(attempts, 1) == 2
+  test "bounds retries within the total deadline" do
+    assert {{:error, %ReqLLM.Error.API.Timeout{kind: :total, timeout: 80}}, 2} =
+             run_attempts(80, [max_retries: 3], fn _ ->
+               Process.sleep(50)
+               {:error, %Mint.TransportError{reason: :closed}}
+             end)
   end
 
   test "stops retrying once the deadline passes, even when the caller wakes late" do
-    attempts = :atomics.new(1, [])
     caller = self()
+    suspender = Task.async(fn -> suspend_until_worker_exits(caller) end)
 
-    starver =
-      spawn(fn ->
-        receive do
-          :attempt_started ->
-            :erlang.suspend_process(caller)
-            Process.sleep(500)
-            :erlang.resume_process(caller)
-        end
-      end)
+    assert {{:error, %ReqLLM.Error.API.Timeout{kind: :total, timeout: 100}}, 1} =
+             run_attempts(100, [max_retries: 3], fn attempt ->
+               if attempt == 1, do: send(suspender.pid, {:attempt_started, self()})
+               Process.sleep(150)
+               {:error, %Mint.TransportError{reason: :timeout}}
+             end)
 
-    request =
-      Request.new(
-        url: "https://example.invalid",
-        max_retries: 3,
-        adapter: fn _request ->
-          if :atomics.add_get(attempts, 1, 1) == 1, do: send(starver, :attempt_started)
-          Process.sleep(150)
-          {:error, %Mint.TransportError{reason: :timeout}}
-        end
-      )
-
-    assert {:error, _timeout} =
-             run_request(request, TimeoutBudget.deadline(total_timeout: 100))
-
-    assert :atomics.get(attempts, 1) == 1
+    assert :ok = Task.await(suspender)
   end
 
   test "does not retry when the requested delay exceeds the remaining budget" do
-    request =
-      Request.new(
-        url: "https://example.invalid",
-        retry: fn _, _ -> {:delay, 5_000} end,
-        adapter: fn _request -> {:error, %Mint.TransportError{reason: :closed}} end
-      )
+    opts = [
+      retry: fn _, _ -> {:delay, 5_000} end,
+      on_retry: fn _ -> flunk("scheduled a retry beyond the deadline") end
+    ]
 
-    assert {:error, %Mint.TransportError{reason: :closed}} =
-             run_request(request, TimeoutBudget.deadline(total_timeout: 1_000))
+    assert {{:error, %Mint.TransportError{reason: :closed}}, 1} =
+             run_attempts(1_000, opts, fn _ -> {:error, %Mint.TransportError{reason: :closed}} end)
   end
 
   test "allows a retry that succeeds before the deadline" do
-    attempts = :atomics.new(1, [])
-
-    request =
-      Request.new(
-        url: "https://example.invalid",
-        max_retries: 1,
-        adapter: fn _request ->
-          case :atomics.add_get(attempts, 1, 1) do
-            1 -> {:error, %Mint.TransportError{reason: :closed}}
-            2 -> {:ok, HTTPResponse.new(status: 200)}
-          end
-        end
-      )
-
-    assert {:ok, %HTTPResponse{status: 200}} =
-             run_request(request, TimeoutBudget.deadline(total_timeout: 1_000))
-
-    assert :atomics.get(attempts, 1) == 2
+    assert {{:ok, %HTTPResponse{status: 200}}, 2} =
+             run_attempts(1_000, [max_retries: 1], fn
+               1 -> {:error, %Mint.TransportError{reason: :closed}}
+               2 -> {:ok, HTTPResponse.new(status: 200)}
+             end)
   end
 
   test "preserves request exceptions under a finite budget" do
@@ -236,10 +195,28 @@ defmodule ReqLLM.TimeoutBudgetTest do
     end
   end
 
+  defp run_attempts(timeout, opts, response) do
+    count = :atomics.new(1, [])
+    adapter = fn _ -> response.(:atomics.add_get(count, 1, 1)) end
+    request = Request.new([url: "https://example.invalid", adapter: adapter] ++ opts)
+    result = run_request(request, TimeoutBudget.deadline(total_timeout: timeout))
+    {result, :atomics.get(count, 1)}
+  end
+
+  defp suspend_until_worker_exits(caller) do
+    assert_receive {:attempt_started, worker}, 1_000
+    ref = Process.monitor(worker)
+    :erlang.suspend_process(caller)
+
+    try do
+      assert_receive {:DOWN, ^ref, :process, ^worker, :normal}, 1_000
+      :ok
+    after
+      :erlang.resume_process(caller)
+    end
+  end
+
   defp run_request(request, deadline) do
     TimeoutBudget.run(deadline, &Client.request(request, deadline: &1))
   end
-
-  defp restore_env(key, nil), do: Application.delete_env(:req_llm, key)
-  defp restore_env(key, value), do: Application.put_env(:req_llm, key, value)
 end

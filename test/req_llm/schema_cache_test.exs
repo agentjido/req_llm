@@ -28,16 +28,18 @@ defmodule ReqLLM.SchemaCacheTest do
     assert :erlang.phash2(first_schema) == :erlang.phash2(second_schema)
     assert {:ok, %{"value" => 6089}} = Schema.validate(%{"value" => 6089}, first_schema)
     assert {:ok, %{"value" => 22_462}} = Schema.validate(%{"value" => 22_462}, second_schema)
+    assert {:error, _} = Schema.validate(%{"value" => 6089}, second_schema)
+    assert {:error, _} = Schema.validate(%{"value" => 22_462}, first_schema)
     assert :ets.info(@cache_table, :size) == 2
   end
 
   test "reuses cached compiled schema on cache hit" do
     schema = collision_schema(1)
 
-    assert {:ok, _data} = Schema.validate(%{"value" => 1}, schema)
+    assert {:ok, %{"value" => 1}} = Schema.validate(%{"value" => 1}, schema)
     assert [{^schema, cached_root}] = :ets.lookup(@cache_table, schema)
 
-    assert {:ok, _data} = Schema.validate(%{"value" => 1}, schema)
+    assert {:ok, %{"value" => 1}} = Schema.validate(%{"value" => 1}, schema)
     assert [{^schema, ^cached_root}] = :ets.lookup(@cache_table, schema)
   end
 
@@ -87,6 +89,7 @@ defmodule ReqLLM.SchemaCacheTest do
       )
       |> Enum.to_list()
 
+    assert length(results) == 50
     assert Enum.all?(results, &match?({:ok, {:ok, %{}}}, &1))
     assert schema_cache_bytes() <= Application.fetch_env!(:req_llm, :schema_cache_max_bytes)
   end

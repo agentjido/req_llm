@@ -6,6 +6,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
   alias ReqLLM.Context
   alias ReqLLM.Streaming.FinchClient
   alias ReqLLM.Streaming.Fixtures.HTTPContext
+  alias ReqLLM.Test.EventStreamServer
 
   defmodule StreamingRouter do
     use Plug.Router
@@ -14,6 +15,8 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     plug(:dispatch)
 
     post "/stream" do
+      {:ok, _body, conn} = Plug.Conn.read_body(conn)
+
       conn =
         conn
         |> Plug.Conn.put_resp_content_type("text/event-stream")
@@ -46,32 +49,20 @@ defmodule ReqLLM.Streaming.FinchClientTest do
   end
 
   setup do
-    adapter_config = Application.get_env(:req_llm, :finch_request_adapter)
-    finch_config = Application.get_env(:req_llm, :finch)
-    stream_pool_timeout_config = Application.get_env(:req_llm, :stream_pool_timeout)
-    stream_pool_strategy_config = Application.get_env(:req_llm, :stream_pool_strategy)
-    fixtures_mode = System.get_env("REQ_LLM_FIXTURES_MODE")
-    openai_api_key = System.get_env("OPENAI_API_KEY")
+    ReqLLM.TestSupport.ApplicationConfig.restore_on_exit([
+      :finch_request_adapter,
+      :finch,
+      :stream_pool_timeout,
+      :stream_pool_strategy
+    ])
 
+    ReqLLM.Test.Env.isolate!(["REQ_LLM_FIXTURES_MODE", "OPENAI_API_KEY"])
     System.put_env("REQ_LLM_FIXTURES_MODE", "replay")
     System.put_env("OPENAI_API_KEY", "test-streaming-key")
-
-    on_exit(fn ->
-      restore_app_env(:finch_request_adapter, adapter_config)
-      restore_app_env(:finch, finch_config)
-      restore_app_env(:stream_pool_timeout, stream_pool_timeout_config)
-      restore_app_env(:stream_pool_strategy, stream_pool_strategy_config)
-      restore_system_env("REQ_LLM_FIXTURES_MODE", fixtures_mode)
-      restore_system_env("OPENAI_API_KEY", openai_api_key)
-    end)
-
-    :ok
   end
 
   test "applies nested hooks once and preserves stream transport options" do
-    old = Application.get_env(:req_llm, :stream_receive_timeout)
-    on_exit(fn -> restore_app_env(:stream_receive_timeout, old) end)
-    Application.put_env(:req_llm, :stream_receive_timeout, 41_500)
+    ReqLLM.TestSupport.ApplicationConfig.put_env(stream_receive_timeout: 41_500)
     owner = self()
 
     adapter = fn request, acc, callback ->
@@ -174,30 +165,15 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
   end
 
-  defp restore_app_env(key, nil), do: Application.delete_env(:req_llm, key)
-  defp restore_app_env(key, value), do: Application.put_env(:req_llm, key, value)
-  defp restore_system_env(key, nil), do: System.delete_env(key)
-  defp restore_system_env(key, value), do: System.put_env(key, value)
+  defp start_router do
+    server =
+      start_supervised!(
+        {Bandit, plug: StreamingRouter, port: 0, ip: {127, 0, 0, 1}, startup_log: false}
+      )
 
-  defp reserve_port do
-    {:ok, socket} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
-    {:ok, port} = :inet.port(socket)
-    :ok = :gen_tcp.close(socket)
+    {:ok, {_, port}} = ThousandIsland.listener_info(server)
     port
   end
-
-  defp wait_until(fun, attempts \\ 20)
-
-  defp wait_until(fun, attempts) when attempts > 0 do
-    if fun.() do
-      true
-    else
-      Process.sleep(25)
-      wait_until(fun, attempts - 1)
-    end
-  end
-
-  defp wait_until(_fun, 0), do: false
 
   describe "HTTPContext" do
     test "creates new context with basic info" do
@@ -306,42 +282,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
   end
 
   describe "start_stream/5 error handling" do
-    defmodule MockStreamServer do
-      use GenServer
-
-      def start_link do
-        GenServer.start_link(__MODULE__, [])
-      end
-
-      def init(_), do: {:ok, []}
-
-      def handle_call({:http_event, _event}, _from, state) do
-        {:reply, :ok, state}
-      end
-    end
-
-    defmodule EventStreamServer do
-      use GenServer
-
-      def start_link do
-        GenServer.start_link(__MODULE__, [])
-      end
-
-      def events(pid) do
-        GenServer.call(pid, :events)
-      end
-
-      def init(_), do: {:ok, []}
-
-      def handle_call(:events, _from, state) do
-        {:reply, Enum.reverse(state), state}
-      end
-
-      def handle_call({:http_event, event}, _from, state) do
-        {:reply, :ok, [event | state]}
-      end
-    end
-
     defmodule ErrorProvider do
       def prepare_request(_op, _model, _input, _opts), do: {:error, :boom}
     end
@@ -351,7 +291,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
         {:ok,
          ReqLLM.HTTP.Request.new(
            method: :post,
-           url: "https://example.com/stream",
+           url: Keyword.get(opts, :stream_url, "https://example.invalid/stream"),
            headers: [{"content-type", "application/json"}],
            body: String.duplicate("x", 70_000),
            options: Map.new(opts)
@@ -370,7 +310,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
         {:ok,
          ReqLLM.HTTP.Request.new(
            method: :post,
-           url: "https://example.com/stream",
+           url: Keyword.get(opts, :stream_url, "https://example.invalid/stream"),
            headers: [{"content-type", "application/json"}],
            body: body,
            options: Map.new(opts)
@@ -396,7 +336,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     test "returns error when provider module doesn't exist" do
-      {:ok, stream_server} = MockStreamServer.start_link()
+      {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
 
       result =
@@ -412,7 +352,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     test "successfully creates HTTPContext with proper structure" do
-      {:ok, stream_server} = MockStreamServer.start_link()
+      {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
       {:ok, context} = Context.normalize("Test")
 
@@ -421,11 +361,12 @@ defmodule ReqLLM.Streaming.FinchClientTest do
           ReqLLM.Providers.OpenAI,
           model,
           context,
-          [],
+          [http_options: [adapter: &EventStreamServer.done/3]],
           stream_server
         )
 
       assert {:ok, task_pid, http_context, canonical_json} = result
+      assert :ok = EventStreamServer.await(task_pid)
       assert is_pid(task_pid)
       assert %HTTPContext{} = http_context
       assert is_map(canonical_json)
@@ -436,7 +377,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     test "accepts iodata request bodies from provider prepare_request" do
-      {:ok, stream_server} = MockStreamServer.start_link()
+      {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
 
       assert {:ok, task_pid, http_context, canonical_json} =
@@ -444,11 +385,16 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  IodataBodyProvider,
                  %LLMDB.Model{provider: :test, id: "test"},
                  context,
-                 [receive_timeout: 10, max_retries: 0],
+                 [
+                   stream_url: "http://127.0.0.1:#{start_router()}/stream",
+                   receive_timeout: 1_000,
+                   max_retries: 0
+                 ],
                  stream_server,
                  ReqLLM.MissingFinch
                )
 
+      assert {:error, _} = EventStreamServer.await(task_pid)
       assert is_pid(task_pid)
       assert %HTTPContext{} = http_context
       assert canonical_json["stream"] == true
@@ -456,7 +402,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     test "returns provider_build_failed when provider prepare_request returns an error" do
-      {:ok, stream_server} = MockStreamServer.start_link()
+      {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
 
       assert {:error, {:provider_build_failed, :boom}} =
@@ -540,7 +486,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     test "allows large request bodies when finch pool config is missing" do
       Application.put_env(:req_llm, :finch, [])
 
-      {:ok, stream_server} = MockStreamServer.start_link()
+      {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
 
       assert {:ok, task_pid, http_context, canonical_json} =
@@ -548,10 +494,15 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  LargeBodyProvider,
                  %LLMDB.Model{provider: :test, id: "test"},
                  context,
-                 [receive_timeout: 10, max_retries: 0],
+                 [
+                   stream_url: "http://127.0.0.1:#{start_router()}/stream",
+                   receive_timeout: 1_000,
+                   max_retries: 0
+                 ],
                  stream_server
                )
 
+      assert :ok = EventStreamServer.await(task_pid)
       assert is_pid(task_pid)
       assert %HTTPContext{} = http_context
       assert canonical_json[:raw_body] != nil
@@ -560,7 +511,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     test "accepts iodata request bodies when validating stream request size" do
       Application.put_env(:req_llm, :finch, [])
 
-      {:ok, stream_server} = MockStreamServer.start_link()
+      {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
 
       assert {:ok, task_pid, _http_context, canonical_json} =
@@ -568,10 +519,15 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  IodataBodyProvider,
                  %LLMDB.Model{provider: :test, id: "test"},
                  context,
-                 [receive_timeout: 10, max_retries: 0],
+                 [
+                   stream_url: "http://127.0.0.1:#{start_router()}/stream",
+                   receive_timeout: 1_000,
+                   max_retries: 0
+                 ],
                  stream_server
                )
 
+      assert :ok = EventStreamServer.await(task_pid)
       assert is_pid(task_pid)
       assert canonical_json["stream"] == true
       assert canonical_json["messages"] == [%{"role" => "user", "content" => "Test"}]
@@ -580,7 +536,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     test "allows large request bodies when finch config cannot be parsed" do
       Application.put_env(:req_llm, :finch, :invalid_config)
 
-      {:ok, stream_server} = MockStreamServer.start_link()
+      {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
 
       assert {:ok, task_pid, _http_context, _canonical_json} =
@@ -588,23 +544,27 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  LargeBodyProvider,
                  %LLMDB.Model{provider: :test, id: "test"},
                  context,
-                 [receive_timeout: 10, max_retries: 0],
+                 [
+                   stream_url: "http://127.0.0.1:#{start_router()}/stream",
+                   receive_timeout: 1_000,
+                   max_retries: 0
+                 ],
                  stream_server
                )
 
+      assert :ok = EventStreamServer.await(task_pid)
       assert is_pid(task_pid)
     end
 
     test "uses the selected Finch instance and preserves tagged pool capacity" do
       finch_name = __MODULE__.CustomFinch
-      port = reserve_port()
+      port = start_router()
       stream_url = "http://127.0.0.1:#{port}/stream"
       original_pool = Finch.Pool.new(stream_url, tag: :custom)
       pool_config = [size: 1, count: 2]
       finch_config = [name: finch_name, pools: %{original_pool => pool_config}]
 
       start_supervised!({Finch, finch_config})
-      start_supervised!({Bandit, plug: StreamingRouter, port: port})
       Application.put_env(:req_llm, :finch, finch_config)
 
       {:ok, stream_server} = EventStreamServer.start_link()
@@ -634,8 +594,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     test "forwards successful HTTP streaming events through the stream server" do
-      port = reserve_port()
-      start_supervised!({Bandit, plug: StreamingRouter, port: port})
+      port = start_router()
 
       {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
@@ -655,16 +614,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
       assert %HTTPContext{} = http_context
       assert canonical_json["thinking"]["type"] == "enabled"
 
-      assert wait_until(fn ->
-               events = EventStreamServer.events(stream_server)
-
-               Enum.any?(events, &match?({:status, 200}, &1)) and
-                 Enum.any?(events, &match?({:data, _}, &1))
-             end)
-
-      monitor_ref = Process.monitor(task_pid)
-      assert_receive {:DOWN, ^monitor_ref, :process, ^task_pid, _}, 1_000
-
+      assert :ok = EventStreamServer.await(task_pid)
       events = EventStreamServer.events(stream_server)
 
       assert Enum.any?(events, &match?({:status, 200}, &1))
@@ -673,6 +623,16 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     test "forwards retry stream errors through the stream server" do
+      {:ok, listener} = :gen_tcp.listen(0, [:binary, ip: {127, 0, 0, 1}, active: false])
+      {:ok, port} = :inet.port(listener)
+
+      peer =
+        Task.async(fn ->
+          {:ok, socket} = :gen_tcp.accept(listener, 5_000)
+          {:ok, _request} = :gen_tcp.recv(socket, 0, 5_000)
+          :gen_tcp.close(socket)
+        end)
+
       {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
       model = %LLMDB.Model{provider: :test, id: "test"}
@@ -685,18 +645,18 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                      model,
                      context,
                      [
-                       stream_url: "http://127.0.0.1:1/stream",
+                       stream_url: "http://127.0.0.1:#{port}/stream",
                        max_retries: 0,
-                       receive_timeout: 10
+                       receive_timeout: 1_000
                      ],
                      stream_server
                    )
 
           assert is_pid(task_pid)
 
-          assert wait_until(fn ->
-                   Enum.any?(EventStreamServer.events(stream_server), &match?({:error, _}, &1))
-                 end)
+          assert {:error, reason} = EventStreamServer.await(task_pid)
+          assert :ok = Task.await(peer)
+          assert [{:error, ^reason}] = EventStreamServer.events(stream_server)
         end)
 
       assert log =~ "Finch streaming transport failed"
@@ -704,8 +664,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     test "classifies streamed 429 and 503 responses without false Finch errors" do
-      port = reserve_port()
-      start_supervised!({Bandit, plug: StreamingRouter, port: port})
+      port = start_router()
 
       {:ok, context} = Context.normalize("Test")
       model = %LLMDB.Model{provider: :test, id: "test"}
@@ -730,8 +689,8 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                        stream_server
                      )
 
-            monitor_ref = Process.monitor(task_pid)
-            assert_receive {:DOWN, ^monitor_ref, :process, ^task_pid, :normal}, 1_000
+            assert {:error, %ReqLLM.Error.API.Request{status: ^status}} =
+                     EventStreamServer.await(task_pid)
           end)
 
         assert log =~ "Streaming provider/API request failed"
@@ -754,8 +713,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     test "keeps terminal metadata accessible after a streamed API failure" do
-      port = reserve_port()
-      start_supervised!({Bandit, plug: StreamingRouter, port: port})
+      port = start_router()
 
       {:ok, context} = Context.normalize("Test")
       model = %LLMDB.Model{provider: :test, id: "test"}
@@ -831,9 +789,8 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  stream_server
                )
 
-      ref = Process.monitor(task_pid)
-      assert_receive {:seen_receive_timeout, 123_456}, 1_000
-      assert_receive {:DOWN, ^ref, :process, ^task_pid, :normal}, 1_000
+      assert :ok = EventStreamServer.await(task_pid)
+      assert_received {:seen_receive_timeout, 123_456}
 
       attempts = :atomics.new(1, [])
 
@@ -857,14 +814,14 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  stream_server
                )
 
-      budget_ref = Process.monitor(budget_task)
-      assert_receive {:DOWN, ^budget_ref, :process, ^budget_task, :normal}, 1_000
+      assert {:error, %ReqLLM.Error.API.Request{status: 429}} =
+               EventStreamServer.await(budget_task)
+
       assert :atomics.get(attempts, 1) == 1
     end
 
     test "captures finch process exits as stream server errors" do
-      port = reserve_port()
-      start_supervised!({Bandit, plug: StreamingRouter, port: port})
+      port = start_router()
 
       {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
@@ -883,122 +840,95 @@ defmodule ReqLLM.Streaming.FinchClientTest do
 
       assert is_pid(task_pid)
 
-      assert wait_until(fn ->
-               Enum.any?(EventStreamServer.events(stream_server), &match?({:error, _}, &1))
-             end)
+      assert {:error, reason} = EventStreamServer.await(task_pid)
+      assert [{:error, ^reason}] = EventStreamServer.events(stream_server)
     end
+  end
+
+  @providers [
+    {:openai, "gpt-4", "https://api.openai.com/v1/chat/completions"},
+    {:anthropic, "claude-sonnet-4-5", "https://api.anthropic.com/v1/messages"},
+    {:google, "gemini-2.5-flash",
+     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent"},
+    {:groq, "llama-3.1-8b-instant", "https://api.groq.com/openai/v1/chat/completions"},
+    {:openrouter, "openai/gpt-4", "https://openrouter.ai/api/v1/chat/completions"},
+    {:xai, "grok-3", "https://api.x.ai/v1/chat/completions"}
+  ]
+
+  defp prepare(provider, id, opts \\ []) do
+    {:ok, host} = ReqLLM.provider(provider)
+    model = ReqLLM.model!(%{provider: provider, id: id})
+    {:ok, context} = Context.normalize("Hello world")
+
+    assert {:ok, request, http, canonical} =
+             FinchClient.build_stream_request(
+               host,
+               model,
+               context,
+               [api_key: "fixture-only"] ++ opts,
+               ReqLLM.Finch
+             )
+
+    {request, http, canonical}
   end
 
   describe "provider URL and endpoint mapping" do
     test "maps provider modules to correct base URLs" do
-      providers_and_expected_urls = [
-        {ReqLLM.Providers.OpenAI, "https://api.openai.com/v1", "/chat/completions"},
-        {ReqLLM.Providers.Anthropic, "https://api.anthropic.com", "/v1/messages"},
-        {ReqLLM.Providers.Google, "https://generativelanguage.googleapis.com/v1beta",
-         "/chat/completions"},
-        {ReqLLM.Providers.Groq, "https://api.groq.com/openai/v1", "/chat/completions"},
-        {ReqLLM.Providers.OpenRouter, "https://openrouter.ai/api/v1", "/chat/completions"},
-        {ReqLLM.Providers.Xai, "https://api.x.ai/v1", "/chat/completions"}
-      ]
-
-      Enum.each(providers_and_expected_urls, fn {provider_mod, base_url, endpoint} ->
-        expected_full_url = "#{base_url}#{endpoint}"
-
-        assert is_atom(provider_mod)
-        assert String.starts_with?(base_url, "https://")
-        assert String.starts_with?(endpoint, "/")
-        assert String.contains?(expected_full_url, "api")
-      end)
+      for {provider, id, url} <- @providers do
+        {request, http, _} = prepare(provider, id)
+        assert request.method == "POST"
+        assert http.url == url
+      end
     end
   end
 
   describe "request body structure" do
     test "fallback body builder creates valid streaming JSON" do
-      {:ok, _context} = Context.normalize("Hello world")
-
-      expected_structure = %{
-        "model" => "gpt-4",
-        "messages" => [
-          %{
-            "role" => "user",
-            "content" => "Hello world"
-          }
-        ],
-        "stream" => true,
-        "temperature" => 0.7,
-        "max_tokens" => 100
-      }
-
-      json_string = Jason.encode!(expected_structure)
-      decoded = Jason.decode!(json_string)
-
+      {request, _, canonical} = prepare(:openai, "gpt-4", temperature: 0.7, max_tokens: 100)
+      decoded = Jason.decode!(request.body)
+      assert decoded == canonical
       assert decoded["model"] == "gpt-4"
       assert decoded["stream"] == true
       assert decoded["temperature"] == 0.7
       assert decoded["max_tokens"] == 100
-      assert is_list(decoded["messages"])
-      assert length(decoded["messages"]) == 1
-
-      message = List.first(decoded["messages"])
-      assert message["role"] == "user"
-      assert message["content"] == "Hello world"
+      assert [%{"role" => "user", "content" => "Hello world"}] = decoded["messages"]
     end
 
     test "validates streaming headers are set correctly" do
-      expected_headers = %{
-        "Accept" => "text/event-stream",
-        "Content-Type" => "application/json",
-        "Cache-Control" => "no-cache"
-      }
+      {request, _, _} =
+        prepare(:openai, "gpt-4", http_options: [headers: [{"cache-control", "no-cache"}]])
 
-      assert expected_headers["Accept"] == "text/event-stream"
-      assert expected_headers["Content-Type"] == "application/json"
-      assert expected_headers["Cache-Control"] == "no-cache"
+      assert {"accept", "text/event-stream"} in request.headers
+      assert {"content-type", "application/json"} in request.headers
+      assert {"cache-control", "no-cache"} in request.headers
     end
   end
 
   describe "authentication header formats" do
     test "documents expected authentication patterns" do
-      auth_patterns = [
-        {:openai, "Authorization", "Bearer sk-..."},
-        {:anthropic, "x-api-key", "anthropic-key..."},
-        {:google, "x-goog-api-key", "google-api-key..."},
-        {:groq, "Authorization", "Bearer gsk_..."},
-        {:openrouter, "Authorization", "Bearer sk-or-..."},
-        {:xai, "Authorization", "Bearer xai-..."}
-      ]
+      for {provider, id, _url} <- @providers do
+        {request, _, _} = prepare(provider, id)
 
-      Enum.each(auth_patterns, fn {provider, header_name, pattern} ->
-        assert is_atom(provider)
-        assert is_binary(header_name)
-        assert is_binary(pattern)
+        auth =
+          Enum.filter(request.headers, fn {k, _} ->
+            k in ["x-api-key", "x-goog-api-key", "authorization"]
+          end)
 
-        case provider do
-          :anthropic -> assert header_name == "x-api-key"
-          :google -> assert header_name == "x-goog-api-key"
-          _ -> assert header_name == "Authorization" and String.starts_with?(pattern, "Bearer ")
-        end
-      end)
+        expected =
+          case provider do
+            :anthropic -> {"x-api-key", "fixture-only"}
+            :google -> {"x-goog-api-key", "fixture-only"}
+            _ -> {"authorization", "Bearer fixture-only"}
+          end
+
+        assert {provider, auth} == {provider, [expected]}
+      end
     end
   end
 
   describe "safe_http_event/2 graceful termination handling" do
-    defmodule TerminatingStreamServer do
-      use GenServer
-
-      def start_link(opts \\ []) do
-        GenServer.start_link(__MODULE__, opts)
-      end
-
-      def init(opts), do: {:ok, opts}
-
-      def handle_call({:http_event, _event}, _from, state) do
-        {:reply, :ok, state}
-      end
-    end
-
     test "handles :noproc when server is already dead" do
-      {:ok, pid} = TerminatingStreamServer.start_link()
+      {:ok, pid} = EventStreamServer.start_link()
       GenServer.stop(pid)
 
       result =
@@ -1012,31 +942,31 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
 
     test "FinchClient callback does not crash when server terminates" do
-      {:ok, stream_server} = TerminatingStreamServer.start_link()
+      {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
       {:ok, context} = Context.normalize("Test")
 
-      {:ok, task_pid, _http_context, _canonical_json} =
-        FinchClient.start_stream(
-          ReqLLM.Providers.OpenAI,
-          model,
-          context,
-          [],
-          stream_server
-        )
+      owner = self()
 
-      GenServer.stop(stream_server)
-
-      ref = Process.monitor(task_pid)
-      Process.unlink(task_pid)
-      Process.exit(task_pid, :kill)
-
-      receive do
-        {:DOWN, ^ref, :process, ^task_pid, reason} ->
-          assert reason in [:killed, :noproc]
-      after
-        1000 -> flunk("Task did not terminate")
+      adapter = fn request, acc, callback ->
+        send(owner, {:ready, self()})
+        assert_receive :release, 1_000
+        EventStreamServer.done(request, acc, callback)
       end
+
+      assert {:ok, task_pid, _, _} =
+               FinchClient.start_stream(
+                 ReqLLM.Providers.OpenAI,
+                 model,
+                 context,
+                 [http_options: [adapter: adapter]],
+                 stream_server
+               )
+
+      assert_receive {:ready, ^task_pid}, 1_000
+      :ok = GenServer.stop(stream_server)
+      send(task_pid, :release)
+      assert :ok = EventStreamServer.await(task_pid)
     end
   end
 end

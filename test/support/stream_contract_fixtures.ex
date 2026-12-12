@@ -57,6 +57,35 @@ defmodule ReqLLM.Test.StreamContractFixtures do
   def scenario_options(:tool_call), do: [tools: [lookup_tool()]]
   def scenario_options(_scenario), do: []
 
+  @doc "Serves fixed events over loopback and returns the stream and its peer."
+  def serve_stream(family, events, opts, mode \\ :stream) do
+    peer = serve({mode, stream_content_type(family), encode_stream(family, events)})
+
+    {:ok, response} =
+      ReqLLM.stream_text(model(family), "Say hello", request_options(family, peer.url) ++ opts)
+
+    {response, peer}
+  end
+
+  @doc "Serves the buffered body over loopback with the same prompt and options."
+  def buffered_response(family, body, opts) do
+    peer = serve({:json, body})
+
+    {:ok, response} =
+      ReqLLM.generate_text(model(family), "Say hello", request_options(family, peer.url) ++ opts)
+
+    response
+  end
+
+  @chat_basic_usage %{"prompt_tokens" => 4, "completion_tokens" => 2, "total_tokens" => 6}
+  @chat_detailed_usage %{
+    "prompt_tokens" => 10,
+    "completion_tokens" => 5,
+    "total_tokens" => 15,
+    "prompt_tokens_details" => %{"cached_tokens" => 3},
+    "completion_tokens_details" => %{"reasoning_tokens" => 2}
+  }
+
   @doc "Provider stream events for a family and scenario."
   def stream_events(family, scenario)
 
@@ -65,7 +94,7 @@ defmodule ReqLLM.Test.StreamContractFixtures do
       chat_delta(%{"role" => "assistant", "content" => "Hel"}),
       chat_delta(%{"content" => "lo"}),
       chat_finish("stop"),
-      chat_usage(%{"prompt_tokens" => 4, "completion_tokens" => 2, "total_tokens" => 6}),
+      chat_usage(@chat_basic_usage),
       "[DONE]"
     ]
   end
@@ -76,7 +105,7 @@ defmodule ReqLLM.Test.StreamContractFixtures do
       chat_delta(%{"reasoning_content" => "nk"}),
       chat_delta(%{"content" => "Hello"}),
       chat_finish("stop"),
-      chat_usage(%{"prompt_tokens" => 4, "completion_tokens" => 2, "total_tokens" => 6}),
+      chat_usage(@chat_basic_usage),
       "[DONE]"
     ]
   end
@@ -101,7 +130,7 @@ defmodule ReqLLM.Test.StreamContractFixtures do
         "tool_calls" => [%{"index" => 0, "function" => %{"arguments" => ~s("elixir"})}}]
       }),
       chat_finish("tool_calls"),
-      chat_usage(%{"prompt_tokens" => 4, "completion_tokens" => 2, "total_tokens" => 6}),
+      chat_usage(@chat_basic_usage),
       "[DONE]"
     ]
   end
@@ -110,13 +139,7 @@ defmodule ReqLLM.Test.StreamContractFixtures do
     [
       chat_delta(%{"role" => "assistant", "content" => "Hello"}),
       chat_finish("stop"),
-      chat_usage(%{
-        "prompt_tokens" => 10,
-        "completion_tokens" => 5,
-        "total_tokens" => 15,
-        "prompt_tokens_details" => %{"cached_tokens" => 3},
-        "completion_tokens_details" => %{"reasoning_tokens" => 2}
-      }),
+      chat_usage(@chat_detailed_usage),
       "[DONE]"
     ]
   end
@@ -344,16 +367,7 @@ defmodule ReqLLM.Test.StreamContractFixtures do
           %{"role" => "assistant", "content" => "Hello"}
       end
 
-    usage =
-      if scenario == :usage,
-        do: %{
-          "prompt_tokens" => 10,
-          "completion_tokens" => 5,
-          "total_tokens" => 15,
-          "prompt_tokens_details" => %{"cached_tokens" => 3},
-          "completion_tokens_details" => %{"reasoning_tokens" => 2}
-        },
-        else: %{"prompt_tokens" => 4, "completion_tokens" => 2, "total_tokens" => 6}
+    usage = if scenario == :usage, do: @chat_detailed_usage, else: @chat_basic_usage
 
     %{
       "id" => "chatcmpl_1",
@@ -591,7 +605,8 @@ defmodule ReqLLM.Test.StreamContractFixtures do
   Starts a loopback peer that accepts one request and replies with `response`.
 
   The peer sends `{:peer_request, ref, head}` and, for `{:hold, ...}` replies,
-  `{:peer_closed, ref}` when the client releases the connection.
+  `{:peer_closed, ref}` when the client releases the connection. A stepwise peer
+  sends `{:peer_continued, ref}` after it attempts the second write.
   """
   def serve(response) do
     owner = self()
@@ -637,6 +652,7 @@ defmodule ReqLLM.Test.StreamContractFixtures do
 
     send_chunk(socket, IO.iodata_to_binary(second))
     :gen_tcp.send(socket, "0\r\n\r\n")
+    send(owner, {:peer_continued, ref})
   end
 
   defp respond(socket, {:hold, content_type, parts}, owner, ref) do

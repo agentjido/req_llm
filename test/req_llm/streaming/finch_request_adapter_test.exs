@@ -4,15 +4,7 @@ defmodule ReqLLM.Streaming.FinchRequestAdapterTest do
   alias ReqLLM.Context
   alias ReqLLM.Streaming.FinchClient
 
-  # Minimal GenServer that absorbs http_event calls so FinchClient.start_stream
-  # doesn't block or crash waiting for a real StreamServer.
-  defmodule SinkStreamServer do
-    use GenServer
-
-    def start_link, do: GenServer.start_link(__MODULE__, [])
-    def init(_), do: {:ok, []}
-    def handle_call({:http_event, _event}, _from, state), do: {:reply, :ok, state}
-  end
+  alias ReqLLM.Test.EventStreamServer
 
   defmodule TraceHeaderAdapter do
     @behaviour ReqLLM.FinchRequestAdapter
@@ -24,20 +16,21 @@ defmodule ReqLLM.Streaming.FinchRequestAdapterTest do
   end
 
   setup do
-    adapter_config = Application.get_env(:req_llm, :finch_request_adapter)
-    on_exit(fn -> Application.put_env(:req_llm, :finch_request_adapter, adapter_config) end)
-    :ok
+    ReqLLM.TestSupport.ApplicationConfig.isolate!([:finch_request_adapter])
   end
 
   defp build_stream(opts \\ []) do
-    {:ok, server} = SinkStreamServer.start_link()
+    {:ok, server} = EventStreamServer.start_link()
     {:ok, model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
     {:ok, context} = Context.normalize("Hello")
 
     opts =
-      Keyword.put_new(opts, :api_key, "test-openai-key")
+      [api_key: "test-openai-key", http_options: [adapter: &EventStreamServer.done/3]] ++ opts
 
-    FinchClient.start_stream(ReqLLM.Providers.OpenAI, model, context, opts, server)
+    result = FinchClient.start_stream(ReqLLM.Providers.OpenAI, model, context, opts, server)
+    assert {:ok, task, _, _} = result
+    assert :ok = EventStreamServer.await(task)
+    result
   end
 
   describe "config-level finch_request_adapter" do

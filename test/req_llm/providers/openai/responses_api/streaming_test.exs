@@ -6,6 +6,15 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
 
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
+  defp terminal_metadata(event, model, reason) do
+    assert [%ReqLLM.StreamChunk{type: :meta, metadata: metadata}] =
+             ResponsesAPI.decode_stream_event(event, model)
+
+    assert metadata.terminal? == true
+    assert metadata.finish_reason == reason
+    metadata
+  end
+
   describe "decode_stream_event/2" do
     setup do
       {:ok, model} = ReqLLM.model("openai:gpt-5")
@@ -486,6 +495,42 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
       assert logs["type"] == "code_interpreter_logs"
     end
 
+    test "assembles interleaved tool calls from combined and separate name deltas", %{
+      model: model
+    } do
+      events = [
+        %{
+          "type" => "response.function_call.delta",
+          "output_index" => 1,
+          "call_id" => "call_a",
+          "delta" => %{"name" => "search", "arguments" => ~s({"q":)}
+        },
+        %{
+          "type" => "response.function_call.name.delta",
+          "output_index" => 2,
+          "call_id" => "call_b",
+          "delta" => "lookup"
+        },
+        %{
+          "type" => "response.function_call_arguments.delta",
+          "output_index" => 2,
+          "delta" => ~s({"id":7})
+        },
+        %{
+          "type" => "response.function_call.delta",
+          "output_index" => 1,
+          "delta" => %{"arguments" => ~s("oslo"})}
+        }
+      ]
+
+      chunks = decode_stream_events(events, model)
+
+      assert [
+               %{id: "call_a", name: "search", arguments: %{"q" => "oslo"}},
+               %{id: "call_b", name: "lookup", arguments: %{"id" => 7}}
+             ] = ReqLLM.Response.Stream.summarize(chunks).tool_calls
+    end
+
     test "stateful decoding avoids duplicate completed output items", %{model: model} do
       added = %{
         data: %{
@@ -559,10 +604,7 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
     test "decodes completed event", %{model: model} do
       event = %{data: %{"event" => "response.completed"}}
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.type == :meta
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :stop
+      terminal_metadata(event, model, :stop)
     end
 
     test "extracts phase metadata from completed event output items", %{model: model} do
@@ -645,10 +687,7 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
     test "decodes incomplete event", %{model: model} do
       event = %{data: %{"event" => "response.incomplete", "reason" => "length"}}
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.type == :meta
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :length
+      terminal_metadata(event, model, :length)
     end
 
     test "decodes incomplete event with usage so metadata includes usage when finish_reason is length",
@@ -667,11 +706,8 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
         }
       }
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.type == :meta
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :length
-      assert %{input_tokens: 8, output_tokens: 12, total_tokens: 20} = chunk.metadata.usage
+      metadata = terminal_metadata(event, model, :length)
+      assert %{input_tokens: 8, output_tokens: 12, total_tokens: 20} = metadata.usage
     end
 
     test "decodes failed event", %{model: model} do
@@ -686,13 +722,10 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
         }
       }
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.type == :meta
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :error
-      assert chunk.metadata.error == "The model run failed"
-      assert chunk.metadata.error_code == "server_error"
-      assert chunk.metadata.response_id == "resp_123"
+      metadata = terminal_metadata(event, model, :error)
+      assert metadata.error == "The model run failed"
+      assert metadata.error_code == "server_error"
+      assert metadata.response_id == "resp_123"
     end
 
     test "decodes failed event with usage so token spend is captured", %{model: model} do
@@ -706,11 +739,8 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
         }
       }
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.type == :meta
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :error
-      assert %{input_tokens: 8, output_tokens: 12, total_tokens: 20} = chunk.metadata.usage
+      metadata = terminal_metadata(event, model, :error)
+      assert %{input_tokens: 8, output_tokens: 12, total_tokens: 20} = metadata.usage
     end
 
     test "decodes failed event falling back to error code", %{model: model} do
@@ -721,21 +751,16 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
         }
       }
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :error
-      assert chunk.metadata.error == "server_error"
-      assert chunk.metadata.error_code == "server_error"
+      metadata = terminal_metadata(event, model, :error)
+      assert metadata.error == "server_error"
+      assert metadata.error_code == "server_error"
     end
 
     test "decodes failed event without error details", %{model: model} do
       event = %{data: %{"event" => "response.failed"}}
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.type == :meta
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :error
-      assert chunk.metadata.error == "response failed"
+      metadata = terminal_metadata(event, model, :error)
+      assert metadata.error == "response failed"
     end
 
     test "decodes error event", %{model: model} do
@@ -748,20 +773,15 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
         }
       }
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.type == :meta
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :error
-      assert chunk.metadata.error == "Rate limit exceeded"
+      metadata = terminal_metadata(event, model, :error)
+      assert metadata.error == "Rate limit exceeded"
     end
 
     test "decodes error event falling back to code", %{model: model} do
       event = %{data: %{"event" => "error", "code" => "server_error"}}
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :error
-      assert chunk.metadata.error == "server_error"
+      metadata = terminal_metadata(event, model, :error)
+      assert metadata.error == "server_error"
     end
 
     test "decodes error event with nested error details", %{model: model} do
@@ -780,11 +800,9 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
         }
       }
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :error
-      assert chunk.metadata.error =~ "exceeds the context window"
-      assert chunk.metadata.error_code == "context_length_exceeded"
+      metadata = terminal_metadata(event, model, :error)
+      assert metadata.error =~ "exceeds the context window"
+      assert metadata.error_code == "context_length_exceeded"
     end
 
     test "decodes refusal delta as text", %{model: model} do
@@ -978,10 +996,8 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
     test "decodes error event without details", %{model: model} do
       event = %{data: %{"event" => "error"}}
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.metadata.terminal? == true
-      assert chunk.metadata.finish_reason == :error
-      assert chunk.metadata.error == "stream error"
+      metadata = terminal_metadata(event, model, :error)
+      assert metadata.error == "stream error"
     end
 
     test "handles [DONE] event", %{model: model} do
@@ -1013,29 +1029,112 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
     end
   end
 
+  describe "build_responses_body_from_chunks/2" do
+    alias ReqLLM.StreamChunk
+
+    test "keeps response ID, reasoning, text and usage across separate events" do
+      chunks = [
+        StreamChunk.meta(%{response_id: "resp_1"}),
+        StreamChunk.thinking("Check "),
+        StreamChunk.thinking("units"),
+        StreamChunk.text("12"),
+        StreamChunk.text(" km"),
+        StreamChunk.meta(%{finish_reason: :stop}),
+        StreamChunk.meta(%{usage: %{input_tokens: 12, output_tokens: 5, thinking_tokens: 3}})
+      ]
+
+      assert ResponsesAPI.build_responses_body_from_chunks(chunks, "gpt-5") == %{
+               "id" => "resp_1",
+               "model" => "gpt-5",
+               "status" => "completed",
+               "output_text" => "12 km",
+               "output" => [
+                 %{
+                   "type" => "reasoning",
+                   "content" => [%{"type" => "text", "text" => "Check units"}]
+                 }
+               ],
+               "usage" => %{
+                 input_tokens: 12,
+                 output_tokens: 5,
+                 thinking_tokens: 3,
+                 reasoning_tokens: 3
+               }
+             }
+    end
+
+    test "keeps the first occurrence order of interleaved calls and updates only the named index" do
+      chunks = [
+        %StreamChunk{
+          type: :tool_call,
+          name: "search",
+          arguments: ~s({"q":),
+          metadata: %{index: 2, id: "call_b"}
+        },
+        StreamChunk.tool_call("lookup", %{"id" => 7}, %{index: 0, call_id: "call_a", async: false}),
+        %StreamChunk{type: :tool_call, arguments: ~s("oslo"}), metadata: %{index: 2}},
+        StreamChunk.meta(%{tool_call_metadata: %{index: 2, metadata: %{async: true}}}),
+        StreamChunk.meta(%{tool_call_metadata: %{index: 8, metadata: %{async: false}}})
+      ]
+
+      body = ResponsesAPI.build_responses_body_from_chunks(chunks, "gpt-5")
+
+      assert body["output"] == [
+               %{
+                 "type" => "function_call",
+                 "id" => "call_b",
+                 "name" => "search",
+                 "arguments" => ~s({"q":"oslo"}),
+                 "async" => true
+               },
+               %{
+                 "type" => "function_call",
+                 "id" => "call_a",
+                 "name" => "lookup",
+                 "arguments" => %{"id" => 7},
+                 "async" => false
+               }
+             ]
+
+      refute Map.has_key?(body, "output_text")
+      refute Map.has_key?(body, "usage")
+    end
+
+    test "keeps partial text, generates distinct missing IDs and preserves reported reasoning tokens" do
+      chunks = [
+        StreamChunk.text("partial"),
+        StreamChunk.meta(%{finish_reason: :length, usage: %{reasoning: 4, reasoning_tokens: 0}})
+      ]
+
+      partial = ResponsesAPI.build_responses_body_from_chunks(chunks, "gpt-5")
+      assert partial["status"] == "incomplete"
+      assert partial["output_text"] == "partial"
+      assert partial["output"] == []
+      assert partial["usage"] == %{reasoning: 4, reasoning_tokens: 0}
+
+      empty = ResponsesAPI.build_responses_body_from_chunks([], "gpt-5")
+      assert empty["status"] == "incomplete"
+      assert empty["output"] == []
+      assert "resp_stream_" <> _ = partial["id"]
+      assert "resp_stream_" <> _ = empty["id"]
+      refute partial["id"] == empty["id"]
+    end
+  end
+
   describe "attach_websocket_stream/3" do
-    test "builds websocket create event from standard responses request body" do
-      original_key = System.get_env("OPENAI_API_KEY")
+    setup do
+      ReqLLM.Test.Env.restore_on_exit(["OPENAI_API_KEY"])
       System.put_env("OPENAI_API_KEY", "test-key-12345")
-
-      on_exit(fn ->
-        if original_key do
-          System.put_env("OPENAI_API_KEY", original_key)
-        else
-          System.delete_env("OPENAI_API_KEY")
-        end
-      end)
-
       {:ok, model} = ReqLLM.model("openai:gpt-5")
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Say hello")])
+      %{model: model}
+    end
 
-      {:ok, config} =
-        ResponsesAPI.attach_websocket_stream(
-          model,
-          context,
-          base_url: "http://localhost:4010/v1",
-          provider_options: []
-        )
+    defp create_event(model, context, provider_options) do
+      assert {:ok, config} =
+               ResponsesAPI.attach_websocket_stream(model, context,
+                 base_url: "http://localhost:4010/v1",
+                 provider_options: provider_options
+               )
 
       assert config.url == "ws://localhost:4010/v1/responses"
       assert [{"authorization", "Bearer test-key-12345"}] = config.headers
@@ -1043,28 +1142,21 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
       assert config.canonical_json["model"] == "gpt-5"
       refute Map.has_key?(config.canonical_json, "stream")
 
-      [message] = config.initial_messages
+      assert [message] = config.initial_messages
       payload = Jason.decode!(message)
-
       assert payload["type"] == "response.create"
       assert Map.delete(payload, "type") == config.canonical_json
       refute Map.has_key?(payload, "response")
+      payload
     end
 
-    test "keeps previous_response_id with store false over websocket transport" do
-      original_key = System.get_env("OPENAI_API_KEY")
-      System.put_env("OPENAI_API_KEY", "test-key-12345")
+    test "builds websocket create event from standard responses request body", %{model: model} do
+      context = ReqLLM.Context.new([ReqLLM.Context.user("Say hello")])
+      event = create_event(model, context, [])
+      assert [%{"role" => "user", "content" => [%{"text" => "Say hello"}]}] = event["input"]
+    end
 
-      on_exit(fn ->
-        if original_key do
-          System.put_env("OPENAI_API_KEY", original_key)
-        else
-          System.delete_env("OPENAI_API_KEY")
-        end
-      end)
-
-      {:ok, model} = ReqLLM.model("openai:gpt-5")
-
+    test "keeps previous_response_id with store false over websocket transport", %{model: model} do
       assistant_msg = %ReqLLM.Message{
         role: :assistant,
         content: [%ReqLLM.Message.ContentPart{type: :text, text: "Previous answer"}],
@@ -1078,16 +1170,20 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
 
-      {:ok, config} =
-        ResponsesAPI.attach_websocket_stream(
-          model,
-          context,
-          base_url: "http://localhost:4010/v1",
-          provider_options: [store: false]
-        )
+      event = create_event(model, context, store: false)
+      assert event["previous_response_id"] == "resp_ws_123"
+      assert event["store"] == false
 
-      assert config.canonical_json["previous_response_id"] == "resp_ws_123"
-      assert config.canonical_json["store"] == false
+      assert [
+               %{
+                 "role" => "assistant",
+                 "content" => [%{"type" => "output_text", "text" => "Previous answer"}]
+               },
+               %{
+                 "role" => "user",
+                 "content" => [%{"type" => "input_text", "text" => "Follow up"}]
+               }
+             ] = event["input"]
     end
   end
 end

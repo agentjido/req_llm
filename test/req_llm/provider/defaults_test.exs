@@ -72,31 +72,19 @@ defmodule ReqLLM.Provider.DefaultsTest do
   end
 
   describe "default_build_body/4 embeddings" do
-    test "includes dimensions from canonical embedding options" do
-      model = %LLMDB.Model{provider: :openai, id: "embedding-model"}
+    @embedding_model %LLMDB.Model{provider: :openai, id: "embedding-model"}
+    @text "Follow the white rabbit."
 
-      assert Defaults.default_build_body(
-               :embedding,
-               model,
-               "Follow the white rabbit.",
-               dimensions: 32
-             ) == %{
-               model: "embedding-model",
-               input: "Follow the white rabbit.",
-               dimensions: 32
-             }
+    test "includes dimensions from canonical embedding options" do
+      assert Defaults.default_build_body(:embedding, @embedding_model, @text, dimensions: 32) ==
+               %{model: "embedding-model", input: @text, dimensions: 32}
     end
 
     test "keeps provider-specific dimensions precedence" do
-      model = %LLMDB.Model{provider: :openai, id: "embedding-model"}
+      opts = [dimensions: 32, provider_options: [dimensions: 64]]
 
-      assert Defaults.default_build_body(
-               :embedding,
-               model,
-               "Follow the white rabbit.",
-               dimensions: 32,
-               provider_options: [dimensions: 64]
-             ).dimensions == 64
+      assert Defaults.default_build_body(:embedding, @embedding_model, @text, opts) ==
+               %{model: "embedding-model", input: @text, dimensions: 64}
     end
   end
 
@@ -146,10 +134,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
         ]
       }
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       [cached_block, normal_block] = encoded_message.content
 
       assert cached_block == %{
@@ -169,10 +154,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
       }
 
       message = %Message{role: :system, content: [content_with_ttl]}
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
 
       assert encoded_message.content == [
                %{
@@ -191,10 +173,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
       }
 
       message = %Message{role: :user, content: [content_with_string_key]}
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
 
       assert encoded_message.content == [
                %{
@@ -219,10 +198,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
         ]
       }
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-5.6")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message, "gpt-5.6")
 
       assert [text_block, image_block, file_block] = encoded_message.content
       assert text_block.prompt_cache_breakpoint == breakpoint
@@ -242,10 +218,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
       }
 
       message = %Message{role: :user, content: [content_with_extra_meta]}
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       [content_block] = encoded_message.content
 
       assert content_block == %{
@@ -262,10 +235,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
       content_empty_meta = %ContentPart{type: :text, text: "No metadata", metadata: %{}}
 
       message = %Message{role: :user, content: [content_empty_meta]}
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       assert encoded_message.content == "No metadata"
     end
 
@@ -280,15 +250,12 @@ defmodule ReqLLM.Provider.DefaultsTest do
         )
 
       message = %Message{role: :user, content: [image_with_cache]}
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       [image_block] = encoded_message.content
 
       assert image_block.type == "image_url"
       assert image_block.cache_control == %{type: "ephemeral"}
-      assert image_block.image_url.url =~ "data:image/png;base64,"
+      assert image_block.image_url.url == "data:image/png;base64,AAECAw=="
     end
 
     test "preserves cache_control metadata in image_url content blocks" do
@@ -299,10 +266,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
         )
 
       message = %Message{role: :user, content: [image_url_with_cache]}
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       [image_block] = encoded_message.content
 
       assert image_block == %{
@@ -315,10 +279,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
     test "encodes assistant tool call structs to OpenAI wire maps" do
       tool_call = ReqLLM.ToolCall.new("call_weather", "weather", ~s({"city":"Paris"}))
       message = %Message{role: :assistant, content: [], tool_calls: [tool_call]}
-      context = %Context{messages: [message]}
-
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
 
       assert encoded_message.tool_calls == [
                %{
@@ -332,10 +293,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
     test "preserves OpenAI image detail inside image_url payload" do
       image = ContentPart.image_url("https://example.com/image.png", %{"detail" => "high"})
       message = %Message{role: :user, content: [image]}
-      context = %Context{messages: [message]}
-
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       [image_block] = encoded_message.content
 
       assert image_block == %{
@@ -347,10 +305,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
     test "preserves OpenAI image detail inside inline image payload" do
       image = ContentPart.image(<<1, 2, 3>>, "image/png", %{detail: "high"})
       message = %Message{role: :user, content: [image]}
-      context = %Context{messages: [message]}
-
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       [image_block] = encoded_message.content
 
       assert image_block == %{
@@ -362,10 +317,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
     test "encodes file id content parts to OpenAI file blocks" do
       file = ContentPart.file_id("file_123")
       message = %Message{role: :user, content: [file]}
-      context = %Context{messages: [message]}
-
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       [file_block] = encoded_message.content
 
       assert file_block == %{type: "file", file: %{file_id: "file_123"}}
@@ -395,10 +347,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
       text_normal = ContentPart.text("Normal text")
 
       message = %Message{role: :user, content: [text_cached, image_cached, text_normal]}
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       [text_block, image_block, normal_block] = encoded_message.content
 
       assert text_block.cache_control == %{type: "ephemeral"}
@@ -492,10 +441,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
         reasoning_details: nil
       }
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
 
       refute Map.has_key?(encoded_message, :reasoning_details)
     end
@@ -507,10 +453,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
         reasoning_details: []
       }
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
 
       refute Map.has_key?(encoded_message, :reasoning_details)
     end
@@ -524,10 +467,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
         ]
       }
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       assert encoded_message.content == "Here is the answer."
       assert encoded_message.reasoning_content == "Let me reason about this..."
     end
@@ -542,10 +482,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
         ]
       }
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       assert encoded_message.content == "Final answer."
       assert encoded_message.reasoning_content == "Step 1: analyzeStep 2: conclude"
     end
@@ -559,10 +496,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
         ]
       }
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       assert encoded_message.content == "Hello"
       refute Map.has_key?(encoded_message, :reasoning_content)
     end
@@ -582,33 +516,24 @@ defmodule ReqLLM.Provider.DefaultsTest do
         ]
       }
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       assert encoded_message.content == ""
-      assert length(encoded_message.tool_calls) == 1
+      assert encoded_message.tool_calls == message.tool_calls
       assert encoded_message.reasoning_content == "Internal chain-of-thought"
     end
 
     test "collapses empty content list to empty string" do
       message = %Message{role: :assistant, content: []}
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(message)
       assert encoded_message.content == ""
     end
 
     test "leaves message metadata out of a tool result built from a map" do
-      tool_message =
-        Context.tool_result("call_1", "identify_patient", %{found: false, patients: []})
+      tool_message = patient_result()
 
-      result =
-        Defaults.encode_context_to_openai_format(%Context{messages: [tool_message]}, "gpt-4")
-
-      [encoded_message] = result.messages
+      encoded_message = encode_message(tool_message)
+      assert encoded_message.tool_call_id == "call_1"
       refute Map.has_key?(encoded_message, :metadata)
       assert encoded_message.name == "identify_patient"
       assert Jason.decode!(encoded_message.content) == %{"found" => false, "patients" => []}
@@ -616,8 +541,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
 
     test "keeps message metadata when include_metadata? is true" do
-      tool_message =
-        Context.tool_result("call_1", "identify_patient", %{found: false, patients: []})
+      tool_message = patient_result()
 
       result =
         Defaults.encode_context_to_openai_format(
@@ -649,7 +573,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
               }
             ]
           ),
-          Context.tool_result("call_1", "identify_patient", %{found: false, patients: []})
+          patient_result()
         ])
 
       model = %LLMDB.Model{provider: :openai, id: "gpt-4o"}
@@ -659,6 +583,11 @@ defmodule ReqLLM.Provider.DefaultsTest do
         |> Jason.encode!()
         |> Jason.decode!()
 
+      assert [user, assistant, result] = body["messages"]
+      assert user == %{"role" => "user", "content" => "Find the patient"}
+      assert assistant["role"] == "assistant"
+      assert [%{"id" => "call_1", "function" => function}] = assistant["tool_calls"]
+      assert function == %{"name" => "identify_patient", "arguments" => ~s({"name":"Ana"})}
       refute Enum.any?(body["messages"], &Map.has_key?(&1, "metadata"))
 
       assert %{
@@ -666,90 +595,73 @@ defmodule ReqLLM.Provider.DefaultsTest do
                "tool_call_id" => "call_1",
                "name" => "identify_patient",
                "content" => content
-             } = List.last(body["messages"])
+             } = result
 
       assert Jason.decode!(content) == %{"found" => false, "patients" => []}
     end
   end
 
   describe "decode_response_body_openai_format/2" do
-    setup do
-      %{model: %LLMDB.Model{provider: :openai, id: "gpt-4"}}
+    setup :openai_response
+
+    test "decodes text, token usage and a stop reason", %{model: model} do
+      body = %{
+        "id" => "chatcmpl-123",
+        "model" => "gpt-4",
+        "choices" => [%{"message" => %{"content" => "Hello there!"}, "finish_reason" => "stop"}],
+        "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5, "total_tokens" => 15}
+      }
+
+      assert {:ok, response} = Defaults.decode_response_body_openai_format(body, model)
+      assert response.id == "chatcmpl-123"
+      assert response.finish_reason == :stop
+      assert response.message.content == [%ContentPart{type: :text, text: "Hello there!"}]
+
+      assert response.usage == %{
+               input_tokens: 10,
+               output_tokens: 5,
+               total_tokens: 15,
+               reasoning_tokens: 0,
+               cached_tokens: 0
+             }
     end
 
-    test "decodes responses correctly", %{model: model} do
-      test_cases = [
-        {%{
-           "id" => "chatcmpl-123",
-           "model" => "gpt-4",
-           "choices" => [
-             %{"message" => %{"content" => "Hello there!"}, "finish_reason" => "stop"}
-           ],
-           "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5, "total_tokens" => 15}
-         },
-         fn result ->
-           assert result.id == "chatcmpl-123"
-           assert result.finish_reason == :stop
+    test "keeps the tool call ID, function and arguments", %{model: model} do
+      call = %{
+        "id" => "call_123",
+        "type" => "function",
+        "function" => %{"name" => "get_weather", "arguments" => ~s({"city":"New York"})}
+      }
 
-           assert result.usage == %{
-                    input_tokens: 10,
-                    output_tokens: 5,
-                    total_tokens: 15,
-                    reasoning_tokens: 0,
-                    cached_tokens: 0
-                  }
+      body = %{
+        "id" => "chatcmpl-456",
+        "choices" => [%{"message" => %{"tool_calls" => [call]}, "finish_reason" => "tool_calls"}]
+      }
 
-           assert result.message.content == [%ContentPart{type: :text, text: "Hello there!"}]
-         end},
-        {%{
-           "id" => "chatcmpl-456",
-           "choices" => [
-             %{
-               "message" => %{
-                 "tool_calls" => [
-                   %{
-                     "id" => "call_123",
-                     "type" => "function",
-                     "function" => %{
-                       "name" => "get_weather",
-                       "arguments" => ~s({"city":"New York"})
-                     }
-                   }
-                 ]
-               },
-               "finish_reason" => "tool_calls"
+      assert {:ok, response} = Defaults.decode_response_body_openai_format(body, model)
+      assert response.id == "chatcmpl-456"
+      assert response.finish_reason == :tool_calls
+      assert [tool_call] = response.message.tool_calls
+      assert tool_call.function.name == "get_weather"
+      assert Jason.decode!(tool_call.function.arguments) == %{"city" => "New York"}
+      assert tool_call.id == "call_123"
+    end
+
+    test "uses the request model when the body omits identifiers and usage", %{model: model} do
+      body = %{"choices" => [%{"message" => %{"content" => "Hello"}}]}
+      assert {:ok, response} = Defaults.decode_response_body_openai_format(body, model)
+      assert response.id == "unknown"
+      assert response.model == "gpt-4"
+      assert response.finish_reason == nil
+
+      assert response.usage == %{
+               input_tokens: 0,
+               output_tokens: 0,
+               total_tokens: 0,
+               reasoning_tokens: 0,
+               cached_tokens: 0,
+               usage_reported: %{input: false, output: false}
              }
-           ]
-         },
-         fn result ->
-           assert result.finish_reason == :tool_calls
-           assert [tool_call] = result.message.tool_calls
-           assert tool_call.function.name == "get_weather"
-           assert Jason.decode!(tool_call.function.arguments) == %{"city" => "New York"}
-           assert tool_call.id == "call_123"
-         end},
-        {%{"choices" => [%{"message" => %{"content" => "Hello"}}]},
-         fn result ->
-           assert result.id == "unknown"
-           assert result.model == "gpt-4"
-
-           assert result.usage == %{
-                    input_tokens: 0,
-                    output_tokens: 0,
-                    total_tokens: 0,
-                    reasoning_tokens: 0,
-                    cached_tokens: 0,
-                    usage_reported: %{input: false, output: false}
-                  }
-
-           assert result.finish_reason == nil
-         end}
-      ]
-
-      for {response_data, assertion_fn} <- test_cases do
-        {:ok, result} = Defaults.decode_response_body_openai_format(response_data, model)
-        assertion_fn.(result)
-      end
     end
 
     test "decodes prompt cache write usage", %{model: model} do
@@ -782,18 +694,9 @@ defmodule ReqLLM.Provider.DefaultsTest do
             {usage, 60},
             {Map.put(usage, "prompt_tokens_details", %{"cached_tokens" => 0}), 0}
           ] do
-        {:ok, response} =
-          Defaults.decode_response_body_openai_format(%{"usage" => reported}, model)
-
-        [chunk] =
-          Defaults.default_decode_stream_event(
-            %{data: %{"choices" => [], "usage" => reported}},
-            model
-          )
-
-        assert response.usage.cached_tokens == expected
-        assert chunk.metadata.usage.cached_tokens == expected
-        assert chunk.metadata.usage.input_tokens == 100
+        decoded = decode_usage(model, reported)
+        assert decoded.cached_tokens == expected
+        assert decoded.input_tokens == 100
       end
     end
 
@@ -806,20 +709,11 @@ defmodule ReqLLM.Provider.DefaultsTest do
             {%{"prompt_tokens" => "7", "completion_tokens" => "3"}, 7, 3,
              %{input: true, output: true}}
           ] do
-        {:ok, response} =
-          Defaults.decode_response_body_openai_format(%{"usage" => usage}, model)
-
-        [chunk] =
-          Defaults.default_decode_stream_event(
-            %{data: %{"choices" => [], "usage" => usage}},
-            model
-          )
-
-        assert response.usage == chunk.metadata.usage
-        assert response.usage.input_tokens == input
-        assert response.usage.output_tokens == output
-        assert response.usage.total_tokens == input + output
-        assert ReqLLM.Usage.normalize(response.usage).usage_reported == reported
+        decoded = decode_usage(model, usage)
+        assert decoded.input_tokens == input
+        assert decoded.output_tokens == output
+        assert decoded.total_tokens == input + output
+        assert ReqLLM.Usage.normalize(decoded).usage_reported == reported
       end
     end
 
@@ -831,18 +725,9 @@ defmodule ReqLLM.Provider.DefaultsTest do
         "total_tokens" => 254
       }
 
-      {:ok, response} =
-        Defaults.decode_response_body_openai_format(%{"usage" => usage}, model)
-
-      [chunk] =
-        Defaults.default_decode_stream_event(
-          %{data: %{"choices" => [], "usage" => usage}},
-          model
-        )
-
-      assert response.usage == chunk.metadata.usage
-      assert response.usage.tool_use_input_tokens == 73
-      refute Map.has_key?(response.usage, "tool_use_input_tokens")
+      decoded = decode_usage(model, usage)
+      assert decoded.tool_use_input_tokens == 73
+      refute Map.has_key?(decoded, "tool_use_input_tokens")
     end
 
     test "keeps invalid counters and marks malformed details as incomplete", %{model: model} do
@@ -870,17 +755,8 @@ defmodule ReqLLM.Provider.DefaultsTest do
               "prompt_tokens_details" => %{"cached_tokens" => false}
             }
           ] do
-        {:ok, response} =
-          Defaults.decode_response_body_openai_format(%{"usage" => usage}, model)
-
-        [chunk] =
-          Defaults.default_decode_stream_event(
-            %{data: %{"choices" => [], "usage" => usage}},
-            model
-          )
-
-        assert response.usage == chunk.metadata.usage
-        normalized = ReqLLM.Usage.normalize(response.usage)
+        decoded = decode_usage(model, usage)
+        normalized = ReqLLM.Usage.normalize(decoded)
         assert {:ok, nil} = ReqLLM.Billing.calculate(normalized, @billing_model)
       end
     end
@@ -899,15 +775,15 @@ defmodule ReqLLM.Provider.DefaultsTest do
         "cache_storage_token_hours" => 10
       }
 
-      {:ok, response} = Defaults.decode_response_body_openai_format(%{"usage" => usage}, model)
-      normalized = ReqLLM.Usage.normalize(response.usage)
+      decoded = decode_usage(model, usage)
+      normalized = ReqLLM.Usage.normalize(decoded)
 
       assert normalized.input_tokens == false
       assert normalized.output_tokens == 3
       assert normalized.billing_usage_complete == false
-      assert response.usage["cost"] == 0.25
-      assert response.usage["cache_storage_token_hours"] == 10
-      refute Map.has_key?(response.usage, "usage_reported")
+      assert decoded["cost"] == 0.25
+      assert decoded["cache_storage_token_hours"] == 10
+      refute Map.has_key?(decoded, "usage_reported")
       assert {:ok, nil} = ReqLLM.Billing.calculate(normalized, @billing_model)
     end
 
@@ -1094,9 +970,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
   end
 
   describe "default_decode_stream_event/2" do
-    setup do
-      %{model: %LLMDB.Model{provider: :openai, id: "gpt-4"}}
-    end
+    setup :openai_response
 
     test "decodes streaming events correctly", %{model: model} do
       content_event = %{data: %{"choices" => [%{"delta" => %{"content" => "Hello"}}]}}
@@ -1421,20 +1295,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
         %{"type" => "encrypted_thought", "data" => "def456"}
       ]
 
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{
-                "reasoning_details" => reasoning_details
-              }
-            }
-          ]
-        }
-      }
-
-      chunks = Defaults.default_decode_stream_event(event, model)
-
+      chunks = decode_choice(model, %{"reasoning_details" => reasoning_details})
       assert [%StreamChunk{type: :meta, metadata: meta}] = chunks
       assert [%ReasoningDetails{}, %ReasoningDetails{}] = meta.reasoning_details
       assert Enum.map(meta.reasoning_details, & &1.provider_data) == reasoning_details
@@ -1444,27 +1305,14 @@ defmodule ReqLLM.Provider.DefaultsTest do
     test "emits reasoning_details alongside content chunks", %{model: model} do
       reasoning_details = [%{"type" => "thought", "signature" => "xyz789"}]
 
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{
-                "content" => "Hello world",
-                "reasoning_details" => reasoning_details
-              }
-            }
-          ]
-        }
-      }
+      delta = %{"content" => "Hello world", "reasoning_details" => reasoning_details}
 
-      chunks = Defaults.default_decode_stream_event(event, model)
+      assert [
+               %StreamChunk{type: :content, text: "Hello world"},
+               %StreamChunk{type: :meta} = meta_chunk
+             ] =
+               decode_choice(model, delta)
 
-      assert length(chunks) == 2
-
-      content_chunk = Enum.find(chunks, &(&1.type == :content))
-      assert content_chunk.text == "Hello world"
-
-      meta_chunk = Enum.find(chunks, &(&1.type == :meta))
       assert [%ReasoningDetails{} = detail] = meta_chunk.metadata.reasoning_details
       assert detail.provider_data == %{"type" => "thought"}
       assert detail.signature == "xyz789"
@@ -1472,84 +1320,34 @@ defmodule ReqLLM.Provider.DefaultsTest do
     end
 
     test "does not emit reasoning_details meta when list is empty", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{
-                "content" => "Hello",
-                "reasoning_details" => []
-              }
-            }
-          ]
-        }
-      }
-
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      assert [%StreamChunk{type: :content, text: "Hello"}] = chunks
-    end
-
-    test "does not emit reasoning_details meta when key is missing", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{
-                "content" => "Hello"
-              }
-            }
-          ]
-        }
-      }
-
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      assert [%StreamChunk{type: :content, text: "Hello"}] = chunks
+      delta = %{"content" => "Hello", "reasoning_details" => []}
+      assert decode_choice(model, delta) == [%StreamChunk{type: :content, text: "Hello"}]
     end
 
     test "reasoning_details included with finish_reason meta", %{model: model} do
       reasoning_details = [%{"type" => "thought", "data" => "final"}]
 
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{
-                "reasoning_details" => reasoning_details
-              },
-              "finish_reason" => "stop"
-            }
-          ]
-        }
-      }
+      delta = %{"reasoning_details" => reasoning_details}
 
-      chunks = Defaults.default_decode_stream_event(event, model)
+      assert [
+               %StreamChunk{type: :meta, metadata: reasoning},
+               %StreamChunk{type: :meta, metadata: finish}
+             ] =
+               decode_choice(model, delta, %{"finish_reason" => "stop"})
 
-      assert length(chunks) == 2
-
-      reasoning_chunk = Enum.find(chunks, &Map.has_key?(&1.metadata, :reasoning_details))
-      assert [%ReasoningDetails{} = detail] = reasoning_chunk.metadata.reasoning_details
+      assert [%ReasoningDetails{} = detail] = reasoning.reasoning_details
       assert detail.provider_data == %{"type" => "thought", "data" => "final"}
       assert detail.provider == :openai
-
-      finish_chunk = Enum.find(chunks, &Map.has_key?(&1.metadata, :finish_reason))
-      assert finish_chunk.metadata.finish_reason == :stop
-      refute Map.get(finish_chunk.metadata, :terminal?)
+      assert finish.finish_reason == :stop
+      refute Map.get(finish, :terminal?)
     end
 
     test "finish_reason chunk is not terminal - a usage chunk may still follow", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [%{"delta" => %{}, "finish_reason" => "tool_calls"}]
-        }
-      }
+      assert [%StreamChunk{type: :meta, metadata: finish}] =
+               decode_choice(model, %{}, %{"finish_reason" => "tool_calls"})
 
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      finish_chunk = Enum.find(chunks, &Map.has_key?(&1.metadata, :finish_reason))
-      assert finish_chunk.metadata.finish_reason == :tool_calls
-      refute Map.get(finish_chunk.metadata, :terminal?)
+      assert finish.finish_reason == :tool_calls
+      refute Map.get(finish, :terminal?)
 
       usage_event = %{
         data: %{
@@ -1560,6 +1358,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
 
       assert [usage_chunk] = Defaults.default_decode_stream_event(usage_event, model)
       assert usage_chunk.metadata.terminal? == true
+      assert %{input_tokens: 10, output_tokens: 5, total_tokens: 15} = usage_chunk.metadata.usage
     end
 
     test "emits terminal error chunk for SSE error event with nested message", %{model: model} do
@@ -1614,11 +1413,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
   end
 
   describe "ResponseBuilder reasoning_details accumulation" do
-    setup do
-      model = %LLMDB.Model{provider: :openai, id: "gpt-4"}
-      context = %Context{messages: []}
-      %{model: model, context: context}
-    end
+    setup :openai_response
 
     test "accumulates reasoning_details from meta chunks", %{model: model, context: context} do
       reasoning_details = [
@@ -1755,11 +1550,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
   end
 
   describe "ResponseBuilder logprobs accumulation" do
-    setup do
-      model = %LLMDB.Model{provider: :openai, id: "gpt-4"}
-      context = %Context{messages: []}
-      %{model: model, context: context}
-    end
+    setup :openai_response
 
     test "sets provider_meta logprobs from meta chunks", %{model: model, context: context} do
       tokens = [
@@ -1827,9 +1618,7 @@ defmodule ReqLLM.Provider.DefaultsTest do
   end
 
   describe "default_decode_stream_event/2 logprobs" do
-    setup do
-      %{model: %LLMDB.Model{provider: :openai, id: "gpt-4"}}
-    end
+    setup :openai_response
 
     test "emits meta chunk with logprobs when choice has logprobs content", %{model: model} do
       tokens = [
@@ -1837,81 +1626,72 @@ defmodule ReqLLM.Provider.DefaultsTest do
         %{"token" => " world", "logprob" => -0.3, "bytes" => [32]}
       ]
 
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{"content" => "Hello world"},
-              "logprobs" => %{"content" => tokens}
-            }
-          ]
-        }
-      }
+      delta = %{"content" => "Hello world"}
 
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      content_chunk = Enum.find(chunks, &(&1.type == :content))
-      assert content_chunk.text == "Hello world"
-
-      logprobs_chunk =
-        Enum.find(chunks, fn c -> c.type == :meta and Map.has_key?(c.metadata, :logprobs) end)
-
-      assert logprobs_chunk != nil
-      assert logprobs_chunk.metadata.logprobs == tokens
+      assert [
+               %StreamChunk{type: :content, text: "Hello world"},
+               %StreamChunk{type: :meta, metadata: %{logprobs: ^tokens}}
+             ] = decode_choice(model, delta, %{"logprobs" => %{"content" => tokens}})
     end
 
     test "does not emit logprobs meta chunk when logprobs is nil", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{"content" => "Hello"},
-              "logprobs" => nil
-            }
-          ]
-        }
-      }
-
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      assert Enum.any?(chunks, &(&1.type == :content))
-
-      refute Enum.any?(chunks, fn c -> c.type == :meta and Map.has_key?(c.metadata, :logprobs) end)
-    end
-
-    test "does not emit logprobs meta chunk when logprobs key is absent", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{"delta" => %{"content" => "Hello"}}
-          ]
-        }
-      }
-
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      assert [%StreamChunk{type: :content, text: "Hello"}] = chunks
+      assert decode_choice(model, %{"content" => "Hello"}, %{"logprobs" => nil}) ==
+               [%StreamChunk{type: :content, text: "Hello"}]
     end
 
     test "does not emit logprobs meta chunk when logprobs content is empty list", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{"content" => "Hello"},
-              "logprobs" => %{"content" => []}
-            }
-          ]
-        }
-      }
-
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      refute Enum.any?(chunks, fn c -> c.type == :meta and Map.has_key?(c.metadata, :logprobs) end)
+      assert decode_choice(model, %{"content" => "Hello"}, %{"logprobs" => %{"content" => []}}) ==
+               [%StreamChunk{type: :content, text: "Hello"}]
     end
   end
 
   describe "default_decode_response/2" do
+    test "retains the error body, status and retry delay without other headers" do
+      body = %{"error" => %{"message" => "slow down"}}
+      headers = [{"Retry-After", "3"}, {"x-private", "omit"}]
+      response = Helpers.http_response(429, body, headers)
+
+      assert {:error, %ReqLLM.Error.API.Response{} = error} =
+               Defaults.default_decode_response(Helpers.http_request(operation: :chat), response)
+
+      assert error.status == 429
+      assert error.reason == "OpenAI API error"
+      assert error.response_body == body
+      assert error.headers == [{"retry-after", "3"}]
+    end
+
+    test "extracts only valid JSON text when a response schema is set" do
+      request =
+        Helpers.http_request(
+          operation: :object,
+          model: %LLMDB.Model{provider: :openai, id: "gpt-4"},
+          private: %{
+            options: [
+              provider_options: [response_format: %{"type" => "json_schema"}],
+              json_repair: false
+            ]
+          }
+        )
+
+      for {content, expected} <- [
+            {~s({"n":3}), %{"n" => 3}},
+            {"invalid", nil},
+            {[
+               %{
+                 "type" => "image_url",
+                 "image_url" => %{"url" => "https://example.invalid/pic.png"}
+               }
+             ], nil}
+          ] do
+        choice = %{"message" => %{"content" => content}, "finish_reason" => "length"}
+        response = Helpers.http_response(200, %{"choices" => [choice]})
+        assert {:ok, result} = Defaults.default_decode_response(request, response)
+        assert result.model == "gpt-4"
+        assert result.finish_reason == :length
+        assert result.object == expected
+      end
+    end
+
     test "handles unknown provider prefix in model string without atomizing" do
       req =
         Helpers.http_request(
@@ -1982,6 +1762,40 @@ defmodule ReqLLM.Provider.DefaultsTest do
       assert response.finish_reason == :tool_calls
       assert response.message.metadata == %{}
     end
+  end
+
+  defp encode_message(message, model \\ "gpt-4") do
+    context = %Context{messages: [message]}
+    assert %{messages: [encoded]} = Defaults.encode_context_to_openai_format(context, model)
+    assert encoded.role == Atom.to_string(message.role)
+    encoded
+  end
+
+  defp patient_result do
+    Context.tool_result("call_1", "identify_patient", %{found: false, patients: []})
+  end
+
+  defp openai_response(_) do
+    %{model: %LLMDB.Model{provider: :openai, id: "gpt-4"}, context: %Context{messages: []}}
+  end
+
+  defp decode_choice(model, delta, fields \\ %{}) do
+    choice = Map.put(fields, "delta", delta)
+    Defaults.default_decode_stream_event(%{data: %{"choices" => [choice]}}, model)
+  end
+
+  defp decode_usage(model, usage) do
+    assert {:ok, response} =
+             Defaults.decode_response_body_openai_format(%{"usage" => usage}, model)
+
+    event = %{data: %{"choices" => [], "usage" => usage}}
+
+    assert [%StreamChunk{type: :meta, metadata: meta}] =
+             Defaults.default_decode_stream_event(event, model)
+
+    assert meta.terminal? == true
+    assert response.usage == meta.usage
+    response.usage
   end
 
   defp tool_call_response(arguments) do

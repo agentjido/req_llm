@@ -1,7 +1,7 @@
 ---
 title: ReqLLM project documentation
 status: current
-last-reviewed: 2026-12-11
+last-reviewed: 2026-12-12
 ---
 
 # ReqLLM project documentation
@@ -16,6 +16,8 @@ remain under `../guides/` because the package and HexDocs use those paths.
   registers, release-candidate evidence, and open owner decisions.
   See the [current request architecture](plans/v2-plan.md#4-current-request-architecture)
   for routing, transport and response assembly.
+- [V2 test consolidation](plans/v2-test-consolidation.md) compares the starting and final
+  offline suites and records why work stopped after 105 rounds.
 - [V2 architecture guide](reference/v2-architecture.html) explains request planning, provider routes and stream processing with interactive examples.
 - [V2 compatibility matrix](reference/v2-compatibility-matrix/README.md) maps
   each protected contract to its test in `test/contracts/`.

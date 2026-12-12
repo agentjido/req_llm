@@ -15,7 +15,53 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
   @model_id "google:gemini-4-hydrogen"
   @api_key "test-google-key"
 
+  defp user_request(content, opts \\ []) do
+    InteractionsAPI.build_request_body(
+      @model_id,
+      Context.new([Context.user(content)]),
+      [google_api: :interactions] ++ opts
+    )
+  end
+
   describe "basic and multimodal encoding" do
+    test "encodes file URLs and inline data with their media types and resolution" do
+      body =
+        user_request([
+          %ContentPart{
+            type: :file,
+            url: "https://example.com/clip.mp4",
+            metadata: %{resolution: :high}
+          },
+          %ContentPart{type: :file, url: "data:text/plain,Hello%21"},
+          ContentPart.video_url("https://example.com/clip.wav"),
+          ContentPart.image_url("https://example.com/page.pdf")
+        ])
+
+      assert body["input"] == [
+               %{
+                 "type" => "video",
+                 "uri" => "https://example.com/clip.mp4",
+                 "mime_type" => "video/mp4",
+                 "resolution" => "high"
+               },
+               %{"type" => "document", "data" => "SGVsbG8h", "mime_type" => "text/plain"},
+               %{
+                 "type" => "audio",
+                 "uri" => "https://example.com/clip.wav",
+                 "mime_type" => "audio/wav"
+               },
+               %{
+                 "type" => "document",
+                 "uri" => "https://example.com/page.pdf",
+                 "mime_type" => "application/pdf"
+               }
+             ]
+
+      assert_raise Parameter, ~r/Malformed data URI/, fn ->
+        user_request([%ContentPart{type: :file, url: "data:image/png;base64"}])
+      end
+    end
+
     test "strips model prefix and encodes system_instruction, generation_config, and multimodal input" do
       context =
         Context.new([
@@ -269,19 +315,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
              ] = fallback_body["input"]
 
       assert_raise Parameter, ~r/ContentPart :image requires non-empty/, fn ->
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user([%ContentPart{type: :image, data: nil}])]),
-          google_api: :interactions
-        )
+        user_request([%ContentPart{type: :image, data: nil}])
       end
 
       single_empty_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user([ContentPart.text("")])]),
-          google_api: :interactions
-        )
+        user_request([ContentPart.text("")])
 
       assert single_empty_body["input"] == ""
 
@@ -662,19 +700,16 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
                  interactions_resume_id: "   "
                )
 
-      assert {:error, %Parameter{}} =
-               Google.prepare_request(:chat, @model_id, "Hi",
-                 api_key: @api_key,
-                 google_api: :interactions,
-                 service_tier: false
-               )
+      for invalid_tier <- [false, "  "] do
+        assert {:error, %Parameter{parameter: reason}} =
+                 Google.prepare_request(:chat, @model_id, "Hi",
+                   api_key: @api_key,
+                   google_api: :interactions,
+                   service_tier: invalid_tier
+                 )
 
-      assert {:error, %Parameter{}} =
-               Google.prepare_request(:chat, @model_id, "Hi",
-                 api_key: @api_key,
-                 google_api: :interactions,
-                 service_tier: "  "
-               )
+        assert reason =~ "service_tier"
+      end
 
       assistant_ctx = Context.new([Context.user("Hi"), Context.assistant("Partial")])
 
@@ -1307,6 +1342,23 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
   end
 
   describe "schema, tools, and option helper edge cases" do
+    test "normalizes stop and tool settings and rejects conflicting reasoning options" do
+      body = user_request("Use tools", stop: "DONE", tool_choice: :required)
+      assert body["generation_config"]["stop_sequences"] == ["DONE"]
+      assert body["generation_config"]["tool_choice"] == "any"
+
+      allowed = %{allowed_tools: %{mode: "auto", tools: ["lookup"]}}
+      body = user_request("Select tool", tool_choice: allowed)
+
+      assert body["generation_config"]["tool_choice"] == %{
+               "allowed_tools" => %{"mode" => "auto", "tools" => ["lookup"]}
+             }
+
+      assert_raise Parameter, ~r/google_thinking_budget and google_thinking_level/, fn ->
+        user_request("Think", google_thinking_level: :high, google_thinking_budget: 1024)
+      end
+    end
+
     test "encodes :object TextResponseFormat without $schema or 4096 fallback and respects thinking_summaries" do
       {:ok, compiled} =
         ReqLLM.Schema.compile(
@@ -1329,6 +1381,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
       assert obj_body["response_format"]["type"] == "text"
       assert obj_body["response_format"]["mime_type"] == "application/json"
       refute Map.has_key?(obj_body["response_format"]["schema"], "$schema")
+
+      assert %{
+               "properties" => %{
+                 "name" => %{"type" => "string"},
+                 "score" => %{"type" => "integer"}
+               },
+               "required" => ["name"]
+             } = obj_body["response_format"]["schema"]
+
       assert obj_body["generation_config"]["thinking_level"] == "low"
       assert obj_body["generation_config"]["thinking_summaries"] == "none"
       refute Map.has_key?(obj_body["generation_config"], "max_output_tokens")
@@ -1350,10 +1411,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
         ReqLLM.Schema.compile("$schema": [type: :string, required: true], name: [type: :string])
 
       schema_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Extract")]),
-          google_api: :interactions,
+        user_request("Extract",
           operation: :object,
           compiled_schema: dollar_schema
         )
@@ -1366,10 +1424,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
              )
 
       explicit_fmt_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Return JSON")]),
-          google_api: :interactions,
+        user_request("Return JSON",
           response_format: %{
             type: "text",
             mime_type: "application/json",
@@ -1392,12 +1447,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
       {:ok, model} = ReqLLM.model(@model_id)
 
       kw_json_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("JSON")]),
-          google_api: :interactions,
-          response_format: [type: "json_object"]
-        )
+        user_request("JSON", response_format: [type: "json_object"])
 
       assert kw_json_body["response_format"] == %{
                "type" => "text",
@@ -1405,10 +1455,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
              }
 
       kw_schema_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Schema JSON")]),
-          google_api: :interactions,
+        user_request("Schema JSON",
           response_format: [
             type: :json_schema,
             json_schema: [
@@ -1486,7 +1533,19 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
              }
 
       tools = body["tools"]
-      assert Enum.any?(tools, &(&1["type"] == "function" and &1["name"] == "get_quote"))
+      assert length(tools) == 7
+
+      assert [
+               %{
+                 "name" => "get_quote",
+                 "parameters" => %{
+                   "properties" => %{"symbol" => %{"type" => "string"}},
+                   "required" => ["symbol"]
+                 }
+               }
+             ] =
+               Enum.filter(tools, &(&1["type"] == "function"))
+
       refute Enum.any?(tools, &Map.has_key?(&1["parameters"] || %{}, "$schema"))
       assert Enum.count(tools, &(&1["type"] == "google_search")) == 1
       assert %{"type" => "computer_use", "environment" => "browser"} in tools
@@ -1498,20 +1557,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
       assert %{"type" => "mcp_server", "name" => "linear", "url" => "https://mcp.example.com"} in tools
 
       disabled_code_exec_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Hi")]),
-          google_api: :interactions,
-          provider_options: [google_code_execution: %{enable: false}]
-        )
+        user_request("Hi", provider_options: [google_code_execution: %{enable: false}])
 
       refute Map.has_key?(disabled_code_exec_body, "tools")
 
       custom_code_exec_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Hi")]),
-          google_api: :interactions,
+        user_request("Hi",
           provider_options: [google_code_execution: %{enable: true, timeout_seconds: 15}]
         )
 
@@ -1529,10 +1580,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
       }
 
       tool_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user([ContentPart.text("")])]),
-          google_api: :interactions,
+        user_request([ContentPart.text("")],
           tools: [
             nil_param_tool,
             %{type: "computer_use", display_width: 800},
@@ -1553,76 +1601,28 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
 
       refute Map.has_key?(encoded_ping, "parameters")
 
-      kw_choice_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Use tool")]),
-          google_api: :interactions,
-          tool_choice: [name: :lookup]
-        )
-
-      assert kw_choice_body["generation_config"]["tool_choice"] == %{
-               "allowed_tools" => %{"mode" => "any", "tools" => ["lookup"]}
-             }
-
-      top_name_choice_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Fallback top_name")]),
-          google_api: :interactions,
-          tool_choice: %{function: "get_weather", name: "get_weather"}
-        )
-
-      assert top_name_choice_body["generation_config"]["tool_choice"] == %{
-               "allowed_tools" => %{"mode" => "any", "tools" => ["get_weather"]}
-             }
-
-      nested_kw_choice_body =
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Nested kw tool_choice")]),
-          google_api: :interactions,
-          tool_choice: [type: "function", function: [name: :get_weather]]
-        )
-
-      assert nested_kw_choice_body["generation_config"]["tool_choice"] == %{
-               "allowed_tools" => %{"mode" => "any", "tools" => ["get_weather"]}
-             }
-
-      assert_raise Parameter, fn ->
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Bad tool choice")]),
-          google_api: :interactions,
-          tool_choice: :unsupported_mode
-        )
+      for {prompt, choice, name} <- [
+            {"Use tool", [name: :lookup], "lookup"},
+            {"Fallback top_name", %{function: "get_weather", name: "get_weather"}, "get_weather"},
+            {"Nested kw tool_choice", [type: "function", function: [name: :get_weather]],
+             "get_weather"}
+          ] do
+        body = user_request(prompt, tool_choice: choice)
+        expected = %{"allowed_tools" => %{"mode" => "any", "tools" => [name]}}
+        assert body["generation_config"]["tool_choice"] == expected, inspect(choice)
       end
 
-      assert_raise Parameter, fn ->
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Bad function tool_choice")]),
-          google_api: :interactions,
-          tool_choice: %{type: "function", function: "get_weather"}
-        )
-      end
-
-      assert_raise Parameter, fn ->
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Bad tool")]),
-          google_api: :interactions,
-          tools: [%{"type" => "function", "name" => ""}]
-        )
-      end
-
-      assert_raise Parameter, fn ->
-        InteractionsAPI.build_request_body(
-          @model_id,
-          Context.new([Context.user("Non-map tool")]),
-          google_api: :interactions,
-          tools: [:invalid_tool]
-        )
+      for {prompt, options, reason} <- [
+            {"Bad tool choice", [tool_choice: :unsupported_mode], "Unsupported tool_choice mode"},
+            {"Bad function tool_choice",
+             [tool_choice: %{type: "function", function: "get_weather"}],
+             "Unsupported tool_choice map"},
+            {"Bad tool", [tools: [%{"type" => "function", "name" => ""}]],
+             "Function tool declaration requires a non-empty \"name\""},
+            {"Non-map tool", [tools: [:invalid_tool]], "Unsupported tool declaration"}
+          ] do
+        error = assert_raise Parameter, fn -> user_request(prompt, options) end
+        assert String.starts_with?(error.parameter, reason), inspect(options)
       end
     end
 

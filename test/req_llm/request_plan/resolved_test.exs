@@ -13,6 +13,13 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     %Input{operation: operation, model: model, input: nil, options: opts}
   end
 
+  @protocols %{chat: :google_gemini, rerank: :cohere_rerank}
+  @builders %{
+    google: Providers.Google.ResponseBuilder,
+    google_vertex: Providers.Google.ResponseBuilder,
+    minimax: Providers.Minimax.ResponseBuilder
+  }
+
   for {operation, provider, provider_module} <- [
         {:chat, :google, Providers.Google},
         {:object, :amazon_bedrock, Providers.AmazonBedrock},
@@ -32,62 +39,54 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     @operation operation
     @provider provider
     @provider_module provider_module
+    @wire Map.get(@protocols, operation, :provider)
+    @builder Map.get(@builders, provider, ReqLLM.Provider.Defaults.ResponseBuilder)
 
     test "represents the resolved #{@provider} #{@operation} callback path" do
       model = LLMDB.Model.new!(%{provider: @provider, id: "custom-model"})
       opts = [receive_timeout: 1234, provider_options: [custom_option: "unchanged"]]
 
-      assert RequestPlan.from_input(
-               resolved_input(model, @operation, opts),
-               @provider_module,
-               :finch
-             ) ==
-               {:ok,
-                %RequestPlan{
-                  model: model,
-                  operation: @operation,
-                  provider: @provider,
-                  provider_module: @provider_module,
-                  api_module: @provider_module,
-                  surface: :provider,
-                  transport: :finch,
-                  options: opts,
-                  warnings: [],
-                  mode: :buffered,
-                  wire_protocol: @provider_module.resolved_wire_protocol(model, @operation, opts),
-                  stream_decoder: @provider_module,
-                  response_builder:
-                    if(@provider == :amazon_bedrock,
-                      do: ReqLLM.Provider.Defaults.ResponseBuilder,
-                      else: ReqLLM.Provider.ResponseBuilder.for_model(model)
-                    )
-                }}
+      assert @provider_module.resolved_wire_protocol(model, @operation, opts) == @wire
+
+      unless @provider == :amazon_bedrock do
+        assert ReqLLM.Provider.ResponseBuilder.for_model(model) == @builder
+      end
+
+      expected = %RequestPlan{
+        model: model,
+        operation: @operation,
+        provider: @provider,
+        provider_module: @provider_module,
+        api_module: @provider_module,
+        surface: :provider,
+        transport: :finch,
+        options: opts,
+        warnings: [],
+        mode: :buffered,
+        wire_protocol: @wire,
+        stream_decoder: @provider_module,
+        response_builder: @builder
+      }
+
+      input = resolved_input(model, @operation, opts)
+      assert RequestPlan.from_input(input, @provider_module, :finch) == {:ok, expected}
     end
   end
 
   test "reuses the existing OpenAI and Anthropic surface decisions" do
-    for {provider, model_id, provider_module} <- [
-          {:openai, "gpt-4o-mini", Providers.OpenAI},
-          {:openai, "chat-latest", Providers.OpenAI},
-          {:anthropic, "claude-sonnet-4-5-20250929", Providers.Anthropic}
+    for {provider, id, host, api} <- [
+          {:openai, "gpt-4o-mini", Providers.OpenAI, Providers.OpenAI.ResponsesAPI},
+          {:openai, "chat-latest", Providers.OpenAI, Providers.OpenAI.ChatAPI},
+          {:anthropic, "claude-sonnet-4-5-20250929", Providers.Anthropic, Providers.Anthropic}
         ],
         operation <- [:chat, :object],
-        {opts, transport} <- [
-          {[stream: false], :finch},
-          {[stream: true], :finch}
-        ] do
-      model = ReqLLM.model!(%{provider: provider, id: model_id})
-
-      assert RequestPlan.from_input(
-               resolved_input(model, operation, opts),
-               provider_module,
-               transport
-             ) ==
-               RequestPlan.from_input(
-                 resolved_input(model, operation, opts),
-                 provider_module,
-                 :declared
-               )
+        stream <- [false, true] do
+      model = ReqLLM.model!(%{provider: provider, id: id})
+      input = resolved_input(model, operation, stream: stream)
+      assert {:ok, plan} = RequestPlan.from_input(input, host, :finch)
+      assert {:ok, ^plan} = RequestPlan.from_input(input, host, :declared)
+      assert plan.api_module == api
+      assert plan.mode == if(stream, do: :stream, else: :buffered)
     end
   end
 

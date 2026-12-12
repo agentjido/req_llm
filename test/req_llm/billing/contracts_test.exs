@@ -122,22 +122,40 @@ defmodule ReqLLM.Billing.ContractsTest do
   end
 
   test "record requires exact selections and explicit request limits" do
-    for args <- [
-          ["record"],
-          ["record", "--case", "basic_usage"],
-          ["check", "--unknown"],
-          ["check", "--case", "not_a_case"]
+    ReqLLM.Test.Env.isolate!(["OPENAI_API_KEY"])
+    selection = ~w(record --case basic_usage --model openai:gpt-6-luna)
+    budget = selection ++ ~w(--budget-usd 0.01)
+    limited = budget ++ ~w(--max-requests 1)
+
+    for {args, reason} <- [
+          {["record"], "exact --case and --model"},
+          {~w(record --case basic_usage), "exact --case and --model"},
+          {~w(record --model openai:gpt-6-luna), "exact --case and --model"},
+          {~w(record --case basic_usage --model openai:*), "model wildcards"},
+          {selection, "positive --budget-usd"},
+          {selection ++ ~w(--budget-usd 0), "positive --budget-usd"},
+          {budget, "positive --max-requests"},
+          {budget ++ ~w(--max-requests 0), "positive --max-requests"},
+          {limited, "real OPENAI_API_KEY credentials"},
+          {~w(check --unknown), "unknown billing options"},
+          {~w(check --case not_a_case), "unknown billing case"}
         ] do
-      assert_raise ArgumentError, fn -> CLI.parse!(args) end
+      error = assert_raise ArgumentError, fn -> CLI.parse!(args) end
+      assert Exception.message(error) =~ reason
     end
   end
 
   test "offline child ignores ambient record mode and disables credential fallback", %{dir: dir} do
     config = CLI.parse!(["check", "--case", "mixed_cache_ttl"])
     {args, env} = CLI.command(config, dir)
+    env = Map.new(env)
     assert "test/req_llm/billing" in args
-    assert env |> Map.new() |> Map.fetch!("REQ_LLM_FIXTURES_MODE") == "replay"
-    assert env |> Map.new() |> Map.fetch!("REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK") == "0"
+    refute "test/coverage/billing" in args
+    refute "--include" in args
+    assert Map.fetch!(env, "REQ_LLM_FIXTURES_MODE") == "replay"
+    assert Map.fetch!(env, "REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK") == "0"
+    assert Map.fetch!(env, "REQ_LLM_BILLING_MODE") == "check"
+    assert Map.fetch!(env, "REQ_LLM_BILLING_CASES") == "mixed_cache_ttl"
   end
 
   test "run limits retain earlier evidence and reject an exhausted reservation", %{dir: dir} do

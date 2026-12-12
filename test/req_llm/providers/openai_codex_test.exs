@@ -5,6 +5,8 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.OpenAICodex, async: true
 
+  import ReqLLM.Test.OAuthFixture
+
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Providers.OpenAICodex
@@ -65,9 +67,7 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
 
     test "prepare_request loads oauth_file without explicit auth_mode" do
       {:ok, model} = ReqLLM.model("openai_codex:gpt-5.3-codex-spark")
-      path = oauth_file_path("prepare")
-
-      on_exit(fn -> File.rm_rf(Path.dirname(path)) end)
+      path = Path.join(oauth_dir!(), "oauth.json")
 
       write_oauth_file(path, %{
         "openai-codex" => %{
@@ -472,9 +472,7 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
 
     test "loads oauth_file without explicit auth_mode for streaming" do
       {:ok, model} = ReqLLM.model("openai_codex:gpt-5.3-codex-spark")
-      path = oauth_file_path("stream")
-
-      on_exit(fn -> File.rm_rf(Path.dirname(path)) end)
+      path = Path.join(oauth_dir!(), "oauth.json")
 
       write_oauth_file(path, %{
         "openai-codex" => %{
@@ -966,38 +964,5 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
       "name" => "add",
       "arguments" => ~s({"a":2,"b":3})
     }
-  end
-
-  defp jwt_with_account_id(account_id) do
-    header =
-      %{"alg" => "none", "typ" => "JWT"} |> Jason.encode!() |> Base.url_encode64(padding: false)
-
-    payload =
-      %{
-        "https://api.openai.com/auth" => %{"chatgpt_account_id" => account_id}
-      }
-      |> Jason.encode!()
-      |> Base.url_encode64(padding: false)
-
-    "#{header}.#{payload}.sig"
-  end
-
-  defp oauth_file_path(label) do
-    tmp_dir =
-      Path.join(
-        System.tmp_dir!(),
-        "req_llm_openai_codex_#{label}_#{System.unique_integer([:positive])}"
-      )
-
-    File.mkdir_p!(tmp_dir)
-    Path.join(tmp_dir, "oauth.json")
-  end
-
-  defp write_oauth_file(path, payload) do
-    File.write!(path, Jason.encode_to_iodata!(payload, pretty: true))
-  end
-
-  defp future_expiry do
-    System.system_time(:millisecond) + 60_000
   end
 end

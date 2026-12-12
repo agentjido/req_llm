@@ -107,26 +107,59 @@ defmodule ReqLLM.Test.StreamServerHelpers do
   end
 
   @doc false
-  def await_waiting_callers(server, expected_types, timeout \\ 5_000) do
-    deadline = System.monotonic_time(:millisecond) + timeout
-    do_await_waiting_callers(server, expected_types, deadline)
+  def monitored_consumer(server) do
+    {pid, ref} =
+      spawn_monitor(fn ->
+        receive do
+          :stop -> :ok
+        end
+      end)
+
+    ExUnit.Callbacks.on_exit(fn -> Process.exit(pid, :kill) end)
+    :ok = StreamServer.monitor_consumer(server, pid)
+    {pid, ref}
   end
 
-  defp do_await_waiting_callers(server, expected_types, deadline) do
-    waiting_types =
-      server |> :sys.get_state() |> Map.fetch!(:waiting_callers) |> Enum.map(& &1.type)
+  @doc false
+  def await_waiting_callers(server, expected_types, timeout \\ 5_000) do
+    expected = Enum.sort(expected_types)
 
-    if Enum.all?(expected_types, &(&1 in waiting_types)) do
-      :ok
-    else
-      if System.monotonic_time(:millisecond) >= deadline do
-        ExUnit.Assertions.flunk(
-          "StreamServer did not register waiting callers: #{inspect(expected_types)}"
-        )
-      end
+    await_state(server, "waiting callers #{inspect(expected)}", timeout, fn state ->
+      Enum.sort(Enum.map(state.waiting_callers, & &1.type)) == expected
+    end)
+  end
 
-      Process.sleep(5)
-      do_await_waiting_callers(server, expected_types, deadline)
+  @doc false
+  def wait_for_backpressure(server, raw_bytes \\ nil, queue_len \\ 1) do
+    await_state(server, "blocked producer with #{queue_len} queued chunks", 1_000, fn state ->
+      state.blocked_http_event != nil and :queue.len(state.queue) == queue_len and
+        (is_nil(raw_bytes) or state.raw_bytes == raw_bytes)
+    end)
+  end
+
+  @doc false
+  def wait_for_pending_http_call(server) do
+    await_state(server, "pending HTTP call", 1_000, fn state ->
+      :queue.len(state.pending_http_calls) == 1
+    end)
+  end
+
+  defp await_state(server, description, timeout, ready?) do
+    deadline = System.monotonic_time(:millisecond) + timeout
+    check_state(server, description, deadline, ready?)
+  end
+
+  defp check_state(server, description, deadline, ready?) do
+    cond do
+      ready?.(:sys.get_state(server)) ->
+        :ok
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        ExUnit.Assertions.flunk("StreamServer did not register #{description}")
+
+      true ->
+        Process.sleep(1)
+        check_state(server, description, deadline, ready?)
     end
   end
 end

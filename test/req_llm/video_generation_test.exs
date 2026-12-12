@@ -423,11 +423,7 @@ defmodule ReqLLM.VideoGenerationTest do
       end)
 
       assert {:ok, %Task{status: :succeeded, url: "https://cdn.example.com/output.mp4"}} =
-               ReqLLM.Video.wait_video(minimax_video_model(), "task-1",
-                 api_key: "test-key",
-                 poll_interval: 1,
-                 http_options: [adapter: {HTTPTest, __MODULE__}]
-               )
+               wait_for_task("task-1")
     end
 
     test "returns the failed task with error" do
@@ -442,19 +438,29 @@ defmodule ReqLLM.VideoGenerationTest do
       end)
 
       assert {:ok, %Task{status: :failed, error: "1026: sensitive content"}} =
-               ReqLLM.Video.wait_video(minimax_video_model(), "task-2",
-                 api_key: "test-key",
-                 poll_interval: 1,
-                 http_options: [adapter: {HTTPTest, __MODULE__}]
-               )
+               wait_for_task("task-2")
+    end
+
+    test "stops polling when a queued task is cancelled" do
+      counter = :atomics.new(1, [])
+
+      HTTPTest.stub(__MODULE__, fn req ->
+        assert Request.build_uri(req).path == "/v2/query/video_generation/task-5"
+        status = if :atomics.add_get(counter, 1, 1) == 1, do: "queued", else: "cancelled"
+        HTTPTest.json(%{"task" => %{"id" => "task-5", "status" => status}})
+      end)
+
+      assert {:ok, %Task{task_id: "task-5", status: :cancelled, url: nil, error: nil}} =
+               wait_for_task("task-5", timeout: 1_000)
+
+      assert :atomics.get(counter, 1) == 2
     end
 
     test "retries transient query errors until the task succeeds" do
-      counter = :counters.new(1, [])
+      counter = :atomics.new(1, [])
 
       HTTPTest.stub(__MODULE__, fn _req ->
-        if :counters.get(counter, 1) < 4 do
-          :counters.add(counter, 1, 1)
+        if :atomics.add_get(counter, 1, 1) <= 4 do
           HTTPTest.transport_error(:closed)
         else
           HTTPTest.json(%{
@@ -468,12 +474,9 @@ defmodule ReqLLM.VideoGenerationTest do
       end)
 
       assert {:ok, %Task{status: :succeeded, url: "https://cdn.example.com/output.mp4"}} =
-               ReqLLM.Video.wait_video(minimax_video_model(), "task-1",
-                 api_key: "test-key",
-                 poll_interval: 1,
-                 max_transient_retries: 3,
-                 http_options: [adapter: {HTTPTest, __MODULE__}]
-               )
+               wait_for_task("task-1", max_transient_retries: 3)
+
+      assert :atomics.get(counter, 1) == 5
     end
 
     test "gives up after max_transient_retries on persistent transient errors" do
@@ -482,12 +485,7 @@ defmodule ReqLLM.VideoGenerationTest do
       end)
 
       assert {:error, %ReqLLM.Error.API.Request{cause: %Mint.TransportError{reason: :closed}}} =
-               ReqLLM.Video.wait_video(minimax_video_model(), "task-1",
-                 api_key: "test-key",
-                 poll_interval: 1,
-                 max_transient_retries: 1,
-                 http_options: [adapter: {HTTPTest, __MODULE__}]
-               )
+               wait_for_task("task-1", max_transient_retries: 1)
     end
 
     test "times out when the task never reaches a terminal state" do
@@ -498,12 +496,7 @@ defmodule ReqLLM.VideoGenerationTest do
       end)
 
       assert {:error, %ReqLLM.Error.API.Timeout{timeout: 5}} =
-               ReqLLM.Video.wait_video(minimax_video_model(), "task-3",
-                 api_key: "test-key",
-                 poll_interval: 1,
-                 timeout: 5,
-                 http_options: [adapter: {HTTPTest, __MODULE__}]
-               )
+               wait_for_task("task-3", timeout: 5)
     end
 
     test "enforces the wait timeout while a query request is running" do
@@ -516,13 +509,16 @@ defmodule ReqLLM.VideoGenerationTest do
       end)
 
       assert {:error, %ReqLLM.Error.API.Timeout{timeout: 10}} =
-               ReqLLM.Video.wait_video(minimax_video_model(), "task-4",
-                 api_key: "test-key",
-                 poll_interval: 1,
-                 timeout: 10,
-                 http_options: [adapter: {HTTPTest, __MODULE__}]
-               )
+               wait_for_task("task-4", timeout: 10)
     end
+  end
+
+  defp wait_for_task(id, options \\ []) do
+    opts =
+      [api_key: "test-key", poll_interval: 1] ++
+        options ++ [http_options: [adapter: {HTTPTest, __MODULE__}]]
+
+    ReqLLM.Video.wait_video(minimax_video_model(), id, opts)
   end
 end
 

@@ -21,14 +21,6 @@ defmodule ReqLLMTest do
                ReqLLM.model("elevenlabs:eleven_multilingual_v2")
     end
 
-    test "returns error for invalid provider" do
-      assert {:error, _} = ReqLLM.model("invalid_provider:some-model")
-    end
-
-    test "returns error for malformed spec" do
-      assert {:error, _} = ReqLLM.model("invalid-format")
-    end
-
     test "normalizes codex model wire protocol to openai_responses" do
       {:ok, model} = ReqLLM.model("openai:gpt-5.3-codex")
 
@@ -86,8 +78,7 @@ defmodule ReqLLMTest do
     end
 
     test "warn_unverified_models: false suppresses the unverified-model warning" do
-      Application.put_env(:req_llm, :warn_unverified_models, false)
-      on_exit(fn -> Application.delete_env(:req_llm, :warn_unverified_models) end)
+      ReqLLM.TestSupport.ApplicationConfig.put_env(warn_unverified_models: false)
 
       output =
         capture_io(:stderr, fn ->
@@ -199,27 +190,14 @@ defmodule ReqLLMTest do
       assert output == ""
     end
 
+    @codex %{id: "gpt-5.3-codex", provider: :openai}
+
     test "enriches inline models with derived fields" do
-      assert {:ok,
-              %LLMDB.Model{
-                provider: :openai,
-                id: "gpt-5.3-codex",
-                provider_model_id: "gpt-5.3-codex",
-                family: "gpt-5.3"
-              }} =
-               ReqLLM.model(%{id: "gpt-5.3-codex", provider: :openai})
+      assert_enriched_codex(@codex)
     end
 
     test "enriches existing LLMDB.Model structs before returning them" do
-      model = LLMDB.Model.new!(%{id: "gpt-5.3-codex", provider: :openai})
-
-      assert {:ok,
-              %LLMDB.Model{
-                provider: :openai,
-                id: "gpt-5.3-codex",
-                provider_model_id: "gpt-5.3-codex",
-                family: "gpt-5.3"
-              }} = ReqLLM.model(model)
+      assert_enriched_codex(LLMDB.Model.new!(@codex))
     end
 
     test "returns error for map missing required fields" do
@@ -375,6 +353,16 @@ defmodule ReqLLMTest do
       assert {:error, :unknown_provider} = ReqLLM.query_video("invalid:model", "task-1")
       assert {:error, :unknown_provider} = ReqLLM.wait_video("invalid:model", "task-1")
     end
+  end
+
+  defp assert_enriched_codex(spec) do
+    assert {:ok,
+            %LLMDB.Model{
+              provider: :openai,
+              id: "gpt-5.3-codex",
+              provider_model_id: "gpt-5.3-codex",
+              family: "gpt-5.3"
+            }} = ReqLLM.model(spec)
   end
 
   defp pricing_component(model, id) do

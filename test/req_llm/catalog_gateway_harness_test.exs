@@ -11,6 +11,15 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
     CatalogGatewayCatalog.install!()
   end
 
+  describe "resolved_wire_protocol/3 declarations" do
+    test "the catalog gateway declares Cohere rerank for rerank", %{model: model} do
+      assert CatalogGateway.resolved_wire_protocol(model, :chat, []) == :openai_chat
+      assert CatalogGateway.resolved_wire_protocol(model, :object, []) == :openai_chat
+      assert CatalogGateway.resolved_wire_protocol(model, :rerank, []) == :cohere_rerank
+      assert CatalogGateway.resolved_wire_protocol(model, :embedding, []) == :provider
+    end
+  end
+
   test "shared-adapter models resolve and keep their endpoint, wire ID, usage prices and identity" do
     spec = "llmapi:vendor/chat-model"
     model = ReqLLM.model!(spec)

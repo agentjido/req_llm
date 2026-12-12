@@ -4,9 +4,9 @@
 
 - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
 - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.
-- `test/coverage/`: recorded and live provider coverage, excluded by default; replay with `mix test test/coverage/ --include coverage`.
-- `test/contracts/`: extension contract tests.
-- `test/release/`: release construction tests.
+- `test/coverage/`: offline replay and opt-in live cases. Only the `:integration` tag is excluded by default.
+- `test/contracts/`: public API, provider extension and compatibility tests.
+- `test/mix/`: Mix command tests.
 - `test/support/`: shared test code and fixtures.
 
 Run `mix test` to include existing top-level tests and Mix task tests in `test/mix/`.
@@ -16,8 +16,12 @@ parameter translation, response parsing, and codecs alongside other library test
 Coverage tests exercise the high-level API with recorded fixtures by default and
 live APIs when recording. They use the shared provider test macros.
 
-`mix test` remains the normal test command. The default exclusions for
-`:integration` and `:coverage` are defined in `test/test_helper.exs`.
+`mix test` runs the full offline suite, including recorded provider tests.
+[The runner](test_helper.exs) excludes only `:integration` by default.
+An explicit `--include coverage` also selects cases tagged with both
+`:coverage` and `:integration`. Keep replay mode active. Skipped cases and
+the live billing placeholder do not verify a provider. ExUnit now reports
+the placeholder as skipped during replay.
 
 ## Test Commands
 
@@ -32,8 +36,11 @@ mix test test/req_llm/providers/
 # Opt-in integration tests
 mix test test/integration/ --include integration
 
-# Recorded provider coverage
-mix test test/coverage/ --include coverage
+# Recorded provider coverage only
+LIVE=false REQ_LLM_FIXTURES_MODE=replay REQ_LLM_BILLING_MODE=replay mix test test/coverage/ --include coverage
+
+# Library line coverage and offline cases
+MIX_ENV=test mix coveralls.json
 ```
 
 ### Tag-Based Testing
@@ -52,7 +59,7 @@ mix test --only "scenario:usage"
 mix test --only "scenario:tool_multi"
 
 # By model (without provider prefix)
-mix test --only "model:claude-3-5-haiku-20241022"
+mix test --only "model:claude-haiku-4-5"
 mix test --only "model:gpt-4o-mini"
 
 # Combine filters for precise targeting
@@ -84,33 +91,17 @@ REQ_LLM_FIXTURES_MODE=record mix test --only "model:claude-3-5-haiku-20241022" -
 Coverage tests use shared provider test macros with automatic fixture handling:
 
 ```elixir
-defmodule ReqLLM.Coverage.Anthropic.CoreTest do
-  @moduledoc """
-  Core Anthropic API feature coverage tests.
-  
-  Run with REQ_LLM_FIXTURES_MODE=record to test against live API and record fixtures.
-  Otherwise uses fixtures for fast, reliable testing.
-  """
-  
-  use ReqLLM.ProviderTest.Core, provider: :anthropic
-end
-
-defmodule ReqLLM.Coverage.Anthropic.StreamingTest do
-  @moduledoc """
-  Anthropic streaming API feature coverage tests.
-  
-  Run with REQ_LLM_FIXTURES_MODE=record to test against live API and capture fixtures.
-  Otherwise uses cached fixtures for fast, reliable testing.
-  """
-  
-  use ReqLLM.ProviderTest.Streaming, provider: :anthropic
+defmodule ReqLLM.Coverage.Anthropic.ComprehensiveTest do
+  use ReqLLM.ProviderTest.Comprehensive, provider: :anthropic
 end
 ```
 
-The macros automatically:
-- Generate tests for all models selected by `ModelMatrix` for the provider
-- Handle fixture creation and replay transparently
-- Support both streaming and non-streaming APIs
+The [matrix](support/model_matrix.ex) uses the configured samples for
+each operation. It checks catalog support and provider availability before
+it applies sampling and exclusions. A generated suite can have no matching
+models. The [Inference suites](coverage/inference/) specify their own models.
+Use [the V2 test plan](../docs/plans/v2-test-consolidation.md#offline-checks) to compare
+ordinary runs, replay selections and library coverage.
 
 ## Environment Variables
 
@@ -126,14 +117,11 @@ The macros automatically:
   - `"openai:gpt-4o,anthropic:claude-3-5-sonnet"` - Specific models (comma-separated)
 - `REQ_LLM_SAMPLE` - Number of models to sample per provider
 - `REQ_LLM_EXCLUDE` - Models to exclude (space or comma separated)
-- `REQ_LLM_INCLUDE_RESPONSES` - Include OpenAI o1/o3/o4 models (default: excluded)
-  - These models require `/v1/responses` endpoint which is not yet implemented
-  - Set to `1` or `true` to include them (will fail until endpoint is supported)
 
 ### Examples
 ```bash
-# Test only haiku model
-REQ_LLM_MODELS="anthropic:claude-3-5-haiku-20241022" mix test --only "provider:anthropic"
+# Test the selected Haiku model in the Anthropic suite
+REQ_LLM_MODELS="anthropic:claude-haiku-4-5" mix test test/coverage/anthropic/comprehensive_test.exs
 
 # Test all OpenAI models
 REQ_LLM_MODELS="openai:*" mix test --only "provider:openai"

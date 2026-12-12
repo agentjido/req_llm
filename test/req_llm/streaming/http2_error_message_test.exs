@@ -6,7 +6,7 @@ defmodule ReqLLM.Streaming.HTTP2ErrorMessageTest do
   alias ReqLLM.Context
 
   describe "HTTP/2 error message formatting" do
-    test "logs helpful error message when large body sent to HTTP/2 pool" do
+    test "logs helpful error message when large body sent to HTTP/2 pool", %{origin: origin} do
       configure_http2_pools!()
 
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
@@ -15,7 +15,10 @@ defmodule ReqLLM.Streaming.HTTP2ErrorMessageTest do
 
       log =
         capture_log(fn ->
-          result = ReqLLM.Streaming.start_stream(ReqLLM.Providers.OpenAI, model, context, [])
+          result =
+            ReqLLM.Streaming.start_stream(ReqLLM.Providers.OpenAI, model, context,
+              base_url: origin <> "/v1"
+            )
 
           assert {:error, {:http2_body_too_large, message}} = result
           assert message =~ "Request body"
@@ -31,16 +34,21 @@ defmodule ReqLLM.Streaming.HTTP2ErrorMessageTest do
       assert log =~ "exceeds safe limit"
     end
 
-    test "succeeds with HTTP/1-only pools (default config)" do
+    test "succeeds with HTTP/1-only pools (default config)", %{origin: origin} do
       configure_http1_pools!()
 
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
       large_prompt = String.duplicate("Large content ", 5000)
       {:ok, context} = Context.normalize(large_prompt)
 
-      result = ReqLLM.Streaming.start_stream(ReqLLM.Providers.OpenAI, model, context, [])
+      result =
+        ReqLLM.Streaming.start_stream(ReqLLM.Providers.OpenAI, model, context,
+          base_url: origin <> "/v1"
+        )
 
-      assert {:ok, _stream_response} = result
+      assert {:ok, response} = result
+      assert is_list(Enum.to_list(response.stream))
+      assert :ok = ReqLLM.StreamResponse.close(response)
     end
   end
 end

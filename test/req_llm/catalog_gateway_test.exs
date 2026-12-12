@@ -283,16 +283,8 @@ defmodule ReqLLM.CatalogGatewayTest do
 
   test "missing credentials name the declared environment variable" do
     model = model(:friendli, @chat_contract)
-    previous = System.get_env("FRIENDLI_TOKEN")
-    previous_config = Application.get_env(:req_llm, :friendli_api_key)
-
-    on_exit(fn ->
-      restore_env("FRIENDLI_TOKEN", previous)
-      restore_config(:friendli_api_key, previous_config)
-    end)
-
-    System.delete_env("FRIENDLI_TOKEN")
-    Application.delete_env(:req_llm, :friendli_api_key)
+    ReqLLM.Test.Env.isolate!(["FRIENDLI_TOKEN"])
+    ReqLLM.TestSupport.ApplicationConfig.isolate!([:friendli_api_key])
 
     assert {:error, error} = CatalogGateway.prepare_request(:chat, model, "Hi", [])
     assert Exception.message(error) =~ "FRIENDLI_TOKEN"
@@ -316,10 +308,4 @@ defmodule ReqLLM.CatalogGatewayTest do
       }
     })
   end
-
-  defp restore_env(name, nil), do: System.delete_env(name)
-  defp restore_env(name, value), do: System.put_env(name, value)
-
-  defp restore_config(key, nil), do: Application.delete_env(:req_llm, key)
-  defp restore_config(key, value), do: Application.put_env(:req_llm, key, value)
 end

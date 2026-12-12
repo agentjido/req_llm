@@ -26,17 +26,7 @@ defmodule ReqLLM.ModelInputRouterContractTest do
   end
 
   setup do
-    previous = Application.fetch_env(:req_llm, :warn_unverified_models)
-    Application.put_env(:req_llm, :warn_unverified_models, true)
-
-    on_exit(fn ->
-      case previous do
-        {:ok, value} -> Application.put_env(:req_llm, :warn_unverified_models, value)
-        :error -> Application.delete_env(:req_llm, :warn_unverified_models)
-      end
-    end)
-
-    :ok
+    ReqLLM.TestSupport.ApplicationConfig.put_env(warn_unverified_models: true)
   end
 
   describe "model/1 string forms" do
@@ -61,6 +51,7 @@ defmodule ReqLLM.ModelInputRouterContractTest do
     end
 
     test "malformed strings return bare atom reasons" do
+      assert ReqLLM.model("invalid-format") == {:error, :invalid_format}
       assert ReqLLM.model("bare-model") == {:error, :invalid_format}
       assert ReqLLM.model("") == {:error, :invalid_format}
       assert ReqLLM.model("openai:") == {:error, :empty_segment}
@@ -165,6 +156,16 @@ defmodule ReqLLM.ModelInputRouterContractTest do
     end
   end
 
+  defp assert_quiet_model(input, expected) do
+    output =
+      capture_io(:stderr, fn ->
+        assert {:ok, %LLMDB.Model{} = model} = ReqLLM.model(input)
+        assert Map.take(model, Map.keys(expected)) == expected
+      end)
+
+    assert output == ""
+  end
+
   describe "model/1 full specs outside the catalog" do
     test "a full spec keeps its routing metadata without a warning" do
       spec = %{
@@ -174,18 +175,10 @@ defmodule ReqLLM.ModelInputRouterContractTest do
         extra: %{custom: 1}
       }
 
-      output =
-        capture_io(:stderr, fn ->
-          assert {:ok, %LLMDB.Model{} = model} = ReqLLM.model(spec)
-          assert model.provider == :acme
-          assert model.id == "acme-chat-mini"
-          assert model.model == "acme-chat-mini"
-          assert model.provider_model_id == "acme-chat-mini"
-          assert model.base_url == "http://localhost:4000/v1"
-          assert model.extra == %{custom: 1}
-        end)
-
-      assert output == ""
+      assert_quiet_model(
+        spec,
+        Map.merge(spec, %{model: "acme-chat-mini", provider_model_id: "acme-chat-mini"})
+      )
     end
 
     test "model!/1 returns the same model as model/1" do
@@ -203,27 +196,15 @@ defmodule ReqLLM.ModelInputRouterContractTest do
 
   describe "model/1 LLMDB.Model values" do
     test "a struct keeps its explicit routing fields and fills the legacy model field" do
-      struct_model =
-        LLMDB.Model.new!(%{
-          provider: :acme,
-          id: "x",
-          provider_model_id: "px",
-          base_url: "http://x.test",
-          extra: %{k: 1}
-        })
+      spec = %{
+        provider: :acme,
+        id: "x",
+        provider_model_id: "px",
+        base_url: "http://x.test",
+        extra: %{k: 1}
+      }
 
-      output =
-        capture_io(:stderr, fn ->
-          assert {:ok, %LLMDB.Model{} = model} = ReqLLM.model(struct_model)
-          assert model.provider == :acme
-          assert model.id == "x"
-          assert model.model == "x"
-          assert model.provider_model_id == "px"
-          assert model.base_url == "http://x.test"
-          assert model.extra == %{k: 1}
-        end)
-
-      assert output == ""
+      assert_quiet_model(LLMDB.Model.new!(spec), Map.put(spec, :model, "x"))
     end
   end
 

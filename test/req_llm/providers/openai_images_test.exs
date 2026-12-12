@@ -623,35 +623,15 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
   end
 
   test "decode_response/2 carries the body's token usage alongside image usage" do
-    req =
-      Request.new(
-        url: ImagesAPI.path(),
-        options: %{
-          model: "gpt-image-1",
-          output_format: :png,
-          size: "1024x1024",
-          quality: "low",
-          context: %Context{messages: []}
+    decoded =
+      decode_generation("gpt-image-1", "1024x1024", "low", %{
+        "usage" => %{
+          "input_tokens" => 14,
+          "output_tokens" => 229,
+          "total_tokens" => 243,
+          "input_tokens_details" => %{"image_tokens" => 0, "text_tokens" => 14}
         }
-      )
-
-    resp =
-      HTTPResponse.new(
-        status: 200,
-        headers: [],
-        body: %{
-          "created" => 1_234,
-          "data" => [%{"b64_json" => Base.encode64("abc")}],
-          "usage" => %{
-            "input_tokens" => 14,
-            "output_tokens" => 229,
-            "total_tokens" => 243,
-            "input_tokens_details" => %{"image_tokens" => 0, "text_tokens" => 14}
-          }
-        }
-      )
-
-    assert {:ok, decoded} = ImagesAPI.decode_response(req, resp)
+      })
 
     usage = decoded.usage
     assert usage.input_tokens == 14
@@ -661,65 +641,68 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
   end
 
   test "decode_response/2 bills the size class the response reports, not the one requested" do
-    req =
-      Request.new(
-        url: ImagesAPI.path(),
-        options: %{
-          model: "gpt-image-1.5",
-          output_format: :png,
-          size: "auto",
-          quality: "auto",
-          context: %Context{messages: []}
-        }
-      )
-
-    resp =
-      HTTPResponse.new(
-        status: 200,
-        headers: [],
-        body: %{
-          "created" => 1_234,
-          "data" => [%{"b64_json" => Base.encode64("abc")}],
-          "size" => "1536x1024",
-          "quality" => "high",
-          "usage" => %{"input_tokens" => 14, "output_tokens" => 229, "total_tokens" => 243}
-        }
-      )
-
-    assert {:ok, decoded} = ImagesAPI.decode_response(req, resp)
+    decoded =
+      decode_generation("gpt-image-1.5", "auto", "auto", %{
+        "size" => "1536x1024",
+        "quality" => "high",
+        "usage" => %{"input_tokens" => 14, "output_tokens" => 229, "total_tokens" => 243}
+      })
 
     assert %{generated: %{count: 1, size_class: "1536x1024:high"}} =
              decoded.usage.image_usage
   end
 
   test "decode_response/2 falls back to requested size class when the body omits it" do
+    decoded =
+      decode_generation("gpt-image-1.5", "1024x1536", "high", %{
+        "size" => "auto"
+      })
+
+    assert %{generated: %{count: 1, size_class: "1024x1536:high"}} =
+             decoded.usage.image_usage
+  end
+
+  defp decode_generation(model, size, quality, fields) do
     req =
       Request.new(
         url: ImagesAPI.path(),
         options: %{
-          model: "gpt-image-1.5",
+          model: model,
           output_format: :png,
-          size: "1024x1536",
-          quality: "high",
+          size: size,
+          quality: quality,
           context: %Context{messages: []}
         }
       )
 
-    resp =
-      HTTPResponse.new(
-        status: 200,
-        headers: [],
-        body: %{
-          "created" => 1_234,
-          "data" => [%{"b64_json" => Base.encode64("abc")}],
-          "size" => "auto"
-        }
-      )
+    body =
+      Map.merge(%{"created" => 1_234, "data" => [%{"b64_json" => Base.encode64("abc")}]}, fields)
 
-    assert {:ok, decoded} = ImagesAPI.decode_response(req, resp)
+    resp = HTTPResponse.new(status: 200, headers: [], body: body)
+    assert {:ok, %Response{} = decoded} = ImagesAPI.decode_response(req, resp)
+    decoded
+  end
 
-    assert %{generated: %{count: 1, size_class: "1024x1536:high"}} =
-             decoded.usage.image_usage
+  test "decode_response/2 keeps URL and binary images in order and counts only images" do
+    url = "https://example.com/image.png"
+
+    decoded =
+      decode_generation("dall-e-3", "1024x1024", "standard", %{
+        "data" => [
+          %{"url" => url, "revised_prompt" => "a green tree"},
+          %{"url" => nil},
+          %{"b64_json" => Base.encode64("image bytes")}
+        ]
+      })
+
+    assert [
+             %{type: :image_url, url: ^url, metadata: %{revised_prompt: "a green tree"}},
+             %{type: :image, data: "image bytes", media_type: "image/png"}
+           ] = decoded.message.content
+
+    assert Response.image_url(decoded) == url
+    assert Response.image_data(decoded) == "image bytes"
+    assert decoded.usage.image_usage.generated.count == 2
   end
 
   test "prepare_request/4 keeps prompt-only image generation on generations JSON endpoint" do

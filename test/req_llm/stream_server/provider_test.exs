@@ -112,6 +112,13 @@ defmodule ReqLLM.StreamServer.ProviderTest do
     :ok
   end
 
+  defmodule MinimalProvider do
+    @behaviour ReqLLM.Provider
+
+    def prepare_request(_op, _model, _data, _opts), do: {:error, :not_implemented}
+    def decode_response(_req, _resp), do: {:error, :not_implemented}
+  end
+
   describe "provider integration" do
     test "uses provider decode_stream_event when available" do
       server = start_server()
@@ -128,13 +135,6 @@ defmodule ReqLLM.StreamServer.ProviderTest do
     end
 
     test "falls back to default decoding when provider doesn't implement decode_stream_event" do
-      defmodule MinimalProvider do
-        @behaviour ReqLLM.Provider
-
-        def prepare_request(_op, _model, _data, _opts), do: {:error, :not_implemented}
-        def decode_response(_req, _resp), do: {:error, :not_implemented}
-      end
-
       server = start_server(provider_mod: MinimalProvider)
       _task = mock_http_task(server)
 
@@ -244,7 +244,7 @@ defmodule ReqLLM.StreamServer.ProviderTest do
       StreamServer.http_event(server, {:data, "data: content\n\n"})
 
       metadata_task = Task.async(fn -> StreamServer.await_metadata(server, :infinity) end)
-      await_metadata_waiter(server)
+      assert :ok = await_waiting_callers(server, [:metadata])
 
       assert :ok = StreamServer.cancel(server)
       assert {:ok, metadata} = Task.await(metadata_task)
@@ -392,20 +392,5 @@ defmodule ReqLLM.StreamServer.ProviderTest do
 
       StreamServer.cancel(server)
     end
-  end
-
-  defp await_metadata_waiter(server, attempts \\ 50)
-
-  defp await_metadata_waiter(server, attempts) when attempts > 0 do
-    if Enum.any?(:sys.get_state(server).waiting_callers, &(&1.type == :metadata)) do
-      :ok
-    else
-      Process.sleep(5)
-      await_metadata_waiter(server, attempts - 1)
-    end
-  end
-
-  defp await_metadata_waiter(_server, 0) do
-    flunk("metadata waiter was not registered")
   end
 end

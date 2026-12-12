@@ -154,23 +154,6 @@ defmodule ReqLLM.ModelOperationTest do
     end
   end
 
-  @execution_operations [
-    :chat,
-    :object,
-    :embedding,
-    :image,
-    :speech,
-    :transcription,
-    :rerank,
-    :ocr,
-    :video,
-    :video_query,
-    :video_upload,
-    :video_retrieve,
-    :compact,
-    :evaluate
-  ]
-
   @descriptor_table [
     {:chat, :text, {ReqLLM.Generation, :schema}, "core", true},
     {:object, :text, {ReqLLM.Generation, :schema}, "core", true},
@@ -187,6 +170,8 @@ defmodule ReqLLM.ModelOperationTest do
     {:compact, :text, {ReqLLM.Compaction, :schema}, "core", false},
     {:evaluate, nil, {ReqLLM.Evaluation, :schema}, nil, false}
   ]
+
+  @execution_operations Enum.map(@descriptor_table, &elem(&1, 0))
 
   describe "execution operation descriptor" do
     test "has one entry for every execution operation in request-plan order" do
@@ -210,6 +195,7 @@ defmodule ReqLLM.ModelOperationTest do
         operation = unquote(operation)
         descriptor = ModelOperation.descriptor!(operation)
 
+        assert descriptor.operation == operation
         assert descriptor.model_operation == unquote(model_operation)
         assert descriptor.option_schema == unquote(Macro.escape(schema_source))
         assert descriptor.evidence_category == unquote(category)
@@ -236,49 +222,28 @@ defmodule ReqLLM.ModelOperationTest do
 
   describe "migrated readers" do
     test "model input option schemas equal the former literal schemas" do
-      expected = [
-        chat: ReqLLM.Generation.schema(),
-        object: ReqLLM.Generation.schema(),
-        embedding: ReqLLM.Embedding.schema(),
-        image: ReqLLM.Images.schema(),
-        transcription: ReqLLM.Transcription.schema(),
-        speech: ReqLLM.Speech.schema(),
-        rerank: ReqLLM.Rerank.schema(),
-        compact: ReqLLM.Compaction.schema(),
-        evaluate: ReqLLM.Evaluation.schema(),
-        ocr: ReqLLM.OCR.schema(),
-        video: ReqLLM.Video.schema()
-      ]
-
-      for {operation, schema} <- expected do
-        assert ModelOperation.option_schema(operation) == schema
+      for {operation, _, {module, :schema}, _, _} <- @descriptor_table do
+        assert ModelOperation.option_schema(operation) == module.schema(),
+               "Unexpected schema for #{operation}"
       end
     end
 
     test "request plan accepts every execution operation and rejects others" do
       model = model("test-model", provider: :openai_compatible_test)
 
-      for operation <- @execution_operations -- [:chat, :object] do
-        input = %ReqLLM.RequestPlan.Input{
-          operation: operation,
-          model: model,
-          input: nil,
-          options: []
-        }
+      input = %ReqLLM.RequestPlan.Input{operation: :text, model: model, input: nil, options: []}
 
+      for operation <- @execution_operations -- [:chat, :object] do
         assert {:ok, %ReqLLM.RequestPlan{operation: ^operation}} =
-                 ReqLLM.RequestPlan.from_input(input, __MODULE__, :finch)
+                 ReqLLM.RequestPlan.from_input(
+                   %{input | operation: operation},
+                   __MODULE__,
+                   :finch
+                 )
       end
 
-      invalid_input = %ReqLLM.RequestPlan.Input{
-        operation: :text,
-        model: model,
-        input: nil,
-        options: []
-      }
-
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               ReqLLM.RequestPlan.from_input(invalid_input, __MODULE__, :finch)
+               ReqLLM.RequestPlan.from_input(input, __MODULE__, :finch)
 
       assert message == "unsupported request-plan operation: :text"
     end

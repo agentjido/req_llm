@@ -1,27 +1,8 @@
 defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
   @moduledoc """
-  Structured output tests for Azure AI Services.
-
-  Tests structured output behavior for both model families on Azure:
-
-  ## OpenAI Models (GPT, o1, o3, o4)
-  - Support openai_structured_output_mode option (:auto, :json_schema, :tool_strict)
-  - Tool strict serialization with additionalProperties: false
-  - Response format added via Azure.OpenAI formatter
-  - Capability detection for json_schema and strict tools
-
-  ## Claude Models
-  - Only support tool-based structured output (no native json_schema on Azure)
-  - Warning logged when json_schema response_format is attempted
-  - Tool serialization uses Anthropic format
-  - Always uses tool mode (json_schema not available on Azure)
-
-  Tests cover:
-  - Provider options validation
-  - Capability detection for both model families
-  - Mode determination logic
-  - Map-based JSON Schema pass-through
-  - Cross-family option warnings
+  Checks Azure object requests, schema serialization and cross-family options.
+  OpenAI requests use a non-strict tool unless the caller selects :tool_strict.
+  Claude requests use the Anthropic tool format.
   """
 
   use ExUnit.Case, async: false
@@ -45,6 +26,50 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
   alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Azure
   alias ReqLLM.Tool
+
+  @object_schema %{
+    "type" => "object",
+    "properties" => %{
+      "filename" => %{"type" => "string"},
+      "pages" => %{"type" => "integer"},
+      "meta" => %{
+        "type" => "object",
+        "properties" => %{"owner" => %{"type" => "string"}}
+      }
+    },
+    "required" => ["filename"]
+  }
+
+  defp object_model(protocol) do
+    LLMDB.Model.new!(%{
+      provider: :azure,
+      id: "gpt-4o",
+      extra: %{wire: %{protocol: protocol}}
+    })
+  end
+
+  defp prepare_object(protocol, extra_opts) when is_binary(protocol) do
+    prepare_object(object_model(protocol), extra_opts)
+  end
+
+  defp prepare_object(%LLMDB.Model{} = model, extra_opts) do
+    {:ok, request} =
+      Azure.prepare_request(
+        :object,
+        model,
+        "Return the filename.",
+        [
+          api_key: "test-key",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          deployment: model.id,
+          compiled_schema: %{schema: @object_schema}
+        ] ++ extra_opts
+      )
+
+    request
+  end
+
+  @strict_mode [provider_options: [openai_structured_output_mode: :tool_strict]]
 
   describe "OpenAI model structured output" do
     test "Azure uses tool-based structured output for OpenAI models" do
@@ -74,7 +99,7 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
       assert Enum.any?(tools, &(&1.name == "structured_output"))
     end
 
-    test "response_format is added by OpenAI formatter" do
+    test "the OpenAI formatter omits response_format when none is requested" do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Test")])
 
       opts = [
@@ -84,8 +109,8 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
 
       body = Azure.OpenAI.format_request("gpt-4o", context, opts)
 
-      assert is_map(body)
       assert Map.has_key?(body, :messages)
+      refute Map.has_key?(body, :response_format)
     end
   end
 
@@ -199,50 +224,14 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
         )
 
       assert %Request{} = request
+      body = decoded_request_body(request)
+      assert body["tool_choice"] == %{"type" => "tool", "name" => "structured_output"}
+      assert [%{"name" => "structured_output", "input_schema" => schema}] = body["tools"]
+      assert Enum.sort(schema["required"]) == ["age", "name"]
     end
   end
 
   describe "openai_structured_output_mode :tool_strict on prepare_request :object" do
-    @object_schema %{
-      "type" => "object",
-      "properties" => %{
-        "filename" => %{"type" => "string"},
-        "pages" => %{"type" => "integer"},
-        "meta" => %{
-          "type" => "object",
-          "properties" => %{"owner" => %{"type" => "string"}}
-        }
-      },
-      "required" => ["filename"]
-    }
-
-    defp object_model(protocol) do
-      LLMDB.Model.new!(%{
-        provider: :azure,
-        id: "gpt-4o",
-        extra: %{wire: %{protocol: protocol}}
-      })
-    end
-
-    defp prepare_object(protocol, extra_opts) do
-      {:ok, request} =
-        Azure.prepare_request(
-          :object,
-          object_model(protocol),
-          "Return the filename.",
-          [
-            api_key: "test-key",
-            base_url: "https://my-resource.openai.azure.com/openai",
-            deployment: "gpt-4o",
-            compiled_schema: %{schema: @object_schema}
-          ] ++ extra_opts
-        )
-
-      request
-    end
-
-    @strict_mode [provider_options: [openai_structured_output_mode: :tool_strict]]
-
     defp assert_strict_parameters(parameters) do
       assert Enum.sort(parameters["required"]) == ["filename", "meta", "pages"]
       assert parameters["additionalProperties"] == false
@@ -455,131 +444,89 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
     end
   end
 
-  describe "capability detection for Claude models on Azure" do
-    test "synthetic Claude model does not support json_schema on Azure" do
-      model = %LLMDB.Model{
-        id: "claude-3-5-sonnet-20241022",
-        provider: :azure,
-        capabilities: %{chat: true, tools: %{enabled: true}}
-      }
-
-      refute get_in(model.capabilities, [:json, :schema]) == true
-    end
-
-    test "synthetic Claude model supports tool calling" do
-      model = %LLMDB.Model{
-        id: "claude-3-5-sonnet-20241022",
-        provider: :azure,
-        capabilities: %{chat: true, tools: %{enabled: true}}
-      }
-
-      assert get_in(model.capabilities, [:tools, :enabled]) == true
-    end
-
-    test "Claude models should use tool-based structured output (no json_schema)" do
-      model = %LLMDB.Model{
-        id: "claude-3-opus-20240229",
-        provider: :azure,
-        capabilities: %{chat: true, tools: %{enabled: true}}
-      }
-
-      refute get_in(model.capabilities, [:json, :schema]) == true
-      assert get_in(model.capabilities, [:tools, :enabled]) == true
-    end
-  end
-
   describe "mode determination for OpenAI models on Azure" do
-    test ":auto mode with json_schema-capable model, no other tools -> prefers json_schema" do
+    setup do
       model = %LLMDB.Model{
         id: "gpt-4o-2024-08-06",
         provider: :azure,
         capabilities: %{json: %{schema: true}, tools: %{strict: true, enabled: true}}
       }
 
-      opts = [
-        provider_options: [openai_structured_output_mode: :auto],
-        tools: [
-          Tool.new!(
-            name: "structured_output",
-            description: "Schema tool",
-            parameter_schema: [field: [type: :string]],
-            callback: fn _ -> {:ok, %{}} end
-          )
-        ]
-      ]
-
-      mode = determine_output_mode_helper(model, opts)
-      assert mode == :json_schema
+      %{model: model}
     end
 
-    test ":auto mode with json_schema-capable model, with other tools -> tool_strict" do
-      model = %LLMDB.Model{
-        id: "gpt-4o-2024-08-06",
-        provider: :azure,
-        capabilities: %{json: %{schema: true}, tools: %{strict: true, enabled: true}}
-      }
+    test "auto keeps a non-strict tool on a schema-capable model", %{model: model} do
+      body =
+        prepare_object(model, provider_options: [openai_structured_output_mode: :auto])
+        |> decoded_request_body()
 
-      opts = [
-        provider_options: [openai_structured_output_mode: :auto],
-        tools: [
-          Tool.new!(
-            name: "structured_output",
-            description: "Schema tool",
-            parameter_schema: [field: [type: :string]],
-            callback: fn _ -> {:ok, %{}} end
-          ),
-          Tool.new!(
-            name: "other_tool",
-            description: "Other tool",
-            parameter_schema: [],
-            callback: fn _ -> {:ok, %{}} end
-          )
-        ]
-      ]
-
-      mode = determine_output_mode_helper(model, opts)
-      assert mode == :tool_strict
+      assert [%{"function" => %{"name" => "structured_output"} = tool}] = body["tools"]
+      refute Map.has_key?(tool, "strict")
+      refute Map.has_key?(body, "response_format")
     end
 
-    test ":auto mode with model lacking json_schema -> tool_strict" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4.1")
+    test "auto preserves caller tools and selects the non-strict schema tool", %{model: model} do
+      other =
+        Tool.new!(
+          name: "other_tool",
+          description: "Test tool",
+          parameter_schema: [],
+          callback: fn _ -> {:ok, %{}} end
+        )
 
-      opts = [provider_options: [openai_structured_output_mode: :auto]]
-      mode = determine_output_mode_helper(model, opts)
-      assert mode == :tool_strict
+      body =
+        prepare_object(model,
+          tools: [other],
+          provider_options: [openai_structured_output_mode: :auto]
+        )
+        |> decoded_request_body()
+
+      assert [%{"function" => schema}, %{"function" => caller}] = body["tools"]
+      assert schema["name"] == "structured_output"
+      refute Map.has_key?(schema, "strict")
+      assert caller["name"] == "other_tool"
+      assert body["tool_choice"]["function"]["name"] == "structured_output"
+      refute Map.has_key?(body, "response_format")
     end
 
-    test "explicit :json_schema mode overrides auto detection" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4.1")
+    for mode <- [:auto, :json_schema] do
+      test "#{mode} keeps the non-strict tool for Azure GPT-4.1" do
+        model = ReqLLM.model!("azure:gpt-4.1")
 
-      opts = [provider_options: [openai_structured_output_mode: :json_schema]]
-      mode = determine_output_mode_helper(model, opts)
-      assert mode == :json_schema
+        body =
+          prepare_object(model, provider_options: [openai_structured_output_mode: unquote(mode)])
+          |> decoded_request_body()
+
+        assert [%{"name" => "structured_output", "strict" => false}] = body["tools"]
+        refute Map.has_key?(body, "response_format")
+        refute get_in(body, ["text", "format"])
+      end
     end
 
-    test "explicit :tool_strict mode overrides auto detection" do
-      model = %LLMDB.Model{
-        id: "gpt-4o-2024-08-06",
-        provider: :azure,
-        capabilities: %{json: %{schema: true}, tools: %{strict: true, enabled: true}}
-      }
-
-      opts = [provider_options: [openai_structured_output_mode: :tool_strict]]
-      mode = determine_output_mode_helper(model, opts)
-      assert mode == :tool_strict
+    test "explicit strict mode takes precedence on a schema-capable model", %{model: model} do
+      body = prepare_object(model, @strict_mode) |> decoded_request_body()
+      assert [%{"function" => %{"name" => "structured_output", "strict" => true}}] = body["tools"]
+      assert body["parallel_tool_calls"] == false
+      refute Map.has_key?(body, "response_format")
     end
   end
 
   describe "mode determination for Claude models on Azure" do
-    test "Claude always uses tool mode (json_schema not supported)" do
-      model = %LLMDB.Model{
-        id: "claude-3-5-sonnet-20241022",
-        provider: :azure,
-        capabilities: %{chat: true, tools: %{enabled: true}}
-      }
+    for id <- ["claude-3-5-sonnet-20241022", "claude-3-opus-20240229"] do
+      test "#{id} requests structured output through an Anthropic tool" do
+        model =
+          ReqLLM.Test.AzureModelHelpers.chat_model(unquote(id),
+            capabilities: %{chat: true, tools: %{enabled: true}}
+          )
 
-      mode = determine_claude_mode_helper(model)
-      assert mode == :tool
+        body = prepare_object(model, []) |> decoded_request_body()
+
+        assert [%{"name" => "structured_output", "input_schema" => schema}] = body["tools"]
+        assert schema["properties"]["filename"] == %{"type" => "string"}
+        assert body["tool_choice"] == %{"type" => "tool", "name" => "structured_output"}
+        refute Map.has_key?(body, "response_format")
+        refute Map.has_key?(body, "output_config")
+      end
     end
 
     test "json_schema mode is rejected for Claude on Azure" do
@@ -761,13 +708,16 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
   end
 
   describe "cross-family option validation" do
-    test "openai_structured_output_mode is ignored for Claude models" do
-      model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
+    for mode <- [:json_schema, :tool_strict] do
+      test "OpenAI #{mode} leaves the Claude object request unchanged" do
+        model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
+        opts = [provider_options: [openai_structured_output_mode: unquote(mode)]]
+        {translated, _warnings} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
+        expected = prepare_object(model, []) |> decoded_request_body()
 
-      opts = [provider_options: [openai_structured_output_mode: :json_schema]]
-
-      {_translated, _warnings} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
-      assert true
+        assert [%{"name" => "structured_output"}] = expected["tools"]
+        assert decoded_request_body(prepare_object(model, translated)) == expected
+      end
     end
 
     test "service_tier warns for Claude models" do
@@ -870,44 +820,5 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
       assert body[:response_format][:type] == "json_schema"
       assert body[:response_format][:json_schema][:name] == "person"
     end
-  end
-
-  defp determine_output_mode_helper(model, opts) do
-    provider_opts = Keyword.get(opts, :provider_options, [])
-    explicit_mode = Keyword.get(provider_opts, :openai_structured_output_mode, :auto)
-
-    case explicit_mode do
-      :auto ->
-        cond do
-          supports_json_schema?(model) and not has_other_tools?(opts) ->
-            :json_schema
-
-          supports_strict_tools?(model) ->
-            :tool_strict
-
-          true ->
-            :tool_strict
-        end
-
-      mode ->
-        mode
-    end
-  end
-
-  defp determine_claude_mode_helper(_model) do
-    :tool
-  end
-
-  defp supports_json_schema?(%LLMDB.Model{} = model) do
-    get_in(model.capabilities, [:json, :schema]) == true
-  end
-
-  defp supports_strict_tools?(%LLMDB.Model{} = model) do
-    get_in(model.capabilities, [:tools, :strict]) == true
-  end
-
-  defp has_other_tools?(opts) do
-    tools = Keyword.get(opts, :tools, [])
-    Enum.any?(tools, fn tool -> tool.name != "structured_output" end)
   end
 end

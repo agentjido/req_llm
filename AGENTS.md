@@ -75,9 +75,9 @@ ReqLLM uses structured key/value tags for precise test filtering:
 - `test/` - Canonical 2.0 test layout (see `test/AGENTS.md` for the detailed testing guide):
   - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
   - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.
-  - `test/coverage/`: recorded and live provider coverage, excluded by default; replay with `mix test test/coverage/ --include coverage`.
-  - `test/contracts/`: extension contract tests.
-  - `test/release/`: release construction tests.
+  - `test/coverage/`: offline replay and opt-in live cases. Only the `:integration` tag is excluded by default.
+  - `test/contracts/`: public API, provider extension and compatibility tests.
+  - `test/mix/`: Mix command tests.
   - `test/support/`: shared test code and fixtures.
 
 Run `mix test` to include existing top-level tests and Mix task tests in `test/mix/`.
@@ -154,28 +154,8 @@ Run `mix test` to include existing top-level tests and Mix task tests in `test/m
 - Prefer fixing the underlying type issue or improving type specs
 
 ### Testing & Fixture Workflow
-- Tests are grouped by *capability*, not by individual function-call
-- All suites use `ReqLLM.Test.LiveFixture.use_fixture/3` to abstract live vs cached responses
-- Cached JSON fixtures live next to the test in `fixtures/<provider>/<test_name>.json` and are automatically written when the `LIVE=true` env-var is set
-- Most suites run `async: true`. Suites that write fixtures are forced to synchronous execution via `@moduletag :capture_log`
-
-```elixir
-defmodule CoreTest do
-  use ReqLLM.Test.LiveFixture, provider: :openai
-  use ExUnit.Case, async: true
-
-  describe "generate_text/3" do
-    test "basic happy-path" do
-      {:ok, text} =
-        use_fixture(:provider, "core-basic", fn ->
-          ReqLLM.generate_text!("openai:gpt-4o", "Hello!")
-        end)
-
-      assert text =~ "Hello"
-    end
-  end
-end
-```
+- Group tests by capability. Follow [the test guide](test/AGENTS.md) for model selection and fixture replay.
+- Keep tests that change global application or environment values synchronous. Restore the original values on exit.
 
 ## GitHub Review Labels
 

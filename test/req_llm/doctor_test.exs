@@ -4,29 +4,21 @@ defmodule ReqLLM.DoctorTest do
   alias ReqLLM.Doctor
 
   setup do
-    original_finch = Application.get_env(:req_llm, :finch)
-    original_llm_db_load_dotenv = Application.get_env(:llm_db, :load_dotenv)
-    original_oauth_file = Application.get_env(:req_llm, :oauth_file)
-    original_auth_file = Application.get_env(:req_llm, :auth_file)
-    original_openai_key = Application.get_env(:req_llm, :openai_api_key)
-    original_openai_env = System.get_env("OPENAI_API_KEY")
-    original_xai_key = Application.get_env(:req_llm, :xai_api_key)
-    original_xai_env = System.get_env("XAI_API_KEY")
-
     on_exit(fn ->
-      restore_app_env(:req_llm, :finch, original_finch)
-      restore_app_env(:llm_db, :load_dotenv, original_llm_db_load_dotenv)
-      restore_app_env(:req_llm, :oauth_file, original_oauth_file)
-      restore_app_env(:req_llm, :auth_file, original_auth_file)
-      restore_app_env(:req_llm, :openai_api_key, original_openai_key)
-      restore_app_env(:req_llm, :xai_api_key, original_xai_key)
-      restore_system_env("OPENAI_API_KEY", original_openai_env)
-      restore_system_env("XAI_API_KEY", original_xai_env)
       Application.ensure_all_started(:req_llm)
       ReqLLM.Providers.initialize()
     end)
 
-    :ok
+    ReqLLM.Test.Env.restore_on_exit(["OPENAI_API_KEY", "XAI_API_KEY"])
+    ReqLLM.TestSupport.ApplicationConfig.restore_on_exit([:load_dotenv], :llm_db)
+
+    ReqLLM.TestSupport.ApplicationConfig.restore_on_exit([
+      :finch,
+      :oauth_file,
+      :auth_file,
+      :openai_api_key,
+      :xai_api_key
+    ])
   end
 
   test "returns a stable JSON-safe result with runtime versions" do
@@ -82,9 +74,7 @@ defmodule ReqLLM.DoctorTest do
 
   test "treats credential-free local providers as configured without a key" do
     ReqLLM.Test.Env.isolate!(["LMSTUDIO_API_KEY"])
-    original_lmstudio_key = Application.get_env(:req_llm, :lmstudio_api_key)
-    Application.delete_env(:req_llm, :lmstudio_api_key)
-    on_exit(fn -> restore_app_env(:req_llm, :lmstudio_api_key, original_lmstudio_key) end)
+    ReqLLM.TestSupport.ApplicationConfig.isolate!([:lmstudio_api_key])
 
     for provider <- [:lmstudio, :ollama] do
       result = Doctor.run(provider: provider)
@@ -249,10 +239,4 @@ defmodule ReqLLM.DoctorTest do
     Application.delete_env(:req_llm, :xai_api_key)
     System.delete_env("XAI_API_KEY")
   end
-
-  defp restore_app_env(app, key, nil), do: Application.delete_env(app, key)
-  defp restore_app_env(app, key, value), do: Application.put_env(app, key, value)
-
-  defp restore_system_env(key, nil), do: System.delete_env(key)
-  defp restore_system_env(key, value), do: System.put_env(key, value)
 end

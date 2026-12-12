@@ -1,7 +1,7 @@
 ---
 title: V2 compatibility matrix - model input and Router
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-12
 ---
 
 # V2 compatibility matrix - model input and Router
@@ -31,7 +31,7 @@ Router behavior. A V2 change must keep these tests green. The code in
 | Two- and three-element tuples give one model | TupleTest "model/1 returns the same model for equivalent tuple identities" | pre-existing | |
 | Space after the colon is trimmed | NEW "whitespace after the provider separator is trimmed" | new | |
 | Malformed string errors are bare atoms | NEW "malformed strings return bare atom reasons" | new | `:invalid_format`, `:empty_segment`. |
-| Unknown provider string error is a bare atom | NEW "an unknown provider string returns a bare atom reason" | new | `:unknown_provider`. ReqLLMTest only matches `{:error, _}`. |
+| Unknown provider string error is a bare atom | NEW "an unknown provider string returns a bare atom reason" | new | `:unknown_provider`. |
 | `model!/1` on a bare atom error | NEW "model!/1 raises UndefinedFunctionError..." | new | See "Suspected defects" in the task report. |
 | Unregistered provider in a tuple | NEW "an unregistered provider in a tuple returns an invalid provider error" | new | `ReqLLM.Error.Invalid.Provider`, field `provider`. |
 | `model!/1` raises for a tuple error | NEW "model!/1 raises the invalid provider error for tuples" | new | |

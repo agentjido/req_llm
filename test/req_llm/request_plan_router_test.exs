@@ -23,19 +23,6 @@ defmodule ReqLLM.RequestPlanRouterTest do
 
   defp router(result), do: %SendingRouter{result: result, test_pid: self()}
 
-  defp legacy_resolve(model_input, messages, opts) do
-    if ReqLLM.Router.implementation?(model_input) do
-      with {:ok, request, request_opts} <- Request.build(messages, opts),
-           {:ok, model} <- ReqLLM.Router.resolve(model_input, request) do
-        {:ok, model, request.context, request_opts}
-      end
-    else
-      with {:ok, model} <- ReqLLM.model(model_input) do
-        {:ok, model, messages, opts}
-      end
-    end
-  end
-
   describe "Input.resolve/4 with a direct model" do
     test "resolves the model and keeps the input and options unchanged" do
       opts = [temperature: 0.2, routing_context: %{tier: :fast}]
@@ -44,13 +31,13 @@ defmodule ReqLLM.RequestPlanRouterTest do
                Input.resolve("openai:gpt-4o-mini", :chat, "Hello", opts)
 
       assert input.operation == :chat
+      assert %LLMDB.Model{provider: :openai, id: "gpt-4o-mini"} = input.model
       assert input.model == ReqLLM.model!("openai:gpt-4o-mini")
       assert input.input == "Hello"
       assert input.options == opts
       assert input.router == nil
 
-      assert {:ok, input.model, input.input, input.options} ==
-               legacy_resolve("openai:gpt-4o-mini", "Hello", opts)
+      assert {:ok, input.model} == ReqLLM.model("openai:gpt-4o-mini")
     end
 
     test "resolves every execution operation without a router" do
@@ -61,7 +48,8 @@ defmodule ReqLLM.RequestPlanRouterTest do
     end
 
     test "model errors pass through unchanged" do
-      assert Input.resolve("openai", :chat, "Hello", []) == ReqLLM.model("openai")
+      assert {:error, :invalid_format} = Input.resolve("openai", :chat, "Hello", [])
+      assert ReqLLM.model("openai") == {:error, :invalid_format}
 
       assert comparable(Input.resolve({:not_a_provider, "x", []}, :chat, "Hello", [])) ==
                comparable(ReqLLM.model({:not_a_provider, "x", []}))
@@ -81,63 +69,68 @@ defmodule ReqLLM.RequestPlanRouterTest do
       router = router({:ok, model})
       opts = [system_prompt: "Be brief", routing_context: %{tier: :fast}, temperature: 0.1]
 
+      assert {:ok, request, request_opts} = Request.build("Hello", opts)
+      assert request.routing_context == %{tier: :fast}
+      assert %ReqLLM.Context{} = request.context
+      assert Enum.map(request.context.messages, & &1.role) == [:system, :user]
+      assert request_opts == [system_prompt: "Be brief", temperature: 0.1]
+
       for operation <- [:chat, :object] do
         assert {:ok, %Input{} = input} = Input.resolve(router, operation, "Hello", opts)
-
-        assert_receive {:routed, %Request{routing_context: %{tier: :fast}} = request}
+        assert_received {:routed, ^request}
+        refute_received {:routed, _}
 
         assert input.operation == operation
         assert input.model == model
         assert input.router == router
         assert input.input == request.context
-        assert %ReqLLM.Context{} = input.input
-        assert Enum.map(input.input.messages, & &1.role) == [:system, :user]
-        refute Keyword.has_key?(input.options, :routing_context)
-
-        assert {:ok, input.model, input.input, input.options} ==
-                 legacy_resolve(router, "Hello", opts)
-
-        assert_receive {:routed, _request}
+        assert input.options == request_opts
       end
     end
 
     test "Router errors plan to the same errors as the generation boundary" do
+      invalid_result =
+        ReqLLM.Error.validation_error(
+          :invalid_router_result,
+          "#{inspect(SendingRouter)}.resolve/2 must return {:ok, %LLMDB.Model{}} or {:error, reason}"
+        )
+
       cases = [
-        {router({:error, :atom_reason}), "Hello", []},
-        {router({:error, {:tuple, 1}}), "Hello", []},
-        {router({:error, %RuntimeError{message: "router failure"}}), "Hello", []},
-        {router(:nope), "Hello", []},
-        {router({:ok, "openai:gpt-4o-mini"}), "Hello", []},
-        {router({:ok, %{provider: :openai}}), "Hello", []},
-        {router({:error, :unused}), "Hello", [routing_context: [:not, :a, :map]]},
-        {router({:error, :unused}), 42, []}
+        {{:error, :atom_reason}, :atom_reason},
+        {{:error, {:tuple, 1}}, {:tuple, 1}},
+        {{:error, %RuntimeError{message: "router failure"}},
+         %RuntimeError{message: "router failure"}},
+        {:nope, invalid_result},
+        {{:ok, "openai:gpt-4o-mini"}, invalid_result},
+        {{:ok, %{provider: :openai}}, invalid_result}
       ]
 
-      for {router, prompt, opts} <- cases, operation <- [:chat, :object] do
-        assert {:error, _reason} = expected = legacy_resolve(router, prompt, opts)
-        assert comparable(Input.resolve(router, operation, prompt, opts)) == comparable(expected)
+      assert {:ok, request} = Request.new("Hello")
+
+      for {result, reason} <- cases, operation <- [:chat, :object] do
+        actual = Input.resolve(router(result), operation, "Hello", [])
+        assert comparable(actual) == comparable({:error, reason})
+        assert_received {:routed, ^request}
+        refute_received {:routed, _}
       end
     end
 
     test "keeps the specific Router error values" do
-      assert {:error,
-              %ReqLLM.Error.Validation.Error{
-                tag: :invalid_routing_context,
-                context: [value: [:not, :a, :map]]
-              }} =
-               Input.resolve(router({:error, :unused}), :chat, "Hello",
-                 routing_context: [:not, :a, :map]
-               )
+      invalid = [:not, :a, :map]
 
-      refute_received {:routed, _request}
+      error =
+        ReqLLM.Error.validation_error(:invalid_routing_context, "routing_context must be a map",
+          value: invalid
+        )
 
-      assert {:error, :invalid_prompt} =
-               Input.resolve(router({:error, :unused}), :chat, 42, [])
+      unused = router({:error, :unused})
 
-      refute_received {:routed, _request}
-
-      assert {:error, %ReqLLM.Error.Validation.Error{tag: :invalid_router_result}} =
-               Input.resolve(router(:nope), :chat, "Hello", [])
+      for operation <- [:chat, :object] do
+        result = Input.resolve(unused, operation, "Hello", routing_context: invalid)
+        assert comparable(result) == comparable({:error, error})
+        assert {:error, :invalid_prompt} = Input.resolve(unused, operation, 42, [])
+        refute_received {:routed, _}
+      end
     end
 
     test "other operations do not accept a Router, as model/1 does not" do

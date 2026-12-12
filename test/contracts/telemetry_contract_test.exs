@@ -5,6 +5,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
 
   alias ReqLLM.HTTP.Request, as: HTTPRequest
   alias ReqLLM.HTTP.Test, as: HTTPTest
+  alias ReqLLM.Test.TelemetryEvents
 
   defmodule SSEPlug do
     @behaviour Plug
@@ -187,6 +188,10 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
     returned_content?: false,
     supported?: true
   }
+
+  setup_all do
+    TelemetryEvents.watch(ReqLLM.Telemetry.events(), 200)
+  end
 
   setup do
     test_pid = self()
@@ -838,16 +843,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
     end
 
     test "the global payload setting is restored after use" do
-      original = Application.get_env(:req_llm, :telemetry)
-
-      on_exit(fn ->
-        case original do
-          nil -> Application.delete_env(:req_llm, :telemetry)
-          value -> Application.put_env(:req_llm, :telemetry, value)
-        end
-      end)
-
-      Application.put_env(:req_llm, :telemetry, payloads: :raw)
+      ReqLLM.TestSupport.ApplicationConfig.put_env(telemetry: [payloads: :raw])
       events = run_buffered(:ok)
       assert Map.has_key?(event(events, @start).metadata, :request_payload)
 
@@ -1147,7 +1143,7 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
     {:ok, response} =
       ReqLLM.stream_text(Keyword.get(opts, :model, model()), @prompt, request_opts)
 
-    consume(response)
+    consume(response, outcome)
 
     events = collect_events()
 
@@ -1161,8 +1157,9 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
 
   defp finish(events, request_ids) do
     selected = Enum.filter(events, &(&1.metadata.request_id in request_ids))
-    assert selected != []
-    selected
+    assert [_] = request_ids
+    assert [_] = Enum.filter(selected, &terminal?/1)
+    TelemetryEvents.complete(selected)
   end
 
   defp request_opts(opts) do
@@ -1171,10 +1168,13 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
     reasoning ++ telemetry
   end
 
-  defp consume(response) do
-    Enum.to_list(response.stream)
-  rescue
-    _error -> :failed
+  defp consume(response, outcome) do
+    case outcome do
+      :ok -> Enum.to_list(response.stream)
+      :fail -> assert_raise ReqLLM.Error.API.Stream, fn -> Enum.to_list(response.stream) end
+    end
+  after
+    :ok = ReqLLM.StreamResponse.close(response)
   end
 
   defp model do
@@ -1205,15 +1205,13 @@ defmodule ReqLLM.TelemetryLifecycleContractTest do
   end
 
   defp collect_events(acc \\ []) do
-    timeout = if Enum.any?(acc, &terminal?/1), do: 200, else: 5_000
-
     receive do
       {:contract_event, pid, name, measurements, metadata} ->
         collect_events([
           %{pid: pid, name: name, measurements: measurements, metadata: metadata} | acc
         ])
     after
-      timeout -> Enum.reverse(acc)
+      0 -> Enum.reverse(acc)
     end
   end
 

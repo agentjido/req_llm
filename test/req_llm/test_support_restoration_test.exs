@@ -127,5 +127,9 @@ defmodule ReqLLM.TestSupport.RestorationTest do
 
     assert :ok = ApplicationConfig.put_env(restoration_present: :second)
     assert Application.fetch_env(:req_llm, :restoration_present) == {:ok, :second}
+
+    keys = [:restoration_present, :restoration_nil, :restoration_false, :restoration_absent]
+    assert :ok = ApplicationConfig.isolate!(keys)
+    assert Enum.all?(keys, &(Application.fetch_env(:req_llm, &1) == :error))
   end
 end

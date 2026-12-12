@@ -18,46 +18,46 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
   alias ReqLLM.Tool
 
   describe "openai_json_schema_strict option" do
+    defp prepare_format(compiled_schema, opts \\ []) do
+      assert {:ok, request} =
+               OpenAI.prepare_request(
+                 :object,
+                 chat_completions_model(),
+                 "test",
+                 [compiled_schema: compiled_schema] ++ opts
+               )
+
+      private_format = get_in(request.private[:options], [:provider_options, :response_format])
+      body = ReqLLM.Test.Helpers.decoded_request_body(request)
+      assert request.url == "/chat/completions"
+      assert body["response_format"]["type"] == "json_schema"
+
+      assert body["response_format"]["json_schema"]["strict"] ==
+               private_format[:json_schema][:strict]
+
+      assert body["response_format"]["json_schema"]["schema"] ==
+               Map.delete(private_format[:json_schema][:schema], "propertyOrdering")
+
+      private_format[:json_schema]
+    end
+
     test "openai_json_schema_strict defaults to true" do
-      model = chat_completions_model()
-
-      schema = [name: [type: :string, required: true]]
-      {:ok, compiled_schema} = ReqLLM.Schema.compile(schema)
-
-      {:ok, request} =
-        ReqLLM.Providers.OpenAI.prepare_request(
-          :object,
-          model,
-          "test",
-          compiled_schema: compiled_schema
-        )
-
-      response_format = get_in(request.private[:options], [:provider_options, :response_format])
-      assert response_format[:json_schema][:strict] == true
+      {:ok, compiled} = ReqLLM.Schema.compile(name: [type: :string, required: true])
+      format = prepare_format(compiled)
+      assert format[:strict] == true
+      assert format[:schema]["additionalProperties"] == false
+      assert format[:schema]["required"] == ["name"]
+      assert format[:schema]["propertyOrdering"] == ["name"]
     end
 
     test "openai_json_schema_strict can be set to false" do
-      model = chat_completions_model()
-
-      schema = [name: [type: :string, required: true]]
-      {:ok, compiled_schema} = ReqLLM.Schema.compile(schema)
-
-      {:ok, request} =
-        ReqLLM.Providers.OpenAI.prepare_request(
-          :object,
-          model,
-          "test",
-          compiled_schema: compiled_schema,
-          provider_options: [openai_json_schema_strict: false]
-        )
-
-      response_format = get_in(request.private[:options], [:provider_options, :response_format])
-      assert response_format[:json_schema][:strict] == false
+      {:ok, compiled} = ReqLLM.Schema.compile(name: [type: :string, required: true])
+      format = prepare_format(compiled, provider_options: [openai_json_schema_strict: false])
+      assert format[:strict] == false
+      assert format[:schema]["required"] == ["name"]
     end
 
     test "openai_json_schema_strict: false does not enforce strict schema requirements" do
-      model = chat_completions_model()
-
       json_schema = %{
         "type" => "object",
         "properties" => %{
@@ -70,22 +70,11 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       compiled_schema = %{schema: json_schema, name: "test_schema"}
 
-      {:ok, request} =
-        ReqLLM.Providers.OpenAI.prepare_request(
-          :object,
-          model,
-          "test",
-          compiled_schema: compiled_schema,
-          provider_options: [openai_json_schema_strict: false]
-        )
+      format =
+        prepare_format(compiled_schema, provider_options: [openai_json_schema_strict: false])
 
-      response_format = get_in(request.private[:options], [:provider_options, :response_format])
-
-      assert response_format[:json_schema][:strict] == false
-
-      assert response_format[:json_schema][:schema]["properties"]["metadata"][
-               "additionalProperties"
-             ] == %{}
+      assert format[:strict] == false
+      assert format[:schema]["properties"]["metadata"]["additionalProperties"] == %{}
     end
   end
 

@@ -36,6 +36,7 @@ defmodule ReqLLM.MessageTest do
       for role <- valid_roles do
         message = %Message{role: role}
         assert message.role == role
+        assert {:ok, %Message{role: ^role}} = Zoi.parse(Message.schema(), message)
       end
     end
 
@@ -79,7 +80,8 @@ defmodule ReqLLM.MessageTest do
       message = %Message{role: :assistant, content: content}
 
       assert message.role == :assistant
-      assert length(message.content) == 2
+      assert message.content == content
+      assert [%ContentPart{type: :text}, %ContentPart{type: :image_url}] = message.content
       assert Message.valid?(message)
     end
 

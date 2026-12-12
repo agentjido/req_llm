@@ -5,28 +5,7 @@ defmodule ReqLLM.Test.TranscriptTest do
 
   describe "Transcript.new/1" do
     test "creates transcript with all required fields" do
-      transcript =
-        Transcript.new(
-          provider: :anthropic,
-          model_spec: "anthropic:claude-3-haiku-20240307",
-          captured_at: DateTime.utc_now(),
-          request: %{
-            method: "POST",
-            url: "https://api.anthropic.com/v1/messages",
-            headers: [{"content-type", "application/json"}],
-            canonical_json: %{"model" => "claude-3-haiku-20240307"}
-          },
-          response_meta: %{
-            status: 200,
-            headers: [{"content-type", "application/json"}]
-          },
-          events: [
-            {:status, 200},
-            {:headers, [{"content-type", "application/json"}]},
-            {:data, ~s({"content": "Hello"})},
-            {:done, :ok}
-          ]
-        )
+      transcript = valid_transcript(~s({"content": "Hello"}))
 
       assert transcript.provider == :anthropic
       assert transcript.model_spec == "anthropic:claude-3-haiku-20240307"
@@ -213,19 +192,15 @@ defmodule ReqLLM.Test.TranscriptTest do
     end
 
     test "sanitizes sensitive headers" do
-      transcript = %{
-        valid_transcript()
-        | request: %{
-            method: "POST",
-            url: "https://api.anthropic.com/v1/messages",
-            headers: [
-              {"authorization", "Bearer sk-secret-key"},
-              {"x-api-key", "my-api-key"},
-              {"X-Goog-Api-Key", "google-auth-secret"}
-            ],
-            canonical_json: %{}
-          }
-      }
+      transcript =
+        with_request(
+          headers: [
+            {"authorization", "Bearer sk-secret-key"},
+            {"x-api-key", "my-api-key"},
+            {"X-Goog-Api-Key", "google-auth-secret"}
+          ],
+          canonical_json: %{}
+        )
 
       json_map = Transcript.to_map(transcript)
       headers = json_map["request"]["headers"]
@@ -234,7 +209,10 @@ defmodule ReqLLM.Test.TranscriptTest do
       assert headers["authorization"] =~ "REDACTED"
       assert headers["x-api-key"] =~ "REDACTED"
       assert headers["X-Goog-Api-Key"] =~ "REDACTED"
-      refute Jason.encode!(json_map) =~ "google-auth-secret"
+      encoded = Jason.encode!(json_map)
+      refute encoded =~ "sk-secret-key"
+      refute encoded =~ "my-api-key"
+      refute encoded =~ "google-auth-secret"
     end
 
     test "sanitizes sensitive response headers" do
@@ -261,37 +239,33 @@ defmodule ReqLLM.Test.TranscriptTest do
     end
 
     test "sanitizes sensitive JSON fields" do
-      transcript = %{
-        valid_transcript()
-        | request: %{
-            method: "POST",
-            url: "https://api.anthropic.com/v1/messages",
-            headers: [],
-            canonical_json: %{
-              "api_key" => "secret",
-              "model" => "claude-3-haiku-20240307"
-            }
+      transcript =
+        with_request(
+          headers: [],
+          canonical_json: %{
+            "api_key" => "secret",
+            "model" => "claude-3-haiku-20240307"
           }
-      }
+        )
 
       json_map = Transcript.to_map(transcript)
       canonical = json_map["request"]["canonical_json"]
 
       assert canonical["api_key"] =~ "REDACTED"
       assert canonical["model"] == "claude-3-haiku-20240307"
+      body = Base.decode64!(json_map["request"]["body"]["b64"])
+      assert Jason.decode!(body) == canonical
+      refute body =~ "secret"
     end
 
     test "sanitizes sensitive URL query parameters" do
-      transcript = %{
-        valid_transcript()
-        | request: %{
-            method: "POST",
-            url:
-              "https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent?key=AIzaSyA8A-ZQ8x7fImehoOYbWtuHelAYzGjH-bw",
-            headers: [],
-            canonical_json: %{}
-          }
-      }
+      transcript =
+        with_request(
+          url:
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent?key=AIzaSyA8A-ZQ8x7fImehoOYbWtuHelAYzGjH-bw",
+          headers: [],
+          canonical_json: %{}
+        )
 
       json_map = Transcript.to_map(transcript)
       url = json_map["request"]["url"]
@@ -301,16 +275,13 @@ defmodule ReqLLM.Test.TranscriptTest do
     end
 
     test "sanitizes multiple URL query parameters" do
-      transcript = %{
-        valid_transcript()
-        | request: %{
-            method: "POST",
-            url:
-              "https://api.example.com/endpoint?api_key=secret123&model=gpt-4&token=abc&other=value",
-            headers: [],
-            canonical_json: %{}
-          }
-      }
+      transcript =
+        with_request(
+          url:
+            "https://api.example.com/endpoint?api_key=secret123&model=gpt-4&token=abc&other=value",
+          headers: [],
+          canonical_json: %{}
+        )
 
       json_map = Transcript.to_map(transcript)
       url = json_map["request"]["url"]
@@ -330,15 +301,12 @@ defmodule ReqLLM.Test.TranscriptTest do
         %{name: "image", file: %{filename: "in.png", content_type: "image/png", bytes: 11_793}}
       ]
 
-      transcript = %{
-        valid_transcript()
-        | request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/images/edits",
-            headers: [{"content-type", "multipart/form-data"}],
-            canonical_json: multipart_canonical
-          }
-      }
+      transcript =
+        with_request(
+          url: "https://api.openai.com/v1/images/edits",
+          headers: [{"content-type", "multipart/form-data"}],
+          canonical_json: multipart_canonical
+        )
 
       json_map = Transcript.to_map(transcript)
       request = json_map["request"]
@@ -361,7 +329,12 @@ defmodule ReqLLM.Test.TranscriptTest do
     end
   end
 
-  defp valid_transcript do
+  defp with_request(overrides) do
+    transcript = valid_transcript()
+    %{transcript | request: Map.merge(transcript.request, Map.new(overrides))}
+  end
+
+  defp valid_transcript(data \\ ~s({"content":"Hello"})) do
     Transcript.new(
       provider: :anthropic,
       model_spec: "anthropic:claude-3-haiku-20240307",
@@ -379,7 +352,7 @@ defmodule ReqLLM.Test.TranscriptTest do
       events: [
         {:status, 200},
         {:headers, [{"content-type", "application/json"}]},
-        {:data, ~s({"content":"Hello"})},
+        {:data, data},
         {:done, :ok}
       ]
     )

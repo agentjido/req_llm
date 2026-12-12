@@ -5,15 +5,66 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.AmazonBedrock.Converse
 
+  defp format_messages(messages, options \\ []) do
+    Converse.format_request("test-model", %ReqLLM.Context{messages: messages}, options)
+  end
+
+  defp addition_turn do
+    call = ReqLLM.ToolCall.new("call_123", "add", Jason.encode!(%{a: 2, b: 3}))
+
+    [
+      %Message{role: :user, content: [ContentPart.text("What is 2+3?")]},
+      %Message{role: :assistant, content: [ContentPart.text("")], tool_calls: [call]},
+      %Message{role: :tool, tool_call_id: "call_123", content: [ContentPart.text("5")]}
+    ]
+  end
+
+  defp weather_turn(id) do
+    call = ReqLLM.ToolCall.new(id, "get_weather", Jason.encode!(%{location: "SF"}))
+
+    result =
+      format_messages([
+        %Message{role: :user, content: "Call the tool"},
+        %Message{role: :assistant, content: [], tool_calls: [call]},
+        %Message{role: :tool, tool_call_id: id, content: "Sunny"}
+      ])
+
+    assert [
+             %{"role" => "user", "content" => [%{"text" => "Call the tool"}]},
+             %{
+               "role" => "assistant",
+               "content" => [
+                 %{
+                   "toolUse" => %{
+                     "name" => "get_weather",
+                     "input" => %{"location" => "SF"},
+                     "toolUseId" => encoded_id
+                   }
+                 }
+               ]
+             },
+             %{
+               "role" => "user",
+               "content" => [
+                 %{
+                   "toolResult" => %{
+                     "toolUseId" => encoded_id,
+                     "content" => [%{"text" => "Sunny"}]
+                   }
+                 }
+               ]
+             }
+           ] = result["messages"]
+
+    encoded_id
+  end
+
   describe "format_request/3" do
     test "formats basic request with messages" do
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{role: :user, content: "Hello"}
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
+        ])
 
       assert result["messages"] == [
                %{"role" => "user", "content" => [%{"text" => "Hello"}]}
@@ -23,29 +74,23 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     end
 
     test "formats request with system message" do
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{role: :system, content: "You are helpful"},
           %Message{role: :user, content: "Hello"}
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
+        ])
 
       assert result["system"] == [%{"text" => "You are helpful"}]
       assert result["messages"] == [%{"role" => "user", "content" => [%{"text" => "Hello"}]}]
     end
 
     test "formats request with multiple system messages" do
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{role: :system, content: "Talk like a pirate"},
           %Message{role: :user, content: "Hello"},
           %Message{role: :system, content: "Respond in verses"}
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
+        ])
 
       assert result["system"] == [
                %{"text" => "Talk like a pirate"},
@@ -67,9 +112,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      context = %ReqLLM.Context{messages: [%Message{role: :user, content: "Test"}]}
-
-      result = Converse.format_request("test-model", context, tools: [tool])
+      result = format_messages([%Message{role: :user, content: "Test"}], tools: [tool])
 
       assert result["toolConfig"]["tools"] == [
                %{
@@ -110,54 +153,55 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     end
 
     test "drops assistant message with only empty text and no tool calls" do
-      # Production scenario: after a tool call round-trip, the agent produces an
-      # empty response. Context.text/3 wraps "" as [ContentPart.text("")].
-      # The encoder must filter the empty ContentPart AND drop the now-empty message.
-      tool_call = ReqLLM.ToolCall.new("call_123", "add", Jason.encode!(%{a: 2, b: 3}))
+      result =
+        format_messages(
+          addition_turn() ++
+            [
+              %Message{role: :assistant, content: [ContentPart.text("")]},
+              %Message{role: :user, content: [ContentPart.text("Thanks")]}
+            ]
+        )
 
-      context = %ReqLLM.Context{
-        messages: [
-          %Message{role: :user, content: [ContentPart.text("What is 2+3?")]},
-          %Message{role: :assistant, content: [ContentPart.text("")], tool_calls: [tool_call]},
-          %Message{role: :tool, tool_call_id: "call_123", content: [ContentPart.text("5")]},
-          %Message{role: :assistant, content: [ContentPart.text("")]},
-          %Message{role: :user, content: [ContentPart.text("Thanks")]}
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
-      roles = Enum.map(result["messages"], & &1["role"])
-
-      # The empty assistant message should be dropped
-      assert roles == ["user", "assistant", "user", "user"]
+      assert [
+               %{"role" => "user", "content" => [%{"text" => "What is 2+3?"}]},
+               %{
+                 "role" => "assistant",
+                 "content" => [%{"toolUse" => %{"toolUseId" => "call_123"}}]
+               },
+               %{
+                 "role" => "user",
+                 "content" => [
+                   %{
+                     "toolResult" => %{"toolUseId" => "call_123", "content" => [%{"text" => "5"}]}
+                   }
+                 ]
+               },
+               %{"role" => "user", "content" => [%{"text" => "Thanks"}]}
+             ] = result["messages"]
     end
 
     test "filters empty text ContentParts from assistant message with tool calls" do
-      tool_call = ReqLLM.ToolCall.new("call_123", "add", Jason.encode!(%{a: 2, b: 3}))
+      result =
+        format_messages(
+          addition_turn() ++ [%Message{role: :user, content: [ContentPart.text("Thanks")]}]
+        )
 
-      context = %ReqLLM.Context{
-        messages: [
-          %Message{role: :user, content: [ContentPart.text("What is 2+3?")]},
-          %Message{
-            role: :assistant,
-            content: [ContentPart.text("")],
-            tool_calls: [tool_call]
-          },
-          %Message{role: :tool, tool_call_id: "call_123", content: [ContentPart.text("5")]},
-          %Message{role: :user, content: [ContentPart.text("Thanks")]}
-        ]
-      }
+      [_, assistant, _, _] = result["messages"]
 
-      result = Converse.format_request("test-model", context, [])
-      [_user, assistant_msg | _rest] = result["messages"]
-
-      # The empty text block should be filtered out, leaving only the toolUse block
-      assert [%{"toolUse" => _}] = assistant_msg["content"]
+      assert assistant["content"] == [
+               %{
+                 "toolUse" => %{
+                   "name" => "add",
+                   "toolUseId" => "call_123",
+                   "input" => %{"a" => 2, "b" => 3}
+                 }
+               }
+             ]
     end
 
     test "formats request with content blocks" do
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{
             role: :user,
             content: [
@@ -165,10 +209,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
               ContentPart.text("World")
             ]
           }
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
+        ])
 
       assert result["messages"] == [
                %{
@@ -197,81 +238,22 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     end
 
     test "formats request with sanitized tool call IDs when tool results are present" do
-      tool_call =
-        ReqLLM.ToolCall.new("functions.add:0", "get_weather", Jason.encode!(%{location: "SF"}))
-
-      context = %ReqLLM.Context{
-        messages: [
-          %Message{role: :user, content: "Call the tool"},
-          %Message{role: :assistant, content: [], tool_calls: [tool_call]},
-          %Message{role: :tool, tool_call_id: "functions.add:0", content: "Sunny"}
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
-      [_, assistant_msg, tool_result_msg] = result["messages"]
-
-      assert %{
-               "content" => [
-                 %{
-                   "toolUse" => %{
-                     "toolUseId" => assistant_id
-                   }
-                 }
-               ]
-             } = assistant_msg
-
-      assert %{
-               "content" => [
-                 %{
-                   "toolResult" => %{
-                     "toolUseId" => tool_result_id
-                   }
-                 }
-               ]
-             } = tool_result_msg
-
-      assert assistant_id == "functions_add_0"
-      assert tool_result_id == assistant_id
+      assert weather_turn("functions.add:0") == "functions_add_0"
     end
 
     test "formats request with tool call IDs capped to Converse max length" do
-      long_id = String.duplicate("a", 80) <> ":0"
-      tool_call = ReqLLM.ToolCall.new(long_id, "get_weather", Jason.encode!(%{location: "SF"}))
-
-      context = %ReqLLM.Context{
-        messages: [
-          %Message{role: :user, content: "Call the tool"},
-          %Message{role: :assistant, content: [], tool_calls: [tool_call]},
-          %Message{role: :tool, tool_call_id: long_id, content: "Sunny"}
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
-      [_, assistant_msg, tool_result_msg] = result["messages"]
-
-      assistant_id = get_in(assistant_msg, ["content", Access.at(0), "toolUse", "toolUseId"])
-
-      tool_result_id =
-        get_in(tool_result_msg, ["content", Access.at(0), "toolResult", "toolUseId"])
-
-      assert assistant_id == tool_result_id
-      assert String.length(assistant_id) == 64
-      refute String.contains?(assistant_id, ":")
+      assert weather_turn(String.duplicate("a", 80) <> ":0") == String.duplicate("a", 64)
     end
 
     test "formats request with tool_result content" do
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{
             role: :tool,
             tool_call_id: "call_123",
             content: [ContentPart.text("Weather is sunny")]
           }
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
+        ])
 
       assert result["messages"] == [
                %{
@@ -289,8 +271,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     end
 
     test "formats tool_result with image content part" do
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{
             role: :tool,
             tool_call_id: "call_img",
@@ -299,65 +281,51 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
               ContentPart.image(<<0xFF, 0xD8, 0xFF>>, "image/jpeg")
             ]
           }
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
-
-      tool_result_content =
-        get_in(result, [
-          "messages",
-          Access.at(0),
-          "content",
-          Access.at(0),
-          "toolResult",
-          "content"
         ])
 
-      assert length(tool_result_content) == 2
+      assert [
+               %{
+                 "role" => "user",
+                 "content" => [
+                   %{"toolResult" => %{"toolUseId" => "call_img", "content" => content}}
+                 ]
+               }
+             ] = result["messages"]
 
-      assert Enum.at(tool_result_content, 0) == %{"text" => "Image loaded: 768x1024"}
-
-      image_block = Enum.at(tool_result_content, 1)
-      assert image_block["image"]["format"] == "jpeg"
-      assert image_block["image"]["source"]["bytes"] == Base.encode64(<<0xFF, 0xD8, 0xFF>>)
+      assert content == [
+               %{"text" => "Image loaded: 768x1024"},
+               %{"image" => %{"format" => "jpeg", "source" => %{"bytes" => "/9j/"}}}
+             ]
     end
 
     test "formats tool_result with image-only content" do
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{
             role: :tool,
             tool_call_id: "call_img2",
-            content: [
-              ContentPart.image(<<0xFF, 0xD8>>, "image/jpeg")
-            ]
+            content: [ContentPart.image(<<0xFF, 0xD8>>, "image/jpeg")]
           }
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
-
-      tool_result_content =
-        get_in(result, [
-          "messages",
-          Access.at(0),
-          "content",
-          Access.at(0),
-          "toolResult",
-          "content"
         ])
 
-      assert length(tool_result_content) == 1
-      assert Enum.at(tool_result_content, 0)["image"]["format"] == "jpeg"
+      assert [
+               %{
+                 "role" => "user",
+                 "content" => [
+                   %{"toolResult" => %{"toolUseId" => "call_img2", "content" => content}}
+                 ]
+               }
+             ] = result["messages"]
+
+      assert content == [%{"image" => %{"format" => "jpeg", "source" => %{"bytes" => "/9g="}}}]
     end
 
     test "merges consecutive tool results into single user message" do
       tool_call_1 = ReqLLM.ToolCall.new("call_1", "get_weather", ~s({"location":"Paris"}))
       tool_call_2 = ReqLLM.ToolCall.new("call_2", "get_weather", ~s({"location":"London"}))
 
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{role: :user, content: "What's the weather in Paris and London?"},
           %Message{
             role: :assistant,
@@ -374,23 +342,39 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
             tool_call_id: "call_2",
             content: [ContentPart.text("18°C and cloudy")]
           }
-        ]
-      }
+        ])
 
-      result = Converse.format_request("test-model", context, [])
-
-      messages = result["messages"]
-
-      user_messages = Enum.filter(messages, &(&1["role"] == "user"))
-      assert length(user_messages) == 2
-
-      tool_result_msg = List.last(user_messages)
-      assert is_list(tool_result_msg["content"])
-      assert length(tool_result_msg["content"]) == 2
-
-      [result1, result2] = tool_result_msg["content"]
-      assert result1["toolResult"]["toolUseId"] == "call_1"
-      assert result2["toolResult"]["toolUseId"] == "call_2"
+      assert [
+               %{"role" => "user"},
+               %{
+                 "role" => "assistant",
+                 "content" => [
+                   %{
+                     "toolUse" => %{"toolUseId" => "call_1", "input" => %{"location" => "Paris"}}
+                   },
+                   %{
+                     "toolUse" => %{"toolUseId" => "call_2", "input" => %{"location" => "London"}}
+                   }
+                 ]
+               },
+               %{
+                 "role" => "user",
+                 "content" => [
+                   %{
+                     "toolResult" => %{
+                       "toolUseId" => "call_1",
+                       "content" => [%{"text" => "22°C and sunny"}]
+                     }
+                   },
+                   %{
+                     "toolResult" => %{
+                       "toolUseId" => "call_2",
+                       "content" => [%{"text" => "18°C and cloudy"}]
+                     }
+                   }
+                 ]
+               }
+             ] = result["messages"]
     end
 
     test "omits trace from guardrail config when not set" do
@@ -419,8 +403,31 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
   describe "reasoning round-trip" do
     alias ReqLLM.Message.ReasoningDetails
+    alias ReqLLM.StreamChunk
 
-    defp tool_call, do: ReqLLM.ToolCall.new("call_1", "get_weather", "{}")
+    defp replay_assistant(message) do
+      result = format_messages([%Message{role: :user, content: "Hi"}, message])
+
+      assert [
+               %{"role" => "user", "content" => [%{"text" => "Hi"}]},
+               %{"role" => "assistant", "content" => blocks}
+             ] = result["messages"]
+
+      blocks
+    end
+
+    defp reasoning_delta(index, content) do
+      %{
+        "contentBlockDelta" => %{
+          "contentBlockIndex" => index,
+          "delta" => %{"reasoningContent" => content}
+        }
+      }
+    end
+
+    defp decode_events(events) do
+      Enum.flat_map_reduce(events, Converse.init_stream_state(), &Converse.decode_stream_event/2)
+    end
 
     test "replays signed reasoning before assistant content" do
       details = [
@@ -434,21 +441,33 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
         %ReasoningDetails{text: "unsigned", signature: nil, provider: :amazon_bedrock, index: 1}
       ]
 
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{role: :user, content: "Hi"},
           %Message{
             role: :assistant,
             content: "Calling",
-            tool_calls: [tool_call()],
+            tool_calls: [ReqLLM.ToolCall.new("call_1", "get_weather", "{}")],
             reasoning_details: details
           },
           %Message{role: :tool, tool_call_id: "call_1", content: "sunny"}
-        ]
-      }
+        ])
 
-      result = Converse.format_request("test-model", context, [])
-      [_, assistant, _] = result["messages"]
+      assert [
+               %{"role" => "user", "content" => [%{"text" => "Hi"}]},
+               %{"role" => "assistant"} = assistant,
+               %{
+                 "role" => "user",
+                 "content" => [
+                   %{
+                     "toolResult" => %{
+                       "toolUseId" => "call_1",
+                       "content" => [%{"text" => "sunny"}]
+                     }
+                   }
+                 ]
+               }
+             ] = result["messages"]
 
       assert [
                %{
@@ -457,7 +476,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
                  }
                },
                %{"text" => "Calling"},
-               %{"toolUse" => _}
+               %{"toolUse" => %{"toolUseId" => "call_1", "name" => "get_weather", "input" => %{}}}
              ] = assistant["content"]
     end
 
@@ -471,37 +490,23 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
         }
       ]
 
-      context = %ReqLLM.Context{
-        messages: [
-          %Message{role: :user, content: "Hi"},
-          %Message{role: :assistant, content: "Done", reasoning_details: details}
-        ]
-      }
+      blocks =
+        replay_assistant(%Message{role: :assistant, content: "Done", reasoning_details: details})
 
-      result = Converse.format_request("test-model", context, [])
-      [_, assistant] = result["messages"]
-
-      assert assistant["content"] == [
+      assert blocks == [
                %{"reasoningContent" => %{"redactedContent" => "abc="}},
                %{"text" => "Done"}
              ]
     end
 
     test "does not replay thinking parts without reasoning details" do
-      context = %ReqLLM.Context{
-        messages: [
-          %Message{role: :user, content: "Hi"},
-          %Message{
-            role: :assistant,
-            content: [ContentPart.thinking("x"), ContentPart.text("Done")]
-          }
-        ]
-      }
+      blocks =
+        replay_assistant(%Message{
+          role: :assistant,
+          content: [ContentPart.thinking("x"), ContentPart.text("Done")]
+        })
 
-      result = Converse.format_request("test-model", context, [])
-      [_, assistant] = result["messages"]
-
-      assert assistant["content"] == [%{"text" => "Done"}]
+      assert blocks == [%{"text" => "Done"}]
     end
 
     test "parses reasoningContent into thinking content and reasoning details" do
@@ -548,6 +553,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
                  provider_data: %{"redactedContent" => "abc="}
                }
              ] = result.message.reasoning_details
+
+      assert replay_assistant(result.message) == [
+               %{
+                 "reasoningContent" => %{
+                   "reasoningText" => %{"text" => "thought", "signature" => "sig"}
+                 }
+               },
+               %{"reasoningContent" => %{"redactedContent" => "abc="}},
+               %{"text" => "Answer"}
+             ]
     end
 
     test "does not replay reasoning from other providers" do
@@ -568,15 +583,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
         }
       ]
 
-      context = %ReqLLM.Context{
-        messages: [
-          %Message{role: :user, content: "Hi"},
-          %Message{role: :assistant, content: "Done", reasoning_details: details}
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
-      [_, assistant] = result["messages"]
+      blocks =
+        replay_assistant(%Message{role: :assistant, content: "Done", reasoning_details: details})
 
       assert [
                %{
@@ -585,35 +593,21 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
                  }
                },
                %{"text" => "Done"}
-             ] = assistant["content"]
+             ] = blocks
     end
 
     test "flushes reasoning blocks that never stopped" do
       events = [
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 0,
-            "delta" => %{"reasoningContent" => %{"text" => "thought"}}
-          }
-        },
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 0,
-            "delta" => %{"reasoningContent" => %{"signature" => "sig"}}
-          }
-        }
+        reasoning_delta(0, %{"text" => "thought"}),
+        reasoning_delta(0, %{"signature" => "sig"})
       ]
 
-      {_chunks, state} =
-        Enum.flat_map_reduce(
-          events,
-          Converse.init_stream_state(),
-          &Converse.decode_stream_event/2
-        )
+      assert {[%StreamChunk{type: :thinking, text: "thought"}], state} =
+               decode_events(events)
 
       {[chunk], state} = Converse.flush_stream_state(state)
 
-      assert %ReqLLM.StreamChunk{
+      assert %StreamChunk{
                metadata: %{
                  reasoning_details: [%ReasoningDetails{text: "thought", signature: "sig"}]
                }
@@ -627,103 +621,59 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
       events = [
         %{"contentBlockDelta" => %{"contentBlockIndex" => 0, "delta" => %{"text" => "Hi"}}},
         %{"contentBlockStop" => %{"contentBlockIndex" => 0}},
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 3,
-            "delta" => %{"reasoningContent" => %{"text" => "a"}}
-          }
-        },
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 3,
-            "delta" => %{"reasoningContent" => %{"signature" => "s1"}}
-          }
-        },
+        reasoning_delta(3, %{"text" => "a"}),
+        reasoning_delta(3, %{"signature" => "s1"}),
         %{"contentBlockStop" => %{"contentBlockIndex" => 3}},
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 5,
-            "delta" => %{"reasoningContent" => %{"text" => "b"}}
-          }
-        },
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 5,
-            "delta" => %{"reasoningContent" => %{"signature" => "s2"}}
-          }
-        },
+        reasoning_delta(5, %{"text" => "b"}),
+        reasoning_delta(5, %{"signature" => "s2"}),
         %{"contentBlockStop" => %{"contentBlockIndex" => 5}}
       ]
 
       {chunks, _state} =
-        Enum.flat_map_reduce(
-          events,
-          Converse.init_stream_state(),
-          &Converse.decode_stream_event/2
-        )
+        decode_events(events)
 
-      indices =
-        for %ReqLLM.StreamChunk{type: :meta, metadata: %{reasoning_details: [detail]}} <- chunks,
-            do: detail.index
-
-      assert indices == [0, 1]
+      assert [
+               %StreamChunk{type: :content, text: "Hi"},
+               %StreamChunk{type: :thinking, text: "a"},
+               %StreamChunk{
+                 type: :meta,
+                 metadata: %{
+                   reasoning_details: [%ReasoningDetails{text: "a", signature: "s1", index: 0}]
+                 }
+               },
+               %StreamChunk{type: :thinking, text: "b"},
+               %StreamChunk{
+                 type: :meta,
+                 metadata: %{
+                   reasoning_details: [%ReasoningDetails{text: "b", signature: "s2", index: 1}]
+                 }
+               }
+             ] = chunks
     end
 
     test "streams reasoning deltas and emits details on contentBlockStop" do
       events = [
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 0,
-            "delta" => %{"reasoningContent" => %{"text" => "tho"}}
-          }
-        },
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 0,
-            "delta" => %{"reasoningContent" => %{"text" => "ught"}}
-          }
-        },
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 0,
-            "delta" => %{"reasoningContent" => %{"signature" => "sig"}}
-          }
-        },
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 0,
-            "delta" => %{"reasoningContent" => %{"signature" => "_test"}}
-          }
-        },
+        reasoning_delta(0, %{"text" => "tho"}),
+        reasoning_delta(0, %{"text" => "ught"}),
+        reasoning_delta(0, %{"signature" => "sig"}),
+        reasoning_delta(0, %{"signature" => "_test"}),
         %{"contentBlockStop" => %{"contentBlockIndex" => 0}},
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 1,
-            "delta" => %{"reasoningContent" => %{"redactedContent" => Base.encode64("a")}}
-          }
-        },
-        %{
-          "contentBlockDelta" => %{
-            "contentBlockIndex" => 1,
-            "delta" => %{"reasoningContent" => %{"redactedContent" => Base.encode64("b")}}
-          }
-        },
+        reasoning_delta(1, %{"redactedContent" => Base.encode64("a")}),
+        reasoning_delta(1, %{"redactedContent" => Base.encode64("b")}),
         %{"contentBlockStop" => %{"contentBlockIndex" => 1}},
         %{"contentBlockDelta" => %{"contentBlockIndex" => 2, "delta" => %{"text" => "Answer"}}},
         %{"contentBlockStop" => %{"contentBlockIndex" => 2}}
       ]
 
       {chunks, _state} =
-        Enum.flat_map_reduce(events, Converse.init_stream_state(), fn event, state ->
-          Converse.decode_stream_event(event, state)
-        end)
+        decode_events(events)
 
       assert [
-               %ReqLLM.StreamChunk{type: :thinking, text: "tho"},
-               %ReqLLM.StreamChunk{type: :thinking, text: "ught"},
-               %ReqLLM.StreamChunk{type: :meta, metadata: %{reasoning_details: [signed]}},
-               %ReqLLM.StreamChunk{type: :meta, metadata: %{reasoning_details: [redacted]}},
-               %ReqLLM.StreamChunk{type: :content, text: "Answer"}
+               %StreamChunk{type: :thinking, text: "tho"},
+               %StreamChunk{type: :thinking, text: "ught"},
+               %StreamChunk{type: :meta, metadata: %{reasoning_details: [signed]}},
+               %StreamChunk{type: :meta, metadata: %{reasoning_details: [redacted]}},
+               %StreamChunk{type: :content, text: "Answer"}
              ] = chunks
 
       assert %ReasoningDetails{text: "thought", signature: "sig_test", encrypted?: true, index: 0} =
@@ -741,28 +691,29 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
   end
 
   describe "guard content" do
-    defp guarded_request(parts) do
-      context = %ReqLLM.Context{messages: [%Message{role: :user, content: parts}]}
-      Converse.format_request("test-model", context, [])
+    defp guarded_content(parts) do
+      result = format_messages([%Message{role: :user, content: parts}])
+      assert [%{"role" => "user", "content" => content}] = result["messages"]
+      content
     end
 
     test "wraps a guarded text part" do
-      result = guarded_request([ContentPart.text("Hi", %{guard_content: true})])
+      result = guarded_content([ContentPart.text("Hi", %{guard_content: true})])
 
-      assert hd(result["messages"])["content"] == [
+      assert result == [
                %{"guardContent" => %{"text" => %{"text" => "Hi"}}}
              ]
     end
 
     test "carries qualifiers as strings" do
       result =
-        guarded_request([
+        guarded_content([
           ContentPart.text("Paris is in France.", %{
             guard_content: %{qualifiers: [:grounding_source, "query"]}
           })
         ])
 
-      assert hd(result["messages"])["content"] == [
+      assert result == [
                %{
                  "guardContent" => %{
                    "text" => %{
@@ -776,20 +727,20 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
     test "accepts string keys" do
       result =
-        guarded_request([
+        guarded_content([
           ContentPart.text("Hi", %{"guard_content" => %{"qualifiers" => ["query"]}})
         ])
 
-      assert [%{"guardContent" => %{"text" => %{"qualifiers" => ["query"]}}}] =
-               hd(result["messages"])["content"]
+      assert [%{"guardContent" => %{"text" => %{"text" => "Hi", "qualifiers" => ["query"]}}}] =
+               result
     end
 
     test "wraps guarded png and jpeg images" do
       for {media_type, format} <- [{"image/png", "png"}, {"image/jpeg", "jpeg"}] do
         result =
-          guarded_request([ContentPart.image(<<1, 2>>, media_type, %{guard_content: true})])
+          guarded_content([ContentPart.image(<<1, 2>>, media_type, %{guard_content: true})])
 
-        assert hd(result["messages"])["content"] == [
+        assert result == [
                  %{
                    "guardContent" => %{
                      "image" => %{"format" => format, "source" => %{"bytes" => "AQI="}}
@@ -800,8 +751,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     end
 
     test "guards system message parts" do
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{
             role: :system,
             content: [
@@ -810,10 +761,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
             ]
           },
           %Message{role: :user, content: "Hi"}
-        ]
-      }
-
-      result = Converse.format_request("test-model", context, [])
+        ])
 
       assert result["system"] == [
                %{"guardContent" => %{"text" => %{"text" => "Only list songs."}}},
@@ -823,12 +771,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
     test "leaves unguarded parts alone" do
       result =
-        guarded_request([
+        guarded_content([
           ContentPart.text("plain"),
           ContentPart.text("off", %{guard_content: false})
         ])
 
-      assert hd(result["messages"])["content"] == [%{"text" => "plain"}, %{"text" => "off"}]
+      assert result == [%{"text" => "plain"}, %{"text" => "off"}]
     end
 
     test "raises on guarded tool result parts" do
@@ -860,7 +808,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
             %{guard_content: %{qualifiers: [1]}}
           ] do
         assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
-          guarded_request([ContentPart.text("Hi", metadata)])
+          guarded_content([ContentPart.text("Hi", metadata)])
         end
       end
     end
@@ -871,22 +819,35 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
             ContentPart.image_url("https://example.com/a.png", %{guard_content: true})
           ] do
         assert_raise ReqLLM.Error.Invalid.Parameter, ~r/non-empty text or image/, fn ->
-          guarded_request([part])
+          guarded_content([part])
         end
       end
     end
 
     test "raises on guarded images that AWS does not accept" do
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
-        guarded_request([ContentPart.image(<<1>>, "image/gif", %{guard_content: true})])
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/images must be png or jpeg/, fn ->
+        guarded_content([ContentPart.image(<<1>>, "image/gif", %{guard_content: true})])
       end
 
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
-        guarded_request([
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/images must be png or jpeg/, fn ->
+        guarded_content([
           ContentPart.image(<<1>>, "image/png", %{guard_content: %{qualifiers: [:query]}})
         ])
       end
     end
+  end
+
+  defp assert_cache_usage(usage) do
+    assert %{
+             input_tokens: 12,
+             output_tokens: 5,
+             total_tokens: 17,
+             input_includes_cached: false,
+             cache_read_tokens: 4000,
+             cache_write_tokens: 900,
+             cached_tokens: 4000,
+             cache_creation_tokens: 900
+           } = usage
   end
 
   describe "parse_response/2" do
@@ -1033,9 +994,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
       assert text_part.type == :text
       assert text_part.text == "Let me check"
 
-      # Tool calls should be in tool_calls field
-      assert length(result.message.tool_calls) == 1
-      [tool_call] = result.message.tool_calls
+      assert [tool_call] = result.message.tool_calls
       assert tool_call.id == "call_123"
       assert tool_call.function.name == "get_weather"
       arguments = Jason.decode!(tool_call.function.arguments)
@@ -1060,6 +1019,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
         {:ok, result} = Converse.parse_response(response_body, model: "test")
         assert result.finish_reason == expected_reason
+
+        event = %{"messageStop" => %{"stopReason" => bedrock_reason}}
+
+        assert {:ok,
+                %ReqLLM.StreamChunk{type: :meta, metadata: %{finish_reason: ^expected_reason}}} =
+                 Converse.parse_stream_chunk(event, "test")
       end
     end
 
@@ -1094,13 +1059,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
       {:ok, result} = Converse.parse_response(response_body, model: "test")
 
-      assert result.usage.input_tokens == 12
-      assert result.usage.cache_read_tokens == 4000
-      assert result.usage.cache_write_tokens == 900
-      assert result.usage.cached_tokens == 4000
-      assert result.usage.cache_creation_tokens == 900
-      assert result.usage.total_tokens == 17
-      assert result.usage.input_includes_cached == false
+      assert_cache_usage(result.usage)
     end
 
     test "exposes cacheDetails next to the guardrail trace" do
@@ -1195,10 +1154,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
       {:ok, result} = Converse.parse_stream_chunk(chunk, "test-model")
 
-      assert result.metadata.usage.cache_read_tokens == 4000
-      assert result.metadata.usage.cache_write_tokens == 900
-      assert result.metadata.usage.cached_tokens == 4000
-      assert result.metadata.usage.cache_creation_tokens == 900
+      assert result.type == :meta
+      assert_cache_usage(result.metadata.usage)
 
       assert result.metadata.provider_meta == %{
                trace: %{"guardrail" => %{}},
@@ -1228,7 +1185,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
       {:ok, result} = Converse.parse_stream_chunk(chunk, "test-model")
 
-      assert %ReqLLM.StreamChunk{type: :meta, metadata: %{provider_meta: %{trace: _}}} = result
+      assert %ReqLLM.StreamChunk{
+               type: :meta,
+               metadata: %{provider_meta: %{trace: %{"guardrail" => %{}}}}
+             } = result
+
       refute Map.has_key?(result.metadata, :usage)
     end
 
@@ -1242,18 +1203,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     end
 
     test "returns nil for messageStart" do
-      {:ok, result} = Converse.parse_stream_chunk(%{"messageStart" => %{}}, "test-model")
-      assert is_nil(result)
+      assert {:ok, nil} = Converse.parse_stream_chunk(%{"messageStart" => %{}}, "test-model")
     end
 
     test "returns nil for contentBlockStart" do
-      {:ok, result} = Converse.parse_stream_chunk(%{"contentBlockStart" => %{}}, "test-model")
-      assert is_nil(result)
+      assert {:ok, nil} = Converse.parse_stream_chunk(%{"contentBlockStart" => %{}}, "test-model")
     end
 
     test "returns nil for contentBlockStop" do
-      {:ok, result} = Converse.parse_stream_chunk(%{"contentBlockStop" => %{}}, "test-model")
-      assert is_nil(result)
+      assert {:ok, nil} = Converse.parse_stream_chunk(%{"contentBlockStop" => %{}}, "test-model")
     end
   end
 
@@ -1267,39 +1225,39 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
       {:ok, compiled_schema} = ReqLLM.Schema.compile(schema)
 
-      context = %ReqLLM.Context{
-        messages: [%Message{role: :user, content: "Generate a software engineer profile"}]
-      }
-
       result =
-        Converse.format_request(
-          "test-model",
-          context,
+        format_messages([%Message{role: :user, content: "Generate a software engineer profile"}],
           operation: :object,
           compiled_schema: compiled_schema,
           max_tokens: 500,
           formatter_module: ReqLLM.Providers.AmazonBedrock.Anthropic
         )
 
-      # Should include toolConfig with structured_output tool
-      assert result["toolConfig"]["tools"]
-      assert length(result["toolConfig"]["tools"]) == 1
+      assert result["inferenceConfig"]["maxTokens"] == 500
+      assert [%{"toolSpec" => tool}] = result["toolConfig"]["tools"]
+      assert tool["name"] == "structured_output"
+      assert tool["description"] == "Generate structured output matching the provided schema"
 
-      tool = List.first(result["toolConfig"]["tools"])
-      assert tool["toolSpec"]["name"] == "structured_output"
+      schema = tool["inputSchema"]["json"]
+      assert schema["type"] == "object"
+      assert schema["propertyOrdering"] == ["name", "age", "occupation"]
+      assert schema["required"] == ["name", "age"]
+      assert schema["additionalProperties"] == false
 
-      assert tool["toolSpec"]["description"] ==
-               "Generate structured output matching the provided schema"
+      assert schema["properties"] == %{
+               "name" => %{"type" => "string", "description" => "Person's full name"},
+               "age" => %{
+                 "type" => "integer",
+                 "minimum" => 1,
+                 "description" => "Person's age in years"
+               },
+               "occupation" => %{
+                 "type" => "string",
+                 "description" => "Person's job or profession"
+               }
+             }
 
-      # Should have inputSchema with the user's schema
-      assert tool["toolSpec"]["inputSchema"]["json"]["type"] == "object"
-      assert tool["toolSpec"]["inputSchema"]["json"]["properties"]["name"]["type"] == "string"
-      assert tool["toolSpec"]["inputSchema"]["json"]["properties"]["age"]["type"] == "integer"
-      assert tool["toolSpec"]["inputSchema"]["json"]["properties"]["age"]["minimum"] == 1
-      assert tool["toolSpec"]["inputSchema"]["json"]["required"] == ["name", "age"]
-
-      # Should have tool choice forcing structured_output
-      assert result["toolConfig"]["toolChoice"]["tool"]["name"] == "structured_output"
+      assert result["toolConfig"]["toolChoice"] == %{"tool" => %{"name" => "structured_output"}}
     end
 
     test "parse_response extracts object from tool call for :object operation" do
@@ -1333,7 +1291,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
       assert result.finish_reason == :tool_calls
 
-      # For :object operation, should extract and set the object field
+      assert %{input_tokens: 451, output_tokens: 69, total_tokens: 520} = result.usage
+
       assert result.object == %{
                "name" => "Alice Johnson",
                "age" => 29,
@@ -1359,15 +1318,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
       {:ok, result} = Converse.parse_response(response_body, operation: :chat, id: "test")
 
       assert result.finish_reason == :stop
-      # Should not have object field for :chat operation
+      assert ReqLLM.Response.text(result) == "Hello!"
+      assert %{input_tokens: 10, output_tokens: 5, total_tokens: 15} = result.usage
       assert is_nil(result.object)
     end
 
     test "add_tool_choice converts Anthropic format to Converse format" do
-      context = %ReqLLM.Context{
-        messages: [%Message{role: :user, content: "Test"}]
-      }
-
       {:ok, tool} =
         ReqLLM.Tool.new(
           name: "test_tool",
@@ -1377,16 +1333,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
         )
 
       result =
-        Converse.format_request(
-          "test-model",
-          context,
+        format_messages([%Message{role: :user, content: "Test"}],
           tools: [tool],
           tool_choice: %{type: "tool", name: "test_tool"},
           formatter_module: ReqLLM.Providers.AmazonBedrock.Anthropic
         )
 
-      # Should convert to Converse format
-      assert result["toolConfig"]["toolChoice"]["tool"]["name"] == "test_tool"
+      assert [%{"toolSpec" => %{"name" => "test_tool"}}] = result["toolConfig"]["tools"]
+      assert result["toolConfig"]["toolChoice"] == %{"tool" => %{"name" => "test_tool"}}
     end
   end
 
@@ -1406,7 +1360,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     end
 
     test "infers the format from the filename when the media type is the default" do
-      assert %{"video" => %{"format" => "mp4"}} =
+      assert %{"video" => %{"format" => "mp4", "source" => %{"bytes" => "QVFJPQ=="}}} =
                encode_part(ContentPart.file("AQI=", "clip.mp4"))
 
       assert %{"document" => %{"format" => "pdf"}} =
@@ -1535,23 +1489,28 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
                }
              }
 
-      assert %{"image" => %{"format" => "png", "source" => %{"s3Location" => _}}} =
+      assert %{
+               "image" => %{
+                 "format" => "png",
+                 "source" => %{"s3Location" => %{"uri" => "s3://amzn-s3-demo-bucket/photo.png"}}
+               }
+             } =
                encode_part(ContentPart.image_url("s3://amzn-s3-demo-bucket/photo.png"))
     end
 
     test "raises on sources Converse cannot fetch" do
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/reads s3:.* URLs only/, fn ->
         encode_part(ContentPart.image_url("https://example.com/photo.png"))
       end
 
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/cannot read provider file/, fn ->
         encode_part(ContentPart.file_id("file_123"))
       end
     end
 
     test "sends documents inside tool results" do
-      context = %ReqLLM.Context{
-        messages: [
+      result =
+        format_messages([
           %Message{
             role: :tool,
             tool_call_id: "call_doc",
@@ -1560,28 +1519,35 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
               ContentPart.file(@pdf, "MyDocument.pdf", "application/pdf")
             ]
           }
-        ]
-      }
+        ])
 
-      [%{"content" => [%{"toolResult" => %{"content" => content}}]}] =
-        Converse.format_request("test-model", context, [])["messages"]
+      assert [
+               %{
+                 "role" => "user",
+                 "content" => [
+                   %{"toolResult" => %{"toolUseId" => "call_doc", "content" => content}}
+                 ]
+               }
+             ] = result["messages"]
 
-      assert [%{"text" => "Here is the file:"}, %{"document" => %{"name" => "MyDocument"}}] =
-               content
+      assert content == [
+               %{"text" => "Here is the file:"},
+               %{
+                 "document" => %{
+                   "name" => "MyDocument",
+                   "format" => "pdf",
+                   "source" => %{"bytes" => Base.encode64(@pdf)}
+                 }
+               }
+             ]
     end
 
     defp encode_part(part) do
-      context = %ReqLLM.Context{
-        messages: [
-          %Message{
-            role: :user,
-            content: [ContentPart.text("Describe the attachment."), part]
-          }
-        ]
-      }
+      parts = [ContentPart.text("Describe the attachment."), part]
+      result = format_messages([%Message{role: :user, content: parts}])
 
-      [%{"content" => [%{"text" => "Describe the attachment."}, block]}] =
-        Converse.format_request("test-model", context, [])["messages"]
+      assert [%{"role" => "user", "content" => [%{"text" => "Describe the attachment."}, block]}] =
+               result["messages"]
 
       block
     end
@@ -1589,6 +1555,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
   describe "prompt caching" do
     @cp %{"cachePoint" => %{"type" => "default"}}
+    @hint %{cache_control: %{type: "ephemeral"}}
 
     defp tool do
       ReqLLM.Tool.new!(
@@ -1613,8 +1580,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     test "emits nothing without prompt_cache" do
       result = Converse.format_request("anthropic.claude", cached_context(), tools: [tool()])
 
-      refute Enum.any?(result["system"], &match?(%{"cachePoint" => _}, &1))
-      refute Enum.any?(result["toolConfig"]["tools"], &match?(%{"cachePoint" => _}, &1))
+      assert result["system"] == [%{"text" => "You are helpful"}]
+      assert [%{"toolSpec" => %{"name" => "get_weather"}} = tool] = result["toolConfig"]["tools"]
+      refute Map.has_key?(tool, "cachePoint")
+
+      assert Enum.map(result["messages"], & &1["content"]) == [
+               [%{"text" => "Hello"}],
+               [%{"text" => "Hi"}],
+               [%{"text" => "Weather?"}]
+             ]
     end
 
     test "appends tools, system, and message checkpoints" do
@@ -1625,9 +1599,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
           cache_messages: true
         )
 
-      assert List.last(result["toolConfig"]["tools"]) == @cp
+      assert [%{"toolSpec" => %{"name" => "get_weather"}}, @cp] = result["toolConfig"]["tools"]
       assert result["system"] == [%{"text" => "You are helpful"}, @cp]
-      assert List.last(result["messages"])["content"] == [%{"text" => "Weather?"}, @cp]
+
+      assert Enum.map(result["messages"], & &1["content"]) == [
+               [%{"text" => "Hello"}],
+               [%{"text" => "Hi"}],
+               [%{"text" => "Weather?"}, @cp]
+             ]
     end
 
     test "reads options nested under provider_options with a ttl" do
@@ -1685,7 +1664,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
         messages: [
           %Message{
             role: :system,
-            content: [ContentPart.text("Stable", %{cache_control: %{type: "ephemeral"}})]
+            content: [ContentPart.text("Stable", @hint)]
           },
           %Message{role: :user, content: "Hi"}
         ]
@@ -1708,7 +1687,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
           %Message{
             role: :tool,
             tool_call_id: "call_1",
-            content: [ContentPart.text("sunny", %{cache_control: %{type: "ephemeral"}})]
+            content: [ContentPart.text("sunny", @hint)]
           }
         ]
       }
@@ -1733,13 +1712,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
             role: :assistant,
             content: [],
             tool_calls: [ReqLLM.ToolCall.new("call_1", "get_weather", "{}")],
-            metadata: %{cache_control: %{type: "ephemeral"}}
+            metadata: @hint
           },
           %Message{
             role: :tool,
             tool_call_id: "call_1",
             content: "sunny",
-            metadata: %{cache_control: %{type: "ephemeral"}}
+            metadata: @hint
           },
           %Message{
             role: :user,
@@ -1765,7 +1744,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     test "does not duplicate a message-level hint on the cache_messages position" do
       context = %ReqLLM.Context{
         messages: [
-          %Message{role: :user, content: "Hi", metadata: %{cache_control: %{type: "ephemeral"}}}
+          %Message{role: :user, content: "Hi", metadata: @hint}
         ]
       }
 
@@ -1784,7 +1763,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
           %Message{
             role: :system,
             content: [ContentPart.text("")],
-            metadata: %{cache_control: %{type: "ephemeral"}}
+            metadata: @hint
           },
           %Message{role: :user, content: "Hi"}
         ]
@@ -1796,11 +1775,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     end
 
     test "emits one checkpoint when the last part and the message both carry a hint" do
-      hint = %{cache_control: %{type: "ephemeral"}}
-
       context = %ReqLLM.Context{
         messages: [
-          %Message{role: :user, content: [ContentPart.text("Hi", hint)], metadata: hint}
+          %Message{role: :user, content: [ContentPart.text("Hi", @hint)], metadata: @hint}
         ]
       }
 
@@ -1824,7 +1801,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
           %Message{
             role: :tool,
             tool_call_id: "call_1",
-            content: [ContentPart.text("sunny", %{cache_control: %{type: "ephemeral"}})]
+            content: [ContentPart.text("sunny", @hint)]
           },
           %Message{role: :tool, tool_call_id: "call_2", content: "rainy"}
         ]
@@ -1833,7 +1810,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
       result = Converse.format_request("anthropic.claude", context, tools: [tool()])
       [_, _, merged] = result["messages"]
 
-      assert [%{"toolResult" => _}, @cp, %{"toolResult" => _}] = merged["content"]
+      assert [
+               %{"toolResult" => %{"toolUseId" => "call_1", "content" => [%{"text" => "sunny"}]}},
+               @cp,
+               %{"toolResult" => %{"toolUseId" => "call_2", "content" => [%{"text" => "rainy"}]}}
+             ] = merged["content"]
     end
 
     test "drops nil system blocks" do
@@ -1856,8 +1837,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
           cache_messages: 1
         )
 
-      [_hello, hi, _weather] = result["messages"]
-      assert hi["content"] == [%{"text" => "Hi"}, @cp]
+      assert Enum.map(result["messages"], & &1["content"]) == [
+               [%{"text" => "Hello"}],
+               [%{"text" => "Hi"}, @cp],
+               [%{"text" => "Weather?"}]
+             ]
 
       result =
         Converse.format_request("anthropic.claude", cached_context(),
@@ -1865,10 +1849,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
           cache_messages: 7
         )
 
-      refute Enum.any?(
-               result["messages"],
-               &match?(%{"cachePoint" => _}, List.last(&1["content"]))
-             )
+      assert Enum.map(result["messages"], & &1["content"]) == [
+               [%{"text" => "Hello"}],
+               [%{"text" => "Hi"}],
+               [%{"text" => "Weather?"}]
+             ]
     end
 
     test "rejects an unsupported cache_control ttl" do
@@ -1958,7 +1943,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
       assert result["additionalModelRequestFields"] == %{"max_gen_len" => 10}
 
-      [%{"toolSpec" => %{"inputSchema" => %{"json" => schema}}}] = result["toolConfig"]["tools"]
+      assert [%{"toolSpec" => %{"name" => "get_weather", "inputSchema" => %{"json" => schema}}}] =
+               result["toolConfig"]["tools"]
+
+      assert schema["required"] == ["location"]
+      assert schema["properties"] == %{"location" => %{"type" => "string"}}
       refute Map.has_key?(schema, "additionalProperties")
     end
 
@@ -2002,7 +1991,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
 
       status = fn model_id, formatter ->
         result = Converse.format_request(model_id, context, formatter_module: formatter)
-        [%{"toolResult" => tool_result}] = List.last(result["messages"])["content"]
+
+        assert [
+                 %{
+                   "toolResult" =>
+                     %{"toolUseId" => "call_1", "content" => [%{"text" => "boom"}]} = tool_result
+                 }
+               ] = List.last(result["messages"])["content"]
+
         tool_result["status"]
       end
 

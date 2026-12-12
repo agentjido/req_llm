@@ -1,9 +1,8 @@
 defmodule ReqLLM.Coverage.Inference.DeepSeekFlashTest do
   use ExUnit.Case, async: false
 
-  import ReqLLM.Test.Helpers
-
   alias ReqLLM.{Context, Response, StreamResponse}
+  alias ReqLLM.ProviderTest.Inference
   alias ReqLLM.Test.CompatibilityScenario
 
   @moduletag :coverage
@@ -13,47 +12,31 @@ defmodule ReqLLM.Coverage.Inference.DeepSeekFlashTest do
 
   @tag CompatibilityScenario.tag!(:basic)
   test "generates text and usage" do
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               model(),
-               "Reply with only DEEPSEEK_OK.",
-               options("basic", temperature: 0.0)
-             )
+    text =
+      Inference.generate_text(
+        model(),
+        "Reply with only DEEPSEEK_OK.",
+        options("basic", temperature: 0.0)
+      )
 
-    assert Response.text(response) == "DEEPSEEK_OK"
-    assert response.usage.input_tokens > 0
-    assert response.usage.output_tokens > 0
+    assert text == "DEEPSEEK_OK"
   end
 
   @tag CompatibilityScenario.tag!(:streaming)
   test "streams text and usage" do
-    assert {:ok, stream} =
-             ReqLLM.stream_text(
-               model(),
-               "Reply with only DEEP_STREAM_OK.",
-               options("streaming", temperature: 0.0)
-             )
+    text =
+      Inference.stream_text(
+        model(),
+        "Reply with only DEEP_STREAM_OK.",
+        options("streaming", temperature: 0.0)
+      )
 
-    assert {:ok, response} = StreamResponse.to_response(stream)
-    assert Response.text(response) == "DEEP_STREAM_OK"
-    assert response.usage.input_tokens > 0
-    assert response.usage.output_tokens > 0
+    assert text == "DEEP_STREAM_OK"
   end
 
   @tag CompatibilityScenario.tag!(:usage)
   test "returns token usage" do
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               model(),
-               "Reply with one word.",
-               options("usage")
-             )
-
-    assert response.usage.input_tokens > 0
-    assert response.usage.output_tokens > 0
-
-    assert response.usage.total_tokens ==
-             response.usage.input_tokens + response.usage.output_tokens
+    Inference.assert_usage(model(), options("usage"))
   end
 
   @tag CompatibilityScenario.tag!(:reasoning)
@@ -139,14 +122,7 @@ defmodule ReqLLM.Coverage.Inference.DeepSeekFlashTest do
 
   @tag CompatibilityScenario.tag!(:token_limit)
   test "honors a small token limit" do
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               model(),
-               "Write a long list of numbers.",
-               options("token_limit", max_tokens: 16)
-             )
-
-    assert response.usage.output_tokens <= 16
+    Inference.assert_token_limit(model(), options("token_limit", max_tokens: 16))
   end
 
   @tag category: :core, scenario: "vision"
@@ -186,21 +162,12 @@ defmodule ReqLLM.Coverage.Inference.DeepSeekFlashTest do
   end
 
   defp options(fixture, extra \\ []) do
-    opts =
-      Keyword.merge(
-        [
-          max_tokens: 256,
-          reasoning_effort: :none,
-          max_retries: 0,
-          provider_options: [
-            inference_environment: "fixture",
-            inference_task_id: "reqllm-deepseek-#{fixture}"
-          ]
-        ],
-        extra
-      )
-
-    fixture_opts(fixture, opts)
+    Inference.options(
+      fixture,
+      "reqllm-deepseek-",
+      [max_tokens: 256, reasoning_effort: :none],
+      extra
+    )
   end
 
   defp object_schema do

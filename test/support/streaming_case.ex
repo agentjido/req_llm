@@ -27,28 +27,30 @@ defmodule ReqLLM.StreamingCase do
   end
 
   setup do
-    original_finch = Application.get_env(:req_llm, :finch, [])
-    original_mode = System.get_env("REQ_LLM_FIXTURES_MODE")
-    original_api_key = System.get_env("OPENAI_API_KEY")
-
+    ReqLLM.TestSupport.ApplicationConfig.restore_on_exit([:finch])
+    ReqLLM.Test.Env.isolate!(["REQ_LLM_FIXTURES_MODE", "OPENAI_API_KEY"])
     System.put_env("REQ_LLM_FIXTURES_MODE", "replay")
     System.put_env("OPENAI_API_KEY", "test-streaming-key")
 
-    on_exit(fn ->
-      Application.put_env(:req_llm, :finch, original_finch)
+    listener =
+      start_supervised!(
+        {Bandit, plug: __MODULE__, ip: {127, 0, 0, 1}, port: 0, startup_log: false}
+      )
 
-      case original_mode do
-        nil -> System.delete_env("REQ_LLM_FIXTURES_MODE")
-        _ -> System.put_env("REQ_LLM_FIXTURES_MODE", original_mode)
-      end
+    {:ok, {_address, port}} = ThousandIsland.listener_info(listener)
+    {:ok, origin: "http://127.0.0.1:#{port}"}
+  end
 
-      case original_api_key do
-        nil -> System.delete_env("OPENAI_API_KEY")
-        _ -> System.put_env("OPENAI_API_KEY", original_api_key)
-      end
-    end)
+  @doc false
+  def init(opts), do: opts
 
-    :ok
+  @doc false
+  def call(conn, _opts) do
+    {:ok, _body, conn} = Plug.Conn.read_body(conn)
+
+    conn
+    |> Plug.Conn.put_resp_content_type("text/event-stream")
+    |> Plug.Conn.send_resp(200, "data: [DONE]\n\n")
   end
 
   @doc """

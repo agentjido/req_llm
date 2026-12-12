@@ -226,21 +226,8 @@ defmodule ReqLLM.OutputValidationTest do
   describe "bounded local repair" do
     test "does not invoke the callback for an already valid value" do
       output = person_output()
-      stub = stub_tool_response(%{"name" => "Ada", "age" => 37})
-      test_pid = self()
-
-      repair = fn result ->
-        send(test_pid, {:repair_attempt, result})
-        {:ok, result.value}
-      end
-
-      assert {:ok, response} =
-               generate(
-                 output,
-                 stub,
-                 output_validation: :strict,
-                 output_repair: repair
-               )
+      valid = %{"name" => "Ada", "age" => 37}
+      assert {:ok, response} = generate_with_repair(output, valid, &{:ok, &1.value})
 
       refute_received {:repair_attempt, _result}
       assert %Result{valid?: true, repairs: []} = Response.output_result(response, output)
@@ -248,25 +235,11 @@ defmodule ReqLLM.OutputValidationTest do
 
     test "invokes one callback once and accepts only a locally valid candidate" do
       output = person_output()
-      stub = stub_tool_response(%{"name" => "Ada"})
-      test_pid = self()
+      repair = fn _ -> {:ok, %{"name" => "Ada", "age" => 37}} end
 
-      repair = fn result ->
-        send(test_pid, {:repair_attempt, result})
-        {:ok, %{"name" => "Ada", "age" => 37}}
-      end
-
-      assert {:ok, response} =
-               generate(
-                 output,
-                 stub,
-                 output_validation: :strict,
-                 output_repair: repair
-               )
-
+      assert {:ok, response} = generate_with_repair(output, %{"name" => "Ada"}, repair)
       assert Response.output(response, output) == %{"name" => "Ada", "age" => 37}
-      assert_receive {:repair_attempt, %Result{valid?: false}}
-      refute_received {:repair_attempt, _result}
+      assert_one_repair_attempt()
 
       assert %Result{
                valid?: true,
@@ -278,41 +251,29 @@ defmodule ReqLLM.OutputValidationTest do
     end
 
     test "records a failed callback once and strict still returns an error" do
-      output = person_output()
-      stub = stub_tool_response(%{"name" => "Ada"})
-      test_pid = self()
+      repair = fn _ -> {:ok, %{"name" => "Still missing age"}} end
 
-      repair = fn result ->
-        send(test_pid, {:repair_attempt, result})
-        {:ok, %{"name" => "Still missing age"}}
-      end
+      assert {:error,
+              %ReqLLM.Error.Validation.Error{
+                tag: :structured_output_validation_failed,
+                context: context
+              }} =
+               generate_with_repair(person_output(), %{"name" => "Ada"}, repair)
 
-      assert {:error, %ReqLLM.Error.Validation.Error{context: context}} =
-               generate(
-                 output,
-                 stub,
-                 output_validation: :strict,
-                 output_repair: repair
-               )
+      assert_one_repair_attempt()
 
-      assert_receive {:repair_attempt, %Result{}}
-      refute_received {:repair_attempt, _result}
-
-      assert %Result{repairs: [%{type: :callback, status: :failed}]} =
+      assert %Result{valid?: false, repairs: [%{type: :callback, status: :failed}]} =
                context[:output_result]
     end
 
     test "records an invalid callback return without raising a case error" do
       output = person_output()
-      stub = stub_tool_response(%{"name" => "Ada"})
+      repair = fn _ -> %{"age" => 37} end
 
       assert {:ok, response} =
-               generate(
-                 output,
-                 stub,
-                 output_validation: :compatible,
-                 output_repair: fn _result -> %{"age" => 37} end
-               )
+               generate_with_repair(output, %{"name" => "Ada"}, repair, :compatible)
+
+      assert_one_repair_attempt()
 
       assert %Result{
                valid?: false,
@@ -349,7 +310,9 @@ defmodule ReqLLM.OutputValidationTest do
       assert {:error, %ReqLLM.Error.Validation.Error{tag: streamed_tag}} =
                StreamResponse.to_response(strict_stream)
 
-      assert buffered_tag == streamed_tag
+      assert buffered_tag == :structured_output_validation_failed
+      assert streamed_tag == buffered_tag
+      refute Process.alive?(strict_stream.metadata_handle)
     end
 
     test "valid structured fixture remains valid under strict stream materialization" do
@@ -378,6 +341,22 @@ defmodule ReqLLM.OutputValidationTest do
       assert %Result{valid?: true, errors: [], policy: :strict} =
                Response.output_result(response, output)
     end
+  end
+
+  defp generate_with_repair(output, value, callback, policy \\ :strict) do
+    owner = self()
+
+    repair = fn result ->
+      send(owner, {:repair_attempt, result})
+      callback.(result)
+    end
+
+    generate(output, stub_tool_response(value), output_validation: policy, output_repair: repair)
+  end
+
+  defp assert_one_repair_attempt do
+    assert_received {:repair_attempt, %Result{valid?: false, value: %{"name" => "Ada"}}}
+    refute_received {:repair_attempt, _}
   end
 
   defp person_output do

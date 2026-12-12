@@ -17,6 +17,9 @@ defmodule ReqLLM.Coverage.Billing.LiveTest do
       end
     end
   else
-    test "live billing requires its explicit run contract", do: :ok
+    @tag skip: "No live billing run selected. This case provides no billing or provider evidence."
+    test "live billing requires its explicit run contract" do
+      flunk("Live billing requires a selected run in record mode")
+    end
   end
 end

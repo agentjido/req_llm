@@ -79,6 +79,21 @@ defmodule ReqLLM.Provider.OptionsTest do
     def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
+  defmodule UncachedProvider do
+    def provider_schema, do: NimbleOptions.new!(custom_option: [type: :string])
+  end
+
+  test "compose_schema validates provider options before the first request" do
+    schema = Options.compose_schema(Options.generation_schema(), UncachedProvider)
+    options = [provider_options: [custom_option: "value"]]
+
+    assert {:ok, validated} = NimbleOptions.validate(options, schema)
+    assert validated[:provider_options] == [custom_option: "value"]
+
+    assert {:error, %NimbleOptions.ValidationError{}} =
+             NimbleOptions.validate([provider_options: [custom_option: 1]], schema)
+  end
+
   describe "Options.process/4 - core functionality" do
     test "validates and passes through standard generation options" do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}

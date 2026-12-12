@@ -171,6 +171,8 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
              ]
     end
 
+    @retirement ~U[2026-11-18 00:00:00Z]
+
     test "broad replay excludes models starting on their retirement date" do
       specs = [{:minimax, "MiniMax-M2.5"}, {:minimax, "MiniMax-M2.5-highspeed"}]
       opts = [scenario: "basic"]
@@ -179,7 +181,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
                specs,
                "minimax:MiniMax-M2.5*",
                opts,
-               ~U[2026-11-17 23:59:59Z]
+               DateTime.add(@retirement, -1, :second)
              ) ==
                specs
 
@@ -187,14 +189,14 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
                specs,
                "minimax:MiniMax-M2.5*",
                opts,
-               ~U[2026-11-18 00:00:00Z]
+               @retirement
              ) ==
                []
     end
 
     test "exact replay and both recording modes still select models past their retirement date" do
       specs = [{:minimax, "MiniMax-M2.5"}]
-      now = ~U[2026-11-18 00:00:00Z]
+      now = @retirement
 
       assert ModelCompat.coverage_specs(specs, "minimax:MiniMax-M2.5", [], now) == specs
       assert ModelCompat.coverage_specs(specs, "minimax:*", [record: true], now) == specs
@@ -397,14 +399,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
 
   describe "parse_test_result/5" do
     test "rejects successful ExUnit exits that execute no matching tests" do
-      result =
-        ModelCompat.parse_test_result(
-          :openai,
-          "gpt-4o-mini",
-          "0 tests, 0 failures",
-          0,
-          "missing"
-        )
+      result = parse_result("0 tests, 0 failures", 0, "missing")
 
       assert result.status == :fail
       assert result.total == 0
@@ -413,14 +408,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     end
 
     test "accepts successful invocations that execute a matching test" do
-      result =
-        ModelCompat.parse_test_result(
-          :openai,
-          "gpt-4o-mini",
-          "1 test, 0 failures",
-          0,
-          "basic"
-        )
+      result = parse_result("1 test, 0 failures", 0, "basic")
 
       assert result.status == :pass
       assert result.total == 1
@@ -429,18 +417,22 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
       assert result.fixtures == ["basic"]
     end
 
+    test "rejects a nonzero exit even with a passing summary" do
+      result = parse_result("1 test, 0 failures\n** Error after tests", 1, "basic")
+      assert result.status == :fail
+      assert result.total == 1
+      assert result.error == "** Error after tests"
+    end
+
     test "preserves fixture names emitted by the test run" do
-      result =
-        ModelCompat.parse_test_result(
-          :openai,
-          "gpt-4o-mini",
-          "[Fixture] promoted: name=custom\n1 test, 0 failures",
-          0,
-          "basic"
-        )
+      result = parse_result("[Fixture] promoted: name=custom\n1 test, 0 failures", 0, "basic")
 
       assert result.fixtures == ["custom"]
     end
+  end
+
+  defp parse_result(output, exit_code, scenario) do
+    ModelCompat.parse_test_result(:openai, "gpt-4o-mini", output, exit_code, scenario)
   end
 
   describe "support_operation/2" do
@@ -457,8 +449,6 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
 
   describe "run/1" do
     test "raises clearly for unknown operation types" do
-      Mix.Task.reenable("req_llm.model_compat")
-
       assert_raise Mix.Error, ~r/Unknown operation type: "not-real"/, fn ->
         ModelCompat.run(["--available", "--type", "not-real"])
       end

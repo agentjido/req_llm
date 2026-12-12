@@ -140,27 +140,7 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
 
   setup do
     Process.flag(:trap_exit, true)
-    test_pid = self()
-    suffix = System.unique_integer([:positive])
-
-    Enum.each(@events, fn event ->
-      :telemetry.attach(
-        "#{inspect(event)}-#{suffix}",
-        event,
-        fn name, measurements, metadata, _ ->
-          send(test_pid, {:telemetry_event, name, measurements, metadata})
-        end,
-        nil
-      )
-    end)
-
-    on_exit(fn ->
-      Enum.each(@events, fn event ->
-        :telemetry.detach("#{inspect(event)}-#{suffix}")
-      end)
-    end)
-
-    :ok
+    ReqLLM.Test.TelemetryEvents.attach(@events)
   end
 
   test "emits retry timing when telemetry context is installed" do

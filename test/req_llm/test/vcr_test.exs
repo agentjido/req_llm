@@ -5,21 +5,21 @@ defmodule ReqLLM.Test.VCRTest do
   alias ReqLLM.Test.Transcript
   alias ReqLLM.Test.VCR
 
-  @fixture_dir "tmp/vcr_test"
-
-  setup do
-    File.rm_rf(@fixture_dir)
-    File.mkdir_p!(@fixture_dir)
-    :ok
-  end
+  @moduletag :tmp_dir
+  @chat_request %{
+    method: "POST",
+    url: "https://api.openai.com/v1/chat/completions",
+    headers: [],
+    canonical_json: %{}
+  }
 
   describe "record/2 with collector (streaming)" do
-    test "records from ChunkCollector" do
+    test "records from ChunkCollector", %{tmp_dir: tmp_dir} do
       {:ok, collector} = ChunkCollector.start_link()
       ChunkCollector.add_chunk(collector, "data: chunk1\n\n")
       ChunkCollector.add_chunk(collector, "data: chunk2\n\n")
 
-      path = Path.join(@fixture_dir, "streaming.json")
+      path = Path.join(tmp_dir, "streaming.json")
 
       assert :ok =
                VCR.record(path,
@@ -44,11 +44,11 @@ defmodule ReqLLM.Test.VCRTest do
       assert length(Transcript.data_chunks(transcript)) == 2
     end
 
-    test "sanitizes API keys in headers" do
+    test "sanitizes API keys in headers", %{tmp_dir: tmp_dir} do
       {:ok, collector} = ChunkCollector.start_link()
       ChunkCollector.add_chunk(collector, "chunk")
 
-      path = Path.join(@fixture_dir, "sanitized.json")
+      path = Path.join(tmp_dir, "sanitized.json")
 
       :ok =
         VCR.record(path,
@@ -71,20 +71,15 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "record/2 with body (non-streaming)" do
-    test "records from binary body" do
-      path = Path.join(@fixture_dir, "non_streaming.json")
+    test "records from binary body", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "non_streaming.json")
       body = ~s({"choices":[{"message":{"content":"Hello"}}],"id":"chatcmpl-123"})
 
       assert :ok =
                VCR.record(path,
                  provider: :openai,
                  model: "gpt-4",
-                 request: %{
-                   method: "POST",
-                   url: "https://api.openai.com/v1/chat/completions",
-                   headers: [],
-                   canonical_json: %{}
-                 },
+                 request: @chat_request,
                  response: %{status: 200, headers: []},
                  body: body
                )
@@ -98,8 +93,8 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "record/2 validation" do
-    test "requires either collector or body" do
-      path = Path.join(@fixture_dir, "invalid.json")
+    test "requires either collector or body", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "invalid.json")
 
       result =
         VCR.record(path,
@@ -113,9 +108,9 @@ defmodule ReqLLM.Test.VCRTest do
       assert message =~ "must provide either :collector or :body"
     end
 
-    test "rejects both collector and body" do
+    test "rejects both collector and body", %{tmp_dir: tmp_dir} do
       {:ok, collector} = ChunkCollector.start_link()
-      path = Path.join(@fixture_dir, "invalid.json")
+      path = Path.join(tmp_dir, "invalid.json")
 
       result =
         VCR.record(path,
@@ -133,9 +128,9 @@ defmodule ReqLLM.Test.VCRTest do
       ChunkCollector.stop(collector)
     end
 
-    test "validates transcript structure" do
+    test "validates transcript structure", %{tmp_dir: tmp_dir} do
       {:ok, collector} = ChunkCollector.start_link()
-      path = Path.join(@fixture_dir, "invalid_request.json")
+      path = Path.join(tmp_dir, "invalid_request.json")
 
       result =
         VCR.record(path,
@@ -151,19 +146,14 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "load/1 and load!/1" do
-    test "loads existing fixture" do
-      path = Path.join(@fixture_dir, "loadable.json")
+    test "loads existing fixture", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "loadable.json")
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 200, headers: []},
           body: "test body"
         )
@@ -172,36 +162,31 @@ defmodule ReqLLM.Test.VCRTest do
       assert %Transcript{} = VCR.load!(path)
     end
 
-    test "returns error for missing file" do
-      assert {:error, _} = VCR.load("nonexistent.json")
+    test "returns error for missing file", %{tmp_dir: tmp_dir} do
+      assert {:error, _} = VCR.load(Path.join(tmp_dir, "nonexistent.json"))
     end
 
-    test "raises for missing file with load!" do
+    test "raises for missing file with load!", %{tmp_dir: tmp_dir} do
       assert_raise ArgumentError, ~r/Fixture file not found/, fn ->
-        VCR.load!("nonexistent.json")
+        VCR.load!(Path.join(tmp_dir, "nonexistent.json"))
       end
     end
   end
 
   describe "replay_body/1" do
-    test "concatenates all data chunks" do
+    test "concatenates all data chunks", %{tmp_dir: tmp_dir} do
       {:ok, collector} = ChunkCollector.start_link()
       ChunkCollector.add_chunk(collector, "Hello ")
       ChunkCollector.add_chunk(collector, "world")
       ChunkCollector.add_chunk(collector, "!")
 
-      path = Path.join(@fixture_dir, "concat.json")
+      path = Path.join(tmp_dir, "concat.json")
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 200, headers: []},
           collector: collector
         )
@@ -210,20 +195,15 @@ defmodule ReqLLM.Test.VCRTest do
       assert VCR.replay_body(transcript) == "Hello world!"
     end
 
-    test "returns full body for non-streaming" do
-      path = Path.join(@fixture_dir, "body.json")
+    test "returns full body for non-streaming", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "body.json")
       body = "Complete response body"
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 200, headers: []},
           body: body
         )
@@ -234,20 +214,15 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "replay_response_body/1" do
-    test "decodes JSON bodies" do
-      path = Path.join(@fixture_dir, "response_json.json")
+    test "decodes JSON bodies", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "response_json.json")
       body = ~s({"choices":[{"message":{"content":"Hello"}}],"id":"chatcmpl-123"})
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 200, headers: [{"content-type", "application/json"}]},
           body: body
         )
@@ -260,8 +235,8 @@ defmodule ReqLLM.Test.VCRTest do
              }
     end
 
-    test "preserves raw non-JSON binary bodies" do
-      path = Path.join(@fixture_dir, "response_audio.json")
+    test "preserves raw non-JSON binary bodies", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "response_audio.json")
       body = <<255, 251, 144, 68, 0, 1, 2, 3>>
 
       :ok =
@@ -285,24 +260,19 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "replay_stream/1" do
-    test "streams data chunks in order" do
+    test "streams data chunks in order", %{tmp_dir: tmp_dir} do
       {:ok, collector} = ChunkCollector.start_link()
       ChunkCollector.add_chunk(collector, "chunk1")
       ChunkCollector.add_chunk(collector, "chunk2")
       ChunkCollector.add_chunk(collector, "chunk3")
 
-      path = Path.join(@fixture_dir, "stream.json")
+      path = Path.join(tmp_dir, "stream.json")
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 200, headers: []},
           collector: collector
         )
@@ -314,19 +284,14 @@ defmodule ReqLLM.Test.VCRTest do
       assert chunks == ["chunk1", "chunk2", "chunk3"]
     end
 
-    test "can be consumed multiple times" do
-      path = Path.join(@fixture_dir, "replayable.json")
+    test "can be consumed multiple times", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "replayable.json")
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 200, headers: []},
           body: "data"
         )
@@ -340,19 +305,14 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "status/1" do
-    test "extracts status code from transcript" do
-      path = Path.join(@fixture_dir, "status.json")
+    test "extracts status code from transcript", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "status.json")
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 201, headers: []},
           body: "ok"
         )
@@ -363,19 +323,14 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "headers/1" do
-    test "extracts headers from transcript" do
-      path = Path.join(@fixture_dir, "headers.json")
+    test "extracts headers from transcript", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "headers.json")
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{
             status: 200,
             headers: [{"content-type", "application/json"}, {"x-request-id", "123"}]
@@ -390,19 +345,14 @@ defmodule ReqLLM.Test.VCRTest do
       assert {"x-request-id", "123"} in headers
     end
 
-    test "returns empty list when no headers" do
-      path = Path.join(@fixture_dir, "no_headers.json")
+    test "returns empty list when no headers", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "no_headers.json")
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 200, headers: []},
           body: "ok"
         )
@@ -413,19 +363,14 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "directory creation" do
-    test "creates nested directories automatically" do
-      path = Path.join([@fixture_dir, "deep", "nested", "path", "fixture.json"])
+    test "creates nested directories automatically", %{tmp_dir: tmp_dir} do
+      path = Path.join([tmp_dir, "deep", "nested", "path", "fixture.json"])
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 200, headers: []},
           body: "test"
         )
@@ -435,13 +380,13 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "round-trip consistency" do
-    test "streaming: record then replay preserves data" do
+    test "streaming: record then replay preserves data", %{tmp_dir: tmp_dir} do
       {:ok, collector} = ChunkCollector.start_link()
       original_chunks = ["data: first\n\n", "data: second\n\n", "data: third\n\n"]
 
       Enum.each(original_chunks, &ChunkCollector.add_chunk(collector, &1))
 
-      path = Path.join(@fixture_dir, "roundtrip_stream.json")
+      path = Path.join(tmp_dir, "roundtrip_stream.json")
 
       :ok =
         VCR.record(path,
@@ -463,20 +408,15 @@ defmodule ReqLLM.Test.VCRTest do
       assert replayed == original_chunks
     end
 
-    test "non-streaming: record then replay preserves data" do
+    test "non-streaming: record then replay preserves data", %{tmp_dir: tmp_dir} do
       original_body = ~s({"data":[1,2,3],"result":"success"})
-      path = Path.join(@fixture_dir, "roundtrip_body.json")
+      path = Path.join(tmp_dir, "roundtrip_body.json")
 
       :ok =
         VCR.record(path,
           provider: :openai,
           model: "gpt-4",
-          request: %{
-            method: "POST",
-            url: "https://api.openai.com/v1/chat/completions",
-            headers: [],
-            canonical_json: %{}
-          },
+          request: @chat_request,
           response: %{status: 200, headers: []},
           body: original_body
         )

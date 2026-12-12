@@ -148,6 +148,11 @@ defmodule ReqLLM.HTTP.ClientTest do
       counter = Keyword.fetch!(opts, :counter)
       attempt = Agent.get_and_update(counter, fn n -> {n + 1, n + 1} end)
       mode = Plug.Conn.get_req_header(conn, "x-retry-mode") |> List.first()
+
+      if mode == "stream-retry-once" do
+        send(opts[:owner], {:wire, attempt, Plug.Conn.get_req_header(conn, "x-attempt")})
+      end
+
       do_handle(conn, mode, attempt)
     end
 
@@ -224,6 +229,8 @@ defmodule ReqLLM.HTTP.ClientTest do
 
       assert {:ok, %Response{status: 200, body: %{"via" => "module"}}} = Client.request(req)
       assert_received {:adapter_request, sent_req}
+      assert sent_req.method == :post
+      assert Request.build_url(sent_req) == "https://api.example.com/v1/messages"
       assert sent_req.body == ~s({"hello":"world"})
       assert Request.get_header(sent_req, "authorization") == "Bearer tok-1"
       assert Request.get_header(sent_req, "x-signed") == "yes"
@@ -247,6 +254,45 @@ defmodule ReqLLM.HTTP.ClientTest do
 
       assert {:error, %Parameter{}} =
                Client.request(url: "https://api.example.com", adapter: :bad_adapter)
+    end
+
+    test "retries a stream transport error before the first data chunk" do
+      counter = start_supervised!({Agent, fn -> 0 end}, id: :stream_adapter_counter)
+
+      pre_chunk_adapter = fn _req, acc, fun ->
+        attempt = Agent.get_and_update(counter, fn n -> {n + 1, n + 1} end)
+        acc = fun.({:status, 200}, acc)
+        acc = fun.({:headers, [{"content-type", "text/event-stream"}]}, acc)
+
+        if attempt == 1 do
+          {:error, %Mint.TransportError{reason: :closed}, acc}
+        else
+          acc = fun.({:data, "ok"}, acc)
+          {:ok, acc}
+        end
+      end
+
+      assert {:ok, [status: 200, headers: [{"content-type", "text/event-stream"}], data: "ok"]} =
+               stream_with_adapter(pre_chunk_adapter, 2)
+
+      assert Agent.get(counter, & &1) == 2
+    end
+
+    test "halts after a stream transport error following the first data chunk" do
+      post_chunk_counter = start_supervised!({Agent, fn -> 0 end}, id: :post_chunk_counter)
+
+      post_chunk_adapter = fn _req, acc, fun ->
+        Agent.update(post_chunk_counter, &(&1 + 1))
+        acc = fun.({:status, 200}, acc)
+        acc = fun.({:headers, []}, acc)
+        acc = fun.({:data, "partial"}, acc)
+        {:error, %Mint.TransportError{reason: :closed}, acc}
+      end
+
+      assert {:error, %Mint.TransportError{reason: :closed}} =
+               stream_with_adapter(post_chunk_adapter, 3)
+
+      assert Agent.get(post_chunk_counter, & &1) == 1
     end
   end
 
@@ -431,6 +477,31 @@ defmodule ReqLLM.HTTP.ClientTest do
       refute Map.has_key?(body["headers"], "proxy-authorization")
       assert body["headers"]["x-safe-header"] == "preserved"
       assert body["query"] == "keep=safe"
+    end
+
+    test "a new host receives no credentials from nested hooks" do
+      origin = start_test_server()
+      target = String.replace(origin, "127.0.0.1", "localhost") <> "/echo"
+      owner = self()
+
+      hook = fn req ->
+        send(owner, {:hook_host, req.host})
+        %{req | headers: [{"authorization", "Bearer fixture-only"} | req.headers]}
+      end
+
+      assert {:ok, %Response{status: 200, body: body}} =
+               Client.request(
+                 url: origin <> "/redirect/cross-origin",
+                 headers: [{"x-target-url", target}, {"x-safe", "ok"}],
+                 options: %{on_finch_request: hook},
+                 redirect: true
+               )
+
+      assert_received {:hook_host, "127.0.0.1"}
+      refute_received {:hook_host, _}
+      assert body["headers"]["host"] =~ "localhost:"
+      assert body["headers"]["x-safe"] == "ok"
+      refute Map.has_key?(body["headers"], "authorization")
     end
 
     test "returns error when max_redirects is exceeded" do
@@ -633,6 +704,67 @@ defmodule ReqLLM.HTTP.ClientTest do
       assert data == "data: one\n\ndata: two\n\n"
     end
 
+    test "uses the prepared first request and runs each hook once per wire attempt" do
+      {url, counter} = start_counting_server()
+      owner = self()
+      attempts = :atomics.new(1, [])
+
+      request =
+        Request.new(
+          method: :post,
+          url: url <> "/stream",
+          headers: [{"x-retry-mode", "stream-retry-once"}],
+          json: %{stream: true},
+          max_retries: 1,
+          retry_delay: 0,
+          before_attempt: fn req ->
+            index = :atomics.add_get(attempts, 1, 1)
+            Request.put_header(req, "x-attempt", Integer.to_string(index))
+          end,
+          on_finch_request: fn req ->
+            send(owner, {:hook, :outer, req.headers})
+            req
+          end,
+          options: %{
+            on_finch_request: fn req ->
+              send(owner, {:hook, :nested, req.headers})
+              req
+            end
+          }
+        )
+
+      assert {:ok, prepared} = Client.prepare_stream(request)
+      assert {"x-attempt", "1"} in prepared.finch_request.headers
+      assert Agent.get(counter, & &1) == 0
+
+      assert {:ok, events} =
+               Client.stream_prepared(prepared, [], &[&1 | &2], fn info ->
+                 send(owner, {:retry, info})
+               end)
+
+      assert_received {:retry, %{attempt: 1, next_attempt: 2, http_status: 429}}
+      refute_received {:retry, _}
+      assert :atomics.get(attempts, 1) == 2
+      assert Agent.get(counter, & &1) == 2
+
+      for attempt <- [1, 2] do
+        value = Integer.to_string(attempt)
+
+        for step <- [:outer, :nested] do
+          assert_received {:hook, actual, headers}
+          assert actual == step
+          assert {"x-attempt", value} in headers
+        end
+
+        assert_received {:wire, ^attempt, [^value]}
+      end
+
+      refute_received {:hook, _, _}
+
+      assert [{:status, 200}, {:headers, _}, {:data, "data: recovered\n\n"}] =
+               Enum.reverse(events)
+    end
+
     test "retries 429 cleanly and maps exhausted errors via HTTPErrorMapping" do
       {base_url, counter} = start_counting_server()
 
@@ -677,62 +809,16 @@ defmodule ReqLLM.HTTP.ClientTest do
       assert_received {:stream_event, {:status, 400}}
       assert_received {:stream_event, {:headers, _}}
     end
+  end
 
-    test "retries pre-first-chunk transport errors and halts after data via adapter" do
-      counter = start_supervised!({Agent, fn -> 0 end}, id: :stream_adapter_counter)
-
-      pre_chunk_adapter = fn _req, acc, fun ->
-        attempt = Agent.get_and_update(counter, fn n -> {n + 1, n + 1} end)
-        acc = fun.({:status, 200}, acc)
-        acc = fun.({:headers, [{"content-type", "text/event-stream"}]}, acc)
-
-        if attempt == 1 do
-          {:error, %Mint.TransportError{reason: :closed}, acc}
-        else
-          acc = fun.({:data, "ok"}, acc)
-          {:ok, acc}
-        end
-      end
-
-      assert {:ok, events} =
-               Client.stream(
-                 [
-                   url: "https://api.example.com/stream",
-                   adapter: {FakeAdapter, pre_chunk_adapter}
-                 ],
-                 [],
-                 fn event, acc -> acc ++ [event] end,
-                 max_retries: 2,
-                 retry_delay: 1
-               )
-
-      assert Agent.get(counter, & &1) == 2
-      assert {:data, "ok"} in events
-
-      post_chunk_counter = start_supervised!({Agent, fn -> 0 end}, id: :post_chunk_counter)
-
-      post_chunk_adapter = fn _req, acc, fun ->
-        Agent.update(post_chunk_counter, &(&1 + 1))
-        acc = fun.({:status, 200}, acc)
-        acc = fun.({:headers, []}, acc)
-        acc = fun.({:data, "partial"}, acc)
-        {:error, %Mint.TransportError{reason: :closed}, acc}
-      end
-
-      assert {:error, %Mint.TransportError{reason: :closed}} =
-               Client.stream(
-                 [
-                   url: "https://api.example.com/stream",
-                   adapter: {FakeAdapter, post_chunk_adapter}
-                 ],
-                 [],
-                 fn event, acc -> acc ++ [event] end,
-                 max_retries: 3,
-                 retry_delay: 1
-               )
-
-      assert Agent.get(post_chunk_counter, & &1) == 1
-    end
+  defp stream_with_adapter(adapter, max_retries) do
+    Client.stream(
+      [url: "https://api.example.com/stream", adapter: {FakeAdapter, adapter}],
+      [],
+      fn event, acc -> acc ++ [event] end,
+      max_retries: max_retries,
+      retry_delay: 1
+    )
   end
 
   defp start_test_server do
@@ -756,7 +842,7 @@ defmodule ReqLLM.HTTP.ClientTest do
     bandit =
       start_supervised!(
         {Bandit,
-         plug: {CountingRetryPlug, counter: counter},
+         plug: {CountingRetryPlug, counter: counter, owner: self()},
          ip: {127, 0, 0, 1},
          port: 0,
          startup_log: false},

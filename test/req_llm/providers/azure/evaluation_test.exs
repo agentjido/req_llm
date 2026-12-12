@@ -8,9 +8,10 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
   alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.Azure
   alias ReqLLM.Response
+  alias ReqLLM.Test.AzureEvaluation
   alias ReqLLM.Test.CatalogFixture
 
-  @base_url "https://decision-resource.services.ai.azure.com"
+  @base_url AzureEvaluation.base_url()
   @model %{
     provider: :azure,
     id: "microsoft-decision-1",
@@ -35,19 +36,7 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
       }
     }
   }
-  @questions %{
-    urgent: %{type: :boolean, instructions: "Is this urgent?"},
-    team: %{
-      type: :choice,
-      instructions: "Who should handle this?",
-      criteria: %{engineering: "Software defects", billing: "Payments"}
-    },
-    severity: %{
-      type: :score,
-      instructions: "How severe is the incident?",
-      criteria: ["low", "medium", "high"]
-    }
-  }
+  @questions AzureEvaluation.questions()
 
   test "discovers the Azure evaluation offer when it is available locally" do
     if CatalogFixture.installed_models?() do
@@ -59,23 +48,6 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
     assert {:ok, model} = ReqLLM.model("azure:Microsoft-Decision-1")
     assert model.id == "microsoft-decision-1"
     assert model.catalog_only
-  end
-
-  test "rejects an unavailable Azure offer even when the Azure adapter is installed" do
-    expected =
-      if CatalogFixture.installed_models?() do
-        "Unknown evaluation model"
-      else
-        ReqLLM.Test.CatalogFilter.allow_legacy_providers!([:typesafe])
-        "unavailable under the current catalog filter"
-      end
-
-    refute "azure:microsoft-decision-1" in ReqLLM.evaluation_models()
-
-    assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-             ReqLLM.evaluate("azure:microsoft-decision-1", "text", @questions, no_http_options())
-
-    assert message =~ expected
   end
 
   test "evaluates all question types with deployment routing, API key auth, and usage" do
@@ -160,16 +132,10 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
   end
 
   test "uses Azure application credentials and defaults deployment to the model ID" do
-    previous = Application.get_env(:req_llm, :azure)
-    previous_key = Application.get_env(:req_llm, :azure_api_key)
-
-    on_exit(fn ->
-      restore_config(:azure, previous)
-      restore_config(:azure_api_key, previous_key)
-    end)
-
-    Application.put_env(:req_llm, :azure, base_url: @base_url)
-    Application.put_env(:req_llm, :azure_api_key, "configured-key")
+    ReqLLM.TestSupport.ApplicationConfig.put_env(
+      azure: [base_url: @base_url],
+      azure_api_key: "configured-key"
+    )
 
     log =
       capture_log(fn ->
@@ -201,7 +167,7 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
         |> put_in([:execution, :evaluate], Map.merge(@model.execution.evaluate, override))
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
-               ReqLLM.evaluate(model, "text", @questions, no_http_options())
+               ReqLLM.evaluate(model, "text", @questions, AzureEvaluation.no_http_options())
     end
   end
 
@@ -247,7 +213,7 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
                  @model,
                  "text",
                  @questions,
-                 Keyword.merge(no_http_options(), options)
+                 Keyword.merge(AzureEvaluation.no_http_options(), options)
                )
     end
   end
@@ -281,15 +247,6 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
     )
   end
 
-  defp no_http_options do
-    [
-      api_key: "test-key",
-      base_url: @base_url,
-      provider_options: [deployment: "test-deployment"],
-      http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]
-    ]
-  end
-
   defp response_body do
     %{
       "model" => "microsoft-decision-1",
@@ -312,7 +269,4 @@ defmodule ReqLLM.Providers.Azure.EvaluationTest do
       "usage" => %{"input_tokens" => 1000, "output_tokens" => 3}
     }
   end
-
-  defp restore_config(key, nil), do: Application.delete_env(:req_llm, key)
-  defp restore_config(key, value), do: Application.put_env(:req_llm, key, value)
 end

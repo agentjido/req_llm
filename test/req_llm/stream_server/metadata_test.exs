@@ -128,7 +128,7 @@ defmodule ReqLLM.StreamServer.MetadataTest do
           Task.async(fn -> StreamServer.await_metadata(server, :infinity) end)
         end
 
-      await_metadata_waiters(server, 2)
+      assert :ok = await_waiting_callers(server, [:metadata, :metadata])
 
       assert :ok = StreamServer.cancel(server)
 
@@ -260,20 +260,5 @@ defmodule ReqLLM.StreamServer.MetadataTest do
 
       StreamServer.cancel(server)
     end
-  end
-
-  defp await_metadata_waiters(server, expected_count, attempts \\ 50)
-
-  defp await_metadata_waiters(server, expected_count, attempts) when attempts > 0 do
-    if length(:sys.get_state(server).waiting_callers) >= expected_count do
-      :ok
-    else
-      Process.sleep(5)
-      await_metadata_waiters(server, expected_count, attempts - 1)
-    end
-  end
-
-  defp await_metadata_waiters(_server, _expected_count, 0) do
-    flunk("metadata waiters were not registered")
   end
 end

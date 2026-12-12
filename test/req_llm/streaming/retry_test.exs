@@ -16,6 +16,15 @@ defmodule ReqLLM.Streaming.RetryTest do
     end
   end
 
+  test "buffered requests use custom retry statuses in place of the defaults" do
+    for {status, statuses, expected} <- [{503, [503], {:retry, 0}}, {429, [], :halt}] do
+      response = %ReqLLM.HTTP.Response{status: status, headers: [{"retry-after", "0"}]}
+
+      assert RetryPolicy.decide(:buffered, 0, response, response, retry_statuses: statuses) ==
+               expected
+    end
+  end
+
   test "resolves Finch checkout options through HTTP.Pool for stream requests" do
     request =
       Request.new(
@@ -35,47 +44,27 @@ defmodule ReqLLM.Streaming.RetryTest do
     assert opts[:request_timeout] == 60_000
   end
 
+  @success [
+    {:status, 200},
+    {:headers, [{"content-type", "text/event-stream"}]},
+    {:data, "hello"},
+    :done
+  ]
+  @rate_limit [{:status, 429}, {:headers, [{"retry-after", "0"}]}]
+
   test "retries transient transport errors before any data is received" do
-    {:ok, counter} = Agent.start_link(fn -> 0 end)
-    test_pid = self()
-
-    adapter = fn _request, acc, callback ->
-      attempt = Agent.get_and_update(counter, fn current -> {current + 1, current + 1} end)
-      acc = callback.({:status, 200}, acc)
-      acc = callback.({:headers, [{"content-type", "text/event-stream"}]}, acc)
-
-      case attempt do
-        1 ->
-          {:error, %Mint.TransportError{reason: :closed}, acc}
-
-        2 ->
-          acc = callback.({:data, "hello"}, acc)
-          acc = callback.(:done, acc)
-          {:ok, acc}
-      end
-    end
-
-    callback = fn event, acc -> [event | acc] end
+    owner = self()
+    first = [{:status, 200}, {:headers, [{"content-type", "text/event-stream"}]}]
 
     assert {:ok, events} =
-             Client.stream(
-               [method: :post, url: "https://example.com/stream", adapter: adapter],
-               [],
-               callback,
+             run_stream(
+               [{first, {:error, %Mint.TransportError{reason: :closed}}}, {@success, :ok}],
                max_retries: 1,
-               receive_timeout: 1_000,
-               on_retry: fn retry -> send(test_pid, {:retry_timing, retry}) end
+               on_retry: fn retry -> send(owner, {:retry_timing, retry}) end
              )
 
-    assert Agent.get(counter, & &1) == 2
-
-    assert Enum.reverse(events) == [
-             {:status, 200},
-             {:headers, [{"content-type", "text/event-stream"}]},
-             {:data, "hello"},
-             :done
-           ]
-
+    assert_success(events)
+    assert_callbacks(first ++ Enum.reverse(events))
     assert_receive {:retry_timing, retry}
     assert retry.attempt == 1
     assert retry.next_attempt == 2
@@ -83,207 +72,72 @@ defmodule ReqLLM.Streaming.RetryTest do
     assert retry.delay == 0
     assert retry.duration >= 0
     assert retry.http_status == 200
+    refute_received {:retry_timing, _}
   end
 
   test "does not retry transient transport errors after data has been received" do
-    {:ok, counter} = Agent.start_link(fn -> 0 end)
-    test_pid = self()
+    error = %Mint.TransportError{reason: :timeout}
 
-    adapter = fn _request, acc, callback ->
-      Agent.update(counter, &(&1 + 1))
-      acc = callback.({:data, "partial"}, acc)
-      {:error, %Mint.TransportError{reason: :timeout}, acc}
-    end
+    assert {:error, ^error} =
+             run_stream([{[{:data, "partial"}], {:error, error}}], max_retries: 3)
 
-    callback = fn event, acc ->
-      send(test_pid, {:stream_event, event})
-      [event | acc]
-    end
-
-    assert {:error, %Mint.TransportError{reason: :timeout}} =
-             Client.stream(
-               [method: :post, url: "https://example.com/stream", adapter: adapter],
-               [],
-               callback,
-               max_retries: 3,
-               receive_timeout: 1_000
-             )
-
-    assert Agent.get(counter, & &1) == 1
-    assert_received {:stream_event, {:data, "partial"}}
+    assert_callbacks([{:data, "partial"}])
   end
 
   test "does not retry non-retryable transport errors" do
-    {:ok, counter} = Agent.start_link(fn -> 0 end)
+    error = %Mint.TransportError{reason: :protocol_not_negotiated}
 
-    adapter = fn _request, acc, _callback ->
-      Agent.update(counter, &(&1 + 1))
-      {:error, %Mint.TransportError{reason: :protocol_not_negotiated}, acc}
-    end
-
-    assert {:error, %Mint.TransportError{reason: :protocol_not_negotiated}} =
-             Client.stream(
-               [method: :post, url: "https://example.com/stream", adapter: adapter],
-               [],
-               fn event, acc -> [event | acc] end,
-               max_retries: 3,
-               receive_timeout: 1_000
-             )
-
-    assert Agent.get(counter, & &1) == 1
+    assert {:error, ^error} = run_stream([{[], {:error, error}}], max_retries: 3)
+    assert_callbacks([])
   end
 
   test "retries 429 responses before forwarding events to the callback" do
-    {:ok, counter} = Agent.start_link(fn -> 0 end)
+    first = @rate_limit ++ [{:data, ~s({"error":{"message":"Too many requests"}})}, :done]
 
-    adapter = fn _request, acc, callback ->
-      attempt = Agent.get_and_update(counter, fn current -> {current + 1, current + 1} end)
-
-      case attempt do
-        1 ->
-          acc = callback.({:status, 429}, acc)
-          acc = callback.({:headers, [{"retry-after", "0"}]}, acc)
-          acc = callback.({:data, ~s({"error":{"message":"Too many requests"}})}, acc)
-          acc = callback.(:done, acc)
-          {:ok, acc}
-
-        2 ->
-          acc = callback.({:status, 200}, acc)
-          acc = callback.({:headers, [{"content-type", "text/event-stream"}]}, acc)
-          acc = callback.({:data, "hello"}, acc)
-          acc = callback.(:done, acc)
-          {:ok, acc}
-      end
-    end
-
-    assert {:ok, events} =
-             Client.stream(
-               [method: :post, url: "https://example.com/stream", adapter: adapter],
-               [],
-               fn event, acc -> [event | acc] end,
-               max_retries: 1,
-               receive_timeout: 1_000
-             )
-
-    assert Agent.get(counter, & &1) == 2
-
-    assert Enum.reverse(events) == [
-             {:status, 200},
-             {:headers, [{"content-type", "text/event-stream"}]},
-             {:data, "hello"},
-             :done
-           ]
+    assert {:ok, events} = run_stream([{first, :ok}, {@success, :ok}], max_retries: 1)
+    assert_success(events)
+    assert_callbacks(Enum.reverse(events))
   end
 
   test "returns a single final 429 error after retries are exhausted" do
-    {:ok, counter} = Agent.start_link(fn -> 0 end)
-    test_pid = self()
-
-    adapter = fn _request, acc, callback ->
-      Agent.update(counter, &(&1 + 1))
-      acc = callback.({:status, 429}, acc)
-      acc = callback.({:headers, [{"retry-after", "0"}]}, acc)
-      acc = callback.({:data, "Too many requests"}, acc)
-      acc = callback.(:done, acc)
-      {:ok, acc}
-    end
-
-    callback = fn event, acc ->
-      send(test_pid, {:stream_event, event})
-      [event | acc]
-    end
+    attempt = {@rate_limit ++ [{:data, "Too many requests"}, :done], :ok}
 
     assert {:error, %ReqLLM.Error.API.Request{} = error} =
-             Client.stream(
-               [method: :post, url: "https://example.com/stream", adapter: adapter],
-               [],
-               callback,
-               max_retries: 1,
-               receive_timeout: 1_000
-             )
+             run_stream([attempt, attempt], max_retries: 1)
 
-    assert Agent.get(counter, & &1) == 2
     assert error.status == 429
     assert error.reason == "Too many requests"
     assert error.response_body == "Too many requests"
     assert error.headers == [{"retry-after", "0"}]
     assert error.retryable == true
-    assert_received {:stream_event, {:status, 429}}
-    assert_received {:stream_event, {:headers, [{"retry-after", "0"}]}}
+    assert_callbacks([{:status, 429}, {:headers, [{"retry-after", "0"}]}])
   end
 
   test "buffers a 503 response and returns one structured API failure" do
-    test_pid = self()
-
-    adapter = fn _request, acc, callback ->
-      acc = callback.({:status, 503}, acc)
-      acc = callback.({:headers, [{"content-type", "application/json"}]}, acc)
-      acc = callback.({:data, ~s({"error":{"code":"over)}, acc)
-      acc = callback.({:data, ~s(loaded","message":"try later"}})}, acc)
-      acc = callback.(:done, acc)
-      {:ok, acc}
-    end
-
-    callback = fn event, acc ->
-      send(test_pid, {:stream_event, event})
-      [event | acc]
-    end
+    events = [
+      {:status, 503},
+      {:headers, [{"content-type", "application/json"}]},
+      {:data, ~s({"error":{"code":"over)},
+      {:data, ~s(loaded","message":"try later"}})},
+      :done
+    ]
 
     assert {:error, %ReqLLM.Error.API.Request{} = error} =
-             Client.stream(
-               [method: :post, url: "https://example.com/stream", adapter: adapter],
-               [],
-               callback,
-               max_retries: 0,
-               receive_timeout: 1_000
-             )
+             run_stream([{events, :ok}], max_retries: 0)
 
     assert error.status == 503
     assert error.reason == "try later"
     assert error.provider_code == "overloaded"
     assert error.retryable == true
-    assert_received {:stream_event, {:status, 503}}
-    assert_received {:stream_event, {:headers, [{"content-type", "application/json"}]}}
+    assert_callbacks([{:status, 503}, {:headers, [{"content-type", "application/json"}]}])
   end
 
   test "retries 429 errors returned from the streaming transport" do
-    {:ok, counter} = Agent.start_link(fn -> 0 end)
-
-    adapter = fn _request, acc, callback ->
-      attempt = Agent.get_and_update(counter, fn current -> {current + 1, current + 1} end)
-
-      case attempt do
-        1 ->
-          acc = callback.({:status, 429}, acc)
-          acc = callback.({:headers, [{"retry-after", "0"}]}, acc)
-          {:error, :server_busy, acc}
-
-        2 ->
-          acc = callback.({:status, 200}, acc)
-          acc = callback.({:headers, [{"content-type", "text/event-stream"}]}, acc)
-          acc = callback.({:data, "hello"}, acc)
-          acc = callback.(:done, acc)
-          {:ok, acc}
-      end
-    end
-
     assert {:ok, events} =
-             Client.stream(
-               [method: :post, url: "https://example.com/stream", adapter: adapter],
-               [],
-               fn event, acc -> [event | acc] end,
-               max_retries: 1,
-               receive_timeout: 1_000
-             )
+             run_stream([{@rate_limit, {:error, :server_busy}}, {@success, :ok}], max_retries: 1)
 
-    assert Agent.get(counter, & &1) == 2
-
-    assert Enum.reverse(events) == [
-             {:status, 200},
-             {:headers, [{"content-type", "text/event-stream"}]},
-             {:data, "hello"},
-             :done
-           ]
+    assert_success(events)
+    assert_callbacks(Enum.reverse(events))
   end
 
   test "respects RetryPolicy pool_not_available delay and TimeoutBudget deadline clamping" do
@@ -292,26 +146,56 @@ defmodule ReqLLM.Streaming.RetryTest do
                max_retries: 1
              )
 
-    {:ok, counter} = Agent.start_link(fn -> 0 end)
-
-    adapter = fn _request, acc, callback ->
-      Agent.update(counter, &(&1 + 1))
-      acc = callback.({:status, 429}, acc)
-      acc = callback.({:headers, [{"retry-after", "5"}]}, acc)
-      {:ok, acc}
-    end
-
+    events = [{:status, 429}, {:headers, [{"retry-after", "5"}]}]
     deadline = TimeoutBudget.deadline(total_timeout: 80)
 
     assert {:error, %ReqLLM.Error.API.Request{status: 429}} =
-             Client.stream(
-               [method: :post, url: "https://example.com/stream", adapter: adapter],
-               [],
-               fn event, acc -> [event | acc] end,
-               max_retries: 3,
-               deadline: deadline
-             )
+             run_stream([{events, :ok}], max_retries: 3, deadline: deadline)
 
-    assert Agent.get(counter, & &1) == 1
+    assert_callbacks([{:status, 429}, {:headers, [{"retry-after", "5"}]}])
+  end
+
+  defp run_stream(attempts, opts) do
+    counter = :atomics.new(1, [])
+    owner = self()
+
+    adapter = fn _request, acc, callback ->
+      index = :atomics.add_get(counter, 1, 1) - 1
+      {events, result} = Enum.fetch!(attempts, index)
+      acc = Enum.reduce(events, acc, callback)
+
+      case result do
+        :ok -> {:ok, acc}
+        {:error, reason} -> {:error, reason, acc}
+      end
+    end
+
+    callback = fn event, acc ->
+      send(owner, {:stream_event, event})
+      [event | acc]
+    end
+
+    request = [method: :post, url: "https://example.com/stream", adapter: adapter]
+    result = Client.stream(request, [], callback, Keyword.put_new(opts, :receive_timeout, 1_000))
+    assert :atomics.get(counter, 1) == length(attempts)
+    result
+  end
+
+  defp assert_success(events) do
+    assert Enum.reverse(events) == [
+             {:status, 200},
+             {:headers, [{"content-type", "text/event-stream"}]},
+             {:data, "hello"},
+             :done
+           ]
+  end
+
+  defp assert_callbacks(expected) do
+    for event <- expected do
+      assert_received {:stream_event, actual}
+      assert actual == event
+    end
+
+    refute_received {:stream_event, _}
   end
 end

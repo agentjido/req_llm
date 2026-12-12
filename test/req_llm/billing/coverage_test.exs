@@ -1,26 +1,8 @@
 defmodule ReqLLM.BillingCoverageTest do
   use ExUnit.Case, async: false
 
-  alias ReqLLM.HTTP.Request
-  alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.Runtime
+  alias ReqLLM.Test.Billing.UsageFixture
   alias ReqLLM.Usage.{Cost, Normalize}
-
-  defmodule InProcess do
-    def stream_transport(_, _), do: :in_process
-
-    def attach_in_process_stream(_, _, opts) do
-      chunks = [
-        ReqLLM.StreamChunk.text("done"),
-        ReqLLM.StreamChunk.meta(%{usage: opts[:test_usage], finish_reason: :stop})
-      ]
-
-      {:ok, %ReqLLM.Provider.InProcessStream{stream: chunks}}
-    end
-  end
-
-  def handle_telemetry(event, _, metadata, owner),
-    do: send(owner, {:billing_telemetry, event, metadata})
 
   defp token_model do
     %LLMDB.Model{
@@ -126,7 +108,9 @@ defmodule ReqLLM.BillingCoverageTest do
       &Map.put(&1, :input_tokens_details, %{cache_write_tokens: &2})
     ]
 
-    for set_field <- readers ++ writers, raw <- [false, "bad", -1, 2.5, "2", 2] do
+    for {fields, expected} <- [{readers, {2, 0}}, {writers, {0, 2}}],
+        set_field <- fields,
+        raw <- [false, "bad", -1, 2.5, "2", 2] do
       usage = %{input_tokens: 100, output_tokens: 10} |> set_field.(raw) |> Normalize.normalize()
       valid? = raw in ["2", 2]
       assert usage.billing_usage_complete == valid?
@@ -136,6 +120,10 @@ defmodule ReqLLM.BillingCoverageTest do
 
       assert usage.cache_read_tokens >= 0
       assert usage.cache_write_tokens >= 0
+
+      if valid? do
+        assert {usage.cache_read_tokens, usage.cache_write_tokens} == expected
+      end
     end
   end
 
@@ -169,8 +157,9 @@ defmodule ReqLLM.BillingCoverageTest do
         })
 
       refute usage.billing_usage_complete
-      assert Cost.apply(usage, model).pricing.status == :unknown
-      refute Map.has_key?(Cost.apply(usage, model), :total_cost)
+      priced = Cost.apply(usage, model)
+      assert priced.pricing.status == :unknown
+      refute Map.has_key?(priced, :total_cost)
     end
   end
 
@@ -205,8 +194,9 @@ defmodule ReqLLM.BillingCoverageTest do
       usage = %{input_tokens: 100, output_tokens: 10, tool_usage: tools}
 
       for usage <- [usage, Normalize.normalize(usage)] do
-        assert Cost.apply(usage, model).pricing.status == :unknown
-        refute Map.has_key?(Cost.apply(usage, model), :total_cost)
+        priced = Cost.apply(usage, model)
+        assert priced.pricing.status == :unknown
+        refute Map.has_key?(priced, :total_cost)
       end
     end
 
@@ -250,45 +240,26 @@ defmodule ReqLLM.BillingCoverageTest do
             image_usage: %{generated: %{count: 1, size_class: "1536x1024:medium"}}
           }
         ] do
-      body = %ReqLLM.Response{
-        id: "billing",
-        model: model.id,
-        context: ReqLLM.Context.new([]),
-        usage: usage
-      }
+      assert {:ok, sync} =
+               UsageFixture.buffered(
+                 model,
+                 usage,
+                 "billing",
+                 "https://billing.example/v1/chat/completions"
+               )
 
-      request =
-        Request.new(
-          method: :post,
-          url: "https://billing.example/v1/chat/completions",
-          options: %{adapter: fn _req -> {:ok, HTTPResponse.new(status: 200, body: body)} end},
-          private: %{req_llm_model: model}
-        )
-
-      {:ok, sync} = Runtime.execute_prepared(request, :infinity, &{:ok, &1})
       assert sync.body.usage.pricing.status == :unknown
       refute Map.has_key?(sync.body.usage, :total_cost)
       assert sync.private.req_llm.usage.pricing.status == :unknown
 
-      assert {:ok, stream} =
-               ReqLLM.Streaming.start_stream(InProcess, model, ReqLLM.Context.new([]),
-                 test_usage: usage
-               )
-
-      on_exit(fn -> ReqLLM.StreamResponse.close(stream) end)
-      assert {:ok, response} = ReqLLM.StreamResponse.to_response(stream)
+      assert {:ok, response} = UsageFixture.streamed(model, usage)
       assert response.usage.pricing.status == :unknown
       refute Map.has_key?(response.usage, :total_cost)
     end
   end
 
   test "public image generation and stop telemetry reject a tariff for another size" do
-    id = "billing-size-#{System.unique_integer([:positive])}"
-
-    :ok =
-      :telemetry.attach(id, [:req_llm, :request, :stop], &__MODULE__.handle_telemetry/4, self())
-
-    on_exit(fn -> :telemetry.detach(id) end)
+    ReqLLM.Test.TelemetryEvents.attach([[:req_llm, :request, :stop]])
 
     ReqLLM.HTTP.Test.stub(__MODULE__, fn _req ->
       ReqLLM.HTTP.Test.json(%{
@@ -324,7 +295,7 @@ defmodule ReqLLM.BillingCoverageTest do
 
     assert response.usage.pricing.status == :unknown
     refute Map.has_key?(response.usage, :total_cost)
-    assert_receive {:billing_telemetry, [:req_llm, :request, :stop], metadata}
+    assert_receive {:telemetry_event, [:req_llm, :request, :stop], _, metadata}
     assert metadata.usage.pricing.status == :unknown
     refute Map.has_key?(metadata.usage, :total_cost)
   end

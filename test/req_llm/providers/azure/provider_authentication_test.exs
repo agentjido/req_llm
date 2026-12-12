@@ -9,38 +9,30 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
 
   alias ReqLLM.Providers.Azure
 
+  defp chat_request(api_key) do
+    model = ReqLLM.model!("azure:gpt-4o")
+    context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
+
+    {:ok, request} =
+      Azure.prepare_request(:chat, model, context,
+        api_key: api_key,
+        deployment: "gpt-4o",
+        base_url: "https://my-resource.openai.azure.com/openai"
+      )
+
+    request
+  end
+
   describe "prepare_request/4 authentication headers" do
     test "sets api-key header for regular api keys" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          context,
-          api_key: "test-api-key",
-          deployment: "gpt-4o",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
+      request = chat_request("test-api-key")
 
       assert request_header(request, "api-key") == "test-api-key"
       assert request_header(request, "authorization") == nil
     end
 
     test "sets Authorization Bearer header when api_key starts with 'Bearer '" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          context,
-          api_key: "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test",
-          deployment: "gpt-4o",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
+      request = chat_request("Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test")
 
       assert request_header(request, "authorization") ==
                "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test"
@@ -69,18 +61,7 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
     end
 
     test "sets content-type header" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          context,
-          api_key: "test-api-key",
-          deployment: "gpt-4o",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
+      request = chat_request("test-api-key")
 
       assert request_header(request, "content-type") == "application/json"
     end
@@ -248,18 +229,7 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
     end
 
     test "trims whitespace from Bearer token value" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          context,
-          api_key: "Bearer   eyJhbGciOiJSUzI1NiJ9.test   ",
-          deployment: "gpt-4o",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
+      request = chat_request("Bearer   eyJhbGciOiJSUzI1NiJ9.test   ")
 
       assert request_header(request, "authorization") == "Bearer eyJhbGciOiJSUzI1NiJ9.test"
     end

@@ -1,6 +1,8 @@
 defmodule ReqLLM.OutputToolsTest do
   use ExUnit.Case, async: true
 
+  @moduletag contract: :public_api
+
   alias ReqLLM.Context
   alias ReqLLM.Output
   alias ReqLLM.Response
@@ -170,16 +172,21 @@ defmodule ReqLLM.OutputToolsTest do
 
     output = Output.object(name: [type: :string, required: true])
     opts = Keyword.merge(opts, output: output, output_validation: :strict, output_repair: repair)
-    assert {:ok, response} = turn(:buffered, "Count items", opts)
-    assert [call] = Response.tool_calls(response)
-    refute_received {:repair, _}
 
-    context = Context.append(response.context, Context.tool_result(call.id, "count", "3"))
+    for mode <- [:buffered, :stream] do
+      assert {:ok, response} = turn(mode, "Count items", opts)
+      assert [call] = Response.tool_calls(response)
+      assert call.id == "toolu_1"
+      refute_received {:repair, _}
 
-    assert {:error, %ReqLLM.Error.Validation.Error{tag: :structured_output_validation_failed}} =
-             turn(:buffered, context, opts)
+      context = Context.append(response.context, Context.tool_result(call.id, "count", "3"))
 
-    assert_received {:repair, %{"count" => 3}}
+      assert {:error, %ReqLLM.Error.Validation.Error{tag: :structured_output_validation_failed}} =
+               turn(mode, context, opts)
+
+      assert_received {:repair, %{"count" => 3}}
+      refute_received {:repair, _}
+    end
   end
 
   test "OpenAI Chat Completions streams with the caller's tool and response format", %{opts: opts} do

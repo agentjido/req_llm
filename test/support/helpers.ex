@@ -4,8 +4,8 @@ defmodule ReqLLM.Test.Helpers do
 
   Provides:
   - Fixture helpers for contexts, models, and OpenAI-format JSON
-  - Normalization assertions for responses, streams, and usage
-  - Validation of all normalization guarantees from guides/normalization.md
+  - Checks for response fields, tool calls, text and usage
+  - Options for provider replay and reasoning models
   """
 
   import ExUnit.Assertions
@@ -13,7 +13,6 @@ defmodule ReqLLM.Test.Helpers do
   alias ReqLLM.Context
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.Message
   alias ReqLLM.Response
 
   @doc """
@@ -175,18 +174,6 @@ defmodule ReqLLM.Test.Helpers do
   end
 
   @doc """
-  Calculate cost using ReqLLM.Billing from a raw usage map.
-  """
-  def billing_cost(model, usage) do
-    {:ok, cost} =
-      usage
-      |> ReqLLM.Usage.Normalize.normalize()
-      |> ReqLLM.Billing.calculate(model)
-
-    cost
-  end
-
-  @doc """
   Create an OpenAI-format JSON response fixture for unit tests.
 
   Compatible with OpenAI, Groq, and other OpenAI-compatible providers.
@@ -224,26 +211,6 @@ defmodule ReqLLM.Test.Helpers do
         "total_tokens" => Keyword.get(opts, :total_tokens, 18)
       }
     }
-  end
-
-  @doc """
-  Assert that a response meets all normalization guarantees.
-
-  Verifies:
-  1. Response structure (%ReqLLM.Response{}, id/model are binary)
-  2. Message normalization (role: :assistant, text returns binary)
-  3. Finish reason is atom (:stop | :length | :tool_calls | :content_filter)
-  4. Usage normalization (atom keys, integer values, optional cost floats)
-  5. Context advancement (messages list grown, last is assistant)
-
-  """
-  def assert_normalized_response(%Response{} = response) do
-    assert_response_structure(response)
-    assert_message_normalized(response)
-    assert_finish_reason_normalized(response)
-    assert_usage_normalized(response.usage)
-    assert_context_advanced(response)
-    response
   end
 
   @doc """
@@ -334,43 +301,6 @@ defmodule ReqLLM.Test.Helpers do
     end
 
     response
-  end
-
-  defp assert_message_normalized(response) do
-    assert %Message{role: :assistant} = response.message,
-           "response.message.role must be :assistant, got: #{inspect(response.message.role)}"
-
-    text = Response.text(response)
-
-    assert is_binary(text) or is_nil(text),
-           "Response.text/1 must return binary or nil, got: #{inspect(text)}"
-
-    if is_nil(text) or text == "" do
-      tool_calls = Response.tool_calls(response)
-
-      assert not Enum.empty?(tool_calls),
-             "Response text can only be empty if tool_call content parts exist"
-    end
-  end
-
-  defp assert_finish_reason_normalized(response) do
-    valid_reasons = [:stop, :length, :tool_calls, :content_filter, :error, nil]
-
-    assert response.finish_reason in valid_reasons,
-           "finish_reason must be atom in #{inspect(valid_reasons)}, got: #{inspect(response.finish_reason)}"
-  end
-
-  defp assert_context_advanced(response) do
-    assert response.context.messages != [],
-           "response.context must contain at least one message"
-
-    last_message = List.last(response.context.messages)
-
-    assert last_message == response.message,
-           "Last message in context must match response.message"
-
-    assert last_message.role == :assistant,
-           "Last message role must be :assistant, got: #{inspect(last_message.role)}"
   end
 
   @doc """
@@ -614,17 +544,6 @@ defmodule ReqLLM.Test.Helpers do
   end
 
   @doc """
-  Merge extra options into the :provider_options key.
-
-  Ensures :provider_options is a keyword list and merges extra options into it.
-  """
-  def merge_provider_options(opts, extra) do
-    Keyword.update(opts, :provider_options, List.wrap(extra), fn existing ->
-      Keyword.merge(List.wrap(existing), List.wrap(extra))
-    end)
-  end
-
-  @doc """
   Apply reasoning model overlay to test options.
 
   For models with :reasoning capability, this helper:
@@ -734,14 +653,4 @@ defmodule ReqLLM.Test.Helpers do
   def combined_content(%ReqLLM.Response{} = response) do
     (ReqLLM.Response.text(response) || "") <> (ReqLLM.Response.thinking(response) || "")
   end
-
-  @doc """
-  Materialize a StreamResponse into a regular Response.
-  """
-  def materialize_stream(%ReqLLM.StreamResponse{} = stream_response) do
-    {:ok, response} = ReqLLM.StreamResponse.to_response(stream_response)
-    response
-  end
-
-  def materialize_stream(response), do: response
 end

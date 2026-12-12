@@ -1,7 +1,6 @@
 defmodule ReqLLM.Providers.OAuthContractTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.HTTP.Response
   alias ReqLLM.Test.HTTPAdapter
 
   @contracts [
@@ -17,7 +16,7 @@ defmodule ReqLLM.Providers.OAuthContractTest do
     test "#{label} requires access_token in a successful refresh response" do
       assert {:error, "#{@label} OAuth refresh response did not include access_token"} =
                @oauth.refresh(@credentials,
-                 oauth_http_options: HTTPAdapter.options(response_adapter(200, "not-json"))
+                 oauth_http_options: HTTPAdapter.response_options(200, "not-json")
                )
     end
 
@@ -26,7 +25,7 @@ defmodule ReqLLM.Providers.OAuthContractTest do
 
       assert {:error, "#{@label} OAuth refresh response did not include refresh_token"} =
                @oauth.refresh(@credentials,
-                 oauth_http_options: HTTPAdapter.options(response_adapter(200, body))
+                 oauth_http_options: HTTPAdapter.response_options(200, body)
                )
     end
 
@@ -39,7 +38,7 @@ defmodule ReqLLM.Providers.OAuthContractTest do
 
       assert {:error, "#{@label} OAuth refresh response did not include expires_in"} =
                @oauth.refresh(@credentials,
-                 oauth_http_options: HTTPAdapter.options(response_adapter(200, body))
+                 oauth_http_options: HTTPAdapter.response_options(200, body)
                )
     end
 
@@ -57,7 +56,7 @@ defmodule ReqLLM.Providers.OAuthContractTest do
 
         assert {:error, ^expected} =
                  @oauth.refresh(@credentials,
-                   oauth_http_options: HTTPAdapter.options(response_adapter(status, body))
+                   oauth_http_options: HTTPAdapter.response_options(status, body)
                  )
       end
     end
@@ -67,12 +66,6 @@ defmodule ReqLLM.Providers.OAuthContractTest do
                @oauth.refresh(@credentials,
                  oauth_http_options: HTTPAdapter.options(error_adapter("boom"))
                )
-    end
-  end
-
-  defp response_adapter(status, body) do
-    fn _request ->
-      {:ok, Response.new(status: status, body: body)}
     end
   end
 

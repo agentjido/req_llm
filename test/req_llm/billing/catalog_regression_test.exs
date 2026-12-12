@@ -1,9 +1,7 @@
 defmodule ReqLLM.Billing.CatalogRegressionTest do
   use ExUnit.Case, async: true
 
-  import ReqLLM.Test.StreamServerHelpers
-
-  alias ReqLLM.Test.Billing.{Audit, Reference, Run, Samples}
+  alias ReqLLM.Test.Billing.{Audit, Reference, Run, Samples, UsageFixture}
 
   @moduletag :billing
   @model "anthropic:claude-haiku-5-5"
@@ -46,24 +44,18 @@ defmodule ReqLLM.Billing.CatalogRegressionTest do
           reference =
             Reference.calculate(@model, sample.body, sample.request, evidence()["rate_book"])
 
-          server =
-            start_server(
-              provider_mod: ReqLLM.Providers.Anthropic,
-              model: ReqLLM.model!(@model),
-              pricing_context: %{api: "chat", inference_geo: "global"}
-            )
+          chunks = Enum.map(attempt["raw"]["chunks"], &Base.decode64!(&1["b64"]))
 
-          mock_http_task(server)
-          ReqLLM.StreamServer.set_fixture_context(server, %{url: sample.request["url"]}, %{})
+          assert {:ok, metadata} =
+                   UsageFixture.replay(
+                     ReqLLM.Providers.Anthropic,
+                     ReqLLM.model!(@model),
+                     sample.request["url"],
+                     chunks
+                   )
 
-          Enum.each(attempt["raw"]["chunks"], fn chunk ->
-            ReqLLM.StreamServer.http_event(server, {:data, Base.decode64!(chunk["b64"])})
-          end)
-
-          ReqLLM.StreamServer.http_event(server, :done)
-          assert {:ok, metadata} = ReqLLM.StreamServer.await_metadata(server, 1000)
+          assert metadata.usage.cache_write_tokens_by_ttl == %{"5m" => 33_031, "1h" => 33_034}
           assert Audit.compare(reference, Run.stringify(metadata.usage))["status"] == "passed"
-          ReqLLM.StreamServer.cancel(server)
         end
       end
     end

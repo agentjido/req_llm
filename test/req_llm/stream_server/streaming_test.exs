@@ -76,8 +76,12 @@ defmodule ReqLLM.StreamServer.StreamingTest do
 
       second_producer = Task.async(fn -> StreamServer.http_event(server, {:data, second}) end)
       assert :ok = wait_for_pending_http_call(server)
+      assert Process.alive?(first_producer.pid)
+      assert Process.alive?(second_producer.pid)
+      server_ref = Process.monitor(server)
 
       assert :ok = StreamServer.cancel(server)
+      assert_receive {:DOWN, ^server_ref, :process, ^server, :normal}
       assert :ok = Task.await(first_producer)
       assert :ok = Task.await(second_producer)
     end
@@ -85,14 +89,7 @@ defmodule ReqLLM.StreamServer.StreamingTest do
     test "consumer termination releases a suspended producer" do
       server = start_server(high_watermark: 1)
 
-      consumer =
-        spawn(fn ->
-          receive do
-            :stop -> :ok
-          end
-        end)
-
-      assert :ok = StreamServer.monitor_consumer(server, consumer)
+      {consumer, consumer_ref} = monitored_consumer(server)
 
       event = ~s(data: {"choices": [{"delta": {"content": "blocked"}}]}\n\n)
       producer = Task.async(fn -> StreamServer.http_event(server, {:data, event}) end)
@@ -100,6 +97,7 @@ defmodule ReqLLM.StreamServer.StreamingTest do
 
       assert :ok = wait_for_backpressure(server)
       Process.exit(consumer, :cancelled)
+      assert_receive {:DOWN, ^consumer_ref, :process, ^consumer, :cancelled}
 
       assert :ok = Task.await(producer)
       assert_receive {:DOWN, ^server_ref, :process, ^server, :normal}
@@ -481,48 +479,6 @@ defmodule ReqLLM.StreamServer.StreamingTest do
       assert {:error, :transport_timeout} = StreamServer.next(server, 100)
 
       StreamServer.cancel(server)
-    end
-  end
-
-  defp wait_for_backpressure(
-         server,
-         expected_raw_bytes \\ nil,
-         expected_queue_len \\ 1,
-         attempts \\ 100
-       )
-
-  defp wait_for_backpressure(_server, _expected_raw_bytes, _expected_queue_len, 0) do
-    flunk("StreamServer did not apply backpressure")
-  end
-
-  defp wait_for_backpressure(server, expected_raw_bytes, expected_queue_len, attempts) do
-    state = :sys.get_state(server)
-
-    raw_bytes_match? = is_nil(expected_raw_bytes) or state.raw_bytes == expected_raw_bytes
-
-    if state.blocked_http_event && :queue.len(state.queue) == expected_queue_len &&
-         raw_bytes_match? do
-      :ok
-    else
-      Process.sleep(10)
-      wait_for_backpressure(server, expected_raw_bytes, expected_queue_len, attempts - 1)
-    end
-  end
-
-  defp wait_for_pending_http_call(server, attempts \\ 100)
-
-  defp wait_for_pending_http_call(_server, 0) do
-    flunk("StreamServer did not retain the pending HTTP call")
-  end
-
-  defp wait_for_pending_http_call(server, attempts) do
-    state = :sys.get_state(server)
-
-    if :queue.len(state.pending_http_calls) == 1 do
-      :ok
-    else
-      Process.sleep(10)
-      wait_for_pending_http_call(server, attempts - 1)
     end
   end
 end

@@ -12,9 +12,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
       payload = Jason.encode!(%{"type" => "chunk", "data" => "test"})
       binary = build_aws_event_stream_message(payload)
 
-      assert {:ok, events, rest} = AmazonBedrock.parse_stream_protocol(binary, <<>>)
-      refute Enum.empty?(events)
-      assert rest == <<>>
+      assert {:ok, [%{"type" => "chunk", "data" => "test"}], <<>>} =
+               AmazonBedrock.parse_stream_protocol(binary, <<>>)
     end
 
     test "handles incomplete data" do
@@ -28,14 +27,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
       payload = Jason.encode!(%{"test" => "data"})
       full_message = build_aws_event_stream_message(payload)
 
-      split = div(byte_size(full_message), 2)
-      part1 = binary_part(full_message, 0, split)
-      part2 = binary_part(full_message, split, byte_size(full_message) - split)
+      for split <- 1..(byte_size(full_message) - 1) do
+        <<first::binary-size(^split), rest::binary>> = full_message
+        assert {:incomplete, ^first} = AmazonBedrock.parse_stream_protocol(first, <<>>)
 
-      assert {:incomplete, buffer} = AmazonBedrock.parse_stream_protocol(part1, <<>>)
-
-      assert {:ok, events, <<>>} = AmazonBedrock.parse_stream_protocol(part2, buffer)
-      assert length(events) == 1
+        assert {:ok, [%{"test" => "data"}], <<>>} =
+                 AmazonBedrock.parse_stream_protocol(rest, first)
+      end
     end
   end
 
@@ -62,10 +60,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
 
     test "passes through already decoded events" do
       event = %{"type" => "message_stop"}
-      chunk = event
-
-      assert {:ok, unwrapped} = Response.unwrap_stream_chunk(chunk)
-      assert unwrapped == event
+      assert {:ok, ^event} = Response.unwrap_stream_chunk(event)
     end
 
     test "returns error for unknown format" do
@@ -77,14 +72,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
     test "returns error for invalid base64" do
       chunk = %{"bytes" => "invalid-base64!!!"}
 
-      assert {:error, {:unwrap_failed, _}} = Response.unwrap_stream_chunk(chunk)
+      assert {:error, {:unwrap_failed, %ArgumentError{}}} = Response.unwrap_stream_chunk(chunk)
     end
 
     test "returns error for invalid JSON" do
       encoded = Base.encode64("not valid json")
       chunk = %{"bytes" => encoded}
 
-      assert {:error, {:unwrap_failed, _}} = Response.unwrap_stream_chunk(chunk)
+      assert {:error, {:unwrap_failed, %Jason.DecodeError{}}} =
+               Response.unwrap_stream_chunk(chunk)
     end
   end
 
@@ -376,30 +372,21 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
                AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
       assert request.method == :post
-      assert Request.build_uri(request).path =~ "/model/"
-      assert Request.build_uri(request).path =~ "/invoke-with-response-stream"
-    end
+      uri = Request.build_uri(request)
+      assert uri.host == "bedrock-runtime.us-east-1.amazonaws.com"
 
-    test "includes proper headers", %{model: model, context: context, opts: opts} do
-      stream_opts = Keyword.put(opts, :stream, true)
+      assert URI.decode(uri.path) ==
+               "/model/anthropic.claude-3-haiku-20240307-v1:0/invoke-with-response-stream"
 
-      assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
       assert {:ok, signed} = Request.run_before_attempt(request)
-
       assert Request.get_header(signed, "content-type") == "application/json"
       assert Request.get_header(signed, "accept") == "application/vnd.amazon.eventstream"
-      assert Request.get_header(signed, "authorization") != nil
-    end
 
-    test "signs request with AWS SigV4", %{model: model, context: context, opts: opts} do
-      stream_opts = Keyword.put(opts, :stream, true)
-
-      assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
-      assert {:ok, signed} = Request.run_before_attempt(request)
-
-      auth_value = Request.get_header(signed, "authorization")
-      assert auth_value != nil
-      assert auth_value =~ "AWS4-HMAC-SHA256"
+      authorization = Request.get_header(signed, "authorization")
+      assert is_binary(authorization)
+      assert authorization =~ "AWS4-HMAC-SHA256"
+      assert authorization =~ "Credential=AKIATEST/"
+      assert authorization =~ "/us-east-1/bedrock/aws4_request"
     end
 
     test "uses correct region", %{model: model, context: context, opts: opts} do

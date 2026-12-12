@@ -253,19 +253,17 @@ defmodule ReqLLM.Providers.Azure.ProviderRoutingTest do
     end
 
     test "traditional Azure endpoint uses api-key header" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
       {:ok, request} =
         Azure.prepare_request(
           :chat,
-          model,
-          context,
+          traditional_openai_model(),
+          "Hello",
           api_key: "test-api-key",
           deployment: "gpt-4o",
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
+      assert URI.parse(request.url).path == "/deployments/gpt-4o/chat/completions"
       assert request_header(request, "api-key") == "test-api-key"
       assert request_header(request, "authorization") == nil
     end

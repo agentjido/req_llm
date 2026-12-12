@@ -7,17 +7,7 @@ defmodule ReqLLM.KeysTest do
 
   setup do
     ReqLLM.Test.Env.isolate!(["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY"])
-    previous = Application.fetch_env(:req_llm, :anthropic_api_key)
-    Application.delete_env(:req_llm, :anthropic_api_key)
-
-    on_exit(fn ->
-      case previous do
-        {:ok, value} -> Application.put_env(:req_llm, :anthropic_api_key, value)
-        :error -> Application.delete_env(:req_llm, :anthropic_api_key)
-      end
-    end)
-
-    :ok
+    ReqLLM.TestSupport.ApplicationConfig.isolate!([:anthropic_api_key])
   end
 
   describe "config_key/1" do

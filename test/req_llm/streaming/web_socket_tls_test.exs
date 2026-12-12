@@ -2,6 +2,7 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
   use ExUnit.Case, async: false
 
   alias ReqLLM.Streaming.WebSocketSession
+  alias ReqLLM.Test.LoopbackTLS
 
   defmodule Router do
     use Plug.Router
@@ -33,13 +34,9 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
   end
 
   setup do
-    Application.put_env(:req_llm, :web_socket_tls_test_pid, self())
+    ReqLLM.TestSupport.ApplicationConfig.put_env(web_socket_tls_test_pid: self())
 
-    on_exit(fn ->
-      Application.delete_env(:req_llm, :web_socket_tls_test_pid)
-    end)
-
-    {server_tls_options, cacerts} = tls_options()
+    {server_tls_options, cacerts} = LoopbackTLS.options(~c"localhost")
 
     {:ok, server} =
       Bandit.start_link(
@@ -62,8 +59,9 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
         connect_timeout: 1_000
       )
 
-    assert {:error, %WebSockex.ConnError{original: {:tls_alert, _alert}}} =
-             WebSocketSession.await_connected(session, 1_000)
+    failure = WebSocketSession.await_connected(session, 1_000)
+    assert {:error, %WebSockex.ConnError{original: {:tls_alert, _alert}}} = failure
+    assert WebSocketSession.next_message(session, 1_000) == failure
 
     refute_received {:web_socket_tls_request, _headers}
     assert :ok = WebSocketSession.close(session)
@@ -122,7 +120,7 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
     url: url,
     cacerts: cacerts
   } do
-    cacertfile = write_cacertfile(cacerts)
+    cacertfile = LoopbackTLS.write_cacertfile(cacerts)
 
     {:ok, session} =
       WebSocketSession.start_link(url,
@@ -133,33 +131,5 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
     assert :ok = WebSocketSession.await_connected(session, 1_000)
     assert_receive {:web_socket_tls_request, _headers}
     assert :ok = WebSocketSession.close(session)
-  end
-
-  defp write_cacertfile(cacerts) do
-    path =
-      Path.join(
-        System.tmp_dir!(),
-        "req_llm-websocket-ca-#{System.unique_integer([:positive])}.pem"
-      )
-
-    pem_entries = Enum.map(cacerts, &{:Certificate, &1, :not_encrypted})
-    File.write!(path, :public_key.pem_encode(pem_entries))
-    on_exit(fn -> File.rm(path) end)
-    path
-  end
-
-  defp tls_options do
-    chain = %{
-      root: [key: {:namedCurve, :secp256r1}, digest: :sha256],
-      intermediates: [],
-      peer: [
-        key: {:namedCurve, :secp256r1},
-        digest: :sha256,
-        extensions: [{:Extension, {2, 5, 29, 17}, false, [{:dNSName, ~c"localhost"}]}]
-      ]
-    }
-
-    data = :public_key.pkix_test_data(%{server_chain: chain, client_chain: chain})
-    {Keyword.take(data[:server_config], [:cert, :key]), data[:client_config][:cacerts]}
   end
 end

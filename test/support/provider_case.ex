@@ -207,12 +207,7 @@ defmodule ReqLLM.ProviderCase do
   @doc """
   Create a basic context fixture for testing.
   """
-  def context_fixture do
-    Context.new([
-      Context.system("You are a helpful assistant."),
-      Context.user("Hello, how are you?")
-    ])
-  end
+  defdelegate context_fixture, to: ReqLLM.Test.Helpers
 
   @doc """
   Create a model fixture from a model specification string.
@@ -247,29 +242,7 @@ defmodule ReqLLM.ProviderCase do
 
   Compatible with OpenAI, Groq, and other OpenAI-compatible providers.
   """
-  def openai_format_json_fixture(opts \\ []) do
-    %{
-      "id" => Keyword.get(opts, :id, "chatcmpl-test123"),
-      "object" => "chat.completion",
-      "created" => 1_234_567_890,
-      "model" => Keyword.get(opts, :model, "llama-3.1-8b-instant"),
-      "choices" => [
-        %{
-          "index" => 0,
-          "message" => %{
-            "role" => "assistant",
-            "content" => Keyword.get(opts, :content, "Hello! I'm doing well, thank you.")
-          },
-          "finish_reason" => Keyword.get(opts, :finish_reason, "stop")
-        }
-      ],
-      "usage" => %{
-        "prompt_tokens" => Keyword.get(opts, :input_tokens, 10),
-        "completion_tokens" => Keyword.get(opts, :output_tokens, 8),
-        "total_tokens" => Keyword.get(opts, :total_tokens, 18)
-      }
-    }
-  end
+  defdelegate openai_format_json_fixture(opts \\ []), to: ReqLLM.Test.Helpers
 
   @doc """
   Assert that a Response struct has the expected basic structure.

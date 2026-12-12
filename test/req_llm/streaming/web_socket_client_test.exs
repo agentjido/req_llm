@@ -4,40 +4,23 @@ defmodule ReqLLM.Streaming.WebSocketClientTest do
   alias ReqLLM.Context
   alias ReqLLM.Streaming.Fixtures.HTTPContext
   alias ReqLLM.Streaming.WebSocketClient
+  alias ReqLLM.Test.EventStreamServer
 
   setup do
-    fixtures_mode = System.get_env("REQ_LLM_FIXTURES_MODE")
+    ReqLLM.Test.Env.isolate!(["REQ_LLM_FIXTURES_MODE"])
     System.put_env("REQ_LLM_FIXTURES_MODE", "replay")
-
-    on_exit(fn ->
-      restore_system_env("REQ_LLM_FIXTURES_MODE", fixtures_mode)
-    end)
-
-    :ok
   end
 
-  defp restore_system_env(key, nil), do: System.delete_env(key)
-  defp restore_system_env(key, value), do: System.put_env(key, value)
+  defmodule RejectedUpgrade do
+    @behaviour Plug
 
-  defmodule EventStreamServer do
-    use GenServer
+    @impl true
+    def init(owner), do: owner
 
-    def start_link do
-      GenServer.start_link(__MODULE__, [])
-    end
-
-    def events(pid) do
-      GenServer.call(pid, :events)
-    end
-
-    def init(_), do: {:ok, []}
-
-    def handle_call(:events, _from, state) do
-      {:reply, Enum.reverse(state), state}
-    end
-
-    def handle_call({:http_event, event}, _from, state) do
-      {:reply, :ok, [event | state]}
+    @impl true
+    def call(conn, owner) do
+      send(owner, {:upgrade, conn.method, conn.request_path, Map.new(conn.req_headers)})
+      Plug.Conn.send_resp(conn, 403, "fixture refused the upgrade")
     end
   end
 
@@ -53,10 +36,10 @@ defmodule ReqLLM.Streaming.WebSocketClientTest do
   end
 
   defmodule SuccessfulProvider do
-    def attach_websocket_stream(_model, _context, _opts) do
+    def attach_websocket_stream(_model, _context, opts) do
       {:ok,
        %{
-         url: "ws://127.0.0.1:1/socket",
+         url: Keyword.fetch!(opts, :stream_url),
          headers: [{"authorization", "Bearer secret"}],
          initial_messages: [Jason.encode!(%{"type" => "response.create"})],
          canonical_json: %{"type" => "response.create"}
@@ -133,6 +116,13 @@ defmodule ReqLLM.Streaming.WebSocketClientTest do
   end
 
   test "starts websocket streaming tasks with provider-built config" do
+    server =
+      start_supervised!(
+        {Bandit, plug: {RejectedUpgrade, self()}, ip: {127, 0, 0, 1}, port: 0, startup_log: false}
+      )
+
+    {:ok, {_, port}} = ThousandIsland.listener_info(server)
+    url = "ws://127.0.0.1:#{port}/socket"
     {:ok, stream_server} = EventStreamServer.start_link()
     {:ok, context} = Context.normalize("Hello")
 
@@ -141,13 +131,22 @@ defmodule ReqLLM.Streaming.WebSocketClientTest do
                SuccessfulProvider,
                %LLMDB.Model{provider: :test, id: "test"},
                context,
-               [connect_timeout: 10, receive_timeout: 10],
+               [stream_url: url, connect_timeout: 1_000, receive_timeout: 1_000],
                stream_server
              )
 
     assert is_pid(task_pid)
     assert %HTTPContext{} = http_context
-    assert http_context.url == "ws://127.0.0.1:1/socket"
+    assert http_context.url == url
     assert canonical_json == %{"type" => "response.create"}
+    assert_receive {:upgrade, "GET", "/socket", headers}, 2_000
+    assert headers["authorization"] == "Bearer secret"
+    assert String.downcase(headers["upgrade"]) == "websocket"
+
+    assert {:error, %WebSockex.RequestError{code: 403} = reason} =
+             EventStreamServer.await(task_pid)
+
+    refute_received {:upgrade, _, _, _}
+    assert EventStreamServer.events(stream_server) == [{:error, reason}]
   end
 end

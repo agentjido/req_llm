@@ -228,25 +228,16 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   end
 
   setup do
-    original = System.get_env("OPENAI_API_KEY")
+    ReqLLM.Test.Env.restore_on_exit(["OPENAI_API_KEY"])
     System.put_env("OPENAI_API_KEY", "test-key-12345")
-    Application.put_env(:req_llm, :openai_websocket_test_pid, self())
+    ReqLLM.TestSupport.ApplicationConfig.isolate!([:openai_websocket_responses_socket])
+    ReqLLM.TestSupport.ApplicationConfig.put_env(openai_websocket_test_pid: self())
 
-    port = reserve_port()
+    server =
+      start_supervised!({Bandit, plug: Router, ip: {127, 0, 0, 1}, port: 0, startup_log: false})
+
+    {:ok, {_addr, port}} = ThousandIsland.listener_info(server)
     base_url = "http://127.0.0.1:#{port}/v1"
-    start_supervised!({Bandit, plug: Router, port: port})
-
-    on_exit(fn ->
-      if original do
-        System.put_env("OPENAI_API_KEY", original)
-      else
-        System.delete_env("OPENAI_API_KEY")
-      end
-
-      Application.delete_env(:req_llm, :openai_websocket_test_pid)
-      Application.delete_env(:req_llm, :openai_websocket_responses_socket)
-    end)
-
     websocket_url = String.replace_prefix(base_url, "http://", "ws://") <> "/realtime"
     {:ok, base_url: base_url, websocket_url: websocket_url}
   end
@@ -475,11 +466,8 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   end
 
   test "falls back from pre-output websocket close 1009 to HTTP/SSE", %{base_url: base_url} do
-    Application.put_env(
-      :req_llm,
-      :openai_websocket_responses_socket,
-      MessageTooBigSocket
-    )
+    before_pids = websocket_session_pids()
+    Application.put_env(:req_llm, :openai_websocket_responses_socket, MessageTooBigSocket)
 
     {:ok, stream_response} =
       ReqLLM.stream_text(
@@ -493,37 +481,13 @@ defmodule ReqLLM.OpenAIWebSocketTest do
     assert ReqLLM.StreamResponse.text(stream_response) == "HTTP fallback"
     assert ReqLLM.StreamResponse.finish_reason(stream_response) == :stop
     assert_received {:responses_oversized_socket_message, %{"type" => "response.create"}}
-    assert_received {:responses_http_request, %{"model" => "gpt-5"}}
-  end
-
-  test "owned websocket sessions stop after HTTP fallback", %{base_url: base_url} do
-    Application.put_env(
-      :req_llm,
-      :openai_websocket_responses_socket,
-      MessageTooBigSocket
-    )
-
-    before_pids = websocket_session_pids()
-
-    {:ok, stream_response} =
-      ReqLLM.stream_text(
-        "openai:gpt-5",
-        "Say hello",
-        base_url: base_url,
-        receive_timeout: 5_000,
-        provider_options: [openai_stream_transport: :websocket]
-      )
-
-    assert ReqLLM.StreamResponse.text(stream_response) == "HTTP fallback"
+    assert_received {:responses_http_request, %{"model" => "gpt-5", "stream" => true}}
     assert wait_until(fn -> websocket_session_pids() == before_pids end)
+    refute_received {:responses_http_request, _}
   end
 
   test "preserves close 1009 when HTTP fallback is not enabled", %{base_url: base_url} do
-    Application.put_env(
-      :req_llm,
-      :openai_websocket_responses_socket,
-      MessageTooBigSocket
-    )
+    Application.put_env(:req_llm, :openai_websocket_responses_socket, MessageTooBigSocket)
 
     {:ok, context} = ReqLLM.Context.normalize("Say hello")
     model = %LLMDB.Model{provider: :test, id: "test", base_url: base_url}
@@ -569,11 +533,7 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   end
 
   test "a reusable session keeps HTTP fallback sticky across turns", %{base_url: base_url} do
-    Application.put_env(
-      :req_llm,
-      :openai_websocket_responses_socket,
-      MessageTooBigSocket
-    )
+    Application.put_env(:req_llm, :openai_websocket_responses_socket, MessageTooBigSocket)
 
     {:ok, model} = ReqLLM.model("openai:gpt-5")
 
@@ -799,10 +759,15 @@ defmodule ReqLLM.OpenAIWebSocketTest do
     end)
 
     {:ok, session} =
-      WebSocketSession.start_link("ws://127.0.0.1:#{port}/socket", connect_timeout: 30)
+      WebSocketSession.start_link("ws://127.0.0.1:#{port}/socket", connect_timeout: 100)
 
-    assert {:error, %Timeout{kind: :connect, timeout: 30}} =
-             WebSocketSession.await_connected(session, 30)
+    assert {:error, %Timeout{kind: :connect, timeout: 0}} =
+             WebSocketSession.await_connected(session, 0)
+
+    assert {:error, %Timeout{kind: :connect, timeout: 100}} =
+             WebSocketSession.await_connected(session, 2_000)
+
+    assert :ok = WebSocketSession.close(session)
   end
 
   test "Realtime session can receive the additive projected event view", %{base_url: base_url} do
@@ -885,12 +850,5 @@ defmodule ReqLLM.OpenAIWebSocketTest do
       Process.sleep(5)
       wait_until(fun, attempts - 1)
     end
-  end
-
-  defp reserve_port do
-    {:ok, socket} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
-    {:ok, port} = :inet.port(socket)
-    :ok = :gen_tcp.close(socket)
-    port
   end
 end

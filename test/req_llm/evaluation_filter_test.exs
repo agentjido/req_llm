@@ -1,44 +1,70 @@
 defmodule ReqLLM.EvaluationFilterTest do
   use ExUnit.Case, async: false
 
-  test "evaluation discovery and lookup use the catalog offers available to the app" do
-    if ReqLLM.Test.CatalogFixture.installed_models?() do
-      assert "openrouter:typesafe/jev-1.13" in ReqLLM.evaluation_models()
-      assert "openai:gpt-6-luna" in ReqLLM.evaluation_models()
-      assert {:ok, %{id: "typesafe/jev-1.13"}} = LLMDB.model("openrouter:typesafe/jev-1.13")
-      assert {:ok, %{id: "gpt-6-luna"}} = LLMDB.model("openai:gpt-6-luna")
-    else
-      assert_legacy_filter()
-    end
+  alias ReqLLM.Test.AzureEvaluation
+  alias ReqLLM.Test.CatalogFilter
+
+  @offers [
+    {"openrouter:typesafe/jev-1.13", "typesafe/jev-1.13"},
+    {"openai:gpt-6-luna", "gpt-6-luna"}
+  ]
+
+  setup_all do
+    {:ok, catalog: CatalogFilter.restrict_legacy_catalog!([:typesafe])}
   end
 
-  defp assert_legacy_filter do
-    ReqLLM.Test.CatalogFilter.allow_legacy_providers!([:typesafe])
+  test "rejects an unavailable Azure offer even when the Azure adapter is installed", %{
+    catalog: catalog
+  } do
+    expected =
+      case catalog do
+        :installed -> "Unknown evaluation model"
+        :filtered -> "unavailable under the current catalog filter"
+      end
 
-    assert ReqLLM.evaluation_models() == [
-             "typesafe:jev-1.13.0",
-             "typesafe:jev-latest",
-             "typesafe:jev-preview"
-           ]
+    refute "azure:microsoft-decision-1" in ReqLLM.evaluation_models()
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
              ReqLLM.evaluate(
-               "openrouter:typesafe/jev-1.13",
+               "azure:microsoft-decision-1",
                "text",
-               %{urgent: %{type: :boolean, instructions: "Is this urgent?"}},
-               http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]
+               AzureEvaluation.questions(),
+               AzureEvaluation.no_http_options()
              )
 
-    assert message =~ "unavailable under the current catalog filter"
+    assert message =~ expected
+  end
 
-    assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: openai_message}} =
-             ReqLLM.evaluate(
-               "openai:gpt-6-luna",
-               "text",
-               %{urgent: %{type: :boolean, instructions: "Is this urgent?"}},
-               http_options: [adapter: fn _req -> flunk("unexpected HTTP request") end]
-             )
+  test "evaluation discovery and lookup use the catalog offers available to the app", %{
+    catalog: catalog
+  } do
+    case catalog do
+      :installed ->
+        for {offer, id} <- @offers do
+          assert offer in ReqLLM.evaluation_models()
+          assert {:ok, %{id: ^id}} = LLMDB.model(offer)
+        end
 
-    assert openai_message =~ "unavailable under the current catalog filter"
+      :filtered ->
+        assert ReqLLM.evaluation_models() == [
+                 "typesafe:jev-1.13.0",
+                 "typesafe:jev-latest",
+                 "typesafe:jev-preview"
+               ]
+
+        for {offer, _id} <- @offers do
+          assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+                   ReqLLM.evaluate(
+                     offer,
+                     "text",
+                     %{urgent: %{type: :boolean, instructions: "Is this urgent?"}},
+                     http_options: [
+                       adapter: fn _req -> flunk("unexpected HTTP request for #{offer}") end
+                     ]
+                   )
+
+          assert message =~ "unavailable under the current catalog filter"
+        end
+    end
   end
 end

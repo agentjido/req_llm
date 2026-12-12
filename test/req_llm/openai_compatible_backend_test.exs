@@ -9,18 +9,8 @@ defmodule ReqLLM.OpenAICompatibleBackendTest do
   alias ReqLLM.Transcription
 
   setup do
-    env_key = System.get_env("OPENAI_API_KEY")
-    app_key = Application.get_env(:req_llm, :openai_api_key)
-
-    System.delete_env("OPENAI_API_KEY")
-    Application.delete_env(:req_llm, :openai_api_key)
-
-    on_exit(fn ->
-      restore_system_env("OPENAI_API_KEY", env_key)
-      restore_application_env(:openai_api_key, app_key)
-    end)
-
-    :ok
+    ReqLLM.Test.Env.isolate!(["OPENAI_API_KEY"])
+    ReqLLM.TestSupport.ApplicationConfig.isolate!([:openai_api_key])
   end
 
   test "generate_text allows explicit Ollama models without OPENAI_API_KEY" do
@@ -112,10 +102,4 @@ defmodule ReqLLM.OpenAICompatibleBackendTest do
       attrs
     )
   end
-
-  defp restore_system_env(key, nil), do: System.delete_env(key)
-  defp restore_system_env(key, value), do: System.put_env(key, value)
-
-  defp restore_application_env(key, nil), do: Application.delete_env(:req_llm, key)
-  defp restore_application_env(key, value), do: Application.put_env(:req_llm, key, value)
 end

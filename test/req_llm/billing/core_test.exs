@@ -168,65 +168,7 @@ defmodule ReqLLM.BillingTest do
   end
 
   test "uses the standard pricing tier when input_tokens is at the threshold" do
-    model = %LLMDB.Model{
-      provider: :test,
-      id: "m1",
-      pricing: %{
-        components: [
-          %{
-            id: "token.input.standard_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 1.25,
-            applies_when: %{input_tokens: %{lte: 200_000}}
-          },
-          %{
-            id: "token.input.long_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 2.5,
-            applies_when: %{input_tokens: %{gt: 200_000}}
-          },
-          %{
-            id: "token.output.standard_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 10.0,
-            applies_when: %{input_tokens: %{lte: 200_000}}
-          },
-          %{
-            id: "token.output.long_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 15.0,
-            applies_when: %{input_tokens: %{gt: 200_000}}
-          },
-          %{
-            id: "token.cache_read.standard_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 0.125,
-            applies_when: %{input_tokens: %{lte: 200_000}}
-          },
-          %{
-            id: "token.cache_read.long_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 0.25,
-            applies_when: %{input_tokens: %{gt: 200_000}}
-          }
-        ]
-      }
-    }
-
-    usage = %{
-      input_tokens: 200_000,
-      output_tokens: 50_000,
-      cached_tokens: 10_000,
-      input_includes_cached: true
-    }
-
-    assert {:ok, cost} = Billing.calculate(usage, model)
+    assert {:ok, cost} = tier_cost(200_000)
     assert cost.input_cost == 0.23875
     assert cost.output_cost == 0.5
     assert cost.total == 0.73875
@@ -239,65 +181,7 @@ defmodule ReqLLM.BillingTest do
   end
 
   test "uses the long-context pricing tier when input_tokens exceeds the threshold" do
-    model = %LLMDB.Model{
-      provider: :test,
-      id: "m1",
-      pricing: %{
-        components: [
-          %{
-            id: "token.input.standard_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 1.25,
-            applies_when: %{input_tokens: %{lte: 200_000}}
-          },
-          %{
-            id: "token.input.long_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 2.5,
-            applies_when: %{input_tokens: %{gt: 200_000}}
-          },
-          %{
-            id: "token.output.standard_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 10.0,
-            applies_when: %{input_tokens: %{lte: 200_000}}
-          },
-          %{
-            id: "token.output.long_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 15.0,
-            applies_when: %{input_tokens: %{gt: 200_000}}
-          },
-          %{
-            id: "token.cache_read.standard_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 0.125,
-            applies_when: %{input_tokens: %{lte: 200_000}}
-          },
-          %{
-            id: "token.cache_read.long_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 0.25,
-            applies_when: %{input_tokens: %{gt: 200_000}}
-          }
-        ]
-      }
-    }
-
-    usage = %{
-      input_tokens: 250_000,
-      output_tokens: 50_000,
-      cached_tokens: 10_000,
-      input_includes_cached: true
-    }
-
-    assert {:ok, cost} = Billing.calculate(usage, model)
+    assert {:ok, cost} = tier_cost(250_000)
     assert cost.input_cost == 0.6025
     assert cost.output_cost == 0.75
     assert cost.total == 1.3525
@@ -307,6 +191,48 @@ defmodule ReqLLM.BillingTest do
              "token.output.long_context",
              "token.cache_read.long_context"
            ]
+  end
+
+  test "one extra input token switches all three rates to long context" do
+    assert {:ok, cost} = tier_cost(200_001)
+
+    assert Enum.map(cost.line_items, & &1.id) == [
+             "token.input.long_context",
+             "token.output.long_context",
+             "token.cache_read.long_context"
+           ]
+  end
+
+  defp tier_cost(input_tokens) do
+    components = [
+      tier("token.input.standard_context", 1.25, lte: 200_000),
+      tier("token.input.long_context", 2.5, gt: 200_000),
+      tier("token.output.standard_context", 10.0, lte: 200_000),
+      tier("token.output.long_context", 15.0, gt: 200_000),
+      tier("token.cache_read.standard_context", 0.125, lte: 200_000),
+      tier("token.cache_read.long_context", 0.25, gt: 200_000)
+    ]
+
+    model = %LLMDB.Model{provider: :test, id: "m1", pricing: %{components: components}}
+
+    usage = %{
+      input_tokens: input_tokens,
+      output_tokens: 50_000,
+      cached_tokens: 10_000,
+      input_includes_cached: true
+    }
+
+    Billing.calculate(usage, model)
+  end
+
+  defp tier(id, rate, bounds) do
+    %{
+      id: id,
+      kind: "token",
+      per: 1_000_000,
+      rate: rate,
+      applies_when: %{input_tokens: Map.new(bounds)}
+    }
   end
 
   test "reasoning_cost is zero when no reasoning tokens" do

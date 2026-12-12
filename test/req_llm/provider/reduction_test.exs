@@ -4,7 +4,20 @@ defmodule ReqLLM.Provider.ReductionTest do
   alias ReqLLM.Provider.ChunkAccumulator
   alias ReqLLM.Provider.Defaults.ResponseBuilder, as: DefaultBuilder
   alias ReqLLM.Provider.Reduction
+  alias ReqLLM.Response
   alias ReqLLM.StreamChunk
+  alias ReqLLM.StreamResponse
+  alias ReqLLM.ToolCall
+
+  defmodule OrderedBuilder do
+    @behaviour ReqLLM.Provider.ResponseBuilder
+
+    @impl true
+    def build_response(chunks, metadata, opts) do
+      send(self(), {:build, chunks, metadata, opts})
+      DefaultBuilder.build_response(chunks, metadata, opts)
+    end
+  end
 
   @model LLMDB.Model.new!(%{provider: :openai, id: "gpt-4o"})
   @context ReqLLM.Context.new([ReqLLM.Context.user("Hi")])
@@ -22,6 +35,8 @@ defmodule ReqLLM.Provider.ReductionTest do
       StreamChunk.meta(%{usage: %{output_tokens: 2}, terminal?: true})
     ]
   end
+
+  @metadata %{usage: %{input_tokens: 3, output_tokens: 2}, finish_reason: :tool_calls}
 
   defp reduction do
     [model: @model, context: @context]
@@ -106,12 +121,47 @@ defmodule ReqLLM.Provider.ReductionTest do
              :incomplete
   end
 
+  test "default assembly counts all chunks and retains only the thinking chunks" do
+    stream = Stream.map(chunks(), & &1)
+    reduction = DefaultBuilder.reduce_stream(stream, model: @model, context: @context)
+    assert reduction.chunk_count == 9
+    assert Reduction.chunks(reduction) == [StreamChunk.thinking("Think")]
+
+    finished = Reduction.finish(reduction, @metadata)
+    assert {:ok, response} = DefaultBuilder.to_response(finished, [])
+    assert Response.text(response) == "Hello"
+    assert Response.thinking(response) == "Think"
+    assert [%ToolCall{id: "call_1"} = call] = Response.tool_calls(response)
+    assert ToolCall.args_map(call) == %{"q" => "x"}
+  end
+
+  test "the selected provider builder receives every chunk once in order" do
+    {:ok, handle} = StreamResponse.Materialization.start_link(fn -> @metadata end, OrderedBuilder)
+    expected = chunks()
+
+    stream = %StreamResponse{
+      stream: Stream.map(expected, & &1),
+      metadata_handle: handle,
+      cancel: fn -> :ok end,
+      model: @model,
+      context: @context
+    }
+
+    assert {:ok, response} = StreamResponse.to_response(stream)
+    assert_received {:build, ^expected, metadata, opts}
+    assert metadata == @metadata
+    assert opts[:context] == @context
+    assert opts[:model] == @model
+    refute_received {:build, _, _, _}
+    assert Response.text(response) == "Hello"
+    refute Process.alive?(handle)
+  end
+
   test "builder_response/2 equals the builder called with the same inputs" do
-    metadata = %{usage: %{input_tokens: 3, output_tokens: 2}, finish_reason: :tool_calls}
-    finished = Reduction.finish(reduction(), metadata)
+    finished = Reduction.finish(reduction(), @metadata)
 
     {:ok, expected} =
-      DefaultBuilder.build_response(chunks(), metadata, context: @context, model: @model)
+      DefaultBuilder.build_response(chunks(), @metadata, context: @context, model: @model)
 
     assert {:ok, response} = Reduction.builder_response(finished, DefaultBuilder)
     assert response.id =~ ~r/^resp_[0-9a-f]{16}$/
@@ -119,8 +169,7 @@ defmodule ReqLLM.Provider.ReductionTest do
   end
 
   test "to_response/2 of a migrated builder equals builder_response/2" do
-    metadata = %{usage: %{input_tokens: 3, output_tokens: 2}, finish_reason: :tool_calls}
-    finished = Reduction.finish(reduction(), metadata)
+    finished = Reduction.finish(reduction(), @metadata)
 
     for builder <- [DefaultBuilder, ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder] do
       assert {:ok, response} = builder.to_response(finished, [])

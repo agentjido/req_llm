@@ -16,40 +16,51 @@ defmodule ReqLLM.HostIntegrationContractTest do
   alias ReqLLM.ToolCall
 
   test "OpenAI and Anthropic expose equivalent buffered, materialized, and event contracts" do
-    projections =
-      for provider <- [:openai, :anthropic] do
-        fixture = provider_fixture(provider)
-        event_response = stream_response(fixture)
-        events = event_response |> StreamResponse.events() |> Enum.to_list()
-        :ok = StreamResponse.close(event_response)
-        refute Process.alive?(event_response.metadata_handle)
+    expected = %{
+      type: :tool_calls,
+      text: "Hello",
+      thinking: "Think",
+      tool_calls: [%{id: "call_1", name: "lookup", arguments: %{"q" => "elixir"}}],
+      finish_reason: :tool_calls,
+      usage: %{
+        input_tokens: 4,
+        output_tokens: 3,
+        total_tokens: 7,
+        cached_tokens: 0,
+        reasoning_tokens: 3
+      },
+      warnings: ["contract warning"],
+      output_types: [:text, :thinking, :tool_call]
+    }
 
-        materialized_response = stream_response(fixture)
-        assert {:ok, materialized} = StreamResponse.to_response(materialized_response)
+    for provider <- [:openai, :anthropic] do
+      fixture = provider_fixture(provider)
+      assert host_response_projection(fixture.buffered) == expected
 
-        buffered_projection = host_response_projection(fixture.buffered)
-        materialized_projection = host_response_projection(materialized)
-        event_projection = host_event_projection(events)
+      event_response = stream_response(fixture)
+      events = event_response |> StreamResponse.events() |> Enum.to_list()
+      :ok = StreamResponse.close(event_response)
+      refute Process.alive?(event_response.metadata_handle)
+      assert Enum.all?(events, &match?(%StreamEvent{}, &1))
+      assert host_event_projection(events) == expected
 
-        assert buffered_projection == materialized_projection
-        assert materialized_projection == event_projection
-        assert Enum.all?(events, &match?(%StreamEvent{}, &1))
-
-        buffered_projection
-      end
-
-    assert [openai_projection, anthropic_projection] = projections
-    assert openai_projection == anthropic_projection
+      stream = stream_response(fixture)
+      assert {:ok, materialized} = StreamResponse.to_response(stream)
+      refute Process.alive?(stream.metadata_handle)
+      assert host_response_projection(materialized) == expected
+    end
   end
 
   test "the public boundary inspects tools and appends results without execution or another call" do
+    owner = self()
+
     tool =
       Tool.new!(
         name: "lookup",
         description: "Look up documentation",
         parameter_schema: [q: [type: :string, required: true]],
         callback: fn _arguments ->
-          send(self(), :tool_executed)
+          send(owner, :tool_executed)
           {:ok, "unexpected"}
         end
       )

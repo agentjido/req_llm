@@ -36,38 +36,16 @@ defmodule ReqLLM.StreamServer.CoreTest do
       end
     end
 
-    test "handles HTTP task attachment and monitoring" do
-      server = start_server()
-      task = mock_http_task(server)
-      task_ref = Process.monitor(task.pid)
-
-      Process.exit(task.pid, :kill)
-
-      assert_receive {:DOWN, ^task_ref, :process, task_pid, :killed} when task_pid == task.pid
-
-      assert Process.alive?(server)
-      assert {:error, _reason} = StreamServer.next(server, 100)
-
-      StreamServer.cancel(server)
-      refute Process.alive?(server)
-    end
-
     test "cancels stream resources when monitored consumer exits" do
       server = start_server()
       task = mock_http_task(server)
 
-      consumer =
-        spawn(fn ->
-          receive do
-            :stop -> :ok
-          end
-        end)
-
-      assert :ok = StreamServer.monitor_consumer(server, consumer)
+      {consumer, consumer_ref} = monitored_consumer(server)
       server_ref = Process.monitor(server)
       task_ref = Process.monitor(task.pid)
 
       Process.exit(consumer, :cancelled)
+      assert_receive {:DOWN, ^consumer_ref, :process, ^consumer, :cancelled}
 
       assert_receive {:DOWN, ^server_ref, :process, ^server, :normal}
       assert_receive {:DOWN, ^task_ref, :process, task_pid, :cancelled} when task_pid == task.pid
@@ -77,14 +55,7 @@ defmodule ReqLLM.StreamServer.CoreTest do
       server = start_server()
       _task = mock_http_task(server)
 
-      consumer =
-        spawn(fn ->
-          receive do
-            :stop -> :ok
-          end
-        end)
-
-      assert :ok = StreamServer.monitor_consumer(server, consumer)
+      {consumer, consumer_ref} = monitored_consumer(server)
 
       sse_content = ~s(data: {"choices": [{"delta": {"content": "Done"}}]}\n\n)
       sse_done = ~s(data: [DONE]\n\n)
@@ -92,7 +63,6 @@ defmodule ReqLLM.StreamServer.CoreTest do
       assert :ok = GenServer.call(server, {:http_event, {:data, sse_done}})
       assert :ok = GenServer.call(server, {:http_event, :done})
 
-      consumer_ref = Process.monitor(consumer)
       send(consumer, :stop)
       assert_receive {:DOWN, ^consumer_ref, :process, ^consumer, :normal}
 
@@ -106,17 +76,9 @@ defmodule ReqLLM.StreamServer.CoreTest do
       server = start_server()
       _task = mock_http_task(server)
 
-      consumer =
-        spawn(fn ->
-          receive do
-            :stop -> :ok
-          end
-        end)
-
-      assert :ok = StreamServer.monitor_consumer(server, consumer)
+      {consumer, consumer_ref} = monitored_consumer(server)
       assert :ok = StreamServer.http_event(server, {:error, :connection_lost})
 
-      consumer_ref = Process.monitor(consumer)
       send(consumer, :stop)
       assert_receive {:DOWN, ^consumer_ref, :process, ^consumer, :normal}
 
@@ -127,6 +89,32 @@ defmodule ReqLLM.StreamServer.CoreTest do
       assert metadata.error == :connection_lost
 
       StreamServer.cancel(server)
+    end
+
+    test "both cancellation calls succeed when the server exits with one call pending" do
+      server = start_server()
+      ref = Process.monitor(server)
+      :ok = :sys.suspend(server)
+
+      callers = for _ <- 1..2, do: Task.async(fn -> StreamServer.cancel(server) end)
+
+      try do
+        assert Enum.any?(1..500, fn _ ->
+                 case Process.info(server, :message_queue_len) do
+                   {:message_queue_len, 2} ->
+                     true
+
+                   _ ->
+                     Process.sleep(1)
+                     false
+                 end
+               end)
+      after
+        :ok = :sys.resume(server)
+      end
+
+      assert Task.await_many(callers) == [:ok, :ok]
+      assert_receive {:DOWN, ^ref, :process, ^server, :normal}
     end
 
     test "cancel is idempotent after StreamServer exits normally" do
@@ -295,11 +283,9 @@ defmodule ReqLLM.StreamServer.CoreTest do
           end)
         end
 
-      results = Task.await_many(consumers)
-
-      assert Enum.all?(results, fn result ->
-               result in ["1", "2", "3", "4", "5"] or is_nil(result)
-             end)
+      assert Enum.sort(Task.await_many(consumers)) == ["1", "2", "3"]
+      assert {:ok, %{text: "4"}} = StreamServer.next(server, 100)
+      assert {:ok, %{text: "5"}} = StreamServer.next(server, 100)
 
       StreamServer.cancel(server)
     end

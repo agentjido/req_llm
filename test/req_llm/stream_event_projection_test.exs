@@ -11,7 +11,7 @@ defmodule ReqLLM.StreamEventProjectionTest do
   alias ReqLLM.StreamChunk
   alias ReqLLM.StreamEvent
   alias ReqLLM.StreamResponse
-  alias ReqLLM.StreamResponse.MetadataHandle
+  alias ReqLLM.Test.StreamResponseHelpers
 
   describe "StreamEvent" do
     test "exposes a validated additive event contract" do
@@ -198,16 +198,6 @@ defmodule ReqLLM.StreamEventProjectionTest do
         ]
         |> Enum.flat_map(&Anthropic.decode_stream_event(&1, anthropic_model))
 
-      openai_events =
-        stream_response(openai_chunks, %{finish_reason: :tool_calls})
-        |> StreamResponse.events()
-        |> Enum.to_list()
-
-      anthropic_events =
-        stream_response(anthropic_chunks, %{finish_reason: :tool_calls})
-        |> StreamResponse.events()
-        |> Enum.to_list()
-
       expected_types = [
         :start,
         :text_delta,
@@ -219,16 +209,15 @@ defmodule ReqLLM.StreamEventProjectionTest do
         :finish
       ]
 
-      assert Enum.map(openai_events, & &1.type) == expected_types
-      assert Enum.map(anthropic_events, & &1.type) == expected_types
+      for {provider, chunks} <- [openai: openai_chunks, anthropic: anthropic_chunks] do
+        response = stream_response(chunks, %{finish_reason: :tool_calls})
+        events = Enum.to_list(StreamResponse.events(response))
 
-      assert Enum.find(openai_events, &(&1.type == :tool_call)).data.arguments == %{
-               "q" => "elixir"
-             }
-
-      assert Enum.find(anthropic_events, &(&1.type == :tool_call)).data.arguments == %{
-               "q" => "elixir"
-             }
+        assert Enum.map(events, & &1.type) == expected_types, "#{provider} event order"
+        assert [%StreamEvent{data: call}] = Enum.filter(events, &(&1.type == :tool_call))
+        assert call.arguments == %{"q" => "elixir"}
+        assert :ok = StreamResponse.close(response)
+      end
     end
 
     test "surfaces streamed citations live as deduplicated annotation output items" do
@@ -353,6 +342,7 @@ defmodule ReqLLM.StreamEventProjectionTest do
       assert Enum.map(events, & &1.type) == [:start, :text_delta, :error]
       assert %StreamEvent{type: :error, data: ^error} = List.last(events)
       assert_receive :upstream_closed
+      refute_received :upstream_closed
     end
 
     test "halts the one underlying stream when enumeration stops early" do
@@ -373,6 +363,7 @@ defmodule ReqLLM.StreamEventProjectionTest do
              ] = response |> StreamResponse.events() |> Stream.take(2) |> Enum.to_list()
 
       assert_receive :upstream_halted
+      refute_received :upstream_halted
     end
 
     test "pulls each underlying chunk once and closes it after full consumption" do
@@ -404,11 +395,14 @@ defmodule ReqLLM.StreamEventProjectionTest do
                :finish
              ]
 
-      assert_receive {:pulled, "a"}
-      assert_receive {:pulled, "b"}
-      assert_receive {:pulled, "c"}
+      for expected <- ["a", "b", "c"] do
+        assert_receive {:pulled, actual}
+        assert actual == expected
+      end
+
       refute_received {:pulled, _text}
       assert_receive :upstream_closed
+      refute_received :upstream_closed
     end
 
     test "redacts provider metadata and warning secrets" do
@@ -533,18 +527,18 @@ defmodule ReqLLM.StreamEventProjectionTest do
 
       legacy_response = stream_response(chunks, %{finish_reason: :stop})
       assert Enum.to_list(legacy_response.stream) == chunks
+
+      assert {:ok, result} = StreamResponse.to_response(response)
+      assert ReqLLM.Response.text(result) == "hello"
+      assert result.finish_reason == :stop
+      assert :ok = StreamResponse.close(token_response)
+      assert :ok = StreamResponse.close(legacy_response)
     end
   end
 
   defp stream_response(stream, metadata) do
-    {:ok, metadata_handle} = MetadataHandle.start_link(fn -> metadata end)
-
-    %StreamResponse{
-      stream: stream,
-      metadata_handle: metadata_handle,
-      cancel: fn -> :ok end,
-      model: %LLMDB.Model{provider: :test, id: "test-model"},
-      context: Context.new([Context.system("Test")])
-    }
+    model = %LLMDB.Model{provider: :test, id: "test-model"}
+    context = Context.new([Context.system("Test")])
+    StreamResponseHelpers.stream_response(model, stream, metadata, context)
   end
 end

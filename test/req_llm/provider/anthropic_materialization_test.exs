@@ -3,6 +3,8 @@ defmodule ReqLLM.Provider.AnthropicMaterializationTest do
 
   @moduletag contract: :provider_boundary
 
+  import ReqLLM.Test.StreamResponseHelpers, only: [semantic_projection: 1, stream_response: 3]
+
   alias ReqLLM.Context
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Anthropic
@@ -10,7 +12,6 @@ defmodule ReqLLM.Provider.AnthropicMaterializationTest do
   alias ReqLLM.Providers.Anthropic.ResponseBuilder
   alias ReqLLM.StreamChunk
   alias ReqLLM.StreamResponse
-  alias ReqLLM.StreamResponse.MetadataHandle
   alias ReqLLM.ToolCall
 
   setup do
@@ -71,6 +72,10 @@ defmodule ReqLLM.Provider.AnthropicMaterializationTest do
       )
 
     assert semantic_projection(buffered) == semantic_projection(streamed)
+
+    assert Enum.map(streamed.message.reasoning_details, &{&1.text, &1.signature}) ==
+             [{"Plan", "sig_plan"}, {"Verify", "sig_verify"}]
+
     assert buffered.id == streamed.id
     assert buffered.model == streamed.model
     assert streamed.context == Context.new([streamed.message])
@@ -415,30 +420,5 @@ defmodule ReqLLM.Provider.AnthropicMaterializationTest do
       },
       %{data: %{"type" => "message_stop"}}
     ]
-  end
-
-  defp semantic_projection(response) do
-    %{
-      text: ReqLLM.Response.text(response),
-      thinking: ReqLLM.Response.thinking(response),
-      tool_calls: Enum.map(ReqLLM.Response.tool_calls(response), &ToolCall.to_map/1),
-      reasoning_details: response.message.reasoning_details,
-      object: response.object,
-      usage: response.usage,
-      finish_reason: response.finish_reason,
-      provider_meta: response.provider_meta
-    }
-  end
-
-  defp stream_response(model, chunks, metadata) do
-    {:ok, handle} = MetadataHandle.start_link(fn -> metadata end)
-
-    %StreamResponse{
-      stream: chunks,
-      metadata_handle: handle,
-      cancel: fn -> :ok end,
-      model: model,
-      context: Context.new()
-    }
   end
 end

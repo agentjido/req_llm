@@ -14,6 +14,21 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.FallbackCoordinatorTest do
   @model_id "google:gemini-4-hydrogen"
   @api_key "test-stream-key"
 
+  defp resume_server(options) do
+    server =
+      start_supervised!(
+        {Bandit,
+         plug: {SSEPlug, Keyword.put(options, :owner, self())},
+         port: 0,
+         ip: {127, 0, 0, 1},
+         startup_log: false},
+        id: {SSEPlug, make_ref()}
+      )
+
+    {:ok, {_addr, port}} = ThousandIsland.listener_info(server)
+    "http://127.0.0.1:#{port}/v1"
+  end
+
   describe "v1 to v1beta FallbackCoordinator lifecycle" do
     test "cleans up Bandit fallback coordinator links and allows idempotent cancel" do
       ok_events = [
@@ -36,17 +51,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.FallbackCoordinatorTest do
         "data: [DONE]\n\n"
       ]
 
-      ok_server =
-        start_supervised!(
-          {Bandit,
-           plug: {SSEPlug, owner: self(), resume_events: ok_events},
-           port: 0,
-           ip: {127, 0, 0, 1},
-           startup_log: false},
-          id: {:bandit_v1_ok_cleanup, make_ref()}
-        )
-
-      {:ok, {_addr, ok_port}} = ThousandIsland.listener_info(ok_server)
+      primary_url = resume_server(resume_events: ok_events)
 
       beta_events = [
         sse_frame(
@@ -68,24 +73,14 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.FallbackCoordinatorTest do
         "data: [DONE]\n\n"
       ]
 
-      beta_server =
-        start_supervised!(
-          {Bandit,
-           plug: {SSEPlug, owner: self(), v1_not_found: true, v1beta_resume_events: beta_events},
-           port: 0,
-           ip: {127, 0, 0, 1},
-           startup_log: false},
-          id: {:bandit_v1beta_cleanup, make_ref()}
-        )
-
-      {:ok, {_addr, beta_port}} = ThousandIsland.listener_info(beta_server)
+      beta_url = resume_server(v1_not_found: true, v1beta_resume_events: beta_events)
 
       {:links, links_before} = Process.info(self(), :links)
 
       {:ok, s1} =
         InteractionsAPI.stream("int_leak_200",
           api_key: @api_key,
-          base_url: "http://127.0.0.1:#{ok_port}/v1"
+          base_url: primary_url
         )
 
       {:ok, resp1} = StreamResponse.to_response(s1)
@@ -95,7 +90,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.FallbackCoordinatorTest do
       {:ok, s2} =
         InteractionsAPI.stream("int_leak_404",
           api_key: @api_key,
-          base_url: "http://127.0.0.1:#{beta_port}/v1"
+          base_url: beta_url
         )
 
       {:ok, resp2} = StreamResponse.to_response(s2)
@@ -105,7 +100,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.FallbackCoordinatorTest do
       {:ok, s3} =
         InteractionsAPI.stream("int_leak_200",
           api_key: @api_key,
-          base_url: "http://127.0.0.1:#{ok_port}/v1"
+          base_url: primary_url
         )
 
       assert Enum.any?(Enum.to_list(s3.stream), &(&1.text == "Primary ok"))
@@ -114,6 +109,36 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.FallbackCoordinatorTest do
       assert :ok = s3.cancel.()
       assert :ok = StreamResponse.close(s3)
       assert await_extra_links(links_before, []) == []
+    end
+
+    test "cancels the started fallback after metadata arrives and before reading the stream" do
+      completed =
+        sse_frame(
+          %{
+            "event_type" => "interaction.completed",
+            "interaction" => %{"id" => "int_cancel", "status" => "completed"}
+          },
+          "evt_cancel"
+        )
+
+      url =
+        resume_server(v1_not_found: true, v1beta_resume_events: [completed, "data: [DONE]\n\n"])
+
+      {:links, before_stream} = Process.info(self(), :links)
+
+      assert {:ok, response} =
+               InteractionsAPI.stream("int_cancel", api_key: @api_key, base_url: url)
+
+      assert %{finish_reason: :stop} = MetadataHandle.await(response.metadata_handle, 2_000)
+      assert_received {:get_resume, "int_cancel", %{"stream" => "true"}, _}
+      assert_received {:get_resume_v1beta, "int_cancel", %{"stream" => "true"}, _}
+
+      assert :ok = response.cancel.()
+      refute Process.alive?(response.metadata_handle)
+      assert await_extra_links(before_stream, []) == []
+      assert :ok = response.cancel.()
+      assert :ok = StreamResponse.close(response)
+      refute_received {:get_resume_v1beta, _, _, _}
     end
 
     test "starts fallback off-process and unblocks concurrent callers until cleanup" do
@@ -155,6 +180,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.FallbackCoordinatorTest do
       send(starter1, {:release, {:ok, fallback_stream}})
       assert {:ok, ^fallback_stream} = Task.await(w1, 1_000)
       assert {:ok, ^fallback_stream} = Task.await(w2, 1_000)
+
+      assert {:ok, ^fallback_stream} = FallbackCoordinator.start_fallback(coord1)
+      refute_received {:starter_entered, _}
 
       assert :keep == FallbackCoordinator.finish_consumer(coord1, :stream)
 
@@ -303,28 +331,42 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.FallbackCoordinatorTest do
         "data: [DONE]\n\n"
       ]
 
-      halt_server =
-        start_supervised!(
-          {Bandit,
-           plug: {SSEPlug, owner: self(), v1_not_found: true, v1beta_resume_events: beta_events},
-           port: 0,
-           ip: {127, 0, 0, 1},
-           startup_log: false},
-          id: {:bandit_v1beta_early_halt, make_ref()}
-        )
-
-      {:ok, {_addr, halt_port}} = ThousandIsland.listener_info(halt_server)
+      beta_url = resume_server(v1_not_found: true, v1beta_resume_events: beta_events)
       {:links, links_before_bandit} = Process.info(self(), :links)
 
       {:ok, s_halt} =
         InteractionsAPI.stream("int_halt_404",
           api_key: @api_key,
-          base_url: "http://127.0.0.1:#{halt_port}/v1"
+          base_url: beta_url
         )
 
       assert [%StreamChunk{type: :content, text: "Beta one"}] = Enum.take(s_halt.stream, 1)
       assert :ok = StreamResponse.close(s_halt)
       assert await_extra_links(links_before_bandit, []) == []
+    end
+
+    test "reports cancellation when the primary metadata handle has already stopped" do
+      model = ReqLLM.model!(@model_id)
+      context = Context.new()
+      {:ok, handle} = MetadataHandle.start_link(fn -> %{finish_reason: :stop} end)
+      :ok = MetadataHandle.stop(handle)
+
+      primary = %StreamResponse{
+        stream: [],
+        metadata_handle: handle,
+        cancel: fn -> :ok end,
+        model: model,
+        context: context
+      }
+
+      wrapped =
+        InteractionsAPI.wrap_stream_with_v1beta_fallback(primary, model, context,
+          base_url: "http://127.0.0.1:0"
+        )
+
+      assert %{error: :cancelled} = MetadataHandle.await(wrapped.metadata_handle, 1_000)
+      assert Enum.to_list(wrapped.stream) == []
+      assert :ok = StreamResponse.close(wrapped)
     end
 
     test "does not double-halt inner stream after mid-stream failure" do

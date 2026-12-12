@@ -1,25 +1,8 @@
 defmodule ReqLLM.MissingCachePricingTest do
   use ExUnit.Case, async: false
 
-  alias ReqLLM.HTTP.Request, as: HTTPRequest
-  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Test.Billing.UsageFixture
   alias ReqLLM.Usage.Cost
-
-  defmodule InProcess do
-    def stream_transport(_, _), do: :in_process
-
-    def attach_in_process_stream(_, _, opts) do
-      chunks = [
-        ReqLLM.StreamChunk.text("done"),
-        ReqLLM.StreamChunk.meta(%{usage: opts[:test_usage], finish_reason: :stop})
-      ]
-
-      {:ok, %ReqLLM.Provider.InProcessStream{stream: chunks}}
-    end
-  end
-
-  def handle_telemetry(_event, measurements, metadata, owner),
-    do: send(owner, {:pricing_telemetry, measurements, metadata})
 
   defp model do
     %LLMDB.Model{
@@ -78,44 +61,30 @@ defmodule ReqLLM.MissingCachePricingTest do
   end
 
   test "sync and stream responses and telemetry expose the missing cache rate" do
-    id = "missing-cache-#{System.unique_integer([:positive])}"
-    :ok = :telemetry.attach(id, [:req_llm, :token_usage], &__MODULE__.handle_telemetry/4, self())
-    on_exit(fn -> :telemetry.detach(id) end)
+    ReqLLM.Test.TelemetryEvents.attach([[:req_llm, :token_usage]])
     model = model()
 
-    body = %ReqLLM.Response{
-      id: "cache-test",
-      model: model.id,
-      context: ReqLLM.Context.new([]),
-      usage: usage()
-    }
+    assert {:ok, sync} =
+             UsageFixture.buffered(
+               model,
+               usage(),
+               "cache-test",
+               "https://openrouter.ai/api/v1/chat/completions"
+             )
 
-    request =
-      HTTPRequest.new(
-        method: :post,
-        url: "https://openrouter.ai/api/v1/chat/completions",
-        options: %{
-          adapter: fn _req -> {:ok, HTTPResponse.new(status: 200, body: body)} end
-        },
-        private: %{req_llm_model: model}
-      )
-
-    {:ok, sync} = ReqLLM.Runtime.execute_prepared(request, :infinity, &{:ok, &1})
     expected = %{status: :unknown, reason: {:missing_component, :cache_read}}
     assert sync.body.usage.pricing == expected
     assert sync.private.req_llm.usage.pricing == expected
     refute Map.has_key?(sync.body.usage, :total_cost)
-    assert_receive {:pricing_telemetry, %{pricing: ^expected}, %{mode: :sync}}
 
-    assert {:ok, stream} =
-             ReqLLM.Streaming.start_stream(InProcess, model, ReqLLM.Context.new([]),
-               test_usage: usage()
-             )
+    assert_receive {:telemetry_event, [:req_llm, :token_usage], %{pricing: ^expected},
+                    %{mode: :sync}}
 
-    on_exit(fn -> ReqLLM.StreamResponse.close(stream) end)
-    assert {:ok, response} = ReqLLM.StreamResponse.to_response(stream)
+    assert {:ok, response} = UsageFixture.streamed(model, usage())
     assert response.usage.pricing == expected
     refute Map.has_key?(response.usage, :total_cost)
-    assert_receive {:pricing_telemetry, %{tokens: %{pricing: ^expected}}, %{mode: :stream}}
+
+    assert_receive {:telemetry_event, [:req_llm, :token_usage], %{tokens: %{pricing: ^expected}},
+                    %{mode: :stream}}
   end
 end

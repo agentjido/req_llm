@@ -115,16 +115,6 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       end
     end
 
-    test "the catalog gateway declares Cohere rerank for rerank" do
-      %{model: model} = ReqLLM.Test.CatalogGatewayCatalog.install!()
-      gateway = ReqLLM.Providers.CatalogGateway
-
-      assert gateway.resolved_wire_protocol(model, :chat, []) == :openai_chat
-      assert gateway.resolved_wire_protocol(model, :object, []) == :openai_chat
-      assert gateway.resolved_wire_protocol(model, :rerank, []) == :cohere_rerank
-      assert gateway.resolved_wire_protocol(model, :embedding, []) == :provider
-    end
-
     test "every registered first-party provider declares a protocol for catalog models" do
       protocols = RequestPlan.wire_protocols()
 

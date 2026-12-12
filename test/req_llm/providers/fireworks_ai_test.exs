@@ -10,6 +10,8 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
   alias ReqLLM.Providers.FireworksAI
 
+  @any_model %LLMDB.Model{provider: :fireworks_ai, id: "any"}
+
   describe "provider contract" do
     test "provider schema exposes Fireworks-specific options" do
       schema_keys = FireworksAI.provider_schema().schema |> Keyword.keys()
@@ -25,8 +27,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
   describe "body encoding" do
     test "prepare_request produces valid OpenAI-compatible JSON with Fireworks extras" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
+      model = kimi_model()
 
       {:ok, request} =
         FireworksAI.prepare_request(:chat, model, "Hello",
@@ -57,8 +58,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
     end
 
     test "prepare_request omits Fireworks extras when not provided" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
+      model = kimi_model()
 
       {:ok, request} = FireworksAI.prepare_request(:chat, model, "Hello", temperature: 0.0)
 
@@ -90,8 +90,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
     end
 
     test "prepare_request strips reasoning_details, reasoning_content, and metadata" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
+      model = kimi_model()
 
       assistant_with_extras = %ReqLLM.Message{
         role: :assistant,
@@ -123,6 +122,8 @@ defmodule ReqLLM.Providers.FireworksAITest do
       {:ok, request} = FireworksAI.prepare_request(:chat, model, context, temperature: 0.0)
       body = decoded_request_body(request)
 
+      assert [%{"role" => "assistant"}, %{"role" => "user"}] = body["messages"]
+
       for msg <- body["messages"] do
         refute Map.has_key?(msg, "metadata"),
                "metadata must be stripped (Fireworks rejects extra fields)"
@@ -138,19 +139,15 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
   describe "translate_options/3" do
     test "drops reasoning_token_budget (unsupported)" do
-      model = %LLMDB.Model{provider: :fireworks_ai, id: "any"}
-
       {translated, []} =
-        FireworksAI.translate_options(:chat, model, reasoning_token_budget: 1024)
+        FireworksAI.translate_options(:chat, @any_model, reasoning_token_budget: 1024)
 
       refute Keyword.has_key?(translated, :reasoning_token_budget)
     end
 
     test "caps non-streaming max_tokens to 4096 and warns" do
-      model = %LLMDB.Model{provider: :fireworks_ai, id: "any"}
-
       {translated, warnings} =
-        FireworksAI.translate_options(:chat, model, max_tokens: 25_000, stream: false)
+        FireworksAI.translate_options(:chat, @any_model, max_tokens: 25_000, stream: false)
 
       assert Keyword.get(translated, :max_tokens) == 4096
       assert [warning] = warnings
@@ -158,19 +155,15 @@ defmodule ReqLLM.Providers.FireworksAITest do
     end
 
     test "leaves streaming max_tokens untouched" do
-      model = %LLMDB.Model{provider: :fireworks_ai, id: "any"}
-
       {translated, []} =
-        FireworksAI.translate_options(:chat, model, max_tokens: 25_000, stream: true)
+        FireworksAI.translate_options(:chat, @any_model, max_tokens: 25_000, stream: true)
 
       assert Keyword.get(translated, :max_tokens) == 25_000
     end
 
     test "leaves reasoning_effort untouched (rendered at body build time)" do
-      model = %LLMDB.Model{provider: :fireworks_ai, id: "any"}
-
       {translated, []} =
-        FireworksAI.translate_options(:chat, model, reasoning_effort: :low)
+        FireworksAI.translate_options(:chat, @any_model, reasoning_effort: :low)
 
       assert Keyword.get(translated, :reasoning_effort) == :low
     end
@@ -178,8 +171,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
   describe "reasoning_effort rendering" do
     test "atoms are rendered to Fireworks string values in the encoded body" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
+      model = kimi_model()
 
       for {atom_value, expected} <- [
             {:none, "none"},
@@ -189,43 +181,25 @@ defmodule ReqLLM.Providers.FireworksAITest do
             {:high, "high"},
             {:xhigh, "xhigh"}
           ] do
-        {:ok, request} =
-          FireworksAI.prepare_request(:chat, model, "Hi", reasoning_effort: atom_value)
-
-        body = decoded_request_body(request)
+        body = chat_body(model, reasoning_effort: atom_value)
         assert body["reasoning_effort"] == expected
       end
     end
 
     test "provider_options reasoning_effort max renders Fireworks native value" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
-
-      {:ok, request} =
-        FireworksAI.prepare_request(:chat, model, "Hi",
-          provider_options: [reasoning_effort: "max"]
-        )
-
-      body = decoded_request_body(request)
+      body = chat_body(kimi_model(), provider_options: [reasoning_effort: "max"])
       assert body["reasoning_effort"] == "max"
     end
 
     test ":default is omitted from the body" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
-
-      {:ok, request} =
-        FireworksAI.prepare_request(:chat, model, "Hi", reasoning_effort: :default)
-
-      body = decoded_request_body(request)
+      body = chat_body(kimi_model(), reasoning_effort: :default)
       refute Map.has_key?(body, "reasoning_effort")
     end
   end
 
   describe "tool_choice translation" do
     test "rewrites canonical tool_choice into OpenAI function shape" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
+      model = kimi_model()
 
       tool =
         ReqLLM.Tool.new!(
@@ -235,13 +209,11 @@ defmodule ReqLLM.Providers.FireworksAITest do
           callback: fn _ -> {:ok, 0} end
         )
 
-      {:ok, request} =
-        FireworksAI.prepare_request(:chat, model, "Hi",
+      body =
+        chat_body(model,
           tools: [tool],
           tool_choice: %{type: "tool", name: "add"}
         )
-
-      body = decoded_request_body(request)
 
       assert body["tool_choice"] == %{"type" => "function", "function" => %{"name" => "add"}}
     end
@@ -249,38 +221,25 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
   describe "extended parameter passthrough" do
     test "parallel_tool_calls and max_completion_tokens flow into body" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
-
-      {:ok, request} =
-        FireworksAI.prepare_request(:chat, model, "Hi",
+      body =
+        chat_body(kimi_model(),
           parallel_tool_calls: true,
           max_completion_tokens: 500
         )
-
-      body = decoded_request_body(request)
 
       assert body["parallel_tool_calls"] == true
       assert body["max_completion_tokens"] == 500
     end
 
     test "top_k flows from top-level and provider_options into body" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
+      model = kimi_model()
 
-      {:ok, top_level_request} =
-        FireworksAI.prepare_request(:chat, model, "Hi", top_k: 40)
-
-      {:ok, nested_request} =
-        FireworksAI.prepare_request(:chat, model, "Hi", provider_options: [top_k: 41])
-
-      assert decoded_request_body(top_level_request)["top_k"] == 40
-      assert decoded_request_body(nested_request)["top_k"] == 41
+      assert chat_body(model, top_k: 40)["top_k"] == 40
+      assert chat_body(model, provider_options: [top_k: 41])["top_k"] == 41
     end
 
     test "tool.strict flag is preserved in the encoded tool schema" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
+      model = kimi_model()
 
       tool =
         ReqLLM.Tool.new!(
@@ -291,9 +250,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
           callback: fn _ -> {:ok, 0} end
         )
 
-      {:ok, request} = FireworksAI.prepare_request(:chat, model, "Hi", tools: [tool])
-
-      body = decoded_request_body(request)
+      body = chat_body(model, tools: [tool])
 
       assert hd(body["tools"])["function"]["strict"] == true
     end
@@ -301,8 +258,7 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
   describe "structured output (:object) modes" do
     setup do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
+      model = kimi_model()
 
       {:ok, compiled} =
         ReqLLM.Schema.compile(
@@ -392,26 +348,25 @@ defmodule ReqLLM.Providers.FireworksAITest do
 
   describe "stream options" do
     test "include_usage is set on streaming requests" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
-
-      {:ok, request} = FireworksAI.prepare_request(:chat, model, "Hi", stream: true)
-
-      body = decoded_request_body(request)
+      body = chat_body(kimi_model(), stream: true)
 
       assert body["stream"] == true
       assert body["stream_options"] == %{"include_usage" => true}
     end
 
     test "stream_options absent on non-streaming requests" do
-      {:ok, model} =
-        ReqLLM.model(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
-
-      {:ok, request} = FireworksAI.prepare_request(:chat, model, "Hi", stream: false)
-
-      body = decoded_request_body(request)
+      body = chat_body(kimi_model(), stream: false)
 
       refute Map.has_key?(body, "stream_options")
     end
+  end
+
+  defp kimi_model do
+    model_fixture(%{provider: :fireworks_ai, id: "accounts/fireworks/models/kimi-k2-instruct"})
+  end
+
+  defp chat_body(model, opts) do
+    {:ok, request} = FireworksAI.prepare_request(:chat, model, "Hi", opts)
+    decoded_request_body(request)
   end
 end

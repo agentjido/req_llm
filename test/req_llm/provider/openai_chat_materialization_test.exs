@@ -3,6 +3,8 @@ defmodule ReqLLM.Provider.OpenAIChatMaterializationTest do
 
   @moduletag contract: :provider_boundary
 
+  import ReqLLM.Test.StreamResponseHelpers, only: [semantic_projection: 1, stream_response: 3]
+
   alias ReqLLM.Context
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Message.ReasoningDetails
@@ -12,7 +14,6 @@ defmodule ReqLLM.Provider.OpenAIChatMaterializationTest do
   alias ReqLLM.Response.Stream, as: ResponseStream
   alias ReqLLM.StreamChunk
   alias ReqLLM.StreamResponse
-  alias ReqLLM.StreamResponse.MetadataHandle
   alias ReqLLM.ToolCall
 
   setup do
@@ -464,19 +465,6 @@ defmodule ReqLLM.Provider.OpenAIChatMaterializationTest do
     assert summary.finish_reason == materialized.finish_reason
   end
 
-  defp semantic_projection(response) do
-    %{
-      text: Response.text(response),
-      thinking: Response.thinking(response),
-      tool_calls: Enum.map(Response.tool_calls(response), &ToolCall.to_map/1),
-      reasoning_details: response.message.reasoning_details,
-      object: response.object,
-      usage: response.usage,
-      finish_reason: response.finish_reason,
-      provider_meta: response.provider_meta
-    }
-  end
-
   defp buffered_tool_response(arguments, finish_reason \\ "tool_calls") do
     %{
       "id" => "chatcmpl-tool",
@@ -505,17 +493,5 @@ defmodule ReqLLM.Provider.OpenAIChatMaterializationTest do
       :cached_tokens,
       :reasoning_tokens
     ])
-  end
-
-  defp stream_response(model, chunks, metadata) do
-    {:ok, handle} = MetadataHandle.start_link(fn -> metadata end)
-
-    %StreamResponse{
-      stream: chunks,
-      metadata_handle: handle,
-      cancel: fn -> :ok end,
-      model: model,
-      context: Context.new()
-    }
   end
 end

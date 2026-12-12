@@ -3,6 +3,8 @@ defmodule ReqLLM.Provider.OpenAIResponsesMaterializationTest do
 
   @moduletag contract: :provider_boundary
 
+  import ReqLLM.Test.StreamResponseHelpers, only: [semantic_projection: 1, stream_response: 3]
+
   alias ReqLLM.Context
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Message.ReasoningDetails
@@ -10,7 +12,6 @@ defmodule ReqLLM.Provider.OpenAIResponsesMaterializationTest do
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
   alias ReqLLM.StreamChunk
   alias ReqLLM.StreamResponse
-  alias ReqLLM.StreamResponse.MetadataHandle
   alias ReqLLM.ToolCall
 
   setup do
@@ -567,30 +568,5 @@ defmodule ReqLLM.Provider.OpenAIResponsesMaterializationTest do
     http_response = ReqLLM.HTTP.Response.new(status: 200, body: body)
     {:ok, decoded} = ResponsesAPI.decode_response(request, http_response)
     decoded
-  end
-
-  defp semantic_projection(response) do
-    %{
-      text: ReqLLM.Response.text(response),
-      thinking: ReqLLM.Response.thinking(response),
-      tool_calls: Enum.map(ReqLLM.Response.tool_calls(response), &ToolCall.to_map/1),
-      reasoning_details: response.message.reasoning_details,
-      object: response.object,
-      usage: response.usage,
-      finish_reason: response.finish_reason,
-      provider_meta: response.provider_meta
-    }
-  end
-
-  defp stream_response(model, chunks, metadata) do
-    {:ok, handle} = MetadataHandle.start_link(fn -> metadata end)
-
-    %StreamResponse{
-      stream: chunks,
-      metadata_handle: handle,
-      cancel: fn -> :ok end,
-      model: model,
-      context: Context.new()
-    }
   end
 end

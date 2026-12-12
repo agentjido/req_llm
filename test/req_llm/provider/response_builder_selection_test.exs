@@ -12,6 +12,8 @@ defmodule ReqLLM.Provider.ResponseBuilderSelectionTest do
   use ExUnit.Case, async: false
 
   alias ReqLLM.Provider.ResponseBuilder
+  alias ReqLLM.RequestPlan
+  alias ReqLLM.Test.ProviderRegistration
 
   @declaring_modules %{
     anthropic: ReqLLM.Providers.Anthropic,
@@ -37,6 +39,9 @@ defmodule ReqLLM.Provider.ResponseBuilderSelectionTest do
       default_base_url: "https://third-party.response-builder.example/v1"
 
     def resolved_response_builder(_model), do: ReqLLM.Providers.Anthropic.ResponseBuilder
+
+    def resolved_response_builder(_model, _protocol),
+      do: ReqLLM.Providers.Anthropic.ResponseBuilder
   end
 
   describe "for_model/1 agrees with the reference builder list" do
@@ -103,27 +108,32 @@ defmodule ReqLLM.Provider.ResponseBuilderSelectionTest do
     end
 
     test "a custom provider registered under a first-party id keeps the first-party builder" do
-      saved = :persistent_term.get(:req_llm_providers)
-      on_exit(fn -> :persistent_term.put(:req_llm_providers, saved) end)
       model = LLMDB.Model.new!(%{provider: :minimax, id: "MiniMax-M2"})
-
-      assert {:ok, :minimax} = ReqLLM.Providers.register(OverridingProvider)
-      assert for_model(model) == ReqLLM.Providers.Minimax.ResponseBuilder
+      :ok = ProviderRegistration.register_provider(OverridingProvider)
+      assert {:ok, OverridingProvider} = ReqLLM.Providers.get(:minimax)
+      assert_builder(model, OverridingProvider, ReqLLM.Providers.Minimax.ResponseBuilder)
 
       assert :ok = ReqLLM.Providers.unregister(:minimax)
+      assert {:error, _} = ReqLLM.Providers.get(:minimax)
       assert for_model(model) == ReqLLM.Providers.Minimax.ResponseBuilder
     end
 
     test "a third-party module with the declaration name does not select a builder" do
-      saved = :persistent_term.get(:req_llm_providers)
-      on_exit(fn -> :persistent_term.put(:req_llm_providers, saved) end)
-      assert {:ok, :response_builder_third_party} = ReqLLM.Providers.register(ThirdPartyProvider)
-
+      :ok = ProviderRegistration.register_provider(ThirdPartyProvider)
+      assert {:ok, ThirdPartyProvider} = ReqLLM.Providers.get(:response_builder_third_party)
       model = LLMDB.Model.new!(%{provider: :response_builder_third_party, id: "model"})
 
-      assert for_model(model) == ReqLLM.Provider.Defaults.ResponseBuilder
+      assert_builder(model, ThirdPartyProvider, ReqLLM.Provider.Defaults.ResponseBuilder)
       assert reference(model) == {:ok, ReqLLM.Provider.Defaults.ResponseBuilder}
     end
+  end
+
+  defp assert_builder(model, host, expected) do
+    assert for_model(model) == expected
+    input = %RequestPlan.Input{operation: :chat, model: model, input: "Hello", options: []}
+    assert {:ok, plan} = RequestPlan.from_input(input, host, :stream)
+    assert plan.provider_module == host
+    assert plan.response_builder == expected
   end
 
   defp for_model(model), do: ResponseBuilder.for_model(model)

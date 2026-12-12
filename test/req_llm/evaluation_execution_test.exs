@@ -31,13 +31,8 @@ defmodule ReqLLM.EvaluationExecutionTest do
   }
 
   setup_all do
-    ReqLLM.Providers.register!(CustomProvider)
-    ReqLLM.Providers.register!(GenericProvider)
-
-    on_exit(fn ->
-      ReqLLM.Providers.unregister(:albert)
-      ReqLLM.Providers.unregister(:cloudflare_workers_ai)
-    end)
+    ReqLLM.Test.ProviderRegistration.register_provider(CustomProvider)
+    ReqLLM.Test.ProviderRegistration.register_provider(GenericProvider)
 
     rejected =
       Enum.map(rejected_contracts(), fn {id, execution} ->

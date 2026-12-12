@@ -1,19 +1,23 @@
 defmodule ReqLLM.RequestPlan.CompatibilityTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.Provider.Defaults
   alias ReqLLM.Providers.{Anthropic, OpenAI}
   alias ReqLLM.RequestPlan
 
-  for {provider, protocol, surface, provider_module, api_module, path} <- [
-        {:openai, "openai_responses", :openai_responses, OpenAI, OpenAI.ResponsesAPI,
-         "/responses"},
-        {:openai, "openai_chat", :openai_chat_completions, OpenAI, OpenAI.ChatAPI,
-         "/chat/completions"},
-        {:anthropic, "anthropic_messages", :anthropic_messages, Anthropic, Anthropic,
-         "/v1/messages"}
-      ],
+  @routes [
+    {:openai, :openai_responses, :openai_responses, OpenAI, OpenAI.ResponsesAPI,
+     OpenAI.ResponsesAPI.ResponseBuilder, "/responses"},
+    {:openai, :openai_chat, :openai_chat_completions, OpenAI, OpenAI.ChatAPI,
+     Defaults.ResponseBuilder, "/chat/completions"},
+    {:anthropic, :anthropic_messages, :anthropic_messages, Anthropic, Anthropic,
+     Anthropic.ResponseBuilder, "/v1/messages"}
+  ]
+
+  for {provider, protocol, surface, provider_module, api_module, builder, path} <- @routes,
       operation <- [:chat, :object],
-      {stream, transport} <- [{false, :finch}, {true, :finch}] do
+      stream <- [false, true] do
+    @builder builder
     @provider provider
     @protocol protocol
     @surface surface
@@ -22,14 +26,14 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
     @path path
     @operation operation
     @stream stream
-    @transport transport
+    @transport :finch
 
     test "pins #{@surface} #{@operation} stream=#{@stream} #{@transport} plans and diagnostics" do
       model =
         ReqLLM.model!(%{
           provider: @provider,
           id: "custom-model",
-          extra: %{wire: %{protocol: @protocol}}
+          extra: %{wire: %{protocol: Atom.to_string(@protocol)}}
         })
 
       input = %RequestPlan.Input{
@@ -39,28 +43,28 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
         options: [stream: @stream]
       }
 
-      assert RequestPlan.from_input(
-               input,
-               @provider_module,
-               :declared
-             ) ==
-               {:ok,
-                %RequestPlan{
-                  model: model,
-                  operation: @operation,
-                  provider: @provider,
-                  surface: @surface,
-                  transport: @transport,
-                  options: [stream: @stream],
-                  provider_module: @provider_module,
-                  api_module: @api_module,
-                  warnings: [],
-                  mode: if(@stream, do: :stream, else: :buffered),
-                  wire_protocol:
-                    @provider_module.resolved_wire_protocol(model, @operation, input.options),
-                  stream_decoder: @api_module,
-                  response_builder: ReqLLM.Provider.ResponseBuilder.for_model(model)
-                }}
+      assert @provider_module.resolved_wire_protocol(model, @operation, input.options) ==
+               @protocol
+
+      assert ReqLLM.Provider.ResponseBuilder.for_model(model) == @builder
+
+      expected = %RequestPlan{
+        model: model,
+        operation: @operation,
+        provider: @provider,
+        surface: @surface,
+        transport: @transport,
+        options: [stream: @stream],
+        provider_module: @provider_module,
+        api_module: @api_module,
+        warnings: [],
+        mode: if(@stream, do: :stream, else: :buffered),
+        wire_protocol: @protocol,
+        stream_decoder: @api_module,
+        response_builder: @builder
+      }
+
+      assert RequestPlan.from_input(input, @provider_module, :declared) == {:ok, expected}
 
       assert ReqLLM.plan(model, @operation, stream: @stream) ==
                {:ok,

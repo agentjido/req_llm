@@ -1,7 +1,7 @@
 ---
 title: Documentation inbox and intake log
 status: current
-last-reviewed: 2026-12-11
+last-reviewed: 2026-12-12
 ---
 
 # Documentation inbox
@@ -17,6 +17,7 @@ The inbox contains one unprocessed item:
 
 | Source | Destination | Intake date | Status | Notes |
 | --- | --- | --- | --- | --- |
+| V2 test review and offline measurements | [Test consolidation](../plans/v2-test-consolidation.md) | 2026-12-12 | complete | Completed 100 core rounds and five reserve items. See the closing comparison and open stream finding. |
 | V2 code, protocol tests and offline measurements | [HTML architecture guide](../reference/v2-architecture.html) | 2026-12-11 | placed | Added the request flow, route examples and queue simulation. |
 | Local V2 architecture review and offline traces | [Request architecture](../plans/v2-plan.md#4-current-request-architecture) | 2026-12-11 | placed | Checked routing, HTTP attempts, stream reduction and result handling. |
 | V1.32 and V2 application API review | [Application migration](../reference/v2-application-migration.md) | 2026-12-11 | proposal | Replaces the removed V1 audit guide in the index. Compatibility decisions remain open. |

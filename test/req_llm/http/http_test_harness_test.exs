@@ -42,22 +42,28 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
   describe "stub/2 and response builders" do
     test "serves unlimited buffered requests and passes Request struct" do
       HTTPTest.stub(:unlimited_stub, fn %Request{} = req ->
-        HTTPTest.json(200, %{method: req.method, url: req.url})
+        HTTPTest.json(200, %{method: req.method, url: req.url, body: req.body})
       end)
 
-      req = %Request{method: :post, url: "https://api.example.com/v1/chat/completions"}
+      req = request(:post, "chat/completions", "prompt")
 
       for _ <- 1..3 do
         assert {:ok, %Response{status: 200, headers: headers, body: body}} =
                  HTTPTest.request(req, :unlimited_stub)
 
         assert headers == [{"content-type", "application/json"}]
-        assert Jason.decode!(body) == %{"method" => "post", "url" => req.url}
+
+        assert Jason.decode!(body) == %{
+                 "method" => "post",
+                 "url" => "https://api.example.com/v1/chat/completions",
+                 "body" => "prompt"
+               }
       end
     end
 
     test "isolates stubs across concurrent processes sharing the same name" do
-      req = %Request{method: :get, url: "https://api.example.com/v1/models"}
+      parent = self()
+      req = request(:get, "models")
 
       tasks =
         for idx <- 1..8 do
@@ -68,13 +74,17 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
               HTTPTest.json(%{worker: idx})
             end)
 
+            send(parent, {:stub_ready, self()})
+            assert_receive :request, 5_000
             {:ok, resp} = HTTPTest.request(req, :shared_name)
             Jason.decode!(resp.body)
           end)
         end
 
-      results = Enum.map(tasks, &Task.await/1)
-      assert results == Enum.map(1..8, &%{"worker" => &1})
+      for %{pid: pid} <- tasks, do: assert_receive({:stub_ready, ^pid}, 5_000)
+      for task <- tasks, do: send(task.pid, :request)
+
+      assert Task.await_many(tasks) == Enum.map(1..8, &%{"worker" => &1})
     end
 
     test "json/1,2,3 supports ergonomic overloads, raw_body, and deduplicated content-type" do
@@ -171,7 +181,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
 
   describe "expect/2,3, verify!/0,1, and fallback behavior" do
     test "consumes expectations in FIFO order and raises on unexpected extra call" do
-      req = %Request{method: :post, url: "https://api.example.com/v1/responses"}
+      req = request(:post, "responses")
 
       HTTPTest.expect(:ordered_api, fn _req -> HTTPTest.text(500, "first") end)
       HTTPTest.expect(:ordered_api, 2, fn _req -> HTTPTest.text(429, "rate_limited") end)
@@ -195,7 +205,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
     end
 
     test "falls back to stub/2 only after all queued expectations are consumed" do
-      req = %Request{method: :get, url: "https://api.example.com/v1/status"}
+      req = request(:get, "status")
 
       HTTPTest.stub(:fallback_api, fn _req -> HTTPTest.text(200, "from_stub") end)
       HTTPTest.expect(:fallback_api, 2, fn _req -> HTTPTest.text(202, "from_expect") end)
@@ -214,7 +224,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
     end
 
     test "verify!/0 and verify!/1 raise ExUnit.AssertionError when expectations remain" do
-      req = %Request{method: :post, url: "https://api.example.com/v1/chat"}
+      req = request(:post, "chat")
 
       HTTPTest.expect(:pending_api, 2, fn _req -> HTTPTest.text("ok") end)
       assert {:ok, %Response{body: "ok"}} = HTTPTest.request(req, :pending_api)
@@ -234,7 +244,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
     end
 
     test "raises ExUnit.AssertionError when no stub or expectation exists" do
-      req = %Request{method: :get, url: "https://api.example.com/v1/missing"}
+      req = request(:get, "missing")
 
       assert_raise ExUnit.AssertionError, ~r/no ReqLLM\.HTTP\.Test mock or stub found/, fn ->
         HTTPTest.request(req, :nonexistent_stub)
@@ -246,7 +256,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
     setup {HTTPTest, :verify_on_exit!}
 
     test "succeeds on exit when all expectations are satisfied" do
-      req = %Request{method: :post, url: "https://api.example.com/v1/embeddings"}
+      req = request(:post, "embeddings")
 
       HTTPTest.verify_on_exit!(:on_exit_stub)
       HTTPTest.expect(:on_exit_stub, 2, fn _req -> HTTPTest.json(%{embedding: [0.1, 0.2]}) end)
@@ -258,7 +268,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
 
   describe "async ownership across $callers, $ancestors, and allow/3" do
     test "resolves $callers across Task.Supervisor.async_nolink on ReqLLM.TaskSupervisor" do
-      req = %Request{method: :post, url: "https://api.example.com/v1/chat/completions"}
+      req = request(:post, "chat/completions")
 
       HTTPTest.expect(:task_sup_stub, 2, fn %Request{url: url} ->
         HTTPTest.json(%{resolved_from: url})
@@ -286,7 +296,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
     end
 
     test "resolves $ancestors across linked GenServer processes" do
-      req = %Request{method: :get, url: "https://api.example.com/v1/files"}
+      req = request(:get, "files")
       HTTPTest.expect(:ancestor_stub, fn _req -> HTTPTest.text("via_ancestor") end)
 
       {:ok, worker} = AncestorWorker.start_link(:ancestor_stub)
@@ -300,7 +310,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
 
     test "resolves explicit allow/3 across unlinked spawned processes and their child tasks" do
       test_pid = self()
-      req = %Request{method: :post, url: "https://api.example.com/v1/messages"}
+      req = request(:post, "messages")
 
       worker_pid =
         spawn(fn ->
@@ -333,7 +343,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
     test "guards lazy allow/3 PID resolvers that raise or throw without crashing server" do
       test_pid = self()
       server_before = Process.whereis(HTTPTest)
-      req = %Request{method: :get, url: "https://api.example.com/v1/lazy"}
+      req = request(:get, "lazy")
 
       worker_pid =
         spawn(fn ->
@@ -358,7 +368,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
 
   describe "stream/4, sse/1,2,3, and transport_error/1" do
     test "delivers status, headers, and SSE chunks from a list or lazy Stream" do
-      req = %Request{method: :post, url: "https://api.example.com/v1/chat/completions"}
+      req = request(:post, "chat/completions")
 
       frames = [
         "data: {\"delta\":\"Hello\"}\n\n",
@@ -400,7 +410,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
     end
 
     test "streams buffered Response structs with binary, empty, or JSON map bodies" do
-      req = %Request{method: :post, url: "https://api.example.com/v1/stream"}
+      req = request(:post, "stream")
       collect = fn event, acc -> [event | acc] end
 
       HTTPTest.expect(:buffered_stream_stub, fn _req ->
@@ -442,7 +452,7 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
     end
 
     test "transport_error/1 returns Mint.TransportError for both request/2 and stream/4" do
-      req = %Request{method: :post, url: "https://api.example.com/v1/chat/completions"}
+      req = request(:post, "chat/completions")
 
       HTTPTest.stub(:err_stub, fn _req ->
         HTTPTest.transport_error(:econnrefused)
@@ -462,20 +472,11 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
     test "cleans up stubs, expectations, and allowances when owner process exits" do
       parent = self()
 
-      allowed_worker =
-        spawn(fn ->
-          receive do
-            :stop -> :ok
-          end
-        end)
-
-      on_exit(fn -> send(allowed_worker, :stop) end)
-
-      owner_pid =
-        spawn(fn ->
+      {owner_pid, ref} =
+        spawn_monitor(fn ->
           HTTPTest.stub(:ephemeral_stub, fn _req -> HTTPTest.text("temp") end)
           HTTPTest.expect(:ephemeral_stub, 2, fn _req -> HTTPTest.text("temp_expect") end)
-          HTTPTest.allow(:ephemeral_stub, self(), allowed_worker)
+          HTTPTest.allow(:ephemeral_stub, self(), parent)
           send(parent, :registered)
 
           receive do
@@ -483,21 +484,28 @@ defmodule ReqLLM.HTTP.HTTPTestHarnessTest do
           end
         end)
 
-      ref = Process.monitor(owner_pid)
+      on_exit(fn -> send(owner_pid, :exit_now) end)
       assert_receive :registered, 1_000
 
       assert :ets.lookup(HTTPTest.entries_table(), {owner_pid, :ephemeral_stub}) != []
 
-      assert :ets.lookup(HTTPTest.allowances_table(), {allowed_worker, :ephemeral_stub}) == [
-               {{allowed_worker, :ephemeral_stub}, owner_pid}
+      assert :ets.lookup(HTTPTest.allowances_table(), {parent, :ephemeral_stub}) == [
+               {{parent, :ephemeral_stub}, owner_pid}
              ]
+
+      assert {:ok, %Response{body: "temp_expect"}} =
+               HTTPTest.request(request(:get, "owned"), :ephemeral_stub)
 
       send(owner_pid, :exit_now)
       assert_receive {:DOWN, ^ref, :process, ^owner_pid, :normal}, 1_000
       _ = :sys.get_state(HTTPTest)
 
       assert :ets.lookup(HTTPTest.entries_table(), {owner_pid, :ephemeral_stub}) == []
-      assert :ets.lookup(HTTPTest.allowances_table(), {allowed_worker, :ephemeral_stub}) == []
+      assert :ets.lookup(HTTPTest.allowances_table(), {parent, :ephemeral_stub}) == []
     end
+  end
+
+  defp request(method, path, body \\ nil) do
+    %Request{method: method, url: "https://api.example.com/v1/" <> path, body: body}
   end
 end

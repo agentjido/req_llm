@@ -3,8 +3,10 @@ defmodule ReqLLM.TelemetryContractTest do
 
   import ExUnit.CaptureLog
   import ReqLLM.Context
+  import ReqLLM.Test.TelemetryEvents, only: [collect_events: 0, collect_events: 1]
 
   alias ReqLLM.Provider.ChunkAccumulator
+  alias ReqLLM.Test.TelemetryEvents
 
   @stable_events [
     [:req_llm, :request, :start],
@@ -21,22 +23,12 @@ defmodule ReqLLM.TelemetryContractTest do
     [:req_llm, :tool_call_args_lost]
   ]
 
+  setup_all do
+    TelemetryEvents.watch(ReqLLM.Telemetry.events(), 10)
+  end
+
   setup do
-    test_pid = self()
-    handler_id = {__MODULE__, test_pid, make_ref()}
-
-    :ok =
-      :telemetry.attach_many(
-        handler_id,
-        ReqLLM.Telemetry.events(),
-        fn name, measurements, metadata, pid ->
-          send(pid, {:telemetry_contract_event, name, measurements, metadata})
-        end,
-        test_pid
-      )
-
-    on_exit(fn -> :telemetry.detach(handler_id) end)
-    :ok
+    TelemetryEvents.attach(ReqLLM.Telemetry.events())
   end
 
   test "publishes the complete and stable V1 event inventories" do
@@ -103,7 +95,7 @@ defmodule ReqLLM.TelemetryContractTest do
                http_options: [adapter: adapter]
              )
 
-    events = collect_events()
+    events = collect_events([:exception])
     start = single_event(events, [:req_llm, :request, :start])
     exception = single_event(events, [:req_llm, :request, :exception])
 
@@ -229,7 +221,7 @@ defmodule ReqLLM.TelemetryContractTest do
     ReqLLM.Telemetry.exception_request(context, error, http_status: 504)
 
     exception =
-      collect_events()
+      collect_events([:exception])
       |> single_event([:req_llm, :request, :exception])
 
     assert_keys(exception.measurements, [:duration, :system_time])
@@ -338,7 +330,7 @@ defmodule ReqLLM.TelemetryContractTest do
     capture_log(fn -> ChunkAccumulator.finalize_tool_calls_for_response(accumulator) end)
 
     event =
-      collect_events()
+      collect_events([])
       |> single_event([:req_llm, :tool_call_args_lost])
 
     assert event.measurements == %{count: 1}
@@ -347,15 +339,6 @@ defmodule ReqLLM.TelemetryContractTest do
     assert event.metadata.tool_call_id == "call_secret"
     assert event.metadata.reason == :json_decode_error
     refute inspect(event) =~ "private-value"
-  end
-
-  defp collect_events(acc \\ []) do
-    receive do
-      {:telemetry_contract_event, name, measurements, metadata} ->
-        collect_events([%{name: name, measurements: measurements, metadata: metadata} | acc])
-    after
-      10 -> Enum.reverse(acc)
-    end
   end
 
   defp single_event(events, name) do

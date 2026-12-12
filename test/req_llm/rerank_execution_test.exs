@@ -53,7 +53,7 @@ defmodule ReqLLM.RerankExecutionTest do
         private: %{req_llm: %{usage: %{input_cost: 0.25, total_cost: 0.25}}}
       }
 
-      {:ok, request(response)}
+      {:ok, WorkflowHTTP.request(response)}
     end
 
     assert {:ok,
@@ -96,7 +96,7 @@ defmodule ReqLLM.RerankExecutionTest do
   test "keeps top_n on a single batch" do
     prepare = fn :rerank, _model, %{documents: ["one"]}, opts ->
       assert opts[:top_n] == 1
-      {:ok, request(%HTTPResponse{status: 200, body: %{"results" => []}})}
+      {:ok, WorkflowHTTP.request(%HTTPResponse{status: 200, body: %{"results" => []}})}
     end
 
     assert {:ok, %RerankResponse{results: [], meta: %{batch_count: 1}}} =
@@ -116,7 +116,7 @@ defmodule ReqLLM.RerankExecutionTest do
           ["two"] -> %HTTPResponse{status: 422, body: body}
         end
 
-      {:ok, request(response)}
+      {:ok, WorkflowHTTP.request(response)}
     end
 
     assert {:error,
@@ -165,25 +165,17 @@ defmodule ReqLLM.RerankExecutionTest do
     batch_delay = 600
 
     prepare = fn :rerank, _model, %{documents: documents}, _opts ->
-      send(owner, {:prepared_batch, documents})
+      assert documents in [["one"], ["two"]]
+      send(owner, {:batch, :prepare, documents})
 
-      case documents do
-        ["one"] ->
-          {:ok,
-           WorkflowHTTP.request(fn request ->
-             Process.sleep(batch_delay)
-             {request, %HTTPResponse{status: 200, body: %{"results" => []}}}
-           end)}
+      if documents == ["two"], do: Process.sleep(batch_delay)
 
-        ["two"] ->
-          Process.sleep(batch_delay)
-
-          {:ok,
-           WorkflowHTTP.request(fn request ->
-             send(owner, :unexpected_second_batch_request)
-             {request, %HTTPResponse{status: 200, body: %{"results" => []}}}
-           end)}
-      end
+      {:ok,
+       WorkflowHTTP.request(fn request ->
+         send(owner, {:batch, :dispatch, documents})
+         if documents == ["one"], do: Process.sleep(batch_delay)
+         {request, %HTTPResponse{status: 200, body: %{"results" => []}}}
+       end)}
     end
 
     assert {:error, %ReqLLM.Error.API.Timeout{kind: :total, timeout: ^total_timeout}} =
@@ -195,12 +187,11 @@ defmodule ReqLLM.RerankExecutionTest do
                prepare: prepare
              )
 
-    assert_receive {:prepared_batch, ["one"]}
-    assert_receive {:prepared_batch, ["two"]}
-    refute_received :unexpected_second_batch_request
-  end
+    for expected <- [prepare: ["one"], dispatch: ["one"], prepare: ["two"]] do
+      assert_receive {:batch, phase, batch}
+      assert {phase, batch} == expected
+    end
 
-  defp request(response) do
-    WorkflowHTTP.request(response)
+    refute_received {:batch, _, _}
   end
 end

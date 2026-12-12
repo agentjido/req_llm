@@ -9,47 +9,35 @@ defmodule ReqLLM.Images.OpenAICompatibleStreamTest do
   @b64 Base.encode64(@png_bytes)
   @model %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
 
+  @frame %{
+    "b64_json" => @b64,
+    "created_at" => 1_700_000_000,
+    "size" => "1024x1024",
+    "quality" => "medium",
+    "background" => "transparent",
+    "output_format" => "png"
+  }
+
   defp partial_event(index, extra \\ %{}) do
-    %{
-      data:
-        Map.merge(
-          %{
-            "type" => "image_generation.partial_image",
-            "b64_json" => @b64,
-            "partial_image_index" => index,
-            "created_at" => 1_700_000_000,
-            "size" => "1024x1024",
-            "quality" => "medium",
-            "background" => "transparent",
-            "output_format" => "png"
-          },
-          extra
-        )
-    }
+    frame =
+      Map.merge(@frame, %{
+        "type" => "image_generation.partial_image",
+        "partial_image_index" => index
+      })
+
+    %{data: Map.merge(frame, extra)}
   end
 
   defp completed_event(extra \\ %{}) do
-    %{
-      data:
-        Map.merge(
-          %{
-            "type" => "image_generation.completed",
-            "b64_json" => @b64,
-            "created_at" => 1_700_000_000,
-            "size" => "1024x1024",
-            "quality" => "medium",
-            "background" => "transparent",
-            "output_format" => "png",
-            "usage" => %{
-              "total_tokens" => 120,
-              "input_tokens" => 20,
-              "output_tokens" => 100,
-              "input_tokens_details" => %{"text_tokens" => 20, "image_tokens" => 0}
-            }
-          },
-          extra
-        )
+    usage = %{
+      "total_tokens" => 120,
+      "input_tokens" => 20,
+      "output_tokens" => 100,
+      "input_tokens_details" => %{"text_tokens" => 20, "image_tokens" => 0}
     }
+
+    frame = Map.merge(@frame, %{"type" => "image_generation.completed", "usage" => usage})
+    %{data: Map.merge(frame, extra)}
   end
 
   describe "decode_stream_event/2 partial frames" do
@@ -140,78 +128,52 @@ defmodule ReqLLM.Images.OpenAICompatibleStreamTest do
 
   describe "decode_stream_event/2 errors and unknown events" do
     test "typed error events become a terminal error meta" do
-      assert [%StreamChunk{type: :meta, metadata: metadata}] =
-               OpenAICompatible.decode_stream_event(
-                 %{data: %{"type" => "error", "message" => "moderation blocked"}},
-                 @model
-               )
-
-      assert metadata == %{terminal?: true, finish_reason: :error, error: "moderation blocked"}
+      assert_terminal_error(
+        %{"type" => "error", "message" => "moderation blocked"},
+        "moderation blocked"
+      )
     end
 
     test "typed error events with a nested error map use its message" do
-      [chunk] =
-        OpenAICompatible.decode_stream_event(
-          %{data: %{"type" => "error", "error" => %{"message" => "quota exceeded"}}},
-          @model
-        )
-
-      assert chunk.metadata.error == "quota exceeded"
+      assert_terminal_error(
+        %{"type" => "error", "error" => %{"message" => "quota exceeded"}},
+        "quota exceeded"
+      )
     end
 
     test "typed error events without a message fall back to the code" do
-      [chunk] =
-        OpenAICompatible.decode_stream_event(
-          %{data: %{"type" => "error", "code" => "server_error"}},
-          @model
-        )
-
-      assert chunk.metadata.error == "server_error"
+      assert_terminal_error(%{"type" => "error", "code" => "server_error"}, "server_error")
+      assert_terminal_error(%{"type" => "error"}, "image stream error")
     end
 
     test "untyped error envelopes become a terminal error meta" do
-      [chunk] =
-        OpenAICompatible.decode_stream_event(
-          %{data: %{"error" => %{"message" => "bad request"}}},
-          @model
-        )
-
-      assert chunk.metadata == %{terminal?: true, finish_reason: :error, error: "bad request"}
+      assert_terminal_error(%{"error" => %{"message" => "bad request"}}, "bad request")
     end
 
     test "a completed event without image data ends the stream with an error" do
-      event = %{data: Map.delete(completed_event().data, "b64_json")}
-
-      assert [%StreamChunk{type: :meta, metadata: meta}] =
-               OpenAICompatible.decode_stream_event(event, @model)
-
-      assert meta.terminal? == true
-      assert meta.finish_reason == :error
-      assert meta.error =~ "image_generation.completed"
+      assert_invalid_frame(
+        Map.delete(completed_event().data, "b64_json"),
+        "image_generation.completed"
+      )
     end
 
     test "a completed event with undecodable image data ends the stream with an error" do
-      event = completed_event(%{"b64_json" => "not base64!"})
-
-      assert [%StreamChunk{type: :meta, metadata: %{finish_reason: :error, terminal?: true}}] =
-               OpenAICompatible.decode_stream_event(event, @model)
+      assert_invalid_frame(
+        completed_event(%{"b64_json" => "not base64!"}).data,
+        "image_generation.completed"
+      )
     end
 
     test "a partial event with undecodable image data ends the stream with an error" do
-      assert [%StreamChunk{type: :meta, metadata: meta}] =
-               OpenAICompatible.decode_stream_event(
-                 partial_event(0, %{"b64_json" => "not base64!"}),
-                 @model
-               )
+      assert_invalid_frame(
+        partial_event(0, %{"b64_json" => "not base64!"}).data,
+        "image_generation.partial_image"
+      )
 
-      assert meta.terminal? == true
-      assert meta.error =~ "image_generation.partial_image"
-
-      assert [%StreamChunk{type: :meta, metadata: %{finish_reason: :error}}] =
-               OpenAICompatible.decode_stream_event(
-                 %{data: Map.delete(partial_event(0).data, "b64_json")},
-                 @model
-               )
+      assert_invalid_frame(
+        Map.delete(partial_event(0).data, "b64_json"),
+        "image_generation.partial_image"
+      )
     end
 
     test "unknown events decode to nothing" do
@@ -334,5 +296,24 @@ defmodule ReqLLM.Images.OpenAICompatibleStreamTest do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
                OpenAICompatible.prompt_from_context(context)
     end
+  end
+
+  defp assert_terminal_error(data, message) do
+    assert [%StreamChunk{type: :meta, metadata: metadata}] =
+             OpenAICompatible.decode_stream_event(%{data: data}, @model)
+
+    assert metadata == %{terminal?: true, finish_reason: :error, error: message}
+  end
+
+  defp assert_invalid_frame(data, type) do
+    assert [
+             %StreamChunk{
+               type: :meta,
+               metadata: %{terminal?: true, finish_reason: :error, error: message}
+             }
+           ] =
+             OpenAICompatible.decode_stream_event(%{data: data}, @model)
+
+    assert message =~ type
   end
 end

@@ -14,6 +14,7 @@ defmodule ReqLLM.OCRTest do
 
   @moduletag contract: :public_api
 
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.OCR
 
   @tiny_pdf <<"%PDF-1.0\n1 0 obj\n<< /Type /Catalog >>\nendobj\n">>
@@ -63,14 +64,15 @@ defmodule ReqLLM.OCRTest do
 
       assert body.model == "mistral-ocr-2505"
       assert body.document.type == "document_url"
-      assert body.document.document_url =~ "data:application/pdf;base64,"
+      assert body.document.document_url == "data:application/pdf;base64,aGVsbG8="
+      refute Map.has_key?(body, :pages)
       assert body.include_image_base64 == true
     end
 
     test "respects document_type option" do
       body = OCR.build_ocr_body("mistral-ocr-2505", "hello", document_type: "image/png")
 
-      assert body.document.document_url =~ "data:image/png;base64,"
+      assert body.document.document_url == "data:image/png;base64,aGVsbG8="
     end
 
     test "respects include_images option" do
@@ -83,12 +85,6 @@ defmodule ReqLLM.OCRTest do
       body = OCR.build_ocr_body("mistral-ocr-2505", "hello", pages: [0, 1, 2])
 
       assert body[:pages] == [0, 1, 2]
-    end
-
-    test "omits pages parameter when not provided" do
-      body = OCR.build_ocr_body("mistral-ocr-2505", "hello", [])
-
-      refute Map.has_key?(body, :pages)
     end
 
     test "base64 encodes document binary" do
@@ -210,8 +206,28 @@ defmodule ReqLLM.OCRTest do
       assert Exception.message(error) == "OCR failed: #{inspect(expected)}"
     end
 
-    test "detects document type from extension" do
-      for {ext, _expected_type} <- [
+    @tag :tmp_dir
+    test "detects document type from extension", %{tmp_dir: directory} do
+      owner = self()
+      model = %{provider: :google_vertex, id: "mistral-ocr-2505"}
+
+      HTTPTest.stub(__MODULE__, fn req ->
+        body = ReqLLM.Test.Helpers.decoded_request_body(req)
+        send(owner, {:document, body["document"]})
+        HTTPTest.json(%{"pages" => []})
+      end)
+
+      opts = [
+        provider_options: [
+          access_token: "test-token",
+          project_id: "test-project",
+          region: "us-central1"
+        ],
+        http_options: [adapter: {HTTPTest, __MODULE__}],
+        max_retries: 0
+      ]
+
+      for {ext, expected_type} <- [
             {".pdf", "application/pdf"},
             {".png", "image/png"},
             {".jpg", "image/jpeg"},
@@ -219,13 +235,14 @@ defmodule ReqLLM.OCRTest do
             {".webp", "image/webp"},
             {".xyz", "application/pdf"}
           ] do
-        path = Path.join(System.tmp_dir!(), "ocr_test#{ext}")
+        path = Path.join(directory, "document#{ext}")
         File.write!(path, @tiny_pdf)
-
-        result = OCR.ocr_file("invalid:model", path)
-        assert {:error, _} = result
-
-        File.rm!(path)
+        assert {:error, _} = OCR.ocr_file("invalid:model", path)
+        assert {:ok, %{pages: []}} = OCR.ocr_file(model, path, opts)
+        expected = "data:#{expected_type};base64,#{Base.encode64(@tiny_pdf)}"
+        assert_received {:document, document}
+        assert document == %{"type" => "document_url", "document_url" => expected}
+        refute_received {:document, _}
       end
     end
   end

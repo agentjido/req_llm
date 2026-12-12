@@ -10,20 +10,8 @@ defmodule ReqLLM.ProviderTest.ImageGeneration do
     provider = Keyword.fetch!(opts, :provider)
 
     quote bind_quoted: [provider: provider] do
-      use ExUnit.Case, async: false
-
-      import ExUnit.Case
-      import ReqLLM.Test.Helpers
-
-      alias ReqLLM.Test.ModelMatrix
-
-      @moduletag :coverage
-      @moduletag category: :image
-      @moduletag provider: provider
+      use ReqLLM.ProviderTest.MatrixCase, provider: provider, operation: :image
       @moduletag timeout: 180_000
-
-      @provider provider
-      @models ModelMatrix.models_for_provider(provider, operation: :image)
 
       for model_spec <- @models do
         @model_spec model_spec

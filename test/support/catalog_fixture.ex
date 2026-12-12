@@ -42,9 +42,24 @@ defmodule ReqLLM.Test.CatalogFixture do
 
   def load_legacy!(opts) do
     load = Function.capture(LLMDB, :load, 1)
+    on_exit(restore_legacy_catalog(load))
     {:ok, _} = load.(opts)
-    on_exit(fn -> {:ok, _} = load.([]) end)
     :ok
+  end
+
+  defp restore_legacy_catalog(load) do
+    store = LLMDB.Store
+
+    with true <- Code.ensure_loaded?(store),
+         true <- function_exported?(store, :get, 0),
+         true <- function_exported?(store, :put!, 2),
+         %{snapshot: snapshot, opts: opts} when is_map(snapshot) and is_list(opts) <-
+           Function.capture(store, :get, 0).() do
+      put = Function.capture(store, :put!, 2)
+      fn -> :ok = put.(snapshot, opts) end
+    else
+      _ -> fn -> {:ok, _} = load.([]) end
+    end
   end
 
   defp attributes(%LLMDB.Model{} = model) do

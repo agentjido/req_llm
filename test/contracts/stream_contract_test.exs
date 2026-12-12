@@ -11,12 +11,13 @@ defmodule ReqLLM.StreamContractTest do
 
   use ExUnit.Case, async: true
 
-  alias ReqLLM.Message.ContentPart
   alias ReqLLM.Response
   alias ReqLLM.StreamChunk
   alias ReqLLM.StreamEvent
   alias ReqLLM.StreamResponse
+  alias ReqLLM.Test.ReductionParity
   alias ReqLLM.Test.StreamContractFixtures, as: Fixtures
+  alias ReqLLM.Test.StreamExpectations
   alias ReqLLM.ToolCall
 
   @moduletag contract: :public_api
@@ -33,47 +34,6 @@ defmodule ReqLLM.StreamContractTest do
     :cached_tokens,
     :cache_creation_tokens
   ]
-
-  @streamed_usage_keys [
-    :add_reasoning_to_cost,
-    :billing_usage_complete,
-    :cache_creation,
-    :cache_creation_tokens,
-    :cache_read_tokens,
-    :cache_write_tokens,
-    :cache_write_tokens_by_ttl,
-    :cached_input,
-    :cached_tokens,
-    :image_usage,
-    :input,
-    :input_includes_cached,
-    :input_tokens,
-    :output,
-    :output_tokens,
-    :pricing,
-    :reasoning,
-    :reasoning_tokens,
-    :tool_usage,
-    :tool_use_input_tokens,
-    :total_tokens,
-    :usage_reported
-  ]
-
-  @buffered_usage_keys [
-    :cache_creation_tokens,
-    :cached_tokens,
-    :image_usage,
-    :input_tokens,
-    :output_tokens,
-    :pricing,
-    :reasoning_tokens,
-    :tool_usage,
-    :tool_use_input_tokens,
-    :total_tokens
-  ]
-
-  @hello_then_think [{:text, "Hello"}, {:thinking, "Think"}]
-  @think_then_hello [{:thinking, "Think"}, {:text, "Hello"}]
 
   for family <- @families do
     @family family
@@ -98,72 +58,11 @@ defmodule ReqLLM.StreamContractTest do
           chunks = @family |> start_stream(@scenario) |> Map.fetch!(:stream) |> Enum.to_list()
           expected = semantics(@family, @scenario)
           projected_finish = projected_finish_reason(@family, @scenario)
-          content = for %StreamChunk{type: :content, text: text} <- chunks, do: text
-          thinking = for %StreamChunk{type: :thinking, text: text} <- chunks, do: text
-          tool_chunks = Enum.filter(chunks, &(&1.type == :tool_call))
 
-          assert Enum.join(content) == expected.text
-          assert Enum.join(thinking) == expected.thinking
-
-          tokens = @family |> start_stream(@scenario) |> StreamResponse.tokens() |> Enum.to_list()
-          assert tokens == content
-          assert @family |> start_stream(@scenario) |> StreamResponse.text() == expected.text
-
-          streamed_tool_chunks =
-            @family |> start_stream(@scenario) |> StreamResponse.tool_calls() |> Enum.to_list()
-
-          assert Enum.map(streamed_tool_chunks, &chunk_shape/1) ==
-                   Enum.map(tool_chunks, &chunk_shape/1)
-
-          extracted = @family |> start_stream(@scenario) |> StreamResponse.extract_tool_calls()
-          assert Enum.map(extracted, &{&1.name, &1.arguments}) == expected.tool_calls
-
-          classify_response = start_stream(@family, @scenario)
-          classified = StreamResponse.classify(classify_response)
-
-          assert Map.delete(classified, :tool_calls) == %{
-                   type: if(expected.tool_calls == [], do: :final_answer, else: :tool_calls),
-                   text: expected.text,
-                   thinking: expected.thinking,
-                   finish_reason: projected_finish
-                 }
-
-          assert Enum.map(classified.tool_calls, &{&1.name, &1.arguments}) ==
-                   expected.tool_calls
-
-          assert StreamResponse.finish_reason(classify_response) == projected_finish
-          assert canonical_usage(StreamResponse.usage(classify_response)) == expected.usage
-          :ok = StreamResponse.close(classify_response)
-
-          events = @family |> start_stream(@scenario) |> StreamResponse.events() |> Enum.to_list()
-
-          assert Enum.map(events, & &1.type) == expected_events(@family, @scenario)
-          assert event_text(events, :text_delta) == Enum.join(content)
-          assert event_text(events, :reasoning_delta) == expected.thinking
-
-          assert for(%StreamEvent{type: :tool_call, data: data} <- events, do: tool_view(data)) ==
-                   expected.tool_calls
-
-          assert [%StreamEvent{data: usage}] = Enum.filter(events, &(&1.type == :usage))
-          assert canonical_usage(usage) == expected.usage
-
-          assert %StreamEvent{type: :finish, data: %{finish_reason: ^projected_finish}} =
-                   List.last(events)
-
-          assert {:ok, streamed} =
-                   @family |> start_stream(@scenario) |> StreamResponse.to_response()
-
-          assert response_semantics(streamed) == expected
-
-          owner = self()
-
-          assert {:ok, processed} =
-                   @family
-                   |> start_stream(@scenario)
-                   |> StreamResponse.process_stream(on_chunk: &send(owner, {:seen, &1}))
-
-          assert response_semantics(processed) == expected
-          assert Enum.map(drain_seen(), &chunk_shape/1) == expected_chunks(@family, @scenario)
+          assert_chunk_projections(@family, @scenario, chunks, expected)
+          assert_classification(@family, @scenario, expected, projected_finish)
+          assert_events(@family, @scenario, expected, projected_finish)
+          assert_materialization(@family, @scenario, expected)
         end
       end
     end
@@ -177,23 +76,17 @@ defmodule ReqLLM.StreamContractTest do
                    @family |> start_stream(@scenario) |> StreamResponse.to_response()
 
           buffered = buffered_response(@family, @scenario)
-          streamed_view = parity_view(streamed)
-          buffered_view = parity_view(buffered)
+          expected = StreamExpectations.differences(@family, @scenario)
+          {streamed_keys, buffered_keys} = expected.usage_keys
 
           assert response_semantics(buffered) ==
                    buffered_semantics(@family, @scenario)
 
           assert response_semantics(streamed) == semantics(@family, @scenario)
 
-          differences =
-            for key <- Map.keys(streamed_view),
-                streamed_view[key] != buffered_view[key],
-                into: %{},
-                do: {key, {streamed_view[key], buffered_view[key]}}
-
-          assert differences == expected_differences(@family, @scenario)
-          assert usage_keys(streamed) == @streamed_usage_keys
-          assert usage_keys(buffered) == buffered_usage_keys(@family)
+          assert ReductionParity.compare(streamed, buffered).differences == expected
+          assert usage_keys(streamed) == streamed_keys
+          assert usage_keys(buffered) == buffered_keys
         end
       end
     end
@@ -229,33 +122,14 @@ defmodule ReqLLM.StreamContractTest do
           |> Enum.to_list()
 
         assert Enum.map(events, & &1.type) == expected.events
-
-        case expected.error do
-          nil ->
-            assert %StreamEvent{type: :finish, data: %{finish_reason: :incomplete}} =
-                     List.last(events)
-
-          error ->
-            assert %StreamEvent{type: :error, data: data} = List.last(events)
-            assert error_view(data) == error
-        end
+        assert Enum.count(events, &StreamEvent.terminal?/1) == 1
 
         result =
           @family
           |> start_stream_events(Fixtures.error_stream_events(@family))
           |> StreamResponse.to_response()
 
-        case expected.error do
-          nil ->
-            assert {:ok, %Response{} = response} = result
-            assert response.finish_reason == :incomplete
-            assert Response.text(response) == "Hel"
-            assert response.usage == nil
-
-          error ->
-            assert {:error, reason} = result
-            assert error_view(reason) == error
-        end
+        assert_provider_result(@family, expected.error, List.last(events), result)
       end
 
       test "a transport failure after partial output raises from the raw stream and errors elsewhere" do
@@ -376,9 +250,103 @@ defmodule ReqLLM.StreamContractTest do
                  Enum.drop(expected_chunks(@family, :text), -1)
 
         assert StreamResponse.finish_reason(response) == :stop
+        ref = peer.ref
+        assert_receive {:peer_continued, ^ref}, 1_000
         :ok = StreamResponse.close(response)
       end
     end
+  end
+
+  defp assert_chunk_projections(family, scenario, chunks, expected) do
+    content = for %StreamChunk{type: :content, text: text} <- chunks, do: text
+    thinking = for %StreamChunk{type: :thinking, text: text} <- chunks, do: text
+    tool_chunks = Enum.filter(chunks, &(&1.type == :tool_call))
+
+    assert Enum.join(content) == expected.text
+    assert Enum.join(thinking) == expected.thinking
+
+    tokens = family |> start_stream(scenario) |> StreamResponse.tokens() |> Enum.to_list()
+    assert tokens == content
+    assert family |> start_stream(scenario) |> StreamResponse.text() == expected.text
+
+    streamed_tool_chunks =
+      family |> start_stream(scenario) |> StreamResponse.tool_calls() |> Enum.to_list()
+
+    assert Enum.map(streamed_tool_chunks, &chunk_shape/1) ==
+             Enum.map(tool_chunks, &chunk_shape/1)
+
+    extracted = family |> start_stream(scenario) |> StreamResponse.extract_tool_calls()
+    assert Enum.map(extracted, &{&1.name, &1.arguments}) == expected.tool_calls
+  end
+
+  defp assert_classification(family, scenario, expected, projected_finish) do
+    classify_response = start_stream(family, scenario)
+    classified = StreamResponse.classify(classify_response)
+
+    assert Map.delete(classified, :tool_calls) == %{
+             type: if(expected.tool_calls == [], do: :final_answer, else: :tool_calls),
+             text: expected.text,
+             thinking: expected.thinking,
+             finish_reason: projected_finish
+           }
+
+    assert Enum.map(classified.tool_calls, &{&1.name, &1.arguments}) ==
+             expected.tool_calls
+
+    assert StreamResponse.finish_reason(classify_response) == projected_finish
+    assert canonical_usage(StreamResponse.usage(classify_response)) == expected.usage
+    :ok = StreamResponse.close(classify_response)
+  end
+
+  defp assert_events(family, scenario, expected, projected_finish) do
+    events = family |> start_stream(scenario) |> StreamResponse.events() |> Enum.to_list()
+
+    assert Enum.count(events, &StreamEvent.terminal?/1) == 1
+    assert Enum.map(events, & &1.type) == expected_events(family, scenario)
+    assert event_text(events, :text_delta) == expected.text
+    assert event_text(events, :reasoning_delta) == expected.thinking
+
+    assert for(%StreamEvent{type: :tool_call, data: data} <- events, do: tool_view(data)) ==
+             expected.tool_calls
+
+    assert [%StreamEvent{data: usage}] = Enum.filter(events, &(&1.type == :usage))
+    assert canonical_usage(usage) == expected.usage
+
+    assert %StreamEvent{type: :finish, data: %{finish_reason: ^projected_finish}} =
+             List.last(events)
+  end
+
+  defp assert_materialization(family, scenario, expected) do
+    assert {:ok, streamed} =
+             family |> start_stream(scenario) |> StreamResponse.to_response()
+
+    assert response_semantics(streamed) == expected
+
+    owner = self()
+
+    assert {:ok, processed} =
+             family
+             |> start_stream(scenario)
+             |> StreamResponse.process_stream(on_chunk: &send(owner, {:seen, &1}))
+
+    assert response_semantics(processed) == expected
+    assert Enum.map(drain_seen(), &chunk_shape/1) == expected_chunks(family, scenario)
+  end
+
+  defp assert_provider_result(:google, nil, event, result) do
+    assert %StreamEvent{type: :finish, data: %{finish_reason: :incomplete}} = event
+    assert {:ok, %Response{} = response} = result
+    assert response.finish_reason == :incomplete
+    assert Response.text(response) == "Hel"
+    assert response.usage == nil
+  end
+
+  defp assert_provider_result(family, expected, event, result)
+       when family != :google and not is_nil(expected) do
+    assert %StreamEvent{type: :error, data: data} = event
+    assert error_view(data) == expected
+    assert {:error, reason} = result
+    assert error_view(reason) == expected
   end
 
   defp start_stream(family, scenario) do
@@ -386,50 +354,22 @@ defmodule ReqLLM.StreamContractTest do
   end
 
   defp start_stream_events(family, events, mode \\ :stream, scenario \\ :text) do
-    peer =
-      Fixtures.serve(
-        {mode, Fixtures.stream_content_type(family), Fixtures.encode_stream(family, events)}
-      )
-
-    {:ok, response} =
-      ReqLLM.stream_text(
-        Fixtures.model(family),
-        "Say hello",
-        Fixtures.request_options(family, peer.url) ++ Fixtures.scenario_options(scenario)
-      )
+    {response, _peer} =
+      Fixtures.serve_stream(family, events, Fixtures.scenario_options(scenario), mode)
 
     response
   end
 
   defp start_held_stream(family) do
-    events = Fixtures.truncated_stream_events(family)
-
-    peer =
-      Fixtures.serve(
-        {:hold, Fixtures.stream_content_type(family), Fixtures.encode_stream(family, events)}
-      )
-
-    {:ok, response} =
-      ReqLLM.stream_text(
-        Fixtures.model(family),
-        "Say hello",
-        Fixtures.request_options(family, peer.url)
-      )
-
-    {response, peer}
+    Fixtures.serve_stream(family, Fixtures.truncated_stream_events(family), [], :hold)
   end
 
   defp buffered_response(family, scenario) do
-    peer = Fixtures.serve({:json, Fixtures.buffered_body(family, scenario)})
-
-    {:ok, response} =
-      ReqLLM.generate_text(
-        Fixtures.model(family),
-        "Say hello",
-        Fixtures.request_options(family, peer.url) ++ Fixtures.scenario_options(scenario)
-      )
-
-    response
+    Fixtures.buffered_response(
+      family,
+      Fixtures.buffered_body(family, scenario),
+      Fixtures.scenario_options(scenario)
+    )
   end
 
   defp stream_server(%StreamResponse{}) do
@@ -489,48 +429,6 @@ defmodule ReqLLM.StreamContractTest do
       usage: canonical_usage(response.usage)
     }
   end
-
-  defp parity_view(%Response{} = response) do
-    %{
-      id: id_shape(response.id),
-      model: response.model,
-      object: response.object,
-      error: response.error,
-      stream?: response.stream?,
-      finish_reason: response.finish_reason,
-      provider_meta: response.provider_meta,
-      role: response.message.role,
-      content: normalize(response.message.content),
-      tool_calls:
-        Enum.map(
-          Response.tool_calls(response),
-          &{id_shape(&1.id), &1.type, &1.function.name, ToolCall.args_map(&1)}
-        ),
-      reasoning_details: normalize(response.message.reasoning_details),
-      message_metadata: normalize(response.message.metadata),
-      usage: canonical_usage(response.usage),
-      context_roles: Enum.map(response.context.messages, & &1.role),
-      context_last: normalize(List.last(response.context.messages).content)
-    }
-  end
-
-  defp normalize(%ContentPart{type: type, text: text}), do: {type, text}
-  defp normalize(%_{} = struct), do: struct |> Map.from_struct() |> normalize()
-  defp normalize(map) when is_map(map), do: Map.new(map, fn {k, v} -> {k, normalize(v)} end)
-  defp normalize(list) when is_list(list), do: Enum.map(list, &normalize/1)
-  defp normalize(value), do: value
-
-  defp id_shape(id) when is_binary(id) do
-    cond do
-      id =~ ~r/^resp_[0-9a-f]{16}$/ -> {:generated, "resp_"}
-      id =~ ~r/^google-\d+$/ -> {:generated, "google-"}
-      id =~ ~r/^call_\d+$/ -> {:generated, "call_"}
-      id =~ ~r/^tool_call_\d+$/ -> {:generated, "tool_call_"}
-      true -> id
-    end
-  end
-
-  defp id_shape(id), do: id
 
   defp error_view(nil), do: nil
   defp error_view(reason) when is_binary(reason), do: reason
@@ -611,24 +509,6 @@ defmodule ReqLLM.StreamContractTest do
     do: :stop
 
   defp projected_finish_reason(family, scenario), do: semantics(family, scenario).finish_reason
-
-  defp buffered_usage_keys(:openai_responses),
-    do: Enum.sort([:usage_reported | @buffered_usage_keys])
-
-  defp buffered_usage_keys(:anthropic),
-    do:
-      Enum.sort(
-        [:cache_creation_input_tokens, :cache_read_input_tokens, :usage_reported] ++
-          @buffered_usage_keys
-      )
-
-  defp buffered_usage_keys(:bedrock_converse),
-    do:
-      Enum.sort(
-        [:cache_read_tokens, :cache_write_tokens, :input_includes_cached] ++ @buffered_usage_keys
-      )
-
-  defp buffered_usage_keys(_family), do: @buffered_usage_keys
 
   defp content(text), do: {:content, text, []}
   defp meta(values, keys), do: {:meta, values, keys}
@@ -840,125 +720,6 @@ defmodule ReqLLM.StreamContractTest do
 
   defp family_events(:google, _scenario, output), do: output ++ [:provider_event]
   defp family_events(_family, _scenario, output), do: output
-
-  defp expected_differences(family, scenario) do
-    family
-    |> family_differences(scenario)
-    |> Map.merge(scenario_differences(family, scenario))
-  end
-
-  defp family_differences(:openai_chat, _scenario) do
-    %{
-      provider_meta: {%{}, %{"api_type" => "chat_completions", "object" => "chat.completion"}},
-      message_metadata: {%{response_id: "chatcmpl_1"}, %{}}
-    }
-  end
-
-  defp family_differences(:openai_responses, _scenario) do
-    %{
-      provider_meta:
-        {%{"object" => "response", "status" => "completed"},
-         %{"api_type" => "responses", "object" => "response", "status" => "completed"}}
-    }
-  end
-
-  defp family_differences(:anthropic, scenario) do
-    stop_reason = if scenario == :tool_call, do: "tool_use", else: "end_turn"
-
-    %{
-      provider_meta:
-        {%{"stop_reason" => stop_reason},
-         %{
-           "role" => "assistant",
-           "stop_reason" => stop_reason,
-           "stop_sequence" => nil,
-           "type" => "message"
-         }},
-      message_metadata: {%{response_id: "msg_1"}, %{}}
-    }
-  end
-
-  defp family_differences(:google, _scenario),
-    do: %{id: {{:generated, "resp_"}, {:generated, "google-"}}}
-
-  defp family_differences(:bedrock_converse, _scenario),
-    do: %{id: {{:generated, "resp_"}, "unknown"}}
-
-  defp scenario_differences(:openai_chat, :reasoning) do
-    detail = %{
-      format: "openai-reasoning-content-v1",
-      signature: nil,
-      provider: :openai,
-      encrypted?: false,
-      provider_data: nil
-    }
-
-    %{
-      usage: {base_usage(), %{base_usage() | reasoning_tokens: 2}},
-      reasoning_details:
-        {[
-           Map.merge(detail, %{index: 0, text: "Thi"}),
-           Map.merge(detail, %{index: 1, text: "nk"})
-         ], nil}
-    }
-  end
-
-  defp scenario_differences(:anthropic, :reasoning) do
-    detail = %{
-      index: 0,
-      format: "anthropic-thinking-v1",
-      signature: "sig_1",
-      text: "Think",
-      provider: :anthropic,
-      encrypted?: true,
-      provider_data: %{"type" => "thinking"}
-    }
-
-    blocks = [
-      %{"signature" => "sig_1", "thinking" => "Think", "type" => "thinking"},
-      %{"text" => "Hello", "type" => "text"}
-    ]
-
-    snapshot = fn content ->
-      %{content: content, tool_calls: nil, reasoning_details: [detail]}
-    end
-
-    %{
-      content: {@hello_then_think, @think_then_hello},
-      message_metadata:
-        {%{
-           response_id: "msg_1",
-           anthropic_content_snapshot: snapshot.(@hello_then_think),
-           anthropic_content_blocks: blocks
-         },
-         %{
-           anthropic_content_snapshot: snapshot.(@think_then_hello),
-           anthropic_content_blocks: blocks
-         }},
-      context_last: {@hello_then_think, @think_then_hello}
-    }
-  end
-
-  defp scenario_differences(:anthropic, :tool_call),
-    do: %{content: {[{:text, ""}], []}}
-
-  defp scenario_differences(:google, :tool_call) do
-    %{
-      tool_calls:
-        {[{{:generated, "call_"}, "function", "lookup", %{"q" => "elixir"}}],
-         [{{:generated, "tool_call_"}, "function", "lookup", %{"q" => "elixir"}}]}
-    }
-  end
-
-  defp scenario_differences(family, :reasoning)
-       when family in [:openai_responses, :google, :bedrock_converse] do
-    %{
-      content: {@hello_then_think, @think_then_hello},
-      context_last: {@hello_then_think, @think_then_hello}
-    }
-  end
-
-  defp scenario_differences(_family, _scenario), do: %{}
 
   defp expected_provider_error(:openai_chat) do
     %{

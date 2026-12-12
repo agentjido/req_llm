@@ -26,11 +26,8 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
   end
 
   setup_all do
-    for provider <- [DefaultProvider, BareProvider] do
-      assert {:ok, id} = ReqLLM.Providers.register(provider)
-      on_exit(fn -> ReqLLM.Providers.unregister(id) end)
-    end
-
+    ReqLLM.Test.ProviderRegistration.register_provider(DefaultProvider)
+    ReqLLM.Test.ProviderRegistration.register_provider(BareProvider)
     ReqLLM.Test.CatalogGatewayCatalog.install!()
   end
 
@@ -47,16 +44,8 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
   end
 
   test "registered provider takes priority over an executable catalog gateway", %{model: model} do
-    previous_provider = ReqLLM.Providers.get(:llmapi)
-
-    on_exit(fn ->
-      case previous_provider do
-        {:ok, provider} -> ReqLLM.Providers.register!(provider)
-        {:error, _} -> ReqLLM.Providers.unregister(:llmapi)
-      end
-    end)
-
-    assert {:ok, :llmapi} = ReqLLM.Providers.register(CatalogOverrideProvider)
+    ReqLLM.Test.ProviderRegistration.register_provider(CatalogOverrideProvider)
+    assert {:ok, CatalogOverrideProvider} = ReqLLM.Providers.get(:llmapi)
     object_contract = Map.fetch!(model.execution, :text)
     model = %{model | execution: Map.put(model.execution, :object, object_contract)}
 

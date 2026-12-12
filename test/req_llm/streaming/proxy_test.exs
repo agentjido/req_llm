@@ -3,6 +3,7 @@ defmodule ReqLLM.Streaming.ProxyTest do
 
   alias ReqLLM.Streaming.FinchClient
   alias ReqLLM.StreamResponse
+  alias ReqLLM.Test.LoopbackTLS
 
   setup do
     finch_config = [pools: %{default: [size: 1, count: 1]}]
@@ -108,7 +109,7 @@ defmodule ReqLLM.Streaming.ProxyTest do
   end
 
   test "streams through an HTTPS CONNECT tunnel with trusted TLS" do
-    {tls_options, cacerts} = tls_options()
+    {tls_options, cacerts} = LoopbackTLS.options(~c"provider.invalid")
     port = start_proxy(:https, tls_options: tls_options)
     auth = "Basic " <> Base.encode64("proxy-user:proxy-password")
 
@@ -124,8 +125,8 @@ defmodule ReqLLM.Streaming.ProxyTest do
   end
 
   test "rejects an untrusted certificate inside the CONNECT tunnel" do
-    {tls_options, _cacerts} = tls_options()
-    {_other_tls_options, other_cacerts} = tls_options()
+    {tls_options, _cacerts} = LoopbackTLS.options(~c"provider.invalid")
+    {_other_tls_options, other_cacerts} = LoopbackTLS.options(~c"provider.invalid")
     port = start_proxy(:untrusted, tls_options: tls_options)
 
     assert_raise ReqLLM.Error.API.Stream, ~r/tls_alert/, fn ->
@@ -138,7 +139,7 @@ defmodule ReqLLM.Streaming.ProxyTest do
   end
 
   test "rejects a trusted certificate for the wrong destination" do
-    {tls_options, cacerts} = tls_options()
+    {tls_options, cacerts} = LoopbackTLS.options(~c"provider.invalid")
     port = start_proxy(:wrong_host, tls_options: tls_options)
 
     assert_raise ReqLLM.Error.API.Stream, ~r/hostname_check_failed/, fn ->
@@ -380,20 +381,5 @@ defmodule ReqLLM.Streaming.ProxyTest do
       )
 
     transport.close(socket)
-  end
-
-  defp tls_options do
-    chain = %{
-      root: [key: {:namedCurve, :secp256r1}, digest: :sha256],
-      intermediates: [],
-      peer: [
-        key: {:namedCurve, :secp256r1},
-        digest: :sha256,
-        extensions: [{:Extension, {2, 5, 29, 17}, false, [{:dNSName, ~c"provider.invalid"}]}]
-      ]
-    }
-
-    data = :public_key.pkix_test_data(%{server_chain: chain, client_chain: chain})
-    {Keyword.take(data[:server_config], [:cert, :key]), data[:client_config][:cacerts]}
   end
 end

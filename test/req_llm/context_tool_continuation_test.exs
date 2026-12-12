@@ -64,16 +64,15 @@ defmodule ReqLLM.ContextToolContinuationTest do
       base_context: base_context,
       first_result: first_result,
       native_result: native_result,
-      second_result: second_result
+      second_result: second_result,
+      results: [second_result, native_result, first_result]
     }
   end
 
   describe "append_tool_exchange/3" do
     test "appends canonical messages in assistant call order", setup do
-      results = [setup.second_result, setup.native_result, setup.first_result]
-
       assert {:ok, context} =
-               Context.append_tool_exchange(setup.base_context, setup.assistant, results)
+               Context.append_tool_exchange(setup.base_context, setup.assistant, setup.results)
 
       assert [user, assistant, first_result, native_result, second_result] = context.messages
       assert user == hd(setup.base_context.messages)
@@ -94,6 +93,11 @@ defmodule ReqLLM.ContextToolContinuationTest do
       assert assistant.metadata == setup.assistant.metadata
       assert assistant.reasoning_details == setup.assistant.reasoning_details
       assert length(assistant.tool_calls) == 4
+
+      next = Context.assistant("", tool_calls: [{"get_time", %{}, id: "call_3"}])
+      result = Context.tool_result("call_3", "get_time", "11:00 CEST")
+      assert {:ok, continued} = Context.append_tool_exchange(context, next, [result])
+      assert continued.messages == context.messages ++ [next, result]
     end
 
     test "produces equal contexts from a message, response, or merged response context", setup do
@@ -104,17 +108,16 @@ defmodule ReqLLM.ContextToolContinuationTest do
         message: setup.assistant
       }
 
-      results = [setup.second_result, setup.native_result, setup.first_result]
       merged_context = Context.merge_response(setup.base_context, response).context
 
       assert {:ok, from_message} =
-               Context.append_tool_exchange(setup.base_context, setup.assistant, results)
+               Context.append_tool_exchange(setup.base_context, setup.assistant, setup.results)
 
       assert {:ok, from_response} =
-               Context.append_tool_exchange(setup.base_context, response, results)
+               Context.append_tool_exchange(setup.base_context, response, setup.results)
 
       assert {:ok, from_merged_context} =
-               Context.append_tool_exchange(merged_context, response, results)
+               Context.append_tool_exchange(merged_context, response, setup.results)
 
       assert from_message == from_response
       assert from_response == from_merged_context
@@ -134,72 +137,34 @@ defmodule ReqLLM.ContextToolContinuationTest do
     end
 
     test "rejects duplicate result IDs", setup do
-      assert_exchange_error(
-        :duplicate_tool_results,
-        Context.append_tool_exchange(
-          setup.base_context,
-          setup.assistant,
-          [
-            setup.first_result,
-            setup.first_result,
-            setup.native_result,
-            setup.second_result
-          ]
-        )
-      )
+      results = [setup.first_result, setup.first_result, setup.native_result, setup.second_result]
+      error = assert_result_error(setup, results, :duplicate_tool_results)
+      assert error[:ids] == ["call_1"]
     end
 
     test "rejects missing results", setup do
-      assert_exchange_error(
-        :missing_tool_results,
-        Context.append_tool_exchange(
-          setup.base_context,
-          setup.assistant,
-          [setup.first_result]
-        )
-      )
+      error = assert_result_error(setup, [setup.first_result], :missing_tool_results)
+      assert error[:ids] == ["native_1", "call_2"]
     end
 
     test "rejects invalid results", setup do
-      assert_exchange_error(
-        :invalid_tool_results,
-        Context.append_tool_exchange(
-          setup.base_context,
-          setup.assistant,
-          [Context.user("not a tool result"), setup.second_result]
-        )
-      )
-
-      assert_exchange_error(
-        :invalid_tool_results,
-        Context.append_tool_exchange(setup.base_context, setup.assistant, :not_a_list)
-      )
+      results = [Context.user("not a tool result"), setup.second_result]
+      error = assert_result_error(setup, results, :invalid_tool_results)
+      assert error[:index] == 0
+      assert_result_error(setup, :not_a_list, :invalid_tool_results)
     end
 
     test "rejects results for unknown calls", setup do
-      unknown_result = Context.tool_result("unknown_call", "unknown_tool", "unknown")
-
-      assert_exchange_error(
-        :unknown_tool_results,
-        Context.append_tool_exchange(
-          setup.base_context,
-          setup.assistant,
-          [setup.first_result, unknown_result]
-        )
-      )
+      unknown = Context.tool_result("unknown_call", "unknown_tool", "unknown")
+      error = assert_result_error(setup, [setup.first_result, unknown], :unknown_tool_results)
+      assert error[:ids] == ["unknown_call"]
     end
 
     test "rejects result names that do not match their calls", setup do
       mismatched = %{setup.first_result | name: "get_time"}
-
-      assert_exchange_error(
-        :mismatched_tool_results,
-        Context.append_tool_exchange(
-          setup.base_context,
-          setup.assistant,
-          [mismatched, setup.native_result, setup.second_result]
-        )
-      )
+      results = [mismatched, setup.native_result, setup.second_result]
+      error = assert_result_error(setup, results, :mismatched_tool_results)
+      assert error[:mismatches] == [%{id: "call_1", expected: "get_weather", actual: "get_time"}]
     end
 
     test "rejects duplicate or invalid assistant calls", setup do
@@ -263,14 +228,10 @@ defmodule ReqLLM.ContextToolContinuationTest do
     test "rejects noncanonical tool-result content", setup do
       invalid_result = %{setup.first_result | content: [%{type: :text, text: "raw map"}]}
 
-      assert_exchange_error(
-        :invalid_tool_results,
-        Context.append_tool_exchange(
-          setup.base_context,
-          setup.assistant,
-          [invalid_result, setup.second_result]
-        )
-      )
+      error =
+        assert_result_error(setup, [invalid_result, setup.second_result], :invalid_tool_results)
+
+      assert error[:index] == 0
     end
 
     test "rejects a different pending assistant tool turn", setup do
@@ -344,6 +305,11 @@ defmodule ReqLLM.ContextToolContinuationTest do
     end
   end
 
+  defp assert_result_error(setup, results, kind) do
+    result = Context.append_tool_exchange(setup.base_context, setup.assistant, results)
+    assert_exchange_error(kind, result)
+  end
+
   defp assert_exchange_error(expected_kind, result) do
     assert {:error,
             %Error{
@@ -352,5 +318,6 @@ defmodule ReqLLM.ContextToolContinuationTest do
             }} = result
 
     assert error_context[:kind] == expected_kind
+    error_context
   end
 end

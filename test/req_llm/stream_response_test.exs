@@ -4,32 +4,27 @@ defmodule ReqLLM.StreamResponseTest.Helpers do
 
   alias ReqLLM.{Context, StreamChunk, StreamResponse, StreamResponse.MetadataHandle, ToolCall}
 
-  @doc """
-  Assert multiple struct fields at once for cleaner tests.
-  """
-  def assert_fields(struct, expected_fields) when is_list(expected_fields) do
-    Enum.each(expected_fields, fn {field, expected_value} ->
-      actual_value = Map.get(struct, field)
-
-      assert actual_value == expected_value,
-             "Expected #{field} to be #{inspect(expected_value)}, got #{inspect(actual_value)}"
-    end)
-  end
-
   def create_stream_response(opts \\ []) do
+    opts = Map.new(opts)
+
     defaults = %{
       stream: Stream.cycle([StreamChunk.text("hello")]) |> Stream.take(1),
-      metadata_handle:
-        create_metadata_handle(%{
-          usage: %{input_tokens: 5, output_tokens: 10},
-          finish_reason: :stop
-        }),
       cancel: fn -> :ok end,
       model: %LLMDB.Model{provider: :test, id: "test-model"},
       context: Context.new([Context.system("Test")])
     }
 
-    struct!(StreamResponse, Map.merge(defaults, Map.new(opts)))
+    attrs =
+      defaults
+      |> Map.merge(opts)
+      |> Map.put_new_lazy(:metadata_handle, fn ->
+        create_metadata_handle(%{
+          usage: %{input_tokens: 5, output_tokens: 10},
+          finish_reason: :stop
+        })
+      end)
+
+    struct!(StreamResponse, attrs)
   end
 
   def create_metadata_handle(data_or_fun) do
@@ -41,7 +36,25 @@ defmodule ReqLLM.StreamResponseTest.Helpers do
       end
 
     {:ok, handle} = MetadataHandle.start_link(fetch_fun)
+    ExUnit.Callbacks.on_exit(fn -> MetadataHandle.stop(handle) end)
     handle
+  end
+
+  def pending_metadata do
+    parent = self()
+    ref = make_ref()
+
+    handle =
+      create_metadata_handle(fn ->
+        send(parent, {:collecting, ref, self()})
+
+        receive do
+          {:finish, metadata} -> metadata
+        end
+      end)
+
+    assert_receive {:collecting, ^ref, worker}, 1_000
+    {handle, worker, Process.monitor(worker)}
   end
 
   def create_cancel_function(ref \\ make_ref()) do
@@ -69,6 +82,7 @@ defmodule ReqLLM.StreamResponseTest do
   @moduletag contract: :public_api
 
   import ReqLLM.StreamResponseTest.Helpers
+  import ReqLLM.Test.StreamResponseHelpers, only: [argument_fragment: 2]
 
   alias ReqLLM.{
     Context,
@@ -100,11 +114,13 @@ defmodule ReqLLM.StreamResponseTest do
           stream: stream
         )
 
-      assert_fields(stream_response,
-        context: context,
-        model: model,
-        stream: stream
-      )
+      assert %StreamResponse{
+               context: ^context,
+               model: ^model,
+               stream: ^stream,
+               metadata_handle: ^metadata_handle,
+               cancel: ^cancel_fn
+             } = stream_response
 
       assert is_function(stream_response.cancel, 0)
       assert is_pid(stream_response.metadata_handle)
@@ -526,17 +542,13 @@ defmodule ReqLLM.StreamResponseTest do
 
   describe "close/1 lifecycle" do
     test "stops pending metadata collection and is idempotent" do
-      metadata_handle =
-        create_metadata_handle(fn ->
-          receive do
-            :finish -> %{finish_reason: :stop}
-          end
-        end)
+      {metadata_handle, worker, monitor} = pending_metadata()
 
       stream_response = create_stream_response(metadata_handle: metadata_handle)
 
       assert :ok = StreamResponse.close(stream_response)
       refute Process.alive?(metadata_handle)
+      assert_receive {:DOWN, ^monitor, :process, ^worker, :killed}, 1_000
       assert :ok = StreamResponse.close(stream_response)
     end
 
@@ -554,26 +566,48 @@ defmodule ReqLLM.StreamResponseTest do
   end
 
   describe "MetadataHandle lifecycle" do
+    test "a timed out reader can still retrieve the cached result" do
+      {handle, worker, monitor} = pending_metadata()
+      assert {:timeout, _} = catch_exit(MetadataHandle.await(handle, 0))
+      send(worker, {:finish, %{finish_reason: :stop}})
+
+      assert MetadataHandle.await(handle, 1_000) == %{finish_reason: :stop}
+      assert_receive {:DOWN, ^monitor, :process, ^worker, :normal}, 1_000
+      assert MetadataHandle.await(handle, 1_000) == %{finish_reason: :stop}
+      assert :ok = MetadataHandle.stop(handle)
+    end
+
+    test "a failed collector logs the error and caches an empty map" do
+      for {fetch, expected, detail} <- [
+            {fn -> raise "test metadata failure" end, "Metadata collection failed",
+             "test metadata failure"},
+            {fn -> exit(:collector_stopped) end, "Metadata collection exited",
+             "collector_stopped"}
+          ] do
+        log =
+          ExUnit.CaptureLog.capture_log(fn ->
+            handle = create_metadata_handle(fetch)
+            assert MetadataHandle.await(handle, 1_000) == %{}
+            assert MetadataHandle.await(handle, 1_000) == %{}
+            assert :ok = MetadataHandle.stop(handle)
+          end)
+
+        assert log =~ expected
+        assert log =~ detail
+      end
+    end
+
     test "stop/1 terminates an in-progress collector" do
-      metadata_handle =
-        create_metadata_handle(fn ->
-          receive do
-            :finish -> %{}
-          end
-        end)
+      {metadata_handle, worker, monitor} = pending_metadata()
 
       assert :ok = MetadataHandle.stop(metadata_handle)
       refute Process.alive?(metadata_handle)
+      assert_receive {:DOWN, ^monitor, :process, ^worker, :killed}, 1_000
       assert :ok = MetadataHandle.stop(metadata_handle)
     end
 
     test "stop/1 is safe for concurrent callers" do
-      metadata_handle =
-        create_metadata_handle(fn ->
-          receive do
-            :finish -> %{}
-          end
-        end)
+      {metadata_handle, worker, monitor} = pending_metadata()
 
       parent = self()
 
@@ -592,7 +626,8 @@ defmodule ReqLLM.StreamResponseTest do
       Enum.each(caller_pids, fn caller_pid -> assert_receive {:ready, ^caller_pid} end)
       Enum.each(caller_pids, &send(&1, :stop))
 
-      assert Enum.map(callers, &Task.await(&1)) == List.duplicate(:ok, 100)
+      assert Task.await_many(callers) == List.duplicate(:ok, 100)
+      assert_receive {:DOWN, ^monitor, :process, ^worker, :killed}, 1_000
       refute Process.alive?(metadata_handle)
     end
   end
@@ -691,12 +726,8 @@ defmodule ReqLLM.StreamResponseTest do
           index: 1
         }),
         # Simulate fragmented arguments
-        StreamChunk.meta(%{
-          tool_call_args: %{index: 1, fragment: ~s({"operation":"add",)}
-        }),
-        StreamChunk.meta(%{
-          tool_call_args: %{index: 1, fragment: ~s("operands":[2,2]})}
-        })
+        argument_fragment(1, ~s({"operation":"add",)),
+        argument_fragment(1, ~s("operands":[2,2]}))
       ]
 
       stream_response = create_stream_response(stream: chunks)
@@ -848,7 +879,7 @@ defmodule ReqLLM.StreamResponseTest do
         StreamChunk.text("Hello"),
         StreamChunk.thinking("Let me think"),
         StreamChunk.tool_call("search", %{}, %{id: "call-1", index: 0}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: ~s({"q":"test"})}})
+        argument_fragment(0, ~s({"q":"test"}))
       ]
 
       stream_response = create_stream_response(stream: chunks)
@@ -945,8 +976,8 @@ defmodule ReqLLM.StreamResponseTest do
     test "handles invalid JSON in argument fragments gracefully" do
       chunks = [
         StreamChunk.tool_call("broken_tool", %{}, %{id: "call-1", index: 0}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: "{invalid json}"}}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: " more invalid}"}})
+        argument_fragment(0, "{invalid json}"),
+        argument_fragment(0, " more invalid}")
       ]
 
       stream_response = create_stream_response(stream: chunks)
@@ -970,35 +1001,22 @@ defmodule ReqLLM.StreamResponseTest do
       chunks = [
         StreamChunk.tool_call("tool1", %{}, %{id: "call-1", index: 0}),
         StreamChunk.tool_call("tool2", %{}, %{id: "call-2", index: 1}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: "{\"key\":"}}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: "\"value1\"}"}}),
-        StreamChunk.meta(%{tool_call_args: %{index: 1, fragment: "{\"key\":"}}),
-        StreamChunk.meta(%{tool_call_args: %{index: 1, fragment: "\"value2\"}"}})
+        argument_fragment(0, "{\"key\":"),
+        argument_fragment(0, "\"value1\"}"),
+        argument_fragment(1, "{\"key\":"),
+        argument_fragment(1, "\"value2\"}")
       ]
 
       stream_response = create_stream_response(stream: chunks)
 
       {:ok, response} = StreamResponse.process_stream(stream_response)
 
-      # Response should have both tool calls with correct arguments
-      assert length(Response.tool_calls(response)) == 2
+      assert [
+               %ToolCall{id: "call-1", function: %{name: "tool1", arguments: args1}},
+               %ToolCall{id: "call-2", function: %{name: "tool2", arguments: args2}}
+             ] = Response.tool_calls(response)
 
-      tool1 =
-        Enum.find(Response.tool_calls(response), fn
-          %ReqLLM.ToolCall{function: %{name: "tool1"}} -> true
-          _ -> false
-        end)
-
-      assert %ReqLLM.ToolCall{id: "call-1", function: %{arguments: args1}} = tool1
       assert Jason.decode!(args1) == %{"key" => "value1"}
-
-      tool2 =
-        Enum.find(Response.tool_calls(response), fn
-          %ReqLLM.ToolCall{function: %{name: "tool2"}} -> true
-          _ -> false
-        end)
-
-      assert %ReqLLM.ToolCall{id: "call-2", function: %{arguments: args2}} = tool2
       assert Jason.decode!(args2) == %{"key" => "value2"}
     end
 
@@ -1180,29 +1198,19 @@ defmodule ReqLLM.StreamResponseTest do
     test "handles concurrent stream consumption and metadata collection" do
       chunks = text_chunks(Enum.map(1..100, &"chunk #{&1} "))
 
-      # Simulate slow metadata collection
-      metadata_handle =
-        create_metadata_handle(fn ->
-          Process.sleep(10)
-          %{usage: %{tokens: 100}, finish_reason: :stop}
-        end)
+      {handle, worker, monitor} = pending_metadata()
+      response = create_stream_response(stream: chunks, metadata_handle: handle)
 
-      stream_response =
-        create_stream_response(
-          stream: chunks,
-          metadata_handle: metadata_handle
-        )
-
-      # Test text collection and usage from same process
-      text = StreamResponse.text(stream_response)
-
-      # Create fresh stream_response for usage test
-      metadata_handle2 = create_metadata_handle(%{usage: %{tokens: 100}, finish_reason: :stop})
-      stream_response2 = create_stream_response(metadata_handle: metadata_handle2)
-      usage = StreamResponse.usage(stream_response2)
-
+      text = StreamResponse.text(response)
       assert String.starts_with?(text, "chunk 1 chunk 2")
-      assert usage == %{tokens: 100}
+      assert text == Enum.map_join(1..100, &"chunk #{&1} ")
+      assert Process.alive?(worker)
+      send(worker, {:finish, %{usage: %{tokens: 100}, finish_reason: :stop}})
+
+      assert StreamResponse.usage(response) == %{tokens: 100}
+      assert StreamResponse.finish_reason(response) == :stop
+      assert_receive {:DOWN, ^monitor, :process, ^worker, :normal}, 1_000
+      assert :ok = StreamResponse.close(response)
     end
 
     test "property: tokens stream followed by join equals text/1" do
@@ -1248,7 +1256,7 @@ defmodule ReqLLM.StreamResponseTest do
       chunks = [
         StreamChunk.text("I'll help with that."),
         StreamChunk.tool_call("get_weather", %{}, %{id: "call_123", index: 0}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: ~s({"city": "NYC"})}}),
+        argument_fragment(0, ~s({"city": "NYC"})),
         StreamChunk.meta(%{finish_reason: "tool_calls"})
       ]
 
@@ -1283,7 +1291,7 @@ defmodule ReqLLM.StreamResponseTest do
       chunks = [
         StreamChunk.text("I searched the web."),
         StreamChunk.tool_call("web_search_call", %{}, %{id: "ws_1", index: 0, builtin?: true}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: ~s({"query":"elixir"})}}),
+        argument_fragment(0, ~s({"query":"elixir"})),
         StreamChunk.meta(%{finish_reason: "stop"})
       ]
 
@@ -1309,10 +1317,10 @@ defmodule ReqLLM.StreamResponseTest do
       chunks = [
         StreamChunk.tool_call("get_weather", %{}, %{id: "call_1", index: 0}),
         StreamChunk.tool_call("get_time", %{}, %{id: "call_2", index: 1}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: ~s({"city":)}}),
-        StreamChunk.meta(%{tool_call_args: %{index: 1, fragment: ~s({"timezone":)}}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: ~s( "NYC"})}}),
-        StreamChunk.meta(%{tool_call_args: %{index: 1, fragment: ~s( "UTC"})}})
+        argument_fragment(0, ~s({"city":)),
+        argument_fragment(1, ~s({"timezone":)),
+        argument_fragment(0, ~s( "NYC"})),
+        argument_fragment(1, ~s( "UTC"}))
       ]
 
       stream_response = create_stream_response(stream: chunks)
@@ -1356,7 +1364,7 @@ defmodule ReqLLM.StreamResponseTest do
     test "classifies as :tool_calls even without finish_reason if tool calls present" do
       chunks = [
         StreamChunk.tool_call("search", %{}, %{id: "call_1", index: 0}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: ~s({"q": "test"})}})
+        argument_fragment(0, ~s({"q": "test"}))
       ]
 
       stream_response = create_stream_response(stream: chunks)
@@ -1369,7 +1377,7 @@ defmodule ReqLLM.StreamResponseTest do
     test "handles finish_reason :tool_use (Anthropic style)" do
       chunks = [
         StreamChunk.tool_call("calculator", %{}, %{id: "tc_1", index: 0}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: "{}"}}),
+        argument_fragment(0, "{}"),
         StreamChunk.meta(%{finish_reason: "tool_use"})
       ]
 
@@ -1383,7 +1391,7 @@ defmodule ReqLLM.StreamResponseTest do
     test "handles malformed JSON in tool call args gracefully" do
       chunks = [
         StreamChunk.tool_call("broken_tool", %{}, %{id: "call_1", index: 0}),
-        StreamChunk.meta(%{tool_call_args: %{index: 0, fragment: "{not valid json"}}),
+        argument_fragment(0, "{not valid json"),
         StreamChunk.meta(%{finish_reason: "tool_calls"})
       ]
 

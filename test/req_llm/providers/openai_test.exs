@@ -16,6 +16,58 @@ defmodule ReqLLM.Providers.OpenAITest do
   alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.OpenAI
 
+  defp chat_model do
+    %LLMDB.Model{
+      provider: :openai,
+      id: "chat-test-model",
+      limits: %{output: 4096},
+      extra: %{wire: %{protocol: "openai_chat"}}
+    }
+  end
+
+  defp assert_responses_input(body) do
+    assert [
+             %{
+               "role" => "system",
+               "content" => [%{"type" => "input_text", "text" => "You are a helpful assistant."}]
+             },
+             %{
+               "role" => "user",
+               "content" => [%{"type" => "input_text", "text" => "Hello, how are you?"}]
+             }
+           ] = body["input"]
+
+    refute Map.has_key?(body, "messages")
+    refute Map.has_key?(body, "max_tokens")
+  end
+
+  defp streaming_body(model, path, options \\ []) do
+    opts = [api_key: "test-key"] ++ options ++ [stream: true]
+
+    assert {:ok, %Request{url: ^path, method: :post} = request} =
+             OpenAI.prepare_request(:chat, model, context_fixture(), opts)
+
+    body = decoded_request_body(request)
+    assert body["stream"] == true
+    assert body["model"] == model.id
+
+    case path do
+      "/responses" ->
+        assert_responses_input(body)
+
+      "/chat/completions" ->
+        assert body["messages"] == [
+                 %{"role" => "system", "content" => "You are a helpful assistant."},
+                 %{"role" => "user", "content" => "Hello, how are you?"}
+               ]
+
+        refute Map.has_key?(body, "input")
+        refute Map.has_key?(body, "max_output_tokens")
+    end
+
+    body
+  end
+
   describe "request preparation & pipeline wiring" do
     test "prepare_request merges custom Finch options with the request timeout" do
       {:ok, model} = ReqLLM.model(%{provider: :openai, id: "gpt-4-turbo"})
@@ -86,37 +138,21 @@ defmodule ReqLLM.Providers.OpenAITest do
       end)
     end
 
-    test "prepare_request routes gpt-4o models to Responses API" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
+    for {family, id} <- [
+          {"gpt-4o", "gpt-4o"},
+          {"gpt-4.1", "gpt-4.1-mini"},
+          {"codex", "gpt-5.3-codex"}
+        ] do
+      test "prepare_request routes #{family} models to Responses API" do
+        {:ok, model} = ReqLLM.model("openai:" <> unquote(id))
 
-      {:ok, request} = OpenAI.prepare_request(:chat, model, context, [])
+        assert {:ok, %Request{url: "/responses", method: :post} = request} =
+                 OpenAI.prepare_request(:chat, model, context_fixture(), [])
 
-      assert %Request{} = request
-      assert request.url == "/responses"
-      assert request.method == :post
-    end
-
-    test "prepare_request routes gpt-4.1 models to Responses API" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4.1-mini")
-      context = context_fixture()
-
-      {:ok, request} = OpenAI.prepare_request(:chat, model, context, [])
-
-      assert %Request{} = request
-      assert request.url == "/responses"
-      assert request.method == :post
-    end
-
-    test "prepare_request routes codex models to Responses API" do
-      {:ok, model} = ReqLLM.model("openai:gpt-5.3-codex")
-      context = context_fixture()
-
-      {:ok, request} = OpenAI.prepare_request(:chat, model, context, [])
-
-      assert %Request{} = request
-      assert request.url == "/responses"
-      assert request.method == :post
+        body = decoded_request_body(request)
+        assert body["model"] == unquote(id)
+        assert_responses_input(body)
+      end
     end
 
     test "prepare_request uses json transcription format for gpt-4o transcribe variants" do
@@ -220,96 +256,38 @@ defmodule ReqLLM.Providers.OpenAITest do
     end
 
     test "streaming prepare_request defaults chat max_tokens from model output limit" do
-      model = %LLMDB.Model{
-        provider: :openai,
-        id: "chat-test-model",
-        limits: %{output: 4096},
-        extra: %{wire: %{protocol: "openai_chat"}}
-      }
-
-      context = context_fixture()
-
-      {:ok, request} =
-        OpenAI.prepare_request(:chat, model, context, api_key: "test-key", stream: true)
-
-      body = decoded_request_body(request)
+      model = chat_model()
+      body = streaming_body(model, "/chat/completions")
       assert body["max_tokens"] == model.limits.output
     end
 
     test "streaming prepare_request preserves explicit chat max_tokens" do
-      model = %LLMDB.Model{
-        provider: :openai,
-        id: "chat-test-model",
-        limits: %{output: 4096},
-        extra: %{wire: %{protocol: "openai_chat"}}
-      }
-
-      context = context_fixture()
-
-      {:ok, request} =
-        OpenAI.prepare_request(:chat, model, context,
-          api_key: "test-key",
-          max_tokens: 123,
-          stream: true
-        )
-
-      body = decoded_request_body(request)
+      body = streaming_body(chat_model(), "/chat/completions", max_tokens: 123)
       assert body["max_tokens"] == 123
     end
 
     test "streaming prepare_request defaults responses max_output_tokens from model output limit" do
       model = ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o")
-      context = context_fixture()
-
-      {:ok, request} =
-        OpenAI.prepare_request(:chat, model, context, api_key: "test-key", stream: true)
-
-      body = decoded_request_body(request)
+      body = streaming_body(model, "/responses")
       assert body["max_output_tokens"] == model.limits.output
     end
 
     test "streaming prepare_request preserves explicit responses max_completion_tokens" do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
-
-      {:ok, request} =
-        OpenAI.prepare_request(:chat, model, context,
-          api_key: "test-key",
-          max_completion_tokens: 456,
-          stream: true
-        )
-
-      body = decoded_request_body(request)
+      body = streaming_body(model, "/responses", max_completion_tokens: 456)
       assert body["max_output_tokens"] == 456
+      refute Map.has_key?(body, "max_completion_tokens")
     end
 
     test "streaming prepare_request preserves explicit responses max_output_tokens" do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
-
-      {:ok, request} =
-        OpenAI.prepare_request(:chat, model, context,
-          api_key: "test-key",
-          max_output_tokens: 789,
-          stream: true
-        )
-
-      body = decoded_request_body(request)
+      body = streaming_body(model, "/responses", max_output_tokens: 789)
       assert body["max_output_tokens"] == 789
     end
 
     test "streaming prepare_request accepts translated reasoning effort strings" do
       {:ok, model} = ReqLLM.model("openai:gpt-5-nano")
-      context = context_fixture()
-
-      {:ok, request} =
-        OpenAI.prepare_request(:chat, model, context,
-          api_key: "test-key",
-          reasoning_effort: "low",
-          stream: true
-        )
-
-      body = decoded_request_body(request)
+      body = streaming_body(model, "/responses", reasoning_effort: "low")
       assert body["reasoning"] == %{"effort" => "low"}
     end
 
@@ -433,6 +411,10 @@ defmodule ReqLLM.Providers.OpenAITest do
       assert %Request{} = request
       assert request.url == "/chat/completions"
       assert request.method == :post
+      body = decoded_request_body(request)
+      assert body["model"] == "gpt-5.3-codex"
+      assert [%{"role" => "system"}, %{"role" => "user"}] = body["messages"]
+      refute Map.has_key?(body, "input")
     end
 
     test "prepare_request creates configured embedding request" do
@@ -669,123 +651,60 @@ defmodule ReqLLM.Providers.OpenAITest do
   end
 
   describe "body encoding & context translation" do
-    test "build_body for chat with tools but no tool_choice" do
+    defp chat_with_tool(tool, options \\ []) do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
+      opts = [api_mod: OpenAI.ChatAPI, stream: false, tools: [tool]] ++ options
+      body = OpenAI.build_body(:chat, model, context_fixture(), opts) |> json_body()
+      assert [%{"type" => "function", "function" => function}] = body["tools"]
+      assert function["name"] == tool.name
+      assert function["description"] == tool.description
+      body
+    end
 
+    defp specific_tool do
+      ReqLLM.Tool.new!(
+        name: "specific_tool",
+        description: "A specific tool",
+        parameter_schema: [value: [type: :string, required: true, doc: "A value parameter"]],
+        callback: fn _ -> {:ok, "result"} end
+      )
+    end
+
+    test "build_body for chat with tools but no tool_choice" do
       tool =
         ReqLLM.Tool.new!(
           name: "test_tool",
           description: "A test tool",
-          parameter_schema: [
-            name: [type: :string, required: true, doc: "A name parameter"]
-          ],
+          parameter_schema: [name: [type: :string, required: true, doc: "A name parameter"]],
           callback: fn _ -> {:ok, "result"} end
         )
 
-      decoded =
-        OpenAI.build_body(:chat, model, context,
-          api_mod: OpenAI.ChatAPI,
-          stream: false,
-          tools: [tool]
-        )
-        |> json_body()
+      body = chat_with_tool(tool)
 
-      assert is_list(decoded["tools"])
-      assert length(decoded["tools"]) == 1
-      refute Map.has_key?(decoded, "tool_choice")
+      assert [
+               %{
+                 "function" => %{"name" => "test_tool", "parameters" => %{"required" => ["name"]}}
+               }
+             ] = body["tools"]
 
-      [encoded_tool] = decoded["tools"]
-      assert encoded_tool["function"]["name"] == "test_tool"
+      refute Map.has_key?(body, "tool_choice")
     end
 
     test "build_body for chat with tools and tool_choice" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
+      choice = %{type: "function", function: %{name: "specific_tool"}}
+      body = chat_with_tool(specific_tool(), tool_choice: choice)
 
-      tool =
-        ReqLLM.Tool.new!(
-          name: "specific_tool",
-          description: "A specific tool",
-          parameter_schema: [
-            value: [type: :string, required: true, doc: "A value parameter"]
-          ],
-          callback: fn _ -> {:ok, "result"} end
-        )
-
-      tool_choice = %{type: "function", function: %{name: "specific_tool"}}
-
-      decoded =
-        OpenAI.build_body(:chat, model, context,
-          api_mod: OpenAI.ChatAPI,
-          stream: false,
-          tools: [tool],
-          tool_choice: tool_choice
-        )
-        |> json_body()
-
-      assert is_list(decoded["tools"])
-
-      assert decoded["tool_choice"] == %{
+      assert body["tool_choice"] == %{
                "type" => "function",
                "function" => %{"name" => "specific_tool"}
              }
     end
 
-    test "build_body for chat with tool_choice as string" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "specific_tool",
-          description: "A specific tool",
-          parameter_schema: [
-            value: [type: :string, required: true, doc: "A value parameter"]
-          ],
-          callback: fn _ -> {:ok, "result"} end
-        )
-
-      decoded =
-        OpenAI.build_body(:chat, model, context,
-          api_mod: OpenAI.ChatAPI,
-          stream: false,
-          tools: [tool],
-          tool_choice: "required"
-        )
-        |> json_body()
-
-      assert is_list(decoded["tools"])
-
-      assert decoded["tool_choice"] == "required"
-    end
-
-    test "build_body for chat with tool_choice as atom" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "specific_tool",
-          description: "A specific tool",
-          parameter_schema: [
-            value: [type: :string, required: true, doc: "A value parameter"]
-          ],
-          callback: fn _ -> {:ok, "result"} end
-        )
-
-      decoded =
-        OpenAI.build_body(:chat, model, context,
-          api_mod: OpenAI.ChatAPI,
-          stream: false,
-          tools: [tool],
-          tool_choice: :required
-        )
-        |> json_body()
-
-      assert is_list(decoded["tools"])
-
-      assert decoded["tool_choice"] == "required"
+    for {kind, choice} <- [{"string", "required"}, {"atom", :required}] do
+      test "build_body for chat with tool_choice as #{kind}" do
+        body = chat_with_tool(specific_tool(), tool_choice: unquote(choice))
+        assert body["tool_choice"] == "required"
+      end
     end
 
     test "build_body preserves tool call IDs by default" do
@@ -1312,7 +1231,7 @@ defmodule ReqLLM.Providers.OpenAITest do
       assert body["include"] == ["reasoning.encrypted_content"]
     end
 
-    test "ResponsesAPI encode_text_format transforms response_format to flattened text.format" do
+    defp person_format do
       schema = [
         name: [type: :string, required: true],
         title: [type: :string, required: true]
@@ -1325,7 +1244,7 @@ defmodule ReqLLM.Providers.OpenAITest do
         |> Map.put("required", Map.keys(json_schema["properties"]))
         |> Map.put("additionalProperties", false)
 
-      response_format = %{
+      %{
         type: "json_schema",
         json_schema: %{
           name: "output_schema",
@@ -1333,39 +1252,32 @@ defmodule ReqLLM.Providers.OpenAITest do
           schema: json_schema
         }
       }
+    end
 
-      text_format = ReqLLM.Providers.OpenAI.ResponsesAPI.encode_text_format(response_format)
+    defp assert_person_format(format) do
+      assert format["type"] == "json_schema"
+      assert format["name"] == "output_schema"
+      assert format["strict"] == true
+      assert format["schema"]["type"] == "object"
+      assert format["schema"]["required"] == ["name", "title"]
+      assert format["schema"]["additionalProperties"] == false
 
-      assert text_format["format"]["type"] == "json_schema"
-      assert text_format["format"]["name"] == "output_schema"
-      assert text_format["format"]["strict"] == true
-      assert text_format["format"]["schema"] != nil
-      refute Map.has_key?(text_format["format"], "json_schema")
+      assert format["schema"]["properties"] == %{
+               "name" => %{"type" => "string"},
+               "title" => %{"type" => "string"}
+             }
+
+      refute Map.has_key?(format, "json_schema")
+    end
+
+    test "ResponsesAPI encode_text_format transforms response_format to flattened text.format" do
+      text_format = OpenAI.ResponsesAPI.encode_text_format(person_format())
+      assert_person_format(text_format["format"])
     end
 
     test "ResponsesAPI includes text parameter in request body with name at format level" do
       {:ok, model} = ReqLLM.model("openai:gpt-5-nano")
-
-      schema = [
-        name: [type: :string, required: true],
-        title: [type: :string, required: true]
-      ]
-
-      json_schema = ReqLLM.Schema.to_json(schema)
-
-      json_schema =
-        json_schema
-        |> Map.put("required", Map.keys(json_schema["properties"]))
-        |> Map.put("additionalProperties", false)
-
-      response_format = %{
-        type: "json_schema",
-        json_schema: %{
-          name: "output_schema",
-          strict: true,
-          schema: json_schema
-        }
-      }
+      response_format = person_format()
 
       context = %ReqLLM.Context{
         messages: [
@@ -1383,12 +1295,7 @@ defmodule ReqLLM.Providers.OpenAITest do
         |> json_body()
 
       assert Map.has_key?(body, "text")
-      assert body["text"]["format"]["type"] == "json_schema"
-      assert body["text"]["format"]["name"] == "output_schema"
-      assert body["text"]["format"]["strict"] == true
-      assert body["text"]["format"]["schema"] != nil
-      assert body["text"]["format"]["schema"]["type"] == "object"
-      assert Map.has_key?(body["text"]["format"]["schema"], "properties")
+      assert_person_format(body["text"]["format"])
     end
 
     test "ResponsesAPI decode_response extracts and validates object from json_schema response" do

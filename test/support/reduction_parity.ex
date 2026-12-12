@@ -11,14 +11,11 @@ defmodule ReqLLM.Test.ReductionParity do
   field-by-field differences. `run/2` takes the wire data of a
   `ReqLLM.Test.StreamContractFixtures` scenario.
 
-  A V2-09 step asserts that `differences` equals the pinned map minus the
-  entries it removes. The view is the parity view of
-  `test/contracts/stream_contract_test.exs` plus the sorted usage key set.
+  Both suites compare the observed fields, including sorted usage keys,
+  with the independent values in `ReqLLM.Test.StreamExpectations`.
   """
 
   alias ReqLLM.Message.ContentPart
-  alias ReqLLM.Provider.Reduction
-  alias ReqLLM.Provider.ResponseBuilder
   alias ReqLLM.Response
   alias ReqLLM.StreamResponse
   alias ReqLLM.Test.StreamContractFixtures, as: Fixtures
@@ -58,8 +55,8 @@ defmodule ReqLLM.Test.ReductionParity do
   """
   @spec run(atom(), [term()], map(), keyword()) :: result()
   def run(family, stream_events, buffered_body, opts \\ []) do
-    {:ok, streamed} = family |> start_stream(stream_events, opts) |> StreamResponse.to_response()
-    buffered = buffered_response(family, buffered_body, opts)
+    streamed = streamed_response(family, stream_events, opts)
+    buffered = Fixtures.buffered_response(family, buffered_body, opts)
     compare(streamed, buffered)
   end
 
@@ -78,26 +75,24 @@ defmodule ReqLLM.Test.ReductionParity do
     }
   end
 
-  @doc """
-  Reduces a streamed scenario into a `ReqLLM.Provider.Reduction` value from
-  the same chunks and metadata that `StreamResponse.to_response/1` reads, and
-  projects it through the builder `ResponseBuilder.for_model/1` selects.
-  """
-  @spec reduce_stream(atom(), [term()], keyword()) :: {Reduction.t(), {:ok, Response.t()}}
-  def reduce_stream(family, stream_events, opts \\ []) do
-    stream_response = start_stream(family, stream_events, opts)
-    chunks = Enum.to_list(stream_response.stream)
-    metadata = StreamResponse.MetadataHandle.await(stream_response.metadata_handle)
-    :ok = StreamResponse.close(stream_response)
+  @doc "Materializes a new stream through the public API."
+  def streamed_response(family, events, opts) do
+    {response, _peer} = Fixtures.serve_stream(family, events, opts)
+    {:ok, streamed} = StreamResponse.to_response(response)
+    streamed
+  end
 
-    reduction =
-      [source: :stream, model: stream_response.model, context: stream_response.context]
-      |> Reduction.new()
-      |> Reduction.reduce(chunks)
-      |> Reduction.finish(metadata)
+  @doc "Returns decoded chunks and metadata before the provider reduction."
+  def decode_stream(family, events, opts) do
+    {response, _peer} = Fixtures.serve_stream(family, events, opts)
 
-    {reduction,
-     Reduction.builder_response(reduction, ResponseBuilder.for_model(stream_response.model))}
+    try do
+      chunks = Enum.to_list(response.stream)
+      metadata = StreamResponse.MetadataHandle.await(response.metadata_handle)
+      {chunks, metadata, response.model, response.context}
+    after
+      :ok = StreamResponse.close(response)
+    end
   end
 
   @doc "The parity view of a response."
@@ -134,35 +129,6 @@ defmodule ReqLLM.Test.ReductionParity do
         streamed_view[key] != buffered_view[key],
         into: %{},
         do: {key, {streamed_view[key], buffered_view[key]}}
-  end
-
-  defp start_stream(family, events, opts) do
-    peer =
-      Fixtures.serve(
-        {:stream, Fixtures.stream_content_type(family), Fixtures.encode_stream(family, events)}
-      )
-
-    {:ok, response} =
-      ReqLLM.stream_text(
-        Fixtures.model(family),
-        "Say hello",
-        Fixtures.request_options(family, peer.url) ++ opts
-      )
-
-    response
-  end
-
-  defp buffered_response(family, body, opts) do
-    peer = Fixtures.serve({:json, body})
-
-    {:ok, response} =
-      ReqLLM.generate_text(
-        Fixtures.model(family),
-        "Say hello",
-        Fixtures.request_options(family, peer.url) ++ opts
-      )
-
-    response
   end
 
   defp normalize(%ContentPart{type: type, text: text}), do: {type, text}

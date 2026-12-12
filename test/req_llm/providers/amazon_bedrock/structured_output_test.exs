@@ -8,6 +8,31 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
   alias ReqLLM.Providers.AmazonBedrock
   alias ReqLLM.Test.Helpers
 
+  defp object_requests(model, context, opts) do
+    assert {:ok, %Request{} = buffered} =
+             AmazonBedrock.prepare_request(:object, model, context, opts)
+
+    assert {:ok, %Request{} = streamed} =
+             AmazonBedrock.prepare_request(
+               :object,
+               model,
+               context,
+               Keyword.put(opts, :stream, true)
+             )
+
+    {buffered, streamed}
+  end
+
+  defp assert_json_schema(request) do
+    body = Jason.decode!(request.body, objects: :ordered_objects)
+    format = body["output_config"]["format"]
+    assert format["type"] == "json_schema"
+    assert Enum.map(format["schema"]["properties"], &elem(&1, 0)) == ["type", "text"]
+    assert format["schema"]["required"] == ["type", "text"]
+    assert format["schema"]["additionalProperties"] == false
+    assert body["tools"] == nil
+  end
+
   describe "prepared object streaming" do
     for use_converse <- [true, false], mode <- [:auto, :json_schema] do
       test "builds a stream from prepared options with Converse=#{use_converse}, mode=#{mode}" do
@@ -28,12 +53,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
           ]
         ]
 
-        {:ok, prepared} = AmazonBedrock.prepare_request(:object, model, context, opts)
-        stream_opts = Keyword.put(opts, :stream, true)
-
-        assert {:ok, %Request{} = stream} =
-                 AmazonBedrock.prepare_request(:object, model, context, stream_opts)
-
+        {prepared, stream} = object_requests(model, context, opts)
         uri = Request.build_uri(stream)
         assert uri.host == "bedrock-runtime.eu-west-1.amazonaws.com"
         assert {:ok, signed} = Request.run_before_attempt(stream)
@@ -71,9 +91,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
       context: context
     } do
       opts = json_schema_opts(compiled_schema, use_converse: true)
-      stream_opts = Keyword.put(opts, :stream, true)
-      {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
-      {:ok, stream} = AmazonBedrock.prepare_request(:object, model, context, stream_opts)
+      {request, stream} = object_requests(model, context, opts)
+
+      assert String.ends_with?(Request.build_uri(request).path, "/converse")
+      assert String.ends_with?(Request.build_uri(stream).path, "/converse-stream")
 
       for body <- [request.body, stream.body] do
         body = Jason.decode!(body, objects: :ordered_objects)
@@ -98,21 +119,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
       context: context
     } do
       opts = json_schema_opts(compiled_schema, [])
-      stream_opts = Keyword.put(opts, :stream, true)
-      {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
-      {:ok, stream} = AmazonBedrock.prepare_request(:object, model, context, stream_opts)
+      {request, stream} = object_requests(model, context, opts)
 
       assert Request.build_uri(request).path =~ "/invoke"
       assert Request.build_uri(stream).path =~ "/invoke-with-response-stream"
 
-      for body <- [request.body, stream.body] do
-        body = Jason.decode!(body, objects: :ordered_objects)
-        format = body["output_config"]["format"]
-
-        assert format["type"] == "json_schema"
-        assert Enum.map(format["schema"]["properties"], &elem(&1, 0)) == ["type", "text"]
-        assert body["tools"] == nil
-      end
+      assert_json_schema(request)
+      assert_json_schema(stream)
     end
 
     test "reads the object from the message text on Converse and InvokeModel", %{
@@ -210,21 +223,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
     test "sends output_config.format on the bedrock-mantle Messages API, buffered and streamed",
          %{claude: model, compiled_schema: compiled_schema, context: context} do
       opts = json_schema_opts(compiled_schema, endpoint: :mantle)
-      stream_opts = Keyword.put(opts, :stream, true)
-      {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
-      {:ok, stream} = AmazonBedrock.prepare_request(:object, model, context, stream_opts)
+      {request, stream} = object_requests(model, context, opts)
 
       assert Request.build_uri(request).path == "/anthropic/v1/messages"
       assert Request.build_uri(stream).path == "/anthropic/v1/messages"
 
-      for body <- [request.body, stream.body] do
-        body = Jason.decode!(body, objects: :ordered_objects)
-        format = body["output_config"]["format"]
-
-        assert format["type"] == "json_schema"
-        assert Enum.map(format["schema"]["properties"], &elem(&1, 0)) == ["type", "text"]
-        assert body["tools"] == nil
-      end
+      assert_json_schema(request)
+      assert_json_schema(stream)
     end
 
     test "is refused with cited documents on Converse, the only API that sends citations", %{
@@ -317,6 +322,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
       assert [%{"toolSpec" => %{"name" => "lookup"}}] = converse["toolConfig"]["tools"]
       assert converse["outputConfig"]["textFormat"]["type"] == "json_schema"
       assert [%{"name" => "lookup"}] = invoke["tools"]
+      assert sent_schema(converse) == sent_schema(invoke)
+      assert sent_schema(converse)["required"] == ["type", "text"]
       assert invoke["output_config"]["format"]["type"] == "json_schema"
     end
 

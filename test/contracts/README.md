@@ -32,6 +32,7 @@ mix test --only suspected_defect
 | --- | --- |
 | Model strings, tuples, plain maps, and `%LLMDB.Model{}` values | `test/req_llm_test.exs`, `test/req_llm/model_operation_test.exs` |
 | Text generation, streaming, and structured output tuples and bang helpers | `test/req_llm/generation_test.exs` |
+| Tool calls with structured output, explicit mode selection and final validation | [Output tool tests](../req_llm/output_tools_test.exs) |
 | Embedding, image, transcription, speech, reranking, and OCR facades | Corresponding operation tests under `test/req_llm/` |
 | Public errors and directly documented key/configuration behavior | `test/req_llm/error_test.exs`, `test/req_llm/keys_test.exs`, `test/req_llm/auth_test.exs` |
 | Context, message, content part, tool, tool call, tool result, response, stream response, and stream chunk values | Corresponding value tests under `test/req_llm/` |

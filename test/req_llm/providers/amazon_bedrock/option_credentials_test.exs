@@ -16,15 +16,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
   ]
 
   setup do
-    original = Map.new(@env, &{&1, System.get_env(&1)})
-    on_exit(fn -> Enum.each(original, &restore_env/1) end)
-
+    ReqLLM.Test.Env.isolate!(@env)
     System.put_env("AWS_ACCESS_KEY_ID", "AKIAENV")
     System.put_env("AWS_SECRET_ACCESS_KEY", "envSecret")
     System.put_env("AWS_REGION", "us-east-1")
-    System.delete_env("AWS_DEFAULT_REGION")
-    System.delete_env("AWS_SESSION_TOKEN")
-    System.delete_env("AWS_BEARER_TOKEN_BEDROCK")
 
     {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
@@ -147,13 +142,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
   } do
     System.put_env("AWS_SESSION_TOKEN", "env-session-token")
 
-    for {aws_region, default_region, expected_region} <- [
-          {"eu-central-1", "eu-west-1", "eu-central-1"},
-          {nil, "eu-west-1", "eu-west-1"},
-          {nil, nil, "us-east-1"}
+    for {regions, expected_region} <- [
+          {%{"AWS_REGION" => "eu-central-1", "AWS_DEFAULT_REGION" => "eu-west-1"},
+           "eu-central-1"},
+          {%{"AWS_DEFAULT_REGION" => "eu-west-1"}, "eu-west-1"},
+          {%{}, "us-east-1"}
         ] do
-      restore_env({"AWS_REGION", aws_region})
-      restore_env({"AWS_DEFAULT_REGION", default_region})
+      System.delete_env("AWS_REGION")
+      System.delete_env("AWS_DEFAULT_REGION")
+      System.put_env(regions)
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, [])
       {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream: true)
@@ -302,7 +299,4 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
   defp authorization(%Request{} = request) do
     Request.get_header(request, "authorization")
   end
-
-  defp restore_env({name, nil}), do: System.delete_env(name)
-  defp restore_env({name, value}), do: System.put_env(name, value)
 end

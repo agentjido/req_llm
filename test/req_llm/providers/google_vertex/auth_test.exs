@@ -1,7 +1,8 @@
 defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
   use ExUnit.Case, async: false
 
-  alias ReqLLM.Providers.GoogleVertex.Auth
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Providers.GoogleVertex.{Auth, TokenCache}
 
   @env_vars [
     "GOOGLE_APPLICATION_CREDENTIALS",
@@ -14,28 +15,18 @@ defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
   end
 
   describe "fetch_access_token/2 with ADC" do
-    test "uses authorized_user credentials from GOOGLE_APPLICATION_CREDENTIALS" do
-      path = write_credentials("authorized-user", authorized_user_credentials())
-      System.put_env("GOOGLE_APPLICATION_CREDENTIALS", path)
+    @describetag :tmp_dir
 
-      {:ok, token} = Auth.fetch_access_token(:adc, http_client: refresh_token_http_client())
-
-      assert token.token == "adc-access-token"
-      assert token.expires_at > System.system_time(:second)
-    end
-
-    test "applies a safety margin to Goth-reported token expiry" do
-      path = write_credentials("authorized-user", authorized_user_credentials())
+    test "uses authorized_user credentials from GOOGLE_APPLICATION_CREDENTIALS", %{tmp_dir: root} do
+      path = write_credentials(root, authorized_user_credentials())
       System.put_env("GOOGLE_APPLICATION_CREDENTIALS", path)
 
       now = System.system_time(:second)
       {:ok, token} = Auth.fetch_access_token(:adc, http_client: refresh_token_http_client())
 
-      # The http client reports expires_in: 3600; the cached expiry must be
-      # at least 5 minutes earlier so tokens are never served moments before
-      # they die.
-      assert token.expires_at <= now + 3600 - 300 + 5
-      assert token.expires_at >= now + 3600 - 300 - 5
+      assert token.token == "adc-access-token"
+      assert token.expires_at > System.system_time(:second)
+      assert_in_delta token.expires_at, now + 3600 - 300, 5
     end
 
     test "uses authorized_user credentials from GOOGLE_APPLICATION_CREDENTIALS_JSON" do
@@ -49,11 +40,8 @@ defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
       assert token.token == "adc-access-token"
     end
 
-    test "uses the well-known gcloud ADC file" do
-      root = Path.join(System.tmp_dir!(), "req_llm_gcloud_#{System.unique_integer([:positive])}")
-      File.mkdir_p!(root)
-      path = Path.join(root, "application_default_credentials.json")
-      File.write!(path, Jason.encode!(authorized_user_credentials()))
+    test "uses the well-known gcloud ADC file", %{tmp_dir: root} do
+      write_credentials(root, authorized_user_credentials())
 
       {:ok, token} =
         Auth.fetch_access_token(:adc,
@@ -64,13 +52,8 @@ defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
       assert token.token == "adc-access-token"
     end
 
-    test "honors CLOUDSDK_CONFIG when locating the well-known gcloud ADC file" do
-      root =
-        Path.join(System.tmp_dir!(), "req_llm_cloudsdk_#{System.unique_integer([:positive])}")
-
-      File.mkdir_p!(root)
-      path = Path.join(root, "application_default_credentials.json")
-      File.write!(path, Jason.encode!(authorized_user_credentials()))
+    test "honors CLOUDSDK_CONFIG when locating the well-known gcloud ADC file", %{tmp_dir: root} do
+      write_credentials(root, authorized_user_credentials())
       System.put_env("CLOUDSDK_CONFIG", root)
 
       {:ok, token} = Auth.fetch_access_token(:adc, http_client: refresh_token_http_client())
@@ -78,14 +61,11 @@ defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
       assert token.token == "adc-access-token"
     end
 
-    test "ignores empty credential env vars" do
+    test "ignores empty credential env vars", %{tmp_dir: root} do
       System.put_env("GOOGLE_APPLICATION_CREDENTIALS", "")
       System.put_env("GOOGLE_APPLICATION_CREDENTIALS_JSON", "")
 
-      root = Path.join(System.tmp_dir!(), "req_llm_gcloud_#{System.unique_integer([:positive])}")
-      File.mkdir_p!(root)
-      path = Path.join(root, "application_default_credentials.json")
-      File.write!(path, Jason.encode!(authorized_user_credentials()))
+      write_credentials(root, authorized_user_credentials())
 
       {:ok, token} =
         Auth.fetch_access_token(:adc,
@@ -96,12 +76,7 @@ defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
       assert token.token == "adc-access-token"
     end
 
-    test "falls back to metadata credentials" do
-      root =
-        Path.join(System.tmp_dir!(), "req_llm_empty_gcloud_#{System.unique_integer([:positive])}")
-
-      File.mkdir_p!(root)
-
+    test "falls back to metadata credentials", %{tmp_dir: root} do
       {:ok, token} =
         Auth.fetch_access_token(:adc,
           config_root_dir: root,
@@ -111,9 +86,9 @@ defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
       assert token.token == "metadata-access-token"
     end
 
-    test "returns a clear error for impersonated service account ADC files" do
+    test "returns a clear error for impersonated service account ADC files", %{tmp_dir: root} do
       path =
-        write_credentials("impersonated-service-account", %{
+        write_credentials(root, %{
           "type" => "impersonated_service_account"
         })
 
@@ -124,6 +99,31 @@ defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
 
       assert reason =~ "impersonated_service_account credentials are not supported"
     end
+  end
+
+  @tag :tmp_dir
+  test "retries a failed refresh and caches only the successful token", %{tmp_dir: root} do
+    path = write_credentials(root, authorized_user_credentials())
+    on_exit(fn -> TokenCache.invalidate({:adc, {:path, path}}) end)
+
+    callback = fn result ->
+      Auth.gcp_oauth_before_attempt(:adc,
+        credentials_path: path,
+        token_fetcher: fn :adc, _opts -> result end
+      )
+    end
+
+    request = Request.new(url: "https://offline.invalid")
+    failed = callback.({:error, :refresh_failed})
+    success = callback.({:ok, "fresh"})
+
+    assert {:error, %ReqLLM.Error.API.Request{cause: :refresh_failed, reason: reason}} =
+             failed.(request)
+
+    assert reason == "Failed to get GCP access token: :refresh_failed"
+    assert {:ok, authenticated} = success.(request)
+    assert Request.get_header(authenticated, "authorization") == "Bearer fresh"
+    assert {:ok, ^authenticated} = failed.(request)
   end
 
   describe "fetch_access_token/2 with explicit service accounts" do
@@ -201,8 +201,8 @@ defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
     end
   end
 
-  defp write_credentials(name, credentials) do
-    path = Path.join(System.tmp_dir!(), "#{name}-#{System.unique_integer([:positive])}.json")
+  defp write_credentials(root, credentials) do
+    path = Path.join(root, "application_default_credentials.json")
     File.write!(path, Jason.encode!(credentials))
     path
   end

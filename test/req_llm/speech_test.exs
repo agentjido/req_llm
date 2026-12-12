@@ -57,8 +57,8 @@ defmodule ReqLLM.SpeechTest do
   end
 
   setup_all do
-    assert {:ok, :speech_detailed_test} = ReqLLM.Providers.register(DetailedProvider)
-    on_exit(fn -> ReqLLM.Providers.unregister(:speech_detailed_test) end)
+    ReqLLM.Test.ProviderRegistration.register_provider(DetailedProvider)
+    assert {:ok, DetailedProvider} = ReqLLM.Providers.get(:speech_detailed_test)
     :ok
   end
 
@@ -146,20 +146,11 @@ defmodule ReqLLM.SpeechTest do
     test "wraps the unchanged raw result with redacted metadata from one request" do
       test_pid = self()
       audio = <<0, 255, 1, 254, 2, 253>>
-      handler_id = "speech-detailed-#{System.unique_integer([:positive])}"
 
-      :telemetry.attach_many(
-        handler_id,
+      ReqLLM.Test.TelemetryEvents.attach(
         [[:req_llm, :token_usage], [:req_llm, :request, :stop]],
-        fn event, _measurements, metadata, _config ->
-          if metadata.model.id == "speech-metadata-test" do
-            send(test_pid, {event, metadata})
-          end
-        end,
-        nil
+        "speech-metadata-test"
       )
-
-      on_exit(fn -> :telemetry.detach(handler_id) end)
 
       HTTPTest.stub(DetailedHTTP, fn _req ->
         send(test_pid, :detailed_request)
@@ -195,17 +186,12 @@ defmodule ReqLLM.SpeechTest do
       assert_receive :detailed_request
       refute_received :detailed_request
 
-      assert_receive {[:req_llm, :request, :stop], request_stop}
+      assert_receive {:telemetry_event, [:req_llm, :request, :stop], _, request_stop}
       assert request_stop.operation == :speech
       assert request_stop.usage.tokens.input_tokens == 10
-      assert_receive {[:req_llm, :token_usage], %{operation: :speech}}
+      assert_receive {:telemetry_event, [:req_llm, :token_usage], _, %{operation: :speech}}
 
-      assert detailed.result == %Result{
-               audio: audio,
-               media_type: "audio/mpeg",
-               format: "mp3",
-               duration_in_seconds: nil
-             }
+      assert %Result{} = detailed.result
 
       assert Map.from_struct(detailed.result) == %{
                audio: audio,
@@ -247,15 +233,16 @@ defmodule ReqLLM.SpeechTest do
                  http_options: [adapter: {HTTPTest, SparseDetailedHTTP}]
                )
 
-      assert detailed.call_metadata.model == "tts-1"
-      assert detailed.call_metadata.provider == :openai
-      assert detailed.call_metadata.status == 200
-      assert is_binary(detailed.call_metadata.request_id)
-      assert detailed.call_metadata.timings.request_ms > 0
-      refute Map.has_key?(detailed.call_metadata, :response_id)
-      refute Map.has_key?(detailed.call_metadata, :usage)
-      refute Map.has_key?(detailed.call_metadata, :warnings)
-      refute Map.has_key?(detailed.call_metadata, :provider_metadata)
+      metadata = detailed.call_metadata
+      assert metadata.model == "tts-1"
+      assert metadata.provider == :openai
+      assert metadata.status == 200
+      assert is_binary(metadata.request_id)
+      assert metadata.timings.request_ms > 0
+      refute Map.has_key?(metadata, :response_id)
+      refute Map.has_key?(metadata, :usage)
+      refute Map.has_key?(metadata, :warnings)
+      refute Map.has_key?(metadata, :provider_metadata)
     end
 
     test "bang variant raises the same HTTP error as the legacy facade" do

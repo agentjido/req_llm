@@ -3,6 +3,7 @@ defmodule ReqLLM.TelemetryTest do
 
   import ReqLLM.Context
   import ReqLLM.Test.Helpers, only: [openai_format_json_fixture: 1]
+  import ReqLLM.Test.TelemetryEvents, only: [collect_events: 0, collect_events: 1]
 
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
@@ -13,6 +14,7 @@ defmodule ReqLLM.TelemetryTest do
   alias ReqLLM.Response
   alias ReqLLM.Runtime
   alias ReqLLM.Telemetry
+  alias ReqLLM.Test.TelemetryEvents
 
   @events [
     [:req_llm, :request, :start],
@@ -24,28 +26,12 @@ defmodule ReqLLM.TelemetryTest do
     [:req_llm, :reasoning, :stop]
   ]
 
+  setup_all do
+    TelemetryEvents.watch(@events, 10)
+  end
+
   setup do
-    test_pid = self()
-    suffix = System.unique_integer([:positive])
-
-    Enum.each(@events, fn event ->
-      :telemetry.attach(
-        "#{inspect(event)}-#{suffix}",
-        event,
-        fn name, measurements, metadata, _ ->
-          send(test_pid, {:telemetry_event, name, measurements, metadata})
-        end,
-        nil
-      )
-    end)
-
-    on_exit(fn ->
-      Enum.each(@events, fn event ->
-        :telemetry.detach("#{inspect(event)}-#{suffix}")
-      end)
-    end)
-
-    :ok
+    TelemetryEvents.attach(@events)
   end
 
   test "normalizes effective reasoning across OpenAI, Anthropic, and Google request bodies" do
@@ -447,9 +433,8 @@ defmodule ReqLLM.TelemetryTest do
       }
     )
 
-    events = collect_events()
-    embedding_stop = Enum.at(event_metadata(events, [:req_llm, :request, :stop]), 0)
-    speech_stop = Enum.at(event_metadata(events, [:req_llm, :request, :stop]), 1)
+    events = collect_events([:stop, :stop])
+    [embedding_stop, speech_stop] = event_metadata(events, [:req_llm, :request, :stop])
 
     assert embedding_stop.response_payload == %{vector_count: 1, dimensions: 3}
     assert speech_stop.response_payload.audio_bytes == 4
@@ -508,13 +493,7 @@ defmodule ReqLLM.TelemetryTest do
   end
 
   test "HTTP-backed public requests fall back to global raw payload config" do
-    original_telemetry_config = Application.get_env(:req_llm, :telemetry)
-
-    on_exit(fn ->
-      restore_app_env(:req_llm, :telemetry, original_telemetry_config)
-    end)
-
-    Application.put_env(:req_llm, :telemetry, payloads: :raw)
+    ReqLLM.TestSupport.ApplicationConfig.put_env(telemetry: [payloads: :raw])
     run_http_backed_request()
 
     events = collect_events()
@@ -709,15 +688,6 @@ defmodule ReqLLM.TelemetryTest do
     }
   end
 
-  defp collect_events(acc \\ []) do
-    receive do
-      {:telemetry_event, name, measurements, metadata} ->
-        collect_events([%{name: name, measurements: measurements, metadata: metadata} | acc])
-    after
-      10 -> Enum.reverse(acc)
-    end
-  end
-
   defp event_metadata(events, event_name) do
     events
     |> Enum.filter(&(&1.name == event_name))
@@ -751,9 +721,6 @@ defmodule ReqLLM.TelemetryTest do
     assert {:ok, %Response{}} = ReqLLM.generate_text(model, "Hello", call_opts)
     :ok
   end
-
-  defp restore_app_env(app, key, nil), do: Application.delete_env(app, key)
-  defp restore_app_env(app, key, value), do: Application.put_env(app, key, value)
 
   describe "observe_stream_chunk/2 first-chunk timing" do
     defp streaming_context do

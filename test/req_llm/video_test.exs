@@ -32,10 +32,8 @@ defmodule ReqLLM.VideoTest do
   end
 
   setup_all do
-    {:ok, original_provider} = ReqLLM.provider(:minimax)
-    on_exit(fn -> ReqLLM.Providers.register!(original_provider) end)
-    ReqLLM.Providers.register!(Provider)
-    :ok
+    assert {:ok, _provider} = ReqLLM.provider(:minimax)
+    ReqLLM.Test.ProviderRegistration.register_provider(Provider)
   end
 
   for {operation, input, body} <- [

@@ -40,9 +40,14 @@ defmodule ReqLLM.Test.Env do
   """
   @spec isolate!([String.t()]) :: :ok
   def isolate!(vars) do
-    snapshot = Map.new(vars, &{&1, System.get_env(&1)})
-
+    restore_on_exit(vars)
     Enum.each(vars, &System.delete_env/1)
+  end
+
+  @doc "Saves the selected environment variables for restoration after a synchronous test."
+  @spec restore_on_exit([String.t()]) :: :ok
+  def restore_on_exit(vars) do
+    snapshot = Map.new(vars, &{&1, System.get_env(&1)})
 
     ExUnit.Callbacks.on_exit(fn ->
       Enum.each(snapshot, fn
@@ -50,8 +55,6 @@ defmodule ReqLLM.Test.Env do
         {var, value} -> System.put_env(var, value)
       end)
     end)
-
-    :ok
   end
 
   @doc """

@@ -2,6 +2,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
+  import ReqLLM.Test.StreamResponseHelpers, only: [argument_fragment: 2]
 
   alias ReqLLM.{Message, StreamChunk, ToolCall}
   alias ReqLLM.Message.ContentPart
@@ -31,32 +32,46 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
 
   describe "push/2 - text" do
     test "accumulates text content as iodata" do
-      acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(%StreamChunk{type: :content, text: "Hello, "})
-        |> ChunkAccumulator.push(%StreamChunk{type: :content, text: "world!"})
-
+      acc = accumulate([StreamChunk.text("Hello, "), StreamChunk.text("world!")])
       assert ChunkAccumulator.finalize_text(acc) == "Hello, world!"
     end
 
     test "skips empty text chunks" do
-      acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(%StreamChunk{type: :content, text: ""})
-
+      acc = accumulate([%StreamChunk{type: :content, text: ""}])
       assert ChunkAccumulator.finalize_text(acc) == ""
+      assert ChunkAccumulator.finalize_message(acc) == nil
     end
   end
 
   describe "push/2 - thinking" do
     test "accumulates thinking content separately from text" do
-      acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(%StreamChunk{type: :content, text: "Answer."})
-        |> ChunkAccumulator.push(%StreamChunk{type: :thinking, text: "Reasoning..."})
-
+      acc = accumulate([StreamChunk.text("Answer."), StreamChunk.thinking("Reasoning...")])
       assert ChunkAccumulator.finalize_text(acc) == "Answer."
       assert ChunkAccumulator.finalize_thinking(acc) == "Reasoning..."
+    end
+
+    test "server messages omit thinking, signatures and log probabilities" do
+      chunks = [
+        StreamChunk.text("Public "),
+        StreamChunk.thinking("private", %{signature: "private signature"}),
+        StreamChunk.meta(%{reasoning_details: [%{text: "private"}], logprobs: [:token]}),
+        StreamChunk.text("answer")
+      ]
+
+      acc = Enum.reduce(chunks, ChunkAccumulator.new(), &ReqLLM.StreamServer.Message.push(&2, &1))
+      message = ChunkAccumulator.finalize_message(acc)
+
+      assert message.content == [ContentPart.text("Public answer")]
+      assert message.metadata == %{}
+      assert message.reasoning_details == nil
+      visible = [StreamChunk.text("Public "), StreamChunk.text("answer")]
+
+      assert acc ==
+               Enum.reduce(
+                 visible,
+                 ChunkAccumulator.new(),
+                 &ReqLLM.StreamServer.Message.push(&2, &1)
+               )
     end
   end
 
@@ -66,12 +81,13 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
       second_image = ContentPart.image(<<2>>, "image/png")
 
       acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(StreamChunk.content_part(first_image))
-        |> ChunkAccumulator.push(StreamChunk.text("First "))
-        |> ChunkAccumulator.push(StreamChunk.text("caption"))
-        |> ChunkAccumulator.push(StreamChunk.content_part(second_image))
-        |> ChunkAccumulator.push(StreamChunk.text("Second caption"))
+        accumulate([
+          StreamChunk.content_part(first_image),
+          StreamChunk.text("First "),
+          StreamChunk.text("caption"),
+          StreamChunk.content_part(second_image),
+          StreamChunk.text("Second caption")
+        ])
 
       assert ChunkAccumulator.finalize_ordered_content(acc) == [
                first_image,
@@ -85,13 +101,12 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
   describe "finalize_ordered_content/2 - text boundaries" do
     test "keeps adjacent text with different boundaries as separate parts" do
       acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(StreamChunk.text("Checking ", phase_meta("commentary", 0)))
-        |> ChunkAccumulator.push(StreamChunk.text("logs.", phase_meta("commentary", 0)))
-        |> ChunkAccumulator.push(
-          StreamChunk.text("Checking events.", phase_meta("commentary", 1))
-        )
-        |> ChunkAccumulator.push(StreamChunk.text("Done.", phase_meta("final_answer", 2)))
+        accumulate([
+          StreamChunk.text("Checking ", phase_meta("commentary", 0)),
+          StreamChunk.text("logs.", phase_meta("commentary", 0)),
+          StreamChunk.text("Checking events.", phase_meta("commentary", 1)),
+          StreamChunk.text("Done.", phase_meta("final_answer", 2))
+        ])
 
       assert ChunkAccumulator.ordered_content?(acc)
       assert ChunkAccumulator.finalize_text(acc) == "Checking logs.Checking events.Done."
@@ -105,9 +120,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
 
     test "merges adjacent text without a boundary" do
       acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(StreamChunk.text("Hello, "))
-        |> ChunkAccumulator.push(StreamChunk.text("world!", %{token_count: 1}))
+        accumulate([StreamChunk.text("Hello, "), StreamChunk.text("world!", %{token_count: 1})])
 
       refute ChunkAccumulator.ordered_content?(acc)
       assert ChunkAccumulator.finalize_ordered_content(acc) == [ContentPart.text("Hello, world!")]
@@ -115,9 +128,10 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
 
     test "separates bounded text from unbounded neighbours" do
       acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(StreamChunk.text("Preamble.", phase_meta("commentary", 0)))
-        |> ChunkAccumulator.push(StreamChunk.text("Plain."))
+        accumulate([
+          StreamChunk.text("Preamble.", phase_meta("commentary", 0)),
+          StreamChunk.text("Plain.")
+        ])
 
       assert ChunkAccumulator.finalize_ordered_content(acc) == [
                ContentPart.text("Preamble.", %{phase: "commentary"}),
@@ -127,9 +141,10 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
 
     test "ignores a phase without an output index" do
       acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(StreamChunk.text("One ", %{phase: "commentary"}))
-        |> ChunkAccumulator.push(StreamChunk.text("part.", %{phase: "final_answer"}))
+        accumulate([
+          StreamChunk.text("One ", %{phase: "commentary"}),
+          StreamChunk.text("part.", %{phase: "final_answer"})
+        ])
 
       refute ChunkAccumulator.ordered_content?(acc)
       assert ChunkAccumulator.finalize_ordered_content(acc) == [ContentPart.text("One part.")]
@@ -195,18 +210,9 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
     test "merges argument fragments by index as iodata" do
       acc =
         ChunkAccumulator.new()
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: "{\"location"}}
-        })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: "\":\"SF\""}}
-        })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: "}"}}
-        })
+        |> ChunkAccumulator.push(argument_fragment(0, "{\"location"))
+        |> ChunkAccumulator.push(argument_fragment(0, "\":\"SF\""))
+        |> ChunkAccumulator.push(argument_fragment(0, "}"))
 
       assert IO.iodata_to_binary(acc.arg_fragments[0]) == "{\"location\":\"SF\"}"
     end
@@ -215,10 +221,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
       acc =
         ChunkAccumulator.push(
           ChunkAccumulator.new(),
-          %StreamChunk{
-            type: :meta,
-            metadata: %{tool_call_args: %{index: 0, fragment: ""}}
-          }
+          argument_fragment(0, "")
         )
 
       assert Map.has_key?(acc.arg_fragments, 0)
@@ -230,15 +233,10 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
       details_b = %{provider: :openai, text: "second"}
 
       acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{reasoning_details: [details_a]}
-        })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{reasoning_details: [details_b]}
-        })
+        accumulate([
+          StreamChunk.meta(%{reasoning_details: [details_a]}),
+          StreamChunk.meta(%{reasoning_details: [details_b]})
+        ])
 
       assert ChunkAccumulator.finalize_reasoning_details(acc) == [details_a, details_b]
     end
@@ -287,22 +285,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
 
   describe "finalize_tool_calls_for_response/1" do
     test "reconstructs args when the first chunk carries the opening brace (llama.cpp/vLLM)" do
-      acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :tool_call,
-          name: "get_weather",
-          arguments: %{},
-          metadata: %{id: "call_1", index: 0, raw_arguments: "{", invalid_arguments: true}
-        })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: "\"city\":\"NYC\""}}
-        })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: "}"}}
-        })
+      acc = accumulate(weather_fragments())
 
       assert [
                %{id: "call_1", name: "get_weather", arguments: %{"city" => "NYC"}}
@@ -325,10 +308,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
             thought_signature: "sig_123"
           }
         })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: ~s("city":"NYC"})}}
-        })
+        |> ChunkAccumulator.push(argument_fragment(0, ~s("city":"NYC"})))
 
       assert [%{arguments: %{"city" => "NYC"}, metadata: metadata}] =
                ChunkAccumulator.finalize_tool_calls_for_response(acc)
@@ -350,22 +330,9 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
       ]
 
       for {opening, fragments, json, decoded} <- cases do
-        acc =
-          Enum.reduce(
-            fragments,
-            ChunkAccumulator.push(ChunkAccumulator.new(), %StreamChunk{
-              type: :tool_call,
-              name: "get_weather",
-              arguments: %{},
-              metadata: Map.merge(%{id: "call_1", index: 0}, opening)
-            }),
-            fn fragment, acc ->
-              ChunkAccumulator.push(acc, %StreamChunk{
-                type: :meta,
-                metadata: %{tool_call_args: %{index: 0, fragment: fragment}}
-              })
-            end
-          )
+        metadata = Map.merge(%{id: "call_1", index: 0}, opening)
+        start = StreamChunk.tool_call("get_weather", %{}, metadata)
+        acc = accumulate([start | Enum.map(fragments, &argument_fragment(0, &1))])
 
         assert [%{arguments: ^decoded, metadata: metadata}] =
                  ChunkAccumulator.finalize_tool_calls_for_response(acc)
@@ -387,10 +354,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
           arguments: %{},
           metadata: %{id: "call_1", index: 0}
         })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: ~s({"city":"NYC"})}}
-        })
+        |> ChunkAccumulator.push(argument_fragment(0, ~s({"city":"NYC"})))
 
       assert [
                %{id: "call_1", name: "get_weather", arguments: %{"city" => "NYC"}}
@@ -408,10 +372,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
           arguments: %{"raw" => "args"},
           metadata: %{id: "call_invalid_json", index: 0}
         })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: "not-json"}}
-        })
+        |> ChunkAccumulator.push(argument_fragment(0, "not-json"))
 
       assert [
                %{
@@ -433,10 +394,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
           arguments: %{},
           metadata: %{id: "call_secret", index: 0}
         })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: ~s({"token":"secret-value")}}
-        })
+        |> ChunkAccumulator.push(argument_fragment(0, ~s({"token":"secret-value")))
 
       log =
         capture_log(fn ->
@@ -531,10 +489,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
           arguments: %{},
           metadata: %{id: "call_empty_fragments", index: 0, start: true}
         })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: ""}}
-        })
+        |> ChunkAccumulator.push(argument_fragment(0, ""))
 
       assert [%{arguments: %{}} = tool_call] =
                ChunkAccumulator.finalize_tool_calls_for_response(acc)
@@ -591,10 +546,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
           arguments: %{},
           metadata: %{id: "call_1", index: 0}
         })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: ~s({"city":"SF"})}}
-        })
+        |> ChunkAccumulator.push(argument_fragment(0, ~s({"city":"SF"})))
 
       assert %Message{role: :assistant, content: [], tool_calls: [tool_call]} =
                ChunkAccumulator.finalize_message(acc)
@@ -604,22 +556,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
     end
 
     test "reconstructs tool call args from raw leading argument fragments" do
-      acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :tool_call,
-          name: "get_weather",
-          arguments: %{},
-          metadata: %{id: "call_1", index: 0, raw_arguments: "{", invalid_arguments: true}
-        })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: "\"city\":\"NYC\""}}
-        })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{tool_call_args: %{index: 0, fragment: "}"}}
-        })
+      acc = accumulate(weather_fragments())
 
       assert %Message{tool_calls: [tool_call]} = ChunkAccumulator.finalize_message(acc)
       assert %ToolCall{function: %{arguments: arguments}} = tool_call
@@ -797,19 +734,9 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
 
   describe "order preservation under O(1) prepend" do
     test "finalize_tool_calls_for_response yields tool calls in arrival order" do
-      chunks =
-        for i <- 0..49 do
-          %StreamChunk{
-            type: :tool_call,
-            name: "f_#{i}",
-            arguments: %{},
-            metadata: %{id: "call_#{i}", index: i}
-          }
-        end
-
       result =
-        chunks
-        |> Enum.reduce(ChunkAccumulator.new(), &ChunkAccumulator.push(&2, &1))
+        numbered_calls(0..49)
+        |> accumulate()
         |> ChunkAccumulator.finalize_tool_calls_for_response()
 
       assert length(result) == 50
@@ -817,18 +744,7 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
     end
 
     test "finalize_message returns tool calls in arrival order" do
-      chunks =
-        for i <- 0..9 do
-          %StreamChunk{
-            type: :tool_call,
-            name: "f_#{i}",
-            arguments: %{},
-            metadata: %{id: "call_#{i}", index: i}
-          }
-        end
-
-      acc = Enum.reduce(chunks, ChunkAccumulator.new(), &ChunkAccumulator.push(&2, &1))
-      message = ChunkAccumulator.finalize_message(acc)
+      message = numbered_calls(0..9) |> accumulate() |> ChunkAccumulator.finalize_message()
 
       assert Enum.map(message.tool_calls, & &1.id) == Enum.map(0..9, &"call_#{&1}")
     end
@@ -903,6 +819,27 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
       assert %Message{content: [^final]} = ChunkAccumulator.finalize_message(acc)
     end
   end
+
+  defp weather_fragments do
+    [
+      StreamChunk.tool_call("get_weather", %{}, %{
+        id: "call_1",
+        index: 0,
+        raw_arguments: "{",
+        invalid_arguments: true
+      }),
+      argument_fragment(0, "\"city\":\"NYC\""),
+      argument_fragment(0, "}")
+    ]
+  end
+
+  defp numbered_calls(range) do
+    for i <- range do
+      StreamChunk.tool_call("f_#{i}", %{}, %{id: "call_#{i}", index: i})
+    end
+  end
+
+  defp accumulate(chunks), do: ChunkAccumulator.reduce(ChunkAccumulator.new(), chunks)
 
   defp phase_meta(phase, output_index), do: %{phase: phase, output_index: output_index}
 end

@@ -1,20 +1,6 @@
 # Shared test helpers
 defmodule ReqLLM.ResponseTest.Helpers do
-  import ExUnit.Assertions
-
   alias ReqLLM.{Context, Message, Message.ContentPart, Response}
-
-  @doc """
-  Assert multiple struct fields at once for cleaner tests.
-  """
-  def assert_fields(struct, expected_fields) when is_list(expected_fields) do
-    Enum.each(expected_fields, fn {field, expected_value} ->
-      actual_value = Map.get(struct, field)
-
-      assert actual_value == expected_value,
-             "Expected #{field} to be #{inspect(expected_value)}, got #{inspect(actual_value)}"
-    end)
-  end
 
   def create_response(opts \\ []) do
     defaults = %{
@@ -68,20 +54,20 @@ defmodule ReqLLM.ResponseTest do
 
       response = create_response(id: "test-123", context: context, message: message)
 
-      # Test all default values efficiently
-      assert_fields(response,
-        id: "test-123",
-        model: "test-model",
-        context: context,
-        message: message,
-        object: nil,
-        stream?: false,
-        stream: nil,
-        usage: nil,
-        finish_reason: nil,
-        provider_meta: %{},
-        error: nil
-      )
+      assert %Response{
+               id: "test-123",
+               model: "test-model",
+               context: ^context,
+               message: ^message,
+               object: nil,
+               stream?: false,
+               stream: nil,
+               usage: nil,
+               finish_reason: nil,
+               error: nil
+             } = response
+
+      assert response.provider_meta == %{}
     end
 
     test "struct enforces required fields" do
@@ -192,7 +178,7 @@ defmodule ReqLLM.ResponseTest do
     ]
 
     for {field, value} <- accessor_tests do
-      test "#{field}/1 returns #{inspect(value)}" do
+      test "#{field}/1 returns #{inspect(value, custom_options: [sort_maps: true])}" do
         response = create_response([{unquote(field), unquote(Macro.escape(value))}])
         assert Response.unquote(field)(response) == unquote(Macro.escape(value))
       end

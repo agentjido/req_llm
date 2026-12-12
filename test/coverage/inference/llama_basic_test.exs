@@ -1,9 +1,8 @@
 defmodule ReqLLM.Coverage.Inference.LlamaBasicTest do
   use ExUnit.Case, async: false
 
-  import ReqLLM.Test.Helpers
-
-  alias ReqLLM.{Context, Response, StreamResponse}
+  alias ReqLLM.{Context, Response}
+  alias ReqLLM.ProviderTest.Inference
   alias ReqLLM.Test.CompatibilityScenario
 
   @moduletag :coverage
@@ -13,57 +12,28 @@ defmodule ReqLLM.Coverage.Inference.LlamaBasicTest do
 
   @tag CompatibilityScenario.tag!(:basic)
   test "generates basic text" do
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               model(),
-               "Say hello in one short sentence.",
-               options("basic")
-             )
-
-    assert is_binary(Response.text(response))
-    assert Response.text(response) != ""
+    text = Inference.generate_text(model(), "Say hello in one short sentence.", options("basic"))
+    assert is_binary(text)
+    assert text != ""
   end
 
   @tag CompatibilityScenario.tag!(:streaming)
   test "streams basic text" do
-    assert {:ok, stream} =
-             ReqLLM.stream_text(
-               model(),
-               "Say hello in one short sentence.",
-               options("streaming")
-             )
+    text =
+      Inference.stream_text(model(), "Say hello in one short sentence.", options("streaming"))
 
-    assert {:ok, response} = StreamResponse.to_response(stream)
-    assert is_binary(Response.text(response))
-    assert Response.text(response) != ""
+    assert is_binary(text)
+    assert text != ""
   end
 
   @tag CompatibilityScenario.tag!(:usage)
   test "returns token usage" do
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               model(),
-               "Reply with one word.",
-               options("usage")
-             )
-
-    assert response.usage.input_tokens > 0
-    assert response.usage.output_tokens > 0
-
-    assert response.usage.total_tokens ==
-             response.usage.input_tokens + response.usage.output_tokens
+    Inference.assert_usage(model(), options("usage"))
   end
 
   @tag CompatibilityScenario.tag!(:token_limit)
   test "honors a small token limit" do
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               model(),
-               "Write a long list of numbers.",
-               options("token_limit", max_tokens: 16)
-             )
-
-    assert response.usage.output_tokens <= 16
+    Inference.assert_token_limit(model(), options("token_limit", max_tokens: 16))
   end
 
   @tag CompatibilityScenario.tag!(:context_append)
@@ -104,20 +74,6 @@ defmodule ReqLLM.Coverage.Inference.LlamaBasicTest do
   end
 
   defp options(fixture, extra \\ []) do
-    opts =
-      Keyword.merge(
-        [
-          max_tokens: 128,
-          temperature: 0.0,
-          max_retries: 0,
-          provider_options: [
-            inference_environment: "fixture",
-            inference_task_id: "reqllm-llama-#{fixture}"
-          ]
-        ],
-        extra
-      )
-
-    fixture_opts(fixture, opts)
+    Inference.options(fixture, "reqllm-llama-", [max_tokens: 128, temperature: 0.0], extra)
   end
 end

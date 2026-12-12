@@ -356,34 +356,22 @@ defmodule ReqLLM.Providers.XAITest do
   end
 
   describe "json_schema request structure" do
-    setup %{compiled_schema: schema} do
+    test "requests a strict object schema without tools", %{compiled_schema: schema} do
       {:ok, request} =
         XAI.prepare_request(:object, "xai:grok-3", "Generate data", compiled_schema: schema)
 
-      {:ok, request: request}
-    end
-
-    test "includes correct response_format structure", %{request: request} do
-      provider_options = request.private[:options][:provider_options] || []
+      provider_options = request.private[:options][:provider_options]
       response_format = provider_options[:response_format]
 
       assert response_format[:type] == "json_schema"
       assert response_format[:json_schema][:name] == "test_output"
       assert response_format[:json_schema][:strict] == true
       assert response_format[:json_schema][:schema]["type"] == "object"
-    end
-
-    test "sets parallel_tool_calls to false", %{request: request} do
-      provider_options = request.private[:options][:provider_options] || []
       assert provider_options[:parallel_tool_calls] == false
-    end
 
-    test "removes tools and tool_choice from options", %{request: request} do
       refute Keyword.has_key?(request.private[:options], :tools)
       refute Keyword.has_key?(request.private[:options], :tool_choice)
-    end
 
-    test "sets operation to :object", %{request: request} do
       assert request.private[:operation] == :object
     end
 
@@ -404,32 +392,26 @@ defmodule ReqLLM.Providers.XAITest do
   end
 
   describe "tool_strict request structure" do
-    setup %{compiled_schema: schema} do
+    test "requires structured_output in strict mode with parallel calls disabled", %{
+      compiled_schema: schema
+    } do
       {:ok, request} =
         XAI.prepare_request(:object, "xai:grok-4.20-0309-non-reasoning", "Generate data",
           compiled_schema: schema,
           provider_options: [xai_structured_output_mode: :tool_strict]
         )
 
-      {:ok, request: request}
-    end
-
-    test "includes structured_output tool with strict mode", %{request: request} do
       tools = request.private[:options][:tools]
       structured_tool = Enum.find(tools, &(&1.name == "structured_output"))
 
       assert structured_tool
       assert structured_tool.strict == true
-    end
 
-    test "forces tool_choice to structured_output", %{request: request} do
       tool_choice = request.private[:options][:tool_choice]
       assert tool_choice[:type] == "function"
       assert tool_choice[:function][:name] == "structured_output"
-    end
 
-    test "sets parallel_tool_calls to false", %{request: request} do
-      provider_options = request.private[:options][:provider_options] || []
+      provider_options = request.private[:options][:provider_options]
       assert provider_options[:parallel_tool_calls] == false
     end
 

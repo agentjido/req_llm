@@ -1,7 +1,7 @@
 ---
 title: V2 compatibility matrix
 status: current
-last-reviewed: 2026-12-10
+last-reviewed: 2026-12-12
 ---
 
 # V2 compatibility matrix
@@ -23,7 +23,7 @@ without a change to the test.
 | [Wrapper platforms](wrapper-platforms.md) | Azure, Vertex, Bedrock, OpenRouter, and custom provider selection | `test/contracts/wrapper_platform_contract_test.exs` | 56 |
 | [Value shapes](value-shapes.md) | Public struct keys, defaults, Inspect, JSON, equality, errors | `test/contracts/value_shape_contract_test.exs` | 156 |
 | [Streams](streams.md) | Chunk order, projections, terminal behavior, cleanup, buffered and streamed parity | `test/contracts/stream_contract_test.exs` | 92 |
-| [Telemetry](telemetry.md) | Events, metadata, measurements, redaction, reasoning metadata | `test/contracts/telemetry_contract_test.exs` | 55 |
+| [Telemetry](telemetry.md) | Events, metadata, measurements, redaction, reasoning metadata | `test/contracts/telemetry_contract_test.exs` | 57 |
 
 The host integration and provider extension contracts are in
 [`test/contracts/README.md`](../../../test/contracts/README.md).
@@ -82,8 +82,11 @@ The stream contract tests are table-driven and do not carry the tag; see
 
 - V2-01F (migration ledger reconciliation) is complete (`2f3c8744`); see the
   [V2 plan](../../plans/v2-plan.md).
-- The known async flaky test (`test/req_llm/embedding_test.exs:471`) is tracked
-  as `H5` in the [V2 plan](../../plans/v2-plan.md#10-defect-register-h1h13-and-matrix-suspected-defects).
+- The [H5 fix](../../plans/v2-plan.md#10-defect-register-h1h13-and-matrix-suspected-defects)
+  isolates request telemetry for each embedding test. The three cases check
+  [content parts](../../../test/req_llm/embedding_test.exs#L311),
+  [data URLs](../../../test/req_llm/embedding_test.exs#L340) and
+  [mixed-case data URLs](../../../test/req_llm/embedding_test.exs#L402).
 - Each matrix page includes a "Gaps not covered" section. The main gaps are
   non-chat operations, WebSocket and in-process transports, parallel tool calls,
   media content parts, and cloud credential flows.
