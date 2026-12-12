@@ -69,7 +69,11 @@ defmodule ReqLLM.Output.Validation do
   def finalize_result(result, _contract, %{enabled?: false}), do: result
 
   def finalize_result({:ok, response}, contract, config) do
-    finalize_response(response, contract, config)
+    if intermediate_tool_turn?(response, contract) do
+      {:ok, response}
+    else
+      finalize_response(response, contract, config)
+    end
   end
 
   def finalize_result({:error, _error} = error, _contract, _config), do: error
@@ -138,6 +142,15 @@ defmodule ReqLLM.Output.Validation do
   def finalize_stream_response(result, {contract, config}) do
     finalize_result(result, contract, config)
   end
+
+  defp intermediate_tool_turn?(%Response{object: nil} = response, %{
+         compiled_schema: %{allow_tool_calls: true}
+       }) do
+    is_nil(structured_tool_call(response)) and
+      Enum.any?(Response.tool_calls(response), &(not ReqLLM.ToolCall.builtin?(&1)))
+  end
+
+  defp intermediate_tool_turn?(_response, _contract), do: false
 
   defp finalize_response(response, contract, config) do
     initial_result = evaluate(response, contract, config.policy)

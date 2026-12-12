@@ -2049,19 +2049,16 @@ defmodule ReqLLM.Providers.Anthropic do
 
   @doc false
   def determine_output_mode(_model, opts) do
-    provider_opts = Keyword.get(opts, :provider_options, [])
-    explicit_mode = Keyword.get(provider_opts, :anthropic_structured_output_mode, :auto)
-
-    case explicit_mode do
-      :auto ->
-        if has_other_tools?(opts) do
-          :tool_strict
-        else
-          :json_schema
-        end
-
-      mode ->
+    case ReqLLM.Providers.Anthropic.AdapterHelpers.structured_output_mode(opts) do
+      mode when mode in [:json_schema, :tool_strict] ->
         mode
+
+      _ ->
+        if opts[:compiled_schema][:allow_tool_calls] || not has_other_tools?(opts) do
+          :json_schema
+        else
+          :tool_strict
+        end
     end
   end
 
