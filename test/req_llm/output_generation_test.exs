@@ -114,12 +114,12 @@ defmodule ReqLLM.OutputGenerationTest do
 
       assert {:ok, response} =
                ReqLLM.generate_text(
-                 "openai:gpt-4o-2024-08-06",
+                 ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06"),
                  "Find a person",
                  output: output,
                  tools: [tool],
                  tool_choice: :auto,
-                 req_http_options: [plug: {Req.Test, stub}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
                )
 
       assert_receive {:request_body, body}

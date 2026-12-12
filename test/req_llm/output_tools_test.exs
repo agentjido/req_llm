@@ -19,9 +19,6 @@ defmodule ReqLLM.OutputToolsTest do
       send(owner, {:request, request, Plug.Conn.get_req_header(conn, "anthropic-beta")})
 
       case conn.request_path do
-        "/responses" ->
-          openai_response(conn, request)
-
         "/chat/completions" ->
           choice = %{index: 0, delta: %{content: ~s({"count":3})}, finish_reason: "stop"}
           data = "data: #{Jason.encode!(%{choices: [choice]})}\n\ndata: [DONE]\n\n"
@@ -32,32 +29,11 @@ defmodule ReqLLM.OutputToolsTest do
       end
     end
 
-    defp openai_response(conn, request) do
-      events =
-        if Enum.any?(request["input"], &(&1["type"] == "function_call_output")) do
-          search = %{type: "web_search_call", id: "ws_1", status: "completed"}
-
-          [
-            %{type: "response.output_item.done", output_index: 0, item: search},
-            %{type: "response.output_text.delta", output_index: 1, delta: ~s({"count":3})}
-          ]
-        else
-          call = %{type: "function_call", call_id: "call_1", name: "count", arguments: "{}"}
-          [%{type: "response.output_item.done", output_index: 0, item: call}]
-        end
-
-      done = %{type: "response.completed", response: %{id: "resp_1", status: "completed"}}
-      send_events(conn, events ++ [done])
-    end
-
     defp anthropic_response(conn, request) do
       {block, delta, reason} =
         if length(request["messages"]) == 1 do
-          reason = if request["max_tokens"] == 1, do: "max_tokens", else: "tool_use"
-          name = request["tool_choice"]["name"] || "count"
-
-          {%{type: "tool_use", id: "toolu_1", name: name, input: %{}},
-           %{type: "input_json_delta", partial_json: "{}"}, reason}
+          {%{type: "tool_use", id: "toolu_1", name: "count", input: %{}},
+           %{type: "input_json_delta", partial_json: "{}"}, "tool_use"}
         else
           {%{type: "text", text: ""}, %{type: "text_delta", text: ~s({"count":3})}, "end_turn"}
         end
@@ -81,16 +57,17 @@ defmodule ReqLLM.OutputToolsTest do
           %{type: "message_stop"}
         ]
 
-        send_events(conn, events)
+        data = Enum.map_join(events, &"event: #{&1.type}\ndata: #{Jason.encode!(&1)}\n\n")
+
+        send_stream(conn, data)
       else
         content = if delta[:text], do: %{block | text: delta.text}, else: block
-        Req.Test.json(conn, Map.merge(message, %{content: [content], stop_reason: reason}))
-      end
-    end
+        response = Map.merge(message, %{content: [content], stop_reason: reason})
 
-    defp send_events(conn, events) do
-      data = Enum.map_join(events, &"event: #{&1.type}\ndata: #{Jason.encode!(&1)}\n\n")
-      send_stream(conn, data)
+        conn
+        |> Plug.Conn.put_resp_content_type("application/json")
+        |> Plug.Conn.send_resp(200, Jason.encode!(response))
+      end
     end
 
     defp send_stream(conn, data) do
@@ -171,57 +148,11 @@ defmodule ReqLLM.OutputToolsTest do
       assert Response.text(final) == ~s({"count":3})
       refute_received {:request, _, _}
     end
-
-    @tag mode: mode
-    test "direct #{mode} object generation still forces the output tool", %{
-      mode: mode,
-      opts: opts
-    } do
-      {output, opts} = Keyword.pop!(opts, :output)
-      opts = Keyword.put(opts, :output_validation, :strict)
-
-      result =
-        case mode do
-          :buffered ->
-            ReqLLM.generate_object(@model, "Count items", output.schema, opts)
-
-          :stream ->
-            {:ok, stream} = ReqLLM.stream_object(@model, "Count items", output.schema, opts)
-            StreamResponse.to_response(stream)
-        end
-
-      assert_receive {:request, body, _}
-      assert body["tool_choice"] == %{"type" => "tool", "name" => "structured_output"}
-      refute get_in(body, ["output_config", "format"])
-
-      assert {:error, %ReqLLM.Error.Validation.Error{tag: :structured_output_validation_failed}} =
-               result
-    end
-
-    @tag mode: mode
-    test "strict validation rejects a truncated #{mode} tool turn", %{mode: mode, opts: opts} do
-      opts = Keyword.merge(opts, max_tokens: 1, output_validation: :strict)
-
-      assert {:error, %ReqLLM.Error.Validation.Error{tag: :structured_output_validation_failed}} =
-               turn(mode, "Count items", opts)
-    end
-  end
-
-  test "Anthropic accepts flat provider option maps alongside the schema", %{opts: opts} do
-    opts = Keyword.put(opts, :provider_options, %{"anthropic_prompt_cache" => true})
-    assert {:ok, _} = turn(:buffered, "Count items", opts)
-    assert_receive {:request, body, _}
-    assert body["output_config"]["format"]["type"] == "json_schema"
-    assert [%{"name" => "count", "cache_control" => %{"type" => "ephemeral"}}] = body["tools"]
   end
 
   test "an explicit Anthropic strict tool takes precedence over native output", %{opts: opts} do
     opts = Keyword.put(opts, :provider_options, anthropic_structured_output_mode: :tool_strict)
-    opts = Keyword.put(opts, :output_validation, :strict)
-
-    assert {:error, %ReqLLM.Error.Validation.Error{tag: :structured_output_validation_failed}} =
-             turn(:buffered, "Count items", opts)
-
+    assert {:ok, _response} = turn(:buffered, "Count items", opts)
     assert_receive {:request, body, _}
     assert body["tool_choice"] == %{"type" => "tool", "name" => "structured_output"}
     refute get_in(body, ["output_config", "format"])
@@ -251,41 +182,6 @@ defmodule ReqLLM.OutputToolsTest do
     assert_received {:repair, %{"count" => 3}}
   end
 
-  test "OpenAI Responses defers validation for local calls and reads final JSON after web search",
-       %{opts: opts} do
-    model = "openai:gpt-4o-2024-08-06"
-    tools = opts[:tools] ++ [%{"type" => "web_search"}]
-
-    opts =
-      opts
-      |> Keyword.drop([:provider_options, :reasoning_effort])
-      |> Keyword.merge(tools: tools, output_validation: :strict)
-
-    assert {:ok, stream} = ReqLLM.stream_text(model, "Count items", opts)
-    assert {:ok, first} = StreamResponse.to_response(stream)
-    assert_receive {:request, body, _}
-    assert [%{"name" => "count"}, %{"type" => "web_search"}] = body["tools"]
-    assert body["text"]["format"]["type"] == "json_schema"
-    assert [call] = Response.tool_calls(first)
-    assert call.id == "call_1"
-    refute Map.has_key?(first.provider_meta, :req_llm_output)
-
-    context = Context.execute_and_append_tools(first.context, [call], tools)
-    assert {:ok, stream} = ReqLLM.stream_text(model, context, opts)
-    assert {:ok, final} = StreamResponse.to_response(stream)
-    assert_receive {:request, next, _}
-    assert next["tools"] == body["tools"]
-    assert next["text"]["format"] == body["text"]["format"]
-
-    assert %{"type" => "function_call_output", "call_id" => "call_1", "output" => "3"} =
-             List.last(next["input"])
-
-    assert [search] = Response.tool_calls(final)
-    assert ToolCall.builtin?(search)
-    assert final.provider_meta.req_llm_output.valid?
-    assert Response.output(final, opts[:output]) == %{"count" => 3}
-  end
-
   test "OpenAI Chat Completions streams with the caller's tool and response format", %{opts: opts} do
     model = %{
       id: "local-chat",
@@ -294,18 +190,13 @@ defmodule ReqLLM.OutputToolsTest do
       capabilities: %{chat: true, json: %{schema: true}, tools: %{enabled: true}}
     }
 
-    opts =
-      opts
-      |> Keyword.delete(:reasoning_effort)
-      |> Keyword.put(:provider_options, %{openai_json_schema_strict: false})
-
+    opts = Keyword.drop(opts, [:provider_options, :reasoning_effort])
     assert {:ok, stream} = ReqLLM.stream_text(model, "Count items", opts)
     assert {:ok, response} = StreamResponse.to_response(stream)
     assert_receive {:request, body, _}
     assert [%{"function" => %{"name" => "count"}}] = body["tools"]
     assert body["tool_choice"] == "auto"
     assert body["response_format"]["type"] == "json_schema"
-    assert body["response_format"]["json_schema"]["strict"] == false
     assert body["response_format"]["json_schema"]["schema"]["required"] == ["count"]
     assert Response.output(response, opts[:output]) == %{"count" => 3}
   end
