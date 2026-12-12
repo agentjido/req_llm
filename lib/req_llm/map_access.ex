@@ -43,6 +43,18 @@ defmodule ReqLLM.MapAccess do
 
   def get_raw(_map, _key, default), do: default
 
+  @spec first_present(map(), [atom() | String.t()], any()) :: any()
+  def first_present(map, keys, default \\ nil)
+
+  def first_present(_map, [], default), do: default
+
+  def first_present(map, [key | rest], default) do
+    case get_raw(map, key) do
+      nil -> first_present(map, rest, default)
+      value -> value
+    end
+  end
+
   defp existing_atom(value) when is_binary(value) do
     String.to_existing_atom(value)
   rescue

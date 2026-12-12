@@ -86,14 +86,20 @@ defmodule ReqLLM.Billing do
   defp selection_context(_, _), do: :error
 
   defp meters(usage, components) do
-    input = usage_number(usage, [:input_tokens, :input])
-    output = usage_number(usage, [:output_tokens, :output])
-    cache_read = usage_number(usage, [:cache_read_tokens, :cached_tokens, :cached_input], 0)
+    input = MapAccess.first_present(usage, [:input_tokens, :input])
+    output = MapAccess.first_present(usage, [:output_tokens, :output])
+
+    cache_read =
+      MapAccess.first_present(usage, [:cache_read_tokens, :cached_tokens, :cached_input], 0)
 
     cache_write =
-      usage_number(usage, [:cache_write_tokens, :cache_creation_tokens, :cache_creation], 0)
+      MapAccess.first_present(
+        usage,
+        [:cache_write_tokens, :cache_creation_tokens, :cache_creation],
+        0
+      )
 
-    reasoning = usage_number(usage, [:reasoning_tokens, :reasoning], 0)
+    reasoning = MapAccess.first_present(usage, [:reasoning_tokens, :reasoning], 0)
 
     includes_cached =
       Map.get(usage, :input_includes_cached, Map.get(usage, "input_includes_cached", true))
@@ -153,7 +159,7 @@ defmodule ReqLLM.Billing do
       output_text =
         if is_map(output_details), do: MapAccess.get(output_details, :text_tokens), else: 0
 
-      total = usage_number(usage, [:total_tokens])
+      total = MapAccess.first_present(usage, [:total_tokens])
 
       if model.modalities[:output] == [:image] and meters.input_reported and
            meters.output_reported and
@@ -177,13 +183,6 @@ defmodule ReqLLM.Billing do
       end
     else
       {:ok, nil}
-    end
-  end
-
-  defp usage_number(usage, keys, default \\ nil) do
-    case keys |> Enum.map(&MapAccess.get_raw(usage, &1)) |> Enum.find(&(not is_nil(&1))) do
-      nil -> default
-      value -> value
     end
   end
 

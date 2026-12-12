@@ -12,49 +12,33 @@ defmodule ReqLLM.Usage.Normalize do
   @spec normalize(map()) :: map()
   def normalize(usage) when is_map(usage) do
     input_includes_cached = detect_input_includes_cached(usage)
-    compute_units = MapAccess.get_raw(usage, :compute_units)
+    compute_units = normalize_counter(MapAccess.get_raw(usage, :compute_units))
+    add_reasoning = MapAccess.get_raw(usage, :add_reasoning_to_cost)
 
-    input =
-      first_present(usage, [
-        :input,
-        "input",
-        :prompt_tokens,
-        "prompt_tokens",
-        :input_tokens,
-        "input_tokens"
-      ])
-      |> normalize_token_counter()
-
-    output =
-      first_present(usage, [
-        :output,
-        "output",
-        :completion_tokens,
-        "completion_tokens",
-        :output_tokens,
-        "output_tokens"
-      ])
-      |> normalize_token_counter()
+    raw_input = MapAccess.first_present(usage, [:input, :prompt_tokens, :input_tokens])
+    raw_output = MapAccess.first_present(usage, [:output, :completion_tokens, :output_tokens])
+    input = normalize_token_counter(raw_input)
+    output = normalize_token_counter(raw_output)
 
     reasoning =
-      case first_present(usage, [:reasoning, "reasoning", :reasoning_tokens, "reasoning_tokens"]) do
+      case MapAccess.first_present(usage, [:reasoning, :reasoning_tokens]) do
         nil -> get_reasoning_tokens(usage)
         value -> normalize_counter(value)
       end
 
     tool_use_input =
-      first_present(usage, [
-        :tool_use_input_tokens,
-        "tool_use_input_tokens",
-        :toolUsePromptTokenCount,
-        "toolUsePromptTokenCount"
-      ])
+      usage
+      |> MapAccess.first_present([:tool_use_input_tokens, :toolUsePromptTokenCount])
       |> normalize_token_counter()
 
-    cached_input = get_cached_input_tokens(usage, input, input_includes_cached)
-    cache_creation = get_cache_creation_tokens(usage, input, input_includes_cached)
-    cache_write_tokens_by_ttl = cache_write_groups(usage)
+    read = raw_cache_read(usage)
+    write = raw_cache_write(usage)
+    cached_input = cache_count(read, input, input_includes_cached)
+    cache_creation = cache_count(cache_write_total(write), input, input_includes_cached)
+    {cache_write_tokens_by_ttl, groups_valid?} = cache_write_groups(usage)
     total_tokens = total_tokens_from_usage(usage, input, output, tool_use_input)
+
+    {reported, reported_valid?} = normalize_usage_reported(usage, raw_input, raw_output)
 
     canonical = %{
       billing_usage_complete:
@@ -62,15 +46,15 @@ defmodule ReqLLM.Usage.Normalize do
           valid_token_count?(input) and valid_token_count?(output) and
           valid_token_count?(reasoning) and
           valid_token_count?(tool_use_input) and
-          compute_units_billable?(compute_units) and
-          usage_reported_valid?(MapAccess.get_raw(usage, :usage_reported)) and
+          compute_units in [nil, 0] and
+          reported_valid? and
           boolean_fact_valid?(MapAccess.get_raw(usage, :input_includes_cached)) and
-          boolean_fact_valid?(MapAccess.get_raw(usage, :add_reasoning_to_cost)) and
-          cache_write_groups_valid?(cache_write_tokens_by_ttl, usage) and
-          cache_counts_consistent?(usage, input, input_includes_cached) and
+          boolean_fact_valid?(add_reasoning) and
+          groups_valid? and
+          cache_counts_consistent?(read, write, input, input_includes_cached) and
           Tool.valid_usage?(MapAccess.get_raw(usage, :tool_usage)) and
           Image.valid_usage?(MapAccess.get_raw(usage, :image_usage)),
-      usage_reported: normalize_usage_reported(usage),
+      usage_reported: reported,
       input: input,
       output: output,
       reasoning: reasoning,
@@ -78,7 +62,8 @@ defmodule ReqLLM.Usage.Normalize do
       cached_input: cached_input,
       cache_creation: cache_creation,
       input_includes_cached: input_includes_cached,
-      add_reasoning_to_cost: get_add_reasoning_to_cost(usage),
+      add_reasoning_to_cost:
+        if(is_nil(add_reasoning), do: google_gemini_format?(usage), else: add_reasoning),
       tool_usage: resolve_tool_usage(usage),
       image_usage: image_usage(MapAccess.get(usage, :image_usage)),
       input_tokens: input,
@@ -108,19 +93,13 @@ defmodule ReqLLM.Usage.Normalize do
       if is_nil(compute_units) do
         retained
       else
-        Map.put(retained, :compute_units, normalize_counter(compute_units))
+        Map.put(retained, :compute_units, compute_units)
       end
 
     case ProviderCost.from_usage(usage) do
       nil -> retained
       provider_cost -> Map.put(retained, :provider_cost, provider_cost)
     end
-  end
-
-  defp compute_units_billable?(nil), do: true
-
-  defp compute_units_billable?(value) do
-    normalize_counter(value) === 0
   end
 
   defp detail_count(usage, field, key) do
@@ -130,52 +109,30 @@ defmodule ReqLLM.Usage.Normalize do
     end
   end
 
-  defp first_present(usage, keys) do
-    keys
-    |> Enum.map(&MapAccess.get_raw(usage, &1))
-    |> Enum.find(&(not is_nil(&1)))
-  end
-
   defp normalize_token_counter(nil), do: 0
   defp normalize_token_counter(value), do: normalize_counter(value)
 
-  defp reported?(usage, keys) do
-    Enum.any?(keys, &(not is_nil(MapAccess.get_raw(usage, &1))))
-  end
-
-  defp normalize_usage_reported(usage) do
+  defp normalize_usage_reported(usage, raw_input, raw_output) do
     reported = MapAccess.get_raw(usage, :usage_reported)
 
-    if usage_reported_valid?(reported) do
-      %{
-        input:
-          MapAccess.get_raw(
-            reported,
-            :input,
-            reported?(usage, [:input, :prompt_tokens, :input_tokens, :promptTokenCount])
-          ),
-        output:
-          MapAccess.get_raw(
-            reported,
-            :output,
-            reported?(usage, [:output, :completion_tokens, :output_tokens, :candidatesTokenCount])
-          )
-      }
-      |> Map.merge(cache_reported_flags(reported))
+    input? = not is_nil(raw_input) or not is_nil(MapAccess.get_raw(usage, :promptTokenCount))
+
+    output? =
+      not is_nil(raw_output) or not is_nil(MapAccess.get_raw(usage, :candidatesTokenCount))
+
+    flags =
+      reported
+      |> cache_reported_flags()
+      |> Map.put(:input, MapAccess.get_raw(reported, :input, input?))
+      |> Map.put(:output, MapAccess.get_raw(reported, :output, output?))
+
+    if (is_nil(reported) or is_map(reported)) and
+         Enum.all?(flags, fn {_key, flag} -> is_boolean(flag) end) do
+      {flags, true}
     else
-      %{input: false, output: false}
+      {%{input: false, output: false}, false}
     end
   end
-
-  defp usage_reported_valid?(nil), do: true
-
-  defp usage_reported_valid?(reported) when is_map(reported) do
-    Enum.all?([:input, :output], fn key ->
-      MapAccess.get_raw(reported, key, false) in [true, false]
-    end) and Enum.all?(cache_reported_flags(reported), fn {_key, value} -> is_boolean(value) end)
-  end
-
-  defp usage_reported_valid?(_reported), do: false
 
   defp cache_reported_flags(reported) when is_map(reported) do
     for key <- [:cache_read, :cache_write],
@@ -191,10 +148,7 @@ defmodule ReqLLM.Usage.Normalize do
 
   defp valid_token_count?(value), do: is_integer(value) and value >= 0
 
-  defp cache_counts_consistent?(usage, input, includes_cached) do
-    read = raw_cache_read(usage)
-    write = raw_cache_write(usage)
-
+  defp cache_counts_consistent?(read, write, input, includes_cached) do
     with {:ok, read_count} <- raw_count(read),
          {:ok, write_count} <- raw_cache_write_count(write),
          true <- not includes_cached or not is_number(input) or read_count + write_count <= input do
@@ -239,8 +193,7 @@ defmodule ReqLLM.Usage.Normalize do
   def normalize_counter(value), do: value
 
   defp total_tokens_from_usage(usage, input, output, tool_use_input) do
-    total =
-      first_present(usage, [:total_tokens, "total_tokens", :totalTokenCount, "totalTokenCount"])
+    total = MapAccess.first_present(usage, [:total_tokens, :totalTokenCount])
 
     case normalize_counter(total) do
       value when is_number(value) -> value
@@ -289,41 +242,20 @@ defmodule ReqLLM.Usage.Normalize do
     end
   end
 
-  defp get_add_reasoning_to_cost(usage) do
-    case MapAccess.get_raw(usage, :add_reasoning_to_cost) do
-      nil -> google_gemini_format?(usage)
-      value -> value
-    end
-  end
-
   defp resolve_tool_usage(usage) do
-    existing =
-      MapAccess.get(usage, :tool_usage) || MapAccess.get(usage, "tool_usage") || %{}
-
-    normalized = Tool.normalize(existing)
+    normalized = Tool.normalize(MapAccess.get(usage, :tool_usage, %{}))
 
     if map_size(normalized) > 0 do
       normalized
     else
-      server_tool_use =
-        MapAccess.get(usage, :server_tool_use) || MapAccess.get(usage, "server_tool_use") || %{}
+      server = MapAccess.get(usage, :server_tool_use, %{})
+      requests = MapAccess.get(server, :web_search_requests)
+      sources = MapAccess.get(usage, :num_sources_used)
 
-      web_search =
-        MapAccess.get(server_tool_use, :web_search_requests) ||
-          MapAccess.get(server_tool_use, "web_search_requests")
-
-      if is_number(web_search) and web_search > 0 do
-        ReqLLM.Usage.Tool.build(:web_search, web_search)
-      else
-        sources =
-          MapAccess.get(usage, :num_sources_used) ||
-            MapAccess.get(usage, "num_sources_used")
-
-        if is_number(sources) and sources > 0 do
-          ReqLLM.Usage.Tool.build(:web_search, sources, :source)
-        else
-          %{}
-        end
+      cond do
+        is_number(requests) and requests > 0 -> Tool.build(:web_search, requests)
+        is_number(sources) and sources > 0 -> Tool.build(:web_search, sources, :source)
+        true -> %{}
       end
     end
   end
@@ -338,10 +270,7 @@ defmodule ReqLLM.Usage.Normalize do
       detail_count(usage, :completion_tokens_details, :reasoning_tokens) ||
         detail_count(usage, :output_tokens_details, :reasoning_tokens) ||
         detail_count(usage, :output_tokens_details, :thinking_tokens) ||
-        MapAccess.get(usage, "reasoning_tokens") ||
-        MapAccess.get(usage, :reasoning_tokens) ||
-        MapAccess.get(usage, "reasoning_output_tokens") ||
-        MapAccess.get(usage, :reasoning_output_tokens)
+        MapAccess.get(usage, "reasoning_output_tokens")
 
     case reasoning do
       n when is_integer(n) -> n
@@ -349,30 +278,14 @@ defmodule ReqLLM.Usage.Normalize do
     end
   end
 
-  defp get_cached_input_tokens(usage, input, input_includes_cached) do
-    cached = raw_cache_read(usage)
-
-    if input_includes_cached do
-      clamp_tokens(cached, input)
-    else
-      safe_to_int(cached)
-    end
+  defp cache_write_total(%{} = groups) do
+    Enum.reduce(groups, 0, fn {_ttl, count}, total -> total + safe_to_int(count) end)
   end
 
-  defp get_cache_creation_tokens(usage, input, input_includes_cached) do
-    creation = raw_cache_write(usage)
+  defp cache_write_total(value), do: value
 
-    creation =
-      case creation do
-        %{} = groups -> groups |> Map.values() |> Enum.map(&safe_to_int/1) |> Enum.sum()
-        value -> value
-      end
-
-    if input_includes_cached do
-      clamp_tokens(creation, input)
-    else
-      safe_to_int(creation)
-    end
+  defp cache_count(value, input, includes_cached) do
+    if includes_cached, do: clamp_tokens(value, input), else: safe_to_int(value)
   end
 
   defp raw_cache_read(usage) do
@@ -407,14 +320,21 @@ defmodule ReqLLM.Usage.Normalize do
   end
 
   defp raw_cache_field(usage, aliases, detail_key) do
-    values = Enum.map(aliases, &MapAccess.get_raw(usage, &1))
+    case MapAccess.first_present(usage, aliases) do
+      nil ->
+        case usage
+             |> MapAccess.get_raw(:prompt_tokens_details)
+             |> MapAccess.get_raw(detail_key) do
+          nil ->
+            usage |> MapAccess.get_raw(:input_tokens_details) |> MapAccess.get_raw(detail_key)
 
-    details =
-      Enum.map([:prompt_tokens_details, :input_tokens_details], fn field ->
-        usage |> MapAccess.get_raw(field) |> MapAccess.get_raw(detail_key)
-      end)
+          value ->
+            value
+        end
 
-    Enum.find(values ++ details, &(not is_nil(&1)))
+      value ->
+        value
+    end
   end
 
   defp cache_write_groups(usage) do
@@ -422,21 +342,26 @@ defmodule ReqLLM.Usage.Normalize do
       nil ->
         case MapAccess.get_raw(usage, :cache_creation) do
           groups when is_map(groups) -> normalize_cache_write_groups(groups)
-          _ -> nil
+          _ -> {nil, true}
         end
 
       groups when is_map(groups) ->
         normalize_cache_write_groups(groups)
 
       invalid ->
-        invalid
+        {invalid, false}
     end
   end
 
   defp normalize_cache_write_groups(groups) do
-    Map.new(groups, fn {ttl, count} ->
-      {cache_ttl_key(ttl), normalize_counter(count)}
-    end)
+    normalized =
+      Map.new(groups, fn {ttl, count} -> {cache_ttl_key(ttl), normalize_counter(count)} end)
+
+    valid? =
+      map_size(normalized) == map_size(groups) and
+        Enum.all?(normalized, fn {ttl, count} -> is_binary(ttl) and valid_token_count?(count) end)
+
+    {normalized, valid?}
   end
 
   defp cache_ttl_key(key) when key in [:ephemeral_5m_input_tokens, "ephemeral_5m_input_tokens"],
@@ -447,21 +372,6 @@ defmodule ReqLLM.Usage.Normalize do
 
   defp cache_ttl_key(key) when is_atom(key), do: Atom.to_string(key)
   defp cache_ttl_key(key), do: key
-
-  defp cache_write_groups_valid?(nil, _usage), do: true
-
-  defp cache_write_groups_valid?(groups, usage) when is_map(groups) do
-    source =
-      MapAccess.get_raw(usage, :cache_write_tokens_by_ttl) ||
-        MapAccess.get_raw(usage, :cache_creation)
-
-    map_size(groups) == map_size(source) and
-      Enum.all?(groups, fn {ttl, count} ->
-        is_binary(ttl) and is_integer(count) and count >= 0
-      end)
-  end
-
-  defp cache_write_groups_valid?(_, _usage), do: false
 
   defp safe_to_int(nil), do: 0
   defp safe_to_int(n) when is_integer(n), do: max(n, 0)

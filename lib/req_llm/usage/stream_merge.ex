@@ -30,34 +30,22 @@ defmodule ReqLLM.Usage.StreamMerge do
             ])
           )
 
-        merged_metadata =
-          if match?({:ok, _}, pricing_facts_module(pricing.model.provider)) do
-            provider_meta =
-              merge_provider_metadata(
-                provider_metadata(metadata),
-                provider_metadata(chunk_meta),
-                pricing.model.provider
-              )
+        {merged_metadata, returned_fact?} =
+          merge_pricing_facts(merged_metadata, metadata, chunk_meta, pricing.model.provider)
+
+        cond do
+          usage ->
+            normalized_usage = Pipeline.normalize(usage)
 
             merged_metadata
-            |> Map.delete("provider_meta")
-            |> Map.put(:provider_meta, provider_meta)
-          else
-            merged_metadata
-          end
+            |> Map.update(:usage, normalized_usage, &Pipeline.merge(&1, normalized_usage))
+            |> price_stream_usage(pricing)
 
-        if usage do
-          normalized_usage = Pipeline.normalize(usage)
-
-          merged_metadata
-          |> Map.update(:usage, normalized_usage, &Pipeline.merge(&1, normalized_usage))
-          |> price_stream_usage(pricing)
-        else
-          if returned_pricing_fact?(provider_metadata(chunk_meta), pricing.model.provider) do
+          returned_fact? ->
             price_stream_usage(merged_metadata, pricing)
-          else
+
+          true ->
             merged_metadata
-          end
         end
 
       _ ->
@@ -86,30 +74,27 @@ defmodule ReqLLM.Usage.StreamMerge do
     end
   end
 
-  defp pricing_fact_keys(provider) do
-    case pricing_facts_module(provider) do
-      {:ok, provider_module} -> provider_module.resolved_pricing_fact_keys()
-      :error -> []
+  defp merge_pricing_facts(merged, previous, chunk_meta, provider) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_pricing_fact_keys, 0) do
+      {:ok, module} ->
+        keys = module.resolved_pricing_fact_keys()
+        incoming = provider_metadata(chunk_meta)
+        {meta, returned?} = merge_provider_metadata(provider_metadata(previous), incoming, keys)
+        {merged |> Map.delete("provider_meta") |> Map.put(:provider_meta, meta), returned?}
+
+      :error ->
+        {merged, false}
     end
   end
 
-  defp pricing_facts_module(provider),
-    do: ReqLLM.Provider.Declarations.first_party(provider, :resolved_pricing_fact_keys, 0)
-
-  defp returned_pricing_fact?(provider_meta, provider) do
-    Enum.any?(pricing_fact_keys(provider), fn key ->
-      Map.has_key?(provider_meta, key) or Map.has_key?(provider_meta, Atom.to_string(key))
-    end)
-  end
-
-  defp merge_provider_metadata(existing, incoming, provider) do
-    Enum.reduce(pricing_fact_keys(provider), Map.merge(existing, incoming), fn key, merged ->
+  defp merge_provider_metadata(existing, incoming, keys) do
+    Enum.reduce(keys, {Map.merge(existing, incoming), false}, fn key, {merged, returned?} ->
       string_key = Atom.to_string(key)
 
       cond do
-        Map.has_key?(incoming, key) -> Map.delete(merged, string_key)
-        Map.has_key?(incoming, string_key) -> Map.delete(merged, key)
-        true -> merged
+        Map.has_key?(incoming, key) -> {Map.delete(merged, string_key), true}
+        Map.has_key?(incoming, string_key) -> {Map.delete(merged, key), true}
+        true -> {merged, returned?}
       end
     end)
   end

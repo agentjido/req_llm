@@ -3,6 +3,41 @@ defmodule ReqLLM.Usage.NormalizeTest do
 
   alias ReqLLM.Usage.Normalize
 
+  test "two cache durations that normalize to the same key cannot be billed" do
+    usage = %{input: 5, output: 2, cache_write_tokens: 1, cache_write_tokens_by_ttl: %{"5m" => 1}}
+    assert Normalize.normalize(usage).billing_usage_complete
+
+    conflicting = put_in(usage, [:cache_write_tokens_by_ttl, "ephemeral_5m_input_tokens"], 2)
+    refute Normalize.normalize(conflicting).billing_usage_complete
+  end
+
+  test "alias lookup falls back only on nil and preserves zero and invalid counts" do
+    for {value, expected, valid?} <- [{nil, 3, true}, {0, 0, true}, {false, false, false}] do
+      raw = %{"input" => 3, input: value, prompt_tokens: 6, output: 1}
+      normalized = Normalize.normalize(raw)
+      assert normalized.input === expected
+      assert normalized.usage_reported.input
+      assert normalized.billing_usage_complete == valid?
+    end
+
+    raw = %{
+      input: 8,
+      output: 0,
+      cache_read_tokens: false,
+      cached_tokens: 5,
+      input_tokens_details: %{cached_tokens: 7}
+    }
+
+    refute Normalize.normalize(raw).billing_usage_complete
+    assert Normalize.normalize(Map.delete(raw, :cache_read_tokens)).cached_tokens == 5
+  end
+
+  test "Gemini totals can establish presence without providing canonical token counts" do
+    usage = Normalize.normalize(%{"promptTokenCount" => 5, "candidatesTokenCount" => 3})
+    assert usage.usage_reported == %{input: true, output: true}
+    assert {usage.input, usage.output} == {0, 0}
+  end
+
   test "preserves explicitly reported cache presence without inferring it from default counters" do
     raw = %{input_tokens: 12, output_tokens: 4, cache_read_tokens: 0, cache_write_tokens: 0}
     absent = ReqLLM.Usage.normalize(raw)

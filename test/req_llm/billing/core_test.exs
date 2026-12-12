@@ -3,6 +3,22 @@ defmodule ReqLLM.BillingTest do
 
   alias ReqLLM.Billing
 
+  test "direct billing and normalized usage preserve their different input precedence" do
+    model = %LLMDB.Model{
+      provider: :test,
+      id: "precedence",
+      pricing: %{components: [%{id: "token.input", kind: "token", per: 1, rate: 1.0}]}
+    }
+
+    raw = %{input: 10, input_tokens: 20, output_tokens: 0}
+    assert {:ok, %{total: 20.0}} = Billing.calculate(raw, model)
+    assert {:ok, %{total: 10.0}} = Billing.calculate(ReqLLM.Usage.normalize(raw), model)
+
+    assert {:ok, nil} = Billing.calculate(%{output_tokens: 0}, model)
+    assert {:ok, %{total: total}} = Billing.calculate(%{input_tokens: 0, output_tokens: 0}, model)
+    assert total == 0
+  end
+
   test "returns nil when components are empty" do
     model = %LLMDB.Model{
       provider: :test,
