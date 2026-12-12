@@ -262,6 +262,20 @@ When streaming, the stop reason arrives on the terminal metadata chunk as
 `provider_meta: %{"stop_reason" => "pause_turn"}`, and is in the stream's final
 `provider_meta`.
 
+## Structured output with tools
+
+Pass `tools: tools` and `output: ReqLLM.Output.object(schema)` to
+`ReqLLM.generate_text/3` or `ReqLLM.stream_text/3` on every turn.
+ReqLLM sends the normalized schema in `output_config.format` alongside your tools.
+Keep the schema and tools the same to avoid a format change in the cached prompt.
+A tool call can arrive without any text. Check `ReqLLM.Response.tool_calls/1`
+before you read the final value. See the tool loop example in `ReqLLM.Output`.
+
+To force the `structured_output` tool, set
+`provider_options: [anthropic_structured_output_mode: :tool_strict]`.
+With other tools present, `generate_object/4` and `stream_object/4` still use
+that mode by default.
+
 ## Wire Format Notes
 
 - Endpoint: `/v1/messages`
