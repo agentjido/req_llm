@@ -17,6 +17,8 @@ defmodule ReqLLM.FixtureCaptureTest do
   @sensitive_headers [
     {"Authorization", "Bearer sk-secret"},
     {"x-api-key", "secret-api-key"},
+    {"Xi-Api-Key", "secret-elevenlabs"},
+    {"Proxy-Authorization", "secret-proxy"},
     {"X-Goog-Api-Key", "secret-goog-key"},
     {"x-amz-security-token", "secret-amz-token"},
     {"anthropic-api-key", "secret-anthropic-key"},
@@ -193,7 +195,7 @@ defmodule ReqLLM.FixtureCaptureTest do
   end
 
   describe "billing buffered_started/2 redaction" do
-    test "redacts all 14 sensitive headers before appending to raw.jsonl", %{tmp_dir: tmp_dir} do
+    test "redacts all sensitive headers before appending to raw.jsonl", %{tmp_dir: tmp_dir} do
       dir = Path.join(tmp_dir, "billing_buffered_started")
       Run.create!(dir, [], budget_micros: 1_000, max_requests: 5)
       attempt = Run.reserve!(dir, %{case_id: "buffered_started_redaction"}, 100)
@@ -240,7 +242,7 @@ defmodule ReqLLM.FixtureCaptureTest do
       }
 
       with_fixture_backend(nil, fn ->
-        assert length(FixtureCapture.sensitive_header_keys()) == 14
+        assert length(FixtureCapture.sensitive_header_keys()) == length(@sensitive_headers) - 1
         redacted = FixtureCapture.redact_headers(@sensitive_headers)
         assert redacted["authorization"] == "[REDACTED:authorization]"
         assert redacted["user-agent"] == "req_llm"

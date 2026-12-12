@@ -9,6 +9,17 @@ defmodule ReqLLM.HTTP.Request do
 
   alias ReqLLM.HTTP.Response
 
+  @sensitive_header_names ~w(
+    authorization proxy-authorization xi-api-key x-api-key x-goog-api-key x-amz-security-token
+    anthropic-api-key openai-api-key x-auth-token bearer
+    api-key access-token cookie set-cookie
+    anthropic-organization-id openai-organization
+  )
+
+  @doc false
+  @spec sensitive_header_names() :: [String.t()]
+  def sensitive_header_names, do: @sensitive_header_names
+
   @struct_keys [
     :method,
     :url,

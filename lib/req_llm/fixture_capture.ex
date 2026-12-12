@@ -5,13 +5,6 @@ defmodule ReqLLM.FixtureCapture do
   alias ReqLLM.HTTP.Response
   alias ReqLLM.Streaming.Fixtures.HTTPContext
 
-  @sensitive_keys ~w(
-    authorization x-api-key x-goog-api-key x-amz-security-token
-    anthropic-api-key openai-api-key x-auth-token bearer
-    api-key access-token cookie set-cookie
-    anthropic-organization-id openai-organization
-  )
-
   @type stream_facts :: %{
           required(:fixture_path) => Path.t() | nil,
           optional(:fixture_backend) => module(),
@@ -24,13 +17,13 @@ defmodule ReqLLM.FixtureCapture do
         }
 
   @spec sensitive_header_keys() :: [String.t()]
-  def sensitive_header_keys, do: @sensitive_keys
+  def sensitive_header_keys, do: Request.sensitive_header_names()
 
   @spec redact_headers(map() | [{term(), term()}] | term()) :: map() | term()
   def redact_headers(headers) when is_map(headers) do
     Enum.reduce(headers, %{}, fn {key, value}, acc ->
       k = String.downcase(to_string(key))
-      val = if k in @sensitive_keys, do: redact_header_value(value, k), else: value
+      val = if k in sensitive_header_keys(), do: redact_header_value(value, k), else: value
       Map.put(acc, k, val)
     end)
   end
