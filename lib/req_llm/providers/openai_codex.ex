@@ -16,26 +16,11 @@ defmodule ReqLLM.Providers.OpenAICodex do
   alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
   alias ReqLLM.Providers.OpenAICodex.{ResponsesLite, TurnMetadata}
-
-  @transport_option_keys [
-    :total_timeout,
-    :max_retries,
-    :retry_statuses,
-    :retry,
-    :retry_delay,
-    :on_retry,
-    :pool_timeout,
-    :request_timeout,
-    :pool_strategy,
-    :receive_timeout,
-    :telemetry_context
-  ]
-
-  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
   @provider_schema [
     access_token: [
@@ -603,7 +588,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
 
     credential = ReqLLM.Auth.resolve!(model, processed_opts)
     account_id = resolve_account_id!(credential, processed_opts)
-    http_options = processed_opts |> Keyword.get(:http_options, []) |> Map.new()
+    http_options = ProviderRequest.extract_http_options(processed_opts)
     base_url = Options.effective_base_url(__MODULE__, model, processed_opts)
 
     body_opts =
@@ -616,7 +601,8 @@ defmodule ReqLLM.Providers.OpenAICodex do
     request_options =
       raw_opts
       |> Keyword.merge(processed_opts)
-      |> build_transport_options(http_options, get_timeout(processed_opts))
+      |> ProviderRequest.build_transport_options(http_options, get_timeout(processed_opts))
+      |> Map.put_new(:retry, :codex)
       |> Map.put(:json, body)
       |> Map.put(:model, effective_model_id(model))
       |> Map.put(:operation, operation)
@@ -647,19 +633,14 @@ defmodule ReqLLM.Providers.OpenAICodex do
       fixture: Keyword.get(processed_opts, :fixture)
     }
 
-    on_finch =
-      Keyword.get(processed_opts, :on_finch_request) || Map.get(http_options, :on_finch_request)
-
     Request.new(
       method: :post,
       url: codex_url(base_url),
       headers: headers,
-      before_attempt: Map.get(http_options, :before_attempt),
-      on_finch_request: on_finch,
-      post_decode: Map.get(http_options, :post_decode),
       options: request_options,
       private: private
     )
+    |> ProviderRequest.with_hooks(processed_opts, http_options)
     |> ResponsesLite.put_req_header(model)
   end
 
@@ -681,15 +662,6 @@ defmodule ReqLLM.Providers.OpenAICodex do
 
   defp validate_provider(%LLMDB.Model{provider: provider}),
     do: {:error, InvalidProvider.exception(provider: provider)}
-
-  defp build_transport_options(opts, http_options, default_timeout) do
-    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
-    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
-
-    %{receive_timeout: default_timeout, retry: :codex}
-    |> Map.merge(top_level)
-    |> Map.merge(cleaned_http)
-  end
 
   defp maybe_append_stream_headers(headers, false), do: headers
 
@@ -804,7 +776,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+          ReqLLM.RequestPlan.wire_protocol()
   def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
     do: :openai_responses
 

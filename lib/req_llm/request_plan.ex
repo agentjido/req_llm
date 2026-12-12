@@ -2,8 +2,11 @@ defmodule ReqLLM.RequestPlan do
   @moduledoc false
 
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.ModelOperation
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.Provider.Declarations
+  alias ReqLLM.Provider.Options
+  alias ReqLLM.Provider.ResponseBuilder
   alias ReqLLM.RequestPlan.Input
 
   @enforce_keys [
@@ -17,12 +20,59 @@ defmodule ReqLLM.RequestPlan do
     :api_module
   ]
   defstruct @enforce_keys ++
-              [warnings: [], router: nil, result_policy: nil, runtime_actions: [], execution: nil]
+              [
+                warnings: [],
+                router: nil,
+                mode: :buffered,
+                wire_protocol: :provider,
+                stream_decoder: nil,
+                response_builder: nil,
+                protocol_parser: nil,
+                provider_route: nil
+              ]
 
   @type operation :: atom()
-  @type result_policy :: {module(), atom()}
+  @operations ModelOperation.execution_operations()
 
-  @operations ReqLLM.ModelOperation.execution_operations()
+  @typedoc """
+  The body format a request uses, independent of the host that serves it.
+
+    * `:openai_chat` - OpenAI Chat Completions (`messages`, `/chat/completions`).
+    * `:openai_responses` - OpenAI Responses (`input`, `/responses`).
+    * `:anthropic_messages` - Anthropic Messages (`messages`, `max_tokens`, content blocks).
+    * `:google_gemini` - Google Gemini `generateContent` (`contents`, `generationConfig`).
+    * `:google_interactions` - Google Interactions API (`/interactions`).
+    * `:bedrock_converse` - Amazon Bedrock Converse (`/converse`, `/converse-stream`).
+    * `:bedrock_meta_llama` - Amazon Bedrock InvokeModel Meta Llama prompt body (`prompt`, `max_gen_len`).
+    * `:cohere_rerank` - Cohere rerank (`query`, `documents`, `top_n`).
+    * `:provider` - Not classified; the provider module selects the format privately.
+  """
+  @type wire_protocol ::
+          :openai_chat
+          | :openai_responses
+          | :anthropic_messages
+          | :google_gemini
+          | :google_interactions
+          | :bedrock_converse
+          | :bedrock_meta_llama
+          | :cohere_rerank
+          | :provider
+
+  @wire_protocols [
+    :openai_chat,
+    :openai_responses,
+    :anthropic_messages,
+    :google_gemini,
+    :google_interactions,
+    :bedrock_converse,
+    :bedrock_meta_llama,
+    :cohere_rerank,
+    :provider
+  ]
+
+  @doc false
+  @spec wire_protocols() :: [wire_protocol()]
+  def wire_protocols, do: @wire_protocols
 
   @type surface ::
           :provider
@@ -42,42 +92,17 @@ defmodule ReqLLM.RequestPlan do
           api_module: module(),
           warnings: [binary()],
           router: ReqLLM.Router.t() | nil,
-          result_policy: result_policy() | nil,
-          runtime_actions: [ReqLLM.ModelOperation.runtime_action()],
-          execution: ReqLLM.Provider.ResolvedExecution.t() | nil
+          mode: :buffered | :stream,
+          wire_protocol: wire_protocol(),
+          stream_decoder: module() | nil,
+          protocol_parser: function() | nil,
+          provider_route: term(),
+          response_builder: module() | nil
         }
 
   @doc """
-  Plans one execution operation from a resolved planning input.
-
-  `ReqLLM.RequestPlan.Input.resolve/4` produces the input for a direct model or a
-  Router. The operation boundary selects the provider module and finishes its
-  own option and input processing before it calls this constructor, so the
-  input's options are the provider-facing options.
-
-  `:finch` plans a buffered or streaming HTTP request, `:stream` selects the
-  provider's stream transport, `:declared` normalizes options and resolves a
-  provider's declared chat/object surface and transport, and an explicit stream
-  transport plans that transport directly. The plan records the Router, the
-  operation's runtime actions, and its result policy from `ReqLLM.ModelOperation`:
-  the buffered policy when `stream: false` and the stream policy for streams.
-  An operation without a stream policy cannot plan a stream.
-
-  Every constructor populates `execution` at plan time via
-  `ReqLLM.Provider.Adapter.plan_execution/1`, carrying `host`,
-  `provider_module`, `api_module`, `transport`, and `result_policy`.
-
-  Declared-surface callers plan through this constructor with named options:
-
-    * `:surface` - a `{surface, api_module, warnings}` value the caller already
-      resolved from the provider's declared request surface. The plan uses it
-      for every transport instead of resolving the operation surface, so a
-      missing or invalid declaration is the caller's error, not a fallback to
-      `:provider`.
-    * `:operation_policy` - `false` leaves the result policy nil and the
-      runtime actions empty. The default is `true` (and `false` for `:declared`).
-    * `:input_warnings` - warnings gathered before `from_input/4` (such as
-      tuple-model default warnings) to prepend in deterministic order.
+  Select the host, transport and protocol for a resolved input.
+  Declared plans also normalize public options and report transport warnings.
   """
   @spec from_input(Input.t(), module(), transport() | :stream | :declared, keyword()) ::
           {:ok, t()} | {:error, term()}
@@ -86,152 +111,179 @@ defmodule ReqLLM.RequestPlan do
   def from_input(%Input{operation: operation} = input, provider_module, :declared, plan_opts) do
     with :ok <- validate_options(input.options),
          :ok <- validate_operation(operation),
-         {:ok, namespaced_opts, namespace_warnings} <-
-           ReqLLM.Provider.Options.Namespace.normalize(
-             provider_module,
-             operation,
-             input.model,
-             input.options
-           ),
-         {:ok, flat_opts} <-
-           ReqLLM.Provider.Options.normalize_flat_provider_options(
-             provider_module,
-             namespaced_opts
-           ),
-         normalized_opts <- normalize_options(flat_opts),
-         {:ok, surface, api_module, surface_warnings} <-
-           resolve_surface(input.model, provider_module),
-         {:ok, transport, stream?, transport_warnings} <-
-           resolve_transport(surface, normalized_opts),
-         {:ok, plan} <-
-           from_input(
-             %{input | options: canonicalize(normalized_opts)},
-             provider_module,
-             transport,
-             surface: {surface, api_module, surface_warnings},
-             stream?: stream?,
-             operation_policy: Keyword.get(plan_opts, :operation_policy, false)
-           ) do
-      input_warnings = Keyword.get(plan_opts, :input_warnings, [])
+         {:ok, flat_opts, namespace_warnings} <-
+           Options.routing_options(provider_module, operation, input.model, input.options),
+         opts = normalize_options(flat_opts),
+         {:ok, surface, api, warnings} <- resolve_surface(input.model, provider_module),
+         {:ok, transport, stream?, transport_warnings} <- resolve_transport(surface, opts) do
+      warnings =
+        Keyword.get(plan_opts, :input_warnings, []) ++
+          namespace_warnings ++ warnings ++ transport_warnings
 
-      {:ok,
-       %{
-         plan
-         | warnings: input_warnings ++ namespace_warnings ++ plan.warnings ++ transport_warnings
-       }}
+      build(
+        %{input | options: canonicalize(opts)},
+        provider_module,
+        transport,
+        stream?,
+        surface,
+        api,
+        warnings
+      )
     end
   end
 
-  def from_input(%Input{operation: operation} = input, provider_module, transport, plan_opts) do
-    stream? = Keyword.get(plan_opts, :stream?, stream_requested?(input.options, transport))
+  def from_input(%Input{} = input, provider_module, transport, plan_opts) do
+    with :ok <- validate_resolved_operation(input.operation),
+         :ok <- validate_options(input.options) do
+      stream? =
+        transport in [:stream, :websocket, :in_process] or
+          Keyword.get(plan_opts, :stream?, Keyword.get(input.options, :stream) == true)
 
-    with :ok <- validate_resolved_operation(operation),
-         {:ok, plan} <-
-           plan_input(
-             input,
-             provider_module,
-             transport,
-             Keyword.get(plan_opts, :surface),
-             stream?
-           ),
-         {:ok, plan} <-
-           put_operation_policy(
-             %{plan | router: input.router},
-             Keyword.get(plan_opts, :operation_policy, true),
-             stream?
-           ) do
-      {:ok, put_execution(plan)}
-    end
-  end
-
-  defp put_operation_policy(plan, false, _stream?), do: {:ok, plan}
-
-  defp put_operation_policy(%__MODULE__{operation: operation} = plan, true, stream?) do
-    case operation_result_policy(operation, plan.transport, stream?) do
-      {:ok, result_policy} ->
-        {:ok,
-         %{
-           plan
-           | result_policy: result_policy,
-             runtime_actions: ReqLLM.ModelOperation.runtime_actions(operation)
-         }}
-
-      {:error, _reason} = error ->
-        error
-    end
-  end
-
-  defp put_execution(%__MODULE__{} = plan) do
-    %{plan | execution: Adapter.plan_execution(plan)}
-  end
-
-  @doc """
-  Plans a stream started by a low-level stream entry point from a resolved
-  planning input.
-
-  The caller chooses the operation atom. An operation with a stream result
-  policy plans as `from_input/3`. Any other atom, including one without an
-  execution descriptor, keeps the existing stream constructor behavior: the
-  plan has no Router, result policy, or runtime actions.
-  """
-  @spec from_stream_input(Input.t(), module(), transport() | :stream) ::
-          {:ok, t()} | {:error, term()}
-  def from_stream_input(%Input{operation: operation} = input, provider_module, transport)
-      when transport != :declared do
-    if stream_operation?(operation) do
-      from_input(input, provider_module, transport, stream?: true)
-    else
-      case plan_input(input, provider_module, transport, nil, true) do
-        {:ok, plan} -> {:ok, put_execution(plan)}
-        {:error, _reason} = error -> error
+      if stream? and not stream_operation?(input.operation) do
+        invalid_parameter("request-plan operation #{inspect(input.operation)} cannot stream")
+      else
+        plan_input(input, provider_module, transport, stream?)
       end
     end
   end
 
-  defp from_resolved(%LLMDB.Model{} = model, operation, provider_module, opts) do
-    with :ok <- validate_options(opts),
-         {:ok, surface, api_module, warnings} <-
-           resolve_operation_surface(model, operation, provider_module) do
-      {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: :finch,
-         options: opts,
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: warnings
-       }}
+  @doc "Low-level streams also accept provider-specific operation atoms."
+  @spec from_stream_input(Input.t(), module(), transport() | :stream) ::
+          {:ok, t()} | {:error, term()}
+  def from_stream_input(%Input{} = input, provider_module, transport)
+      when transport != :declared do
+    with :ok <- validate_options(input.options) do
+      input = if stream_operation?(input.operation), do: input, else: %{input | router: nil}
+      plan_input(input, provider_module, transport, true)
     end
   end
 
-  defp from_stream(%LLMDB.Model{} = model, operation, provider_module, opts) do
-    with {:ok, transport} <-
-           normalize_stream_transport(Adapter.stream_transport(provider_module, model, opts)) do
-      from_resolved_stream(model, operation, provider_module, opts, transport)
+  defp stream_operation?(operation),
+    do: match?({:ok, %{stream?: true}}, ModelOperation.descriptor(operation))
+
+  defp plan_input(input, provider_module, :stream, true) do
+    with {:ok, opts} <- stream_transport_options(input, provider_module) do
+      select_transport(
+        input,
+        provider_module,
+        Adapter.stream_transport(provider_module, input.model, opts)
+      )
     end
   end
 
-  defp from_resolved_stream(%LLMDB.Model{} = model, operation, provider_module, opts, transport) do
-    with :ok <- validate_options(opts),
-         :ok <- validate_resolved_transport(transport) do
-      {surface, api_module, warnings} =
-        stream_surface(model, operation, provider_module)
+  defp plan_input(input, provider_module, transport, stream?) do
+    with :ok <- validate_resolved_transport(transport) do
+      case resolve_operation_surface(input.model, input.operation, provider_module) do
+        {:ok, surface, api, warnings} ->
+          build(input, provider_module, transport, stream?, surface, api, warnings)
 
-      {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: transport,
-         options: opts,
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: warnings
-       }}
+        {:error, _} when stream? ->
+          build(input, provider_module, transport, true, :provider, provider_module, [])
+
+        {:error, _} = error ->
+          error
+      end
+    end
+  end
+
+  defp stream_transport_options(input, provider_module) do
+    if Declarations.first_party_module?(provider_module, :resolved_openai_surface?, 0) do
+      with {:ok, opts, _warnings} <-
+             Options.routing_options(provider_module, input.operation, input.model, input.options) do
+        {:ok, opts}
+      end
+    else
+      {:ok, input.options}
+    end
+  end
+
+  defp select_transport(input, provider_module, transport) do
+    case transport do
+      :http ->
+        plan_input(input, provider_module, :finch, true)
+
+      transport when transport in [:websocket, :in_process] ->
+        plan_input(input, provider_module, transport, true)
+
+      other ->
+        invalid_parameter("unsupported request-plan transport: #{inspect(other)}")
+    end
+  end
+
+  defp build(input, host, transport, stream?, surface, api, warnings) do
+    route = protocol(input, host, surface, api, stream?)
+
+    {:ok,
+     %__MODULE__{
+       model: input.model,
+       provider: input.model.provider,
+       operation: input.operation,
+       options: input.options,
+       router: input.router,
+       warnings: warnings,
+       provider_module: host,
+       api_module: api,
+       surface: surface,
+       transport: transport,
+       mode: if(stream?, do: :stream, else: :buffered),
+       wire_protocol: route.wire_protocol,
+       stream_decoder: route.stream_decoder,
+       provider_route: Map.get(route, :provider_route),
+       protocol_parser: Map.get(route, :protocol_parser),
+       response_builder: ResponseBuilder.for_protocol(input.model, route.wire_protocol)
+     }}
+  end
+
+  defp protocol(_input, _host, :openai_chat_completions, api, _stream?),
+    do: binding_for(:openai_chat, api)
+
+  defp protocol(_input, _host, :openai_responses, api, _stream?),
+    do: binding_for(:openai_responses, api)
+
+  defp protocol(_input, _host, :anthropic_messages, api, _stream?),
+    do: binding_for(:anthropic_messages, api)
+
+  defp protocol(input, host, :provider, _api, stream?) do
+    cond do
+      Declarations.first_party_module?(host, :resolved_protocol, 3) ->
+        opts = Keyword.put(input.options, :stream, stream?)
+        host.resolved_protocol(input.model, input.operation, opts)
+
+      Declarations.first_party_module?(host, :resolved_request_surface, 2) ->
+        binding_for(:provider, host)
+
+      Declarations.first_party_module?(host, :resolved_wire_protocol, 3) ->
+        binding_for(
+          host.resolved_wire_protocol(input.model, input.operation, input.options),
+          host
+        )
+
+      true ->
+        binding_for(:provider, host)
+    end
+  end
+
+  defp binding_for(wire, decoder), do: %{wire_protocol: wire, stream_decoder: decoder}
+
+  @doc "Keep credentials and request data out of the transport metadata."
+  def metadata(plan),
+    do:
+      Map.take(plan, [
+        :operation,
+        :provider,
+        :surface,
+        :transport,
+        :provider_module,
+        :api_module,
+        :warnings
+      ])
+
+  @doc false
+  def declared(model, operation, provider, context, opts) do
+    input = %Input{model: model, operation: operation, input: context, options: opts}
+
+    with {:ok, plan} <- from_input(input, provider, :declared) do
+      {:ok, %{plan | options: opts}}
     end
   end
 
@@ -251,69 +303,6 @@ defmodule ReqLLM.RequestPlan do
     end
   end
 
-  defp plan_input(input, provider_module, transport, nil, stream?),
-    do: plan_input(input, provider_module, transport, stream?)
-
-  defp plan_input(input, provider_module, transport, {surface, api_module, warnings}, _stream?) do
-    with :ok <- validate_options(input.options),
-         :ok <- validate_resolved_transport(transport) do
-      {:ok,
-       %__MODULE__{
-         model: input.model,
-         operation: input.operation,
-         provider: input.model.provider,
-         surface: surface,
-         transport: transport,
-         options: input.options,
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: warnings
-       }}
-    end
-  end
-
-  defp plan_input(input, provider_module, :stream, _stream?),
-    do: from_stream(input.model, input.operation, provider_module, input.options)
-
-  defp plan_input(input, provider_module, :finch, false),
-    do: from_resolved(input.model, input.operation, provider_module, input.options)
-
-  defp plan_input(input, provider_module, transport, _stream?),
-    do:
-      from_resolved_stream(
-        input.model,
-        input.operation,
-        provider_module,
-        input.options,
-        transport
-      )
-
-  defp stream_requested?(_opts, transport) when transport in [:stream, :websocket, :in_process],
-    do: true
-
-  defp stream_requested?(opts, _transport) when is_list(opts) do
-    if Keyword.keyword?(opts), do: Keyword.get(opts, :stream, false) == true, else: false
-  end
-
-  defp stream_requested?(_opts, _transport), do: false
-
-  defp stream_operation?(operation) do
-    case ReqLLM.ModelOperation.descriptor(operation) do
-      {:ok, %{stream_result_policy: policy}} -> not is_nil(policy)
-      :error -> false
-    end
-  end
-
-  defp operation_result_policy(operation, :finch, false),
-    do: {:ok, ReqLLM.ModelOperation.result_policy(operation)}
-
-  defp operation_result_policy(operation, _transport, _stream?) do
-    case ReqLLM.ModelOperation.stream_result_policy(operation) do
-      nil -> invalid_parameter("request-plan operation #{inspect(operation)} cannot stream")
-      result_policy -> {:ok, result_policy}
-    end
-  end
-
   defp validate_resolved_operation(operation) when operation in @operations, do: :ok
 
   defp validate_resolved_operation(operation),
@@ -326,10 +315,6 @@ defmodule ReqLLM.RequestPlan do
   defp validate_resolved_transport(transport),
     do: invalid_parameter("unsupported request-plan transport: #{inspect(transport)}")
 
-  defp normalize_stream_transport(:http), do: {:ok, :finch}
-  defp normalize_stream_transport(:websocket), do: {:ok, :websocket}
-  defp normalize_stream_transport(:in_process), do: {:ok, :in_process}
-
   defp resolve_operation_surface(model, operation, provider_module)
        when operation in [:chat, :object] do
     if Declarations.first_party_module?(provider_module, :resolved_request_surface, 2) do
@@ -341,13 +326,6 @@ defmodule ReqLLM.RequestPlan do
 
   defp resolve_operation_surface(_model, _operation, provider_module),
     do: {:ok, :provider, provider_module, []}
-
-  defp stream_surface(model, operation, provider_module) do
-    case resolve_operation_surface(model, operation, provider_module) do
-      {:ok, surface, api_module, warnings} -> {surface, api_module, warnings}
-      {:error, _reason} -> {:provider, provider_module, []}
-    end
-  end
 
   defp validate_options(opts) do
     cond do
@@ -388,54 +366,6 @@ defmodule ReqLLM.RequestPlan do
         )
     end
   end
-
-  @doc false
-  @spec declared_fast_plan(LLMDB.Model.t(), atom(), module(), term(), keyword()) ::
-          {:ok, t() | map()} | {:error, term()}
-  def declared_fast_plan(%LLMDB.Model{} = model, operation, provider_module, context, opts) do
-    if operation in [:chat, :object] and Keyword.keyword?(opts) and
-         not needs_declared_transport_plan?(opts) do
-      with {:ok, surface, api_module, warnings} <- declared_surface(model, provider_module) do
-        {:ok,
-         %{
-           operation: operation,
-           provider: model.provider,
-           surface: surface,
-           transport: :finch,
-           provider_module: provider_module,
-           api_module: api_module,
-           warnings: warnings
-         }}
-      end
-    else
-      input = %Input{operation: operation, model: model, input: context, options: opts}
-      from_input(input, provider_module, :declared, operation_policy: false)
-    end
-  end
-
-  defp needs_declared_transport_plan?(opts) do
-    Keyword.has_key?(opts, :stream?) or
-      Keyword.has_key?(opts, :stream_transport) or
-      not is_boolean(Keyword.get(opts, :stream, false)) or
-      has_stream_transport_option?(Keyword.get(opts, :provider_options))
-  end
-
-  defp has_stream_transport_option?(opts) when is_list(opts) do
-    if Keyword.keyword?(opts) do
-      Keyword.has_key?(opts, :openai_stream_transport) or
-        Enum.any?(opts, fn {_k, v} -> has_stream_transport_option?(v) end)
-    else
-      false
-    end
-  end
-
-  defp has_stream_transport_option?(opts) when is_map(opts) do
-    Map.has_key?(opts, :openai_stream_transport) or
-      Map.has_key?(opts, "openai_stream_transport") or
-      Enum.any?(opts, fn {_k, v} -> has_stream_transport_option?(v) end)
-  end
-
-  defp has_stream_transport_option?(_other), do: false
 
   defp declared_surface(model, provider_module) do
     protocol = wire_protocol(model)

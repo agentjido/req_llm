@@ -98,7 +98,7 @@ defmodule ReqLLM.Providers.Cohere do
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+          ReqLLM.RequestPlan.wire_protocol()
   def resolved_wire_protocol(_model, :rerank, _opts), do: :cohere_rerank
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 

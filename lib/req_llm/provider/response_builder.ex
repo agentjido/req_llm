@@ -114,6 +114,15 @@ defmodule ReqLLM.Provider.ResponseBuilder do
 
   def for_model(_model), do: ReqLLM.Provider.Defaults.ResponseBuilder
 
+  @doc false
+  @spec for_protocol(LLMDB.Model.t(), ReqLLM.RequestPlan.wire_protocol()) :: module()
+  def for_protocol(%LLMDB.Model{provider: provider} = model, wire) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_response_builder, 2) do
+      {:ok, host} -> host.resolved_response_builder(model, wire)
+      :error -> for_model(model)
+    end
+  end
+
   # A first-party provider module states its builder through the internal
   # `resolved_response_builder/1` declaration. `Provider.Declarations` indexes
   # only ReqLLM's own modules, so a custom provider registered under a

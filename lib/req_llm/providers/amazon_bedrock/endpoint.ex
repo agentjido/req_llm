@@ -6,7 +6,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Endpoint do
   @doc false
 
   def inference_profile_arn(opts) do
-    get_in(opts, [:provider_options, :inference_profile_arn])
+    provider_option(opts, :inference_profile_arn)
   end
 
   # An ARN is the only Bedrock id containing "/"; it is encoded so it stays one

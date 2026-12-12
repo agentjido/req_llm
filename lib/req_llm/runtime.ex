@@ -38,15 +38,7 @@ defmodule ReqLLM.Runtime do
   """
   @spec prepare(RequestPlan.t(), term()) :: {:ok, Request.t()} | {:error, term()}
   def prepare(%RequestPlan{transport: :finch} = plan, input) do
-    plan = with_execution(plan)
-
-    case Adapter.prepare_request(
-           plan.execution.provider_module,
-           plan.operation,
-           plan.model,
-           input,
-           plan.options
-         ) do
+    case Adapter.prepare_request(plan, input) do
       {:ok, %Request{} = request} ->
         telemetry_opts = telemetry_opts(request, plan, input)
 
@@ -75,9 +67,7 @@ defmodule ReqLLM.Runtime do
           {:ok, ReqLLM.StreamResponse.t()} | {:error, term()}
   def execute_stream(%RequestPlan{transport: transport} = plan, %ReqLLM.Context{} = context)
       when transport in [:finch, :websocket, :in_process] do
-    plan
-    |> with_execution()
-    |> ReqLLM.Streaming.start_planned_stream(context)
+    ReqLLM.Streaming.start_planned_stream(plan, context)
   end
 
   @doc """
@@ -108,12 +98,6 @@ defmodule ReqLLM.Runtime do
     end
   end
 
-  defp with_execution(%RequestPlan{execution: nil} = plan) do
-    %{plan | execution: Adapter.plan_execution(plan)}
-  end
-
-  defp with_execution(%RequestPlan{} = plan), do: plan
-
   defp ensure_plan_private(%Request{} = request, %RequestPlan{} = plan) do
     existing_pricing =
       Request.get_private(request, :req_llm_pricing_context) ||
@@ -123,7 +107,7 @@ defmodule ReqLLM.Runtime do
     |> put_private_if_nil(:model, plan.model)
     |> put_private_if_nil(:req_llm_model, plan.model)
     |> put_private_if_nil(:operation, plan.operation)
-    |> put_private_if_nil(:provider_mod, plan.execution.provider_module)
+    |> put_private_if_nil(:provider_mod, plan.provider_module)
     |> put_private_if_nil(:fixture, Keyword.get(plan.options, :fixture))
     |> Request.put_private(:req_llm_pricing_context, existing_pricing)
   end
@@ -259,7 +243,7 @@ defmodule ReqLLM.Runtime do
     cond do
       is_function(result_policy, 1) and
           (operation not in [:chat, :object] or is_nil(provider_mod)) ->
-        finalize_with_result_policy(http_response, telemetry_ctx, result_policy)
+        finalize(http_response, telemetry_ctx, result_policy)
 
       is_atom(provider_mod) and not is_nil(provider_mod) ->
         handle_provider_non_2xx(
@@ -273,45 +257,52 @@ defmodule ReqLLM.Runtime do
       true ->
         request
         |> map_http_response_error(http_response)
-        |> emit_non_2xx_error(telemetry_ctx)
+        |> emit_error(telemetry_ctx)
     end
   end
 
   defp handle_http_response(request, http_response, telemetry_ctx, result_policy) do
     with {:ok, decoded} <- decode_provider_response(request, http_response),
          {:ok, validated} <- run_post_decode_hooks(request, decoded) do
-      {final_result, final_response} =
-        apply_usage_pipeline(request, http_response, validated)
-
-      finalize_success_response(final_response, final_result, telemetry_ctx, result_policy)
+      request
+      |> apply_usage_pipeline(http_response, validated)
+      |> finalize(telemetry_ctx, result_policy)
     else
       {:error, error} ->
         error
         |> map_runtime_exception(request)
-        |> emit_non_2xx_error(telemetry_ctx)
+        |> emit_error(telemetry_ctx)
     end
   end
 
-  defp finalize_success_response(http_response, final_result, telemetry_ctx, nil) do
-    if telemetry_ctx, do: Telemetry.stop_request(telemetry_ctx, http_response)
-    {:ok, final_result}
-  end
-
-  defp finalize_success_response(http_response, _final_result, telemetry_ctx, result_policy)
-       when is_function(result_policy, 1) do
-    finalize_with_result_policy(http_response, telemetry_ctx, result_policy)
-  end
-
-  defp finalize_with_result_policy(http_response, telemetry_ctx, result_policy) do
-    updated_ctx =
-      if telemetry_ctx do
-        Telemetry.stop_request(telemetry_ctx, http_response, stop_telemetry_opts(http_response))
+  defp finalize(response, telemetry_ctx, policy) do
+    result =
+      if policy do
+        policy.(maybe_put_response_context(response, telemetry_ctx))
       else
-        nil
+        {:ok, response.body}
       end
 
-    response_with_ctx = maybe_put_response_context(http_response, updated_ctx)
-    result_policy.(response_with_ctx)
+    if telemetry_ctx do
+      case result do
+        {:error, error} when response.status in 200..299 ->
+          Telemetry.exception_request(telemetry_ctx, error,
+            http_status: response.status,
+            usage: Telemetry.usage_from_response(response)
+          )
+
+        _ ->
+          Telemetry.stop_request(telemetry_ctx, response, stop_telemetry_opts(response))
+      end
+    end
+
+    result
+  rescue
+    error ->
+      if telemetry_ctx,
+        do: Telemetry.exception_request(telemetry_ctx, error, http_status: response.status)
+
+      reraise error, __STACKTRACE__
   end
 
   defp stop_telemetry_opts(%HTTPResponse{status: status}) when status not in 200..299 do
@@ -331,15 +322,15 @@ defmodule ReqLLM.Runtime do
       {:error, error} ->
         error
         |> map_runtime_exception(request)
-        |> emit_non_2xx_error(telemetry_ctx)
+        |> emit_error(telemetry_ctx)
 
       _other when is_function(result_policy, 1) ->
-        finalize_with_result_policy(http_response, telemetry_ctx, result_policy)
+        finalize(http_response, telemetry_ctx, result_policy)
 
       _other ->
         request
         |> map_http_response_error(http_response)
-        |> emit_non_2xx_error(telemetry_ctx)
+        |> emit_error(telemetry_ctx)
     end
   end
 
@@ -348,7 +339,7 @@ defmodule ReqLLM.Runtime do
     |> HTTPErrorMapping.from_http_response(http_response)
   end
 
-  defp emit_non_2xx_error(error, telemetry_ctx) do
+  defp emit_error(error, telemetry_ctx) do
     if telemetry_ctx, do: Telemetry.exception_request(telemetry_ctx, error)
     {:error, error}
   end
@@ -456,10 +447,10 @@ defmodule ReqLLM.Runtime do
             decoded
         end
 
-      {updated_decoded, %{updated_http | body: updated_decoded}}
+      %{updated_http | body: updated_decoded}
     else
       _other ->
-        {decoded, %{http_response | body: decoded}}
+        %{http_response | body: decoded}
     end
   end
 

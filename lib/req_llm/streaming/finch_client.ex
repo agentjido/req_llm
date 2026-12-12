@@ -12,6 +12,8 @@ defmodule ReqLLM.Streaming.FinchClient do
   alias ReqLLM.HTTP.Client
   alias ReqLLM.HTTP.Pool
   alias ReqLLM.HTTP.Request
+  alias ReqLLM.Provider.Adapter
+  alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.RetryPolicy
   alias ReqLLM.Streaming.{Failure, Fixtures}
@@ -20,8 +22,6 @@ defmodule ReqLLM.Streaming.FinchClient do
 
   require Logger
   require ReqLLM.Debug, as: Debug
-
-  @http_request_key :req_llm_http_request
 
   @doc """
   Starts a streaming HTTP request and forwards events to `StreamServer`.
@@ -42,6 +42,15 @@ defmodule ReqLLM.Streaming.FinchClient do
         stream_server_pid,
         finch_name \\ ReqLLM.Finch
       ) do
+    start_request(provider_mod, model, context, opts, stream_server_pid, finch_name)
+  end
+
+  @doc false
+  def start_planned_stream(plan, context, opts, stream_server_pid, finch_name) do
+    start_request(plan, plan.model, context, opts, stream_server_pid, finch_name)
+  end
+
+  defp start_request(source, model, context, opts, stream_server_pid, finch_name) do
     fixture_decision =
       if stream_adapter_configured?(opts) do
         :no_fixture
@@ -62,16 +71,14 @@ defmodule ReqLLM.Streaming.FinchClient do
         start_fixture_replay(fixture_path, stream_server_pid)
 
       :no_fixture ->
-        with {:ok, finch_request, http_context, canonical_json} <-
-               build_stream_request(provider_mod, model, context, opts, finch_name),
+        with {:ok, prepared, http_context, canonical_json} <-
+               prepare_stream_request(source, model, context, opts, finch_name),
              {:ok, task_pid} <-
                start_streaming_task(
-                 finch_request,
+                 prepared,
                  stream_server_pid,
-                 finch_name,
                  http_context,
-                 maybe_capture_fixture(model, opts),
-                 opts
+                 maybe_capture_fixture(model, opts)
                ) do
           {:ok, task_pid, http_context, canonical_json}
         end
@@ -82,20 +89,32 @@ defmodule ReqLLM.Streaming.FinchClient do
   @spec build_stream_request(module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
           {:ok, Finch.Request.t(), HTTPContext.t(), any()} | {:error, term()}
   def build_stream_request(provider_mod, model, context, opts, finch_name) do
+    with {:ok, prepared, http_context, canonical_json} <-
+           prepare_stream_request(provider_mod, model, context, opts, finch_name) do
+      {:ok, prepared.finch_request, http_context, canonical_json}
+    end
+  end
+
+  @doc false
+  @spec prepare_stream_request(
+          module() | ReqLLM.RequestPlan.t(),
+          LLMDB.Model.t(),
+          ReqLLM.Context.t(),
+          keyword(),
+          atom()
+        ) ::
+          {:ok, Client.prepared_stream(), HTTPContext.t(), any()} | {:error, term()}
+  def prepare_stream_request(source, model, context, opts, finch_name) do
     normalized_opts = Options.normalize_http_options!(opts)
-    operation = Keyword.get(normalized_opts, :operation, :chat)
     stream_opts = Keyword.put(normalized_opts, :stream, true)
 
     with {:ok, %Request{} = http_request} <-
-           provider_mod.prepare_request(operation, model, context, stream_opts),
+           prepare_request(source, model, context, stream_opts),
          merged_request = attach_stream_opts(http_request, normalized_opts, finch_name),
-         {:ok, prepared_request, finch_request} <- Client.build_stream_preview(merged_request) do
-      final_request =
-        Finch.Request.put_private(finch_request, @http_request_key, prepared_request)
-
-      http_context = Fixtures.HTTPContext.from_finch_request(final_request)
-      canonical_json = Fixtures.canonical_json_from_finch_request(final_request)
-      {:ok, final_request, http_context, canonical_json}
+         {:ok, prepared} <- Client.prepare_stream(merged_request) do
+      http_context = HTTPContext.from_finch_request(prepared.finch_request)
+      canonical_json = Fixtures.canonical_json_from_finch_request(prepared.finch_request)
+      {:ok, prepared, http_context, canonical_json}
     else
       {:error, reason} ->
         Logger.error("Provider failed to build streaming request: #{inspect(reason)}")
@@ -107,21 +126,27 @@ defmodule ReqLLM.Streaming.FinchClient do
       {:error, {:build_request_failed, error}}
   end
 
+  defp prepare_request(%ReqLLM.RequestPlan{} = plan, _model, context, opts),
+    do: Adapter.prepare_request(%{plan | transport: :finch, options: opts}, context)
+
+  defp prepare_request(host, model, context, opts),
+    do: Adapter.prepare_request(host, Keyword.get(opts, :operation, :chat), model, context, opts)
+
   @doc false
-  @spec run_stream(Finch.Request.t(), pid(), atom(), keyword()) :: :ok | {:error, term()}
-  def run_stream(%Finch.Request{} = finch_request, stream_server_pid, finch_name, opts) do
-    http_request = extract_http_request(finch_request, opts)
-
-    stream_opts =
-      build_client_stream_opts(http_request, finch_request, stream_server_pid, finch_name, opts)
-
-    execute_client_stream(http_request, stream_server_pid, stream_opts, fn _ -> :ok end)
+  @spec run_stream(Client.prepared_stream(), pid()) :: :ok | {:error, term()}
+  def run_stream(prepared, stream_server_pid) do
+    execute_client_stream(prepared, stream_server_pid, fn _ -> :ok end)
   end
 
   @doc false
   @spec stream_options(map(), keyword()) :: keyword()
   def stream_options(canonical, opts) do
-    receive_timeout = Keyword.get(opts, :receive_timeout, default_receive_timeout(canonical))
+    receive_timeout =
+      Keyword.get(
+        opts,
+        :receive_timeout,
+        ProviderRequest.default_chat_receive_timeout(canonical, true)
+      )
 
     pool_timeout_override =
       case Keyword.fetch(opts, :pool_timeout) do
@@ -175,24 +200,14 @@ defmodule ReqLLM.Streaming.FinchClient do
     end
   end
 
-  defp start_streaming_task(
-         finch_request,
-         stream_server_pid,
-         finch_name,
-         http_context,
-         fixture_path,
-         opts
-       ) do
-    http_request = extract_http_request(finch_request, opts)
-
-    stream_opts =
-      build_client_stream_opts(http_request, finch_request, stream_server_pid, finch_name, opts)
-
+  defp start_streaming_task(prepared, stream_server_pid, http_context, fixture_path) do
     task =
       Task.Supervisor.async(ReqLLM.TaskSupervisor, fn ->
-        observer = FixtureCapture.stream_observer(fixture_path, http_context, finch_request)
+        observer =
+          FixtureCapture.stream_observer(fixture_path, http_context, prepared.finch_request)
+
         observer.(:request)
-        execute_client_stream(http_request, stream_server_pid, stream_opts, observer)
+        execute_client_stream(prepared, stream_server_pid, observer)
       end)
 
     {:ok, task.pid}
@@ -202,7 +217,7 @@ defmodule ReqLLM.Streaming.FinchClient do
       {:error, {:task_start_failed, error}}
   end
 
-  defp execute_client_stream(http_request, stream_server_pid, stream_opts, observer) do
+  defp execute_client_stream(prepared, stream_server_pid, observer) do
     callback = fn
       {:trailers, _trailers}, acc ->
         acc
@@ -214,7 +229,12 @@ defmodule ReqLLM.Streaming.FinchClient do
     end
 
     try do
-      case Client.stream(http_request, :ok, callback, stream_opts) do
+      case Client.stream_prepared(
+             prepared,
+             :ok,
+             callback,
+             &StreamServer.retry_event(stream_server_pid, &1)
+           ) do
         {:ok, _acc} ->
           :ok
 
@@ -228,99 +248,28 @@ defmodule ReqLLM.Streaming.FinchClient do
     end
   end
 
-  defp build_client_stream_opts(
-         http_request,
-         finch_request,
-         stream_server_pid,
-         finch_name,
-         opts
-       ) do
-    canonical = Fixtures.canonical_json_from_finch_request(finch_request)
-    effective_opts = inherit_provider_receive_timeout(opts, http_request.options)
-    resolved_finch = resolve_finch_name(http_request.options, finch_name)
-    deadline = Keyword.get(opts, :deadline) || Keyword.get(opts, :total_timeout_deadline)
+  defp attach_stream_opts(%Request{} = request, opts, finch_name) do
+    request = ProviderRequest.stream_request(request, opts)
+    effective = request.options
+    deadline = opts[:deadline] || opts[:total_timeout_deadline]
+    pool = stream_options(effective[:json], Map.to_list(effective))
 
-    canonical
-    |> stream_options(effective_opts)
-    |> Keyword.put(:finch, resolved_finch)
-    |> Keyword.put(:on_retry, &StreamServer.retry_event(stream_server_pid, &1))
-    |> maybe_put_option(:deadline, deadline)
-    |> maybe_put_option(:total_timeout, Keyword.get(opts, :total_timeout))
-    |> maybe_put_option(:retry, Keyword.get(opts, :retry))
-    |> maybe_put_option(:retry_delay, Keyword.get(opts, :retry_delay))
-  end
-
-  defp inherit_provider_receive_timeout(opts, request_options) do
-    case {Keyword.has_key?(opts, :receive_timeout), Map.get(request_options, :receive_timeout)} do
-      {false, timeout} when not is_nil(timeout) -> Keyword.put(opts, :receive_timeout, timeout)
-      _other -> opts
-    end
-  end
-
-  defp attach_stream_opts(%Request{} = http_request, opts, finch_name) do
-    merged_options =
-      http_request.options
-      |> Map.merge(extract_http_options(opts))
+    options =
+      effective
+      |> Map.merge(Map.new(pool))
       |> put_finch_name(finch_name)
+      |> then(fn options ->
+        if deadline, do: Map.put(options, :deadline, deadline), else: options
+      end)
 
-    updated = %{http_request | options: merged_options}
-
-    if is_nil(updated.on_finch_request) and is_nil(Map.get(updated.options, :on_finch_request)) do
-      case Keyword.get(opts, :on_finch_request) do
-        nil -> updated
-        hook -> %{updated | on_finch_request: hook}
-      end
-    else
-      updated
-    end
+    %{request | options: options}
   end
 
   defp put_finch_name(options, ReqLLM.Finch), do: Map.put_new(options, :finch, ReqLLM.Finch)
   defp put_finch_name(options, finch_name), do: Map.put(options, :finch, finch_name)
 
-  defp resolve_finch_name(options, ReqLLM.Finch), do: Map.get(options, :finch, ReqLLM.Finch)
-  defp resolve_finch_name(_options, finch_name), do: finch_name
-
-  defp extract_http_request(%Finch.Request{} = finch_request, opts) do
-    http_options = extract_http_options(opts)
-
-    case Map.get(finch_request.private, @http_request_key) do
-      %Request{} = http_request ->
-        Request.merge_options(http_request, http_options)
-
-      _other ->
-        finch_request_to_http_request(finch_request, http_options)
-    end
-  end
-
-  defp finch_request_to_http_request(%Finch.Request{} = finch_request, http_options) do
-    url =
-      %URI{
-        scheme: Atom.to_string(finch_request.scheme),
-        host: finch_request.host,
-        port: finch_request.port,
-        path: finch_request.path,
-        query: finch_request.query
-      }
-      |> URI.to_string()
-
-    Request.new(
-      method: finch_request.method,
-      url: url,
-      headers: finch_request.headers,
-      body: finch_request.body,
-      options: http_options
-    )
-  end
-
   defp stream_adapter_configured?(opts) do
-    opts |> extract_http_options() |> Map.get(:adapter) != nil
-  end
-
-  defp extract_http_options(opts) do
-    top_level = Keyword.take(opts, [:connect_options, :inet6, :pool_max_idle_time, :adapter])
-    explicit = Keyword.get(opts, :http_options) || []
-    top_level |> Map.new() |> Map.merge(Map.new(explicit))
+    not is_nil(opts[:adapter] || ProviderRequest.extract_http_options(opts)[:adapter])
   end
 
   defp forward_stream_failure(stream_server_pid, reason) do
@@ -343,22 +292,6 @@ defmodule ReqLLM.Streaming.FinchClient do
     case Code.ensure_loaded(ReqLLM.Test.Fixtures) do
       {:module, mod} -> mod.capture_path(model, opts)
       {:error, _} -> nil
-    end
-  end
-
-  defp has_thinking_enabled?(%{"thinking" => %{"type" => "enabled"}}), do: true
-  defp has_thinking_enabled?(%{"generationConfig" => %{"thinkingConfig" => _}}), do: true
-  defp has_thinking_enabled?(_canonical), do: false
-
-  defp default_receive_timeout(canonical) do
-    if has_thinking_enabled?(canonical) do
-      Application.get_env(:req_llm, :thinking_timeout, 300_000)
-    else
-      Application.get_env(
-        :req_llm,
-        :stream_receive_timeout,
-        Application.get_env(:req_llm, :receive_timeout, 30_000)
-      )
     end
   end
 

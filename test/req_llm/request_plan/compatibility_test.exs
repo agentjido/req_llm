@@ -42,8 +42,7 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
       assert RequestPlan.from_input(
                input,
                @provider_module,
-               :declared,
-               operation_policy: false
+               :declared
              ) ==
                {:ok,
                 %RequestPlan{
@@ -56,13 +55,11 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
                   provider_module: @provider_module,
                   api_module: @api_module,
                   warnings: [],
-                  execution: %ReqLLM.Provider.ResolvedExecution{
-                    host: @provider,
-                    provider_module: @provider_module,
-                    api_module: @api_module,
-                    transport: @transport,
-                    result_policy: nil
-                  }
+                  mode: if(@stream, do: :stream, else: :buffered),
+                  wire_protocol:
+                    @provider_module.resolved_wire_protocol(model, @operation, input.options),
+                  stream_decoder: @api_module,
+                  response_builder: ReqLLM.Provider.ResponseBuilder.for_model(model)
                 }}
 
       assert ReqLLM.plan(model, @operation, stream: @stream) ==
@@ -97,7 +94,7 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
     input = %RequestPlan.Input{operation: :image, model: model, input: nil, options: []}
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
-             RequestPlan.from_input(input, OpenAI, :declared, operation_policy: false)
+             RequestPlan.from_input(input, OpenAI, :declared)
 
     assert parameter == "request planning supports only :chat and :object operations, got: :image"
 

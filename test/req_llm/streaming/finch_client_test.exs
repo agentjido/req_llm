@@ -68,6 +68,38 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     :ok
   end
 
+  test "applies nested hooks once and preserves stream transport options" do
+    old = Application.get_env(:req_llm, :stream_receive_timeout)
+    on_exit(fn -> restore_app_env(:stream_receive_timeout, old) end)
+    Application.put_env(:req_llm, :stream_receive_timeout, 41_500)
+    owner = self()
+
+    adapter = fn request, acc, callback ->
+      send(
+        owner,
+        {:options, Map.take(request.options, [:receive_timeout, :pool_timeout, :max_retries])}
+      )
+
+      events = [{:status, 200}, {:headers, []}, {:data, "data: [DONE]\n\n"}, :done]
+      {:ok, Enum.reduce(events, acc, callback)}
+    end
+
+    model = %{provider: :openai, id: "local-chat", extra: %{wire: %{protocol: "openai_chat"}}}
+
+    hook = fn req ->
+      send(owner, :finch_hook)
+      req
+    end
+
+    options = [adapter: adapter, max_retries: 0, pool_timeout: 4_321, on_finch_request: hook]
+
+    assert {:ok, stream} = ReqLLM.stream_text(model, "Hello", http_options: options)
+    assert {:ok, _} = ReqLLM.StreamResponse.to_response(stream)
+    assert_received :finch_hook
+    refute_received :finch_hook
+    assert_received {:options, %{max_retries: 0, pool_timeout: 4_321, receive_timeout: 41_500}}
+  end
+
   describe "stream_options/2" do
     test "defaults pool_timeout to receive_timeout when no global pool timeout is configured" do
       Application.delete_env(:req_llm, :stream_pool_timeout)
@@ -578,8 +610,8 @@ defmodule ReqLLM.Streaming.FinchClientTest do
       {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, context} = Context.normalize("Test")
 
-      assert {:ok, request, _, _} =
-               FinchClient.build_stream_request(
+      assert {:ok, prepared, _, _} =
+               FinchClient.prepare_stream_request(
                  LiveStreamProvider,
                  %LLMDB.Model{provider: :test, id: "test"},
                  context,
@@ -591,7 +623,8 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  finch_name
                )
 
-      assert :ok = FinchClient.run_stream(request, stream_server, finch_name, max_retries: 0)
+      assert :ok = FinchClient.run_stream(prepared, stream_server)
+      request = prepared.finch_request
       pool = Finch.Pool.new(stream_url, tag: request.pool_tag)
       assert request.pool_tag != :custom
       assert {:ok, _pid} = Finch.find_pool(finch_name, pool)

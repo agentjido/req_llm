@@ -1,7 +1,7 @@
 ---
 title: ReqLLM project documentation
 status: current
-last-reviewed: 2026-12-10
+last-reviewed: 2026-12-11
 ---
 
 # ReqLLM project documentation
@@ -14,14 +14,17 @@ remain under `../guides/` because the package and HexDocs use those paths.
 - [V2 scope and execution plan](plans/v2-plan.md) is the single authoritative
   document for V2 direction, scope, architecture, step ledger, defect and risk
   registers, release-candidate evidence, and open owner decisions.
+  See the [current request architecture](plans/v2-plan.md#4-current-request-architecture)
+  for routing, transport and response assembly.
+- [V2 architecture guide](reference/v2-architecture.html) explains request planning, provider routes and stream processing with interactive examples.
 - [V2 compatibility matrix](reference/v2-compatibility-matrix/README.md) maps
   each protected contract to its test in `test/contracts/`.
+- [V2 application migration](reference/v2-application-migration.md) gives a coding
+  agent prompt, before and after examples, and proposed compatibility changes.
 
 ## Fixed-path project documents
 
 - [Compatibility policy](../COMPATIBILITY.md) defines protected V1 contracts.
-- [V2 migration audit](../guides/v2-migration-audit.md) defines the current
-  deprecation ledger and mechanical migration checks.
 - [Provider extension decision](../guides/provider-extension-decision.md)
   defines the V1 extension contract and V2 reconsideration rules.
 - [Root README](../README.md) is the package and repository entry point.

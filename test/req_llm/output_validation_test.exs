@@ -339,6 +339,13 @@ defmodule ReqLLM.OutputValidationTest do
       assert {:ok, strict_stream} =
                Validation.attach_stream_result({:ok, stream_response}, contract, config)
 
+      assert strict_stream.metadata_handle == stream_response.metadata_handle
+
+      refute Map.has_key?(
+               ReqLLM.StreamResponse.MetadataHandle.await(strict_stream.metadata_handle),
+               :req_llm_output_config
+             )
+
       assert {:error, %ReqLLM.Error.Validation.Error{tag: streamed_tag}} =
                StreamResponse.to_response(strict_stream)
 

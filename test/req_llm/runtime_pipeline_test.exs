@@ -66,7 +66,7 @@ defmodule ReqLLM.RuntimePipelineTest do
   defp execute_provider(provider_mod, model, opts) do
     context = Context.new([Context.user("Hello")])
     input = %Input{operation: :chat, model: model, input: context, options: opts}
-    {:ok, plan} = RequestPlan.from_input(input, provider_mod, :finch, operation_policy: false)
+    {:ok, plan} = RequestPlan.from_input(input, provider_mod, :finch)
     Runtime.execute(plan, context, :infinity)
   end
 

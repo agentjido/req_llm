@@ -70,7 +70,6 @@ defmodule ReqLLM.StreamResponse do
 
   alias ReqLLM.Context
   alias ReqLLM.Provider.FinishReason
-  alias ReqLLM.Provider.ResponseBuilder
   alias ReqLLM.Response
   alias ReqLLM.Response.Stream, as: ResponseStream
   alias ReqLLM.StreamResponse.EventProjector
@@ -469,16 +468,10 @@ defmodule ReqLLM.StreamResponse do
   def process_stream(%__MODULE__{} = stream_response, opts \\ []) do
     callbacks = extract_callbacks(opts)
 
-    convert_stream(stream_response, fn stream ->
-      process_stream_with_callbacks(stream, callbacks)
-    end)
-  end
-
-  defp process_stream_with_callbacks(stream, callbacks) do
-    Enum.map(stream, fn chunk ->
-      invoke_callbacks(chunk, callbacks)
-      chunk
-    end)
+    convert_stream(
+      stream_response,
+      Stream.each(stream_response.stream, &invoke_callbacks(&1, callbacks))
+    )
   end
 
   defp invoke_callbacks(chunk, callbacks) do
@@ -640,14 +633,12 @@ defmodule ReqLLM.StreamResponse do
   """
   @spec to_response(t()) :: {:ok, Response.t()} | {:error, term()}
   def to_response(%__MODULE__{} = stream_response) do
-    convert_stream(stream_response, &Enum.to_list/1)
+    convert_stream(stream_response, stream_response.stream)
   end
 
-  defp convert_stream(stream_response, collect_chunks) do
-    chunks = collect_chunks.(stream_response.stream)
-
+  defp convert_stream(stream_response, stream) do
     stream_response
-    |> materialize_chunks(chunks)
+    |> ReqLLM.StreamResponse.Materialization.collect(stream)
     |> finish_conversion(stream_response)
   rescue
     error -> finish_conversion({:error, error}, stream_response)
@@ -675,27 +666,4 @@ defmodule ReqLLM.StreamResponse do
   end
 
   defp finish_conversion(result, _stream_response), do: result
-
-  defp materialize_chunks(stream_response, chunks) do
-    metadata = MetadataHandle.await(stream_response.metadata_handle)
-    {output_config, metadata} = ReqLLM.Output.Validation.pop_stream_config(metadata)
-
-    case metadata do
-      %{error: reason} ->
-        {:error, reason}
-
-      _metadata ->
-        builder = ResponseBuilder.for_model(stream_response.model)
-
-        result =
-          builder.build_response(
-            chunks,
-            metadata,
-            context: stream_response.context,
-            model: stream_response.model
-          )
-
-        ReqLLM.Output.Validation.finalize_stream_response(result, output_config)
-    end
-  end
 end

@@ -151,7 +151,7 @@ defmodule ReqLLM.Streaming do
          stream_idle_timeout
        ) do
     opts = plan.options
-    transport = Adapter.execution_transport(plan)
+    transport = plan.transport
 
     telemetry_fun = fn http_context, canonical_json ->
       ReqLLM.Telemetry.start_stream(
@@ -174,7 +174,7 @@ defmodule ReqLLM.Streaming do
 
         receive_timeout = Keyword.get(opts, :receive_timeout, default_timeout)
         next_timeout = stream_next_timeout(stream_idle_timeout, receive_timeout)
-        metadata_handle = start_metadata_handle(server_pid, opts)
+        metadata_handle = start_metadata_handle(server_pid, opts, plan.response_builder)
         cancel_fn = fn -> cancel_stream(server_pid, metadata_handle) end
 
         stream =
@@ -220,15 +220,16 @@ defmodule ReqLLM.Streaming do
          stream_idle_timeout
        ) do
     opts = plan.options
-    transport = Adapter.execution_transport(plan)
-    provider_mod = Adapter.execution_provider_module(plan)
+    transport = plan.transport
+    provider_mod = plan.provider_module
 
     server_opts = [
       provider_mod: provider_mod,
+      stream_decoder: plan.stream_decoder,
       model: plan.model,
       pricing_context: Keyword.get(opts, :pricing_context),
       protocol_parser:
-        protocol_parser_for_transport(transport) ||
+        protocol_parser_for_transport(transport) || plan.protocol_parser ||
           Adapter.stream_protocol_parser(provider_mod, plan.model, opts),
       fixture_path: maybe_capture_fixture(plan.model, opts),
       total_timeout: total_timeout,
@@ -380,7 +381,7 @@ defmodule ReqLLM.Streaming do
     MetadataHandle.stop(metadata_handle)
   end
 
-  defp start_metadata_handle(server_pid, opts) do
+  defp start_metadata_handle(server_pid, opts, builder) do
     default_metadata_timeout = Application.get_env(:req_llm, :metadata_timeout, 300_000)
     metadata_timeout = Keyword.get(opts, :metadata_timeout, default_metadata_timeout)
 
@@ -395,7 +396,7 @@ defmodule ReqLLM.Streaming do
       end
     end
 
-    case MetadataHandle.start_link(fetch_fun) do
+    case ReqLLM.StreamResponse.Materialization.start_link(fetch_fun, builder) do
       {:ok, handle} -> handle
       {:error, reason} -> raise "Failed to start metadata handle: #{inspect(reason)}"
     end

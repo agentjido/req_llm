@@ -3,7 +3,6 @@ defmodule ReqLLM.StreamPlanningTest do
 
   alias ReqLLM.{
     Context,
-    ModelOperation,
     RequestPlan,
     StreamChunk,
     Streaming,
@@ -156,17 +155,14 @@ defmodule ReqLLM.StreamPlanningTest do
         assert plan.api_module == InProcessProvider
         assert plan.warnings == []
         assert plan.router == nil
-        assert plan.execution == ReqLLM.Provider.Adapter.plan_execution(plan)
+        assert plan.mode == :stream
 
         if operation in @known_operations do
-          assert plan.result_policy == ModelOperation.stream_result_policy(operation)
-          assert plan.runtime_actions == ModelOperation.runtime_actions(operation)
-
           assert {:ok, ^plan} =
                    RequestPlan.from_input(input, InProcessProvider, transport, stream?: true)
         else
-          assert plan.result_policy == nil
-          assert plan.runtime_actions == []
+          assert {:error, _} =
+                   RequestPlan.from_input(input, InProcessProvider, transport, stream?: true)
         end
       end
     end
@@ -184,7 +180,7 @@ defmodule ReqLLM.StreamPlanningTest do
       assert {:ok, plan} = RequestPlan.from_stream_input(input, ReqLLM.Providers.OpenAI, :finch)
       assert plan.surface == :provider
       assert plan.api_module == ReqLLM.Providers.OpenAI
-      assert plan.result_policy == ModelOperation.stream_result_policy(:chat)
+      assert plan.mode == :stream
     end
 
     test "returns the existing errors for invalid options and transports", %{context: context} do

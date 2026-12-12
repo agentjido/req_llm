@@ -59,12 +59,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Auth do
   end
 
   defp normalize_provider_options!(opts, model, operation) do
-    with {:ok, namespaced, _warnings} <-
-           ReqLLM.Provider.Options.Namespace.normalize(AmazonBedrock, operation, model, opts),
-         {:ok, normalized} <-
-           ReqLLM.Provider.Options.normalize_flat_provider_options(AmazonBedrock, namespaced) do
-      normalized
-    else
+    case ReqLLM.Provider.Options.routing_options(AmazonBedrock, operation, model, opts) do
+      {:ok, normalized, _warnings} -> normalized
       {:error, error} -> raise error
     end
   end

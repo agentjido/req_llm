@@ -31,6 +31,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
   alias ReqLLM.Error.Invalid.Parameter, as: InvalidParameter
   alias ReqLLM.HTTP.Request
   alias ReqLLM.ModelHelpers
+  alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.AmazonBedrock
   alias ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter
@@ -38,22 +39,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
   alias ReqLLM.Providers.Anthropic.PlatformReasoning
 
   @dialyzer :no_match
-
-  @transport_option_keys [
-    :total_timeout,
-    :max_retries,
-    :retry_statuses,
-    :retry,
-    :retry_delay,
-    :on_retry,
-    :pool_timeout,
-    :request_timeout,
-    :pool_strategy,
-    :receive_timeout,
-    :telemetry_context
-  ]
-
-  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
   @spec prepare_request(atom(), term(), term(), keyword()) ::
           {:ok, Request.t()} | {:error, Exception.t()}
@@ -95,7 +80,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
           {:ok, model_body} ->
             ordered_body = ReqLLM.Schema.apply_property_ordering(model_body)
             encoded_body = Jason.encode!(ordered_body)
-            http_options = extract_http_options(processed_opts)
+            http_options = ProviderRequest.extract_http_options(processed_opts)
             default_timeout = Application.get_env(:req_llm, :receive_timeout, 30_000)
 
             headers =
@@ -108,10 +93,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
                   region: region,
                   model_family: model_family
                 )
-              ] ++ List.wrap(Map.get(http_options, :before_attempt))
+              ]
 
             request_options =
-              build_transport_options(processed_opts, http_options, default_timeout)
+              ProviderRequest.build_transport_options(
+                processed_opts,
+                http_options,
+                default_timeout
+              )
 
             private = %{
               model: model,
@@ -134,13 +123,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
                headers: headers,
                body: encoded_body,
                before_attempt: before_attempt,
-               on_finch_request:
-                 Keyword.get(processed_opts, :on_finch_request) ||
-                   Map.get(http_options, :on_finch_request),
-               post_decode: Map.get(http_options, :post_decode),
                options: request_options,
                private: private
-             )}
+             )
+             |> ProviderRequest.with_hooks(processed_opts, http_options)}
 
           {:error, error} ->
             {:error, error}
@@ -157,7 +143,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
      )}
   end
 
-  defp prepare_generation_request(operation, model_input, input, opts) do
+  @doc false
+  def prepare_planned_request(plan, input) do
+    opts = Keyword.put(plan.options, :operation, plan.operation)
+    prepare_generation_request(plan.operation, plan.model, input, opts, plan.provider_route)
+  end
+
+  defp prepare_generation_request(operation, model_input, input, opts, selected \\ nil) do
     with {:ok, model} <- ReqLLM.model(model_input),
          :ok <- validate_provider_model(model),
          {:ok, context} <- ReqLLM.Context.normalize(input, opts) do
@@ -181,11 +173,18 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
         region = extract_region(aws_creds)
         resolved_endpoint = endpoint(processed_opts)
         resolved_base_url = base_url(model, opts, resolved_endpoint, region)
-        use_converse = determine_use_converse(model_id, processed_opts)
 
         {endpoint_path, formatter, model_family} =
-          route(resolved_endpoint, model, use_converse, stream?, processed_opts)
+          selected ||
+            route(
+              resolved_endpoint,
+              model,
+              determine_use_converse(model_id, processed_opts),
+              stream?,
+              processed_opts
+            )
 
+        use_converse = model_family == :converse
         compat_opts = Keyword.put(processed_opts, :use_converse, use_converse)
 
         context =
@@ -209,7 +208,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
           |> ReqLLM.Schema.apply_property_ordering()
           |> Jason.encode!()
 
-        http_options = extract_http_options(processed_opts)
+        http_options = ProviderRequest.extract_http_options(processed_opts)
 
         headers =
           [{"content-type", "application/json"}]
@@ -224,7 +223,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
               region: region,
               model_family: model_family
             )
-          ] ++ List.wrap(Map.get(http_options, :before_attempt))
+          ]
 
         default_timeout =
           if ModelHelpers.reasoning_enabled?(model) do
@@ -233,7 +232,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
             60_000
           end
 
-        request_options = build_transport_options(processed_opts, http_options, default_timeout)
+        request_options =
+          ProviderRequest.build_transport_options(processed_opts, http_options, default_timeout)
 
         private = %{
           model: model,
@@ -265,13 +265,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
            headers: headers,
            body: encoded_body,
            before_attempt: before_attempt,
-           on_finch_request:
-             Keyword.get(processed_opts, :on_finch_request) ||
-               Map.get(http_options, :on_finch_request),
-           post_decode: Map.get(http_options, :post_decode),
            options: request_options,
            private: private
-         )}
+         )
+         |> ProviderRequest.with_hooks(processed_opts, http_options)}
       end
     end
   end
@@ -303,21 +300,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
     end
 
     :ok
-  end
-
-  defp extract_http_options(opts) do
-    opts
-    |> Keyword.get(:http_options, [])
-    |> Map.new()
-  end
-
-  defp build_transport_options(opts, http_options, default_timeout) do
-    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
-    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
-
-    %{receive_timeout: default_timeout}
-    |> Map.merge(top_level)
-    |> Map.merge(cleaned_http)
   end
 
   defp maybe_append_stream_accept(headers, false, _opts), do: headers

@@ -177,6 +177,49 @@ defmodule ReqLLM.TranscriptionTest do
     end
   end
 
+  describe "response format and completion" do
+    test "plain text keeps JSON-looking content and whitespace" do
+      for text <- ["12345\n", "true", "null", ~s({"text":"literal"})] do
+        assert {:ok, %Result{text: ^text}} =
+                 transcribe_response("text/plain; charset=utf-8", text)
+      end
+    end
+
+    test "a rejected HTTP 200 emits one exception after parsing" do
+      pid = self()
+      id = make_ref()
+      events = for event <- [:stop, :exception], do: [:req_llm, :request, event]
+
+      :ok =
+        :telemetry.attach_many(
+          id,
+          events,
+          fn event, _, meta, _ ->
+            if self() == pid, do: send(pid, {event, meta.http_status})
+          end,
+          nil
+        )
+
+      on_exit(fn -> :telemetry.detach(id) end)
+
+      assert {:error, %ReqLLM.Error.API.Response{}} =
+               transcribe_response("application/json", "12345")
+
+      assert_received {[:req_llm, :request, :exception], 200}
+      refute_received {[:req_llm, :request, _], _}
+    end
+  end
+
+  defp transcribe_response(type, body) do
+    adapter = fn _ -> {:ok, %{status: 200, headers: [{"content-type", type}], body: body}} end
+
+    ReqLLM.transcribe("openai:whisper-1", {:binary, "sample", "audio/mpeg"},
+      api_key: "test",
+      provider_options: [response_format: "text"],
+      http_options: [adapter: adapter]
+    )
+  end
+
   describe "transcribe!/3" do
     test "raises on error" do
       assert_raise ReqLLM.Error.Invalid.Parameter, fn ->

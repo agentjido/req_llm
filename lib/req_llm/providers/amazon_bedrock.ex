@@ -313,6 +313,9 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   def prepare_request(operation, model_input, input, opts),
     do: RequestPreparation.prepare_request(operation, model_input, input, opts)
 
+  @doc false
+  defdelegate prepare_planned_request(plan, input), to: RequestPreparation
+
   @impl ReqLLM.Provider
   def stream_protocol_parser(_model, opts) do
     if compatible_api?(opts),
@@ -367,25 +370,47 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(%LLMDB.Model{} = model, operation, opts)
-      when operation in [:chat, :object] do
+          ReqLLM.RequestPlan.wire_protocol()
+  def resolved_wire_protocol(model, operation, opts) do
+    resolved_protocol(model, operation, opts).wire_protocol
+  end
+
+  @doc false
+  def resolved_protocol(model, operation, opts) when operation in [:chat, :object] do
     model_id = request_model_id(model)
-    opts = flatten_provider_options(opts)
 
-    if routable_model_id?(model_id) do
-      use_converse = determine_use_converse(model_id, opts)
+    with true <- routable_model_id?(model_id),
+         {:ok, normalized, _warnings} <-
+           ReqLLM.Provider.Options.routing_options(__MODULE__, operation, model, opts),
+         true <- Keyword.keyword?(Keyword.get(normalized, :provider_options, [])),
+         opts = flatten_provider_options(normalized),
+         endpoint when endpoint in [:runtime, :mantle] <- endpoint(opts),
+         true <- opts[:use_converse] in [nil, true, false],
+         true <- is_nil(opts[:mantle_base_path]) or is_binary(opts[:mantle_base_path]) do
+      converse? = determine_use_converse(model_id, opts)
 
-      {_path, formatter, model_family} =
-        route(endpoint(opts), model, use_converse, opts[:stream] == true, opts)
+      {_, formatter, family} =
+        selected = route(endpoint, model, converse?, opts[:stream] == true, opts)
 
-      route_wire_protocol(formatter, model_family)
+      wire = route_wire_protocol(formatter, family)
+
+      %{
+        wire_protocol: wire,
+        provider_route: selected,
+        protocol_parser: stream_protocol_parser(model, opts),
+        stream_decoder:
+          if(wire == :openai_responses, do: __MODULE__.Responses, else: StreamDecoder)
+      }
     else
-      :provider
+      _ -> %{wire_protocol: :provider, stream_decoder: __MODULE__}
     end
   end
 
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+  def resolved_protocol(_model, _operation, _opts),
+    do: %{wire_protocol: :provider, stream_decoder: __MODULE__}
+
+  @doc false
+  defdelegate resolved_response_builder(model, wire), to: ReqLLM.Providers.OpenAI
 
   @doc false
   @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()

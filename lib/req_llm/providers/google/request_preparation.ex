@@ -18,26 +18,11 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
   alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
   alias ReqLLM.HTTP.Request
+  alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.Google
   alias ReqLLM.Providers.Google.InteractionsAPI
   alias ReqLLM.Providers.Google.RequestEncoder
-
-  @transport_option_keys [
-    :total_timeout,
-    :max_retries,
-    :retry_statuses,
-    :retry,
-    :retry_delay,
-    :on_retry,
-    :pool_timeout,
-    :request_timeout,
-    :pool_strategy,
-    :receive_timeout,
-    :telemetry_context
-  ]
-
-  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
   @spec prepare_request(atom(), term(), term(), keyword()) ::
           {:ok, Request.t()} | {:error, Exception.t()}
@@ -263,7 +248,7 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     stream? = Keyword.get(processed_opts, :stream, false) == true
     api_key = ReqLLM.Keys.get!(model, processed_opts)
     header_auth? = use_header_auth?(processed_opts)
-    http_options = extract_http_options(processed_opts)
+    http_options = ProviderRequest.extract_http_options(processed_opts)
 
     auth_params = if header_auth?, do: [], else: [key: api_key]
     params = if stream?, do: [alt: "sse"] ++ auth_params, else: auth_params
@@ -275,7 +260,7 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
       |> Kernel.++(extract_custom_headers(http_options))
 
     request_options =
-      build_transport_options(processed_opts, http_options, default_timeout)
+      ProviderRequest.build_transport_options(processed_opts, http_options, default_timeout)
       |> Map.put(:json, body)
 
     private =
@@ -298,14 +283,10 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
       url: "/models/#{model.id}#{endpoint}",
       params: params,
       headers: headers,
-      before_attempt: Map.get(http_options, :before_attempt),
-      on_finch_request:
-        Keyword.get(processed_opts, :on_finch_request) ||
-          Map.get(http_options, :on_finch_request),
-      post_decode: Map.get(http_options, :post_decode),
       options: request_options,
       private: private
     )
+    |> ProviderRequest.with_hooks(processed_opts, http_options)
   end
 
   defp prepare_process_opts(opts, context, operation) do
@@ -375,21 +356,6 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
 
   defp google_image_endpoint(%LLMDB.Model{id: id}) do
     if imagen_model_id?(id), do: ":predict", else: ":generateContent"
-  end
-
-  defp extract_http_options(opts) do
-    opts
-    |> Keyword.get(:http_options, [])
-    |> Map.new()
-  end
-
-  defp build_transport_options(opts, http_options, default_timeout) do
-    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
-    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
-
-    %{receive_timeout: default_timeout}
-    |> Map.merge(top_level)
-    |> Map.merge(cleaned_http)
   end
 
   defp default_generation_timeout(_body, false) do

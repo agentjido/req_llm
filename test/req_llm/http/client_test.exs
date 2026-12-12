@@ -402,6 +402,7 @@ defmodule ReqLLM.HTTP.ClientTest do
                  headers: [
                    {"x-target-url", signed_url},
                    {"x-api-key", "secret-x"},
+                   {"Xi-Api-Key", "secret-eleven"},
                    {"api-key", "secret-y"},
                    {"x-goog-api-key", "secret-goog"},
                    {"x-amz-security-token", "secret-sts"},
@@ -413,12 +414,16 @@ defmodule ReqLLM.HTTP.ClientTest do
                  before_attempt: fn req ->
                    Request.put_header(req, "authorization", "Signed v4")
                  end,
+                 on_finch_request: fn req ->
+                   %{req | headers: [{"xi-api-key", "from-hook"} | req.headers]}
+                 end,
                  json: %{a: 1},
                  redirect: true
                )
 
       refute Map.has_key?(body["headers"], "authorization")
       refute Map.has_key?(body["headers"], "x-api-key")
+      refute Map.has_key?(body["headers"], "xi-api-key")
       refute Map.has_key?(body["headers"], "api-key")
       refute Map.has_key?(body["headers"], "x-goog-api-key")
       refute Map.has_key?(body["headers"], "x-amz-security-token")

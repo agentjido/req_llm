@@ -18,10 +18,6 @@ defmodule ReqLLM.RequestPlanRouterTest do
     end
   end
 
-  @new_fields [:router, :result_policy, :runtime_actions, :execution]
-
-  defp old_fields(plan), do: Map.drop(plan, @new_fields)
-
   defp comparable({:error, %{stacktrace: _} = error}), do: {:error, %{error | stacktrace: nil}}
   defp comparable(result), do: result
 
@@ -158,7 +154,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
   end
 
   describe "from_input/4 for a direct model" do
-    test "buffered plans carry operation policy and plan-time execution" do
+    test "buffered plans keep the resolved input and provider" do
       models = [
         {"openai:gpt-4o-mini", ReqLLM.Providers.OpenAI},
         {"openai:chat-latest", ReqLLM.Providers.OpenAI},
@@ -172,17 +168,11 @@ defmodule ReqLLM.RequestPlanRouterTest do
           operation <- ModelOperation.execution_operations() do
         {:ok, input} = Input.resolve(spec, operation, "input", opts)
 
-        assert {:ok, without_policy} =
-                 RequestPlan.from_input(input, provider_module, :finch, operation_policy: false)
-
-        assert {:ok, with_policy} = RequestPlan.from_input(input, provider_module, :finch)
-
-        assert old_fields(with_policy) == old_fields(without_policy)
-        assert without_policy.router == nil
-        assert without_policy.result_policy == nil
-        assert without_policy.runtime_actions == []
-        assert with_policy.execution == ReqLLM.Provider.Adapter.plan_execution(with_policy)
-        assert without_policy.execution == ReqLLM.Provider.Adapter.plan_execution(without_policy)
+        assert {:ok, plan} = RequestPlan.from_input(input, provider_module, :finch)
+        assert plan.options == input.options
+        assert plan.provider_module == provider_module
+        assert plan.mode == :buffered
+        assert plan.router == nil
       end
     end
 
@@ -193,19 +183,13 @@ defmodule ReqLLM.RequestPlanRouterTest do
       assert {:ok, auto} = RequestPlan.from_input(input, provider_module, :stream)
       assert {:ok, finch} = RequestPlan.from_input(input, provider_module, :finch)
       assert auto == finch
-      assert auto.execution == ReqLLM.Provider.Adapter.plan_execution(auto)
+      assert auto.mode == :stream
 
       for transport <- [:finch, :websocket, :in_process] do
         assert {:ok, plan} = RequestPlan.from_input(input, provider_module, transport)
 
-        assert {:ok, without_policy} =
-                 RequestPlan.from_input(input, provider_module, transport,
-                   operation_policy: false
-                 )
-
         assert plan.transport == transport
-        assert old_fields(plan) == old_fields(without_policy)
-        assert plan.execution == ReqLLM.Provider.Adapter.plan_execution(plan)
+        assert plan.mode == :stream
       end
     end
 
@@ -257,18 +241,16 @@ defmodule ReqLLM.RequestPlanRouterTest do
       assert plan.api_module == ReqLLM.Providers.OpenAI.ChatAPI
       assert plan.transport == :finch
       assert plan.options == []
-      assert plan.result_policy == {ReqLLM.Generation, :response}
-      assert plan.runtime_actions == [:prepare_execute, :stream]
-      assert plan.execution == ReqLLM.Provider.Adapter.plan_execution(plan)
+      assert plan.mode == :buffered
 
       direct_input = %Input{operation: :chat, model: routed_model, input: "Hello", options: []}
       assert {:ok, direct} = RequestPlan.from_input(direct_input, ReqLLM.Providers.OpenAI, :finch)
 
-      assert old_fields(plan) == old_fields(direct)
+      assert %{plan | router: nil} == direct
     end
   end
 
-  describe "from_input/3 result policy and runtime actions" do
+  describe "from_input/3 supported modes" do
     test "come from the operation descriptor for every execution operation" do
       for descriptor <- ModelOperation.descriptors() do
         operation = descriptor.operation
@@ -276,54 +258,21 @@ defmodule ReqLLM.RequestPlanRouterTest do
 
         assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch)
         assert plan.operation == operation
-        assert plan.result_policy == {descriptor.result_owner, descriptor.result_policy}
-        assert plan.result_policy == ModelOperation.result_policy(operation)
-        assert plan.runtime_actions == descriptor.runtime_actions
-        assert plan.runtime_actions == ModelOperation.runtime_actions(operation)
+        assert plan.mode == :buffered
 
-        case descriptor.stream_result_policy do
-          nil ->
-            assert ModelOperation.stream_result_policy(operation) == nil
-
+        case descriptor.stream? do
+          false ->
             assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
                      RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch, stream?: true)
 
             assert Exception.message(error) =~ "#{inspect(operation)} cannot stream"
 
-          stream_policy ->
+          true ->
             assert {:ok, stream_plan} =
                      RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch, stream?: true)
 
-            assert stream_plan.result_policy == {descriptor.result_owner, stream_policy}
-            assert stream_plan.runtime_actions == descriptor.runtime_actions
+            assert stream_plan.mode == :stream
         end
-      end
-    end
-
-    test "covers all fourteen execution operations" do
-      expected = [
-        chat: {ReqLLM.Generation, :response},
-        object: {ReqLLM.Generation, :object_response},
-        embedding: {ReqLLM.Embedding, :embedding_vectors},
-        image: {ReqLLM.Images, :image_response},
-        speech: {ReqLLM.Speech, :speech_result},
-        transcription: {ReqLLM.Transcription, :transcription_result},
-        rerank: {ReqLLM.Rerank, :rerank_response},
-        ocr: {ReqLLM.OCR, :ocr_result},
-        video: {ReqLLM.Video, :video_task},
-        video_query: {ReqLLM.Video, :video_task},
-        video_upload: {ReqLLM.Video, :video_file},
-        video_retrieve: {ReqLLM.Video, :video_content},
-        compact: {ReqLLM.Compaction, :compaction_response},
-        evaluate: {ReqLLM.Evaluation, :evaluation_result}
-      ]
-
-      assert Keyword.keys(expected) == ModelOperation.execution_operations()
-
-      for {operation, result_policy} <- expected do
-        {:ok, input} = Input.resolve("openai:gpt-4o-mini", operation, "input", [])
-        assert {:ok, plan} = RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch)
-        assert plan.result_policy == result_policy
       end
     end
   end

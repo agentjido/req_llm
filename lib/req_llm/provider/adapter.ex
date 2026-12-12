@@ -1,47 +1,6 @@
 defmodule ReqLLM.Provider.Adapter do
   @moduledoc false
 
-  alias ReqLLM.Provider.ResolvedExecution
-  alias ReqLLM.RequestPlan
-
-  @doc """
-  Builds the plan-time execution record from values the plan already holds
-  without calling provider routing or response-builder resolution.
-  """
-  @spec plan_execution(RequestPlan.t()) :: ResolvedExecution.t()
-  def plan_execution(%RequestPlan{} = plan) do
-    %ResolvedExecution{
-      host: plan.model.provider,
-      provider_module: plan.provider_module,
-      api_module: plan.api_module,
-      transport: plan.transport,
-      result_policy: plan.result_policy
-    }
-  end
-
-  @doc """
-  Returns the provider module of a plan's resolved execution, or the plan's own
-  provider module when the plan has no resolved execution.
-  """
-  @spec execution_provider_module(RequestPlan.t()) :: module()
-  def execution_provider_module(%RequestPlan{
-        execution: %ResolvedExecution{provider_module: provider_module}
-      }),
-      do: provider_module
-
-  def execution_provider_module(%RequestPlan{provider_module: provider_module}),
-    do: provider_module
-
-  @doc """
-  Returns the transport of a plan's resolved execution, or the plan's own
-  transport when the plan has no resolved execution.
-  """
-  @spec execution_transport(RequestPlan.t()) :: RequestPlan.transport()
-  def execution_transport(%RequestPlan{execution: %ResolvedExecution{transport: transport}}),
-    do: transport
-
-  def execution_transport(%RequestPlan{transport: transport}), do: transport
-
   @doc """
   Selects the existing provider for an already resolved model. Chat, object,
   rerank, transcription, and evaluation requests can use the catalog gateway fallback;
@@ -60,6 +19,20 @@ defmodule ReqLLM.Provider.Adapter do
 
   def resolve(%LLMDB.Model{} = model, _operation, _dispatch_opts) do
     ReqLLM.provider(model.provider)
+  end
+
+  @doc "Pass a bound protocol to a first-party encoder. Other providers keep prepare_request/4."
+  @spec prepare_request(ReqLLM.RequestPlan.t(), term()) ::
+          {:ok, ReqLLM.HTTP.Request.t()} | {:error, term()}
+  def prepare_request(%ReqLLM.RequestPlan{} = plan, input) do
+    host = plan.provider_module
+
+    if plan.operation in [:chat, :object] and plan.wire_protocol != :provider and
+         ReqLLM.Provider.Declarations.first_party_module?(host, :prepare_planned_request, 2) do
+      host.prepare_planned_request(plan, input)
+    else
+      prepare_request(host, plan.operation, plan.model, input, plan.options)
+    end
   end
 
   @doc """

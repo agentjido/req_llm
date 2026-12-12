@@ -57,7 +57,7 @@ ReqLLM uses structured key/value tags for precise test filtering:
 - `lib/req_llm/` - Core modules (Model, Provider, Error structures)
   - Operation modules (`generation.ex`, `embedding.ex`, `images.ex`, `speech.ex`, `transcription.ex`, `rerank.ex`, `ocr.ex`, `video.ex`, `compaction.ex`, `evaluation.ex`) resolve their input with `ReqLLM.RequestPlan.Input.resolve/4` and plan with `ReqLLM.RequestPlan.from_input/3`
   - `ReqLLM.ModelResolver` resolves model input; `ReqLLM.ModelOperation` holds one descriptor for each execution operation
-  - `ReqLLM.Runtime` executes a plan; `ReqLLM.Provider.Adapter.resolve_execution/1` resolves the internal `ReqLLM.Provider.ResolvedExecution` (host, provider module, wire protocol, transport, response builder) once for each request
+  - `ReqLLM.RequestPlan` holds the selected provider, transport, wire protocol, stream decoder, and response builder. `ReqLLM.Runtime` executes that plan. Keep provider credentials and request data out of plan metadata.
   - `ReqLLM.StreamServer` owns the stream queue, back pressure, and lifecycle; decode, usage, fixture, and telemetry work live in `stream_server/*`, `ReqLLM.Usage.StreamMerge`, and the owners below
 - `lib/req_llm/providers/` - Provider-specific implementations (Anthropic, OpenAI, etc.)
   - Each large provider has one main module (`anthropic.ex`, `google.ex`, `azure.ex`, `amazon_bedrock.ex`, `openai/responses_api.ex`) that keeps the public functions and callbacks, and internal modules in its directory split by responsibility (options, request preparation, request encoding, response decoding, stream decoding, usage, response builder)
@@ -107,13 +107,13 @@ Run `mix test` to include existing top-level tests and Mix task tests in `test/m
   - `extract_usage/2` - Extract usage/cost data (optional)
   - `translate_options/3` - Provider-specific parameter translation (optional)
 - **Response Assembly**: `ReqLLM.Provider.ResponseBuilder` behaviour centralizes response construction from StreamChunks
-  - `ResponseBuilder.for_model/1` asks the first-party provider module for its builder through the internal `resolved_response_builder/1` declaration; other models use the wire protocol rules
+  - `ResponseBuilder.for_protocol/2` selects the builder for a planned request. The host can override the wire default. `ResponseBuilder.for_model/1` supports cached responses and streams with no plan.
   - `Provider.Defaults.ResponseBuilder` handles OpenAI-compatible providers; Anthropic, Google, OpenAI Responses API, xAI, MiniMax, Reflection, and Bedrock Converse have their own builders
-  - Each builder implements the internal `ReqLLM.Provider.Reduction` callbacks, so streaming and non-streaming produce identical Response structs through one `to_response/2`
+  - `StreamResponse.Materialization` reduces default streams incrementally. Builders that need the full sequence receive the ordered list of chunks. Keep the public stream and metadata shapes stable.
 - Providers use `use ReqLLM.Provider` for registration and metadata loading, with defaults from `ReqLLM.Provider.Defaults`
 - **Internal declarations**: A first-party provider states provider-specific facts (wire protocol, response builder, reasoning rules, pricing, surfaces, and similar) in `@doc false` functions named `resolved_*`. Core modules find them through `ReqLLM.Provider.Declarations`, which indexes only ReqLLM's own modules, and do not name provider atoms. These functions are not callbacks; a custom provider gets the default behavior without them
-- **Non-streaming**: `ReqLLM.Runtime` calls `prepare_request/4`, executes via `ReqLLM.HTTP.Client.request/2`, and decodes with `decode_response/2`
-- **Streaming**: Uses `prepare_request/4` (`stream: true`) with `ReqLLM.Streaming.FinchClient` and `ReqLLM.HTTP.Client.stream/4`, parsing events via `decode_stream_event/2` or `/3`
+- **Buffered requests** use `Provider.Adapter.prepare_request/2`. First-party encoders can use the plan. Custom providers keep `prepare_request/4`. `Runtime` applies the result callback before the final telemetry event.
+- **Streaming requests** use `Provider.HTTPRequest` for transport options and hooks. `HTTP.Client.prepare_stream/1` prepares the first Finch attempt. `stream_prepared/4` sends it and prepares fresh attempts for retries. The host handles the transport protocol. The planned decoder handles each event.
 - **Options Translation**: Providers can implement `translate_options/3` to handle model-specific parameter requirements (e.g., OpenAI o1 models require `max_completion_tokens` instead of `max_tokens`)
 
 ### Encoding/Decoding System

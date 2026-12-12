@@ -7,6 +7,28 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.ChunkAccumulator
 
+  test "the server retains one run of text and no private reasoning for message metadata" do
+    chunks =
+      List.duplicate(StreamChunk.text("abc"), 4096) ++
+        [
+          StreamChunk.thinking("private"),
+          StreamChunk.meta(%{reasoning_details: [%{text: "private"}], logprobs: [:token]}),
+          StreamChunk.text("end")
+        ]
+
+    acc = Enum.reduce(chunks, ChunkAccumulator.new(), &ReqLLM.StreamServer.Message.push(&2, &1))
+    assert length(acc.content_events) == 1
+    assert acc.text_content == []
+    assert acc.thinking_content == []
+    assert ChunkAccumulator.finalize_reasoning_details(acc) == []
+    assert ChunkAccumulator.finalize_logprobs(acc) == []
+
+    assert ChunkAccumulator.finalize_message(acc) ==
+             chunks
+             |> Enum.reduce(ChunkAccumulator.new(), &ChunkAccumulator.push(&2, &1))
+             |> ChunkAccumulator.finalize_message()
+  end
+
   describe "push/2 - text" do
     test "accumulates text content as iodata" do
       acc =

@@ -148,13 +148,12 @@ defmodule ReqLLM.RetryPolicy do
     max_retries = Keyword.get(opts, :max_retries, @default_max_retries)
     status = Keyword.get(opts, :status) || extract_status(target)
     effective_headers = headers || extract_headers(target)
-    allowed_statuses = Keyword.get(opts, :retry_statuses, [429])
 
     cond do
       not within_budget?(attempt, max_retries) ->
         :halt
 
-      is_integer(status) and status in allowed_statuses ->
+      status == 429 ->
         {:retry, stream_retry_after(effective_headers)}
 
       is_integer(status) and status >= 400 ->

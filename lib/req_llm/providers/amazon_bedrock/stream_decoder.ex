@@ -55,13 +55,23 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamDecoder do
     []
   end
 
+  def init_stream_state(model, _opts) do
+    family = get_model_family(model.provider_model_id || model.id)
+    %{formatter: get_formatter_module(family), state: initial_state(family)}
+  end
+
   def init_stream_state(model) do
     model_id = model.provider_model_id || model.id
 
-    case get_model_family(model_id) do
-      "anthropic" -> ReqLLM.Providers.Anthropic.Response.init_stream_state()
-      _ -> nil
-    end
+    initial_state(get_model_family(model_id))
+  end
+
+  defp initial_state("anthropic"), do: ReqLLM.Providers.Anthropic.Response.init_stream_state()
+  defp initial_state(_family), do: nil
+
+  def decode_stream_event(event, model, %{formatter: formatter, state: state} = bound) do
+    {chunks, state} = decode_bound(event, model, formatter, state)
+    {chunks, %{bound | state: state}}
   end
 
   def decode_stream_event(%{exception: type, payload: payload}, _model, state) do
@@ -91,8 +101,24 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamDecoder do
   end
 
   def decode_stream_event(event, model, state) when is_map(event) do
-    model_id = model.provider_model_id || model.id
+    formatter = get_formatter_module(get_model_family(model.provider_model_id || model.id))
+    decode_bound(event, model, formatter, state)
+  end
 
+  def decode_stream_event(_event, _model, state), do: {[], state}
+
+  defp decode_bound(%{exception: _} = event, model, _formatter, state),
+    do: decode_stream_event(event, model, state)
+
+  defp decode_bound(%{data: _} = event, model, ReqLLM.Providers.AmazonBedrock.Anthropic, state),
+    do: ReqLLM.Providers.Anthropic.Response.decode_stream_event(event, model, state)
+
+  defp decode_bound(%{data: _} = event, model, _formatter, state) do
+    openai = %{model | id: model.provider_model_id || model.id, provider: :openai}
+    {ReqLLM.Provider.Defaults.default_decode_stream_event(event, openai), state}
+  end
+
+  defp decode_bound(event, model, formatter, state) when is_map(event) do
     {chunks, state} =
       cond do
         converse_event?(event) ->
@@ -103,20 +129,17 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamDecoder do
 
           {chunks, Map.put(state, :converse, converse_state)}
 
-        get_model_family(model_id) == "anthropic" ->
+        formatter == ReqLLM.Providers.AmazonBedrock.Anthropic ->
           ReqLLM.Providers.Anthropic.Response.decode_stream_event(%{data: event}, model, state)
 
         true ->
-          formatter = get_formatter_module(get_model_family(model_id))
           {decode_formatter_stream_event(formatter, event), state}
       end
 
     {chunks ++ guardrail_stream_chunks(event), state}
   end
 
-  def decode_stream_event(_event, _model, state) do
-    {[], state}
-  end
+  defp decode_bound(_event, _model, _formatter, state), do: {[], state}
 
   defp guardrail_stream_chunks(%{"amazon-bedrock-guardrailAction" => action} = event) do
     meta = %{
@@ -140,6 +163,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamDecoder do
       )
 
     ReqLLM.StreamChunk.meta(%{finish_reason: :error, error: error, terminal?: true})
+  end
+
+  def flush_stream_state(model, %{formatter: _, state: state} = bound) do
+    {chunks, state} = flush_stream_state(model, state)
+    {chunks, %{bound | state: state}}
   end
 
   def flush_stream_state(model, state) do

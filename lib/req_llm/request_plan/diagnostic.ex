@@ -39,8 +39,7 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
              %Input{operation: operation, model: model, input: nil, options: merged_opts},
              provider_module,
              :declared,
-             input_warnings: input_warnings,
-             operation_policy: false
+             input_warnings: input_warnings
            ),
          {:ok, normalized_options} <- normalize_options(plan.options),
          {:ok, canonical_options} <- flatten_provider_options(normalized_options),
@@ -103,56 +102,11 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
   end
 
   defp translate_options(plan, opts) do
-    with {:ok, prevalidated, prevalidation_warnings, _prevalidation_replaced_warnings?} <-
-           apply_option_callback(plan.provider_module, :pre_validate_options, plan, opts),
-         {:ok, translated, translation_warnings, translation_replaced_warnings?} <-
-           apply_option_callback(plan.provider_module, :translate_options, plan, prevalidated) do
-      callback_warnings = prevalidation_warnings ++ translation_warnings
-
-      enforceable_warnings =
-        if translation_replaced_warnings?,
-          do: translation_warnings,
-          else: callback_warnings
-
-      diagnostic_warnings =
-        callback_warnings ++
-          (plan.provider_module
-           |> ReqLLM.Provider.Reasoning.advisories(plan.model, opts, translated)
-           |> ReqLLM.Provider.Reasoning.messages())
-
-      {:ok, translated, enforceable_warnings, diagnostic_warnings}
-    end
-  end
-
-  defp apply_option_callback(provider_module, callback, plan, opts) do
-    if function_exported?(provider_module, callback, 3) do
-      provider_module
-      |> apply(callback, [option_operation(plan), plan.model, opts])
-      |> normalize_option_callback_result()
-    else
-      {:ok, opts, [], false}
-    end
+    {translated, enforceable, warnings} = ReqLLM.Provider.Options.inspect_translation(plan, opts)
+    {:ok, translated, enforceable, warnings}
   rescue
     _error -> translation_error()
   end
-
-  defp option_operation(%RequestPlan{operation: :object}), do: :chat
-  defp option_operation(%RequestPlan{operation: operation}), do: operation
-
-  defp normalize_option_callback_result({opts, warnings})
-       when is_list(opts) and is_list(warnings) do
-    if Keyword.keyword?(opts) and Enum.all?(warnings, &is_binary/1) do
-      {:ok, opts, warnings, true}
-    else
-      translation_error()
-    end
-  end
-
-  defp normalize_option_callback_result(opts) when is_list(opts) do
-    if Keyword.keyword?(opts), do: {:ok, opts, [], false}, else: translation_error()
-  end
-
-  defp normalize_option_callback_result(_result), do: translation_error()
 
   defp enforce_warning_policy(opts, warnings, canonical_options) do
     if warnings != [] and Keyword.get(opts, :on_unsupported, :warn) == :error do

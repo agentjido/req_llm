@@ -1,7 +1,6 @@
 defmodule ReqLLM.RequestPlan.ResolvedTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.Provider.ResolvedExecution
   alias ReqLLM.Providers
   alias ReqLLM.RequestPlan
   alias ReqLLM.RequestPlan.Input
@@ -41,8 +40,7 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
       assert RequestPlan.from_input(
                resolved_input(model, @operation, opts),
                @provider_module,
-               :finch,
-               operation_policy: false
+               :finch
              ) ==
                {:ok,
                 %RequestPlan{
@@ -55,13 +53,14 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
                   transport: :finch,
                   options: opts,
                   warnings: [],
-                  execution: %ResolvedExecution{
-                    host: @provider,
-                    provider_module: @provider_module,
-                    api_module: @provider_module,
-                    transport: :finch,
-                    result_policy: nil
-                  }
+                  mode: :buffered,
+                  wire_protocol: @provider_module.resolved_wire_protocol(model, @operation, opts),
+                  stream_decoder: @provider_module,
+                  response_builder:
+                    if(@provider == :amazon_bedrock,
+                      do: ReqLLM.Provider.Defaults.ResponseBuilder,
+                      else: ReqLLM.Provider.ResponseBuilder.for_model(model)
+                    )
                 }}
     end
   end
@@ -82,14 +81,12 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
       assert RequestPlan.from_input(
                resolved_input(model, operation, opts),
                provider_module,
-               transport,
-               operation_policy: false
+               transport
              ) ==
                RequestPlan.from_input(
                  resolved_input(model, operation, opts),
                  provider_module,
-                 :declared,
-                 operation_policy: false
+                 :declared
                )
     end
   end
@@ -117,8 +114,7 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
                RequestPlan.from_input(
                  resolved_input(model, operation),
                  provider_module,
-                 :declared,
-                 operation_policy: false
+                 :declared
                )
     end
   end

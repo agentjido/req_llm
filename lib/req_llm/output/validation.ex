@@ -5,9 +5,8 @@ defmodule ReqLLM.Output.Validation do
   alias ReqLLM.Output.Result
   alias ReqLLM.Response
   alias ReqLLM.StreamResponse
-  alias ReqLLM.StreamResponse.MetadataHandle
+  alias ReqLLM.StreamResponse.Materialization
 
-  @stream_config_key :req_llm_output_config
   @diagnostic_key :req_llm_output
 
   @spec result(Response.t(), Output.t(), keyword()) :: Result.t()
@@ -95,43 +94,11 @@ defmodule ReqLLM.Output.Validation do
   def attach_stream_result(result, _contract, %{enabled?: false}), do: result
 
   def attach_stream_result({:ok, stream_response}, contract, config) do
-    original_handle = stream_response.metadata_handle
-
-    fetch_metadata = fn ->
-      metadata = await_original_metadata(original_handle)
-      Map.put(metadata, @stream_config_key, {contract, config})
-    end
-
-    case MetadataHandle.start_link(fetch_metadata) do
-      {:ok, metadata_handle} ->
-        cancel = fn ->
-          try do
-            stream_response.cancel.()
-          after
-            MetadataHandle.stop(metadata_handle)
-          end
-        end
-
-        {:ok,
-         %{
-           stream_response
-           | metadata_handle: metadata_handle,
-             cancel: cancel
-         }}
-
-      {:error, reason} ->
-        StreamResponse.close(stream_response)
-        {:error, reason}
-    end
+    :ok = Materialization.configure(stream_response.metadata_handle, contract, config)
+    {:ok, stream_response}
   end
 
   def attach_stream_result({:error, _error} = error, _contract, _config), do: error
-
-  @spec pop_stream_config(map()) ::
-          {nil | {Output.contract(), Output.runtime_config()}, map()}
-  def pop_stream_config(metadata) when is_map(metadata) do
-    Map.pop(metadata, @stream_config_key)
-  end
 
   @spec finalize_stream_response(
           {:ok, Response.t()} | {:error, term()},
@@ -470,14 +437,6 @@ defmodule ReqLLM.Output.Validation do
 
   defp validate_repair(repair) do
     invalid_output(":output_repair must be a one-argument function, got: #{inspect(repair)}")
-  end
-
-  defp await_original_metadata(original_handle) do
-    MetadataHandle.await(original_handle)
-  catch
-    :exit, _reason -> %{}
-  after
-    MetadataHandle.stop(original_handle)
   end
 
   defp invalid_output(message) do

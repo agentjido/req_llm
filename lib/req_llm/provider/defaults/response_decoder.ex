@@ -25,9 +25,17 @@ defmodule ReqLLM.Provider.Defaults.ResponseDecoder do
     case operation do
       :embedding -> {:ok, ensure_parsed_body(resp.body)}
       :speech -> {:ok, resp.body}
-      :transcription -> {:ok, ensure_parsed_body(resp.body)}
+      :transcription -> {:ok, transcription_body(resp)}
       _other -> decode_chat_response(req, resp, operation)
     end
+  end
+
+  defp transcription_body(resp) do
+    content_type = HTTPResponse.get_header(resp, "content-type") || ""
+
+    if String.starts_with?(String.downcase(content_type), "text/"),
+      do: resp.body,
+      else: ensure_parsed_body(resp.body)
   end
 
   defp decode_error_response(req, resp, status) do

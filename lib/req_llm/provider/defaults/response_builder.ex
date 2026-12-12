@@ -81,6 +81,13 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     error -> {:error, error}
   end
 
+  @doc "Reduce the default stream without keeping a replay list of text and tool chunks."
+  def reduce_stream(stream, opts) do
+    Enum.reduce(stream, Reduction.new(opts), fn chunk, reduction ->
+      Reduction.push(reduction, chunk, match?(%StreamChunk{type: :thinking}, chunk))
+    end)
+  end
+
   @impl ReqLLM.Provider.Reduction
   def from_buffered(body, model, opts) do
     {chunks, metadata} = OpenAIDecoder.buffered_output(body, model)
@@ -108,7 +115,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
 
   defp assemble(%Reduction{source: source, model: model, metadata: metadata} = reduction) do
     chunks = Reduction.chunks(reduction)
-    acc = accumulator(reduction, chunks)
+    acc = reduction.accumulator
 
     normalized_tool_calls =
       acc
@@ -152,15 +159,6 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
       error: nil
     })
   end
-
-  defp accumulator(%Reduction{source: :buffered}, chunks) do
-    ChunkAccumulator.reduce(
-      ChunkAccumulator.new(),
-      Enum.map(chunks, &restore_buffered_tool_arguments/1)
-    )
-  end
-
-  defp accumulator(%Reduction{accumulator: acc}, _chunks), do: acc
 
   defp put_streamed_logprobs(provider_meta, []), do: provider_meta
 
@@ -343,42 +341,6 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
   defp looks_like_json?(text) do
     trimmed = String.trim(text)
     String.starts_with?(trimmed, "{") and String.ends_with?(trimmed, "}")
-  end
-
-  defp restore_buffered_tool_arguments(
-         %StreamChunk{
-           type: :tool_call,
-           metadata: %{buffered_arguments: arguments} = metadata
-         } = chunk
-       )
-       when is_binary(arguments) do
-    %{chunk | arguments: arguments, metadata: Map.delete(metadata, :buffered_arguments)}
-  end
-
-  defp restore_buffered_tool_arguments(
-         %StreamChunk{
-           type: :tool_call,
-           metadata: %{unparseable_arguments: true, raw_arguments: raw_arguments} = metadata
-         } = chunk
-       )
-       when is_binary(raw_arguments) do
-    %{chunk | arguments: raw_arguments, metadata: drop_buffered_argument_metadata(metadata)}
-  end
-
-  defp restore_buffered_tool_arguments(
-         %StreamChunk{type: :tool_call, metadata: %{invalid_arguments: true} = metadata} = chunk
-       ) do
-    %{chunk | metadata: drop_buffered_argument_metadata(metadata)}
-  end
-
-  defp restore_buffered_tool_arguments(chunk), do: chunk
-
-  defp drop_buffered_argument_metadata(metadata) do
-    Map.drop(metadata, [
-      :decoded_arguments,
-      :raw_arguments,
-      :unparseable_arguments
-    ])
   end
 
   defp materialize_content_parts(:buffered, chunks, _acc, _text, _thinking, _tool_calls) do

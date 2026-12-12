@@ -5,7 +5,7 @@ defmodule ReqLLM.Provider.ResponseBuilderSelectionTest do
   `resolved_response_builder/1` declarations.
 
   `reference_for_model/1` is the closed provider list that `for_model/1` had
-  before the move, copied without change. Each case compares the two results,
+  before the move, with the Azure wire protocol correction. Each case compares the two results,
   including the raised exception where the old function raised.
   """
 
@@ -15,6 +15,7 @@ defmodule ReqLLM.Provider.ResponseBuilderSelectionTest do
 
   @declaring_modules %{
     anthropic: ReqLLM.Providers.Anthropic,
+    azure: ReqLLM.Providers.Azure,
     google: ReqLLM.Providers.Google,
     minimax: ReqLLM.Providers.Minimax,
     reflection: ReqLLM.Providers.Reflection,
@@ -38,7 +39,7 @@ defmodule ReqLLM.Provider.ResponseBuilderSelectionTest do
     def resolved_response_builder(_model), do: ReqLLM.Providers.Anthropic.ResponseBuilder
   end
 
-  describe "for_model/1 equals the old closed provider list" do
+  describe "for_model/1 agrees with the reference builder list" do
     test "for every model in the LLMDB catalog" do
       models = LLMDB.models()
       assert length(models) > 1_000
@@ -204,6 +205,18 @@ defmodule ReqLLM.Provider.ResponseBuilderSelectionTest do
         extra: %{wire: %{protocol: "openai_codex_responses"}}
       }
     ]
+  end
+
+  defp reference_for_model(%LLMDB.Model{provider: :azure, extra: extra}) do
+    extra = extra || %{}
+
+    protocol =
+      get_in(extra, [:wire, :protocol]) || get_in(extra, ["wire", "protocol"]) ||
+        extra[:wire_protocol] || extra["wire_protocol"]
+
+    if protocol in ["openai_responses", "openai_codex_responses"],
+      do: ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder,
+      else: ReqLLM.Provider.Defaults.ResponseBuilder
   end
 
   defp reference_for_model(%LLMDB.Model{provider: :anthropic}),

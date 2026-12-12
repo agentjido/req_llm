@@ -58,9 +58,39 @@ defmodule ReqLLM.Providers.Azure.Options do
     end
   end
 
+  def planned_options(:pre_validate_options, operation, plan, opts) do
+    pre_validate_options(operation, plan.model, opts, plan.stream_decoder)
+  end
+
+  def planned_options(
+        :translate_options,
+        operation,
+        %{wire_protocol: :anthropic_messages} = plan,
+        opts
+      ) do
+    ReqLLM.Providers.Anthropic.translate_options(
+      operation,
+      %{plan.model | provider: :anthropic},
+      opts
+    )
+  end
+
+  def planned_options(:translate_options, operation, plan, opts) do
+    model = %{plan.model | provider: :openai}
+
+    ReqLLM.Providers.OpenAI.planned_options(
+      :translate_options,
+      operation,
+      %{plan | model: model},
+      opts
+    )
+  end
+
   def pre_validate_options(operation, model, opts) do
-    model_id = effective_model_id(model)
-    formatter = get_formatter(model_id, model)
+    pre_validate_options(operation, model, opts, get_formatter(effective_model_id(model), model))
+  end
+
+  defp pre_validate_options(operation, model, opts, formatter) do
     {opts, logprobs_warnings} = unsupported_logprobs(operation, formatter, opts)
 
     {opts, formatter_warnings} =

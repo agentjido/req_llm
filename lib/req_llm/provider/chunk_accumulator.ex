@@ -1,9 +1,9 @@
 defmodule ReqLLM.Provider.ChunkAccumulator do
   @moduledoc """
   Shared streaming-chunk reducer used by both `ReqLLM.StreamServer` (the
-  hot path, one chunk at a time) and
-  `ReqLLM.Provider.Defaults.ResponseBuilder` (batch, full chunk list at
-  end-of-stream).
+  metadata message) and ReqLLM.Provider.Defaults.ResponseBuilder (the full response).
+  The server keeps only message content and tool calls. It discards private reasoning
+  and merges adjacent text while the user consumes the stream.
 
   Maintains running iodata buffers for text/thinking, ordered content events,
   complete content parts, a running tool-call list, and per-index
@@ -145,6 +145,28 @@ defmodule ReqLLM.Provider.ChunkAccumulator do
     Enum.reduce(chunks, acc, &push(&2, &1))
   end
 
+  @doc "Collect only the content and tool data needed by finalize_message/1."
+  @spec push_message(t(), StreamChunk.t()) :: t()
+  def push_message(acc, %StreamChunk{type: :content, text: text, metadata: metadata})
+      when is_binary(text) and text != "" do
+    %{acc | content_events: append_text(acc.content_events, text, text_boundary(metadata))}
+  end
+
+  def push_message(acc, %StreamChunk{type: :meta, metadata: meta}) when is_map(meta) do
+    acc |> push_arg_fragment(meta) |> push_tool_call_metadata(meta)
+  end
+
+  def push_message(acc, %StreamChunk{type: type} = chunk)
+      when type in [:content_part, :tool_call],
+      do: push(acc, chunk)
+
+  def push_message(acc, _chunk), do: acc
+
+  defp append_text([{:text, prior, boundary} | rest], text, boundary),
+    do: [{:text, [prior, text], boundary} | rest]
+
+  defp append_text(events, text, boundary), do: [{:text, text, boundary} | events]
+
   @doc """
   Folds a single chunk into the accumulator. Hot path — O(1) per chunk.
   """
@@ -156,7 +178,7 @@ defmodule ReqLLM.Provider.ChunkAccumulator do
     %{
       acc
       | text_content: [acc.text_content, text],
-        content_events: [{:text, text, boundary} | acc.content_events],
+        content_events: append_text(acc.content_events, text, boundary),
         segmented_text?: acc.segmented_text? or boundary != nil
     }
   end

@@ -24,18 +24,7 @@ defmodule ReqLLM.HTTP.Client do
 
   @redirect_statuses [301, 302, 303, 307, 308]
   @default_max_redirects 10
-  @sensitive_redirect_headers [
-    "authorization",
-    "x-api-key",
-    "api-key",
-    "x-goog-api-key",
-    "x-amz-security-token",
-    "cookie",
-    "proxy-authorization"
-  ]
   @sensitive_redirect_params ["key", "api_key", "access_token"]
-
-  @prebuilt_stream_attempt_key :req_llm_prebuilt_stream_attempt
 
   @type stream_event ::
           {:status, non_neg_integer()}
@@ -93,35 +82,50 @@ defmodule ReqLLM.HTTP.Client do
 
     with {:ok, prepared_req} <- prepare_static_request(prepared, :stream),
          {:ok, deadline} <- resolve_stream_deadline(prepared_req.options) do
-      {prebuilt_attempt, clean_private} =
-        Map.pop(prepared_req.private, @prebuilt_stream_attempt_key)
+      execute_stream_retry_loop(
+        prepared_req,
+        acc,
+        fun,
+        build_ctx(:stream, prepared_req, deadline),
+        0
+      )
+    end
+  end
 
-      clean_req = %{prepared_req | private: clean_private}
-      ctx = build_ctx(:stream, clean_req, deadline, prebuilt_attempt)
-      execute_stream_retry_loop(clean_req, acc, fun, ctx, 0)
+  @type prepared_stream :: %{
+          request: Request.t(),
+          first_attempt: Request.t(),
+          finch_request: Finch.Request.t(),
+          pool_options: keyword() | nil
+        }
+
+  @doc false
+  @spec prepare_stream(Request.t()) :: {:ok, prepared_stream()} | {:error, term()}
+  def prepare_stream(%Request{} = request) do
+    with {:ok, base} <- prepare_static_request(request, :stream),
+         {:ok, attempt} <- Request.run_before_attempt(base),
+         {:ok, _, _, finch, pool} <-
+           build_and_prepare_finch_request(attempt, :infinity,
+             skip_pool?: not is_nil(attempt.options[:adapter]),
+             raw_http2_error?: true
+           ) do
+      {:ok, %{request: base, first_attempt: attempt, finch_request: finch, pool_options: pool}}
     end
   end
 
   @doc false
-  @spec build_stream_preview(Request.t()) ::
-          {:ok, Request.t(), Finch.Request.t()} | {:error, term()}
-  def build_stream_preview(%Request{} = request) do
-    with {:ok, prepared_req} <- prepare_static_request(request, :stream),
-         {:ok, attempt_req} <- Request.run_before_attempt(prepared_req),
-         skip_pool? = Map.get(attempt_req.options, :adapter) != nil,
-         {:ok, _finch_name, _finch_opts, finch_req, pool_opts} <-
-           build_and_prepare_finch_request(attempt_req, :infinity,
-             skip_pool?: skip_pool?,
-             raw_http2_error?: true
-           ) do
-      cached_req =
-        Request.put_private(
-          prepared_req,
-          @prebuilt_stream_attempt_key,
-          {attempt_req, finch_req, pool_opts}
-        )
+  @spec stream_prepared(prepared_stream(), term(), stream_callback(), function()) ::
+          {:ok, term()} | {:error, term()}
+  def stream_prepared(%{request: request} = prepared, acc, fun, on_retry) do
+    with {:ok, deadline} <- resolve_stream_deadline(request.options) do
+      ctx = build_ctx(:stream, request, deadline, prepared)
 
-      {:ok, cached_req, finch_req}
+      notify = fn event ->
+        on_retry.(event)
+        if is_function(ctx.on_retry, 1), do: ctx.on_retry.(event)
+      end
+
+      execute_stream_retry_loop(request, acc, fun, %{ctx | on_retry: notify}, 0)
     end
   end
 
@@ -569,12 +573,17 @@ defmodule ReqLLM.HTTP.Client do
   end
 
   defp resolve_stream_attempt(
-         request,
-         %{prebuilt_first_attempt: {attempt_req, finch_req, pool_opts}},
+         _request,
+         %{
+           prebuilt_first_attempt: %{
+             first_attempt: attempt,
+             finch_request: finch,
+             pool_options: pool
+           }
+         },
          0
        ) do
-    merged_attempt = %{attempt_req | options: Map.merge(attempt_req.options, request.options)}
-    {:ok, merged_attempt, {finch_req, pool_opts}}
+    {:ok, attempt, {finch, pool}}
   end
 
   defp resolve_stream_attempt(request, _ctx, _attempt) do
@@ -1069,7 +1078,9 @@ defmodule ReqLLM.HTTP.Client do
         {next_method, next_body, strip_body_headers?} = redirect_method_and_body(request, status)
 
         next_options =
-          if same_origin?, do: request.options, else: Map.delete(request.options, :auth)
+          if same_origin?,
+            do: request.options,
+            else: Map.drop(request.options, [:auth, :on_finch_request])
 
         next_req =
           %{
@@ -1080,6 +1091,7 @@ defmodule ReqLLM.HTTP.Client do
               params: [],
               body: next_body,
               before_attempt: if(same_origin?, do: request.before_attempt, else: nil),
+              on_finch_request: if(same_origin?, do: request.on_finch_request, else: nil),
               options: next_options
           }
           |> Request.delete_header("host")
@@ -1169,7 +1181,7 @@ defmodule ReqLLM.HTTP.Client do
   defp maybe_strip_cross_origin_headers(req, true), do: req
 
   defp maybe_strip_cross_origin_headers(req, false) do
-    Enum.reduce(@sensitive_redirect_headers, req, &Request.delete_header(&2, &1))
+    Enum.reduce(Request.sensitive_header_names(), req, &Request.delete_header(&2, &1))
   end
 
   defp wrap_request_error(reason, request_body) do

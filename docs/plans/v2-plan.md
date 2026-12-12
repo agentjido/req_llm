@@ -1,7 +1,7 @@
 ---
 title: ReqLLM V2 scope and execution plan
 status: active
-last-reviewed: 2026-12-10
+last-reviewed: 2026-12-11
 ---
 
 # ReqLLM V2 scope and execution plan
@@ -20,7 +20,7 @@ last-reviewed: 2026-12-10
 1. Current ReqLLM code and tests define implemented behavior.
 2. [`COMPATIBILITY.md`](../../COMPATIBILITY.md) defines protected V1 public, value, streaming, provider, telemetry, and host contracts.
 3. This document (`docs/plans/v2-plan.md`) is the single authoritative plan for V2 direction, scope, architecture, execution, status, and release readiness.
-4. [`priv/deprecations.json`](../../priv/deprecations.json) and [V2 migration audit](../../guides/v2-migration-audit.md) record active deprecations. All 15 deprecations and 4 migration checks are `v2_scope: "unapproved"` and `actionable: false` for V2 (V2-01F, `2f3c8744`).
+4. The V1 deprecation file and migration audit were removed from the V2 candidate. The V2-01F ledger records their earlier status. All 15 deprecations and 4 migration checks are `v2_scope: "unapproved"` and `actionable: false` for V2 (V2-01F, `2f3c8744`).
 5. Closed [GitHub issue #830](https://github.com/agentjido/req_llm/issues/830) (closed 2026-10-12) records a superseded V2 breaking scope.
 6. [`mikehostetler/reqllm_next`](https://github.com/mikehostetler/reqllm_next) (branch `main`, 2026-04-03) supplies non-authoritative prototype ideas only.
 
@@ -63,7 +63,7 @@ No public contract leaves this compatibility shell without a separate accepted o
 
 - Compatibility contract suites and matrices covering model inputs, Router, wrapper platforms, value shapes, streams, and telemetry (`V2-01A`–`V2-01E`), plus reconciliation of `priv/deprecations.json` (`V2-01F`).
 - One internal operation descriptor (`ReqLLM.ModelOperation`), one effect-free internal model resolver (`ReqLLM.ModelResolver`), and Router-aware `RequestPlan` planning across all operation families (`V2-02`–`V2-05J`).
-- One internal `ReqLLM.Provider.ResolvedExecution` preserving both hosting-provider and wire-protocol identity through `ReqLLM.Provider.Adapter` (`V2-06`, `V2-06B`).
+- `ReqLLM.RequestPlan` keeps the hosting provider and wire protocol together throughout execution.
 - Smaller internal modules behind `ReqLLM.Provider.Defaults` (`V2-07`) and the five largest first-party provider modules (`V2-16A`–`V2-16E`).
 - One internal `ReqLLM.Provider.Reduction` contract for buffered and streamed generation output (`V2-08`, `V2-09A`–`V2-09D`, `V2-19A`), while non-generation operations retain explicit result policies.
 - First-party `Context` accessor reads while keeping public chronological list storage (`V2-10`).
@@ -83,36 +83,90 @@ No public contract leaves this compatibility shell without a separate accepted o
 
 The original Nov 15 scope required removing every superseded internal branch before release. On 2026-12-10 the project owner resolved **O1** to define V2 completion as: public contracts preserved, one internal owner per cross-cutting concern, full release-candidate exit checklist (Section 9) green, and any remaining intentional/deferred Class-C items accepted as post-release minor work. Wave 2 subsequently closed all review notes (`N1`–`N5`) and four additional Class-C items (Section 8).
 
-## 4. Target vs. as-built architecture
+## 4. Current request architecture
+
+The local V2 implementation on 2026-12-11 supersedes the execution design in
+the historical step ledger. The release gate stays open.
 
 ```text
 Public operation
-  -> ModelResolver or Router
-  -> ModelOperation descriptor
-  -> RequestPlan (Input.resolve/4 -> from_input/3 or from_stream_input/3)
-  -> Provider.Adapter.resolve_execution/1
-  -> internal ResolvedExecution (host, provider module, wire protocol, transport, response builder)
+  -> resolve model or Router input and select the provider
+  -> RequestPlan (host, transport, wire protocol, decoder, builder)
   -> Runtime
-  -> Reduction (generation) or explicit operation result policy (non-generation)
-  -> existing public result type
+     -> buffered request -> provider decode -> usage and operation result -> telemetry
+     -> stream -> host parser -> event decoder -> queue -> response builder on demand
+  -> public result
 ```
+
+### Where to make a change
+
+- Add an operation in [ModelOperation](../../lib/req_llm/model_operation.ex).
+  Its descriptor records the schema, model capability, evidence category and
+  stream support. Pass the actual result callback to the runtime.
+- Select the route in [RequestPlan](../../lib/req_llm/request_plan.ex).
+  Keep the hosting provider responsible for authentication, signing, and
+  transport framing. A provider can bind a different decoder and builder to
+  the wire format. For example, Azure can use OpenAI Responses. Bedrock can
+  use native AWS events or a compatible SSE endpoint. Keep provider-specific
+  route details out of diagnostic output.
+- Use [Provider.Options](../../lib/req_llm/provider/options.ex) for provider
+  callbacks. Diagnostics use the same callbacks and warning rules without
+  injecting execution defaults or preparing a network request. A diagnostic
+  returns option names and redacted warnings.
+- Set HTTP options and hooks in [Provider.HTTPRequest](../../lib/req_llm/provider/http_request.ex).
+  The HTTP client reuses the prepared first attempt. It starts each retry
+  from the base request so that the provider can sign it again. Use
+  `HTTP.Request.sensitive_header_names/0` for capture and cross-origin redirects.
+- In [Runtime](../../lib/req_llm/runtime.ex), a failed operation callback on a
+  successful HTTP response emits a request exception. An HTTP error that the
+  operation callback handles keeps the request stop event with an error reason.
+- [StreamResponse.Materialization](../../lib/req_llm/stream_response/materialization.ex)
+  keeps the selected builder and the output validation settings in the existing
+  metadata process. The default builder consumes deltas as they arrive. Protocols
+  that require the original sequence still receive a list. The server collects
+  the assistant message for metadata, merges adjacent text with the same boundary,
+  and omits private reasoning. Memory use still grows with message size.
+
+### Offline checks on 2026-12-11
+
+[Protocol tests](../../test/req_llm/request_plan/protocol_test.exs) cover
+OpenAI option translation, Azure Responses metadata and Bedrock endpoint selection.
+The [accumulator tests](../../test/req_llm/provider/chunk_accumulator_test.exs)
+check the final message and the data that the server retains.
+
+A local BEAM call trace used an in-memory HTTP adapter and 1, 10 and 100 text
+events. Each stream ended with a finish reason and a done marker. Each case
+returned the expected text length. The counts below measure calls per stream.
+
+| Function | 1 event | 10 events | 100 events |
+| --- | ---: | ---: | ---: |
+| OpenAI Chat `resolved_request_surface/2` | 1 | 1 | 1 |
+| Azure Chat `ModelFamily.get_formatter/2` | 1 | 1 | 1 |
+| Bedrock Mantle Chat `Routing.route/5` | 1 | 1 | 1 |
+| `HTTP.Client.prepare_static_request/2` on each host | 1 | 1 | 1 |
+| `Streaming.Fixtures.canonical_json_from_finch_request/1` on each host | 1 | 1 | 1 |
+
+In a separate test, the consumer drained 4,096 text chunks of 256 bytes each
+before the adapter sent the done marker. The queue was empty. The server held
+one text segment of 1 MiB for the final message and no separate text buffer.
+These checks measure local behavior. They do not measure provider latency.
 
 ### Cross-cutting internal owners
 
 | Concern | Internal owner | As-built notes |
 | --- | --- | --- |
 | Static model resolution | `ReqLLM.ModelResolver` | Effect-free; returns warning strings as data; facade applies config and emits `IO.warn/1`. |
-| Operation metadata | `ReqLLM.ModelOperation` | Single descriptor for 14 execution operations (option schema, evidence category, runtime actions, result policy). |
-| Request planning | `ReqLLM.RequestPlan`, `RequestPlan.Input` | Single constructor path via `from_input/4` and `from_stream_input/3` (`from_resolved/5`, `from_stream/4`, `from_resolved_stream/5` are private); populates plan-time `execution` via `Adapter.plan_execution/1` (`203060b7`). Direct declared-surface callers (`openai.ex`, `anthropic/request.ex`, `diagnostic.ex`) use static `ReqLLM.model/1` + `RequestPlan.Input` (`eac38279`). |
-| Execution resolution | `ReqLLM.Provider.Adapter`, `ResolvedExecution`, `Declarations` | Plan-time `plan_execution/1` keeps `wire_protocol/1` and `response_builder/1` lazy (no wasted per-request Bedrock `route/5` or `Code.ensure_loaded?`); `Declarations` loads `:req_llm` explicitly, raises on `:undefined`, and caches O(1) `:persistent_term` lookups (`698294a3`, `203060b7`). Wire-protocol lookup blocks custom-module spoofing. Auth and route remain in provider Req pipelines (V2-06 partial). |
-| Generation reduction | `ReqLLM.Provider.Reduction` | O(n) accumulation and single-pass streamed builders across OpenAI Chat/Responses, Anthropic, Google Gemini (Enumerable-compatible), MiniMax, Reflection, xAI, Bedrock Converse, Bedrock OpenAI-format, and Meta Llama (`e1db165d`). Non-generation operations keep explicit result policies. |
+| Operation metadata | `ReqLLM.ModelOperation` | One descriptor per operation defines option schema, model capability, evidence category and stream support. |
+| Request planning | `ReqLLM.RequestPlan`, `RequestPlan.Input` | Direct models, Router results and low-level streams use the same plan structure. |
+| Execution | `ReqLLM.Runtime`, `Provider.Adapter`, `Provider.Declarations` | Only first-party providers supply internal declarations. Custom providers keep the existing callbacks. |
+| Generation reduction | `ReqLLM.Provider.Reduction`, `Provider.ChunkAccumulator` | The default stream retains thinking deltas for reasoning details. Buffered output retains the original block order. |
 | Usage and cost | `ReqLLM.Usage.Pipeline`, `Usage.StreamMerge` | Single owner for buffered and streamed paths; 8 pre-existing path differences kept as explicit `:buffered` / `:stream` clauses. |
 | Retry and HTTP errors | `ReqLLM.RetryPolicy`, `ReqLLM.HTTPErrorMapping` | Single owner with explicit `:buffered`, `:stream`, `:operation`, and `:codex` clauses, plus centralized `API.Response` error readers across all 10 provider error decoders (`f79dadbc`). |
 | Telemetry and reasoning rules | `ReqLLM.Telemetry`, `Telemetry.Payload`, `Telemetry.Summary`, `Telemetry.Reasoning` | `lib/req_llm/telemetry.ex` is the sole `:telemetry.execute/3` caller in `lib/`. Provider reasoning rules moved to 15 providers + 5 wrapper formatters; `declaring_provider/3` uses `Declarations.first_party/3` (`995a697a`). |
 | Finish reasons | `ReqLLM.Provider.FinishReason` | Explicit vocabulary clauses across all stream, telemetry, protocol, and status-based finish mappers (including Google Interactions, OpenAI Realtime, and OpenAI Responses background, `f79dadbc`). |
 | Structured object extraction | `ReqLLM.Provider.ObjectExtraction` | Shared reader with explicit options (`pick: :first`, `text: :without_tool_calls`, `text: :first_text_part`) across wrappers, defaults, Anthropic, ZAI, and xAI. |
 | Wrapper Anthropic helpers | `Providers.Anthropic.AdapterHelpers`, `PlatformReasoning` | Shared tools, token limits, structured output, decode, and reasoning translation for Azure, Vertex, and Bedrock Anthropic. |
-| Fixture capture | `ReqLLM.FixtureCapture` | Explicit clauses for buffered, streamed, billing, stream observer (`stream_observer/4`), and WebSocket (`record(:websocket, ...)`) capture with 14-header redaction (`af379419`). |
+| Fixture capture | `ReqLLM.FixtureCapture` | Buffered, streamed and billing capture share the HTTP list of sensitive headers. |
 | Stream lifecycle | `ReqLLM.StreamServer` + `stream_server/*` | Owns GenServer queue, back pressure, timeouts, and lifecycle; decode, chunk shaping, object JSON, message, and metadata moved to `stream_server/*`. |
 
 ### Module size reductions (`origin/main` `56a74261` -> `release/v2` `eac38279`)
@@ -245,8 +299,8 @@ Wave 2 (`698294a3`–`eac38279`) closed **all 5 independent-review notes (`N1`�
 
 | Item | Current location / callers | What closure needs | Disposition |
 | --- | --- | --- | --- |
-| 1. Late `ResponseBuilder.for_model/1` | `lib/req_llm/stream_response.ex:701`, `lib/req_llm/providers/openai_codex.ex:838` | Would require changing `MetadataHandle.await/2` public map shape. Late call picks the same builder. | **Closed won't-do** (O3 resolved) |
-| 2. V2-06 auth and route in Req pipelines | Provider Req pipeline steps (`attach/3`, `prepare_request/4`) | Add credential-source and route declarations on `ResolvedExecution` if ever needed. | Deferred post-release (O1) |
+| 1. Late builder selection | `StreamResponse.Materialization` | The plan selects the builder. Cached and manually constructed streams can still use `for_model/1`. | Resolved locally on 2026-12-11 |
+| 2. V2-06 auth and routing | `RequestPlan` and provider request preparation | Keep authentication in the provider. Pass the selected protocol to the encoder and decoder. | Updated locally on 2026-12-11 |
 | 3. `Reduction.builder_response/2` | `test/support/reduction_parity.ex:100`, `test/req_llm/provider/reduction_test.exs` | Test/parity helper only; remove only if stream path stops needing parity helper. | Deferred post-release (O1) |
 | 4. Bedrock hand-written OpenAI decode and thin wrappers | `providers/amazon_bedrock/openai.ex`; thin `ObjectExtraction` wrappers in `defaults/response_decoder.ex`, `anthropic/{structured_output,adapter_helpers}.ex`, `zai/shared.ex` | Bedrock decode differs from shared OpenAI decode (H11); align behavior on `main` first. | Deferred / `main` (H11) |
 | 5. V2-17 `flush_stream_state` in `StreamServer` | `lib/req_llm/stream_server.ex` (1,516 lines, including 414 lines of public docs/specs) | Keep strict ordering of protocol flush, enqueue, and provider flush. | Deferred post-release (O1) |
@@ -258,7 +312,7 @@ Wave 2 (`698294a3`–`eac38279`) closed **all 5 independent-review notes (`N1`�
 - `StreamServer.start_http/6` and `start_in_process/5` low-level entry points.
 - `ResponseBuilder.for_model/1`, `Provider.Defaults`, and all `ReqLLM.Provider` callbacks.
 - `model_helpers.ex` reading `LLMDB.model(:anthropic, id)` for the public `anthropic_*` helpers.
-- New V2 internal accessors tested directly (`ModelOperation.descriptors/0`, `evidence_category/1`, `ResolvedExecution.wire_protocols/0`).
+- Internal accessors include `ModelOperation.descriptors/0`, `evidence_category/1` and `RequestPlan.wire_protocols/0`.
 
 ## 9. Release-candidate evidence and exit checklist (Gate G6)
 
@@ -403,7 +457,7 @@ Reviewed source: [`mikehostetler/reqllm_next`](https://github.com/mikehostetler/
 
 | Prototype idea | Disposition | ReqLLM V2 application |
 | --- | --- | --- |
-| `ModelProfile -> ExecutionMode -> ExecutionPlan` | Adapt | Kept `RequestPlan`; added `ModelOperation` descriptor and internal `ResolvedExecution`. |
+| `ModelProfile -> ExecutionMode -> ExecutionPlan` | Adapt | The operation descriptor defines capabilities. The request plan holds the execution choices. |
 | Deterministic execution stack | Adopt | Select host, provider module, wire protocol, transport, and response builder before execution. |
 | Provider/protocol family slices | Adopt in small parts | Split large providers and moved measured differences into provider-owned modules; did not port directory tree. |
 | Canonical output items | Adapt internally | `ReqLLM.Provider.Reduction` removes duplicate logic while projecting losslessly to `Response`, `StreamResponse`, `StreamChunk`, and `StreamEvent`. |
@@ -418,7 +472,7 @@ Reviewed source: [`mikehostetler/reqllm_next`](https://github.com/mikehostetler/
 
 - [Compatibility policy](../../COMPATIBILITY.md)
 - [V2 compatibility matrix](../reference/v2-compatibility-matrix/README.md) (6 contract reference pages linked by `test/contracts/`)
-- [V2 migration audit](../../guides/v2-migration-audit.md)
+- The V1 migration audit is historical. See the V2-01F entry in the step ledger.
 - [Provider extension decision](../../guides/provider-extension-decision.md)
 - [V2 ecosystem hardening ideas](../inbox/2026-11-15-v2-ecosystem-hardening-ideas.md)
 

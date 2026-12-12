@@ -1,7 +1,7 @@
 ---
 title: Documentation inbox and intake log
 status: current
-last-reviewed: 2026-12-10
+last-reviewed: 2026-12-11
 ---
 
 # Documentation inbox
@@ -17,8 +17,11 @@ The inbox contains one unprocessed item:
 
 | Source | Destination | Intake date | Status | Notes |
 | --- | --- | --- | --- | --- |
+| V2 code, protocol tests and offline measurements | [HTML architecture guide](../reference/v2-architecture.html) | 2026-12-11 | placed | Added the request flow, route examples and queue simulation. |
+| Local V2 architecture review and offline traces | [Request architecture](../plans/v2-plan.md#4-current-request-architecture) | 2026-12-11 | placed | Checked routing, HTTP attempts, stream reduction and result handling. |
+| V1.32 and V2 application API review | [Application migration](../reference/v2-application-migration.md) | 2026-12-11 | proposal | Replaces the removed V1 audit guide in the index. Compatibility decisions remain open. |
 | `COMPATIBILITY.md` | Retained at source; linked from `docs/README.md` | 2026-11-15 | fixed-path | The package and HexDocs use this path. |
-| `guides/v2-migration-audit.md` | Retained at source; aligned with `plans/v2-plan.md` | 2026-11-15 | placed | It remains the published migration guide. |
+| `guides/v2-migration-audit.md` | Retained at source; aligned with `plans/v2-plan.md` | 2026-11-15 | placed | The V2 candidate removed this V1 guide. |
 | `guides/provider-extension-decision.md` | Retained at source; referenced by `plans/v2-plan.md` | 2026-11-15 | placed | It remains the published V1 decision. |
 | GitHub issue `agentjido/req_llm#830` | `plans/v2-plan.md` | 2026-11-15 | placed | The issue was closed on 2026-10-12. Its breaking scope is historical and is not part of the current stable-API architecture plan. |
 | GitHub repository `mikehostetler/reqllm_next` | `plans/v2-plan.md` | 2026-11-15 | placed | This is an experimental source, not current ReqLLM authority. |

@@ -210,10 +210,7 @@ defmodule ReqLLM.RequestPlanTest do
          {:ok, provider_module} <- ReqLLM.provider(model.provider) do
       input = %Input{operation: operation, model: model, input: nil, options: merged_opts}
 
-      RequestPlan.from_input(input, provider_module, :declared,
-        input_warnings: input_warnings,
-        operation_policy: false
-      )
+      RequestPlan.from_input(input, provider_module, :declared, input_warnings: input_warnings)
     end
   end
 

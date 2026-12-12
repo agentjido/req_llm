@@ -343,8 +343,7 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
                ReqLLM.RequestPlan.from_input(
                  ws_input,
                  ReqLLM.Providers.OpenAI,
-                 :declared,
-                 operation_policy: false
+                 :declared
                )
 
       assert plan.transport == :websocket
@@ -371,8 +370,7 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
                ReqLLM.RequestPlan.from_input(
                  flat_input,
                  ReqLLM.Providers.OpenAI,
-                 :declared,
-                 operation_policy: false
+                 :declared
                )
 
       assert flat_map_plan.options[:provider_options] == [reasoning_summary: "auto"]

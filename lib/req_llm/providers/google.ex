@@ -273,7 +273,7 @@ defmodule ReqLLM.Providers.Google do
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+          ReqLLM.RequestPlan.wire_protocol()
   def resolved_wire_protocol(_model, operation, opts) when operation in [:chat, :object] do
     case InteractionsAPI.resolve_mode(opts) do
       {:ok, :interactions} -> :google_interactions

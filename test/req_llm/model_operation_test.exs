@@ -172,33 +172,20 @@ defmodule ReqLLM.ModelOperationTest do
   ]
 
   @descriptor_table [
-    {:chat, :text, {ReqLLM.Generation, :schema}, "core", [:prepare_execute, :stream],
-     {ReqLLM.Generation, :response}, :stream_response},
-    {:object, :text, {ReqLLM.Generation, :schema}, "core", [:prepare_execute, :prepare_stream],
-     {ReqLLM.Generation, :object_response}, :object_stream_response},
-    {:embedding, :embedding, {ReqLLM.Embedding, :schema}, "embedding", [:prepare_execute],
-     {ReqLLM.Embedding, :embedding_vectors}, nil},
-    {:image, :image, {ReqLLM.Images, :schema}, "image", [:execute, :stream],
-     {ReqLLM.Images, :image_response}, :stream_response},
-    {:speech, :speech, {ReqLLM.Speech, :schema}, "speech", [:prepare_execute],
-     {ReqLLM.Speech, :speech_result}, nil},
-    {:transcription, :transcription, {ReqLLM.Transcription, :schema}, "transcription",
-     [:prepare_execute], {ReqLLM.Transcription, :transcription_result}, nil},
-    {:rerank, :rerank, {ReqLLM.Rerank, :schema}, "rerank", [:execute],
-     {ReqLLM.Rerank, :rerank_response}, nil},
-    {:ocr, :ocr, {ReqLLM.OCR, :schema}, "ocr", [:execute], {ReqLLM.OCR, :ocr_result}, nil},
-    {:video, :video, {ReqLLM.Video, :schema}, "video", [:execute], {ReqLLM.Video, :video_task},
-     nil},
-    {:video_query, :video, {ReqLLM.Video, :schema}, "video", [:execute, :poll],
-     {ReqLLM.Video, :video_task}, nil},
-    {:video_upload, :video, {ReqLLM.Video, :schema}, "video", [:execute],
-     {ReqLLM.Video, :video_file}, nil},
-    {:video_retrieve, :video, {ReqLLM.Video, :schema}, "video", [:execute],
-     {ReqLLM.Video, :video_content}, nil},
-    {:compact, :text, {ReqLLM.Compaction, :schema}, "core", [:execute],
-     {ReqLLM.Compaction, :compaction_response}, nil},
-    {:evaluate, nil, {ReqLLM.Evaluation, :schema}, nil, [:prepare_execute],
-     {ReqLLM.Evaluation, :evaluation_result}, nil}
+    {:chat, :text, {ReqLLM.Generation, :schema}, "core", true},
+    {:object, :text, {ReqLLM.Generation, :schema}, "core", true},
+    {:embedding, :embedding, {ReqLLM.Embedding, :schema}, "embedding", false},
+    {:image, :image, {ReqLLM.Images, :schema}, "image", true},
+    {:speech, :speech, {ReqLLM.Speech, :schema}, "speech", false},
+    {:transcription, :transcription, {ReqLLM.Transcription, :schema}, "transcription", false},
+    {:rerank, :rerank, {ReqLLM.Rerank, :schema}, "rerank", false},
+    {:ocr, :ocr, {ReqLLM.OCR, :schema}, "ocr", false},
+    {:video, :video, {ReqLLM.Video, :schema}, "video", false},
+    {:video_query, :video, {ReqLLM.Video, :schema}, "video", false},
+    {:video_upload, :video, {ReqLLM.Video, :schema}, "video", false},
+    {:video_retrieve, :video, {ReqLLM.Video, :schema}, "video", false},
+    {:compact, :text, {ReqLLM.Compaction, :schema}, "core", false},
+    {:evaluate, nil, {ReqLLM.Evaluation, :schema}, nil, false}
   ]
 
   describe "execution operation descriptor" do
@@ -217,7 +204,7 @@ defmodule ReqLLM.ModelOperationTest do
       assert_raise FunctionClauseError, fn -> ModelOperation.descriptor!(:text) end
     end
 
-    for {operation, model_operation, schema_source, category, actions, result, stream_result} <-
+    for {operation, model_operation, schema_source, category, stream?} <-
           @descriptor_table do
       test "pins the #{operation} descriptor" do
         operation = unquote(operation)
@@ -226,10 +213,7 @@ defmodule ReqLLM.ModelOperationTest do
         assert descriptor.model_operation == unquote(model_operation)
         assert descriptor.option_schema == unquote(Macro.escape(schema_source))
         assert descriptor.evidence_category == unquote(category)
-        assert descriptor.runtime_actions == unquote(actions)
-        assert descriptor.stream_result_policy == unquote(stream_result)
-        assert ModelOperation.runtime_actions(operation) == unquote(actions)
-        assert ModelOperation.result_policy(operation) == unquote(Macro.escape(result))
+        assert descriptor.stream? == unquote(stream?)
       end
     end
 

@@ -150,27 +150,12 @@ defmodule ReqLLM.Providers.OpenAI do
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Images.OpenAICompatible
+  alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
 
   # The Responses API supports richer file types than the Chat Completions API.
   @responses_api_mimes ~w(image/jpeg image/png image/gif image/webp application/pdf)
   @cyber_access_programs ~w(standard daybreak_blue daybreak_red)
-
-  @transport_option_keys [
-    :total_timeout,
-    :max_retries,
-    :retry_statuses,
-    :retry,
-    :retry_delay,
-    :on_retry,
-    :pool_timeout,
-    :request_timeout,
-    :pool_strategy,
-    :receive_timeout,
-    :telemetry_context
-  ]
-
-  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
   @impl ReqLLM.Provider
   def evaluation_protocols, do: ["openai_decisions"]
@@ -384,7 +369,7 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+          ReqLLM.RequestPlan.wire_protocol()
   def resolved_wire_protocol(%LLMDB.Model{} = model, operation, _opts)
       when operation in [:chat, :object] do
     case ReqLLM.RequestPlan.openai_surface(model) do
@@ -395,6 +380,12 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  def resolved_response_builder(_model, :openai_responses),
+    do: ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
+
+  def resolved_response_builder(_model, _wire), do: ReqLLM.Provider.Defaults.ResponseBuilder
 
   @doc false
   @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
@@ -500,18 +491,6 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp request_plan_metadata(plan) do
-    Map.take(plan, [
-      :operation,
-      :provider,
-      :surface,
-      :transport,
-      :provider_module,
-      :api_module,
-      :warnings
-    ])
-  end
-
   defp get_timeout_for_operation(:image, opts) do
     Keyword.get(
       opts,
@@ -545,8 +524,21 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @doc false
   def pre_validate_options(operation, model, opts) do
+    pre_validate_options(operation, model, opts, fn -> responses_api?(model) end)
+  end
+
+  @doc false
+  def planned_options(:pre_validate_options, op, plan, opts) do
+    pre_validate_options(op, plan.model, opts, fn -> plan.wire_protocol == :openai_responses end)
+  end
+
+  def planned_options(:translate_options, op, plan, opts) do
+    translate_options(op, plan.model, opts, plan.wire_protocol == :openai_responses)
+  end
+
+  defp pre_validate_options(operation, model, opts, responses?) do
     if Keyword.has_key?(opts[:provider_options] || [], :access_programs) and
-         (operation not in [:chat, :object] or not responses_api?(model)) do
+         (operation not in [:chat, :object] or not responses?.()) do
       raise ReqLLM.Error.Invalid.Parameter,
         parameter: "access_programs requires an OpenAI Responses API generation request"
     end
@@ -592,37 +584,13 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  def prepare_request(:chat, model_spec, prompt, opts) do
+  def prepare_request(kind, model_spec, prompt, opts) when kind in [:chat, :object] do
     with {:ok, model} <- resolve_model(model_spec),
          :ok <- validate_provider(model),
          :ok <- validate_http_options(opts),
-         {:ok, context} <- normalize_context(prompt, opts),
-         operation = Keyword.get(opts, :operation, :chat),
-         stream? = Keyword.get(opts, :stream, false) == true,
-         {:ok, plan} <-
-           ReqLLM.RequestPlan.declared_fast_plan(model, operation, __MODULE__, context, opts),
-         :ok <- validate_attachments(context, plan),
-         process_input = prepare_options_input(opts, context, :chat, stream?),
-         {:ok, processed_opts} <-
-           Options.process(__MODULE__, :chat, model, process_input) do
-      {:ok,
-       build_chat_http_request(model, operation, context, stream?, plan, opts, processed_opts)}
-    end
-  end
-
-  def prepare_request(:object, model_spec, prompt, opts) do
-    with {:ok, model} <- resolve_model(model_spec),
-         :ok <- validate_provider(model),
-         :ok <- validate_http_options(opts) do
-      compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-      case determine_output_mode(model, opts) do
-        :json_schema ->
-          prepare_json_schema_request(model, prompt, compiled_schema, opts)
-
-        :tool_strict ->
-          prepare_strict_tool_request(model, prompt, compiled_schema, opts)
-      end
+         operation = Keyword.get(opts, :operation, kind),
+         {:ok, plan} <- ReqLLM.RequestPlan.declared(model, operation, __MODULE__, prompt, opts) do
+      prepare_generation(plan, prompt, kind)
     end
   end
 
@@ -684,9 +652,37 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
-    opts_with_format = json_schema_object_opts(model_spec, compiled_schema, opts)
-    prepare_request(:chat, model_spec, prompt, opts_with_format)
+  @doc false
+  def prepare_planned_request(plan, prompt) do
+    with :ok <- validate_provider(plan.model),
+         :ok <- validate_http_options(plan.options) do
+      prepare_generation(plan, prompt, plan.operation)
+    end
+  end
+
+  defp prepare_generation(%{model: model, options: opts} = plan, prompt, :chat) do
+    operation = plan.operation
+    stream? = plan.mode == :stream
+
+    with {:ok, context} <- normalize_context(prompt, opts),
+         :ok <- validate_attachments(context, plan),
+         process_input = prepare_options_input(opts, context, :chat, stream?),
+         {:ok, processed_opts} <- Options.process_plan(plan, :chat, process_input) do
+      {:ok,
+       build_chat_http_request(model, operation, context, stream?, plan, opts, processed_opts)}
+    end
+  end
+
+  defp prepare_generation(%{model: model, options: opts} = plan, prompt, :object) do
+    schema = Keyword.fetch!(opts, :compiled_schema)
+
+    opts =
+      case determine_output_mode(model, opts) do
+        :json_schema -> json_schema_object_opts(model, schema, opts)
+        :tool_strict -> strict_tool_object_opts(model, schema, opts)
+      end
+
+    prepare_generation(%{plan | options: opts}, prompt, :chat)
   end
 
   @doc false
@@ -730,12 +726,6 @@ defmodule ReqLLM.Providers.OpenAI do
     )
     |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, max_tokens_opts)
     |> Keyword.put(:operation, :object)
-  end
-
-  @dialyzer {:nowarn_function, prepare_strict_tool_request: 4}
-  defp prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts) do
-    opts_with_tool = strict_tool_object_opts(model_spec, compiled_schema, opts)
-    prepare_request(:chat, model_spec, prompt, opts_with_tool)
   end
 
   @doc false
@@ -793,10 +783,16 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   def translate_options(op, %LLMDB.Model{} = model, opts) do
+    translate_options(op, model, opts, responses_api?(model))
+  end
+
+  def translate_options(_operation, _model, opts), do: {opts, []}
+
+  defp translate_options(op, model, opts, responses?) do
     steps = ReqLLM.Providers.OpenAI.ParamProfiles.steps_for(op, model, opts)
     {opts1, warns} = apply_param_steps(opts, steps)
 
-    if responses_api?(model) do
+    if responses? do
       mct = Keyword.get(opts1, :max_completion_tokens)
 
       if is_integer(mct) and mct < 16 do
@@ -808,10 +804,6 @@ defmodule ReqLLM.Providers.OpenAI do
     else
       {opts1, warns}
     end
-  end
-
-  def translate_options(_operation, _model, opts) do
-    {opts, []}
   end
 
   defp apply_param_steps(opts, steps) do
@@ -889,18 +881,7 @@ defmodule ReqLLM.Providers.OpenAI do
 
     case plan_declared_websocket_request(model, operation, context, plan_opts) do
       {:ok, plan} ->
-        if function_exported?(plan.api_module, :attach_websocket_stream, 3) do
-          case Function.capture(plan.api_module, :attach_websocket_stream, 3).(
-                 model,
-                 context,
-                 opts
-               ) do
-            {:ok, config} -> {:ok, Map.put(config, :request_plan, request_plan_metadata(plan))}
-            result -> result
-          end
-        else
-          websocket_surface_error(model, plan.api_module)
-        end
+        attach_planned_websocket(plan, context, opts)
 
       {:error, %ReqLLM.Error.Invalid.Parameter{} = error} ->
         websocket_planning_error(model, error)
@@ -910,9 +891,21 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp plan_declared_websocket_request(model, operation, context, plan_opts) do
-    with {:ok, resolved_model} <- resolve_model(model) do
-      plan_declared_request(resolved_model, operation, context, plan_opts)
+  @doc false
+  def attach_planned_websocket(plan, context, opts) do
+    if function_exported?(plan.api_module, :attach_websocket_stream, 3) do
+      with {:ok, config} <- plan.api_module.attach_websocket_stream(plan.model, context, opts) do
+        {:ok, Map.put(config, :request_plan, ReqLLM.RequestPlan.metadata(plan))}
+      end
+    else
+      websocket_surface_error(plan.model, plan.api_module)
+    end
+  end
+
+  defp plan_declared_websocket_request(model, operation, context, opts) do
+    with {:ok, resolved_model} <- resolve_model(model),
+         {:ok, host} <- ReqLLM.provider(resolved_model.provider) do
+      ReqLLM.RequestPlan.declared(resolved_model, operation, host, context, opts)
     end
   end
 
@@ -950,19 +943,6 @@ defmodule ReqLLM.Providers.OpenAI do
     needs_tools? = is_list(opts_tools) and opts_tools != [] and context.tools != opts_tools
 
     needs_system? or needs_tools?
-  end
-
-  defp plan_declared_request(%LLMDB.Model{} = model, operation, context, opts) do
-    with {:ok, provider_module} <- ReqLLM.provider(model.provider) do
-      input = %ReqLLM.RequestPlan.Input{
-        operation: operation,
-        model: model,
-        input: context,
-        options: opts
-      }
-
-      ReqLLM.RequestPlan.from_input(input, provider_module, :declared, operation_policy: false)
-    end
   end
 
   defp websocket_surface_error(model, api_module) do
@@ -1333,7 +1313,11 @@ defmodule ReqLLM.Providers.OpenAI do
         url: path,
         opts: processed_opts,
         transport_opts: Keyword.merge(raw_opts, processed_opts),
-        timeout: get_timeout_for_model(api_mod, processed_opts),
+        timeout:
+          if(stream? and api_mod == ReqLLM.Providers.OpenAI.ChatAPI,
+            do: ProviderRequest.default_chat_receive_timeout(body, true),
+            else: get_timeout_for_model(api_mod, processed_opts)
+          ),
         content_headers: [{"content-type", "application/json"}],
         stream?: stream?,
         extra_options: %{
@@ -1348,7 +1332,7 @@ defmodule ReqLLM.Providers.OpenAI do
           stream: stream?,
           api_mod: api_mod,
           compiled_schema: Keyword.get(processed_opts, :compiled_schema),
-          req_llm_request_plan: request_plan_metadata(plan)
+          req_llm_request_plan: ReqLLM.RequestPlan.metadata(plan)
         }
       )
 
@@ -1445,7 +1429,7 @@ defmodule ReqLLM.Providers.OpenAI do
     timeout = Keyword.fetch!(spec, :timeout)
     stream? = Keyword.get(spec, :stream?, false)
     content_headers = Keyword.get(spec, :content_headers, [])
-    http_options = extract_http_options(opts)
+    http_options = ProviderRequest.extract_http_options(opts)
     credential = resolve_request_credential!(model, opts)
     effective_base_url = Keyword.get(spec, :base_url) || Keyword.get(opts, :base_url, base_url())
 
@@ -1457,7 +1441,7 @@ defmodule ReqLLM.Providers.OpenAI do
 
     request_options =
       transport_opts
-      |> build_transport_options(http_options, timeout)
+      |> ProviderRequest.build_transport_options(http_options, timeout)
       |> Map.merge(Keyword.get(spec, :extra_options, %{}))
 
     telemetry_original_opts =
@@ -1478,20 +1462,15 @@ defmodule ReqLLM.Providers.OpenAI do
       }
       |> Map.merge(Keyword.get(spec, :extra_private, %{}))
 
-    on_finch =
-      Keyword.get(opts, :on_finch_request) || Map.get(http_options, :on_finch_request)
-
     Request.new(
       method: :post,
       base_url: effective_base_url,
       url: Keyword.fetch!(spec, :url),
       headers: headers,
-      before_attempt: Map.get(http_options, :before_attempt),
-      on_finch_request: on_finch,
-      post_decode: Map.get(http_options, :post_decode),
       options: request_options,
       private: private
     )
+    |> ProviderRequest.with_hooks(opts, http_options)
   end
 
   defp prepare_options_input(opts, context, operation, true) do
@@ -1535,23 +1514,6 @@ defmodule ReqLLM.Providers.OpenAI do
     else
       :ok
     end
-  end
-
-  defp extract_http_options(opts) do
-    case Keyword.get(opts, :http_options, []) do
-      value when is_map(value) -> value
-      value when is_list(value) -> Map.new(value)
-      _other -> %{}
-    end
-  end
-
-  defp build_transport_options(opts, http_options, default_timeout) do
-    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
-    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
-
-    %{receive_timeout: default_timeout}
-    |> Map.merge(top_level)
-    |> Map.merge(cleaned_http)
   end
 
   defp maybe_append_accept_sse(headers, false), do: headers

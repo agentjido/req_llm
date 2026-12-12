@@ -64,7 +64,6 @@ defmodule ReqLLM.StreamServer do
   use GenServer
 
   alias ReqLLM.FixtureCapture
-  alias ReqLLM.Provider.Adapter
   alias ReqLLM.RequestPlan
   alias ReqLLM.StreamChunk
   alias ReqLLM.Streaming.Decoder
@@ -678,30 +677,17 @@ defmodule ReqLLM.StreamServer do
     end
   end
 
-  defp start_transport(%RequestPlan{} = plan, context, opts, stream_server_pid) do
-    start_transport(
-      Adapter.execution_transport(plan),
-      Adapter.execution_provider_module(plan),
-      plan,
-      context,
-      opts,
-      stream_server_pid
-    )
-  end
-
-  defp start_transport(transport, provider_module, plan, context, opts, stream_server_pid)
+  defp start_transport(%RequestPlan{transport: transport} = plan, context, opts, pid)
        when transport in [:finch, :websocket] do
     finch_name = Keyword.get(opts, :finch_name, ReqLLM.Finch)
-    client = stream_client(transport)
 
-    case client.start_stream(
-           provider_module,
-           plan.model,
-           context,
-           opts,
-           stream_server_pid,
-           finch_name
-         ) do
+    client =
+      case transport do
+        :finch -> ReqLLM.Streaming.FinchClient
+        :websocket -> ReqLLM.Streaming.WebSocketClient
+      end
+
+    case client.start_planned_stream(plan, context, opts, pid, finch_name) do
       {:ok, task_pid, http_context, canonical_json} ->
         {:ok, task_pid, nil, http_context, canonical_json}
 
@@ -710,9 +696,14 @@ defmodule ReqLLM.StreamServer do
     end
   end
 
-  defp start_transport(:in_process, provider_module, plan, context, opts, stream_server_pid) do
+  defp start_transport(
+         %RequestPlan{transport: :in_process} = plan,
+         context,
+         opts,
+         stream_server_pid
+       ) do
     case ReqLLM.Streaming.InProcessClient.start_stream(
-           provider_module,
+           plan.provider_module,
            plan.model,
            context,
            opts,
@@ -722,9 +713,6 @@ defmodule ReqLLM.StreamServer do
       {:error, reason} -> {:error, reason}
     end
   end
-
-  defp stream_client(:finch), do: ReqLLM.Streaming.FinchClient
-  defp stream_client(:websocket), do: ReqLLM.Streaming.WebSocketClient
 
   defp validate_high_watermark!(high_watermark)
        when is_integer(high_watermark) and high_watermark > 0,
@@ -1332,6 +1320,8 @@ defmodule ReqLLM.StreamServer do
     cancel_timer(state, :completion_cleanup_timer, :completion_cleanup_token)
   end
 
+  defp maybe_emit_stream_stop(%{message_acc: nil} = state, _finish_reason), do: state
+
   defp maybe_emit_stream_stop(state, finish_reason) do
     {telemetry, metadata} =
       StreamHooks.stop(
@@ -1342,7 +1332,7 @@ defmodule ReqLLM.StreamServer do
         telemetry_facts(state)
       )
 
-    %{state | telemetry: telemetry, metadata: metadata}
+    %{state | telemetry: telemetry, metadata: metadata, message_acc: nil}
   end
 
   defp maybe_emit_stream_exception(state, reason) do

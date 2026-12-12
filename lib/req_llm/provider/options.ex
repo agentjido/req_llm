@@ -435,8 +435,15 @@ defmodule ReqLLM.Provider.Options do
   """
   @spec process(module(), atom(), LLMDB.Model.t(), keyword()) ::
           {:ok, keyword()} | {:error, term()}
-  def process(provider_mod, operation, model, opts) do
-    processed_opts = process!(provider_mod, operation, model, opts)
+  def process(provider_mod, operation, model, opts),
+    do: process(provider_mod, operation, model, opts, nil)
+
+  @doc false
+  def process_plan(plan, operation, opts),
+    do: process(plan.provider_module, operation, plan.model, opts, plan)
+
+  defp process(provider_mod, operation, model, opts, plan) do
+    processed_opts = process!(provider_mod, operation, model, opts, plan)
     {:ok, processed_opts}
   rescue
     error in [NimbleOptions.ValidationError] ->
@@ -451,7 +458,10 @@ defmodule ReqLLM.Provider.Options do
   Same as process/4 but raises on error.
   """
   @spec process!(module(), atom(), LLMDB.Model.t(), keyword()) :: keyword()
-  def process!(provider_mod, operation, model, opts) do
+  def process!(provider_mod, operation, model, opts),
+    do: process!(provider_mod, operation, model, opts, nil)
+
+  defp process!(provider_mod, operation, model, opts, plan) do
     opts = normalize_http_options!(opts)
     {internal_opts, user_opts} = Keyword.split(opts, @internal_keys)
 
@@ -472,16 +482,8 @@ defmodule ReqLLM.Provider.Options do
       user_opts
       |> Keyword.merge(Keyword.take(internal_opts, [:telemetry, :context, :text, :operation]))
 
-    {user_opts, prevalidation_warnings} =
-      apply_pre_validation(provider_mod, operation, model, user_opts)
-
-    validated_opts = NimbleOptions.validate!(user_opts, schema)
-
-    {provider_options, standard_opts} = Keyword.pop(validated_opts, :provider_options, [])
-    flattened_for_translation = Keyword.merge(standard_opts, provider_options)
-
-    {translated_opts, translation_warnings, translation_replaced_warnings?} =
-      apply_translation(provider_mod, operation, model, flattened_for_translation)
+    {translated_opts, provider_options, callback_warnings, enforceable_warnings} =
+      translate(provider_mod, operation, model, user_opts, plan, schema)
 
     reasoning_advisories =
       ReqLLM.Provider.Reasoning.advisories(
@@ -505,19 +507,12 @@ defmodule ReqLLM.Provider.Options do
         end
       end
 
-    callback_warnings = namespace_warnings ++ prevalidation_warnings ++ translation_warnings
-
-    enforceable_warnings =
-      if translation_replaced_warnings?,
-        do: namespace_warnings ++ translation_warnings,
-        else: callback_warnings
-
     final_opts =
       handle_warnings(
         final_opts,
         opts,
-        callback_warnings,
-        enforceable_warnings,
+        namespace_warnings ++ callback_warnings,
+        namespace_warnings ++ enforceable_warnings,
         reasoning_advisories
       )
 
@@ -570,6 +565,15 @@ defmodule ReqLLM.Provider.Options do
   """
   def all_generation_keys do
     @generation_options_schema.schema |> Keyword.keys()
+  end
+
+  @doc "Read provider routing options in the same order for execution and diagnostics."
+  def routing_options(provider, operation, model, opts) do
+    with {:ok, namespaced, warnings} <-
+           ReqLLM.Provider.Options.Namespace.normalize(provider, operation, model, opts),
+         {:ok, normalized} <- normalize_flat_provider_options(provider, namespaced) do
+      {:ok, normalized, warnings}
+    end
   end
 
   @doc false
@@ -1017,31 +1021,62 @@ defmodule ReqLLM.Provider.Options do
     end
   end
 
-  defp apply_pre_validation(provider_mod, operation, model, opts) do
-    if function_exported?(provider_mod, :pre_validate_options, 3) do
-      case provider_mod.pre_validate_options(operation, model, opts) do
-        {normalized_opts, warnings} when is_list(warnings) ->
-          {normalized_opts, warnings}
+  @doc "Inspect the same callbacks without injecting execution defaults into diagnostics."
+  def inspect_translation(plan, opts) do
+    operation = if plan.operation == :object, do: :chat, else: plan.operation
 
-        normalized_opts ->
-          {normalized_opts, []}
-      end
-    else
-      {opts, []}
-    end
+    {translated, _, warnings, enforced} =
+      translate(plan.provider_module, operation, plan.model, opts, plan, nil)
+
+    true = Keyword.keyword?(translated) and Enum.all?(warnings, &is_binary/1)
+
+    advisories =
+      ReqLLM.Provider.Reasoning.advisories(plan.provider_module, plan.model, opts, translated)
+
+    {translated, enforced, warnings ++ ReqLLM.Provider.Reasoning.messages(advisories)}
   end
 
-  defp apply_translation(provider_mod, operation, model, opts) do
-    if function_exported?(provider_mod, :translate_options, 3) do
-      case provider_mod.translate_options(operation, model, opts) do
-        {translated_opts, warnings} when is_list(warnings) ->
-          {translated_opts, warnings, true}
+  defp translate(provider, operation, model, opts, plan, schema) do
+    {prevalidated, before_warnings, _} =
+      callback(provider, :pre_validate_options, operation, model, opts, plan)
 
-        translated_opts ->
-          {translated_opts, [], false}
+    {flat, provider_options} = validate_for_translation(prevalidated, schema)
+
+    {translated, after_warnings, replaced?} =
+      callback(provider, :translate_options, operation, model, flat, plan)
+
+    warnings = before_warnings ++ after_warnings
+    {translated, provider_options, warnings, if(replaced?, do: after_warnings, else: warnings)}
+  end
+
+  defp validate_for_translation(opts, nil) do
+    true = Keyword.keyword?(opts)
+    {opts, []}
+  end
+
+  defp validate_for_translation(opts, schema) do
+    {provider_options, standard} =
+      opts |> NimbleOptions.validate!(schema) |> Keyword.pop(:provider_options, [])
+
+    {Keyword.merge(standard, provider_options), provider_options}
+  end
+
+  defp callback(provider, name, operation, model, opts, plan) do
+    result =
+      cond do
+        plan && function_exported?(provider, :planned_options, 4) ->
+          provider.planned_options(name, operation, plan, opts)
+
+        function_exported?(provider, name, 3) ->
+          apply(provider, name, [operation, model, opts])
+
+        true ->
+          opts
       end
-    else
-      {opts, [], false}
+
+    case result do
+      {options, warnings} when is_list(warnings) -> {options, warnings, true}
+      options -> {options, [], false}
     end
   end
 

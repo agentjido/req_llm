@@ -23,6 +23,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options, as: ProviderOptions
   alias ReqLLM.Provider.Utils
   alias ReqLLM.ProviderFileReference
@@ -42,22 +43,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   @default_poll_interval 5_000
   @default_wait_timeout 600_000
   @default_max_transient_retries 3
-
-  @transport_option_keys [
-    :total_timeout,
-    :max_retries,
-    :retry_statuses,
-    :retry,
-    :retry_delay,
-    :on_retry,
-    :pool_timeout,
-    :request_timeout,
-    :pool_strategy,
-    :receive_timeout,
-    :telemetry_context
-  ]
-
-  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
   @interactions_only_keys [
     :agent,
@@ -226,7 +211,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
       final_opts = if(resuming?, do: Keyword.put(final_opts, :stream, true), else: final_opts)
       api_key = ReqLLM.Keys.get!(model, final_opts)
       use_header_auth? = Helpers.use_header_auth?(final_opts)
-      http_options_map = extract_http_options_map(final_opts)
+      http_options_map = ProviderRequest.extract_http_options(final_opts)
 
       body_map =
         if resuming? do
@@ -310,7 +295,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
 
       request_options =
         final_opts
-        |> build_transport_options(http_options_map, timeout)
+        |> ProviderRequest.build_transport_options(Map.delete(http_options_map, :params), timeout)
         |> Map.merge(metadata_options)
         |> maybe_put_json_option(body_map)
 
@@ -338,15 +323,10 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
           url: path,
           params: params,
           headers: base_headers,
-          before_attempt: Map.get(http_options_map, :before_attempt),
-          on_finch_request:
-            Keyword.get(final_opts, :on_finch_request) ||
-              Keyword.get(raw_opts, :on_finch_request) ||
-              Map.get(http_options_map, :on_finch_request),
-          post_decode: Map.get(http_options_map, :post_decode),
           options: request_options,
           private: private
         )
+        |> ProviderRequest.with_hooks(Keyword.merge(raw_opts, final_opts), http_options_map)
         |> HTTPRequest.put_headers(custom_headers)
         |> Telemetry.attach_request(
           model,
@@ -1290,21 +1270,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     else
       {:error, InvalidProvider.exception(provider: provider)}
     end
-  end
-
-  defp extract_http_options_map(opts) do
-    opts
-    |> Keyword.get(:http_options, [])
-    |> Map.new()
-  end
-
-  defp build_transport_options(opts, http_options_map, default_timeout) do
-    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
-    cleaned_http = Map.drop(http_options_map, [:headers, :params | @hook_keys])
-
-    %{receive_timeout: default_timeout}
-    |> Map.merge(top_level)
-    |> Map.merge(cleaned_http)
   end
 
   defp build_interactions_query_params(

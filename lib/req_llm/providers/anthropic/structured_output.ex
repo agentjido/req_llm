@@ -1,14 +1,17 @@
 defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
   @moduledoc false
 
-  import ReqLLM.Providers.Anthropic, only: [prepare_request: 4]
-
   alias ReqLLM.Provider.ObjectExtraction
 
   @doc false
-  @spec prepare_json_schema_request(term(), term(), map(), keyword()) ::
-          {:ok, ReqLLM.HTTP.Request.t()} | {:error, Exception.t()}
-  def prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
+  def object_options(model, schema, opts) do
+    case determine_output_mode(model, opts) do
+      :json_schema -> json_schema_options(model, schema, opts)
+      :tool_strict -> strict_tool_options(model, schema, opts)
+    end
+  end
+
+  defp json_schema_options(model_spec, compiled_schema, opts) do
     json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
 
     json_schema =
@@ -28,7 +31,7 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
       |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
       |> Keyword.put(:operation, :object)
 
-    prepare_request(:chat, model_spec, prompt, opts_with_format)
+    {:ok, opts_with_format}
   end
 
   @doc false
@@ -58,10 +61,7 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
     |> List.last()
   end
 
-  @doc false
-  @spec prepare_strict_tool_request(LLMDB.Model.t() | String.t(), any(), any(), keyword()) ::
-          {:ok, ReqLLM.HTTP.Request.t()} | {:error, any()}
-  def prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts) do
+  defp strict_tool_options(model_spec, compiled_schema, opts) do
     schema =
       compiled_schema.schema
       |> ReqLLM.Schema.to_json()
@@ -83,7 +83,7 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
           |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
           |> Keyword.put(:operation, :object)
 
-        prepare_request(:chat, model_spec, prompt, opts_with_tool)
+        {:ok, opts_with_tool}
 
       {:error, _} = error ->
         error

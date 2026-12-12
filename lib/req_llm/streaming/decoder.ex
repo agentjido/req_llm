@@ -6,6 +6,7 @@ defmodule ReqLLM.Streaming.Decoder do
 
   defstruct [
     :provider_mod,
+    :stream_decoder,
     :model,
     :protocol_parser,
     :protocol_state,
@@ -15,6 +16,7 @@ defmodule ReqLLM.Streaming.Decoder do
 
   @type t :: %__MODULE__{
           provider_mod: module(),
+          stream_decoder: module(),
           model: LLMDB.Model.t(),
           protocol_parser: (binary(), term() -> term()),
           protocol_state: term(),
@@ -26,18 +28,20 @@ defmodule ReqLLM.Streaming.Decoder do
   @spec new(keyword()) :: t()
   def new(opts) do
     provider_mod = Keyword.fetch!(opts, :provider_mod)
+    stream_decoder = Keyword.get(opts, :stream_decoder) || provider_mod
     model = Keyword.fetch!(opts, :model)
     provider_opts = Keyword.get(opts, :provider_opts) || []
 
     provider_state =
       if not Keyword.get(opts, :canonical_stream?, false) do
-        init_provider_state(provider_mod, model, provider_opts)
+        init_provider_state(stream_decoder, model, provider_opts, provider_mod)
       end
 
     parser = Keyword.get(opts, :protocol_parser)
 
     %__MODULE__{
       provider_mod: provider_mod,
+      stream_decoder: stream_decoder,
       model: model,
       provider_state: provider_state,
       provider_opts: provider_opts,
@@ -83,10 +87,16 @@ defmodule ReqLLM.Streaming.Decoder do
   @spec flush_provider(t()) :: {[StreamChunk.t()], t()}
   def flush_provider(%__MODULE__{} = decoder) do
     {chunks, provider_state} =
-      if exported?(decoder.provider_mod, :flush_stream_state, 2) do
-        decoder.provider_mod.flush_stream_state(decoder.model, decoder.provider_state)
-      else
-        {[], decoder.provider_state}
+      cond do
+        exported?(decoder.stream_decoder, :flush_stream_state, 2) ->
+          decoder.stream_decoder.flush_stream_state(decoder.model, decoder.provider_state)
+
+        decoder.stream_decoder != decoder.provider_mod and
+            exported?(decoder.stream_decoder, :flush_stream_state, 1) ->
+          decoder.stream_decoder.flush_stream_state(decoder.provider_state)
+
+        true ->
+          {[], decoder.provider_state}
       end
 
     {chunks, %{decoder | provider_state: provider_state}}
@@ -102,7 +112,13 @@ defmodule ReqLLM.Streaming.Decoder do
       | protocol_parser: http_protocol_parser(decoder.provider_mod),
         protocol_state: nil,
         provider_opts: provider_opts,
-        provider_state: init_provider_state(decoder.provider_mod, decoder.model, provider_opts)
+        provider_state:
+          init_provider_state(
+            decoder.stream_decoder,
+            decoder.model,
+            provider_opts,
+            decoder.provider_mod
+          )
     }
   end
 
@@ -122,13 +138,16 @@ defmodule ReqLLM.Streaming.Decoder do
     end
   end
 
-  defp init_provider_state(provider_mod, model, provider_opts) do
+  defp init_provider_state(provider_mod, model, provider_opts, host) do
     cond do
       exported?(provider_mod, :init_stream_state, 2) ->
         provider_mod.init_stream_state(model, provider_opts)
 
       exported?(provider_mod, :init_stream_state, 1) ->
         provider_mod.init_stream_state(model)
+
+      provider_mod != host and exported?(provider_mod, :init_stream_state, 0) ->
+        provider_mod.init_stream_state()
 
       true ->
         nil
@@ -155,11 +174,11 @@ defmodule ReqLLM.Streaming.Decoder do
 
   defp decode_provider_event(event, decoder, provider_state) do
     cond do
-      exported?(decoder.provider_mod, :decode_stream_event, 3) ->
-        decoder.provider_mod.decode_stream_event(event, decoder.model, provider_state)
+      exported?(decoder.stream_decoder, :decode_stream_event, 3) ->
+        decoder.stream_decoder.decode_stream_event(event, decoder.model, provider_state)
 
-      exported?(decoder.provider_mod, :decode_stream_event, 2) ->
-        {decoder.provider_mod.decode_stream_event(event, decoder.model), provider_state}
+      exported?(decoder.stream_decoder, :decode_stream_event, 2) ->
+        {decoder.stream_decoder.decode_stream_event(event, decoder.model), provider_state}
 
       true ->
         {ReqLLM.Provider.Defaults.default_decode_stream_event(event, decoder.model),

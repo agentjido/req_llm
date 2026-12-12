@@ -454,9 +454,7 @@ defmodule ReqLLM.WrapperPlatformContractTest do
         }
 
         assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-                 RequestPlan.from_input(declared_input, row.module, :declared,
-                   operation_policy: false
-                 )
+                 RequestPlan.from_input(declared_input, row.module, :declared)
 
         assert Exception.message(error) =~
                  "request planning does not define an execution surface for provider #{inspect(provider)}"

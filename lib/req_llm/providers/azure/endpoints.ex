@@ -4,7 +4,7 @@ defmodule ReqLLM.Providers.Azure.Endpoints do
   import ReqLLM.Providers.Azure, only: [default_base_url: 0]
 
   import ReqLLM.Providers.Azure.ModelFamily,
-    only: [get_model_family: 1, get_provider_option: 3, uses_responses_api?: 1]
+    only: [get_model_family: 1, get_provider_option: 3]
 
   require Logger
 
@@ -126,13 +126,12 @@ defmodule ReqLLM.Providers.Azure.Endpoints do
   # - Responses API models: /responses (model in body)
   # - Claude: /v1/messages (model in body)
   @doc false
-  def get_chat_endpoint_path(model_id, model, deployment, api_version, base_url)
-      when is_struct(model) do
+  def get_chat_endpoint_path(model_id, formatter, deployment, api_version, base_url) do
     cond do
-      uses_v1_ga_format?(base_url) and uses_responses_api?(model) ->
+      uses_v1_ga_format?(base_url) and formatter == ReqLLM.Providers.Azure.ResponsesAPI ->
         "/responses"
 
-      uses_responses_api?(model) ->
+      formatter == ReqLLM.Providers.Azure.ResponsesAPI ->
         "/responses?api-version=#{api_version}"
 
       true ->

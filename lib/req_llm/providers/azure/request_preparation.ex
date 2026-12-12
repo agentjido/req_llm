@@ -44,6 +44,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
   alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
   alias ReqLLM.Evaluation.Codec
   alias ReqLLM.HTTP.Request
+  alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.Azure
   alias ReqLLM.Providers.OpenAI.AdapterHelpers
@@ -55,77 +56,10 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
                                 unrecognized_keys: :error
                               )
 
-  @transport_option_keys [
-    :total_timeout,
-    :max_retries,
-    :retry_statuses,
-    :retry,
-    :retry_delay,
-    :on_retry,
-    :pool_timeout,
-    :request_timeout,
-    :pool_strategy,
-    :receive_timeout,
-    :telemetry_context
-  ]
-
-  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
-
   @spec prepare_request(atom(), term(), term(), keyword()) ::
           {:ok, Request.t()} | {:error, Exception.t()}
-  def prepare_request(:chat, model_spec, prompt, opts) do
-    do_prepare_chat_request(model_spec, prompt, opts)
-  end
-
-  def prepare_request(:object, model_spec, prompt, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
-         {:ok, opts} <-
-           Options.normalize_namespaced_provider_options(Azure, :object, model, opts),
-         {:ok, opts} <- Options.normalize_flat_provider_options(Azure, opts) do
-      model_id = effective_model_id(model)
-      model_family = get_model_family(model_id)
-
-      opts_for_object =
-        opts
-        |> Options.put_model_max_tokens_default(model, fallback: 4096)
-        |> Keyword.put(:operation, :object)
-
-      case model_family do
-        "claude" ->
-          do_prepare_chat_request(model_spec, prompt, opts_for_object)
-
-        _ ->
-          compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-          strict_tool? =
-            get_provider_option(opts, :openai_structured_output_mode, nil) == :tool_strict
-
-          structured_output_tool =
-            ReqLLM.Tool.new!(
-              name: "structured_output",
-              description: "Generate structured output matching the provided schema",
-              parameter_schema: compiled_schema.schema,
-              strict: strict_tool?,
-              callback: fn _args -> {:ok, "structured output generated"} end
-            )
-
-          tool_choice =
-            if get_in(model.capabilities, [:tools, :forced_choice]) == false do
-              "required"
-            else
-              %{type: "function", function: %{name: "structured_output"}}
-            end
-
-          opts_with_tool =
-            opts_for_object
-            |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-            |> Keyword.put(:tool_choice, tool_choice)
-            |> disable_parallel_tool_calls(strict_tool?)
-
-          do_prepare_chat_request(model_spec, prompt, opts_with_tool)
-      end
-    end
+  def prepare_request(operation, model_spec, prompt, opts) when operation in [:chat, :object] do
+    prepare_generation(operation, model_spec, prompt, opts, nil)
   end
 
   def prepare_request(:embedding, model_spec, text, opts) do
@@ -214,7 +148,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
       deployment = get_evaluation_deployment_with_warning(model, opts)
       {api_key, _option_keys} = resolve_api_key("microsoft-decision", model, opts)
       timeout = Keyword.get(opts, :receive_timeout, 30_000)
-      http_options = extract_http_options(opts)
+      http_options = ProviderRequest.extract_http_options(opts)
 
       body = %{
         model: deployment,
@@ -224,7 +158,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
 
       request_options =
         opts
-        |> build_transport_options(http_options, timeout)
+        |> ProviderRequest.build_transport_options(http_options, timeout)
         |> Map.put_new(:pool_timeout, timeout)
         |> Map.put(:json, body)
 
@@ -245,13 +179,10 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
           method: :post,
           url: ReqLLM.Evaluation.Execution.url(base_url, endpoint.path),
           base_url: base_url,
-          before_attempt: Map.get(http_options, :before_attempt),
-          on_finch_request:
-            Keyword.get(opts, :on_finch_request) || Map.get(http_options, :on_finch_request),
-          post_decode: Map.get(http_options, :post_decode),
           options: request_options,
           private: private
         )
+        |> ProviderRequest.with_hooks(opts, http_options)
         |> ReqLLM.Provider.Utils.maybe_put_json_content_type()
         |> put_auth_header(api_key, "microsoft-decision", base_url)
         |> Request.put_headers(extract_custom_headers(http_options))
@@ -303,7 +234,67 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
     end
   end
 
-  defp do_prepare_chat_request(model_spec, prompt, opts) do
+  @doc false
+  def prepare_planned_request(plan, prompt) do
+    prepare_generation(plan.operation, plan.model, prompt, plan.options, plan)
+  end
+
+  defp prepare_generation(:chat, model_spec, prompt, opts, plan) do
+    do_prepare_chat_request(model_spec, prompt, opts, plan)
+  end
+
+  defp prepare_generation(:object, model_spec, prompt, opts, plan) do
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- validate_provider_model(model),
+         {:ok, opts} <-
+           Options.normalize_namespaced_provider_options(Azure, :object, model, opts),
+         {:ok, opts} <- Options.normalize_flat_provider_options(Azure, opts) do
+      model_id = effective_model_id(model)
+      model_family = get_model_family(model_id)
+
+      opts_for_object =
+        opts
+        |> Options.put_model_max_tokens_default(model, fallback: 4096)
+        |> Keyword.put(:operation, :object)
+
+      case model_family do
+        "claude" ->
+          do_prepare_chat_request(model_spec, prompt, opts_for_object, plan)
+
+        _ ->
+          compiled_schema = Keyword.fetch!(opts, :compiled_schema)
+
+          strict_tool? =
+            get_provider_option(opts, :openai_structured_output_mode, nil) == :tool_strict
+
+          structured_output_tool =
+            ReqLLM.Tool.new!(
+              name: "structured_output",
+              description: "Generate structured output matching the provided schema",
+              parameter_schema: compiled_schema.schema,
+              strict: strict_tool?,
+              callback: fn _args -> {:ok, "structured output generated"} end
+            )
+
+          tool_choice =
+            if get_in(model.capabilities, [:tools, :forced_choice]) == false do
+              "required"
+            else
+              %{type: "function", function: %{name: "structured_output"}}
+            end
+
+          opts_with_tool =
+            opts_for_object
+            |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
+            |> Keyword.put(:tool_choice, tool_choice)
+            |> disable_parallel_tool_calls(strict_tool?)
+
+          do_prepare_chat_request(model_spec, prompt, opts_with_tool, plan)
+      end
+    end
+  end
+
+  defp do_prepare_chat_request(model_spec, prompt, opts, plan) do
     with {:ok, model} <- ReqLLM.model(model_spec),
          :ok <- validate_provider_model(model),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts) do
@@ -319,8 +310,12 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
         |> Keyword.put(:context, context)
         |> Keyword.put(:base_url, resolved_base_url)
 
-      with {:ok, processed_opts} <-
-             Options.process(Azure, operation, model, opts_to_process) do
+      processed =
+        if plan,
+          do: Options.process_plan(plan, operation, opts_to_process),
+          else: Options.process(Azure, operation, model, opts_to_process)
+
+      with {:ok, processed_opts} <- processed do
         processed_opts =
           processed_opts
           |> maybe_clean_thinking_after_translation(model_family, operation)
@@ -341,8 +336,8 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
           extract_azure_credentials(model, processed_opts)
 
         {api_key, _extra_option_keys} = resolve_api_key(model_family, model, processed_opts)
-        formatter = get_formatter(model_id, model)
-        path = get_chat_endpoint_path(model_id, model, deployment, api_version, base_url)
+        formatter = if plan, do: plan.stream_decoder, else: get_formatter(model_id, model)
+        path = get_chat_endpoint_path(model_id, formatter, deployment, api_version, base_url)
 
         Logger.debug(
           "[Azure prepare_request] model_family=#{model_family}, base_url=#{base_url}, path=#{path}, formatter=#{inspect(formatter)}"
@@ -599,11 +594,11 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
          extra_private
        ) do
     stream? = Map.get(extra_private, :stream, false) == true
-    http_options = extract_http_options(opts)
+    http_options = ProviderRequest.extract_http_options(opts)
 
     request_options =
       opts
-      |> build_transport_options(http_options, default_timeout)
+      |> ProviderRequest.build_transport_options(http_options, default_timeout)
       |> Map.merge(body_options)
 
     private =
@@ -622,13 +617,10 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
       method: :post,
       base_url: base_url,
       url: path,
-      before_attempt: Map.get(http_options, :before_attempt),
-      on_finch_request:
-        Keyword.get(opts, :on_finch_request) || Map.get(http_options, :on_finch_request),
-      post_decode: Map.get(http_options, :post_decode),
       options: request_options,
       private: private
     )
+    |> ProviderRequest.with_hooks(opts, http_options)
     |> ReqLLM.Provider.Utils.maybe_put_json_content_type()
     |> put_auth_header(api_key, model_family, base_url)
     |> put_anthropic_headers(model_id, opts)
@@ -660,21 +652,6 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
     do: Request.put_header(request, "accept", "text/event-stream")
 
   defp maybe_put_accept_sse(request, false), do: request
-
-  defp extract_http_options(opts) do
-    opts
-    |> Keyword.get(:http_options, [])
-    |> Map.new()
-  end
-
-  defp build_transport_options(opts, http_options, default_timeout) do
-    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
-    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
-
-    %{receive_timeout: default_timeout}
-    |> Map.merge(top_level)
-    |> Map.merge(cleaned_http)
-  end
 
   defp default_timeout_for_model(model_id, opts) do
     model_family = get_model_family(model_id)

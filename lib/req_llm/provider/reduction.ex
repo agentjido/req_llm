@@ -1,41 +1,8 @@
 defmodule ReqLLM.Provider.Reduction do
   @moduledoc false
 
-  # The one internal value that buffered and streamed generation output reduce
-  # into. Roadmap V2-08 defines it; V2-09A to V2-09D move each protocol family's
-  # reduction onto it. The streamed path still calls the selected
-  # `ReqLLM.Provider.ResponseBuilder` with the chunk list and the stream
-  # metadata; a migrated builder wraps them into this value and projects it
-  # with `to_response/2`. Migrated (V2-09A to V2-09D), on both paths:
-  # `Provider.Defaults.ResponseBuilder` (OpenAI Chat Completions and
-  # OpenAI-compatible hosts), `OpenAI.ResponsesAPI.ResponseBuilder`,
-  # `Anthropic.ResponseBuilder`, `Google.ResponseBuilder`, the MiniMax,
-  # Reflection, and xAI builders, and `AmazonBedrock.Converse.ResponseBuilder`.
-  #
-  # Shape. The value keeps the ordered `ReqLLM.StreamChunk` list as the
-  # lossless record and a `ReqLLM.Provider.ChunkAccumulator` as the running
-  # reduction of that list, so the stream side reuses the accumulator that
-  # `StreamServer` and `Provider.Defaults.ResponseBuilder` already share
-  # instead of adding a parallel one. Everything a family adds on top of the
-  # chunks (identity, finish reason forms, usage reports, provider and message
-  # metadata, HTTP data, and the terminal state) sits in named fields, and the
-  # exact builder metadata map is kept in `metadata` so that a projection can
-  # reproduce today's `ReqLLM.Response` without loss.
-  #
-  # Per-family work is a behaviour with two callbacks, because the existing
-  # dispatch point, `ResolvedExecution.response_builder`, already holds one
-  # module per request. A V2-09 step makes that module also implement this
-  # behaviour; plain function heads would need a second dispatch table.
-  #
-  #   * `from_buffered/3` builds the value from a decoded buffered body. Today
-  #     each family decodes its body into chunks and builder metadata before it
-  #     builds a response; this callback stops at the value.
-  #   * `to_response/2` projects the value to the `ReqLLM.Response` that the
-  #     family returns today for its `source`.
-  #
-  # The protocol-independent part is implemented here: `new/1`, `push/2`,
-  # `reduce/2`, `finish/2`, the readers, and `builder_response/2`, which hands
-  # the value to an existing builder exactly as the streamed path does today.
+  # The normal reduction retains the complete delta sequence for protocol builders.
+  # The default streaming projection needs only thinking deltas after accumulation.
 
   alias ReqLLM.Context
   alias ReqLLM.Provider.ChunkAccumulator
@@ -187,14 +154,18 @@ defmodule ReqLLM.Provider.Reduction do
   response builders have always ignored it.
   """
   @spec push(t(), StreamChunk.t() | term()) :: t()
-  def push(%__MODULE__{} = reduction, chunk) do
+  def push(%__MODULE__{} = reduction, chunk), do: push(reduction, chunk, true)
+
+  @doc false
+  def push(%__MODULE__{} = reduction, chunk, retain?) do
     position = reduction.chunk_count
 
     %{
       reduction
-      | chunks: [chunk | reduction.chunks],
+      | chunks: if(retain?, do: [chunk | reduction.chunks], else: reduction.chunks),
         chunk_count: position + 1,
-        accumulator: ChunkAccumulator.push(reduction.accumulator, chunk),
+        accumulator:
+          ChunkAccumulator.push(reduction.accumulator, accumulator_chunk(reduction.source, chunk)),
         terminal_positions: terminal_positions(reduction.terminal_positions, chunk, position),
         usage_reports: usage_reports(reduction.usage_reports, chunk),
         finish_reason: carried_finish_reason(reduction.finish_reason, chunk)
@@ -277,6 +248,45 @@ defmodule ReqLLM.Provider.Reduction do
       context: reduction.context,
       model: reduction.model
     )
+  end
+
+  defp accumulator_chunk(:buffered, chunk), do: restore_buffered_tool_arguments(chunk)
+  defp accumulator_chunk(:stream, chunk), do: chunk
+
+  defp restore_buffered_tool_arguments(
+         %StreamChunk{
+           type: :tool_call,
+           metadata: %{buffered_arguments: arguments} = metadata
+         } = chunk
+       )
+       when is_binary(arguments) do
+    %{chunk | arguments: arguments, metadata: Map.delete(metadata, :buffered_arguments)}
+  end
+
+  defp restore_buffered_tool_arguments(
+         %StreamChunk{
+           type: :tool_call,
+           metadata: %{unparseable_arguments: true, raw_arguments: raw_arguments} = metadata
+         } = chunk
+       )
+       when is_binary(raw_arguments) do
+    %{chunk | arguments: raw_arguments, metadata: drop_buffered_argument_metadata(metadata)}
+  end
+
+  defp restore_buffered_tool_arguments(
+         %StreamChunk{type: :tool_call, metadata: %{invalid_arguments: true} = metadata} = chunk
+       ) do
+    %{chunk | metadata: drop_buffered_argument_metadata(metadata)}
+  end
+
+  defp restore_buffered_tool_arguments(chunk), do: chunk
+
+  defp drop_buffered_argument_metadata(metadata) do
+    Map.drop(metadata, [
+      :decoded_arguments,
+      :raw_arguments,
+      :unparseable_arguments
+    ])
   end
 
   defp terminal_positions(positions, %StreamChunk{type: :meta, metadata: %{terminal?: true}}, at),

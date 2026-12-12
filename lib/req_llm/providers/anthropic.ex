@@ -178,6 +178,9 @@ defmodule ReqLLM.Providers.Anthropic do
   def prepare_request(operation, model_spec, prompt, opts),
     do: Request.prepare_request(operation, model_spec, prompt, opts)
 
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt), to: Request
+
   @impl ReqLLM.Provider
   def build_body(operation, model, context, opts),
     do: RequestBody.build_body(operation, model, context, opts)
@@ -308,7 +311,7 @@ defmodule ReqLLM.Providers.Anthropic do
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+          ReqLLM.RequestPlan.wire_protocol()
   def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
     do: :anthropic_messages
 

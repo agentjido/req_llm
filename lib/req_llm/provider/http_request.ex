@@ -31,20 +31,52 @@ defmodule ReqLLM.Provider.HTTPRequest do
 
   @spec extract_http_options(keyword()) :: map()
   def extract_http_options(opts) when is_list(opts) do
-    opts
-    |> Keyword.get(:http_options, [])
-    |> Map.new()
+    Map.new(Keyword.get(opts, :http_options) || [])
   end
 
   @spec build_transport_options(keyword(), map(), pos_integer()) :: map()
   def build_transport_options(opts, http_options, default_timeout)
       when is_list(opts) and is_map(http_options) do
-    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
-    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
+    transport_options(
+      %{receive_timeout: default_timeout},
+      opts,
+      http_options,
+      @transport_option_keys
+    )
+  end
 
-    %{receive_timeout: default_timeout}
-    |> Map.merge(top_level)
-    |> Map.merge(cleaned_http)
+  @doc "Merge caller overrides with the prepared provider request. Keep hooks out of pool options."
+  def stream_request(%Request{} = request, opts) do
+    http = extract_http_options(opts)
+    keys = @transport_option_keys ++ [:connect_options, :inet6, :pool_max_idle_time, :adapter]
+    options = transport_options(request.options, opts, Map.delete(http, :params), keys)
+    hook = request.on_finch_request || options[:on_finch_request] || finch_hook(opts, http)
+    %{request | options: Map.delete(options, :on_finch_request), on_finch_request: hook}
+  end
+
+  defp transport_options(defaults, opts, http, keys) do
+    defaults
+    |> Map.merge(Map.new(Keyword.take(opts, keys)))
+    |> Map.merge(Map.drop(http, [:headers | @hook_keys]))
+  end
+
+  defp finch_hook(opts, http),
+    do: Keyword.get(opts, :on_finch_request) || Map.get(http, :on_finch_request)
+
+  @spec with_hooks(Request.t(), keyword(), map()) :: Request.t()
+  def with_hooks(%Request{} = request, opts, http_options) do
+    before = Map.get(http_options, :before_attempt)
+
+    %{
+      request
+      | before_attempt:
+          if(request.before_attempt,
+            do: List.wrap(request.before_attempt) ++ List.wrap(before),
+            else: before
+          ),
+        on_finch_request: finch_hook(opts, http_options),
+        post_decode: Map.get(http_options, :post_decode)
+    }
   end
 
   @spec strip_stream_request_options(keyword()) :: keyword()
@@ -124,13 +156,10 @@ defmodule ReqLLM.Provider.HTTPRequest do
       base_url: base_url,
       url: url,
       headers: headers,
-      before_attempt: Map.get(http_options, :before_attempt),
-      on_finch_request:
-        Keyword.get(opts, :on_finch_request) || Map.get(http_options, :on_finch_request),
-      post_decode: Map.get(http_options, :post_decode),
       options: request_options,
       private: private
     )
+    |> with_hooks(opts, http_options)
   end
 
   @spec build(keyword()) :: Request.t()
@@ -166,17 +195,13 @@ defmodule ReqLLM.Provider.HTTPRequest do
         method: Keyword.get(config, :method, :post),
         url: Keyword.get(config, :url),
         headers: headers,
-        before_attempt: Map.get(http_options, :before_attempt),
-        on_finch_request:
-          Keyword.get(opts, :on_finch_request) || Map.get(http_options, :on_finch_request),
-        post_decode: Map.get(http_options, :post_decode),
         options: request_options,
         private: Keyword.get(config, :private, %{})
       ]
       |> maybe_put_attr(:base_url, Keyword.get(config, :base_url))
       |> maybe_put_attr(:params, Keyword.get(config, :params))
 
-    Request.new(attrs)
+    Request.new(attrs) |> with_hooks(opts, http_options)
   end
 
   defp maybe_append_custom_headers(headers, http_options, true) do

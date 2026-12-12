@@ -15,7 +15,7 @@ defmodule ReqLLM.StreamResponse.MetadataHandle do
 
   @spec start_link((-> map())) :: {:ok, t()} | {:error, term()}
   def start_link(fetch_fun) when is_function(fetch_fun, 0) do
-    GenServer.start_link(__MODULE__, fetch_fun)
+    ReqLLM.StreamResponse.Materialization.start_link(fetch_fun, nil)
   end
 
   @spec await(t(), timeout()) :: map()
@@ -42,8 +42,16 @@ defmodule ReqLLM.StreamResponse.MetadataHandle do
   end
 
   @impl true
-  def init(fetch_fun) do
-    state = %{fetch_fun: fetch_fun, metadata: :pending, waiters: [], worker: nil}
+  def init({fetch_fun, builder}) do
+    state = %{
+      response_builder: builder,
+      output_config: nil,
+      fetch_fun: fetch_fun,
+      metadata: :pending,
+      waiters: [],
+      worker: nil
+    }
+
     {:ok, state, {:continue, :collect_metadata}}
   end
 
@@ -63,6 +71,14 @@ defmodule ReqLLM.StreamResponse.MetadataHandle do
   end
 
   @impl true
+  def handle_call(:materialization, _from, state) do
+    {:reply, {state.response_builder, state.output_config}, state}
+  end
+
+  def handle_call({:output_config, config}, _from, state) do
+    {:reply, :ok, %{state | output_config: config}}
+  end
+
   def handle_call(:await, _from, %{metadata: {:ready, metadata}} = state) do
     {:reply, {:ok, metadata}, state}
   end

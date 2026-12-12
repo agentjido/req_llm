@@ -113,27 +113,12 @@ defmodule ReqLLM.Providers.GoogleVertex do
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.ModelHelpers
+  alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.Google
   alias ReqLLM.Providers.GoogleVertex.Auth
 
   require Logger
-
-  @transport_option_keys [
-    :total_timeout,
-    :max_retries,
-    :retry_statuses,
-    :retry,
-    :retry_delay,
-    :on_retry,
-    :pool_timeout,
-    :request_timeout,
-    :pool_strategy,
-    :receive_timeout,
-    :telemetry_context
-  ]
-
-  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
   @gemini_option_keys [
     :google_safety_settings,
@@ -421,7 +406,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   defp build_vertex_request(url, body, model, gcp_creds, opts, default_timeout, extra_private) do
     stream? = Map.get(extra_private, :stream, false) == true
-    http_options = extract_http_options(opts)
+    http_options = ProviderRequest.extract_http_options(opts)
 
     headers =
       [{"content-type", "application/json"}]
@@ -429,11 +414,10 @@ defmodule ReqLLM.Providers.GoogleVertex do
       |> Kernel.++(extract_custom_headers(http_options))
 
     before_attempt =
-      [Auth.gcp_oauth_before_attempt(gcp_creds)] ++
-        List.wrap(Map.get(http_options, :before_attempt))
+      [Auth.gcp_oauth_before_attempt(gcp_creds)]
 
     request_options =
-      build_transport_options(opts, http_options, default_timeout)
+      ProviderRequest.build_transport_options(opts, http_options, default_timeout)
       |> Map.put(:json, body)
 
     private =
@@ -454,27 +438,10 @@ defmodule ReqLLM.Providers.GoogleVertex do
       url: url,
       headers: headers,
       before_attempt: before_attempt,
-      on_finch_request:
-        Keyword.get(opts, :on_finch_request) || Map.get(http_options, :on_finch_request),
-      post_decode: Map.get(http_options, :post_decode),
       options: request_options,
       private: private
     )
-  end
-
-  defp extract_http_options(opts) do
-    opts
-    |> Keyword.get(:http_options, [])
-    |> Map.new()
-  end
-
-  defp build_transport_options(opts, http_options, default_timeout) do
-    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
-    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
-
-    %{receive_timeout: default_timeout}
-    |> Map.merge(top_level)
-    |> Map.merge(cleaned_http)
+    |> ProviderRequest.with_hooks(opts, http_options)
   end
 
   defp maybe_put_stream_opt(opts, true), do: Keyword.put(opts, :stream, true)
@@ -834,20 +801,28 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(%LLMDB.Model{} = model, operation, _opts)
+          ReqLLM.RequestPlan.wire_protocol()
+  def resolved_wire_protocol(model, operation, opts) do
+    resolved_protocol(model, operation, opts).wire_protocol
+  end
+
+  @doc false
+  @spec resolved_protocol(LLMDB.Model.t(), atom(), keyword()) :: map()
+  def resolved_protocol(%LLMDB.Model{} = model, operation, _opts)
       when operation in [:chat, :object] do
     model_id = model.provider_model_id || model.id
 
     with true <- is_binary(model_id),
          family when is_binary(family) <- model_family(model_id, model) do
-      family |> get_formatter_module() |> formatter_wire_protocol()
+      formatter = get_formatter_module(family)
+      %{wire_protocol: formatter_wire_protocol(formatter), stream_decoder: formatter}
     else
-      _unclassified -> :provider
+      _unclassified -> %{wire_protocol: :provider, stream_decoder: __MODULE__}
     end
   end
 
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+  def resolved_protocol(_model, _operation, _opts),
+    do: %{wire_protocol: :provider, stream_decoder: __MODULE__}
 
   @doc false
   @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()

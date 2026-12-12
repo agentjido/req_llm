@@ -7,6 +7,15 @@ defmodule ReqLLM.Streaming.RetryTest do
   alias ReqLLM.RetryPolicy
   alias ReqLLM.TimeoutBudget
 
+  test "buffered retry statuses do not change the streaming retry policy" do
+    for {status, statuses, expected} <- [{503, [503], :halt}, {429, [], {:retry, 0}}] do
+      response = %ReqLLM.HTTP.Response{status: status, headers: [{"retry-after", "0"}]}
+
+      assert RetryPolicy.decide(:stream, 0, response, response, retry_statuses: statuses) ==
+               expected
+    end
+  end
+
   test "resolves Finch checkout options through HTTP.Pool for stream requests" do
     request =
       Request.new(

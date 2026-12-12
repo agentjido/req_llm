@@ -4,7 +4,6 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
   alias ReqLLM.HTTP.Request
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.Provider.Declarations
-  alias ReqLLM.Provider.ResolvedExecution
   alias ReqLLM.RequestPlan
   alias ReqLLM.RequestPlan.Input
   alias ReqLLM.Runtime
@@ -127,7 +126,7 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
     end
 
     test "every registered first-party provider declares a protocol for catalog models" do
-      protocols = ResolvedExecution.wire_protocols()
+      protocols = RequestPlan.wire_protocols()
 
       for provider <- ReqLLM.Providers.list() do
         {:ok, provider_module} = ReqLLM.provider(provider)
@@ -174,7 +173,9 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
         assert {:ok, ThirdPartyProvider} = Adapter.resolve(model, operation)
         input = %Input{operation: operation, model: model, input: "Hello", options: []}
         assert {:ok, plan} = RequestPlan.from_input(input, ThirdPartyProvider, :finch)
-        assert plan.execution.provider_module == ThirdPartyProvider
+        assert plan.provider_module == ThirdPartyProvider
+        assert plan.stream_decoder == ThirdPartyProvider
+        assert plan.wire_protocol == :provider
       end
     end
 
@@ -218,7 +219,10 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
         model = model(spec)
         {:ok, provider_module} = Adapter.resolve(model, :chat)
         protocol = provider_module.resolved_wire_protocol(model, :chat, opts)
-        assert {:ok, request} = provider_module.prepare_request(:chat, model, "Hello", opts)
+        input = %Input{operation: :chat, model: model, input: "Hello", options: opts}
+        assert {:ok, plan} = RequestPlan.from_input(input, provider_module, :finch)
+        assert plan.wire_protocol == protocol
+        assert {:ok, request} = Runtime.prepare(plan, "Hello")
 
         assert_wire_shape(protocol, request_path(request), prepared_body(request), spec)
       end
@@ -259,13 +263,13 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
   end
 
   describe "plans and Runtime" do
-    test "every plan constructor populates plan-time execution" do
+    test "every constructor binds the protocol to the host" do
       model = model({:openai, "gpt-4o", [extra: %{wire: %{protocol: "openai_chat"}}]})
       provider_module = ReqLLM.Providers.OpenAI
       input = %Input{operation: :chat, model: model, input: "Hello", options: []}
 
       plans = [
-        RequestPlan.from_input(input, provider_module, :declared, operation_policy: false),
+        RequestPlan.from_input(input, provider_module, :declared),
         RequestPlan.from_input(input, provider_module, :finch),
         RequestPlan.from_input(input, provider_module, :stream),
         RequestPlan.from_input(input, provider_module, :finch, stream?: true),
@@ -273,42 +277,28 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       ]
 
       for result <- plans do
-        assert {:ok, %RequestPlan{execution: %ResolvedExecution{} = execution} = plan} = result
-        assert execution == Adapter.plan_execution(plan)
-        assert execution.wire_protocol == nil
-        assert execution.response_builder == nil
+        assert {:ok, %RequestPlan{} = plan} = result
+        assert plan.provider_module == provider_module
+        assert plan.stream_decoder == ReqLLM.Providers.OpenAI.ChatAPI
+        assert plan.wire_protocol == :openai_chat
+        assert plan.response_builder == ReqLLM.Provider.Defaults.ResponseBuilder
       end
     end
 
-    test "prepare uses plan-time execution and falls back when execution is nil" do
+    test "prepare calls the provider on the plan" do
       model = model({:resolved_execution_plan, "plan-model", []})
       input = %Input{operation: :chat, model: model, input: :input, options: [test_pid: self()]}
 
       assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :finch)
-      assert plan.execution == Adapter.plan_execution(plan)
       assert {:ok, %Request{}} = Runtime.prepare(plan, :input)
       assert_receive {:prepared, PlanProvider, :chat, :input}
-
-      assert {:ok, %Request{}} = Runtime.prepare(%{plan | execution: nil}, :input)
-      assert_receive {:prepared, PlanProvider, :chat, :input}
-    end
-
-    test "prepare calls the resolved execution's provider module" do
-      model = model({:resolved_execution_plan, "plan-model", []})
-      opts = [test_pid: self()]
-      input = %Input{operation: :chat, model: model, input: :input, options: opts}
-
-      assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :finch)
-
-      execution = %{Adapter.plan_execution(plan) | provider_module: ExecutionProvider}
-      plan = %{plan | execution: execution}
-
+      plan = %{plan | provider_module: ExecutionProvider}
       assert {:ok, %Request{}} = Runtime.prepare(plan, :input)
       assert_receive {:prepared, ExecutionProvider, :chat, :input}
       refute_received {:prepared, PlanProvider, _operation, _input}
     end
 
-    test "execute_stream starts a planned stream and handles nil execution fallback" do
+    test "execute_stream starts the transport on the plan" do
       {:ok, context} = ReqLLM.Context.normalize("Hello")
       model = model({:resolved_execution_in_process, "model", []})
       input = %Input{operation: :chat, model: model, input: context, options: [test_pid: self()]}
@@ -316,52 +306,10 @@ defmodule ReqLLM.Provider.ResolvedExecutionTest do
       assert {:ok, plan} = RequestPlan.from_input(input, InProcessProvider, :stream)
 
       assert plan.transport == :in_process
-      assert plan.execution == Adapter.plan_execution(plan)
+      assert plan.mode == :stream
       assert {:ok, %StreamResponse{} = response} = Runtime.execute_stream(plan, context)
       assert_receive :in_process_attached
       assert StreamResponse.text(response) == "resolved"
-
-      assert {:ok, %StreamResponse{} = fallback_response} =
-               Runtime.execute_stream(%{plan | execution: nil}, context)
-
-      assert_receive :in_process_attached
-      assert StreamResponse.text(fallback_response) == "resolved"
-    end
-
-    test "the stream path starts the resolved execution's transport" do
-      {:ok, context} = ReqLLM.Context.normalize("Hello")
-      model = model({:resolved_execution_in_process, "model", []})
-      input = %Input{operation: :chat, model: model, input: context, options: [test_pid: self()]}
-
-      assert {:ok, plan} = RequestPlan.from_input(input, InProcessProvider, :finch)
-
-      execution = %{Adapter.plan_execution(plan) | transport: :in_process}
-
-      assert {:ok, %StreamResponse{} = response} =
-               Runtime.execute_stream(%{plan | execution: execution}, context)
-
-      assert_receive :in_process_attached
-      assert StreamResponse.text(response) == "resolved"
-    end
-
-    test "plan field fallbacks apply without a resolved execution" do
-      model = model({:resolved_execution_plan, "plan-model", []})
-      input = %Input{operation: :chat, model: model, input: :input, options: []}
-      assert {:ok, plan} = RequestPlan.from_input(input, PlanProvider, :finch)
-      nil_exec_plan = %{plan | execution: nil}
-
-      assert Adapter.execution_provider_module(nil_exec_plan) == PlanProvider
-      assert Adapter.execution_transport(nil_exec_plan) == :finch
-
-      execution = %{
-        Adapter.plan_execution(plan)
-        | provider_module: ExecutionProvider,
-          transport: :in_process
-      }
-
-      plan = %{plan | execution: execution}
-      assert Adapter.execution_provider_module(plan) == ExecutionProvider
-      assert Adapter.execution_transport(plan) == :in_process
     end
   end
 

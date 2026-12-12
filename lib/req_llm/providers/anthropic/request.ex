@@ -6,6 +6,7 @@ defmodule ReqLLM.Providers.Anthropic.Request do
   alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
   alias ReqLLM.HTTP.Request
+  alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.Providers.Anthropic.Headers
@@ -14,54 +15,15 @@ defmodule ReqLLM.Providers.Anthropic.Request do
   alias ReqLLM.Providers.Anthropic.StructuredOutput
   alias ReqLLM.Providers.Anthropic.Subscription
 
-  @transport_option_keys [
-    :total_timeout,
-    :max_retries,
-    :retry_statuses,
-    :retry,
-    :retry_delay,
-    :on_retry,
-    :pool_timeout,
-    :request_timeout,
-    :pool_strategy,
-    :receive_timeout,
-    :telemetry_context
-  ]
-
-  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
-
   @spec prepare_request(atom(), term(), term(), keyword()) ::
           {:ok, Request.t()} | {:error, Exception.t()}
-  def prepare_request(:chat, model_spec, prompt, opts) do
+  def prepare_request(kind, model_spec, prompt, opts) when kind in [:chat, :object] do
     with {:ok, model} <- resolve_model(model_spec),
          :ok <- validate_provider(model),
          :ok <- validate_http_options(opts),
-         {:ok, context} <- normalize_context(prompt, opts),
-         operation = Keyword.get(opts, :operation, :chat),
-         stream? = Keyword.get(opts, :stream, false) == true,
-         {:ok, plan} <-
-           ReqLLM.RequestPlan.declared_fast_plan(model, operation, Anthropic, context, opts),
-         process_input = prepare_options_input(opts, context, operation, stream?),
-         {:ok, processed_opts} <- Options.process(Anthropic, :chat, model, process_input) do
-      {:ok,
-       build_chat_http_request(model, operation, context, stream?, plan, opts, processed_opts)}
-    end
-  end
-
-  def prepare_request(:object, model_spec, prompt, opts) do
-    with {:ok, model} <- resolve_model(model_spec),
-         :ok <- validate_provider(model),
-         :ok <- validate_http_options(opts),
-         :ok <- StructuredOutput.validate_object_context(prompt) do
-      compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-      case StructuredOutput.determine_output_mode(model, opts) do
-        :json_schema ->
-          StructuredOutput.prepare_json_schema_request(model, prompt, compiled_schema, opts)
-
-        :tool_strict ->
-          StructuredOutput.prepare_strict_tool_request(model, prompt, compiled_schema, opts)
-      end
+         operation = Keyword.get(opts, :operation, kind),
+         {:ok, plan} <- ReqLLM.RequestPlan.declared(model, operation, Anthropic, prompt, opts) do
+      prepare_generation(plan, prompt, kind)
     end
   end
 
@@ -76,6 +38,34 @@ defmodule ReqLLM.Providers.Anthropic.Request do
      )}
   end
 
+  @doc false
+  def prepare_planned_request(plan, prompt) do
+    with :ok <- validate_provider(plan.model),
+         :ok <- validate_http_options(plan.options) do
+      prepare_generation(plan, prompt, plan.operation)
+    end
+  end
+
+  defp prepare_generation(%{model: model, options: opts} = plan, prompt, :chat) do
+    operation = plan.operation
+    stream? = plan.mode == :stream
+
+    with {:ok, context} <- normalize_context(prompt, opts),
+         process_input = prepare_options_input(opts, context, operation, stream?),
+         {:ok, processed_opts} <- Options.process_plan(plan, :chat, process_input) do
+      {:ok,
+       build_chat_http_request(model, operation, context, stream?, plan, opts, processed_opts)}
+    end
+  end
+
+  defp prepare_generation(%{model: model, options: opts} = plan, prompt, :object) do
+    with :ok <- StructuredOutput.validate_object_context(prompt),
+         {:ok, opts} <-
+           StructuredOutput.object_options(model, Keyword.fetch!(opts, :compiled_schema), opts) do
+      prepare_generation(%{plan | options: opts}, prompt, :chat)
+    end
+  end
+
   defp build_chat_http_request(
          model,
          operation,
@@ -86,7 +76,7 @@ defmodule ReqLLM.Providers.Anthropic.Request do
          processed_opts
        ) do
     credential = Headers.resolve_credential(model, processed_opts)
-    http_options = processed_opts |> Keyword.get(:http_options, []) |> Map.new()
+    http_options = ProviderRequest.extract_http_options(processed_opts)
 
     applied_context =
       ReqLLM.ToolCallIdCompat.apply_context(
@@ -109,7 +99,7 @@ defmodule ReqLLM.Providers.Anthropic.Request do
     request_options =
       raw_opts
       |> Keyword.merge(processed_opts)
-      |> build_transport_options(http_options, default_timeout)
+      |> ProviderRequest.build_transport_options(http_options, default_timeout)
       |> Map.put(:json, body)
       |> Map.put(:model, Shared.get_api_model_id(model))
       |> Map.put(:operation, operation)
@@ -137,27 +127,22 @@ defmodule ReqLLM.Providers.Anthropic.Request do
       stream: stream?,
       options: processed_opts,
       provider_mod: Anthropic,
-      req_llm_request_plan: request_plan_metadata(plan),
+      req_llm_request_plan: ReqLLM.RequestPlan.metadata(plan),
       req_llm_claude_subscription?: Subscription.claude_subscription?(credential, processed_opts),
       telemetry_original_opts: Keyword.get(processed_opts, :telemetry_original_opts),
       req_llm_pricing_context: Keyword.get(processed_opts, :pricing_context),
       fixture: Keyword.get(processed_opts, :fixture)
     }
 
-    on_finch =
-      Keyword.get(processed_opts, :on_finch_request) || Map.get(http_options, :on_finch_request)
-
     Request.new(
       method: :post,
       base_url: effective_base_url,
       url: request_path(plan),
       headers: base_headers,
-      before_attempt: Map.get(http_options, :before_attempt),
-      on_finch_request: on_finch,
-      post_decode: Map.get(http_options, :post_decode),
       options: request_options,
       private: private
     )
+    |> ProviderRequest.with_hooks(processed_opts, http_options)
     |> Headers.put_auth_headers(credential)
     |> Subscription.put_subscription_headers(credential, processed_opts)
     |> Subscription.put_subscription_beta_param(credential, processed_opts)
@@ -216,15 +201,6 @@ defmodule ReqLLM.Providers.Anthropic.Request do
     end
   end
 
-  defp build_transport_options(opts, http_options, default_timeout) do
-    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
-    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
-
-    %{receive_timeout: default_timeout}
-    |> Map.merge(top_level)
-    |> Map.merge(cleaned_http)
-  end
-
   defp maybe_append_accept_sse(headers, false), do: headers
   defp maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
 
@@ -254,18 +230,6 @@ defmodule ReqLLM.Providers.Anthropic.Request do
     needs_tools? = is_list(opts_tools) and opts_tools != [] and context.tools != opts_tools
 
     needs_system? or needs_tools?
-  end
-
-  defp request_plan_metadata(plan) do
-    Map.take(plan, [
-      :operation,
-      :provider,
-      :surface,
-      :transport,
-      :provider_module,
-      :api_module,
-      :warnings
-    ])
   end
 
   defp request_path(%{

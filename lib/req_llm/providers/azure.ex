@@ -365,6 +365,9 @@ defmodule ReqLLM.Providers.Azure do
   def prepare_request(operation, model_spec, input, opts),
     do: RequestPreparation.prepare_request(operation, model_spec, input, opts)
 
+  @doc false
+  defdelegate prepare_planned_request(plan, input), to: RequestPreparation
+
   @doc """
   Decodes Azure API responses using the appropriate model-family formatter.
 
@@ -414,6 +417,9 @@ defmodule ReqLLM.Providers.Azure do
 
   def translate_options(operation, model, opts),
     do: Options.translate_options(operation, model, opts)
+
+  @doc false
+  defdelegate planned_options(callback, operation, plan, opts), to: Options
 
   @impl ReqLLM.Provider
   def tool_call_id_policy(operation, model, opts),
@@ -469,19 +475,37 @@ defmodule ReqLLM.Providers.Azure do
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
-          ReqLLM.Provider.ResolvedExecution.wire_protocol()
-  def resolved_wire_protocol(%LLMDB.Model{} = model, operation, _opts)
+          ReqLLM.RequestPlan.wire_protocol()
+  def resolved_wire_protocol(model, operation, opts) do
+    resolved_protocol(model, operation, opts).wire_protocol
+  end
+
+  @doc false
+  @spec resolved_protocol(LLMDB.Model.t(), atom(), keyword()) :: map()
+  def resolved_protocol(%LLMDB.Model{} = model, operation, _opts)
       when operation in [:chat, :object] do
     model_id = effective_model_id(model)
 
     if is_binary(model_id) and model_family(model_id) do
-      model_id |> get_formatter(model) |> formatter_wire_protocol()
+      formatter = get_formatter(model_id, model)
+      %{wire_protocol: formatter_wire_protocol(formatter), stream_decoder: formatter}
     else
-      :provider
+      %{wire_protocol: :provider, stream_decoder: __MODULE__}
     end
   end
 
-  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+  def resolved_protocol(_model, _operation, _opts),
+    do: %{wire_protocol: :provider, stream_decoder: __MODULE__}
+
+  @doc false
+  def resolved_response_builder(model) do
+    if ReqLLM.Providers.Azure.ModelFamily.uses_responses_api?(model),
+      do: ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder,
+      else: ReqLLM.Provider.Defaults.ResponseBuilder
+  end
+
+  @doc false
+  defdelegate resolved_response_builder(model, wire), to: ReqLLM.Providers.OpenAI
 
   @doc false
   @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()

@@ -20,6 +20,15 @@ defmodule ReqLLM.Streaming.WebSocketClient do
         stream_server_pid,
         _finch_name \\ ReqLLM.Finch
       ) do
+    start_request(provider_mod, model, context, opts, stream_server_pid)
+  end
+
+  @doc false
+  def start_planned_stream(plan, context, opts, stream_server_pid, _finch_name) do
+    start_request(plan, plan.model, context, opts, stream_server_pid)
+  end
+
+  defp start_request(source, model, context, opts, stream_server_pid) do
     case maybe_replay_fixture(model, opts) do
       {:fixture, fixture_path} ->
         Debug.dbug(
@@ -34,16 +43,33 @@ defmodule ReqLLM.Streaming.WebSocketClient do
 
       :no_fixture ->
         with :ok <- WebSocketSession.ensure_websockex_loaded(),
-             {:ok, config} <- build_stream_request(provider_mod, model, context, opts),
+             {:ok, config} <- build_stream_request(source, model, context, opts),
              {:ok, task_pid} <-
-               start_streaming_task(config, stream_server_pid, provider_mod, model, context, opts) do
+               start_streaming_task(config, stream_server_pid, source, model, context, opts) do
           {:ok, task_pid, config.http_context, config.canonical_json}
         end
     end
   end
 
-  defp build_stream_request(provider_mod, model, context, opts) do
-    case Adapter.attach_websocket_stream(provider_mod, model, context, opts) do
+  defp attach(%ReqLLM.RequestPlan{} = plan, model, context, opts) do
+    host = plan.provider_module
+
+    if plan.surface != :provider and
+         ReqLLM.Provider.Declarations.first_party_module?(host, :attach_planned_websocket, 3) do
+      host.attach_planned_websocket(plan, context, opts)
+    else
+      Adapter.attach_websocket_stream(host, model, context, opts)
+    end
+  end
+
+  defp attach(host, model, context, opts),
+    do: Adapter.attach_websocket_stream(host, model, context, opts)
+
+  defp provider_module(%ReqLLM.RequestPlan{provider_module: host}), do: host
+  defp provider_module(host), do: host
+
+  defp build_stream_request(source, model, context, opts) do
+    case attach(source, model, context, opts) do
       {:ok, config} ->
         http_context =
           Map.get_lazy(config, :http_context, fn ->
@@ -64,7 +90,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
         {:error,
          ReqLLM.Error.API.Request.exception(
            reason:
-             "#{inspect(provider_mod)} does not implement WebSocket streaming for #{LLMDB.Model.spec(model)}"
+             "#{inspect(provider_module(source))} does not implement WebSocket streaming for #{LLMDB.Model.spec(model)}"
          )}
 
       {:error, reason} ->
@@ -106,7 +132,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
     end
   end
 
-  defp start_streaming_task(config, stream_server_pid, provider_mod, model, context, opts) do
+  defp start_streaming_task(config, stream_server_pid, source, model, context, opts) do
     task_pid =
       Task.Supervisor.async(ReqLLM.TaskSupervisor, fn ->
         session = reusable_session(opts)
@@ -127,7 +153,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
           result,
           config,
           stream_server_pid,
-          provider_mod,
+          source,
           model,
           context,
           opts,
@@ -238,7 +264,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
          {:websocket_error, reason, false},
          %{fallback_transport: :http},
          stream_server_pid,
-         provider_mod,
+         source,
          model,
          context,
          opts,
@@ -257,8 +283,8 @@ defmodule ReqLLM.Streaming.WebSocketClient do
 
     finch_name = Keyword.get(opts, :finch_name, ReqLLM.Finch)
 
-    case ReqLLM.Streaming.FinchClient.build_stream_request(
-           provider_mod,
+    case ReqLLM.Streaming.FinchClient.prepare_stream_request(
+           source,
            model,
            context,
            http_opts,
@@ -270,12 +296,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
           {:transport_fallback, :http, reason, http_context, canonical_json}
         )
 
-        ReqLLM.Streaming.FinchClient.run_stream(
-          finch_request,
-          stream_server_pid,
-          finch_name,
-          http_opts
-        )
+        ReqLLM.Streaming.FinchClient.run_stream(finch_request, stream_server_pid)
 
       {:error, fallback_reason} ->
         safe_http_event(stream_server_pid, {:error, fallback_reason})
@@ -287,7 +308,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
          {:websocket_error, reason, _output_observed?},
          _config,
          stream_server_pid,
-         _provider_mod,
+         _source,
          _model,
          _context,
          _opts,
@@ -301,7 +322,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
          result,
          _config,
          _stream_server_pid,
-         _provider_mod,
+         _source,
          _model,
          _context,
          _opts,
