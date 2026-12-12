@@ -3,7 +3,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
 
   import ReqLLM.Test.AmazonBedrockHelpers, only: [bedrock_opts: 1, sparse_adaptive_opus: 0]
 
-  alias ReqLLM.{Context, Providers.AmazonBedrock}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Test.Helpers
 
   describe "prepared object streaming" do
     for use_converse <- [true, false], mode <- [:auto, :json_schema] do
@@ -26,28 +29,21 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
         ]
 
         {:ok, prepared} = AmazonBedrock.prepare_request(:object, model, context, opts)
+        stream_opts = Keyword.put(opts, :stream, true)
 
-        stream_opts =
-          opts
-          |> Keyword.merge(Map.to_list(prepared.options))
-          |> Keyword.put(:stream, true)
+        assert {:ok, %Request{} = stream} =
+                 AmazonBedrock.prepare_request(:object, model, context, stream_opts)
 
-        assert {:ok, stream} =
-                 AmazonBedrock.attach_stream(
-                   model,
-                   prepared.options[:context],
-                   stream_opts,
-                   ReqLLM.Finch
-                 )
-
-        assert stream.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-        assert Map.new(stream.headers)["authorization"] =~ "AWS4-HMAC-SHA256"
-        assert Jason.decode!(stream.body) == Jason.decode!(prepared.body)
+        uri = Request.build_uri(stream)
+        assert uri.host == "bedrock-runtime.eu-west-1.amazonaws.com"
+        assert {:ok, signed} = Request.run_before_attempt(stream)
+        assert Request.get_header(signed, "authorization") =~ "AWS4-HMAC-SHA256"
+        assert Helpers.decoded_request_body(stream) == Helpers.decoded_request_body(prepared)
 
         if unquote(use_converse) do
-          assert stream.path =~ "/converse-stream"
+          assert uri.path =~ "/converse-stream"
         else
-          assert stream.path =~ "/invoke-with-response-stream"
+          assert uri.path =~ "/invoke-with-response-stream"
         end
       end
     end
@@ -75,8 +71,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
       context: context
     } do
       opts = json_schema_opts(compiled_schema, use_converse: true)
+      stream_opts = Keyword.put(opts, :stream, true)
       {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      {:ok, stream} = AmazonBedrock.prepare_request(:object, model, context, stream_opts)
 
       for body <- [request.body, stream.body] do
         body = Jason.decode!(body, objects: :ordered_objects)
@@ -101,10 +98,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
       context: context
     } do
       opts = json_schema_opts(compiled_schema, [])
+      stream_opts = Keyword.put(opts, :stream, true)
       {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      {:ok, stream} = AmazonBedrock.prepare_request(:object, model, context, stream_opts)
 
-      assert request.url.path =~ "/invoke"
+      assert Request.build_uri(request).path =~ "/invoke"
+      assert Request.build_uri(stream).path =~ "/invoke-with-response-stream"
 
       for body <- [request.body, stream.body] do
         body = Jason.decode!(body, objects: :ordered_objects)
@@ -143,10 +142,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
         opts = json_schema_opts(compiled_schema, provider_options)
         {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
 
-        {_request, response} =
-          AmazonBedrock.decode_response({request, %Req.Response{status: 200, body: payload}})
+        assert {:ok, response} =
+                 AmazonBedrock.decode_response(request, Helpers.http_response(200, payload))
 
-        assert response.body.object == %{"type" => "text", "text" => "Hello"}
+        assert response.object == %{"type" => "text", "text" => "Hello"}
       end
     end
 
@@ -208,13 +207,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.StructuredOutputTest do
       refute Map.has_key?(body, "outputConfig")
     end
 
-    test "sends the schema as output_config.format on the bedrock-mantle Messages API, buffered and streamed",
+    test "sends output_config.format on the bedrock-mantle Messages API, buffered and streamed",
          %{claude: model, compiled_schema: compiled_schema, context: context} do
       opts = json_schema_opts(compiled_schema, endpoint: :mantle)
+      stream_opts = Keyword.put(opts, :stream, true)
       {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      {:ok, stream} = AmazonBedrock.prepare_request(:object, model, context, stream_opts)
 
-      assert request.url.path == "/anthropic/v1/messages"
+      assert Request.build_uri(request).path == "/anthropic/v1/messages"
+      assert Request.build_uri(stream).path == "/anthropic/v1/messages"
 
       for body <- [request.body, stream.body] do
         body = Jason.decode!(body, objects: :ordered_objects)

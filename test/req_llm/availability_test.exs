@@ -48,6 +48,18 @@ defmodule ReqLLM.AvailabilityTest do
     :zenmux_api_key
   ]
 
+  setup_all do
+    ReqLLM.Test.CatalogFixture.install!(:req_llm_availability_fixtures, [
+      %{
+        provider: :openai,
+        id: "embedding-availability-fixture",
+        capabilities: %{embeddings: true}
+      },
+      %{provider: :azure, id: "azure-availability-fixture", capabilities: %{chat: true}},
+      %{provider: :google_vertex, id: "vertex-availability-fixture", capabilities: %{chat: true}}
+    ])
+  end
+
   setup do
     ReqLLM.Test.Env.isolate!(@env_vars)
 
@@ -76,8 +88,8 @@ defmodule ReqLLM.AvailabilityTest do
 
       models = ReqLLM.available_models()
 
-      assert "openai:gpt-4o" in models
-      assert "anthropic:claude-haiku-4-5-20251001" in models
+      assert "openai:gpt-6-sol" in models
+      assert "anthropic:claude-sonnet-4-6" in models
       refute Enum.any?(models, &String.starts_with?(&1, "groq:"))
     end
 
@@ -86,8 +98,8 @@ defmodule ReqLLM.AvailabilityTest do
 
       models = ReqLLM.available_models(scope: :openai, require: [embeddings: true])
 
-      assert "openai:text-embedding-3-small" in models
-      refute "openai:gpt-4o" in models
+      assert "openai:embedding-availability-fixture" in models
+      refute "openai:gpt-6-sol" in models
     end
 
     test "accepts oauth provider options for scoped discovery" do
@@ -97,7 +109,7 @@ defmodule ReqLLM.AvailabilityTest do
           provider_options: [auth_mode: :oauth, access_token: "oauth-access-token"]
         )
 
-      assert "openai:gpt-4o" in models
+      assert "openai:gpt-6-sol" in models
     end
 
     test "requires project configuration for google vertex discovery" do
@@ -109,7 +121,7 @@ defmodule ReqLLM.AvailabilityTest do
 
       models = ReqLLM.available_models(scope: :google_vertex)
 
-      assert Enum.any?(models, &String.starts_with?(&1, "google_vertex:"))
+      assert "google_vertex:vertex-availability-fixture" in models
     end
 
     test "requires some google credential source even when project is set" do
@@ -136,7 +148,7 @@ defmodule ReqLLM.AvailabilityTest do
 
       models = ReqLLM.available_models(scope: :google_vertex)
 
-      assert Enum.any?(models, &String.starts_with?(&1, "google_vertex:"))
+      assert "google_vertex:vertex-availability-fixture" in models
     end
 
     test "detects google vertex via the well-known gcloud ADC file" do
@@ -155,7 +167,7 @@ defmodule ReqLLM.AvailabilityTest do
 
       models = ReqLLM.available_models(scope: :google_vertex)
 
-      assert Enum.any?(models, &String.starts_with?(&1, "google_vertex:"))
+      assert "google_vertex:vertex-availability-fixture" in models
     end
 
     test "detects google vertex keyword application config" do
@@ -166,7 +178,7 @@ defmodule ReqLLM.AvailabilityTest do
 
       models = ReqLLM.available_models(scope: :google_vertex)
 
-      assert Enum.any?(models, &String.starts_with?(&1, "google_vertex:"))
+      assert "google_vertex:vertex-availability-fixture" in models
     end
 
     test "detects google vertex map application config" do
@@ -177,7 +189,7 @@ defmodule ReqLLM.AvailabilityTest do
 
       models = ReqLLM.available_models(scope: :google_vertex)
 
-      assert Enum.any?(models, &String.starts_with?(&1, "google_vertex:"))
+      assert "google_vertex:vertex-availability-fixture" in models
     end
 
     test "detects Bedrock bearer token credentials" do
@@ -197,7 +209,7 @@ defmodule ReqLLM.AvailabilityTest do
 
       models = ReqLLM.available_models(scope: :azure)
 
-      assert Enum.any?(models, &String.starts_with?(&1, "azure:"))
+      assert "azure:azure-availability-fixture" in models
     end
   end
 

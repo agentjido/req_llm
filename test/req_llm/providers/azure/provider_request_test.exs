@@ -1,11 +1,12 @@
 defmodule ReqLLM.Providers.Azure.ProviderRequestTest do
   @moduledoc """
-  Provider request preparation, embedding validation, and encoding delegation.
+  Provider request preparation, embedding validation, and request payload encoding.
   """
 
   use ExUnit.Case, async: true
 
   import ReqLLM.Test.AzureModelHelpers, only: [traditional_openai_model: 0]
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1]
 
   alias ReqLLM.Providers.Azure
 
@@ -24,9 +25,8 @@ defmodule ReqLLM.Providers.Azure.ProviderRequestTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/my-gpt4-deployment/chat/completions"
-      assert url_string =~ "api-version="
+      assert request.url =~ "/deployments/my-gpt4-deployment/chat/completions"
+      assert request.url =~ "api-version="
     end
 
     test "uses model.id as default deployment when not specified" do
@@ -40,8 +40,7 @@ defmodule ReqLLM.Providers.Azure.ProviderRequestTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/gpt-4o/chat/completions"
+      assert request.url =~ "/deployments/gpt-4o/chat/completions"
     end
 
     test "uses custom api_version from provider_options" do
@@ -56,35 +55,37 @@ defmodule ReqLLM.Providers.Azure.ProviderRequestTest do
           provider_options: [api_version: "2023-05-15"]
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2023-05-15"
+      assert request.url =~ "api-version=2023-05-15"
     end
 
     test "passes logprobs options to Azure Chat Completions" do
       {{:ok, request}, log} =
         with_log(fn -> prepare_chat_with_logprobs(traditional_openai_model()) end)
 
+      body = decoded_request_body(request)
+
       refute log =~ "logprobs will be ignored"
-      assert request.options[:json][:logprobs] == true
-      assert request.options[:json][:top_logprobs] == 3
+      assert body["logprobs"] == true
+      assert body["top_logprobs"] == 3
     end
 
     test "warns and ignores logprobs options on Responses API requests" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-4o")
       {{:ok, request}, log} = with_log(fn -> prepare_chat_with_logprobs(model) end)
+      body = decoded_request_body(request)
 
       assert log =~ "openai_logprobs"
       assert log =~ "Chat Completions"
       assert log =~ "logprobs will be ignored"
 
-      for key <- [:logprobs, "logprobs", :top_logprobs, "top_logprobs"] do
-        refute Map.has_key?(request.options[:json], key)
+      for key <- ["logprobs", "top_logprobs"] do
+        refute Map.has_key?(body, key)
       end
 
-      assert URI.to_string(request.url) =~ "/responses"
+      assert request.url =~ "/responses"
     end
 
-    test "preserves custom finch from req_http_options" do
+    test "preserves custom finch from http_options" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
 
       {:ok, request} =
@@ -93,10 +94,26 @@ defmodule ReqLLM.Providers.Azure.ProviderRequestTest do
           model,
           "Hello",
           base_url: "https://my-resource.openai.azure.com/openai",
-          req_http_options: [finch: :custom_finch]
+          http_options: [finch: :custom_finch]
         )
 
-      assert request.options[:finch] == [name: :custom_finch]
+      assert request.options[:finch] == :custom_finch
+    end
+
+    test "populates JSON request payload via model formatter" do
+      model = traditional_openai_model()
+
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
+          model,
+          "Hello",
+          deployment: "my-gpt4-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai"
+        )
+
+      body = decoded_request_body(request)
+      assert [%{"role" => "user", "content" => "Hello"}] = body["messages"]
     end
 
     test "embedding operation uses correct endpoint" do
@@ -111,9 +128,8 @@ defmodule ReqLLM.Providers.Azure.ProviderRequestTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/my-embedding-deployment/embeddings"
-      assert url_string =~ "api-version="
+      assert request.url =~ "/deployments/my-embedding-deployment/embeddings"
+      assert request.url =~ "api-version="
     end
 
     test "embedding operation rejects non-embedding models" do
@@ -143,14 +159,6 @@ defmodule ReqLLM.Providers.Azure.ProviderRequestTest do
                )
 
       assert Exception.message(error) =~ "dimensions"
-    end
-  end
-
-  describe "encode_body/1" do
-    test "is pass-through since formatters handle encoding" do
-      request = %Req.Request{body: {:json, %{"key" => "value"}}}
-
-      assert Azure.encode_body(request) == request
     end
   end
 

@@ -40,57 +40,25 @@ defmodule ReqLLM.Transcription do
 
   """
 
-  alias ReqLLM.Provider.Adapter
-  alias ReqLLM.RequestPlan
-  alias ReqLLM.Runtime
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Operation
+  alias ReqLLM.Provider.Options
   alias ReqLLM.Transcription.DetailedResult
   alias ReqLLM.Transcription.Result
 
   @base_schema NimbleOptions.new!(
-                 language: [
-                   type: :string,
-                   doc:
-                     "Language of the audio in ISO-639-1 format (e.g., \"en\"). Helps improve accuracy and speed."
-                 ],
-                 provider_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Provider-specific transcription options (keyword list or map)",
-                   default: []
-                 ],
-                 req_http_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Req-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 telemetry: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "ReqLLM telemetry options (for example, [payloads: :raw])",
-                   default: []
-                 ],
-                 receive_timeout: [
-                   type: :pos_integer,
-                   doc: "Timeout for receiving HTTP responses in milliseconds",
-                   default: 120_000
-                 ],
-                 total_timeout: [
-                   type: {:or, [:pos_integer, {:in, [:infinity]}]},
-                   doc: "Optional total model-call timeout in milliseconds, including retries"
-                 ],
-                 max_retries: [
-                   type: :non_neg_integer,
-                   default: 3,
-                   doc:
-                     "Maximum number of retry attempts for transient network errors. Set to 0 to disable retries."
-                 ],
-                 on_unsupported: [
-                   type: {:in, [:warn, :error, :ignore]},
-                   default: :warn,
-                   doc: "How to handle provider option translation warnings"
-                 ],
-                 fixture: [
-                   type: {:or, [:string, {:tuple, [:atom, :string]}]},
-                   doc: "HTTP fixture for testing (provider inferred from model if string)"
-                 ]
+                 [
+                   language: [
+                     type: :string,
+                     doc:
+                       "Language of the audio in ISO-639-1 format (e.g., \"en\"). Helps improve accuracy and speed."
+                   ]
+                 ] ++
+                   Options.common_operation_options(
+                     receive_timeout_default: 120_000,
+                     provider_options_doc:
+                       "Provider-specific transcription options (keyword list or map)"
+                   )
                )
 
   @doc """
@@ -170,43 +138,31 @@ defmodule ReqLLM.Transcription do
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     with {:ok, audio_data, media_type} <- resolve_audio(audio),
-         {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, provider_module} <- Adapter.resolve(model, :transcription),
-         {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :transcription,
-             model,
-             opts
-           ),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(
-             model,
-             :transcription,
-             provider_module,
-             [{:media_type, media_type} | opts],
-             :req
-           ),
-         {:ok, request} <- Runtime.prepare(plan, audio_data) do
-      request = maybe_attach_usage(request, model, return_mode)
-      started_at = request_started_at(return_mode)
+         {:ok, %{model: model, options: normalized_opts} = planning_input, provider_module} <-
+           Operation.resolve(:transcription, model_spec, audio_data, opts),
+         {:ok, request} <-
+           Operation.prepare_plan(
+             %{planning_input | options: [{:media_type, media_type} | normalized_opts]},
+             provider_module
+           ) do
+      Operation.execute_timed(
+        request,
+        deadline,
+        return_mode,
+        fn %HTTPResponse{body: body} = response, timings ->
+          case parse_transcription_response(body) do
+            {:ok, result} ->
+              Operation.wrap_detailed(return_mode, DetailedResult, result, response, model,
+                timings: timings,
+                sensitive_sources: [%{content: result.text}]
+              )
 
-      Runtime.execute_prepared(request, deadline, fn
-        %Req.Response{status: status, body: body} = response when status in 200..299 ->
-          timings = request_timings(started_at)
-
-          with {:ok, result} <- parse_transcription_response(body) do
-            build_return(result, response, model, timings, return_mode)
+            {:error, _reason} = error ->
+              error
           end
-
-        %Req.Response{status: status, body: body} ->
-          {:error,
-           ReqLLM.Error.API.Request.exception(
-             reason: "HTTP #{status}: Transcription request failed",
-             status: status,
-             response_body: body
-           )}
-      end)
+        end,
+        failure: "Transcription request failed"
+      )
     end
   end
 
@@ -243,45 +199,6 @@ defmodule ReqLLM.Transcription do
       {:error, error} -> raise error
     end
   end
-
-  defp maybe_attach_usage(request, model, :detailed) do
-    request =
-      request
-      |> Req.Request.register_options([:operation])
-      |> Req.Request.merge_options(operation: :transcription)
-
-    if Keyword.has_key?(request.response_steps, :llm_usage) do
-      request
-    else
-      ReqLLM.Step.Usage.attach(request, model, before: :llm_telemetry_stop)
-    end
-  end
-
-  defp maybe_attach_usage(request, _model, :result), do: request
-
-  defp request_started_at(:detailed), do: System.monotonic_time()
-  defp request_started_at(:result), do: nil
-
-  defp build_return(result, _response, _model, _timings, :result), do: {:ok, result}
-
-  defp build_return(result, response, model, timings, :detailed) do
-    call_metadata =
-      ReqLLM.CallMetadata.from_req_response(response, model,
-        timings: timings,
-        sensitive_sources: [%{content: result.text}]
-      )
-
-    {:ok, %DetailedResult{result: result, call_metadata: call_metadata}}
-  end
-
-  defp request_timings(started_at) when is_integer(started_at) do
-    duration = System.monotonic_time() - started_at
-    microseconds = System.convert_time_unit(duration, :native, :microsecond)
-
-    if microseconds > 0, do: %{request_ms: microseconds / 1_000}
-  end
-
-  defp request_timings(nil), do: nil
 
   defp resolve_audio(path) when is_binary(path) do
     case File.read(path) do
@@ -322,22 +239,19 @@ defmodule ReqLLM.Transcription do
      )}
   end
 
-  @media_types %{
-    ".mp3" => "audio/mpeg",
+  @audio_mime_overrides %{
     ".mp4" => "audio/mp4",
     ".mpeg" => "audio/mpeg",
     ".mpga" => "audio/mpeg",
     ".m4a" => "audio/mp4",
-    ".wav" => "audio/wav",
     ".webm" => "audio/webm",
     ".ogg" => "audio/ogg",
-    ".flac" => "audio/flac",
-    ".opus" => "audio/opus"
+    ".flac" => "audio/flac"
   }
 
   defp media_type_from_path(path) do
-    ext = Path.extname(path) |> String.downcase()
-    Map.get(@media_types, ext, "application/octet-stream")
+    ext = path |> Path.extname() |> String.downcase()
+    Map.get_lazy(@audio_mime_overrides, ext, fn -> MIME.from_path(path) end)
   end
 
   defp parse_transcription_response(%Result{} = result), do: {:ok, result}
@@ -368,7 +282,6 @@ defmodule ReqLLM.Transcription do
   end
 
   defp parse_transcription_response(body) when is_binary(body) do
-    # Some providers may return plain text with response_format: "text"
     {:ok, %Result{text: body, segments: [], language: nil, duration_in_seconds: nil}}
   end
 
@@ -510,11 +423,9 @@ defmodule ReqLLM.Transcription do
   defp normalize_language(nil), do: nil
 
   defp normalize_language(lang) when is_binary(lang) do
-    # If already a 2-letter code, return as-is
     if String.length(lang) == 2 do
       lang
     else
-      # Try to map from full name
       Map.get(@language_map, String.downcase(lang), lang)
     end
   end

@@ -191,17 +191,18 @@ defmodule ReqLLM.Providers.ClaudePlatformReasoningTest do
       model = model(provider.provider_id())
       opts = Keyword.merge(credentials, reasoning_effort: :high, max_tokens: 512)
       {:ok, request} = provider.prepare_request(:chat, model, context, opts)
-      request = Req.Steps.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = ReqLLM.Test.Helpers.decoded_request_body(request)
       assert body["thinking"]["type"] == "adaptive"
       assert body["output_config"]["effort"] == "high"
       assert body["max_tokens"] == 512
 
-      {:ok, request} = provider.attach_stream(model, context, opts, ReqLLM.Finch)
-      body = Jason.decode!(request.body)
-      assert body["thinking"]["type"] == "adaptive"
-      assert body["output_config"]["effort"] == "high"
-      assert body["max_tokens"] == 512
+      {:ok, stream_request} =
+        provider.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+      stream_body = ReqLLM.Test.Helpers.decoded_request_body(stream_request)
+      assert stream_body["thinking"]["type"] == "adaptive"
+      assert stream_body["output_config"]["effort"] == "high"
+      assert stream_body["max_tokens"] == 512
     end
   end
 

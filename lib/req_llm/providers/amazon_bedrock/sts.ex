@@ -25,6 +25,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
       )
   """
 
+  alias ReqLLM.HTTP.Operation
+  alias ReqLLM.HTTP.Response
+  alias ReqLLM.Providers.AmazonBedrock.Auth
   alias ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter
 
   @doc """
@@ -36,10 +39,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
     * `:role_session_name` (required) - Name for the role session
     * `:access_key_id` (required) - AWS access key ID of the caller
     * `:secret_access_key` (required) - AWS secret access key of the caller
+    * `:session_token` - Optional AWS session token when chaining from temporary credentials
     * `:region` - AWS region (default: "us-east-1")
     * `:duration_seconds` - Session duration in seconds (default: 3600, max: 43200)
     * `:external_id` - External ID for role assumption
     * `:policy` - IAM policy to further restrict permissions (JSON string)
+    * `:http_options` - Optional `ReqLLM.HTTP.Client` options (including `:adapter`)
 
   ## Returns
 
@@ -62,6 +67,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
       #   expiration: ~U[2025-10-14 12:00:00Z]
       # }
   """
+  @spec assume_role(keyword()) :: {:ok, map()} | {:error, term()}
   def assume_role(opts) do
     with {:ok, validated_opts} <- validate_options(opts),
          {:ok, response_body} <- call_sts(validated_opts) do
@@ -69,7 +75,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
     end
   end
 
-  # Validate required options
   defp validate_options(opts) do
     required = [:role_arn, :role_session_name, :access_key_id, :secret_access_key]
 
@@ -85,46 +90,46 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
     end
   end
 
-  # Call AWS STS AssumeRole API
   defp call_sts(opts) do
     region = Keyword.get(opts, :region, "us-east-1")
     endpoint = "https://sts.#{region}.amazonaws.com/"
+    body = opts |> build_params() |> URI.encode_query()
 
-    # Build form parameters for AssumeRole
-    params = build_params(opts)
-    body = URI.encode_query(params)
+    with {:ok, http_options} <- Operation.fetch_http_options(opts) do
+      creds =
+        AWSAuthAdapter.credentials_struct(
+          access_key_id: opts[:access_key_id],
+          secret_access_key: opts[:secret_access_key],
+          session_token: opts[:session_token],
+          region: region
+        )
 
-    # Build request
-    headers = [
-      {"Content-Type", "application/x-www-form-urlencoded"},
-      {"Host", "sts.#{region}.amazonaws.com"}
-    ]
-
-    # Sign request with AWS SigV4
-    signed_headers =
-      sign_sts_request(
-        opts[:access_key_id],
-        opts[:secret_access_key],
-        region,
-        endpoint,
-        headers,
-        body
+      [
+        method: :post,
+        url: endpoint,
+        headers: [{"content-type", "application/x-www-form-urlencoded"}],
+        body: body,
+        before_attempt: Auth.sigv4_before_attempt(creds, service: "sts", region: region),
+        decode_body: false,
+        retry: false
+      ]
+      |> Operation.build_request()
+      |> Operation.execute(
+        [
+          http_options: http_options,
+          opts: opts,
+          on_transport_error: &{:http_error, &1}
+        ],
+        &handle_sts_response/1
       )
-
-    # Make HTTP request (disable auto-decode to get raw XML)
-    case Req.post(endpoint, headers: signed_headers, body: body, raw: true, redirect: false) do
-      {:ok, %{status: 200, body: response_body}} ->
-        {:ok, response_body}
-
-      {:ok, %{status: status, body: response_body}} ->
-        {:error, {:sts_api_error, status, response_body}}
-
-      {:error, reason} ->
-        {:error, {:http_error, reason}}
     end
   end
 
-  # Build STS AssumeRole query parameters
+  defp handle_sts_response(%Response{status: 200, body: response_body}), do: {:ok, response_body}
+
+  defp handle_sts_response(%Response{status: status, body: response_body}),
+    do: {:error, {:sts_api_error, status, response_body}}
+
   defp build_params(opts) do
     base_params = [
       {"Action", "AssumeRole"},
@@ -133,7 +138,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
       {"RoleSessionName", opts[:role_session_name]}
     ]
 
-    # Add optional parameters
     base_params
     |> maybe_add_param("DurationSeconds", opts[:duration_seconds])
     |> maybe_add_param("ExternalId", opts[:external_id])
@@ -142,26 +146,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
 
   defp maybe_add_param(params, _key, nil), do: params
   defp maybe_add_param(params, key, value), do: params ++ [{key, to_string(value)}]
-
-  defp sign_sts_request(access_key_id, secret_access_key, region, url, headers, body) do
-    creds =
-      AWSAuthAdapter.credentials_struct(
-        access_key_id: access_key_id,
-        secret_access_key: secret_access_key,
-        region: region
-      )
-
-    headers_map = Map.new(headers, fn {k, v} -> {String.downcase(k), v} end)
-
-    AWSAuthAdapter.sign_authorization_header(
-      creds,
-      "POST",
-      url,
-      "sts",
-      headers: headers_map,
-      payload: body
-    )
-  end
 
   @doc """
   Parse AWS STS AssumeRole XML response into credentials.
@@ -173,6 +157,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
       xml = "<AssumeRoleResponse>...</AssumeRoleResponse>"
       {:ok, creds} = STS.parse_credentials(xml)
   """
+  @spec parse_credentials(String.t()) :: {:ok, map()} | {:error, term()}
   def parse_credentials(xml_body) when is_binary(xml_body) do
     access_key_id = extract_text(xml_body, "AccessKeyId")
     secret_access_key = extract_text(xml_body, "SecretAccessKey")

@@ -68,6 +68,11 @@ defmodule ReqLLM.Providers.ElevenLabs do
   - `keyterms`
   """
 
+  import ReqLLM.Provider.Utils, only: [maybe_put: 3]
+
+  alias ReqLLM.Provider.HTTPRequest
+  alias ReqLLM.Provider.Options
+
   use ReqLLM.Provider,
     id: :elevenlabs,
     default_base_url: "https://api.elevenlabs.io",
@@ -85,8 +90,9 @@ defmodule ReqLLM.Providers.ElevenLabs do
 
   @impl ReqLLM.Provider
   def prepare_request(:speech, model_spec, text, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec) do
-      http_opts = Keyword.get(opts, :req_http_options, [])
       voice = Keyword.get(opts, :voice, @default_voice)
       output_format = Keyword.get(opts, :output_format, :mp3)
       language = Keyword.get(opts, :language)
@@ -94,7 +100,6 @@ defmodule ReqLLM.Providers.ElevenLabs do
       timeout = Keyword.get(opts, :receive_timeout, 120_000)
 
       api_key = ReqLLM.Keys.get!(model, opts)
-
       format_string = Map.get(@format_mapping, output_format, "mp3_44100_128")
 
       body =
@@ -102,40 +107,39 @@ defmodule ReqLLM.Providers.ElevenLabs do
         |> maybe_put(:language_code, language)
         |> maybe_put_voice_settings(provider_options)
 
-      request =
-        Req.new(
-          [
-            url: "/v1/text-to-speech/#{voice}",
-            method: :post,
-            base_url: Keyword.get(opts, :base_url, default_base_url()),
-            params: [output_format: format_string],
-            receive_timeout: timeout,
-            body: Jason.encode!(body),
-            decode_body: false
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.put_header("content-type", "application/json")
-        |> Req.Request.put_header("xi-api-key", api_key)
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> ReqLLM.Step.Error.attach()
-        |> ReqLLM.Step.Telemetry.attach(
-          model,
-          opts
-          |> Keyword.put(:operation, :speech)
-          |> Keyword.put(:text, text)
-          |> Keyword.put(:voice, voice)
-          |> Keyword.put(:output_format, output_format)
-          |> Keyword.put(:language, language)
-        )
-        |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
+      headers = [
+        {"content-type", "application/json"},
+        {"xi-api-key", api_key}
+      ]
 
-      {:ok, request}
+      private =
+        HTTPRequest.base_private(__MODULE__, model, :speech, opts, %{
+          text: text,
+          voice: voice,
+          output_format: output_format,
+          language: language
+        })
+
+      {:ok,
+       HTTPRequest.build(
+         method: :post,
+         base_url: Keyword.get(opts, :base_url, default_base_url()),
+         url: "/v1/text-to-speech/#{voice}",
+         params: [output_format: format_string],
+         headers: headers,
+         opts: opts,
+         default_timeout: timeout,
+         default_pool_timeout: true,
+         request_options: %{json: body, decode_body: false},
+         private: private
+       )}
     end
   end
 
   def prepare_request(:transcription, model_spec, audio_data, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec) do
-      http_opts = Keyword.get(opts, :req_http_options, [])
       media_type = Keyword.get(opts, :media_type, "audio/mpeg")
       language = Keyword.get(opts, :language)
       provider_options = normalize_provider_options(Keyword.get(opts, :provider_options, []))
@@ -153,31 +157,26 @@ defmodule ReqLLM.Providers.ElevenLabs do
         |> maybe_add_multipart_part(:language_code, language)
         |> maybe_add_transcription_parts(provider_options)
 
-      request =
-        Req.new(
-          [
-            url: "/v1/speech-to-text",
-            method: :post,
-            base_url: Keyword.get(opts, :base_url, default_base_url()),
-            params: transcription_query_params(provider_options),
-            receive_timeout: timeout,
-            form_multipart: form_parts
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.put_header("xi-api-key", api_key)
-        |> ReqLLM.Step.Retry.attach(opts)
-        |> ReqLLM.Step.Error.attach()
-        |> ReqLLM.Step.Telemetry.attach(
-          model,
-          opts
-          |> Keyword.put(:operation, :transcription)
-          |> Keyword.put(:audio_bytes, byte_size(audio_data))
-          |> Keyword.put(:media_type, media_type)
-          |> Keyword.put(:language, language)
-        )
-        |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
+      private =
+        HTTPRequest.base_private(__MODULE__, model, :transcription, opts, %{
+          audio_bytes: byte_size(audio_data),
+          media_type: media_type,
+          language: language
+        })
 
-      {:ok, request}
+      {:ok,
+       HTTPRequest.build(
+         method: :post,
+         base_url: Keyword.get(opts, :base_url, default_base_url()),
+         url: "/v1/speech-to-text",
+         params: transcription_query_params(provider_options),
+         headers: [{"xi-api-key", api_key}],
+         opts: opts,
+         default_timeout: timeout,
+         default_pool_timeout: true,
+         request_options: %{form_multipart: form_parts},
+         private: private
+       )}
     end
   end
 
@@ -185,12 +184,10 @@ defmodule ReqLLM.Providers.ElevenLabs do
     {:error,
      ReqLLM.Error.Invalid.Parameter.exception(
        parameter:
-         "operation: #{inspect(operation)} is not supported by ElevenLabs. Only :speech and :transcription are supported."
+         "operation: #{inspect(operation)} is not supported by ElevenLabs. " <>
+           "Only :speech and :transcription are supported."
      )}
   end
-
-  defp maybe_put(map, _key, nil), do: map
-  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   defp normalize_provider_options(opts) when is_map(opts), do: Map.to_list(opts)
   defp normalize_provider_options(opts) when is_list(opts), do: opts
@@ -245,4 +242,13 @@ defmodule ReqLLM.Providers.ElevenLabs do
   end
 
   defp maybe_put_voice_settings(body, _), do: body
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:speech, :transcription]
 end

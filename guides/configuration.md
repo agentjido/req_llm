@@ -39,7 +39,7 @@ config :req_llm,
 
   # JSON Schema validator cache
   schema_cache_max_bytes: 16 * 1024 * 1024,
-  schema_cache_eviction_strategy: ReqLLM.Schema.EvictionStrategy.FIFO,
+  schema_cache_max_entries: 512,
 
   # Debugging
   debug: false                       # Enable verbose logging
@@ -47,50 +47,20 @@ config :req_llm,
 
 ## JSON Schema Validator Cache
 
-ReqLLM caches compiled JSON Schema validators in ETS. The cache uses the full
-schema as its key, records insertion and access order with monotonic sequences,
-and limits retained ETS memory to 16 MiB by default. Cache hits update the
-last-access sequence without rebuilding the validator.
-
-The default FIFO strategy removes the entry with the oldest insertion sequence:
+ReqLLM caches compiled JSON Schema validators in ETS keyed by the full schema.
+By default, it retains up to 16 MiB (`:schema_cache_max_bytes`) and 512 entries
+(`:schema_cache_max_entries`):
 
 ```elixir
 config :req_llm,
   schema_cache_max_bytes: 16 * 1024 * 1024,
-  schema_cache_eviction_strategy: ReqLLM.Schema.EvictionStrategy.FIFO
+  schema_cache_max_entries: 512
 ```
 
-Use the built-in LRU strategy to remove the entry with the oldest access
-sequence:
-
-```elixir
-config :req_llm,
-  schema_cache_eviction_strategy: ReqLLM.Schema.EvictionStrategy.LRU
-```
-
-Applications can implement `ReqLLM.Schema.EvictionStrategy` when they need a
-different policy. The callback receives schema metadata, not the compiled
-validator or ETS table:
-
-```elixir
-defmodule MyApp.SchemaEviction do
-  @behaviour ReqLLM.Schema.EvictionStrategy
-
-  @impl true
-  def select_victim(entries) do
-    Enum.min_by(entries, & &1.inserted_at)
-  end
-end
-
-config :req_llm,
-  schema_cache_eviction_strategy: MyApp.SchemaEviction
-```
-
-The callback must return one entry from the supplied list. ReqLLM falls back to
-FIFO if the callback fails or returns an unknown entry. Eviction continues until
-the table is below `:schema_cache_max_bytes` or has no entries. A value of zero
-keeps compiled validators for the active validation call but does not retain
-them in the cache.
+When either limit is reached (or after inserting an entry that pushes the table
+over `:schema_cache_max_bytes`), ReqLLM clears the cache table. A
+`:schema_cache_max_bytes` value of `0` keeps compiled validators for the active
+validation call without retaining them in the cache.
 
 ## Canonical Reasoning Options
 
@@ -127,7 +97,7 @@ retain their current behavior.
 
 ## Provider Option Namespaces
 
-ReqLLM 1.x accepts both the existing flat `provider_options` shape and an
+ReqLLM accepts both the existing flat `provider_options` shape and an
 additive provider-keyed shape. Existing calls remain valid and do not warn when
 their flat options are unambiguous:
 
@@ -172,7 +142,9 @@ ReqLLM.generate_text(
     azure: [reasoning_summary: "auto"]
   ]
 )
-``` Do not use `openai:` or `google:` merely
+```
+
+Do not use `openai:` or `google:` merely
 because the hosted service uses an OpenAI- or Gemini-compatible wire format.
 Foreign namespaces fail before network I/O.
 
@@ -187,7 +159,7 @@ Mixed forms emit an actionable warning by default. Set `on_unsupported: :error`
 to reject an ambiguous mix, or `on_unsupported: :ignore` to apply the same
 precedence without logging. Invalid namespace containers, unknown namespaced
 options, duplicate namespaced keys, and foreign provider namespaces are rejected
-before I/O. ReqLLM 1.x does not reject an otherwise valid call merely because it
+before I/O. ReqLLM does not reject an otherwise valid call merely because it
 uses the legacy flat shape.
 
 ## Timeout Configuration
@@ -210,7 +182,7 @@ ReqLLM.stream_text(model, messages, total_timeout: 120_000)
 ```
 
 Set `total_timeout: :infinity` to disable the total deadline. Omitting the
-option preserves ReqLLM 1.x's unlimited total-call behavior.
+option preserves unlimited total-call behavior.
 
 ### `connect_timeout` (WebSocket default: 10,000ms)
 
@@ -260,7 +232,7 @@ config :req_llm, stream_idle_timeout: 60_000
 ReqLLM.stream_text(model, messages, stream_idle_timeout: 30_000)
 ```
 
-Omitting this option retains the existing ReqLLM 1.x stream-consumer timeout
+Omitting this option retains the stream-consumer timeout
 behavior based on `receive_timeout`. Explicit `stream_idle_timeout: :infinity`
 disables the semantic-progress timer while leaving the transport timeout in
 place.
@@ -283,21 +255,21 @@ ReqLLM.stream_text(model, messages, pool_timeout: 300_000)
 Non-streaming calls use `receive_timeout` as the default connection wait timeout.
 If `receive_timeout` is `:infinity`, the connection wait timeout defaults to 30 seconds.
 `stream_pool_timeout` applies only to streaming calls. Set a non-streaming override
-with `req_http_options`:
+with `http_options`:
 
 ```elixir
 ReqLLM.generate_text(model, messages,
-  req_http_options: [finch: [name: ReqLLM.Finch, pool_timeout: 120_000]]
+  http_options: [finch: [name: ReqLLM.Finch, pool_timeout: 120_000]]
 )
 ```
 
-An explicit `req_http_options[:finch][:pool_timeout]` also takes precedence over
+An explicit `http_options[:finch][:pool_timeout]` (or `http_options[:pool_timeout]`) also takes precedence over
 the default. A non-streaming connection wait timeout returns
 `{:error, %ReqLLM.Error.API.Request{}}`. The error's `cause` contains the Finch
 exception. A finite `total_timeout` can end the call before the connection wait
 timeout expires.
 
-ReqLLM disables HTTP redirects by default to avoid forwarding provider credentials to another origin; set `req_http_options: [redirect: true]` to enable them explicitly.
+ReqLLM disables HTTP redirects by default to avoid forwarding provider credentials to another origin; set `http_options: [redirect: true]` to enable them explicitly.
 
 ### `stream_pool_protocols` (default: `[:http1]`)
 
@@ -492,13 +464,13 @@ config :req_llm,
 {:ok, response} = ReqLLM.stream_text(model, messages, finch_name: MyApp.CustomFinch)
 ```
 
-### HTTP Proxies for Streaming
+### HTTP Proxies and Connection Options
 
-Set connection options for an HTTP stream through `req_http_options`:
+Set connection options for buffered or streaming HTTP requests through `http_options`:
 
 ```elixir
 ReqLLM.stream_text(model, messages,
-  req_http_options: [
+  http_options: [
     connect_options: [
       proxy: {:http, "proxy.example.com", 8080, []},
       proxy_headers: [
@@ -514,19 +486,19 @@ destinations use a `CONNECT` tunnel. TLS certificate checks remain enabled.
 To trust a private certificate authority, add
 `transport_opts: [cacertfile: "/path/to/ca.pem"]` to `connect_options`.
 
-Streaming uses Req's connection options to create a separate Finch pool.
+Both buffered and streaming requests use `connect_options` to create a separate Finch pool.
 Requests with the same settings reuse the pool. Different proxy settings or
 credentials use separate pools. Retries use the same connection settings.
 If a pool stops before request checkout, the stream returns an error or retries
 with the same proxy settings. It does not fall back to a direct connection.
 These options replace the pool's configured connection options and protocols;
 the default protocol is HTTP/1. Requests without `connect_options` use the
-existing pool configuration. This applies to HTTP streaming, including the
-HTTP fallback from WebSocket streaming.
+existing pool configuration. This applies to buffered HTTP requests as well as
+HTTP streaming, including the HTTP fallback from WebSocket streaming.
 
-## Streaming Request Transforms
+## HTTP & Streaming Request Transforms
 
-ReqLLM provides two hooks for modifying a `Finch.Request` struct just before a streaming request is sent (to align with a similar ability present in `Req`) — useful for injecting headers, adding tracing metadata, or other environment-specific concerns.
+ReqLLM provides two hooks for modifying a `Finch.Request` struct just before a request is sent — useful for injecting headers, adding tracing metadata, or other environment-specific concerns.
 
 ### `finch_request_adapter` (config-level)
 
@@ -589,7 +561,11 @@ Keys are loaded with clear precedence: per-request → in-memory → app config 
 
 ### .env Files
 
-By default, `.env` is loaded from the current working directory at startup when Mix is available (`mix run`, `mix test`, `iex -S mix`), and skipped in releases unless `load_dotenv: true` is explicitly configured.
+By default, when the optional `{:dotenvy, "~> 1.2"}` dependency is included in
+your project, `.env` is loaded from the current working directory at startup
+when Mix is available (`mix run`, `mix test`, `iex -S mix`), and skipped in
+releases unless `load_dotenv: true` is explicitly configured. If `:dotenvy` is
+not installed, `.env` loading is skipped.
 
 ```bash
 # .env
@@ -693,8 +669,6 @@ The default is `true`.
 
 ```elixir
 # config/prod.exs
-config :llm_db, compile_embed: true
-
 config :req_llm,
   receive_timeout: 120_000,
   stream_receive_timeout: 120_000,
@@ -708,11 +682,6 @@ config :req_llm,
   telemetry: [payloads: :none],
   load_dotenv: false  # Already the default in releases; also disables loading under Mix.
 ```
-
-Set `compile_embed` in the root application before dependencies compile. This
-embeds the LLMDB catalog in BEAM bytecode and removes catalog file access at
-runtime. Recompile the dependency after each `llm_db` update. ReqLLM cannot set
-this compile-time option for applications that install ReqLLM from Hex.
 
 ## Example: Development Configuration
 

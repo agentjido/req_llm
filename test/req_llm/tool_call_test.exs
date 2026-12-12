@@ -60,17 +60,6 @@ defmodule ReqLLM.ToolCallTest do
     end
   end
 
-  describe "builtin_flag?/1 (deprecated alias)" do
-    test "delegates to flagged_builtin?/1" do
-      builtin_flag? = Function.capture(ToolCall, String.to_atom("builtin_flag?"), 1)
-
-      assert builtin_flag?.(%{builtin?: true}) ==
-               ToolCall.flagged_builtin?(%{builtin?: true})
-
-      refute builtin_flag?.(%{function: %{builtin?: true}})
-    end
-  end
-
   describe "name/1" do
     test "extracts function name from ToolCall" do
       tool_call = ToolCall.new("call_123", "get_weather", "{}")

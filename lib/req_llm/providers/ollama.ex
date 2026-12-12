@@ -28,7 +28,7 @@ defmodule ReqLLM.Providers.Ollama do
   ## Reasoning models
 
   `reasoning_effort` is a **core** ReqLLM option. ReqLLM's default body
-  builder accepts it but does not emit it, so this provider forwards it
+  builder accepts it but does not emit it, so this provider forwards it.
   `"none"` disables thinking entirely for reasoning models. Ollama honors
   this on the `/v1` endpoint; the native `think` flag does not apply there.
 
@@ -46,9 +46,15 @@ defmodule ReqLLM.Providers.Ollama do
 
   use ReqLLM.Provider,
     id: :ollama,
-    default_base_url: "http://localhost:11434/v1"
+    default_base_url: "http://localhost:11434/v1",
+    auth: :none
 
+  alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Evaluation.{Execution, Protocol}
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.Options
 
   @reasoning_efforts [:none, :low, :medium, :high, :max]
   @reasoning_effort_strings Enum.map(@reasoning_efforts, &Atom.to_string/1)
@@ -81,13 +87,15 @@ defmodule ReqLLM.Providers.Ollama do
 
       {:clamped, normalized} ->
         warning =
-          "Ollama reasoning_effort #{inspect(reasoning_effort)} was clamped to #{inspect(normalized)}"
+          "Ollama reasoning_effort #{inspect(reasoning_effort)} was clamped to " <>
+            inspect(normalized)
 
         {Keyword.put(opts, :reasoning_effort, normalized), [warning]}
 
       :unsupported ->
         warning =
-          "Ollama supports reasoning_effort values :none, :low, :medium, :high, and :max; #{inspect(reasoning_effort)} will be ignored"
+          "Ollama supports reasoning_effort values :none, :low, :medium, :high, and :max; " <>
+            "#{inspect(reasoning_effort)} will be ignored"
 
         {opts, [warning]}
     end
@@ -103,7 +111,7 @@ defmodule ReqLLM.Providers.Ollama do
          {:ok, endpoint} <-
            Execution.endpoint(
              model,
-             ReqLLM.Provider.Options.effective_base_url(__MODULE__, model, []),
+             Options.effective_base_url(__MODULE__, model, []),
              opts
            ) do
       contract =
@@ -119,73 +127,26 @@ defmodule ReqLLM.Providers.Ollama do
   end
 
   def prepare_request(:object, model_spec, prompt, opts) do
-    ReqLLM.Provider.Defaults.prepare_json_schema_object_request(
-      __MODULE__,
-      model_spec,
-      prompt,
-      opts
-    )
+    Defaults.prepare_json_schema_object_request(__MODULE__, model_spec, prompt, opts)
   end
 
-  def prepare_request(operation, model_spec, input, opts) do
-    ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
+  def prepare_request(:chat, model_spec, prompt, opts) do
+    Defaults.prepare_chat_request(__MODULE__, model_spec, prompt, opts)
   end
 
-  @doc """
-  Attaches Ollama-specific pipeline steps.
-
-  Unlike OpenAI-compatible providers, Ollama does not require authentication.
-  This override skips the `Authorization: Bearer` header entirely so users
-  do not need to set any API key environment variable.
-  """
-  @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts) do
-    {:ok, %LLMDB.Model{} = model} = ReqLLM.model(model_input)
-
-    if model.provider != provider_id() do
-      raise ReqLLM.Error.Invalid.Provider.exception(provider: model.provider)
-    end
-
-    extra_keys = ReqLLM.Provider.Defaults.extra_option_keys(__MODULE__)
-
-    request
-    |> Req.Request.put_header("content-type", "application/json")
-    |> Req.Request.register_options(extra_keys)
-    |> Req.Request.merge_options(
-      ReqLLM.Provider.Defaults.finch_option(request) ++
-        [model: model.provider_model_id || model.id] ++ user_opts
-    )
-    |> ReqLLM.Step.Retry.attach(user_opts)
-    |> ReqLLM.Step.Error.attach()
-    |> Req.Request.prepend_request_steps(llm_encode_body: &encode_body/1)
-    |> Req.Request.append_response_steps(llm_decode_response: &decode_response/1)
-    |> ReqLLM.Step.Usage.attach(model)
-    |> ReqLLM.Step.Telemetry.attach(model, user_opts)
-    |> ReqLLM.Step.Fixture.maybe_attach(model, user_opts)
+  def prepare_request(:embedding, model_spec, text, opts) do
+    Defaults.prepare_embedding_request(__MODULE__, model_spec, text, opts)
   end
 
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, _finch_name) do
-    operation = opts[:operation] || :chat
+  def prepare_request(operation, _model_spec, _input, _opts) do
+    supported = [:chat, :object, :embedding, :evaluate]
 
-    processed_opts =
-      ReqLLM.Provider.Options.process_stream!(__MODULE__, operation, model, context, opts)
-
-    base_url = ReqLLM.Provider.Options.effective_base_url(__MODULE__, model, processed_opts)
-    url = endpoint_url(base_url, "/chat/completions")
-    body = encode_stream_body(model, context, processed_opts)
-
-    headers =
-      [{"Content-Type", "application/json"}, {"Accept", "text/event-stream"}] ++
-        ReqLLM.Provider.Utils.extract_custom_headers(processed_opts[:req_http_options])
-
-    {:ok, Finch.build(:post, url, headers, body)}
-  rescue
-    error ->
-      {:error,
-       ReqLLM.Error.API.Request.exception(
-         reason: "Failed to build Ollama stream request: #{inspect(error)}"
-       )}
+    {:error,
+     Parameter.exception(
+       parameter:
+         "operation: #{inspect(operation)} not supported by #{inspect(__MODULE__)}. " <>
+           "Supported operations: #{inspect(supported)}"
+     )}
   end
 
   @doc """
@@ -195,15 +156,28 @@ defmodule ReqLLM.Providers.Ollama do
   - `options.num_ctx` — nested under the `options` map (Ollama model parameter)
   - `keep_alive` — top-level field controlling how long the model stays loaded
   - `reasoning_effort` — top-level field controlling thinking (`"none"` disables it).
-    `default_build_body/1` recognizes `reasoning_effort` as an option but does not
+    `default_build_body/4` recognizes `reasoning_effort` as an option but does not
     emit it, so the Ollama provider forwards it here.
   """
   @impl ReqLLM.Provider
-  def build_body(request) do
-    ReqLLM.Provider.Defaults.default_build_body(request)
-    |> maybe_add_num_ctx(request.options[:num_ctx])
-    |> maybe_add_keep_alive(request.options[:keep_alive])
-    |> maybe_add_reasoning_effort(request.options[:reasoning_effort])
+  def build_body(operation, model, input, opts) do
+    provider_opts = opts[:provider_options] || []
+
+    Defaults.default_build_body(operation, model, input, opts)
+    |> maybe_add_num_ctx(opts[:num_ctx] || provider_opts[:num_ctx])
+    |> maybe_add_keep_alive(opts[:keep_alive] || provider_opts[:keep_alive])
+    |> maybe_add_reasoning_effort(opts[:reasoning_effort])
+  end
+
+  @impl ReqLLM.Provider
+  def decode_response(%Request{} = request, %HTTPResponse{} = response) do
+    operation =
+      Request.get_private(request, :operation) || Request.get_option(request, :operation)
+
+    case operation do
+      :evaluate -> Protocol.decode_response(request, response)
+      _other -> Defaults.default_decode_response(request, response)
+    end
   end
 
   defp maybe_add_num_ctx(body, nil), do: body
@@ -236,28 +210,11 @@ defmodule ReqLLM.Providers.Ollama do
 
   defp normalize_reasoning_effort(_effort), do: :unsupported
 
-  defp encode_stream_body(model, context, opts) do
-    req_opts =
-      opts
-      |> Keyword.delete(:finch_name)
-      |> Keyword.put(:model, model.provider_model_id || model.id)
-      |> Keyword.put(:context, context)
-      |> Keyword.put(:stream, true)
+  @doc false
+  @spec resolved_doctor_requirement() :: {:all, []}
+  def resolved_doctor_requirement, do: {:all, []}
 
-    request =
-      Req.new(method: :post, url: "http://localhost")
-      |> Req.Request.register_options(
-        ReqLLM.Provider.Defaults.extra_option_keys(__MODULE__) ++ [:context, :operation]
-      )
-      |> Req.Request.merge_options(req_opts)
-
-    request
-    |> encode_body()
-    |> Req.Steps.encode_body()
-    |> Map.fetch!(:body)
-  end
-
-  defp endpoint_url(base_url, path) do
-    String.trim_trailing(base_url, "/") <> path
-  end
+  @doc false
+  @spec resolved_credential_requirement() :: :none
+  def resolved_credential_requirement, do: :none
 end

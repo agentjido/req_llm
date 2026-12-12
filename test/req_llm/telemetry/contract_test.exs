@@ -50,8 +50,8 @@ defmodule ReqLLM.TelemetryContractTest do
     state = "fixture state"
     questions = %{priority: %{type: :boolean, instructions: "fixture instructions"}}
 
-    Req.Test.stub(__MODULE__.Evaluation, fn conn ->
-      Req.Test.json(conn, %{
+    ReqLLM.HTTP.Test.stub(__MODULE__.Evaluation, fn _req ->
+      ReqLLM.HTTP.Test.json(%{
         "model" => "jev-latest",
         "answers" => %{"priority" => %{"type" => "noul", "noul" => 0.8}},
         "usage" => %{"input_tokens" => 5, "output_tokens" => 0}
@@ -61,7 +61,7 @@ defmodule ReqLLM.TelemetryContractTest do
     assert {:ok, _response} =
              ReqLLM.evaluate("typesafe:jev-latest", state, questions,
                api_key: "fixture-only",
-               req_http_options: [plug: {Req.Test, __MODULE__.Evaluation}]
+               http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__.Evaluation}]
              )
 
     events = collect_events()
@@ -87,8 +87,8 @@ defmodule ReqLLM.TelemetryContractTest do
   test "strict evaluation rejection emits a correlated exception instead of a stop" do
     questions = %{priority: %{type: :boolean, instructions: "Is it urgent?"}}
 
-    plug = fn conn ->
-      Req.Test.json(conn, %{
+    adapter = fn _req ->
+      ReqLLM.HTTP.Test.json(%{
         "model" => "jev-latest",
         "answers" => %{"priority" => %{"type" => "noul", "noul" => 1.1}},
         "usage" => %{}
@@ -100,7 +100,7 @@ defmodule ReqLLM.TelemetryContractTest do
              ReqLLM.evaluate("typesafe:jev-latest", "fixture state", questions,
                api_key: "fixture-only",
                answer_validation: :strict,
-               req_http_options: [plug: plug]
+               http_options: [adapter: adapter]
              )
 
     events = collect_events()
@@ -110,7 +110,7 @@ defmodule ReqLLM.TelemetryContractTest do
     assert exception.metadata.request_id == start.metadata.request_id
     assert exception.metadata.operation == :evaluate
     assert exception.metadata.http_status == 200
-    assert exception.metadata.error == error
+    assert exception.metadata.error == %{error | request_body: nil}
     refute Enum.any?(events, &(&1.name == [:req_llm, :request, :stop]))
   end
 

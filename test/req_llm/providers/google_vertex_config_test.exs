@@ -2,6 +2,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
   use ExUnit.Case, async: false
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.GoogleVertex
 
   @env_vars [
@@ -32,8 +33,8 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
       {:ok, model} = ReqLLM.model("google_vertex:gemini-2.5-pro")
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context_fixture(), [])
 
-      url = URI.to_string(request.url)
-      creds = Req.Request.get_private(request, :gcp_credentials)
+      url = Request.build_url(request)
+      creds = Request.get_private(request, :gcp_credentials)
 
       assert url =~ "us-central1-aiplatform.googleapis.com"
       assert url =~ "projects/config-project"
@@ -47,12 +48,17 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
         "region" => "europe-west4"
       })
 
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
-      {:ok, finch_request} = GoogleVertex.attach_stream(model, context_fixture(), [], nil)
+      model = ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm")
 
-      assert finch_request.path =~ "projects/map-project"
-      assert finch_request.path =~ "locations/europe-west4"
-      assert authorization_header(finch_request) == "Bearer config-token"
+      {:ok, request} =
+        GoogleVertex.prepare_request(:chat, model, context_fixture(), stream: true)
+
+      {:ok, signed_request} = Request.run_before_attempt(request)
+      uri = Request.build_uri(signed_request)
+
+      assert uri.path =~ "projects/map-project"
+      assert uri.path =~ "locations/europe-west4"
+      assert Request.get_header(signed_request, "authorization") == "Bearer config-token"
     end
 
     test "request options override application config" do
@@ -72,8 +78,8 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
 
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context_fixture(), opts)
 
-      url = URI.to_string(request.url)
-      creds = Req.Request.get_private(request, :gcp_credentials)
+      url = Request.build_url(request)
+      creds = Request.get_private(request, :gcp_credentials)
 
       assert url =~ "us-central1-aiplatform.googleapis.com"
       assert url =~ "projects/request-project"
@@ -94,8 +100,8 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
       {:ok, model} = ReqLLM.model("google_vertex:gemini-2.5-pro")
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context_fixture(), [])
 
-      url = URI.to_string(request.url)
-      creds = Req.Request.get_private(request, :gcp_credentials)
+      url = Request.build_url(request)
+      creds = Request.get_private(request, :gcp_credentials)
 
       assert url =~ "us-central1-aiplatform.googleapis.com"
       assert url =~ "projects/config-project"
@@ -110,8 +116,8 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
       {:ok, model} = ReqLLM.model("google_vertex:gemini-2.5-pro")
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context_fixture(), [])
 
-      url = URI.to_string(request.url)
-      creds = Req.Request.get_private(request, :gcp_credentials)
+      url = Request.build_url(request)
+      creds = Request.get_private(request, :gcp_credentials)
 
       assert url =~ "europe-west4-aiplatform.googleapis.com"
       assert url =~ "projects/env-project"
@@ -130,7 +136,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
       {:ok, model} = ReqLLM.model("google_vertex:gemini-2.5-pro")
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context_fixture(), [])
 
-      creds = Req.Request.get_private(request, :gcp_credentials)
+      creds = Request.get_private(request, :gcp_credentials)
 
       assert creds[:service_account_json] == nil
       assert creds[:auth_source] == :adc
@@ -143,7 +149,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
       {:ok, model} = ReqLLM.model("google_vertex:gemini-2.5-pro")
       {:ok, request} = GoogleVertex.prepare_request(:chat, model, context_fixture(), [])
 
-      creds = Req.Request.get_private(request, :gcp_credentials)
+      creds = Request.get_private(request, :gcp_credentials)
 
       assert creds[:region] == "global"
     end
@@ -168,7 +174,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
           provider_options: [access_token: "", service_account_json: ""]
         )
 
-      creds = Req.Request.get_private(request, :gcp_credentials)
+      creds = Request.get_private(request, :gcp_credentials)
 
       assert creds[:access_token] == nil
       assert creds[:service_account_json] == nil
@@ -186,7 +192,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
           region: "global"
         )
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
 
       assert url =~ "https://aiplatform.googleapis.com"
       assert url =~ "locations/global"
@@ -201,7 +207,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
           region: "us"
         )
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
 
       assert url =~ "https://aiplatform.us.rep.googleapis.com"
       assert url =~ "locations/us/"
@@ -216,7 +222,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
           region: "eu"
         )
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
 
       assert url =~ "https://aiplatform.eu.rep.googleapis.com"
       assert url =~ "locations/eu/"
@@ -231,7 +237,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
           region: "us-east5"
         )
 
-      url = URI.to_string(request.url)
+      url = Request.build_url(request)
 
       assert url =~ "https://us-east5-aiplatform.googleapis.com"
       assert url =~ "locations/us-east5/"
@@ -240,12 +246,6 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
 
   defp context_fixture do
     Context.new([Context.user("Hello")])
-  end
-
-  defp authorization_header(%Finch.Request{headers: headers}) do
-    Enum.find_value(headers, fn {key, value} ->
-      if String.downcase(key) == "authorization", do: value
-    end)
   end
 
   defp restore_application_env(nil), do: Application.delete_env(:req_llm, :google_vertex)

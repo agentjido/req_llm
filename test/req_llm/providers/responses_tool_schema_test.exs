@@ -40,10 +40,12 @@ defmodule ReqLLM.Providers.ResponsesToolSchemaTest do
       opts = Keyword.put(provider_opts, :tools, [tool, strict_tool])
 
       assert {:ok, request} = provider.prepare_request(:chat, model, context, opts)
-      buffered = request |> provider.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      buffered = ReqLLM.Test.Helpers.decoded_request_body(request)
 
-      assert {:ok, request} = provider.attach_stream(model, context, opts, ReqLLM.Finch)
-      streamed = Jason.decode!(request.body)
+      assert {:ok, stream_request} =
+               provider.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+      streamed = ReqLLM.Test.Helpers.decoded_request_body(stream_request)
 
       for body <- [buffered, streamed] do
         assert [%{"type" => "function"} = non_strict, strict] = body["tools"]
@@ -63,7 +65,7 @@ defmodule ReqLLM.Providers.ResponsesToolSchemaTest do
   end
 
   defp provider_config(:azure) do
-    {ReqLLM.model!("azure:gpt-5"),
+    {ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4"),
      [api_key: "test-key", base_url: "https://example.openai.azure.com/openai/v1"]}
   end
 

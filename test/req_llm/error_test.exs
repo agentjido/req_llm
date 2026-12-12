@@ -48,17 +48,14 @@ defmodule ReqLLM.ErrorTest do
 
   describe "API request errors" do
     test "API.Request formats with and without status" do
-      # With status
       error = Error.API.Request.exception(reason: "timeout", status: 408)
       assert_message_format(Error.API.Request, error, "API request failed (408): timeout")
 
-      # Without status
       error = Error.API.Request.exception(reason: "network error", status: nil)
       assert_message_format(Error.API.Request, error, "API request failed: network error")
     end
 
     test "API.Response formats with and without status" do
-      # With status
       error = Error.API.Response.exception(reason: "invalid json", status: 200)
 
       assert_message_format(
@@ -67,7 +64,6 @@ defmodule ReqLLM.ErrorTest do
         "Provider response error (200): invalid json"
       )
 
-      # Without status
       error = Error.API.Response.exception(reason: "parse error", status: nil)
       assert_message_format(Error.API.Response, error, "Provider response error: parse error")
     end
@@ -75,11 +71,9 @@ defmodule ReqLLM.ErrorTest do
 
   describe "message-related errors" do
     test "Invalid.Message formats with and without index" do
-      # With index
       error = Error.Invalid.Message.exception(reason: "empty content", index: 2)
       assert_message_format(Error.Invalid.Message, error, "Message at index 2: empty content")
 
-      # Without index
       error = Error.Invalid.Message.exception(reason: "invalid format", index: nil)
       assert_message_format(Error.Invalid.Message, error, "invalid format")
     end
@@ -94,7 +88,6 @@ defmodule ReqLLM.ErrorTest do
         "Expected a list of messages, got: \"not a list\""
       )
 
-      # Test with nil received
       error = Error.Invalid.MessageList.exception(reason: "test")
 
       assert_message_format(
@@ -113,7 +106,6 @@ defmodule ReqLLM.ErrorTest do
 
       assert_message_format(Error.Invalid.Content, error, expected)
 
-      # Test with nil received
       error = Error.Invalid.Content.exception(reason: "test")
       expected_nil = "Content must be a string or list of ContentPart structs, got: nil"
       assert_message_format(Error.Invalid.Content, error, expected_nil)
@@ -122,11 +114,9 @@ defmodule ReqLLM.ErrorTest do
 
   describe "complex API errors" do
     test "API.SchemaValidation message formatting" do
-      # Custom message
       error = Error.API.SchemaValidation.exception(message: "Custom schema error")
       assert_message_format(Error.API.SchemaValidation, error, "Custom schema error")
 
-      # With path and errors
       error =
         Error.API.SchemaValidation.exception(
           errors: ["Required field missing", "Invalid type"],
@@ -139,7 +129,6 @@ defmodule ReqLLM.ErrorTest do
         "Schema validation failed at $.user.name: Required field missing, Invalid type"
       )
 
-      # Errors only
       error = Error.API.SchemaValidation.exception(errors: ["Error 1", "Error 2", "Error 3"])
 
       assert_message_format(
@@ -148,7 +137,6 @@ defmodule ReqLLM.ErrorTest do
         "Schema validation failed: Error 1, Error 2, Error 3"
       )
 
-      # Error truncation (>3 errors)
       error =
         Error.API.SchemaValidation.exception(errors: ["Error 1", "Error 2", "Error 3", "Error 4"])
 
@@ -156,17 +144,14 @@ defmodule ReqLLM.ErrorTest do
       assert message == "Schema validation failed: Error 1, Error 2, Error 3"
       refute String.contains?(message, "Error 4")
 
-      # Fallback message
       error = Error.API.SchemaValidation.exception([])
       assert_message_format(Error.API.SchemaValidation, error, "Schema validation failed")
     end
 
     test "API.JSONDecode message formatting" do
-      # Custom message
       error = Error.API.JSONDecode.exception(message: "Invalid JSON syntax")
       assert_message_format(Error.API.JSONDecode, error, "JSON decode error: Invalid JSON syntax")
 
-      # With position and partial
       error = Error.API.JSONDecode.exception(partial: "{ \"incomplete\": \"json", position: 23)
 
       assert_message_format(
@@ -175,7 +160,6 @@ defmodule ReqLLM.ErrorTest do
         "JSON decode error at position 23. Partial: { \"incomplete\": \"json..."
       )
 
-      # Partial only
       error = Error.API.JSONDecode.exception(partial: "{ \"incomplete\": \"json")
 
       assert_message_format(
@@ -184,14 +168,12 @@ defmodule ReqLLM.ErrorTest do
         "JSON decode error. Partial: { \"incomplete\": \"json..."
       )
 
-      # Long partial truncation
       long_partial = String.duplicate("a", 100)
       error = Error.API.JSONDecode.exception(partial: long_partial)
       message = Error.API.JSONDecode.message(error)
       assert String.contains?(message, String.slice(long_partial, 0, 50))
       assert String.ends_with?(message, "...")
 
-      # Fallback message
       error = Error.API.JSONDecode.exception([])
       assert_message_format(Error.API.JSONDecode, error, "JSON decode error")
     end

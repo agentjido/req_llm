@@ -1,7 +1,9 @@
 defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Test.Helpers
 
   describe "prepare_request/4 for embedding" do
     setup do
@@ -23,20 +25,17 @@ defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, text, opts)
 
-      assert %Req.Request{} = request
-      assert request.url.path =~ "/model/cohere.embed-english-v3/invoke"
+      assert %Request{} = request
+      assert Request.build_uri(request).path =~ "/model/cohere.embed-english-v3/invoke"
     end
 
     test "preserves inference profile prefix for Cohere embedding model" do
-      output =
-        ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          send(self(), {:model_result, ReqLLM.model("amazon-bedrock:global.cohere.embed-v4:0")})
-        end)
-
-      assert output == ""
-      assert_received {:model_result, {:ok, model}}
-      assert model.id == "cohere.embed-v4"
-      assert is_number(model.cost.input)
+      model = %LLMDB.Model{
+        provider: :amazon_bedrock,
+        id: "cohere.embed-v4",
+        provider_model_id: "global.cohere.embed-v4:0",
+        capabilities: %{embeddings: true}
+      }
 
       text = "Hello, world!"
 
@@ -49,7 +48,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
       {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, text, opts)
 
       assert model.provider_model_id == "global.cohere.embed-v4:0"
-      assert request.url.path == "/model/global.cohere.embed-v4:0/invoke"
+      assert Request.build_uri(request).path == "/model/global.cohere.embed-v4:0/invoke"
     end
 
     test "includes text in Cohere format" do
@@ -63,7 +62,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, text, opts)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["texts"] == ["Test embedding text"]
       assert body["input_type"] == "search_document"
       assert body["embedding_types"] == ["float"]
@@ -80,7 +79,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, texts, opts)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["texts"] == ["First text", "Second text", "Third text"]
     end
 
@@ -96,7 +95,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, text, opts)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["input_type"] == "search_query"
     end
 
@@ -112,7 +111,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, text, opts)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["embedding_types"] == ["float", "int8"]
     end
 
@@ -128,89 +127,78 @@ defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, text, opts)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["truncate"] == "RIGHT"
     end
   end
 
-  describe "attach_embedding/3" do
+  describe "embedding request transport and decoding" do
     setup do
       {:ok, model} = ReqLLM.model("amazon-bedrock:cohere.embed-english-v3")
 
       opts = [
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST",
-        region: "us-east-1",
-        text: "Hello, world!"
+        region: "us-east-1"
       ]
 
       {:ok, model: model, opts: opts}
     end
 
-    test "attaches AWS SigV4 signing", %{model: model, opts: opts} do
-      request = Req.new(url: "/model/cohere.embed-english-v3/invoke", method: :post)
+    test "attaches AWS SigV4 before_attempt signing", %{model: model, opts: opts} do
+      {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, "Hello, world!", opts)
 
-      attached = AmazonBedrock.attach_embedding(request, model, opts)
-
-      assert attached.request_steps[:aws_sigv4] != nil
-    end
-
-    test "routes the request to the configured Finch pool", %{model: model, opts: opts} do
-      request = Req.new(url: "/model/cohere.embed-english-v3/invoke", method: :post)
-
-      attached = AmazonBedrock.attach_embedding(request, model, opts)
-
-      assert attached.options[:finch] == [name: ReqLLM.Application.finch_name()]
+      assert is_list(request.before_attempt)
+      assert length(request.before_attempt) == 1
+      assert {:ok, signed} = Request.run_before_attempt(request)
+      assert Request.get_header(signed, "authorization") =~ "AWS4-HMAC-SHA256"
     end
 
     test "sets content-type header", %{model: model, opts: opts} do
-      request = Req.new(url: "/model/cohere.embed-english-v3/invoke", method: :post)
+      {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, "Hello, world!", opts)
 
-      attached = AmazonBedrock.attach_embedding(request, model, opts)
-
-      headers_map = Map.new(attached.headers)
-      assert headers_map["content-type"] == ["application/json"]
+      assert Request.get_header(request, "content-type") == "application/json"
     end
 
     test "configures base URL with region", %{model: model, opts: opts} do
-      request = Req.new(url: "/model/cohere.embed-english-v3/invoke", method: :post)
+      {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, "Hello, world!", opts)
 
-      attached = AmazonBedrock.attach_embedding(request, model, opts)
-
-      assert attached.options[:base_url] == "https://bedrock-runtime.us-east-1.amazonaws.com"
+      assert Request.build_uri(request).host == "bedrock-runtime.us-east-1.amazonaws.com"
     end
 
     test "uses custom region", %{model: model, opts: opts} do
-      request = Req.new(url: "/model/cohere.embed-english-v3/invoke", method: :post)
       custom_opts = Keyword.put(opts, :region, "eu-west-1")
 
-      attached = AmazonBedrock.attach_embedding(request, model, custom_opts)
+      {:ok, request} =
+        AmazonBedrock.prepare_request(:embedding, model, "Hello, world!", custom_opts)
 
-      assert attached.options[:base_url] == "https://bedrock-runtime.eu-west-1.amazonaws.com"
+      assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
     end
 
-    test "sets model family in options", %{model: model, opts: opts} do
-      request = Req.new(url: "/model/cohere.embed-english-v3/invoke", method: :post)
+    test "sets model family and operation in private metadata", %{model: model, opts: opts} do
+      {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, "Hello, world!", opts)
 
-      attached = AmazonBedrock.attach_embedding(request, model, opts)
-
-      assert attached.options[:model_family] == "cohere"
+      assert Request.get_private(request, :model_family) == "cohere"
+      assert Request.get_private(request, :operation) == :embedding
+      assert Request.get_private(request, :provider_mod) == AmazonBedrock
     end
 
-    test "attaches decode_embedding response step", %{model: model, opts: opts} do
-      request = Req.new(url: "/model/cohere.embed-english-v3/invoke", method: :post)
+    test "decodes embedding response and injects header token usage", %{
+      model: model,
+      opts: opts
+    } do
+      {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, "Hello, world!", opts)
 
-      attached = AmazonBedrock.attach_embedding(request, model, opts)
+      http_resp =
+        Helpers.http_response(
+          200,
+          %{"embeddings" => %{"float" => [[0.1, 0.2, 0.3]]}},
+          [{"x-amzn-bedrock-input-token-count", "7"}]
+        )
 
-      assert attached.response_steps[:llm_decode_embedding] != nil
-    end
-
-    test "attaches usage step", %{model: model, opts: opts} do
-      request = Req.new(url: "/model/cohere.embed-english-v3/invoke", method: :post)
-
-      attached = AmazonBedrock.attach_embedding(request, model, opts)
-
-      assert attached.response_steps[:llm_usage] != nil
+      assert {:ok, decoded} = AmazonBedrock.decode_response(request, http_resp)
+      assert decoded["data"] == [%{"index" => 0, "embedding" => [0.1, 0.2, 0.3]}]
+      assert decoded["usage"] == %{"prompt_tokens" => 7, "total_tokens" => 7}
     end
   end
 

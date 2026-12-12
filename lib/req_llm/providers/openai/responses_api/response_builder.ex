@@ -10,27 +10,82 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
   This fixes:
   - Bug #270: streaming responses lost the `response_id` needed for multi-turn
   - Streaming finish_reason parity: API returns "completed" even with tool calls
+
+  Both paths reduce into one internal ReqLLM.Provider.Reduction value and
+  project it with `to_response/2`. A streamed value is rendered first: only
+  root multi-agent items are kept, reasoning summary parts are separated, the
+  finish reason becomes `:tool_calls` for actionable tool calls, and the
+  compaction replay is kept on the message. A buffered value comes from the
+  Responses body decoder, which renders the output items itself, and projects
+  through `ReqLLM.Provider.Defaults.ResponseBuilder` unchanged.
   """
 
   @behaviour ReqLLM.Provider.ResponseBuilder
+  @behaviour ReqLLM.Provider.Reduction
 
   alias ReqLLM.Provider.Defaults.ResponseBuilder, as: DefaultBuilder
+  alias ReqLLM.Provider.Reduction
+  alias ReqLLM.Providers.OpenAI.MultiAgent
+  alias ReqLLM.Providers.OpenAI.ResponsesAPI
   alias ReqLLM.StreamChunk
   alias ReqLLM.ToolCall
 
   @summary_part_separator "\n\n"
 
-  @impl true
+  @impl ReqLLM.Provider.ResponseBuilder
   def build_response(chunks, metadata, opts) do
-    with {:ok, response} <-
-           DefaultBuilder.build_response(
-             render_summary_boundaries(
-               ReqLLM.Providers.OpenAI.MultiAgent.rendered_chunks(chunks)
-             ),
-             normalize_metadata(chunks, metadata),
-             opts
-           ) do
-      {:ok, preserve_compaction_replay(response, chunks, metadata, opts)}
+    rendered_chunks = render_summary_boundaries(MultiAgent.rendered_chunks(chunks))
+    normalized_metadata = normalize_metadata(chunks, metadata)
+
+    with {:ok, rendered} <-
+           DefaultBuilder.reduce_output(rendered_chunks, normalized_metadata, opts, :stream),
+         {:ok, response} <- DefaultBuilder.to_response(rendered, opts) do
+      {:ok, preserve_compaction_replay(response, chunks, metadata, rendered.context)}
+    end
+  end
+
+  @impl ReqLLM.Provider.Reduction
+  def from_buffered(body, model, opts) do
+    {chunks, metadata} = ResponsesAPI.buffered_output(body, model, Keyword.fetch!(opts, :request))
+
+    DefaultBuilder.reduce_output(
+      chunks,
+      metadata,
+      [context: Keyword.get(opts, :context, %ReqLLM.Context{messages: []}), model: model],
+      :buffered
+    )
+  end
+
+  @impl ReqLLM.Provider.Reduction
+  def to_response(%Reduction{source: :stream} = reduction, opts) do
+    chunks = Reduction.chunks(reduction)
+    rendered_chunks = render_summary_boundaries(MultiAgent.rendered_chunks(chunks))
+    normalized_metadata = normalize_metadata(chunks, reduction.metadata)
+
+    with {:ok, rendered} <-
+           maybe_rereduce_stream(reduction, chunks, rendered_chunks, normalized_metadata),
+         {:ok, response} <- DefaultBuilder.to_response(rendered, opts) do
+      {:ok, preserve_compaction_replay(response, chunks, reduction.metadata, reduction.context)}
+    end
+  end
+
+  def to_response(%Reduction{} = reduction, opts), do: DefaultBuilder.to_response(reduction, opts)
+
+  defp maybe_rereduce_stream(reduction, chunks, rendered_chunks, normalized_metadata) do
+    cond do
+      rendered_chunks != chunks ->
+        DefaultBuilder.reduce_output(
+          rendered_chunks,
+          normalized_metadata,
+          [context: reduction.context, model: reduction.model],
+          :stream
+        )
+
+      normalized_metadata != reduction.metadata ->
+        {:ok, Reduction.finish(reduction, normalized_metadata)}
+
+      true ->
+        {:ok, reduction}
     end
   end
 
@@ -63,14 +118,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
     List.flatten(rendered)
   end
 
-  @doc false
-  @spec build_buffered_response([StreamChunk.t()], map(), keyword()) ::
-          {:ok, ReqLLM.Response.t()} | {:error, term()}
-  def build_buffered_response(chunks, metadata, opts) do
-    DefaultBuilder.build_buffered_response(chunks, metadata, opts)
-  end
-
-  defp preserve_compaction_replay(response, chunks, metadata, opts) do
+  defp preserve_compaction_replay(response, chunks, metadata, context) do
     replay =
       metadata[:responses_replay] ||
         Enum.find_value(Enum.reverse(chunks), & &1.metadata[:responses_replay])
@@ -81,7 +129,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
         | metadata: Map.put(response.message.metadata, :responses_replay, replay)
       }
 
-      ReqLLM.Context.merge_response(Keyword.fetch!(opts, :context), %{response | message: message})
+      ReqLLM.Context.merge_response(context, %{response | message: message})
     else
       response
     end

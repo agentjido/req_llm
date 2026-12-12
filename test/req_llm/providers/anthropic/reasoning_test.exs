@@ -17,7 +17,7 @@ defmodule ReqLLM.Providers.Anthropic.ReasoningTest do
           temperature: 0.0
         )
 
-      decoded = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      decoded = decoded_request_body(request)
 
       assert decoded["model"] == "claude-opus-4-8"
       assert decoded["thinking"] == %{"type" => "adaptive", "display" => "summarized"}

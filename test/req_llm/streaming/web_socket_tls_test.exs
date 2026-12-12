@@ -92,7 +92,7 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
       WebSocketSession.start_link(wrong_host_url,
         headers: [{"authorization", "Bearer test-token"}],
         connect_timeout: 1_000,
-        req_http_options: [connect_options: [transport_opts: [cacerts: cacerts]]]
+        http_options: [connect_options: [transport_opts: [cacerts: cacerts]]]
       )
 
     assert {:error, %WebSockex.ConnError{original: {:tls_alert, _alert}}} =
@@ -102,7 +102,7 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
     assert :ok = WebSocketSession.close(session)
   end
 
-  test "accepts a WebSocket certificate from req_http_options", %{
+  test "accepts a WebSocket certificate from http_options", %{
     url: url,
     cacerts: cacerts
   } do
@@ -110,7 +110,7 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
       WebSocketSession.start_link(url,
         headers: [{"authorization", "Bearer test-token"}],
         connect_timeout: 1_000,
-        req_http_options: [connect_options: [transport_opts: [cacerts: cacerts]]]
+        http_options: [connect_options: [transport_opts: [cacerts: cacerts]]]
       )
 
     assert :ok = WebSocketSession.await_connected(session, 1_000)
@@ -127,7 +127,7 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
     {:ok, session} =
       WebSocketSession.start_link(url,
         connect_timeout: 1_000,
-        req_http_options: [connect_options: [transport_opts: [cacertfile: cacertfile]]]
+        http_options: [connect_options: [transport_opts: [cacertfile: cacertfile]]]
       )
 
     assert :ok = WebSocketSession.await_connected(session, 1_000)

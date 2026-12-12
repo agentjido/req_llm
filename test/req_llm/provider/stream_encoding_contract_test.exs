@@ -1,9 +1,14 @@
 defmodule ReqLLM.Provider.StreamEncodingContractTest do
   use ExUnit.Case, async: true
 
+  @moduletag :capture_log
+
   alias ReqLLM.{Context, Message, Tool}
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message.ContentPart
-  alias ReqLLM.Provider.{Defaults, Options}
+  alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Streaming.FinchClient
+  alias ReqLLM.Test.Helpers
 
   defmodule EncoderFailure do
     use ReqLLM.Provider,
@@ -11,7 +16,10 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
       default_base_url: "https://example.invalid/v1",
       default_env_key: "ISSUE1068_UNUSED_KEY"
 
-    def encode_body(_request), do: raise(ArgumentError, "ISSUE1068_ENCODER_FAILURE")
+    @impl ReqLLM.Provider
+    def build_body(_operation, _model, _input, _opts) do
+      raise(ArgumentError, "ISSUE1068_ENCODER_FAILURE")
+    end
   end
 
   defp tool(name, callback) do
@@ -26,19 +34,20 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
     :exit, reason -> {:exit, reason}
   end
 
-  defp buffered_body(provider, model, context, opts) do
-    request = %Req.Request{
-      method: :post,
-      url: URI.parse("https://example.invalid"),
-      options: Map.new([model: model.id, context: context] ++ opts),
-      private: %{req_llm_model: model}
-    }
+  defp normalize_prepare_result({:ok, %Request{} = request}) do
+    {:ok, request.method, Request.build_url(request), request.headers,
+     Helpers.decoded_request_body(request)}
+  end
 
-    request
-    |> provider.encode_body()
-    |> Req.Steps.encode_body()
-    |> Map.fetch!(:body)
-    |> Jason.decode!()
+  defp normalize_prepare_result({:error, error}) when is_exception(error) do
+    {:error, error.__struct__, Exception.message(error)}
+  end
+
+  defp normalize_prepare_result(other), do: other
+
+  defp buffered_body(provider, model, context, opts) do
+    {:ok, request} = provider.prepare_request(:chat, model, context, opts)
+    Helpers.decoded_request_body(request)
   end
 
   test "encoder rejection returns an error without reducing request content" do
@@ -55,8 +64,8 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
         }
       ])
 
-    assert {:error, error} =
-             Defaults.default_attach_stream(
+    assert {:error, {:build_request_failed, error}} =
+             FinchClient.build_stream_request(
                EncoderFailure,
                model,
                context,
@@ -67,8 +76,9 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
     assert Exception.message(error) =~ "ISSUE1068_ENCODER_FAILURE"
     model = %{model | provider: :cerebras}
 
-    assert {:error, error} =
-             ReqLLM.Providers.Cerebras.attach_stream(
+    assert {:error, {:build_request_failed, error}} =
+             FinchClient.build_stream_request(
+               ReqLLM.Providers.Cerebras,
                model,
                context,
                [api_key: "probe"],
@@ -90,10 +100,16 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
     buffered = buffered_body(ReqLLM.Providers.Cerebras, model, context, opts)
     assert buffered["tools"] |> hd() |> get_in(["function", "strict"]) == true
 
-    assert {:ok, request} =
-             ReqLLM.Providers.Cerebras.attach_stream(model, context, opts, ReqLLM.Finch)
+    assert {:ok, finch_request, _http_context, _canonical_json} =
+             FinchClient.build_stream_request(
+               ReqLLM.Providers.Cerebras,
+               model,
+               context,
+               opts,
+               ReqLLM.Finch
+             )
 
-    streaming = Jason.decode!(request.body)
+    streaming = Jason.decode!(finch_request.body)
     assert streaming["tools"] == buffered["tools"]
   end
 
@@ -111,7 +127,7 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
         api_key: "probe",
         base_url: "https://example.invalid/custom",
         temperature: 0.2,
-        req_http_options: [headers: [{"x-probe", "1"}]]
+        http_options: [headers: [{"x-probe", "1"}]]
       ],
       [api_key: "probe", temperature: :invalid]
     ]
@@ -119,16 +135,18 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
     for provider <- providers, opts <- cases do
       model = %LLMDB.Model{provider: provider.provider_id(), id: "probe"}
       context = Context.new([Context.user("probe")])
+      stream_opts = Keyword.put(opts, :stream, true)
 
       current =
-        stream_result(fn -> provider.attach_stream(model, context, opts, ReqLLM.Finch) end)
+        stream_result(fn ->
+          provider.prepare_request(:chat, model, context, stream_opts)
+          |> normalize_prepare_result()
+        end)
 
       default =
         stream_result(fn ->
-          processed =
-            Options.process_stream!(provider, opts[:operation] || :chat, model, context, opts)
-
-          Defaults.default_attach_stream(provider, model, context, processed, ReqLLM.Finch)
+          Defaults.prepare_request(provider, :chat, model, context, stream_opts)
+          |> normalize_prepare_result()
         end)
 
       assert current == default
@@ -164,10 +182,16 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
       opts = [api_key: "probe", tools: [tool]]
       buffered = buffered_body(ReqLLM.Providers.Cerebras, model, context, opts)
 
-      assert {:ok, request} =
-               ReqLLM.Providers.Cerebras.attach_stream(model, context, opts, ReqLLM.Finch)
+      assert {:ok, finch_request, _http_context, _canonical_json} =
+               FinchClient.build_stream_request(
+                 ReqLLM.Providers.Cerebras,
+                 model,
+                 context,
+                 opts,
+                 ReqLLM.Finch
+               )
 
-      assert Jason.decode!(request.body)["tools"] == buffered["tools"]
+      assert Jason.decode!(finch_request.body)["tools"] == buffered["tools"]
       function = hd(buffered["tools"])["function"]
 
       if strict do
@@ -186,23 +210,25 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
       default_base_url: "https://example.invalid",
       default_env_key: "UNUSED_TEST_KEY"
 
-    def encode_body(request) do
-      model = request.private.req_llm_model
-
-      %{
-        request
-        | body: Jason.encode!(%{model_metadata: model.id, stream: request.options.stream})
-      }
+    @impl ReqLLM.Provider
+    def build_body(_operation, model, _input, opts) do
+      %{model_metadata: model.id, stream: Keyword.get(opts, :stream, false)}
     end
   end
 
   test "custom encoders receive the supplied model" do
     model = %LLMDB.Model{provider: :model_encoder, id: "explicit-model"}
 
-    assert {:ok, request} =
-             ModelEncoder.attach_stream(model, Context.new([]), [api_key: "probe"], ReqLLM.Finch)
+    assert {:ok, finch_request, _http_context, _canonical_json} =
+             FinchClient.build_stream_request(
+               ModelEncoder,
+               model,
+               Context.new([]),
+               [api_key: "probe"],
+               ReqLLM.Finch
+             )
 
-    assert Jason.decode!(request.body) == %{
+    assert Jason.decode!(finch_request.body) == %{
              "model_metadata" => "explicit-model",
              "stream" => true
            }
@@ -227,10 +253,16 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
     model = %LLMDB.Model{provider: :mistral, id: "probe"}
     opts = [api_key: "probe", tools: [tool], provider_options: [random_seed: 123]]
 
-    assert {:ok, request} =
-             ReqLLM.Providers.Mistral.attach_stream(model, context, opts, ReqLLM.Finch)
+    assert {:ok, finch_request, _http_context, _canonical_json} =
+             FinchClient.build_stream_request(
+               ReqLLM.Providers.Mistral,
+               model,
+               context,
+               opts,
+               ReqLLM.Finch
+             )
 
-    body = Jason.decode!(request.body)
+    body = Jason.decode!(finch_request.body)
     assert body["random_seed"] == 123
     assert length(body["tools"]) == 1
     assert Enum.any?(hd(body["messages"])["content"], &(&1["type"] == "image_url"))

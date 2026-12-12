@@ -1,7 +1,7 @@
 defmodule ReqLLM.MixProject do
   use Mix.Project
 
-  @version "1.32.0"
+  @version "2.0.0"
   @source_url "https://github.com/agentjido/req_llm"
 
   def project do
@@ -13,19 +13,12 @@ defmodule ReqLLM.MixProject do
       deps: deps(),
       aliases: aliases(),
       elixirc_paths: elixirc_paths(Mix.env()),
-      # Test coverage
       test_coverage: [tool: ExCoveralls, export: "cov", exclude: [:coverage]],
-
-      # Dialyzer configuration
       dialyzer: [
         plt_add_apps: [:mix, :llm_db],
         exclude_paths: ["test/support"]
       ],
-
-      # Package
       package: package(),
-
-      # Documentation
       name: "ReqLLM",
       source_url: @source_url,
       homepage_url: @source_url,
@@ -50,9 +43,9 @@ defmodule ReqLLM.MixProject do
           "guides/usage-and-billing.md",
           "guides/image-generation.md",
           "guides/rerank.md",
+          "guides/evaluation.md",
           "guides/model-metadata.md",
           "guides/model-support.md",
-          "guides/v2-migration-audit.md",
           "guides/getting-started.livemd",
           "guides/image-generation.livemd",
           "guides/livebook-model-picker.livemd",
@@ -105,9 +98,9 @@ defmodule ReqLLM.MixProject do
             "guides/usage-and-billing.md",
             "guides/image-generation.md",
             "guides/rerank.md",
+            "guides/evaluation.md",
             "guides/model-metadata.md",
-            "guides/model-support.md",
-            "guides/v2-migration-audit.md"
+            "guides/model-support.md"
           ],
           Livebooks: [
             "guides/getting-started.livemd",
@@ -159,20 +152,15 @@ defmodule ReqLLM.MixProject do
           ],
           Utilities: [
             ReqLLM.ModelHelpers,
-            ReqLLM.Model.Metadata,
-            ReqLLM.Metadata,
             ReqLLM.Telemetry,
             ReqLLM.Telemetry.OpenTelemetry,
             ReqLLM.OpenTelemetry,
             ReqLLM.OpenTelemetry.Adapter,
             ReqLLM.OpenTelemetry.OTelAdapter,
-            ReqLLM.Capability,
             ReqLLM.Keys,
             ReqLLM.Usage,
             ReqLLM.Error,
-            ReqLLM.Debug,
-            ReqLLM.ParamTransform,
-            ReqLLM.Migration
+            ReqLLM.Debug
           ],
           Livebook: [
             ReqLLM.Kino,
@@ -184,7 +172,6 @@ defmodule ReqLLM.MixProject do
           "Data Structures": [
             ReqLLM.Message,
             ReqLLM.Message.ContentPart,
-            ReqLLM.Message.ReasoningDetails,
             ReqLLM.Response,
             ReqLLM.Response.Stream,
             ReqLLM.StreamResponse,
@@ -196,13 +183,12 @@ defmodule ReqLLM.MixProject do
             ReqLLM.Generation,
             ReqLLM.Embedding
           ],
-          Steps: ~r/ReqLLM\.Step\..*/,
+          HTTP: ~r/ReqLLM\.HTTP\..*/,
           Streaming: [~r/ReqLLM\.Streaming.*/, ReqLLM.StreamServer],
           Transcription: ~r/ReqLLM\.Transcription.*/,
           Speech: ~r/ReqLLM\.Speech.*/,
           "Provider Extension API": [
             ReqLLM.Provider,
-            ReqLLM.Provider.Registry,
             ReqLLM.Provider.Options,
             ReqLLM.Provider.Utils,
             ReqLLM.Providers,
@@ -229,7 +215,8 @@ defmodule ReqLLM.MixProject do
     ]
   end
 
-  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(:test), do: ["lib", "maintainer/lib", "test/support"]
+  defp elixirc_paths(:dev), do: ["lib", "maintainer/lib"]
   defp elixirc_paths(_), do: ["lib"]
 
   # Run "mix help compile.app" to learn about applications.
@@ -241,24 +228,30 @@ defmodule ReqLLM.MixProject do
   end
 
   # Run "mix help deps" to learn about dependencies.
+  defp llm_db_dependency do
+    case System.get_env("LLMDB_CHECKOUT") do
+      nil -> {:llm_db, ">= 2026.11.4 and < 2028.0.0"}
+      path -> {:llm_db, path: path}
+    end
+  end
+
   defp deps do
     [
       {:jason, "~> 1.4"},
-      {:dotenvy, "~> 1.2"},
       {:nimble_options, "~> 1.2"},
-      {:req, "~> 0.7"},
+      {:mime, "~> 2.0"},
       {:finch, "~> 0.24"},
       {:goth, "~> 1.4", optional: true},
       {:ex_aws_auth, "~> 1.6", optional: true},
       {:server_sent_events, "~> 1.1.0"},
       {:splode, "~> 0.3.3"},
-      {:websockex, "~> 0.5.1"},
-      {:zoi, "~> 0.19.0"},
+      {:telemetry, "~> 1.0"},
+      {:websockex, "~> 0.5.1", optional: true},
+      {:zoi, "~> 0.19.0 or ~> 0.20.0"},
       {:jsv, "~> 0.26 and >= 0.26.2"},
-      {:llm_db, ">= 2026.11.4"},
+      llm_db_dependency(),
       {:kino, "~> 0.14", optional: true},
-
-      # Dev/test dependencies
+      {:dotenvy, "~> 1.2", optional: true},
       {:opentelemetry_api, "~> 1.5", only: :test},
       {:bandit, "~> 1.15.0", only: [:dev, :test], runtime: false},
       {:tidewave, "~> 0.9", only: :dev, runtime: false},
@@ -270,15 +263,13 @@ defmodule ReqLLM.MixProject do
       {:websock_adapter, "~> 0.7.0", only: [:dev, :test], runtime: false},
       {:git_ops, "~> 2.12", only: :dev, runtime: false},
       {:git_hooks, "~> 0.9", only: :dev, runtime: false},
-
-      # Optional
       {:igniter, "~> 0.8", optional: true}
     ]
   end
 
   defp package do
     [
-      description: "Composable Elixir library for LLM interactions built on Req & Finch",
+      description: "Composable Elixir library for LLM interactions built on Finch",
       licenses: ["Apache-2.0"],
       maintainers: ["Mike Hostetler"],
       links: %{
@@ -289,7 +280,7 @@ defmodule ReqLLM.MixProject do
         "Website" => "https://agentjido.xyz"
       },
       files:
-        ~w(lib priv mix.exs LICENSE README.md COMPATIBILITY.md CHANGELOG.md CONTRIBUTING.md AGENTS.md usage-rules.md guides .formatter.exs)
+        ~w(lib mix.exs LICENSE README.md COMPATIBILITY.md CHANGELOG.md CONTRIBUTING.md AGENTS.md usage-rules.md guides .formatter.exs)
     ]
   end
 

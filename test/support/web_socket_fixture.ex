@@ -137,15 +137,7 @@ defmodule ReqLLM.Test.WebSocketFixture do
 
   defp finish(:record, model, name, _ref, frames) do
     path = Fixtures.capture_path(model, fixture: name)
-    File.mkdir_p!(Path.dirname(path))
-
-    fixture = %{
-      "format" => "responses_websocket_v1",
-      "request" => %{"url" => "wss://api.openai.com/v1/responses"},
-      "frames" => frames
-    }
-
-    File.write!(path, Jason.encode!(fixture, pretty: true) <> "\n")
+    ReqLLM.FixtureCapture.record(:websocket, path, frames)
   end
 
   defp finish(:replay, model, name, ref, frames) do

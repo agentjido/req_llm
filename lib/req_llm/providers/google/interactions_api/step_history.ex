@@ -48,11 +48,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StepHistory do
 
   def slice_latest_turn_steps(_), do: []
 
-  def slice_latest_turn_steps_with_index(steps) when is_list(steps) do
-    {turn_steps, _resolved_call_ids} = slice_latest_turn_with_resolved(steps)
-    turn_steps
-  end
-
   def slice_latest_turn_with_resolved(steps) when is_list(steps) do
     indexed = Enum.with_index(steps)
 

@@ -1,8 +1,9 @@
 defmodule ReqLLM.Providers.MoonshotAITest do
-  use ReqLLM.ProviderCase, provider: ReqLLM.Providers.MoonshotAI, async: true
+  use ReqLLM.ProviderCase, provider: ReqLLM.Providers.MoonshotAI, async: false
 
   import ExUnit.CaptureIO
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.MoonshotAI
@@ -51,11 +52,9 @@ defmodule ReqLLM.Providers.MoonshotAITest do
       assert {:ok, request} =
                MoonshotAI.prepare_request(:chat, kimi_k3_model(), "Hello", api_key: "test-key")
 
-      assert request.url.path == "/chat/completions"
-      assert request.options[:base_url] == "https://api.moonshot.ai/v1"
-
-      attached = MoonshotAI.attach(request, kimi_k3_model(), api_key: "test-key")
-      assert attached.headers["authorization"] == ["Bearer test-key"]
+      assert request.url == "/chat/completions"
+      assert request.base_url == "https://api.moonshot.ai/v1"
+      assert request_header(request, "authorization") == "Bearer test-key"
     end
   end
 
@@ -156,20 +155,15 @@ defmodule ReqLLM.Providers.MoonshotAITest do
 
   describe "request encoding" do
     test "builds the K3 body without incompatible parameters" do
-      request = %Req.Request{
-        options: [
-          context: context_fixture(),
-          model: "kimi-k3",
+      body =
+        MoonshotAI.build_body(:chat, kimi_k3_model(), context_fixture(),
           stream: false,
           temperature: 0.0,
           top_p: 1.0,
           max_completion_tokens: 4096,
           reasoning_effort: "max"
-        ],
-        private: %{req_llm_model: kimi_k3_model()}
-      }
-
-      body = request |> MoonshotAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        )
+        |> decoded_request_body()
 
       assert body["model"] == "kimi-k3"
       assert body["max_completion_tokens"] == 4096
@@ -200,12 +194,8 @@ defmodule ReqLLM.Providers.MoonshotAITest do
         ReqLLM.Context.new([ReqLLM.Context.user("Weather?")]) |> ReqLLM.Context.append(assistant)
 
       body =
-        %Req.Request{
-          options: [context: context, model: "kimi-k3", stream: false],
-          private: %{req_llm_model: kimi_k3_model()}
-        }
-        |> MoonshotAI.encode_body()
-        |> ReqLLM.Test.Helpers.json_body()
+        MoonshotAI.build_body(:chat, kimi_k3_model(), context, stream: false)
+        |> decoded_request_body()
 
       encoded_assistant = Enum.find(body["messages"], &(&1["role"] == "assistant"))
       assert encoded_assistant["reasoning_content"] == "I should call the weather tool."
@@ -243,19 +233,13 @@ defmodule ReqLLM.Providers.MoonshotAITest do
       }
 
       body =
-        %Req.Request{
-          options: [
-            context: context,
-            model: "kimi-k3",
-            stream: false,
-            tools: [tool],
-            tool_choice: "required",
-            response_format: response_format
-          ],
-          private: %{req_llm_model: kimi_k3_model()}
-        }
-        |> MoonshotAI.encode_body()
-        |> ReqLLM.Test.Helpers.json_body()
+        MoonshotAI.build_body(:chat, kimi_k3_model(), context,
+          stream: false,
+          tools: [tool],
+          tool_choice: "required",
+          response_format: response_format
+        )
+        |> decoded_request_body()
 
       assert body["tool_choice"] == "required"
       assert get_in(body, ["tools", Access.at(0), "function", "strict"]) == true
@@ -266,17 +250,20 @@ defmodule ReqLLM.Providers.MoonshotAITest do
     end
 
     test "builds a streaming body with K3 constraints" do
-      assert {:ok, finch_request} =
-               MoonshotAI.attach_stream(
+      assert {:ok, request} =
+               MoonshotAI.prepare_request(
+                 :chat,
                  kimi_k3_model(),
                  context_fixture(),
-                 [api_key: "test-key", max_tokens: 2048, temperature: 0.2],
-                 ReqLLM.Finch
+                 api_key: "test-key",
+                 stream: true,
+                 max_tokens: 2048,
+                 temperature: 0.2
                )
 
-      body = finch_request.body |> IO.iodata_to_binary() |> Jason.decode!()
+      body = decoded_request_body(request)
 
-      assert finch_request.path == "/v1/chat/completions"
+      assert Request.build_uri(request).path == "/v1/chat/completions"
       assert body["stream"] == true
       assert body["max_completion_tokens"] == 2048
       assert body["reasoning_effort"] == "max"
@@ -288,9 +275,8 @@ defmodule ReqLLM.Providers.MoonshotAITest do
 
   describe "response decoding" do
     test "normalizes non-streaming reasoning_content" do
-      response = %Req.Response{
-        status: 200,
-        body: %{
+      response =
+        http_response(200, %{
           "id" => "chatcmpl-k3",
           "model" => "kimi-k3",
           "choices" => [
@@ -305,17 +291,22 @@ defmodule ReqLLM.Providers.MoonshotAITest do
             }
           ],
           "usage" => %{"prompt_tokens" => 4, "completion_tokens" => 6, "total_tokens" => 10}
-        }
-      }
+        })
 
-      request = %Req.Request{
-        options: [context: context_fixture(), stream: false, id: "moonshotai:kimi-k3"],
-        private: %{req_llm_model: kimi_k3_model()}
-      }
+      request =
+        http_request(
+          private: %{
+            model: kimi_k3_model(),
+            req_llm_model: kimi_k3_model(),
+            context: context_fixture(),
+            operation: :chat,
+            stream: false
+          }
+        )
 
-      {_request, decoded} = MoonshotAI.decode_response({request, response})
-      assert ReqLLM.Response.text(decoded.body) == "Answer"
-      assert ReqLLM.Response.thinking(decoded.body) == "Reasoning"
+      assert {:ok, decoded} = MoonshotAI.decode_response(request, response)
+      assert ReqLLM.Response.text(decoded) == "Answer"
+      assert ReqLLM.Response.thinking(decoded) == "Reasoning"
     end
 
     test "normalizes streaming reasoning_content separately from final content" do

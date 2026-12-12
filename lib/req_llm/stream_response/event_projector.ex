@@ -3,6 +3,7 @@ defmodule ReqLLM.StreamResponse.EventProjector do
 
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.ChunkAccumulator
+  alias ReqLLM.Provider.FinishReason
   alias ReqLLM.Response.OutputItem
   alias ReqLLM.Response.Projection
   alias ReqLLM.StreamChunk
@@ -331,7 +332,7 @@ defmodule ReqLLM.StreamResponse.EventProjector do
       |> value(:finish_reason)
       |> Kernel.||(state.finish_reason)
       |> Kernel.||(ChunkAccumulator.finalize_finish_reason(state.accumulator))
-      |> normalize_finish_reason()
+      |> then(&FinishReason.normalize(:canonical, &1))
 
     event_metadata = terminal_metadata(Map.merge(state.terminal_metadata, metadata))
 
@@ -476,50 +477,4 @@ defmodule ReqLLM.StreamResponse.EventProjector do
   end
 
   defp halt_iterator(_state), do: :ok
-
-  defp normalize_finish_reason(nil), do: :unknown
-
-  defp normalize_finish_reason(reason) when is_atom(reason),
-    do: normalize_finish_reason_atom(reason)
-
-  defp normalize_finish_reason(reason) when is_binary(reason) do
-    case reason do
-      "stop" -> :stop
-      "completed" -> :stop
-      "end_turn" -> :stop
-      "tool_calls" -> :tool_calls
-      "tool_use" -> :tool_calls
-      "length" -> :length
-      "max_tokens" -> :length
-      "max_output_tokens" -> :length
-      "content_filter" -> :content_filter
-      "error" -> :error
-      "cancelled" -> :cancelled
-      "incomplete" -> :incomplete
-      _other -> :unknown
-    end
-  end
-
-  defp normalize_finish_reason(_reason), do: :unknown
-
-  defp normalize_finish_reason_atom(:tool_use), do: :tool_calls
-  defp normalize_finish_reason_atom(:completed), do: :stop
-  defp normalize_finish_reason_atom(:end_turn), do: :stop
-  defp normalize_finish_reason_atom(:max_tokens), do: :length
-  defp normalize_finish_reason_atom(:max_output_tokens), do: :length
-
-  defp normalize_finish_reason_atom(reason)
-       when reason in [
-              :stop,
-              :tool_calls,
-              :length,
-              :content_filter,
-              :error,
-              :cancelled,
-              :incomplete,
-              :unknown
-            ],
-       do: reason
-
-  defp normalize_finish_reason_atom(_reason), do: :unknown
 end

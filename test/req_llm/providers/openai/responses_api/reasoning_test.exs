@@ -1,141 +1,106 @@
 defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
-  import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [build_request: 1, build_response: 2]
+  import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [build_body: 1, decode_response: 2]
 
-  alias ReqLLM.Providers.OpenAI.ResponsesAPI
-
-  describe "encode_body/1" do
+  describe "build_body/4" do
     test "encodes reasoning effort with atom" do
-      request = build_request(reasoning_effort: :medium)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(reasoning_effort: :medium) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"effort" => "medium"}
     end
 
     test "encodes reasoning effort with string" do
-      request = build_request(reasoning_effort: "high")
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(reasoning_effort: "high") |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"effort" => "high"}
     end
 
     test "encodes reasoning effort :none" do
-      request = build_request(reasoning_effort: :none)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(reasoning_effort: :none) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"effort" => "none"}
     end
 
     test "encodes reasoning effort :minimal" do
-      request = build_request(reasoning_effort: :minimal)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(reasoning_effort: :minimal) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"effort" => "minimal"}
     end
 
     test "encodes reasoning effort :xhigh" do
-      request = build_request(reasoning_effort: :xhigh)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(reasoning_effort: :xhigh) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"effort" => "xhigh"}
     end
 
     test "encodes reasoning summary alongside effort" do
-      request = build_request(reasoning_effort: :high, reasoning_summary: "auto")
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [reasoning_effort: :high, reasoning_summary: "auto"]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"effort" => "high", "summary" => "auto"}
     end
 
     test "encodes atom reasoning summary value" do
-      request = build_request(reasoning_effort: :medium, reasoning_summary: :detailed)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [reasoning_effort: :medium, reasoning_summary: :detailed]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"effort" => "medium", "summary" => "detailed"}
     end
 
     test "encodes reasoning summary without effort" do
-      request = build_request(reasoning_summary: "auto")
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(reasoning_summary: "auto") |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"summary" => "auto"}
       refute Map.has_key?(body["reasoning"], "effort")
     end
 
     test "keeps backward-compatible reasoning shape without summary" do
-      request = build_request(reasoning_effort: :low)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(reasoning_effort: :low) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"effort" => "low"}
     end
 
     test "omits reasoning effort when nil" do
-      request = build_request(provider_options: [])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(provider_options: []) |> ReqLLM.Test.Helpers.json_body()
 
       refute Map.has_key?(body, "reasoning")
     end
 
     test "passes explicit include through unchanged" do
       include = ["reasoning.encrypted_content", "file_search_call.results"]
-      request = build_request(provider_options: [include: include])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = Jason.decode!(encoded.body)
+      body = build_body(provider_options: [include: include]) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["include"] == include
     end
 
     test "defaults include for reasoning models" do
-      request = build_request(id: "gpt-5-mini")
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = Jason.decode!(encoded.body)
+      body = build_body(id: "gpt-5-mini") |> ReqLLM.Test.Helpers.json_body()
 
       assert body["include"] == ["reasoning.encrypted_content"]
     end
 
     test "respects empty include override for reasoning models" do
-      request = build_request(id: "gpt-5-mini", provider_options: [include: []])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = Jason.decode!(encoded.body)
+      body =
+        [id: "gpt-5-mini", provider_options: [include: []]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["include"] == []
     end
 
     test "does not default include for non-reasoning Responses models" do
-      request = build_request(id: "gpt-4o-mini")
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = Jason.decode!(encoded.body)
+      body = build_body(id: "gpt-4o-mini") |> ReqLLM.Test.Helpers.json_body()
 
       refute Map.has_key?(body, "include")
     end
   end
 
-  describe "reasoning details - decode_response/1" do
+  describe "reasoning details - decode_response/2" do
     test "decodes reasoning items with summary_text array and populates reasoning_details" do
       response_body = %{
         "id" => "resp_123",
@@ -158,10 +123,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
         "usage" => %{"input_tokens" => 10, "output_tokens" => 50}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
-
-      assert %ReqLLM.Response{} = resp.body
-      assert [reasoning_detail] = resp.body.message.reasoning_details
+      assert {:ok, %ReqLLM.Response{} = response} = decode_response(200, response_body)
+      assert [reasoning_detail] = response.message.reasoning_details
       assert %ReqLLM.Message.ReasoningDetails{} = reasoning_detail
       assert reasoning_detail.text == "Analyzing the problem...\n\n Breaking it down..."
       assert reasoning_detail.signature == "base64_encrypted_content_here"
@@ -179,7 +142,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
                ]
              }
 
-      assert ReqLLM.Response.thinking(resp.body) ==
+      assert ReqLLM.Response.thinking(response) ==
                "Analyzing the problem...\n\n Breaking it down..."
     end
 
@@ -197,9 +160,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [reasoning_detail] = resp.body.message.reasoning_details
+      assert [reasoning_detail] = response.message.reasoning_details
       assert reasoning_detail.text == "Thinking step by step..."
       assert reasoning_detail.encrypted? == false
       assert reasoning_detail.signature == nil
@@ -224,9 +187,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [first, second] = resp.body.message.reasoning_details
+      assert [first, second] = response.message.reasoning_details
       assert first.text == "First thought"
       assert first.index == 0
       assert second.text == "Second thought"
@@ -241,9 +204,9 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert resp.body.message.reasoning_details == nil
+      assert response.message.reasoning_details == nil
     end
 
     test "response with empty reasoning has nil text but retains encrypted_content" do
@@ -261,16 +224,16 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
         "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
       }
 
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
+      assert {:ok, response} = decode_response(200, response_body)
 
-      assert [detail] = resp.body.message.reasoning_details
+      assert [detail] = response.message.reasoning_details
       assert detail.text == nil
       assert detail.signature == "encrypted_data"
       assert detail.encrypted? == true
     end
   end
 
-  describe "reasoning details - encode_body/1" do
+  describe "reasoning details - build_body/4" do
     test "includes reasoning items in input when no previous_response_id" do
       reasoning_detail = %ReqLLM.Message.ReasoningDetails{
         text: "Previous reasoning",
@@ -294,10 +257,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       }
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       assert [reasoning_input | _rest] = body["input"]
       assert reasoning_input["type"] == "reasoning"
@@ -332,9 +292,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       shape = fn body -> Enum.map(body["input"], &(&1["type"] || &1["role"])) end
 
       encode = fn messages ->
-        %ReqLLM.Context{messages: messages}
-        |> then(&build_request(context: &1))
-        |> ResponsesAPI.encode_body()
+        [context: %ReqLLM.Context{messages: messages}]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
       end
 
@@ -393,10 +352,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       }
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["previous_response_id"] == "resp_prev_123"
 
@@ -418,10 +374,11 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       }
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
-      request = build_request(context: context, provider_options: [store: false])
 
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [context: context, provider_options: [store: false]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       refute Map.has_key?(body, "previous_response_id")
       assert body["store"] == false
@@ -435,14 +392,13 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
 
       context = %ReqLLM.Context{messages: [user_msg]}
 
-      request =
-        build_request(
+      body =
+        [
           context: context,
           provider_options: [store: false, previous_response_id: "resp_x"]
-        )
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+        ]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       refute Map.has_key?(body, "previous_response_id")
       assert body["store"] == false
@@ -461,10 +417,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       }
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["previous_response_id"] == "resp_prev_456"
       assert body["store"] == true
@@ -484,15 +437,14 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
 
-      request =
-        build_request(
+      body =
+        [
           id: "gpt-5.3-codex",
           context: context,
           responses_transport: :websocket
-        )
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+        ]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["previous_response_id"] == "resp_prev_codex"
       assert body["store"] == false
@@ -505,10 +457,11 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       }
 
       context = %ReqLLM.Context{messages: [user_msg]}
-      request = build_request(context: context, provider_options: [store: false])
 
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [context: context, provider_options: [store: false]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       refute Map.has_key?(body, "previous_response_id")
       assert body["store"] == false
@@ -539,12 +492,10 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       }
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
-      request = build_request(context: context)
 
       log =
         capture_log(fn ->
-          encoded = ResponsesAPI.encode_body(request)
-          body = ReqLLM.Test.Helpers.json_body(encoded)
+          body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
           refute Enum.any?(body["input"], fn item ->
                    item["type"] == "reasoning"
@@ -574,8 +525,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       context = %ReqLLM.Context{messages: [assistant_msg]}
 
       body =
-        build_request(context: context)
-        |> ResponsesAPI.encode_body()
+        [context: context]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       refute Enum.any?(body["input"], &(&1["type"] == "reasoning"))
@@ -604,10 +555,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       }
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       [reasoning_input | _] = body["input"]
       assert reasoning_input["type"] == "reasoning"
@@ -640,10 +588,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
       }
 
       context = %ReqLLM.Context{messages: [assistant_msg, user_msg]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       assert [reasoning_input | _rest] = body["input"]
       assert reasoning_input["type"] == "reasoning"
@@ -652,36 +597,37 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
     end
   end
 
-  describe "reasoning context and context management - encode_body/1" do
+  describe "reasoning context and context management - build_body/4" do
     test "encodes reasoning context alongside effort" do
-      request =
-        build_request(reasoning_effort: :high, provider_options: [reasoning_context: :all_turns])
-
-      body = request |> ResponsesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body =
+        [reasoning_effort: :high, provider_options: [reasoning_context: :all_turns]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"effort" => "high", "context" => "all_turns"}
     end
 
     test "encodes a string reasoning context without effort" do
-      request = build_request(provider_options: [reasoning_context: "current_turn"])
-
-      body = request |> ResponsesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body =
+        [provider_options: [reasoning_context: "current_turn"]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["reasoning"] == %{"context" => "current_turn"}
     end
 
     test "encodes context_management entries from maps and keyword lists" do
-      request =
-        build_request(
+      body =
+        [
           provider_options: [
             context_management: [
               %{type: "compaction", compact_threshold: 1000},
               [type: "truncation", strategy: "auto"]
             ]
           ]
-        )
-
-      body = request |> ResponsesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        ]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["context_management"] == [
                %{"type" => "compaction", "compact_threshold" => 1000},
@@ -690,9 +636,10 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
     end
 
     test "omits context_management when absent or empty" do
-      request = build_request(provider_options: [context_management: []])
-
-      body = request |> ResponsesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body =
+        [provider_options: [context_management: []]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       refute Map.has_key?(body, "context_management")
     end

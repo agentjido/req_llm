@@ -9,6 +9,8 @@ defmodule ReqLLM.Providers.Google.DecisionsAPI do
   alias ReqLLM.Error.API.Response, as: ResponseError
   alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Evaluation.Codec
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.Utils
 
@@ -29,10 +31,12 @@ defmodule ReqLLM.Providers.Google.DecisionsAPI do
   end
 
   @doc false
-  def decode_response({request, %Req.Response{status: status} = response})
+  @spec decode_response(Request.t(), Response.t()) ::
+          {:ok, ReqLLM.Response.t()} | {:error, Exception.t()}
+  def decode_response(%Request{} = request, %Response{status: status} = response)
       when status in 200..299 do
     body = Utils.ensure_parsed_body(response.body)
-    contract = request.private[request_private_key()]
+    contract = Request.get_private(request, request_private_key())
 
     with :ok <- validate_response(body, contract),
          {:ok, result} <-
@@ -40,18 +44,17 @@ defmodule ReqLLM.Providers.Google.DecisionsAPI do
              body
              |> Map.put("model", contract.model)
              |> Map.put("usage", normalize_usage(body["usage"])),
-             request.private[:req_llm_evaluation_provider] || :google
+             Request.get_private(request, :req_llm_evaluation_provider) || :google
            ) do
       result = put_in(result.provider_meta.raw_response, body)
-      {request, %{response | body: result}}
+      {:ok, result}
     else
-      _ -> response_error(request, response, "Invalid Gemini Decisions response", body)
+      _ -> response_error(response, "Invalid Gemini Decisions response", body)
     end
   end
 
-  def decode_response({request, response}) do
+  def decode_response(%Request{} = _request, %Response{} = response) do
     response_error(
-      request,
       response,
       "Gemini Decisions request failed",
       Utils.ensure_parsed_body(response.body)
@@ -283,8 +286,8 @@ defmodule ReqLLM.Providers.Google.DecisionsAPI do
     }
   end
 
-  defp response_error(request, response, reason, body) do
-    {request,
+  defp response_error(response, reason, body) do
+    {:error,
      ResponseError.exception(reason: reason, status: response.status, response_body: body)}
   end
 

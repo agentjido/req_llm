@@ -10,7 +10,7 @@
 
 > **Join the community!** Come chat about building AI tools with Elixir and coding Elixir with LLMs in [The Swarm: Elixir AI Collective](https://jido.run/discord) Discord server.
 
-A [Req](https://github.com/wojtekmach/req)- and [Finch](https://github.com/sneako/finch)-backed package to call LLM APIs that standardizes requests and responses across providers.
+A [Finch](https://github.com/sneako/finch)-backed Elixir package to call LLM APIs that standardizes requests and responses across providers.
 
 ## Why Req LLM?
 
@@ -19,7 +19,7 @@ LLM APIs are inconsistent. ReqLLM provides a unified, idiomatic Elixir interface
 **Unified architecture:**
 
 - **High-level API** – Vercel AI SDK-inspired functions (`generate_text/3`, `stream_text/3`, `generate_object/4` and more) that normalize requests and responses across providers.
-- **Provider transports** – Req powers request/response calls; Finch powers streaming. Dedicated provider modules or the shared catalog gateway translate model metadata, options, bodies, and responses behind the same public API.
+- **Unified HTTP & streaming transport** – [Finch](https://github.com/sneako/finch) powers both buffered request/response calls and streaming through `ReqLLM.HTTP.Client`. Dedicated provider modules or the shared catalog gateway translate model metadata, options, bodies, and responses behind the same public API.
 
 ### Provider Integrations and Model Support
 
@@ -114,8 +114,6 @@ user's server, so the models do not need LLMDB catalog entries.
 | LM Studio | `lmstudio` | text, embedding | [Guide](guides/lmstudio.md) |
 | vLLM | `vllm` | text | — |
 
-\* _Streaming uses Finch directly due to known Req limitations with SSE responses._
-
 ## Installation
 
 > **Security update:** ReqLLM 1.29.0 fixes
@@ -139,7 +137,7 @@ Add `req_llm` to your list of dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:req_llm, "~> 1.29"}
+    {:req_llm, "~> 2.0"}
   ]
 end
 ```
@@ -150,21 +148,23 @@ Then run:
 mix deps.get
 ```
 
-### Optional Provider Dependencies
+### Optional Dependencies
 
-Two providers rely on external authentication libraries that are **optional** —
-they are not pulled in unless you add them yourself, so most users incur no extra
-dependencies:
+Several features rely on **optional** dependencies — they are not pulled in
+unless you add them yourself, so most users incur no extra dependencies:
 
-| Provider | Add to `deps` | Used for |
+| Feature / Provider | Add to `deps` | Used for |
 | --- | --- | --- |
 | `amazon_bedrock` | `{:ex_aws_auth, "~> 1.6"}` | AWS Signature V4 request signing (IAM credentials, STS, bidirectional streaming) |
 | `google_vertex` | `{:goth, "~> 1.4"}` | Google Cloud OAuth via Application Default Credentials, refresh tokens, workload identity, and the metadata server |
+| `openai` / `openai_codex` WebSocket streaming & Realtime | `{:websockex, "~> 0.5.1"}` | OpenAI Responses WebSocket streaming, Codex WebSocket streaming, and `ReqLLM.OpenAI.Realtime` sessions |
+| `.env` file loading | `{:dotenvy, "~> 1.2"}` | Automatic `.env` loading at startup under Mix (or when `load_dotenv: true`) |
 
-If you use one of these providers without the corresponding dependency, ReqLLM
-raises a clear error telling you which package to add. (Amazon Bedrock's API-key
-auth and Google Vertex's service-account JWT signing do not require these
-libraries.)
+If you use one of the provider or WebSocket features without its corresponding
+dependency, ReqLLM returns or raises a clear error telling you which package to
+add. (Amazon Bedrock's API-key auth, Google Vertex's service-account JWT
+signing, and HTTP/SSE streaming do not require these libraries. When `:dotenvy`
+is not installed, `.env` loading is skipped.)
 
 ## Quick Start
 
@@ -388,8 +388,8 @@ include a built-in model-selection policy.
 
 - **Unified client surface**
   - High-level Vercel-AI style helpers (`generate_text/3`, `stream_text/3`, `generate_object/4`, bang variants)
-  - Req-backed request/response calls and Finch-backed streaming behind the same provider abstraction
-  - Advanced Req request customization available for non-streaming use cases
+  - Finch-backed request/response calls and streaming behind the same provider abstraction
+  - Request customization via `:http_options`, `before_attempt`, `on_finch_request`, and `post_decode` hooks
   - Provider-managed text generation batches with `ReqLLM.Batch`, starting with [Amazon Bedrock](guides/amazon_bedrock.md#batch-inference)
   - Resumable [OpenAI background responses](guides/openai.md#background-responses) with completion-window selection
 
@@ -470,7 +470,7 @@ ReqLLM.generate_text("anthropic:claude-haiku-4-5", "Hello", api_key: "sk-ant-...
 {:ok, response} = ReqLLM.stream_text("anthropic:claude-haiku-4-5", "Story", api_key: "sk-ant-...")
 ```
 
-By default, ReqLLM loads `.env` from the current working directory at startup when Mix is available (`mix run`, `mix test`, `iex -S mix`), and skips it in releases unless `load_dotenv: true` is explicitly configured. To disable loading under Mix as well:
+By default, when the optional `{:dotenvy, "~> 1.2"}` dependency is installed, ReqLLM loads `.env` from the current working directory at startup when Mix is available (`mix run`, `mix test`, `iex -S mix`), and skips it in releases unless `load_dotenv: true` is explicitly configured. To disable loading under Mix as well:
 
 ```elixir
 config :req_llm, load_dotenv: false
@@ -698,37 +698,36 @@ provider and model metadata for both paths.
 
 See the [Adding a Provider Guide](guides/adding_a_provider.md) for detailed implementation instructions.
 
-## Advanced Req Plugin API
+## Low-Level Provider & HTTP Client API
 
-For advanced non-streaming use cases, you can use ReqLLM providers directly as Req plugins. This is the canonical implementation used by `ReqLLM.generate_text/3`:
+For advanced control over headers, retries, timeouts, or connection pools, you can prepare and send `ReqLLM.HTTP.Request` structs directly with `ReqLLM.HTTP.Client`:
 
 ```elixir
-# The canonical pattern from ReqLLM.Generation.generate_text/3
-with {:ok, model} <- ReqLLM.model("anthropic:claude-haiku-4-5"), # Parse model spec
-     {:ok, provider_module} <- ReqLLM.provider(model.provider),        # Get provider module
-     {:ok, request} <- provider_module.prepare_request(:chat, model, "Hello!", temperature: 0.7), # Build Req request
-     {:ok, %Req.Response{body: response}} <- Req.request(request) do   # Execute HTTP request
-  {:ok, response}
+with {:ok, model} <- ReqLLM.model("anthropic:claude-haiku-4-5"),
+     {:ok, provider_module} <- ReqLLM.provider(model.provider),
+     {:ok, request} <- provider_module.prepare_request(:chat, model, "Hello!", temperature: 0.7),
+     {:ok, http_response} <- ReqLLM.HTTP.Client.request(request) do
+  provider_module.decode_response(request, http_response)
 end
 
-# Customize the Req pipeline with additional headers or middleware
 {:ok, model} = ReqLLM.model("anthropic:claude-haiku-4-5")
 {:ok, provider_module} = ReqLLM.provider(model.provider)
 {:ok, request} = provider_module.prepare_request(:chat, model, "Hello!", temperature: 0.7)
 
-# Add custom headers or middleware before sending
 custom_request =
   request
-  |> Req.Request.put_header("x-request-id", "my-custom-id")
-  |> Req.Request.put_header("x-source", "my-app")
+  |> ReqLLM.HTTP.Request.put_header("x-request-id", "my-custom-id")
+  |> ReqLLM.HTTP.Request.put_header("x-source", "my-app")
 
-{:ok, response} = Req.request(custom_request)
+{:ok, http_response} = ReqLLM.HTTP.Client.request(custom_request)
+{:ok, response} = provider_module.decode_response(custom_request, http_response)
 ```
 
-This approach gives you full control over the Req pipeline, allowing you to add custom middleware, modify requests, or integrate with existing Req-based applications. Streaming uses Finch through `stream_text/3`.
+This gives you direct control over `ReqLLM.HTTP.Request` headers, hooks (`before_attempt`, `on_finch_request`, `post_decode`), and Finch pool/adapter configuration while keeping provider encoding and decoding intact. Streaming uses Finch through `stream_text/3`.
 
 ## Documentation
 
+- [Project Documentation](https://github.com/agentjido/req_llm/blob/main/docs/README.md) – contributor decisions, architecture sources, and active plans
 - [Compatibility Policy](COMPATIBILITY.md) – stable, experimental, deprecated, platform, and ReqLLM/Jido contracts
 - [Model Support Evidence](guides/model-support.md) – generated, surface-specific compatibility tiers
 - [Getting Started](guides/getting-started.md) – first call and basic concepts
@@ -751,6 +750,9 @@ This approach gives you full control over the Req pipeline, allowing you to add 
 
 ReqLLM has reached v1.0.0. Its [compatibility policy](COMPATIBILITY.md)
 protects the stable core API while the library continues to improve.
+The [V2 plan](https://github.com/agentjido/req_llm/blob/main/docs/plans/v2-plan.md)
+consolidates the internal architecture while it preserves the public API and
+observable behavior.
 If you run into anything or have suggestions, please open an issue or PR.
 
 ### Test Coverage & Quality Commitment

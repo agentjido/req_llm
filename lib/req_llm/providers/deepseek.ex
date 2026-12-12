@@ -135,13 +135,15 @@ defmodule ReqLLM.Providers.Deepseek do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    provider_opts = request.options[:provider_options] || []
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    provider_opts = opts[:provider_options] || []
+    thinking = opts[:thinking] || provider_opts[:thinking]
 
-    ReqLLM.Provider.Defaults.default_build_body(request)
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
     |> ensure_assistant_reasoning_content()
-    |> maybe_put(:thinking, normalize_thinking(provider_opts[:thinking]))
-    |> maybe_put(:reasoning_effort, request.options[:reasoning_effort])
+    |> maybe_put(:thinking, normalize_thinking(thinking))
+    |> maybe_put(:reasoning_effort, opts[:reasoning_effort])
   end
 
   defp ensure_assistant_reasoning_content(body) do

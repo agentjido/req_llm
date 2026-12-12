@@ -1,6 +1,9 @@
 defmodule ReqLLM.Providers.OpenAIMultiAgentRefusalTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
 
@@ -38,7 +41,7 @@ defmodule ReqLLM.Providers.OpenAIMultiAgentRefusalTest do
   end
 
   test "generate_object retains the valid root object after a child refusal", data do
-    Req.Test.stub(__MODULE__, fn conn -> Req.Test.json(conn, data.body) end)
+    HTTPTest.stub(__MODULE__, fn _req -> HTTPTest.json(data.body) end)
 
     assert {:ok, response} =
              ReqLLM.generate_object(
@@ -47,7 +50,7 @@ defmodule ReqLLM.Providers.OpenAIMultiAgentRefusalTest do
                [name: [type: :string, required: true]],
                api_key: "test-key",
                provider_options: [multi_agent: %{enabled: true}],
-               req_http_options: [plug: {Req.Test, __MODULE__}]
+               http_options: [adapter: {HTTPTest, __MODULE__}]
              )
 
     assert response.object == %{"name" => "Alice"}
@@ -100,12 +103,12 @@ defmodule ReqLLM.Providers.OpenAIMultiAgentRefusalTest do
   end
 
   defp buffered_response(data) do
-    request = %Req.Request{options: %{req_llm_model: data.model}}
+    request = Request.new(options: %{req_llm_model: data.model}, private: %{model: data.model})
 
-    {_, response} =
-      ResponsesAPI.decode_response({request, Req.Response.new(status: 200, body: data.body)})
+    {:ok, response} =
+      ResponsesAPI.decode_response(request, HTTPResponse.new(status: 200, body: data.body))
 
-    response.body
+    response
   end
 
   defp streamed_response(data, mode \\ :deltas) do

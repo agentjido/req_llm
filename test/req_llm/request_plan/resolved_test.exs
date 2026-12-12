@@ -1,11 +1,17 @@
 defmodule ReqLLM.RequestPlan.ResolvedTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.Provider.ResolvedExecution
   alias ReqLLM.Providers
   alias ReqLLM.RequestPlan
+  alias ReqLLM.RequestPlan.Input
 
   defmodule StreamProvider do
     def stream_transport(_model, opts), do: Keyword.fetch!(opts, :selected_transport)
+  end
+
+  defp resolved_input(model, operation, opts \\ []) do
+    %Input{operation: operation, model: model, input: nil, options: opts}
   end
 
   for {operation, provider, provider_module} <- [
@@ -32,7 +38,12 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
       model = LLMDB.Model.new!(%{provider: @provider, id: "custom-model"})
       opts = [receive_timeout: 1234, provider_options: [custom_option: "unchanged"]]
 
-      assert RequestPlan.from_resolved(model, @operation, @provider_module, opts, :req) ==
+      assert RequestPlan.from_input(
+               resolved_input(model, @operation, opts),
+               @provider_module,
+               :finch,
+               operation_policy: false
+             ) ==
                {:ok,
                 %RequestPlan{
                   model: model,
@@ -41,9 +52,16 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
                   provider_module: @provider_module,
                   api_module: @provider_module,
                   surface: :provider,
-                  transport: :req,
+                  transport: :finch,
                   options: opts,
-                  warnings: []
+                  warnings: [],
+                  execution: %ResolvedExecution{
+                    host: @provider,
+                    provider_module: @provider_module,
+                    api_module: @provider_module,
+                    transport: :finch,
+                    result_policy: nil
+                  }
                 }}
     end
   end
@@ -56,13 +74,23 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
         ],
         operation <- [:chat, :object],
         {opts, transport} <- [
-          {[stream: false], :req},
+          {[stream: false], :finch},
           {[stream: true], :finch}
         ] do
       model = ReqLLM.model!(%{provider: provider, id: model_id})
 
-      assert RequestPlan.from_resolved(model, operation, provider_module, opts, transport) ==
-               RequestPlan.build(model, operation, opts)
+      assert RequestPlan.from_input(
+               resolved_input(model, operation, opts),
+               provider_module,
+               transport,
+               operation_policy: false
+             ) ==
+               RequestPlan.from_input(
+                 resolved_input(model, operation, opts),
+                 provider_module,
+                 :declared,
+                 operation_policy: false
+               )
     end
   end
 
@@ -80,13 +108,18 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
         })
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
-               RequestPlan.from_resolved(model, operation, provider_module, [], :req)
+               RequestPlan.from_input(resolved_input(model, operation), provider_module, :finch)
 
       assert parameter ==
                "wire protocol #{inspect(protocol)} is invalid for provider #{inspect(provider)}"
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: ^parameter}} =
-               RequestPlan.build(model, operation)
+               RequestPlan.from_input(
+                 resolved_input(model, operation),
+                 provider_module,
+                 :declared,
+                 operation_policy: false
+               )
     end
   end
 
@@ -106,12 +139,13 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
       opts = [stream: true, provider_options: [openai_stream_transport: :websocket]]
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
-               RequestPlan.from_resolved(model, operation, provider_module, opts, :websocket)
+               RequestPlan.from_input(
+                 resolved_input(model, operation, opts),
+                 provider_module,
+                 :declared
+               )
 
       assert parameter == "WebSocket transport is not supported by #{surface_name}"
-
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: ^parameter}} =
-               RequestPlan.build(model, operation, opts)
     end
   end
 
@@ -126,12 +160,15 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     opts = [provider_options: [openai_stream_transport: :websocket], stream: true]
 
     assert {:ok, plan} =
-             RequestPlan.from_resolved(model, :chat, Providers.OpenAI, opts, :websocket)
+             RequestPlan.from_input(
+               resolved_input(model, :chat, opts),
+               Providers.OpenAI,
+               :declared
+             )
 
     assert plan.surface == :openai_responses
     assert plan.transport == :websocket
     assert plan.options == opts
-    assert {:ok, ^plan} = RequestPlan.build(model, :chat, opts)
   end
 
   test "retains boundary options exactly without merging, sorting, or translating them" do
@@ -145,7 +182,7 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     ]
 
     assert {:ok, plan} =
-             RequestPlan.from_resolved(model, :chat, Providers.Google, opts, :finch)
+             RequestPlan.from_input(resolved_input(model, :chat, opts), Providers.Google, :finch)
 
     assert plan.options == opts
     assert plan.model == model
@@ -161,7 +198,11 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
       })
 
     assert {:ok, plan} =
-             RequestPlan.from_resolved(model, :image, Providers.OpenAI, [stream: true], :finch)
+             RequestPlan.from_input(
+               resolved_input(model, :image, stream: true),
+               Providers.OpenAI,
+               :finch
+             )
 
     assert plan.surface == :provider
     assert plan.api_module == Providers.OpenAI
@@ -172,7 +213,7 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     model = LLMDB.Model.new!(%{provider: :custom_provider, id: "private-model"})
 
     assert {:ok, plan} =
-             RequestPlan.from_resolved(model, :chat, CustomProvider, [], :in_process)
+             RequestPlan.from_input(resolved_input(model, :chat), CustomProvider, :in_process)
 
     assert plan.provider == :custom_provider
     assert plan.provider_module == CustomProvider
@@ -186,7 +227,11 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
 
     for operation <- [:chat, :object] do
       assert {:ok, plan} =
-               RequestPlan.from_resolved(model, operation, Providers.CatalogGateway, [], :req)
+               RequestPlan.from_input(
+                 resolved_input(model, operation),
+                 Providers.CatalogGateway,
+                 :finch
+               )
 
       assert plan.provider == :perplexity
       assert plan.provider_module == Providers.CatalogGateway
@@ -198,7 +243,11 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     model = LLMDB.Model.new!(%{provider: :openai_codex, id: "private-model"})
 
     assert {:ok, plan} =
-             RequestPlan.from_resolved(model, :chat, Providers.OpenAICodex, [], :websocket)
+             RequestPlan.from_input(
+               resolved_input(model, :chat),
+               Providers.OpenAICodex,
+               :websocket
+             )
 
     assert plan.transport == :websocket
     assert plan.surface == :provider
@@ -214,7 +263,9 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
         ] do
       opts = [selected_transport: selected]
 
-      assert {:ok, plan} = RequestPlan.from_stream(model, :chat, StreamProvider, opts)
+      assert {:ok, plan} =
+               RequestPlan.from_input(resolved_input(model, :chat, opts), StreamProvider, :stream)
+
       assert plan.transport == planned
       assert plan.options == opts
       assert plan.provider_module == StreamProvider
@@ -230,12 +281,11 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
       })
 
     assert {:ok, invalid_wire_plan} =
-             RequestPlan.from_resolved_stream(
-               invalid_wire_model,
-               :chat,
+             RequestPlan.from_input(
+               resolved_input(invalid_wire_model, :chat),
                Providers.OpenAI,
-               [],
-               :finch
+               :finch,
+               stream?: true
              )
 
     assert invalid_wire_plan.surface == :provider
@@ -249,11 +299,9 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
       })
 
     assert {:ok, websocket_plan} =
-             RequestPlan.from_resolved_stream(
-               chat_model,
-               :chat,
+             RequestPlan.from_input(
+               resolved_input(chat_model, :chat),
                Providers.OpenAI,
-               [],
                :websocket
              )
 
@@ -265,11 +313,9 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     model = LLMDB.Model.new!(%{provider: :custom_provider, id: "private-model"})
 
     assert {:ok, plan} =
-             RequestPlan.from_resolved_stream(
-               model,
-               :custom_operation,
+             RequestPlan.from_stream_input(
+               resolved_input(model, :custom_operation),
                CustomProvider,
-               [],
                :finch
              )
 
@@ -282,12 +328,12 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     model = LLMDB.Model.new!(%{provider: :openai, id: "custom-model"})
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
-             RequestPlan.from_resolved(model, :unknown, Providers.OpenAI, [], :req)
+             RequestPlan.from_input(resolved_input(model, :unknown), Providers.OpenAI, :finch)
 
     assert parameter == "unsupported request-plan operation: :unknown"
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
-             RequestPlan.from_resolved(model, :image, Providers.OpenAI, [], :udp)
+             RequestPlan.from_input(resolved_input(model, :image), Providers.OpenAI, :udp)
 
     assert parameter == "unsupported request-plan transport: :udp"
   end
@@ -297,7 +343,11 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
 
     for opts <- [%{}, [:invalid], [{"key", true}]] do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
-               RequestPlan.from_resolved(model, :image, Providers.OpenAI, opts, :req)
+               RequestPlan.from_input(
+                 resolved_input(model, :image, opts),
+                 Providers.OpenAI,
+                 :finch
+               )
     end
   end
 end

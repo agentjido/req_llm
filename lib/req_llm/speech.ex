@@ -31,73 +31,41 @@ defmodule ReqLLM.Speech do
 
   """
 
-  alias ReqLLM.Provider.Adapter
-  alias ReqLLM.RequestPlan
-  alias ReqLLM.Runtime
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Operation
+  alias ReqLLM.Provider.Options
   alias ReqLLM.Speech.DetailedResult
   alias ReqLLM.Speech.Result
 
   @output_formats ~w(mp3 opus aac flac wav pcm)a
 
   @base_schema NimbleOptions.new!(
-                 voice: [
-                   type: :string,
-                   doc:
-                     "Voice identifier for speech generation (e.g., \"alloy\", \"echo\", \"nova\")"
-                 ],
-                 speed: [
-                   type: :float,
-                   doc: "Speech speed multiplier (0.25 to 4.0, default 1.0)"
-                 ],
-                 output_format: [
-                   type: {:in, @output_formats},
-                   default: :mp3,
-                   doc: "Audio output format: #{inspect(@output_formats)}"
-                 ],
-                 language: [
-                   type: :string,
-                   doc: "ISO-639-1 language code (e.g., \"en\", \"es\"). Provider support varies."
-                 ],
-                 provider_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc:
-                     "Provider-specific options (e.g., [instructions: \"Speak slowly\"] for gpt-4o-mini-tts)",
-                   default: []
-                 ],
-                 req_http_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Req-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 telemetry: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "ReqLLM telemetry options (for example, [payloads: :raw])",
-                   default: []
-                 ],
-                 receive_timeout: [
-                   type: :pos_integer,
-                   doc: "Timeout for receiving HTTP responses in milliseconds",
-                   default: 120_000
-                 ],
-                 total_timeout: [
-                   type: {:or, [:pos_integer, {:in, [:infinity]}]},
-                   doc: "Optional total model-call timeout in milliseconds, including retries"
-                 ],
-                 max_retries: [
-                   type: :non_neg_integer,
-                   default: 3,
-                   doc:
-                     "Maximum number of retry attempts for transient network errors. Set to 0 to disable retries."
-                 ],
-                 on_unsupported: [
-                   type: {:in, [:warn, :error, :ignore]},
-                   default: :warn,
-                   doc: "How to handle provider option translation warnings"
-                 ],
-                 fixture: [
-                   type: {:or, [:string, {:tuple, [:atom, :string]}]},
-                   doc: "HTTP fixture for testing (provider inferred from model if string)"
-                 ]
+                 [
+                   voice: [
+                     type: :string,
+                     doc:
+                       "Voice identifier for speech generation (e.g., \"alloy\", \"echo\", \"nova\")"
+                   ],
+                   speed: [
+                     type: :float,
+                     doc: "Speech speed multiplier (0.25 to 4.0, default 1.0)"
+                   ],
+                   output_format: [
+                     type: {:in, @output_formats},
+                     default: :mp3,
+                     doc: "Audio output format: #{inspect(@output_formats)}"
+                   ],
+                   language: [
+                     type: :string,
+                     doc:
+                       "ISO-639-1 language code (e.g., \"en\", \"es\"). Provider support varies."
+                   ]
+                 ] ++
+                   Options.common_operation_options(
+                     receive_timeout_default: 120_000,
+                     provider_options_doc:
+                       "Provider-specific options (e.g., [instructions: \"Speak slowly\"] for gpt-4o-mini-tts)"
+                   )
                )
 
   @doc """
@@ -174,35 +142,27 @@ defmodule ReqLLM.Speech do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :speech, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, provider_module} <- Adapter.resolve(model, :speech),
-         {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :speech,
-             model,
-             opts
-           ),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :speech, provider_module, opts, :req),
-         {:ok, request} <- Runtime.prepare(plan, text) do
-      request = maybe_attach_usage(request, model, return_mode)
-      started_at = request_started_at(return_mode)
+    case Operation.prepare(:speech, model_spec, text, opts) do
+      {:ok, request, %{model: model, options: normalized_opts}} ->
+        Operation.execute_timed(
+          request,
+          deadline,
+          return_mode,
+          fn %HTTPResponse{body: body} = response, timings ->
+            result = build_result(body, Keyword.get(normalized_opts, :output_format, :mp3))
 
-      Runtime.execute_prepared(request, deadline, fn
-        %Req.Response{status: status, body: body} = response when status in 200..299 ->
-          result = build_result(body, Keyword.get(opts, :output_format, :mp3))
-          build_return(result, response, model, text, request_timings(started_at), return_mode)
+            Operation.wrap_detailed(return_mode, DetailedResult, result, response, model,
+              include_status: true,
+              timings: timings,
+              sensitive_sources: [%{content: text}]
+            )
+          end,
+          failure: "Speech generation failed",
+          error_body: &parse_error_body/1
+        )
 
-        %Req.Response{status: status, body: body} ->
-          error_body = parse_error_body(body)
-
-          {:error,
-           ReqLLM.Error.API.Request.exception(
-             reason: "HTTP #{status}: Speech generation failed",
-             status: status,
-             response_body: error_body
-           )}
-      end)
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -240,24 +200,6 @@ defmodule ReqLLM.Speech do
     end
   end
 
-  defp maybe_attach_usage(request, model, :detailed) do
-    request =
-      request
-      |> Req.Request.register_options([:operation])
-      |> Req.Request.merge_options(operation: :speech)
-
-    if Keyword.has_key?(request.response_steps, :llm_usage) do
-      request
-    else
-      ReqLLM.Step.Usage.attach(request, model, before: :llm_telemetry_stop)
-    end
-  end
-
-  defp maybe_attach_usage(request, _model, :result), do: request
-
-  defp request_started_at(:detailed), do: System.monotonic_time()
-  defp request_started_at(:result), do: nil
-
   defp build_result(body, output_format) do
     %Result{
       audio: body,
@@ -265,28 +207,6 @@ defmodule ReqLLM.Speech do
       format: to_string(output_format)
     }
   end
-
-  defp build_return(result, _response, _model, _text, _timings, :result), do: {:ok, result}
-
-  defp build_return(result, response, model, text, timings, :detailed) do
-    call_metadata =
-      ReqLLM.CallMetadata.from_req_response(response, model,
-        include_status: true,
-        timings: timings,
-        sensitive_sources: [%{content: text}]
-      )
-
-    {:ok, %DetailedResult{result: result, call_metadata: call_metadata}}
-  end
-
-  defp request_timings(started_at) when is_integer(started_at) do
-    duration = System.monotonic_time() - started_at
-    microseconds = System.convert_time_unit(duration, :native, :microsecond)
-
-    if microseconds > 0, do: %{request_ms: microseconds / 1_000}
-  end
-
-  defp request_timings(nil), do: nil
 
   @format_media_types %{
     mp3: "audio/mpeg",
@@ -304,7 +224,7 @@ defmodule ReqLLM.Speech do
   defp format_to_media_type(_), do: "audio/mpeg"
 
   # When the response is binary (raw audio), error responses might also be
-  # JSON that got decoded by Req's auto-decode step.
+  # JSON that got decoded by the HTTP client's auto-decode step.
   defp parse_error_body(body) when is_map(body), do: body
 
   defp parse_error_body(body) when is_binary(body) do

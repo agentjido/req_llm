@@ -13,16 +13,16 @@ defmodule ReqLLM.Providers.CheaperInferenceTest do
     }
   end
 
-  test "resolves model strings before LLMDB catalog support" do
+  test "resolves model strings through the unverified fallback" do
     warning =
       ExUnit.CaptureIO.capture_io(:stderr, fn ->
-        assert {:ok, model} = ReqLLM.model("cheaperinference:gpt-5.4-mini")
+        assert {:ok, model} = ReqLLM.model("cheaperinference:fixture-unlisted-model")
         assert model.provider == :cheaperinference
-        assert model.id == "gpt-5.4-mini"
-        assert model.model == "gpt-5.4-mini"
+        assert model.id == "fixture-unlisted-model"
+        assert model.model == "fixture-unlisted-model"
       end)
 
-    assert warning =~ "Using unverified model: cheaperinference:gpt-5.4-mini"
+    assert warning =~ "Using unverified model: cheaperinference:fixture-unlisted-model"
   end
 
   test "prepares object requests with a structured-output tool" do
@@ -36,9 +36,9 @@ defmodule ReqLLM.Providers.CheaperInferenceTest do
                compiled_schema: schema
              )
 
-    assert request.url.path == "/chat/completions"
-    assert request.options[:operation] == :object
-    assert [%ReqLLM.Tool{name: "structured_output"}] = request.options[:tools]
+    assert request.url == "/chat/completions"
+    assert request.private[:operation] == :object
+    assert [%ReqLLM.Tool{name: "structured_output"}] = request.private[:options][:tools]
   end
 
   test "rejects every unsupported operation with an accurate error" do

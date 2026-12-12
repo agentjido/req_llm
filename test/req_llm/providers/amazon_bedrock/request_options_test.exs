@@ -3,7 +3,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
 
   import ReqLLM.Test.AmazonBedrockHelpers, only: [bedrock_opts: 1, sparse_adaptive_opus: 0]
 
-  alias ReqLLM.{Context, Providers.AmazonBedrock}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Test.Helpers
 
   describe "adaptive thinking for hosted Claude models" do
     test "encodes adaptive thinking when sparse Opus platform metadata requests reasoning" do
@@ -28,9 +31,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = Helpers.decoded_request_body(request)
       assert body["thinking"] == %{"display" => "summarized", "type" => "adaptive"}
-      assert request.url.path == "/model/us.anthropic.claude-opus-4-7-v1:0/invoke"
+      assert Request.build_uri(request).path == "/model/us.anthropic.claude-opus-4-7-v1:0/invoke"
     end
 
     test "does not auto-enable adaptive thinking without reasoning params" do
@@ -143,8 +146,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert %Req.Request{} = request
-      body = ReqLLM.Test.Helpers.json_body(request)
+      assert %Request{} = request
+      body = Helpers.decoded_request_body(request)
       assert body["service_tier"] == "priority"
     end
 
@@ -213,12 +216,18 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
     test "keeps service_tier in the InvokeModel streaming body" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
       context = Context.new([Context.user("Hello")])
-      opts = [access_key_id: "AKIATEST", secret_access_key: "secretTEST", service_tier: "flex"]
 
-      {:ok, finch_request} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      opts = [
+        stream: true,
+        access_key_id: "AKIATEST",
+        secret_access_key: "secretTEST",
+        service_tier: "flex"
+      ]
 
-      assert finch_request.path =~ "/invoke-with-response-stream"
-      body = Jason.decode!(finch_request.body)
+      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+
+      assert Request.build_uri(request).path =~ "/invoke-with-response-stream"
+      body = Helpers.decoded_request_body(request)
       assert body["service_tier"] == "flex"
       refute Map.has_key?(body, "serviceTier")
     end
@@ -230,8 +239,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert request.url.path =~ "/converse"
-      body = ReqLLM.Test.Helpers.json_body(request)
+      assert Request.build_uri(request).path =~ "/converse"
+      body = Helpers.decoded_request_body(request)
       assert body["serviceTier"] == %{"type" => "flex"}
       refute Map.has_key?(body, "service_tier")
     end
@@ -242,11 +251,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
 
       for provider_options <- [[], [service_tier: "default"]] do
         opts = [api_key: "test-api-key", provider_options: provider_options]
+        stream_opts = Keyword.put(opts, :stream, true)
 
         {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-        {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+        {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-        for body <- [Jason.decode!(request.body), Jason.decode!(stream.body)] do
+        for body <- [
+              Helpers.decoded_request_body(request),
+              Helpers.decoded_request_body(stream)
+            ] do
           refute Map.has_key?(body, "serviceTier")
           refute Map.has_key?(body, "service_tier")
         end
@@ -263,14 +276,18 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
             %{"amazon_bedrock" => %{"use_converse" => true, "service_tier" => "priority"}}
           ] do
         opts = [api_key: "test-api-key", provider_options: provider_options]
+        stream_opts = Keyword.put(opts, :stream, true)
 
         {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-        {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+        {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-        assert request.url.path =~ "/converse"
-        assert stream.path =~ "/converse-stream"
+        assert Request.build_uri(request).path =~ "/converse"
+        assert Request.build_uri(stream).path =~ "/converse-stream"
 
-        for body <- [Jason.decode!(request.body), Jason.decode!(stream.body)] do
+        for body <- [
+              Helpers.decoded_request_body(request),
+              Helpers.decoded_request_body(stream)
+            ] do
           assert body["serviceTier"] == %{"type" => "priority"}
           refute Map.has_key?(body, "service_tier")
         end
@@ -282,15 +299,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
       context = Context.new([Context.user("Hello")])
 
       opts = [
+        stream: true,
         access_key_id: "AKIATEST",
         secret_access_key: "secretTEST",
         service_tier: "reserved"
       ]
 
-      {:ok, finch_request} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert finch_request.path =~ "/converse-stream"
-      body = Jason.decode!(finch_request.body)
+      assert Request.build_uri(request).path =~ "/converse-stream"
+      body = Helpers.decoded_request_body(request)
       assert body["serviceTier"] == %{"type" => "reserved"}
       refute Map.has_key?(body, "service_tier")
     end

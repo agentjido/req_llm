@@ -3,6 +3,7 @@ defmodule ReqLLM.CompactionTest do
 
   alias ReqLLM.Compaction
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
 
@@ -101,6 +102,9 @@ defmodule ReqLLM.CompactionTest do
     end
   end
 
+  defp compaction_model(:azure), do: ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
+  defp compaction_model(:openai), do: "openai:gpt-5.4"
+
   for provider <- [:openai, :azure] do
     test "#{provider} compaction replays the complete returned window" do
       provider = unquote(provider)
@@ -128,17 +132,16 @@ defmodule ReqLLM.CompactionTest do
         @compaction_item
       ]
 
-      Req.Test.stub(__MODULE__, fn conn ->
-        if String.ends_with?(conn.request_path, "/compact") do
-          Req.Test.json(conn, %{"id" => "cmp_response", "output" => output})
+      ReqLLM.HTTP.Test.stub(__MODULE__, fn req ->
+        if String.ends_with?(Request.build_uri(req).path || "", "/compact") do
+          ReqLLM.HTTP.Test.json(%{"id" => "cmp_response", "output" => output})
         else
-          {:ok, body, conn} = Plug.Conn.read_body(conn)
-          request = Jason.decode!(body)
+          request = req.body |> IO.iodata_to_binary() |> Jason.decode!()
           assert Enum.drop(request["input"], -1) == output
           assert List.last(request["input"])["role"] == "user"
           refute Map.has_key?(request, "previous_response_id")
 
-          Req.Test.json(conn, %{
+          ReqLLM.HTTP.Test.json(%{
             "id" => "resp_next",
             "output" => [
               %{
@@ -153,7 +156,7 @@ defmodule ReqLLM.CompactionTest do
         end
       end)
 
-      opts = [api_key: "test-key", req_http_options: [plug: {Req.Test, __MODULE__}]]
+      opts = [api_key: "test-key", http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__}]]
 
       opts =
         opts ++
@@ -163,12 +166,14 @@ defmodule ReqLLM.CompactionTest do
               else: []
           )
 
-      assert {:ok, compacted} = ReqLLM.compact_context("#{provider}:gpt-5.4", "Old", opts)
+      model = compaction_model(provider)
+
+      assert {:ok, compacted} = ReqLLM.compact_context(model, "Old", opts)
       assert compacted.message.metadata.responses_replay == %{provider: provider, items: output}
       assert Compaction.trim(compacted.context) == compacted.context
 
       next = Context.append(compacted.context, Context.user("Continue"))
-      assert {:ok, response} = ReqLLM.generate_text("#{provider}:gpt-5.4", next, opts)
+      assert {:ok, response} = ReqLLM.generate_text(model, next, opts)
       assert ReqLLM.Response.text(response) == "Continued"
     end
   end

@@ -28,7 +28,7 @@ defmodule ReqLLM.ProviderTest.ResponsesContext do
 
       @provider provider
       @model_id ResponsesContext.model_id()
-      @model_spec "#{provider}:#{@model_id}"
+      @model_spec ResponsesContext.model_spec(provider, @model_id)
 
       @tag CompatibilityScenario.tag!(:reasoning_summary)
       @tag model: @model_id
@@ -232,6 +232,16 @@ defmodule ReqLLM.ProviderTest.ResponsesContext do
   @azure_fixture_base_url "https://fixture.openai.azure.com/openai/v1"
 
   @doc false
+  def model_spec(:azure, "gpt-5.4") do
+    if ReqLLM.Test.Env.fixtures_mode() == :replay do
+      ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
+    else
+      "azure:gpt-5.4"
+    end
+  end
+
+  def model_spec(provider, id), do: "#{provider}:#{id}"
+
   def model_id, do: System.get_env("REQ_LLM_RESPONSES_MODEL") || "gpt-5.4"
 
   @doc false

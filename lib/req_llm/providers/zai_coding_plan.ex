@@ -40,58 +40,38 @@ defmodule ReqLLM.Providers.ZaiCodingPlan do
       )
   """
 
+  alias ReqLLM.Providers.Zai.Shared
+
   use ReqLLM.Provider,
     id: :zai_coding_plan,
     default_base_url: "https://api.z.ai/api/coding/paas/v4",
     default_env_key: "ZAI_API_KEY"
 
-  @provider_schema [
-    thinking: [
-      type: :map,
-      doc:
-        ~s(Control thinking/reasoning mode. Set to %{type: "disabled"} to disable or %{type: "enabled"} to enable.)
-    ]
-  ]
+  @provider_schema Shared.provider_schema()
 
-  # Delegate all callbacks to ReqLLM.Providers.ZaiCoder
   @impl ReqLLM.Provider
   def prepare_request(operation, model_spec, input, opts) do
-    ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
+    Shared.prepare_request(__MODULE__, operation, model_spec, input, opts)
   end
 
   @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts) do
-    context = Map.get(request.options, :context)
+  defdelegate build_body(operation, model, input, opts), to: ReqLLM.Providers.ZaiCoder
 
-    default_timeout =
-      if context && Map.get(context, :__thinking_mode__, false) do
-        Application.get_env(:req_llm, :thinking_timeout, 300_000)
-      else
-        Application.get_env(:req_llm, :receive_timeout, 120_000)
-      end
-
-    timeout = Keyword.get(user_opts, :receive_timeout, default_timeout)
-
-    updated_request =
-      request
-      |> Map.update!(:options, fn opts ->
-        opts
-        |> Map.put(:receive_timeout, timeout)
-        |> Map.merge(
-          Map.new(ReqLLM.Provider.Defaults.finch_option(request, pool_timeout: timeout))
-        )
-      end)
-
-    ReqLLM.Provider.Defaults.default_attach(__MODULE__, updated_request, model_input, user_opts)
+  @impl ReqLLM.Provider
+  def decode_response(request, response) do
+    Shared.decode_response(request, response, :zai_coding_plan)
   end
 
-  defdelegate encode_body(request), to: ReqLLM.Providers.ZaiCoder
-
-  defdelegate decode_response(request_response), to: ReqLLM.Providers.ZaiCoder
-
+  @impl ReqLLM.Provider
   defdelegate translate_options(operation, model, opts), to: ReqLLM.Providers.ZaiCoder
 
+  @impl ReqLLM.Provider
   defdelegate extract_usage(data, model), to: ReqLLM.Providers.ZaiCoder
 
+  @impl ReqLLM.Provider
   defdelegate decode_stream_event(event, model), to: ReqLLM.Providers.ZaiCoder
+
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(_model), do: :thinking_toggle
 end

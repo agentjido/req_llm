@@ -3,14 +3,16 @@ defmodule ReqLLM.Providers.OpenRouterTest do
   Provider-level tests for OpenRouter implementation.
 
   Tests the provider contract directly without going through Generation layer.
-  Focus: prepare_request -> attach -> request -> decode pipeline.
+  Focus: prepare_request -> build_body -> decode_response pipeline.
   """
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.OpenRouter, async: true
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.OpenRouter
+  alias ReqLLM.StreamChunk
 
   describe "request preparation & pipeline wiring" do
     test "prepare_request uses JSON payload for transcription" do
@@ -26,11 +28,12 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ]
         )
 
-      body = ReqLLM.Test.Helpers.json_body(request)
+      body = decoded_request_body(request)
 
-      assert request.url.path == "/audio/transcriptions"
+      assert request.url == "/audio/transcriptions"
+      assert Request.build_uri(request).path == "/api/v1/audio/transcriptions"
       assert request.method == :post
-      assert Req.Request.get_header(request, "content-type") == ["application/json"]
+      assert request_header(request, "content-type") == "application/json"
       refute request.options[:form_multipart]
       assert body["model"] == "openai/gpt-4o-mini-transcribe"
       assert body["input_audio"]["data"] == Base.encode64("audio-bytes")
@@ -48,21 +51,18 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
 
-      # Unsupported operation
       {:error, error} = OpenRouter.prepare_request(:unsupported, model, context, [])
       assert %ReqLLM.Error.Invalid.Parameter{} = error
 
-      # Provider mismatch
       {:ok, wrong_model} = ReqLLM.model("xai:grok-3")
 
-      assert_raise ReqLLM.Error.Invalid.Provider, fn ->
-        Req.new() |> OpenRouter.attach(wrong_model, [])
-      end
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               OpenRouter.prepare_request(:chat, wrong_model, context, [])
     end
   end
 
   describe "body encoding & context translation" do
-    test "encode_body strips tool_choice auto from request body" do
+    test "build_body strips tool_choice auto from request body" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
 
@@ -77,18 +77,14 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         )
 
       for auto <- [:auto, "auto"] do
-        mock_request = %Req.Request{
-          options: [
-            context: context,
-            model: model.model,
+        body =
+          OpenRouter.build_body(:chat, model, context,
             stream: false,
             tools: [tool],
             tool_choice: auto
-          ]
-        }
+          )
 
-        updated_request = OpenRouter.encode_body(mock_request)
-        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        decoded = decoded_request_body(body)
 
         assert is_list(decoded["tools"])
 
@@ -97,101 +93,77 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       end
     end
 
-    test "encode_body with streaming includes stream_options without duplicates" do
+    test "build_body with streaming includes stream_options without duplicates" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: true
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = OpenRouter.build_body(:chat, model, context, stream: true)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["stream"] == true
       assert decoded["stream_options"] == %{"include_usage" => true}
     end
 
-    test "encode_body with openrouter_usage option" do
+    test "build_body with openrouter_usage option" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        OpenRouter.build_body(:chat, model, context,
           stream: false,
           openrouter_usage: %{include: true}
-        ]
-      }
+        )
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["usage"] == %{"include" => true}
     end
 
-    test "encode_body with openrouter_plugins option" do
+    test "build_body with openrouter_plugins option" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        OpenRouter.build_body(:chat, model, context,
           stream: false,
           openrouter_plugins: [%{id: "web"}]
-        ]
-      }
+        )
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["plugins"] == [%{"id" => "web"}]
     end
 
-    test "encode_body with multiple openrouter_plugins" do
+    test "build_body with multiple openrouter_plugins" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        OpenRouter.build_body(:chat, model, context,
           stream: false,
           openrouter_plugins: [%{id: "web"}, %{id: "code"}]
-        ]
-      }
+        )
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["plugins"] == [%{"id" => "web"}, %{"id" => "code"}]
     end
 
-    test "encode_body with openrouter_safety_settings option" do
+    test "build_body with openrouter_safety_settings option" do
       {:ok, model} = ReqLLM.model("openrouter:google/gemini-2.5-flash")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        OpenRouter.build_body(:chat, model, context,
           stream: false,
           openrouter_safety_settings: [
             %{category: "HARM_CATEGORY_HARASSMENT", threshold: "OFF"},
             %{category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_ONLY_HIGH"}
           ]
-        ]
-      }
+        )
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["safety_settings"] == [
                %{"category" => "HARM_CATEGORY_HARASSMENT", "threshold" => "OFF"},
@@ -199,21 +171,17 @@ defmodule ReqLLM.Providers.OpenRouterTest do
              ]
     end
 
-    test "encode_body omits safety_settings when openrouter_safety_settings is absent" do
+    test "build_body omits safety_settings when openrouter_safety_settings is absent" do
       {:ok, model} = ReqLLM.model("openrouter:google/gemini-2.5-flash")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [context: context, model: model.model, stream: false]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = OpenRouter.build_body(:chat, model, context, stream: false)
+      decoded = decoded_request_body(body)
 
       refute Map.has_key?(decoded, "safety_settings")
     end
 
-    test "encode_body with file-parser plugin encodes PDF files in OpenRouter format" do
+    test "build_body with file-parser plugin encodes PDF files in OpenRouter format" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       pdf_data = "%PDF test"
 
@@ -225,17 +193,13 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        OpenRouter.build_body(:chat, model, context,
           stream: false,
           openrouter_plugins: [%{id: "file-parser", pdf: %{engine: "mistral-ocr"}}]
-        ]
-      }
+        )
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       [message] = decoded["messages"]
       [text_part, file_part] = message["content"]
@@ -251,7 +215,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
              }
     end
 
-    test "encode_body without file-parser encodes PDF files in OpenRouter format" do
+    test "build_body without file-parser encodes PDF files in OpenRouter format" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       pdf_data = "%PDF test"
 
@@ -263,16 +227,8 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = OpenRouter.build_body(:chat, model, context, stream: false)
+      decoded = decoded_request_body(body)
 
       [message] = decoded["messages"]
       [_, file_part] = message["content"]
@@ -286,7 +242,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
              }
     end
 
-    test "encode_body preserves mixed content while encoding PDF files" do
+    test "build_body preserves mixed content while encoding PDF files" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       pdf_data = "%PDF mixed"
       text_file_data = "plain text"
@@ -304,16 +260,8 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = OpenRouter.build_body(:chat, model, context, stream: false)
+      decoded = decoded_request_body(body)
 
       [message] = decoded["messages"]
       [image_part, file_reference, text_file_part, pdf_part] = message["content"]
@@ -348,7 +296,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
              }
     end
 
-    test "encode_body preserves thinking content while encoding PDF files" do
+    test "build_body preserves thinking content while encoding PDF files" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       pdf_data = "%PDF reasoning"
 
@@ -361,16 +309,8 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = OpenRouter.build_body(:chat, model, context, stream: false)
+      decoded = decoded_request_body(body)
 
       [message] = decoded["messages"]
       [text_part, pdf_part] = message["content"]
@@ -381,7 +321,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       assert pdf_part["file"]["filename"] == "document.pdf"
     end
 
-    test "encode_body rejects video content in messages that contain PDF files" do
+    test "build_body rejects video content in messages that contain PDF files" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
 
       context =
@@ -392,22 +332,14 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
       assert_raise ReqLLM.Error.Invalid.Message,
                    ~r/Video URLs are not supported/,
                    fn ->
-                     OpenRouter.encode_body(mock_request)
+                     OpenRouter.build_body(:chat, model, context, stream: false)
                    end
     end
 
-    test "encode_body encodes mp3 file parts as OpenRouter input_audio" do
+    test "build_body encodes mp3 file parts as OpenRouter input_audio" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       audio_data = "audio bytes"
 
@@ -419,16 +351,8 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = OpenRouter.build_body(:chat, model, context, stream: false)
+      decoded = decoded_request_body(body)
 
       [message] = decoded["messages"]
       [text_part, audio_part] = message["content"]
@@ -446,7 +370,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       refute Map.has_key?(audio_part, "image_url")
     end
 
-    test "encode_body rejects unsupported audio file formats" do
+    test "build_body rejects unsupported audio file formats" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
 
       context =
@@ -456,22 +380,14 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
       assert_raise ReqLLM.Error.Invalid.Message,
                    ~r/OpenRouter chat audio input supports only mp3 and wav/,
                    fn ->
-                     OpenRouter.encode_body(mock_request)
+                     OpenRouter.build_body(:chat, model, context, stream: false)
                    end
     end
 
-    test "attach_stream with file-parser plugin encodes PDF files in OpenRouter format" do
+    test "prepare_request streaming with file-parser plugin encodes PDF files" do
       model = ReqLLM.model!("openrouter:openai/gpt-4")
       pdf_data = "%PDF stream"
 
@@ -483,11 +399,14 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      opts = [openrouter_plugins: [%{id: "file-parser", pdf: %{engine: "mistral-ocr"}}]]
+      opts = [
+        stream: true,
+        openrouter_plugins: [%{id: "file-parser", pdf: %{engine: "mistral-ocr"}}]
+      ]
 
-      {:ok, finch_request} = OpenRouter.attach_stream(model, context, opts, MyApp.Finch)
+      {:ok, request} = OpenRouter.prepare_request(:chat, model, context, opts)
 
-      decoded = Jason.decode!(finch_request.body)
+      decoded = decoded_request_body(request)
       [message] = decoded["messages"]
       [_, file_part] = message["content"]
 
@@ -506,7 +425,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
              }
     end
 
-    test "attach_stream without file-parser encodes PDF files in OpenRouter format" do
+    test "prepare_request streaming without file-parser encodes PDF files" do
       model = ReqLLM.model!("openrouter:openai/gpt-4")
       pdf_data = "%PDF stream"
 
@@ -518,9 +437,9 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      {:ok, finch_request} = OpenRouter.attach_stream(model, context, [], MyApp.Finch)
+      {:ok, request} = OpenRouter.prepare_request(:chat, model, context, stream: true)
 
-      decoded = Jason.decode!(finch_request.body)
+      decoded = decoded_request_body(request)
       [message] = decoded["messages"]
       [_, file_part] = message["content"]
 
@@ -536,7 +455,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
              }
     end
 
-    test "attach_stream encodes wav file parts as OpenRouter input_audio" do
+    test "prepare_request streaming encodes wav file parts as OpenRouter input_audio" do
       model = ReqLLM.model!("openrouter:openai/gpt-4")
       audio_data = "wav bytes"
 
@@ -548,9 +467,9 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      {:ok, finch_request} = OpenRouter.attach_stream(model, context, [], MyApp.Finch)
+      {:ok, request} = OpenRouter.prepare_request(:chat, model, context, stream: true)
 
-      decoded = Jason.decode!(finch_request.body)
+      decoded = decoded_request_body(request)
       [message] = decoded["messages"]
       [_, audio_part] = message["content"]
 
@@ -565,7 +484,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
              }
     end
 
-    test "attach_stream rejects unsupported audio file formats" do
+    test "prepare_request streaming rejects unsupported audio file formats" do
       model = ReqLLM.model!("openrouter:openai/gpt-4")
 
       context =
@@ -576,33 +495,29 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         ])
 
       assert {:error, %ReqLLM.Error.Invalid.Message{} = error} =
-               OpenRouter.attach_stream(model, context, [], MyApp.Finch)
+               OpenRouter.prepare_request(:chat, model, context, stream: true)
 
       assert Exception.message(error) =~ "OpenRouter chat audio input supports only mp3 and wav"
     end
 
-    test "encode_body with response_format" do
+    test "build_body with response_format" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
 
       response_format = %{type: "json_object"}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        OpenRouter.build_body(:chat, model, context,
           stream: false,
           response_format: response_format
-        ]
-      }
+        )
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["response_format"] == %{"type" => "json_object"}
     end
 
-    test "encode_body enforces strict requirements for raw JSON schema response_format" do
+    test "build_body enforces strict requirements for raw JSON schema response_format" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
 
@@ -637,19 +552,13 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         }
       }
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      body =
+        OpenRouter.build_body(:chat, model, context,
           stream: false,
           response_format: response_format
-        ]
-      }
+        )
 
-      updated_request = OpenRouter.encode_body(mock_request)
-
-      schema =
-        ReqLLM.Test.Helpers.json_body(updated_request)["response_format"]["json_schema"]["schema"]
+      schema = decoded_request_body(body)["response_format"]["json_schema"]["schema"]
 
       assert Enum.sort(schema["required"]) == ["error", "receipt"]
       assert schema["additionalProperties"] == false
@@ -663,12 +572,11 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       assert item_schema["additionalProperties"] == false
     end
 
-    test "encode_body OpenRouter-specific options" do
+    test "build_body OpenRouter-specific options" do
       {:ok, model} = ReqLLM.model("openrouter:anthropic/claude-3-haiku")
       context = context_fixture()
 
       test_cases = [
-        # OpenRouter routing options
         {[openrouter_models: ["anthropic/claude-3-haiku", "openai/gpt-4"]],
          fn json -> assert json["models"] == ["anthropic/claude-3-haiku", "openai/gpt-4"] end},
         {[openrouter_route: "fallback"], fn json -> assert json["route"] == "fallback" end},
@@ -676,7 +584,6 @@ defmodule ReqLLM.Providers.OpenRouterTest do
          fn json -> assert json["provider"] == %{"require_parameters" => true} end},
         {[openrouter_transforms: ["middle-out"]],
          fn json -> assert json["transforms"] == ["middle-out"] end},
-        # Sampling parameters
         {[openrouter_top_k: 40], fn json -> assert json["top_k"] == 40 end},
         {[openrouter_repetition_penalty: 1.1],
          fn json -> assert json["repetition_penalty"] == 1.1 end},
@@ -691,12 +598,8 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       ]
 
       for {opts, assertion} <- test_cases do
-        mock_request = %Req.Request{
-          options: [context: context, model: model.model, stream: false] ++ opts
-        }
-
-        updated_request = OpenRouter.encode_body(mock_request)
-        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        body = OpenRouter.build_body(:chat, model, context, [stream: false] ++ opts)
+        decoded = decoded_request_body(body)
         assertion.(decoded)
       end
     end
@@ -741,13 +644,11 @@ defmodule ReqLLM.Providers.OpenRouterTest do
 
       {:ok, model} = ReqLLM.model("openrouter:perplexity/sonar")
 
-      mock_req = %Req.Request{
-        options: [context: context_fixture(), stream: false],
-        private: %{req_llm_model: model}
-      }
+      mock_req =
+        http_request(private: %{req_llm_model: model, context: context_fixture(), stream: false})
 
-      {_req, resp} =
-        OpenRouter.decode_response({mock_req, %Req.Response{status: 200, body: response_body}})
+      assert {:ok, response} =
+               OpenRouter.decode_response(mock_req, http_response(200, response_body))
 
       expected = [
         %{
@@ -766,11 +667,11 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         }
       ]
 
-      assert resp.body.provider_meta["annotations"] == expected
-      assert ReqLLM.Response.annotations(resp.body) == expected
+      assert response.provider_meta["annotations"] == expected
+      assert ReqLLM.Response.annotations(response) == expected
     end
 
-    test "prepare_request for :object with openrouter_structured_output_mode: :json_schema uses native schema" do
+    test "prepare_request :object with :json_schema mode uses native schema" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string])
@@ -781,19 +682,20 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       ]
 
       {:ok, request} = OpenRouter.prepare_request(:object, model, context, opts)
+      decoded = decoded_request_body(request)
 
       assert %{
-               type: "json_schema",
-               json_schema: %{
-                 strict: true,
-                 name: "structured_output",
-                 schema: _
+               "type" => "json_schema",
+               "json_schema" => %{
+                 "strict" => true,
+                 "name" => "structured_output",
+                 "schema" => _
                }
-             } = request.options[:response_format]
+             } = decoded["response_format"]
 
-      refute Map.has_key?(request.options, :tools)
-      refute Map.has_key?(request.options, :tool_choice)
-      assert request.options[:max_tokens] == model.limits.output
+      refute Map.has_key?(decoded, "tools")
+      refute Map.has_key?(decoded, "tool_choice")
+      assert decoded["max_tokens"] == model.limits.output
     end
 
     test "prepare_request for :object with json_schema mode respects custom max_tokens" do
@@ -809,7 +711,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
 
       {:ok, request} = OpenRouter.prepare_request(:object, model, context, opts)
 
-      assert request.options[:max_tokens] == 8192
+      assert decoded_request_body(request)["max_tokens"] == 8192
     end
 
     test "prepare_request for :object with json_schema mode enforces minimum max_tokens" do
@@ -825,7 +727,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
 
       {:ok, request} = OpenRouter.prepare_request(:object, model, context, opts)
 
-      assert request.options[:max_tokens] == 200
+      assert decoded_request_body(request)["max_tokens"] == 200
     end
 
     test "prepare_request for :object falls back to tools when mode is not :json_schema" do
@@ -836,74 +738,42 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       opts = [compiled_schema: schema]
 
       {:ok, request} = OpenRouter.prepare_request(:object, model, context, opts)
+      decoded = decoded_request_body(request)
 
-      assert Map.has_key?(request.options, :tools)
+      assert is_list(decoded["tools"])
 
-      assert request.options[:tool_choice] == %{
-               type: "function",
-               function: %{name: "structured_output"}
+      assert decoded["tool_choice"] == %{
+               "type" => "function",
+               "function" => %{"name" => "structured_output"}
              }
 
-      refute Map.has_key?(request.options, :response_format)
-      assert request.options[:max_tokens] == model.limits.output
+      refute Map.has_key?(decoded, "response_format")
+      assert decoded["max_tokens"] == model.limits.output
     end
 
-    test "decode_response handles streaming responses" do
-      # Create mock streaming chunks
-      stream_chunks = [
-        %{"choices" => [%{"delta" => %{"content" => "Hello"}}]},
-        %{"choices" => [%{"delta" => %{"content" => " world"}}]},
-        %{"choices" => [%{"finish_reason" => "stop"}]}
+    test "decode_stream_event handles streaming chunks" do
+      {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
+
+      events = [
+        %{data: %{"choices" => [%{"delta" => %{"content" => "Hello"}}]}},
+        %{data: %{"choices" => [%{"delta" => %{"content" => " world"}}]}},
+        %{data: %{"choices" => [%{"finish_reason" => "stop"}]}},
+        %{data: "[DONE]"}
       ]
 
-      # Create a mock stream
-      mock_stream = Stream.map(stream_chunks, & &1)
+      chunks = Enum.flat_map(events, &OpenRouter.decode_stream_event(&1, model))
 
-      # Create a mock Req response with streaming body
-      mock_resp = %Req.Response{
-        status: 200,
-        body: mock_stream
-      }
-
-      # Create a mock request with context and model
-      context = context_fixture()
-      model = "openai/gpt-4"
-
-      mock_req = %Req.Request{
-        options: [context: context, stream: true, model: model]
-      }
-
-      # Test decode_response directly
-      {req, resp} = OpenRouter.decode_response({mock_req, mock_resp})
-
-      assert req == mock_req
-      assert %ReqLLM.Response{} = resp.body
-
-      response = resp.body
-      assert response.stream? == true
-      assert is_struct(response.stream, Stream)
-      assert response.model == model
-
-      # Verify context is preserved (original messages only in streaming)
-      assert length(response.context.messages) == 2
-
-      # Verify stream structure and processing
-      assert response.usage == %{
-               input_tokens: 0,
-               output_tokens: 0,
-               total_tokens: 0,
-               cached_tokens: 0,
-               reasoning_tokens: 0
-             }
-
-      assert response.finish_reason == nil
-      assert response.provider_meta == %{}
+      assert [
+               %StreamChunk{type: :content, text: "Hello"},
+               %StreamChunk{type: :content, text: " world"},
+               %StreamChunk{type: :meta, metadata: %{finish_reason: :stop}},
+               %StreamChunk{type: :meta, metadata: %{terminal?: true}}
+             ] = chunks
     end
   end
 
   describe "option translation" do
     test "provider implements translate_options/3" do
-      # OpenRouter implements translate_options/3 for various alias handling
       assert function_exported?(OpenRouter, :translate_options, 3)
     end
 
@@ -940,7 +810,6 @@ defmodule ReqLLM.Providers.OpenRouterTest do
 
       {translated_opts, warnings} = OpenRouter.translate_options(:chat, model, opts)
 
-      # Legacy parameters should be converted
       assert Keyword.get(translated_opts, :openrouter_models) == [
                "anthropic/claude-3-haiku",
                "openai/gpt-4"
@@ -949,12 +818,10 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       assert Keyword.get(translated_opts, :openrouter_route) == "fallback"
       assert Keyword.get(translated_opts, :openrouter_top_k) == 40
 
-      # Original parameters should be removed
       refute Keyword.has_key?(translated_opts, :models)
       refute Keyword.has_key?(translated_opts, :route)
       refute Keyword.has_key?(translated_opts, :top_k)
 
-      # Should generate warnings
       assert length(warnings) == 3
       warning_text = Enum.join(warnings, " ")
       assert warning_text =~ "models is deprecated"
@@ -963,10 +830,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
     end
 
     test "provider-specific option handling" do
-      # Test that provider-specific options are present in the provider schema
       schema_keys = OpenRouter.provider_schema().schema |> Keyword.keys()
-
-      # Test that these options are supported
       supported_opts = OpenRouter.supported_provider_options()
 
       for provider_option <- schema_keys do
@@ -992,33 +856,31 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       ]
 
       {:ok, request} = OpenRouter.prepare_request(:embedding, model, "Hello", opts)
+      body = decoded_request_body(request)
 
-      assert request.url.path == "/embeddings"
+      assert request.url == "/embeddings"
       assert request.method == :post
-      assert request.options[:operation] == :embedding
-      assert request.options[:model] == "openai/text-embedding-3-small"
-      assert request.options[:text] == "Hello"
-      assert request.options[:dimensions] == 16
-      assert request.options[:encoding_format] == "float"
-      assert request.options[:input_type] == "search_query"
+      assert request.private[:operation] == :embedding
+      assert body["model"] == "openai/text-embedding-3-small"
+      assert body["input"] == "Hello"
+      assert body["dimensions"] == 16
+      assert body["encoding_format"] == "float"
+      assert body["input_type"] == "search_query"
     end
 
-    test "encode_body includes OpenRouter embedding options" do
-      mock_request = %Req.Request{
-        options: [
-          operation: :embedding,
-          model: "openai/text-embedding-3-small",
-          text: "Hello",
+    test "build_body includes OpenRouter embedding options" do
+      model = %LLMDB.Model{provider: :openrouter, id: "openai/text-embedding-3-small"}
+
+      body =
+        OpenRouter.build_body(:embedding, model, "Hello",
           dimensions: 16,
           encoding_format: "float",
           input_type: "search_query",
           openrouter_provider: %{order: ["openai"]},
           user: "test-user"
-        ]
-      }
+        )
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["model"] == "openai/text-embedding-3-small"
       assert decoded["input"] == "Hello"
@@ -1038,22 +900,14 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
 
-      routing_opts = %{
+      routing_opts = [
         openrouter_models: ["openai/gpt-4", "anthropic/claude-3-haiku"],
         openrouter_route: "fallback",
         openrouter_provider: %{require_parameters: true}
-      }
+      ]
 
-      mock_request = %Req.Request{
-        options:
-          [
-            context: context,
-            model: model.model
-          ] ++ Map.to_list(routing_opts)
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = OpenRouter.build_body(:chat, model, context, routing_opts)
+      decoded = decoded_request_body(body)
 
       assert decoded["models"] == ["openai/gpt-4", "anthropic/claude-3-haiku"]
       assert decoded["route"] == "fallback"
@@ -1066,16 +920,8 @@ defmodule ReqLLM.Providers.OpenRouterTest do
 
       transforms = ["middle-out", "prompt-simplify"]
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          openrouter_transforms: transforms
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = OpenRouter.build_body(:chat, model, context, openrouter_transforms: transforms)
+      decoded = decoded_request_body(body)
 
       assert decoded["transforms"] == transforms
     end
@@ -1092,16 +938,8 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         openrouter_top_logprobs: 3
       ]
 
-      mock_request = %Req.Request{
-        options:
-          [
-            context: context,
-            model: model.model
-          ] ++ sampling_opts
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = OpenRouter.build_body(:chat, model, context, sampling_opts)
+      decoded = decoded_request_body(body)
 
       assert decoded["top_k"] == 40
       assert decoded["repetition_penalty"] == 1.05
@@ -1119,12 +957,10 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         app_title: "My Cool App"
       ]
 
-      request = Req.new() |> OpenRouter.attach(model, opts)
+      {:ok, request} = OpenRouter.prepare_request(:chat, model, "Hello", opts)
 
-      # Check that headers were added
-      headers = Map.new(request.headers)
-      assert headers["http-referer"] == ["https://myapp.com"]
-      assert headers["x-title"] == ["My Cool App"]
+      assert request_header(request, "http-referer") == "https://myapp.com"
+      assert request_header(request, "x-title") == "My Cool App"
     end
   end
 
@@ -1144,16 +980,10 @@ defmodule ReqLLM.Providers.OpenRouterTest do
 
       fixture = File.read!(fixture_path) |> Jason.decode!()
 
-      req = Req.new()
+      req = http_request()
+      resp = http_response(200, fixture["response"]["body"])
 
-      resp = %Req.Response{
-        status: 200,
-        body: fixture["response"]["body"]
-      }
-
-      {^req, decoded_resp} = OpenRouter.decode_response({req, resp})
-
-      response = decoded_resp.body
+      assert {:ok, response} = OpenRouter.decode_response(req, resp)
 
       assert response.message.reasoning_details != nil
       assert is_list(response.message.reasoning_details)
@@ -1169,11 +999,10 @@ defmodule ReqLLM.Providers.OpenRouterTest do
     end
 
     test "reasoning_details is nil for non-reasoning responses" do
-      req = Req.new()
+      req = http_request()
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
+      resp =
+        http_response(200, %{
           "choices" => [
             %{
               "message" => %{
@@ -1188,13 +1017,9 @@ defmodule ReqLLM.Providers.OpenRouterTest do
             "completion_tokens" => 2,
             "total_tokens" => 12
           }
-        }
-      }
+        })
 
-      {^req, decoded_resp} = OpenRouter.decode_response({req, resp})
-
-      # Should be nil for non-reasoning models
-      response = decoded_resp.body
+      assert {:ok, response} = OpenRouter.decode_response(req, resp)
       assert response.message.reasoning_details == nil
     end
 
@@ -1229,16 +1054,9 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         ]
       }
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "google/gemini-2.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded_body = ReqLLM.Test.Helpers.json_body(updated_request)
+      model = %LLMDB.Model{provider: :openrouter, id: "google/gemini-2.5-flash"}
+      body = OpenRouter.build_body(:chat, model, context, stream: false)
+      decoded_body = decoded_request_body(body)
 
       messages = decoded_body["messages"]
       assistant_message = Enum.find(messages, fn msg -> msg["role"] == "assistant" end)
@@ -1281,16 +1099,14 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           Context.tool_result("call_1", "identify_patient", %{found: false, patients: []})
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "z-ai/glm-4.6",
+      model = %LLMDB.Model{provider: :openrouter, id: "z-ai/glm-4.6"}
+
+      decoded =
+        OpenRouter.build_body(:chat, model, context,
           stream: false,
           openrouter_provider: %{only: ["z-ai"], allow_fallbacks: false}
-        ]
-      }
-
-      decoded = mock_request |> OpenRouter.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        )
+        |> decoded_request_body()
 
       refute Enum.any?(decoded["messages"], &Map.has_key?(&1, "metadata"))
 
@@ -1306,9 +1122,6 @@ defmodule ReqLLM.Providers.OpenRouterTest do
     end
 
     test "reasoning_details preserved in full round-trip" do
-      # This is the key integration test: decode -> encode -> verify preservation
-
-      # Step 1: Decode a response with reasoning_details
       fixture_path =
         Path.join([
           __DIR__,
@@ -1323,13 +1136,11 @@ defmodule ReqLLM.Providers.OpenRouterTest do
 
       fixture = File.read!(fixture_path) |> Jason.decode!()
 
-      req = Req.new()
-      resp = %Req.Response{status: 200, body: fixture["response"]["body"]}
+      req = http_request()
+      resp = http_response(200, fixture["response"]["body"])
 
-      {^req, decoded_resp} = OpenRouter.decode_response({req, resp})
-      first_response = decoded_resp.body
+      assert {:ok, first_response} = OpenRouter.decode_response(req, resp)
 
-      # Step 2: Use the decoded message in a new context
       context = %ReqLLM.Context{
         messages: [
           %ReqLLM.Message{
@@ -1344,19 +1155,10 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         ]
       }
 
-      # Step 3: Encode a new request with this context
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "google/gemini-2.5-flash",
-          stream: false
-        ]
-      }
+      model = %LLMDB.Model{provider: :openrouter, id: "google/gemini-2.5-flash"}
+      body = OpenRouter.build_body(:chat, model, context, stream: false)
+      decoded_body = decoded_request_body(body)
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded_body = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # Step 4: Verify reasoning_details was preserved exactly
       messages = decoded_body["messages"]
       assistant_message = Enum.find(messages, fn msg -> msg["role"] == "assistant" end)
 
@@ -1384,26 +1186,20 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       }
 
       context = %ReqLLM.Context{messages: [message]}
+      model = %LLMDB.Model{provider: :openrouter, id: "openai/gpt-4"}
 
-      mock_request = %Req.Request{
-        options: [context: context, model: "openai/gpt-4", stream: false]
-      }
+      body = OpenRouter.build_body(:chat, model, context, stream: false)
+      decoded_body = decoded_request_body(body)
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded_body = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # Empty array should not be included (cleaner)
       assistant_message = List.first(decoded_body["messages"])
       refute Map.has_key?(assistant_message, "reasoning_details")
     end
 
     test "reasoning_details validation rejects malformed data" do
-      req = Req.new()
+      req = http_request()
 
-      # Malformed: reasoning_details is not a list of maps
-      resp = %Req.Response{
-        status: 200,
-        body: %{
+      resp =
+        http_response(200, %{
           "choices" => [
             %{
               "message" => %{
@@ -1415,13 +1211,9 @@ defmodule ReqLLM.Providers.OpenRouterTest do
             }
           ],
           "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5, "total_tokens" => 15}
-        }
-      }
+        })
 
-      {^req, decoded_resp} = OpenRouter.decode_response({req, resp})
-
-      # Should return nil for malformed data (defensive)
-      response = decoded_resp.body
+      assert {:ok, response} = OpenRouter.decode_response(req, resp)
       assert response.message.reasoning_details == nil
     end
 
@@ -1449,14 +1241,15 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         ]
       }
 
-      req = %Req.Request{
-        options: [context: context, model: "google/gemini-2.5-flash", stream: false]
-      }
+      req =
+        http_request(
+          private: %{context: context},
+          options: [model: "google/gemini-2.5-flash", stream: false]
+        )
 
-      resp = %Req.Response{status: 200, body: fixture["response"]["body"]}
+      resp = http_response(200, fixture["response"]["body"])
 
-      {^req, decoded_resp} = OpenRouter.decode_response({req, resp})
-      response = decoded_resp.body
+      assert {:ok, response} = OpenRouter.decode_response(req, resp)
 
       assert %ReqLLM.Message{reasoning_details: details} = response.message
       assert is_list(details) and details != []
@@ -1497,14 +1290,12 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         ]
       }
 
-      mock_request = %Req.Request{
-        options: [context: context, model: "openai/gpt-4", stream: false]
-      }
+      model = %LLMDB.Model{provider: :openrouter, id: "openai/gpt-4"}
 
       log =
         capture_log(fn ->
-          updated_request = OpenRouter.encode_body(mock_request)
-          decoded_body = ReqLLM.Test.Helpers.json_body(updated_request)
+          body = OpenRouter.build_body(:chat, model, context, stream: false)
+          decoded_body = decoded_request_body(body)
 
           assistant_message =
             Enum.find(decoded_body["messages"], fn msg -> msg["role"] == "assistant" end)
@@ -1543,12 +1334,9 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         ]
       }
 
-      mock_request = %Req.Request{
-        options: [context: context, model: "google/gemini-2.5-flash", stream: false]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded_body = ReqLLM.Test.Helpers.json_body(updated_request)
+      model = %LLMDB.Model{provider: :openrouter, id: "google/gemini-2.5-flash"}
+      body = OpenRouter.build_body(:chat, model, context, stream: false)
+      decoded_body = decoded_request_body(body)
 
       assistant_message =
         Enum.find(decoded_body["messages"], fn msg -> msg["role"] == "assistant" end)

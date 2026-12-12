@@ -21,6 +21,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.Providers.Anthropic.AdapterHelpers
 
+  @tools [stub_tools: true, tool_choice: :normalize, tool_format: :strict, tool_search: true]
+
   @doc """
   Returns whether this model family supports toolChoice in Bedrock Converse API.
   """
@@ -71,35 +73,19 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   end
 
   defp messages_body(context, opts) do
-    operation = opts[:operation]
-    mode = AdapterHelpers.structured_output_mode(opts)
+    mode = AdapterHelpers.platform_structured_output_mode(opts, true)
 
-    # For :object operation, we need to inject the structured_output tool
     {context, opts} =
-      if operation == :object and mode != :json_schema do
-        AdapterHelpers.prepare_structured_output_context(context, opts)
-      else
-        {context, opts}
-      end
-
-    # Create a fake model struct for Anthropic.Context.encode_request
-    model = %{model: opts[:model] || "claude-3-sonnet"}
-
-    # Use 4096 for :object operations (need more tokens for structured output), 1024 otherwise
-    default_max_tokens = if operation == :object, do: 4096, else: 1024
+      AdapterHelpers.maybe_prepare_structured_output_context(context, opts, mode)
 
     context
-    |> Anthropic.Context.encode_request(model)
+    |> Anthropic.Context.encode_request(%{model: opts[:model] || "claude-3-sonnet"})
     |> Map.delete(:model)
-    |> AdapterHelpers.maybe_add_param(:max_tokens, opts[:max_tokens] || default_max_tokens)
-    |> AdapterHelpers.maybe_add_param(:temperature, opts[:temperature])
-    |> AdapterHelpers.maybe_add_param(:top_p, opts[:top_p])
-    |> AdapterHelpers.maybe_add_param(:top_k, opts[:top_k])
-    |> AdapterHelpers.maybe_add_param(:stop_sequences, opts[:stop_sequences])
+    |> AdapterHelpers.put_sampling_params(opts)
     |> AdapterHelpers.maybe_add_thinking(opts)
     |> maybe_add_output_effort(opts)
-    |> AdapterHelpers.maybe_add_output_format(operation, mode, opts)
-    |> maybe_add_tools(opts)
+    |> AdapterHelpers.maybe_add_output_format(opts[:operation], mode, opts)
+    |> AdapterHelpers.maybe_add_platform_tools(opts, @tools)
     |> Anthropic.maybe_apply_prompt_caching(PromptCache.to_anthropic_opts(opts))
   end
 
@@ -127,54 +113,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
     end
   end
 
-  # Add tools from opts to request body (same as native Anthropic provider)
-  # Bedrock-specific: If no tools in opts but messages contain tool_use/tool_result,
-  # create stub tool definitions to satisfy Bedrock's validation
-  defp maybe_add_tools(body, opts) do
-    tools = Keyword.get(opts, :tools, [])
-
-    tools =
-      case tools do
-        [] ->
-          AdapterHelpers.extract_stub_tools_from_messages(body)
-
-        tools when is_list(tools) ->
-          tools
-      end
-
-    case tools do
-      [] ->
-        body
-
-      tools when is_list(tools) ->
-        anthropic_tools = Enum.map(tools, &tool_to_anthropic_format/1)
-        body = Map.put(body, :tools, search_tools(opts) ++ anthropic_tools)
-
-        case Keyword.get(opts, :tool_choice) do
-          nil -> body
-          choice -> Map.put(body, :tool_choice, Anthropic.normalize_tool_choice(choice))
-        end
-    end
-  end
-
-  # The server-side tool search tool leads the list, as on the native provider,
-  # when `provider_options: [tool_search: %{}]` is set.
-  defp search_tools(opts) do
-    case get_in(opts, [:provider_options, :tool_search]) do
-      config when is_map(config) -> [Anthropic.build_tool_search_tool(config)]
-      _none -> []
-    end
-  end
-
-  # Convert ReqLLM.Tool or stub map to Anthropic tool format
-  defp tool_to_anthropic_format(%ReqLLM.Tool{} = tool) do
-    # Use the public helper from native Anthropic provider
-    Anthropic.tool_to_anthropic_format(tool)
-  end
-
-  # Stub tools are already in Anthropic format
-  defp tool_to_anthropic_format(%{name: _, description: _, input_schema: _} = stub), do: stub
-
   @doc """
   Parses Anthropic response from Bedrock into ReqLLM format.
 
@@ -184,30 +122,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   from the message text in `:json_schema` mode.
   """
   def parse_response(body, opts) when is_map(body) do
-    # Create a model struct for Anthropic.Response.decode_response
     model_id =
       ReqLLM.ModelId.normalize(Map.get(body, "model") || opts[:model], "bedrock-anthropic")
 
-    model = LLMDB.Model.new!(%{id: model_id, provider: :anthropic})
-
-    {:ok, response} = Anthropic.Response.decode_response(body, model)
-    input_context = opts[:context] || %ReqLLM.Context{messages: []}
-    merged_response = ReqLLM.Context.merge_response(input_context, response)
-
-    final_response =
-      cond do
-        opts[:operation] == :object and
-            AdapterHelpers.structured_output_mode(opts) == :json_schema ->
-          AdapterHelpers.extract_object_from_text(merged_response, opts)
-
-        opts[:operation] == :object ->
-          AdapterHelpers.extract_and_set_object(merged_response)
-
-        true ->
-          merged_response
-      end
-
-    {:ok, final_response}
+    AdapterHelpers.decode_platform_response(body, model_id, opts, true)
   end
 
   @doc """
@@ -217,18 +135,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   SSE event parsing.
   """
   def parse_stream_chunk(chunk, opts) when is_map(chunk) do
-    # First, unwrap the Bedrock AWS event stream encoding
     with {:ok, event} <- AmazonBedrock.Response.unwrap_stream_chunk(chunk) do
-      # Create a model struct for Anthropic.Response.decode_stream_event
       model_id = ReqLLM.ModelId.normalize(opts[:model], "bedrock-anthropic")
       model = LLMDB.Model.new!(%{id: model_id, provider: :anthropic})
 
-      # Delegate to native Anthropic SSE event parsing
-      # decode_stream_event expects %{data: event_data} format
-      chunks = Anthropic.Response.decode_stream_event(%{data: event}, model)
-
-      # Return first chunk if any, or nil
-      case chunks do
+      case Anthropic.Response.decode_stream_event(%{data: event}, model) do
         [chunk | _] -> {:ok, chunk}
         [] -> {:ok, nil}
       end
@@ -248,8 +159,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   and `output_tokens`. This differs from Anthropic's direct API which returns
   `reasoning_tokens` as a separate field.
   """
-  def extract_usage(body, model) do
-    # Delegate to native Anthropic extract_usage
-    Anthropic.extract_usage(body, model)
-  end
+  defdelegate extract_usage(body, model), to: Anthropic
+
+  @doc false
+  @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract, do: :platform_anthropic
 end

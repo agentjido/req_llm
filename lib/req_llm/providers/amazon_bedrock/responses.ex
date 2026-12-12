@@ -12,19 +12,19 @@ defmodule ReqLLM.Providers.AmazonBedrock.Responses do
   def format_request(model_id, context, opts) when is_list(opts) do
     openai_model = openai_model(model_id)
     opts = prepare_object_options(opts)
+    operation = opts[:operation] || :chat
     provider_opts = Keyword.put_new(opts[:provider_options] || [], :store, false)
 
-    opts
-    |> Keyword.put(:provider_options, provider_opts)
-    |> Map.new()
-    |> Map.merge(%{
-      model: openai_model.id,
-      id: openai_model.id,
-      context: context,
-      req_llm_model: openai_model
-    })
-    |> then(&%{options: &1})
-    |> ResponsesAPI.build_body()
+    build_opts =
+      opts
+      |> Keyword.put(:provider_options, provider_opts)
+      |> Keyword.put(:model, openai_model.id)
+      |> Keyword.put(:id, openai_model.id)
+      |> Keyword.put(:context, context)
+      |> Keyword.put(:req_llm_model, openai_model)
+
+    operation
+    |> ResponsesAPI.build_body(openai_model, context, build_opts)
     |> Map.drop([:model, "model"])
     |> Map.put(:model, model_id)
     |> Map.put("store", provider_opts[:store])
@@ -54,48 +54,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.Responses do
 
   def parse_response(body, opts) do
     model = openai_model(opts[:model])
-
-    fake_request = %{
-      options: %{
-        model: opts[:model],
-        req_llm_model: model,
-        operation: opts[:operation],
-        context: opts[:context],
-        compiled_schema: opts[:compiled_schema]
-      }
-    }
-
-    case ResponsesAPI.decode_response({fake_request, %{status: 200, body: body}}) do
-      {_request, %{body: %ReqLLM.Response{} = response}} -> {:ok, response}
-      {_request, %ReqLLM.Error.API.Response{} = error} -> {:error, error}
-      {_request, response} when is_map(response) -> {:ok, response}
-    end
+    ResponsesAPI.decode_body(body, model, opts)
   end
 
   def decode_stream_event(event, model, state) do
     ResponsesAPI.decode_stream_event(event, as_openai_model(model), state)
   end
 
-  def extract_usage(body, _model) do
-    parsed_body = ReqLLM.Provider.Utils.ensure_parsed_body(body)
-
-    case parsed_body do
-      %{"usage" => usage} ->
-        input_tokens = usage["input_tokens"] || 0
-        output_tokens = usage["output_tokens"] || 0
-
-        {:ok,
-         %{
-           input_tokens: input_tokens,
-           output_tokens: output_tokens,
-           total_tokens: usage["total_tokens"] || input_tokens + output_tokens,
-           cached_tokens: get_in(usage, ["input_tokens_details", "cached_tokens"]) || 0,
-           reasoning_tokens: get_in(usage, ["output_tokens_details", "reasoning_tokens"]) || 0
-         }}
-
-      _ ->
-        {:error, :no_usage_found}
-    end
+  def extract_usage(body, model) do
+    ResponsesAPI.extract_usage(body, model)
   end
 
   defp openai_model(model_id) do

@@ -68,13 +68,15 @@ defmodule ReqLLM.Providers.Alibaba do
   end
 
   @impl ReqLLM.Provider
-  defdelegate build_body(request), to: Shared
+  defdelegate build_body(operation, model, input, opts), to: Shared
 
-  @impl ReqLLM.Provider
-  defdelegate encode_body(request), to: Shared
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(_model), do: :alibaba_thinking
 
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name) do
-    Shared.attach_stream(__MODULE__, model, context, opts, finch_name)
-  end
+  @doc false
+  @spec resolved_request_reasoning_contract(term(), term()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
+  def resolved_request_reasoning_contract(_model_family, body),
+    do: ReqLLM.Telemetry.Reasoning.body_contract(body, alibaba_reasoning: :alibaba_thinking)
 end

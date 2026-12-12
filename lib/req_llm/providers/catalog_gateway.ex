@@ -8,73 +8,84 @@ defmodule ReqLLM.Providers.CatalogGateway do
   reranking, and decision evaluation.
   """
 
-  use ReqLLM.Provider, id: :catalog_gateway, default_base_url: ""
-
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.Defaults.RequestPreparation
+  alias ReqLLM.Provider.HTTPRequest
+  alias ReqLLM.Provider.Options
+  alias ReqLLM.Provider.StructuredOutput
   alias ReqLLM.ProviderDispatch
   alias ReqLLM.Transcription.OpenAICompatible
 
+  use ReqLLM.Provider, id: :catalog_gateway, default_base_url: ""
+
   @impl ReqLLM.Provider
-  def prepare_request(operation, model_spec, input, opts) when operation in [:chat, :object] do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, contract} <- contract(model, operation, opts),
-         {:ok, _api_key} <- credential(model.provider, contract.auth, opts) do
-      Defaults.prepare_request(
-        __MODULE__,
-        operation,
-        model,
-        input,
-        Keyword.put(opts, :base_url, contract.base_url)
-      )
+  def prepare_request(:chat, model_spec, input, opts) do
+    with {:ok, model} <- resolve_model(model_spec),
+         {:ok, contract} <- contract(model, :chat, opts),
+         {:ok, api_key} <- credential(model.provider, contract.auth, opts) do
+      prepare_chat_request(model, contract, api_key, :chat, input, opts)
     end
   end
 
-  def prepare_request(:rerank, model_spec, %{query: query, documents: documents}, opts) do
+  def prepare_request(:object, model_spec, input, opts) do
+    with {:ok, model} <- resolve_model(model_spec),
+         {:ok, contract} <- contract(model, :object, opts),
+         {:ok, api_key} <- credential(model.provider, contract.auth, opts) do
+      opts_with_tool =
+        StructuredOutput.inject_tool(opts, model,
+          tool_choice: :for_model,
+          provider_module: __MODULE__
+        )
+
+      prepare_chat_request(model, contract, api_key, :object, input, opts_with_tool)
+    end
+  end
+
+  def prepare_request(:rerank, model_spec, %{query: query, documents: documents} = input, opts) do
     with {:ok, model} <- resolve_model(model_spec),
          {:ok, contract} <- contract(model, :rerank, opts),
-         {:ok, _api_key} <- credential(model.provider, contract.auth, opts),
+         {:ok, api_key} <- credential(model.provider, contract.auth, opts),
+         wire_model = %{model | provider_model_id: contract.provider_model_id},
          opts_with_input =
            opts
            |> Keyword.put(:query, query)
            |> Keyword.put(:documents, documents)
            |> Keyword.put(:operation, :rerank),
-         http_opts = Keyword.get(opts, :req_http_options, []),
          {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(__MODULE__, :rerank, model, opts_with_input) do
-      req_keys = [
-        :operation,
-        :model,
-        :query,
-        :documents,
-        :top_n,
-        :max_tokens_per_doc,
-        :rerank_path,
-        :provider_options
-      ]
-
+           Options.process(__MODULE__, :rerank, wire_model, opts_with_input) do
       processed_opts =
         processed_opts
         |> Keyword.put(:base_url, contract.base_url)
         |> Keyword.put(:rerank_path, contract.path)
 
-      request =
-        Req.new(
-          [
-            url: contract.path,
-            method: :post,
-            receive_timeout: Keyword.get(processed_opts, :receive_timeout, 30_000)
-          ] ++ http_opts
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, req_keys) ++
-            [model: contract.provider_model_id, base_url: contract.base_url]
-        )
-        |> attach(model, processed_opts)
+      body = build_body(:rerank, wire_model, input, processed_opts)
 
-      {:ok, request}
+      headers = [
+        {"content-type", "application/json"},
+        {"authorization", "Bearer " <> api_key}
+      ]
+
+      private =
+        HTTPRequest.base_private(__MODULE__, wire_model, :rerank, processed_opts, %{
+          query: query,
+          documents: documents
+        })
+
+      {:ok,
+       HTTPRequest.build(
+         method: :post,
+         base_url: contract.base_url,
+         url: contract.path,
+         headers: headers,
+         opts: processed_opts,
+         default_timeout: 30_000,
+         request_options: %{json: body},
+         private: private
+       )}
     end
   end
 
@@ -90,7 +101,10 @@ defmodule ReqLLM.Providers.CatalogGateway do
     with {:ok, model} <- resolve_model(model_spec),
          {:ok, contract} <- contract(model, :transcription, opts),
          {:ok, api_key} <- credential(model.provider, contract.auth, opts) do
-      {:ok, OpenAICompatible.build_request(model, audio_data, opts, contract, api_key)}
+      headers = [{"authorization", "Bearer " <> api_key}]
+
+      {:ok,
+       OpenAICompatible.build_request(__MODULE__, model, audio_data, opts, contract, headers)}
     end
   end
 
@@ -102,62 +116,14 @@ defmodule ReqLLM.Providers.CatalogGateway do
     )
   end
 
-  @impl ReqLLM.Provider
-  def attach(request, model, opts) do
-    operation = Keyword.get(opts, :operation, :chat)
-    {:ok, contract} = contract(model, operation, opts)
-    api_key = credential!(model.provider, contract.auth, opts)
-    wire_model = %{model | provider_model_id: contract.provider_model_id}
-    request = %{request | url: URI.parse(contract.path)}
-    opts = Keyword.put(opts, :base_url, contract.base_url)
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
+    do: :openai_chat
 
-    Defaults.attach_with_api_key(
-      __MODULE__,
-      request,
-      wire_model,
-      opts,
-      api_key,
-      Defaults.extra_option_keys(__MODULE__)
-    )
-  end
-
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name) do
-    operation = Keyword.get(opts, :operation, :chat)
-
-    with {:ok, contract} <- contract(model, operation, Keyword.put(opts, :stream, true)),
-         {:ok, api_key} <- credential(model.provider, contract.auth, opts) do
-      wire_model = %{
-        model
-        | provider_model_id: contract.provider_model_id,
-          base_url: contract.base_url
-      }
-
-      processed_opts =
-        opts
-        |> Keyword.put(:api_key, api_key)
-        |> Keyword.put(:base_url, contract.base_url)
-        |> then(
-          &ReqLLM.Provider.Options.process_stream!(__MODULE__, operation, wire_model, context, &1)
-        )
-
-      Defaults.default_attach_stream(__MODULE__, wire_model, context, processed_opts, finch_name)
-    end
-  rescue
-    error -> {:error, error}
-  end
-
-  def streaming_http(model, api_key, opts) do
-    {:ok, contract} = contract(model, Keyword.get(opts, :operation, :chat), opts)
-
-    %{
-      path: contract.path,
-      headers: [
-        {"Authorization", "Bearer " <> api_key},
-        {"Content-Type", "application/json"}
-      ]
-    }
-  end
+  def resolved_wire_protocol(_model, :rerank, _opts), do: :cohere_rerank
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
   @doc false
   @spec contract(
@@ -188,6 +154,71 @@ defmodule ReqLLM.Providers.CatalogGateway do
            Map.get(execution, :provider_model_id) || model.provider_model_id || model.id
        }}
     end
+  end
+
+  @impl ReqLLM.Provider
+  def build_body(:rerank, model, input, opts) do
+    ReqLLM.Providers.CohereRerank.build_body(:rerank, model, input, opts)
+  end
+
+  def build_body(operation, model, input, opts) do
+    Defaults.default_build_body(operation, model, input, opts)
+    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+  end
+
+  @impl ReqLLM.Provider
+  def decode_response(%Request{} = request, %HTTPResponse{} = response) do
+    operation =
+      Request.get_private(request, :operation) || Request.get_option(request, :operation)
+
+    case operation do
+      :evaluate ->
+        ReqLLM.Evaluation.Protocol.decode_response(request, response)
+
+      :rerank ->
+        decode_rerank_response(response)
+
+      _other ->
+        Defaults.default_decode_response(request, response)
+    end
+  end
+
+  @impl ReqLLM.Provider
+  def extract_usage(%{"meta" => _meta} = body, _model) do
+    ReqLLM.Providers.CohereRerank.extract_usage(body)
+  end
+
+  def extract_usage(body, model), do: Defaults.default_extract_usage(body, model)
+
+  defp prepare_chat_request(model, contract, api_key, default_operation, input, opts) do
+    wire_model = %{model | provider_model_id: contract.provider_model_id}
+
+    RequestPreparation.prepare_chat_request(
+      __MODULE__,
+      wire_model,
+      input,
+      Keyword.put(opts, :base_url, contract.base_url),
+      validate_provider: false,
+      auth: {:bearer, api_key},
+      base_url: contract.base_url,
+      path: contract.path,
+      default_operation: default_operation
+    )
+  end
+
+  defp decode_rerank_response(%HTTPResponse{status: status} = response)
+       when status in 200..299 do
+    {:ok, ensure_parsed_body(response.body)}
+  end
+
+  defp decode_rerank_response(%HTTPResponse{status: status} = response) do
+    {:error,
+     ReqLLM.Error.API.Response.exception(
+       reason: "Cohere-compatible rerank API error",
+       status: status,
+       headers: HTTPResponse.take_headers(response, ["retry-after"]),
+       response_body: ensure_parsed_body(response.body)
+     )}
   end
 
   defp require_executable_model(%{catalog_only: true} = model, operation) do
@@ -238,13 +269,15 @@ defmodule ReqLLM.Providers.CatalogGateway do
     requirement =
       case operation do
         :rerank ->
-          "rerank execution contract with family cohere_rerank_compatible and wire protocol cohere_rerank"
+          "rerank execution contract with family cohere_rerank_compatible and " <>
+            "wire protocol cohere_rerank"
 
         :transcription ->
           "transcription execution contract with family and wire protocol openai_transcription"
 
         _other ->
-          "#{if operation == :chat, do: :text, else: operation} execution contract with family openai_chat_compatible and wire protocol openai_chat"
+          "#{if operation == :chat, do: :text, else: operation} execution contract with " <>
+            "family openai_chat_compatible and wire protocol openai_chat"
       end
 
     ProviderDispatch.unsupported(
@@ -363,56 +396,6 @@ defmodule ReqLLM.Providers.CatalogGateway do
     end
   end
 
-  @impl ReqLLM.Provider
-  def build_body(%Req.Request{options: %{operation: :rerank}} = request) do
-    ReqLLM.Providers.CohereRerank.build_body(request)
-  end
-
-  def build_body(request) do
-    request
-    |> Defaults.default_build_body()
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
-  end
-
-  @impl ReqLLM.Provider
-  def decode_response(
-        {%Req.Request{options: %{operation: :rerank}} = request,
-         %Req.Response{status: status} = response}
-      )
-      when status in 200..299 do
-    {request, %{response | body: ensure_parsed_body(response.body)}}
-  end
-
-  def decode_response(
-        {%Req.Request{options: %{operation: :rerank}} = request,
-         %Req.Response{status: status} = response}
-      ) do
-    error =
-      ReqLLM.Error.API.Response.exception(
-        reason: "Cohere-compatible rerank API error",
-        status: status,
-        response_body: ensure_parsed_body(response.body)
-      )
-
-    {request, error}
-  end
-
-  def decode_response(request_response), do: Defaults.default_decode_response(request_response)
-
-  @impl ReqLLM.Provider
-  def extract_usage(%{"meta" => _meta} = body, _model) do
-    ReqLLM.Providers.CohereRerank.extract_usage(body)
-  end
-
-  def extract_usage(body, model), do: Defaults.default_extract_usage(body, model)
-
-  defp credential!(provider, auth, opts) do
-    case credential(provider, auth, opts) do
-      {:ok, api_key} -> api_key
-      {:error, error} -> raise error
-    end
-  end
-
   defp credential(provider, auth, opts) do
     env_names = Map.get(auth, :env) || []
 
@@ -429,10 +412,13 @@ defmodule ReqLLM.Providers.CatalogGateway do
     if is_binary(api_key) && api_key != "" do
       {:ok, api_key}
     else
+      config_key = ReqLLM.Keys.config_key(provider)
+
       {:error,
        ReqLLM.Error.Invalid.Parameter.exception(
          parameter:
-           "API key for #{provider} is missing; set :api_key, config :req_llm, #{ReqLLM.Keys.config_key(provider)}, or one of #{inspect(env_names)}"
+           "API key for #{provider} is missing; set :api_key, " <>
+             "config :req_llm, #{config_key}, or one of #{inspect(env_names)}"
        )}
     end
   end

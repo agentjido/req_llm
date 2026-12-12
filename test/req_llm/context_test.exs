@@ -157,34 +157,6 @@ defmodule ReqLLM.ContextTest do
   end
 
   describe "tool-call helpers" do
-    test "builds assistant helper messages with tool calls" do
-      assistant_with_tools_fun = Function.capture(Context, :assistant_with_tools, 2)
-      assistant_tool_call_fun = Function.capture(Context, :assistant_tool_call, 3)
-      assistant_tool_calls_fun = Function.capture(Context, :assistant_tool_calls, 1)
-
-      assistant_with_tools =
-        assistant_with_tools_fun.(
-          [ReqLLM.ToolCall.new("call_1", "clock", "{}")],
-          "Checking"
-        )
-
-      assistant_tool_call =
-        assistant_tool_call_fun.(
-          "clock",
-          %{timezone: "UTC"},
-          id: "call_2",
-          meta: %{request_id: "req_123"}
-        )
-
-      assistant_tool_calls =
-        assistant_tool_calls_fun.([%{id: "call_3", name: "weather", input: %{city: "Paris"}}])
-
-      assert Enum.map(assistant_with_tools.tool_calls, & &1.id) == ["call_1"]
-      assert Enum.map(assistant_tool_call.tool_calls, & &1.id) == ["call_2"]
-      assert assistant_tool_call.metadata == %{request_id: "req_123"}
-      assert Enum.map(assistant_tool_calls.tool_calls, & &1.id) == ["call_3"]
-    end
-
     test "executes tool calls and appends success and error results" do
       tool =
         ReqLLM.Tool.new!(
@@ -1354,16 +1326,7 @@ defmodule ReqLLM.ContextTest do
     end
   end
 
-  describe "wrap/2 and inspect" do
-    test "wrap/2 falls back to the original context when providers do not wrap" do
-      context = Context.new([Context.user("Hello")])
-
-      assert Context.wrap(context, ReqLLM.model!("openai:gpt-4o")) == context
-
-      assert Context.wrap(context, %LLMDB.Model{provider: :unknown_provider, id: "custom"}) ==
-               context
-    end
-
+  describe "inspect" do
     test "inspect summarizes short and long contexts" do
       short_context = Context.new([Context.user("Hello"), Context.assistant("Hi")])
 

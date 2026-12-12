@@ -154,6 +154,152 @@ defmodule ReqLLM.ModelOperationTest do
     end
   end
 
+  @execution_operations [
+    :chat,
+    :object,
+    :embedding,
+    :image,
+    :speech,
+    :transcription,
+    :rerank,
+    :ocr,
+    :video,
+    :video_query,
+    :video_upload,
+    :video_retrieve,
+    :compact,
+    :evaluate
+  ]
+
+  @descriptor_table [
+    {:chat, :text, {ReqLLM.Generation, :schema}, "core", [:prepare_execute, :stream],
+     {ReqLLM.Generation, :response}, :stream_response},
+    {:object, :text, {ReqLLM.Generation, :schema}, "core", [:prepare_execute, :prepare_stream],
+     {ReqLLM.Generation, :object_response}, :object_stream_response},
+    {:embedding, :embedding, {ReqLLM.Embedding, :schema}, "embedding", [:prepare_execute],
+     {ReqLLM.Embedding, :embedding_vectors}, nil},
+    {:image, :image, {ReqLLM.Images, :schema}, "image", [:execute, :stream],
+     {ReqLLM.Images, :image_response}, :stream_response},
+    {:speech, :speech, {ReqLLM.Speech, :schema}, "speech", [:prepare_execute],
+     {ReqLLM.Speech, :speech_result}, nil},
+    {:transcription, :transcription, {ReqLLM.Transcription, :schema}, "transcription",
+     [:prepare_execute], {ReqLLM.Transcription, :transcription_result}, nil},
+    {:rerank, :rerank, {ReqLLM.Rerank, :schema}, "rerank", [:execute],
+     {ReqLLM.Rerank, :rerank_response}, nil},
+    {:ocr, :ocr, {ReqLLM.OCR, :schema}, "ocr", [:execute], {ReqLLM.OCR, :ocr_result}, nil},
+    {:video, :video, {ReqLLM.Video, :schema}, "video", [:execute], {ReqLLM.Video, :video_task},
+     nil},
+    {:video_query, :video, {ReqLLM.Video, :schema}, "video", [:execute, :poll],
+     {ReqLLM.Video, :video_task}, nil},
+    {:video_upload, :video, {ReqLLM.Video, :schema}, "video", [:execute],
+     {ReqLLM.Video, :video_file}, nil},
+    {:video_retrieve, :video, {ReqLLM.Video, :schema}, "video", [:execute],
+     {ReqLLM.Video, :video_content}, nil},
+    {:compact, :text, {ReqLLM.Compaction, :schema}, "core", [:execute],
+     {ReqLLM.Compaction, :compaction_response}, nil},
+    {:evaluate, nil, {ReqLLM.Evaluation, :schema}, nil, [:prepare_execute],
+     {ReqLLM.Evaluation, :evaluation_result}, nil}
+  ]
+
+  describe "execution operation descriptor" do
+    test "has one entry for every execution operation in request-plan order" do
+      assert ModelOperation.execution_operations() == @execution_operations
+      assert Enum.map(ModelOperation.descriptors(), & &1.operation) == @execution_operations
+
+      for operation <- @execution_operations do
+        assert {:ok, %{operation: ^operation}} = ModelOperation.descriptor(operation)
+      end
+    end
+
+    test "rejects operations without a descriptor" do
+      assert ModelOperation.descriptor(:text) == :error
+      assert ModelOperation.descriptor(:unknown) == :error
+      assert_raise FunctionClauseError, fn -> ModelOperation.descriptor!(:text) end
+    end
+
+    for {operation, model_operation, schema_source, category, actions, result, stream_result} <-
+          @descriptor_table do
+      test "pins the #{operation} descriptor" do
+        operation = unquote(operation)
+        descriptor = ModelOperation.descriptor!(operation)
+
+        assert descriptor.model_operation == unquote(model_operation)
+        assert descriptor.option_schema == unquote(Macro.escape(schema_source))
+        assert descriptor.evidence_category == unquote(category)
+        assert descriptor.runtime_actions == unquote(actions)
+        assert descriptor.stream_result_policy == unquote(stream_result)
+        assert ModelOperation.runtime_actions(operation) == unquote(actions)
+        assert ModelOperation.result_policy(operation) == unquote(Macro.escape(result))
+      end
+    end
+
+    test "coarse operations are known and agree with the evidence category" do
+      for %{model_operation: model_operation, evidence_category: category} <-
+            ModelOperation.descriptors(),
+          model_operation != nil do
+        assert ModelOperation.known?(model_operation)
+        assert ModelOperation.category(model_operation) == category
+      end
+    end
+
+    test "schema sources are exported functions" do
+      for %{option_schema: {module, function}} <- ModelOperation.descriptors() do
+        assert Code.ensure_loaded?(module)
+        assert function_exported?(module, function, 0)
+      end
+    end
+  end
+
+  describe "migrated readers" do
+    test "model input option schemas equal the former literal schemas" do
+      expected = [
+        chat: ReqLLM.Generation.schema(),
+        object: ReqLLM.Generation.schema(),
+        embedding: ReqLLM.Embedding.schema(),
+        image: ReqLLM.Images.schema(),
+        transcription: ReqLLM.Transcription.schema(),
+        speech: ReqLLM.Speech.schema(),
+        rerank: ReqLLM.Rerank.schema(),
+        compact: ReqLLM.Compaction.schema(),
+        evaluate: ReqLLM.Evaluation.schema(),
+        ocr: ReqLLM.OCR.schema(),
+        video: ReqLLM.Video.schema()
+      ]
+
+      for {operation, schema} <- expected do
+        assert ModelOperation.option_schema(operation) == schema
+      end
+    end
+
+    test "request plan accepts every execution operation and rejects others" do
+      model = model("test-model", provider: :openai_compatible_test)
+
+      for operation <- @execution_operations -- [:chat, :object] do
+        input = %ReqLLM.RequestPlan.Input{
+          operation: operation,
+          model: model,
+          input: nil,
+          options: []
+        }
+
+        assert {:ok, %ReqLLM.RequestPlan{operation: ^operation}} =
+                 ReqLLM.RequestPlan.from_input(input, __MODULE__, :finch)
+      end
+
+      invalid_input = %ReqLLM.RequestPlan.Input{
+        operation: :text,
+        model: model,
+        input: nil,
+        options: []
+      }
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               ReqLLM.RequestPlan.from_input(invalid_input, __MODULE__, :finch)
+
+      assert message == "unsupported request-plan operation: :text"
+    end
+  end
+
   defp model(id, attrs) do
     attrs
     |> Keyword.put_new(:provider, :test)

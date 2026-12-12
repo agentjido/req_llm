@@ -29,56 +29,30 @@ defmodule ReqLLM.OCR do
   """
 
   alias LLMDB.Model
-  alias ReqLLM.Provider.Adapter
-  alias ReqLLM.RequestPlan
-  alias ReqLLM.Runtime
+  alias ReqLLM.ModelOperation
+  alias ReqLLM.Operation
+  alias ReqLLM.Provider.Options
 
   @type ocr_result :: %{markdown: String.t(), pages: [map()]}
 
   @base_schema NimbleOptions.new!(
-                 include_images: [
-                   type: :boolean,
-                   default: true,
-                   doc: "Extract images as base64 data in the returned markdown"
-                 ],
-                 document_type: [
-                   type: :string,
-                   default: "application/pdf",
-                   doc: "MIME type for the document binary"
-                 ],
-                 pages: [
-                   type: {:list, :non_neg_integer},
-                   doc: "Zero-based page indexes to process"
-                 ],
-                 provider_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Provider-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 req_http_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Req-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 telemetry: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "ReqLLM telemetry options (for example, [payloads: :raw])",
-                   default: []
-                 ],
-                 total_timeout: [
-                   type: {:or, [:pos_integer, {:in, [:infinity]}]},
-                   doc: "Optional total model-call timeout in milliseconds, including retries"
-                 ],
-                 max_retries: [
-                   type: :non_neg_integer,
-                   default: 3,
-                   doc:
-                     "Maximum number of retry attempts for transient network errors. Set to 0 to disable retries."
-                 ],
-                 fixture: [
-                   type: {:or, [:string, {:tuple, [:atom, :string]}]},
-                   doc: "HTTP fixture for testing (provider inferred from model if string)"
-                 ]
+                 [
+                   include_images: [
+                     type: :boolean,
+                     default: true,
+                     doc: "Extract images as base64 data in the returned markdown"
+                   ],
+                   document_type: [
+                     type: :string,
+                     default: "application/pdf",
+                     doc: "MIME type for the document binary"
+                   ],
+                   pages: [
+                     type: {:list, :non_neg_integer},
+                     doc: "Zero-based page indexes to process"
+                   ]
+                 ] ++
+                   Options.common_operation_options(exclude: [:receive_timeout, :on_unsupported])
                )
 
   @doc """
@@ -92,21 +66,7 @@ defmodule ReqLLM.OCR do
   """
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
-  def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
-      model_string = LLMDB.Model.spec(model)
-
-      if ocr_capable_model?(model) do
-        {:ok, model}
-      else
-        {:error,
-         ReqLLM.Error.Invalid.Parameter.exception(
-           parameter: "model: #{model_string} does not support OCR operations"
-         )}
-      end
-    end
-  end
+  def validate_model(model_spec), do: ModelOperation.validate_model(model_spec, :ocr)
 
   @doc """
   Process a document binary through an OCR model.
@@ -133,21 +93,11 @@ defmodule ReqLLM.OCR do
   @spec ocr(String.t() | struct(), binary(), keyword()) ::
           {:ok, ocr_result()} | {:error, term()}
   def ocr(model_spec, document_binary, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :ocr, opts)
-    deadline = ReqLLM.TimeoutBudget.deadline(opts)
-
-    with {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- Adapter.resolve(model, :ocr),
-         {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :ocr,
-             model,
-             opts
-           ),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :ocr, provider_module, opts, :req) do
-      Runtime.execute(plan, document_binary, deadline, &handle_response/1)
-    end
+    Operation.run(:ocr, model_spec, document_binary, opts,
+      validate_model: :ocr,
+      failure: "OCR request failed",
+      on_success: &{:ok, normalize_response(&1.body)}
+    )
   end
 
   @doc """
@@ -177,16 +127,7 @@ defmodule ReqLLM.OCR do
   def ocr_file(model_spec, path, opts \\ []) do
     case File.read(path) do
       {:ok, binary} ->
-        doc_type =
-          case Path.extname(path) |> String.downcase() do
-            ".pdf" -> "application/pdf"
-            ".png" -> "image/png"
-            ".jpg" -> "image/jpeg"
-            ".jpeg" -> "image/jpeg"
-            ".webp" -> "image/webp"
-            _ -> "application/pdf"
-          end
-
+        doc_type = document_type_from_path(path)
         ocr(model_spec, binary, Keyword.put_new(opts, :document_type, doc_type))
 
       {:error, reason} ->
@@ -260,40 +201,13 @@ defmodule ReqLLM.OCR do
   end
 
   @doc false
-  def ocr_capable_model?(%Model{provider: :google_vertex} = model) do
-    model_id = to_string(model.provider_model_id || model.id || "")
-    family = model.family || get_extra_family(model.extra)
-
-    String.starts_with?(model_id, "mistral-ocr-") or
-      ocr_enabled?(model.capabilities) or
-      family == "mistral-ocr"
-  end
-
+  def ocr_capable_model?(%Model{} = model), do: ModelOperation.supported?(model, :ocr)
   def ocr_capable_model?(_), do: false
 
-  defp handle_response(%Req.Response{status: status, body: response}) when status in 200..299 do
-    {:ok, normalize_response(response)}
-  end
-
-  defp handle_response(%Req.Response{status: status, body: body}) do
-    {:error,
-     ReqLLM.Error.API.Request.exception(
-       reason: "HTTP #{status}: OCR request failed",
-       status: status,
-       response_body: body
-     )}
-  end
-
-  defp ocr_enabled?(capabilities) when is_map(capabilities) do
-    case capabilities[:ocr] do
-      true -> true
-      %{enabled: true} -> true
-      _ -> false
+  defp document_type_from_path(path) do
+    case MIME.from_path(path) do
+      "application/octet-stream" -> "application/pdf"
+      media_type -> media_type
     end
   end
-
-  defp ocr_enabled?(_), do: false
-
-  defp get_extra_family(extra) when is_map(extra), do: extra[:family]
-  defp get_extra_family(_), do: nil
 end

@@ -33,6 +33,10 @@ defmodule ReqLLM.Providers.Groq do
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3, maybe_put_skip: 4]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.StructuredOutput
+
   @provider_schema [
     service_tier: [
       type: {:in, ~w(auto on_demand flex performance)},
@@ -60,39 +64,10 @@ defmodule ReqLLM.Providers.Groq do
   """
   @impl ReqLLM.Provider
   def prepare_request(:object, model_spec, prompt, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
-    opts_with_tool =
-      opts
-      |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-      |> Keyword.put(:tool_choice, %{type: "function", function: %{name: "structured_output"}})
-
-    # Adjust max_tokens for structured output with Groq-specific minimums
-    opts_with_tokens =
-      opts_with_tool
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
-      |> then(fn opts ->
-        case Keyword.get(opts, :max_tokens) do
-          tokens when is_integer(tokens) and tokens < 200 -> Keyword.put(opts, :max_tokens, 200)
-          _tokens -> opts
-        end
-      end)
-
-    # Preserve the :object operation for response decoding
-    opts_with_operation = Keyword.put(opts_with_tokens, :operation, :object)
-
-    prepare_request(:chat, model_spec, prompt, opts_with_operation)
+    opts_with_tool = StructuredOutput.inject_tool(opts, model_spec, min_max_tokens: 200)
+    prepare_request(:chat, model_spec, prompt, opts_with_tool)
   end
 
-  # Delegate all other operations to defaults
   def prepare_request(operation, model_spec, input, opts) do
     ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
   end
@@ -144,16 +119,16 @@ defmodule ReqLLM.Providers.Groq do
   - logit_bias (in addition to standard options)
   """
   @impl ReqLLM.Provider
-  def build_body(request) do
-    ReqLLM.Provider.Defaults.default_build_body(request)
+  def build_body(operation, model, input, opts) do
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
     |> strip_message_reasoning_fields()
     |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
-    |> maybe_put_skip(:service_tier, request.options[:service_tier], ["auto"])
-    |> maybe_put_skip(:reasoning_effort, request.options[:reasoning_effort], ["default"])
-    |> maybe_put(:reasoning_format, request.options[:reasoning_format])
-    |> maybe_put(:search_settings, request.options[:search_settings])
-    |> maybe_put(:compound_custom, request.options[:compound_custom])
-    |> maybe_put(:logit_bias, request.options[:logit_bias])
+    |> maybe_put_skip(:service_tier, opts[:service_tier], ["auto"])
+    |> maybe_put_skip(:reasoning_effort, opts[:reasoning_effort], ["default"])
+    |> maybe_put(:reasoning_format, opts[:reasoning_format])
+    |> maybe_put(:search_settings, opts[:search_settings])
+    |> maybe_put(:compound_custom, opts[:compound_custom])
+    |> maybe_put(:logit_bias, opts[:logit_bias])
   end
 
   defp strip_message_reasoning_fields(%{messages: messages} = body) when is_list(messages) do
@@ -244,26 +219,22 @@ defmodule ReqLLM.Providers.Groq do
   those responses to extract thinking content as `:thinking` content parts, matching the
   behavior of models that use separate `delta.reasoning` fields.
 
-  For non-streaming: splits `<think>` blocks from message content into `:thinking` and `:text` parts.
-  For streaming: wraps the stream to convert embedded `<think>` sequences in chunks into separate chunks.
+  For non-streaming: splits `<think>` blocks from message content into `:thinking` and `:text`
+  parts. For streaming: `decode_stream_event/3` converts embedded `<think>` sequences into
+  separate chunks.
   """
   @impl ReqLLM.Provider
-  def decode_response({req, %Req.Response{} = resp}) do
-    {req, decoded} = ReqLLM.Provider.Defaults.default_decode_response({req, resp})
-
-    case decoded do
-      %Req.Response{
-        body: %ReqLLM.Response{stream?: false, message: %ReqLLM.Message{} = msg, context: ctx} = r
-      } ->
+  def decode_response(%Request{} = request, %HTTPResponse{} = response) do
+    case ReqLLM.Provider.Defaults.default_decode_response(request, response) do
+      {:ok,
+       %ReqLLM.Response{stream?: false, message: %ReqLLM.Message{} = msg, context: ctx} =
+           decoded} ->
         new_msg = normalize_msg_think_tags(msg)
-        new_ctx = %{ctx | messages: List.replace_at(ctx.messages, -1, new_msg)}
-        {req, %{decoded | body: %{r | message: new_msg, context: new_ctx}}}
+        new_ctx = %{ctx | messages: List.replace_at(ReqLLM.Context.to_list(ctx), -1, new_msg)}
+        {:ok, %{decoded | message: new_msg, context: new_ctx}}
 
-      %Req.Response{} ->
-        {req, decoded}
-
-      _ ->
-        {req, decoded}
+      other ->
+        other
     end
   end
 
@@ -278,6 +249,8 @@ defmodule ReqLLM.Providers.Groq do
 
     %{msg | content: new_parts}
   end
+
+  defp normalize_msg_think_tags(msg), do: msg
 
   defp split_think_blocks(text) when is_binary(text) do
     do_split(text, :text, [])
@@ -391,4 +364,22 @@ defmodule ReqLLM.Providers.Groq do
         find_safe_split_point(binary, pos - 1)
     end
   end
+
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(_model), do: :openai_effort
+
+  @doc false
+  @spec resolved_request_reasoning_contract(term(), term()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
+  def resolved_request_reasoning_contract(_model_family, body),
+    do: ReqLLM.Telemetry.Reasoning.body_contract(body, openai_reasoning: :openai_effort)
+
+  @doc false
+  @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
+  def resolved_reasoning_advisory_rules, do: [budget: {:effort_controls, "Groq"}]
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:transcription]
 end

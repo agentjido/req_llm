@@ -3,7 +3,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
 
   import ReqLLM.Test.AmazonBedrockHelpers, only: [build_aws_event_stream_message: 1]
 
-  alias ReqLLM.{Context, Providers.AmazonBedrock}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Test.Helpers
 
   describe "bedrock-mantle endpoint" do
     setup do
@@ -23,7 +26,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       {:ok, context: context, opts: opts, gpt_oss: gpt_oss, gpt_5: gpt_5, claude: claude}
     end
 
-    test "stays on bedrock-runtime unless asked", %{context: context, opts: opts, gpt_oss: model} do
+    test "stays on bedrock-runtime unless asked", %{
+      context: context,
+      opts: opts,
+      gpt_oss: model
+    } do
       {:ok, request} =
         AmazonBedrock.prepare_request(
           :chat,
@@ -32,9 +39,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
           Keyword.delete(opts, :provider_options)
         )
 
-      assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-      assert request.url.path == "/model/openai.gpt-oss-120b/invoke"
-      assert request.options[:endpoint] == :runtime
+      uri = Request.build_uri(request)
+      assert uri.host == "bedrock-runtime.eu-west-1.amazonaws.com"
+      assert uri.path == "/model/openai.gpt-oss-120b/invoke"
+      assert Request.get_private(request, :endpoint) == :runtime
     end
 
     test "preserves runtime token parameters", %{context: context, opts: opts} do
@@ -46,7 +54,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
         |> Keyword.put(:max_tokens, 400)
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      body = Jason.decode!(request.body)
+      body = Helpers.decoded_request_body(request)
 
       assert body["max_tokens"] == 400
       refute Map.has_key?(body, "max_completion_tokens")
@@ -58,15 +66,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       gpt_oss: model
     } do
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+      uri = Request.build_uri(request)
 
-      assert request.url.host == "bedrock-mantle.eu-west-1.api.aws"
-      assert request.url.path == "/v1/chat/completions"
-      assert request.options[:endpoint] == :mantle
-      assert request.options[:model_family] == "openai"
-      assert request.options[:use_converse] == false
+      assert uri.host == "bedrock-mantle.eu-west-1.api.aws"
+      assert uri.path == "/v1/chat/completions"
+      assert Request.get_private(request, :endpoint) == :mantle
+      assert Request.get_private(request, :model_family) == "openai"
+      assert Request.get_private(request, :use_converse) == false
 
       assert %{"model" => "openai.gpt-oss-120b", "messages" => [%{"role" => "user"}]} =
-               Jason.decode!(request.body)
+               Helpers.decoded_request_body(request)
     end
 
     test "sends every other family as chat completions too", %{context: context, opts: opts} do
@@ -75,25 +84,29 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert request.url.path == "/v1/chat/completions"
-      assert request.options[:model_family] == "openai"
-      assert %{"model" => "mistral.voxtral-mini-3b-2507"} = Jason.decode!(request.body)
+      assert Request.build_uri(request).path == "/v1/chat/completions"
+      assert Request.get_private(request, :model_family) == "openai"
+
+      assert %{"model" => "mistral.voxtral-mini-3b-2507"} =
+               Helpers.decoded_request_body(request)
     end
 
     test "keeps non-Responses OpenAI-compatible models on chat completions", %{
       context: context,
       opts: opts
     } do
+      stream_opts = Keyword.put(opts, :stream, true)
+
       for id <- ["google.gemma-4-31b", "xai.grok-4.3"] do
         {:ok, model} = ReqLLM.model(%{provider: :amazon_bedrock, id: id})
         {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-        assert request.url.path == "/openai/v1/chat/completions"
-        assert request.options[:model_family] == "openai"
-        assert %{"model" => ^id} = Jason.decode!(request.body)
+        assert Request.build_uri(request).path == "/openai/v1/chat/completions"
+        assert Request.get_private(request, :model_family) == "openai"
+        assert %{"model" => ^id} = Helpers.decoded_request_body(request)
 
-        {:ok, finch_request} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-        assert finch_request.path == "/openai/v1/chat/completions"
+        {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+        assert Request.build_uri(stream).path == "/openai/v1/chat/completions"
       end
     end
 
@@ -109,31 +122,34 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
         })
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      assert request.url.path == "/openai/v1/chat/completions"
+      assert Request.build_uri(request).path == "/openai/v1/chat/completions"
     end
 
     test "routes GPT-6 models on /openai/v1", %{context: context, opts: opts} do
+      stream_opts = Keyword.put(opts, :stream, true)
+
       for id <- ["openai.gpt-6.1-sol", "openai.gpt-6-luna"] do
         {:ok, model} = ReqLLM.model(%{provider: :amazon_bedrock, id: id})
         {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-        assert request.url.path == "/openai/v1/responses"
-        assert %{"model" => ^id} = Jason.decode!(request.body)
+        assert Request.build_uri(request).path == "/openai/v1/responses"
+        assert %{"model" => ^id} = Helpers.decoded_request_body(request)
 
-        {:ok, finch_request} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-        assert finch_request.path == "/openai/v1/responses"
+        {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+        assert Request.build_uri(stream).path == "/openai/v1/responses"
       end
     end
 
     test "sends any service tier through to Mantle", %{context: context, opts: opts} do
       {:ok, model} = ReqLLM.model(%{provider: :amazon_bedrock, id: "openai.gpt-6.1-sol"})
       opts = Keyword.put(opts, :service_tier, "ultrafast")
+      stream_opts = Keyword.put(opts, :stream, true)
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      assert Jason.decode!(request.body)["service_tier"] == "ultrafast"
+      assert Helpers.decoded_request_body(request)["service_tier"] == "ultrafast"
 
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-      assert Jason.decode!(stream.body)["service_tier"] == "ultrafast"
+      {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+      assert Helpers.decoded_request_body(stream)["service_tier"] == "ultrafast"
     end
 
     test "routes GPT-5 Responses bodies on both Mantle transports", %{
@@ -156,12 +172,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
           tools: [tool]
         )
 
+      stream_opts = Keyword.put(opts, :stream, true)
+
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
       assert Regex.scan(~r/"model":/, request.body) == [["\"model\":"]]
       assert request.body =~ ~s("model":"openai.gpt-5.6-terra")
-      body = Jason.decode!(request.body)
+      body = Helpers.decoded_request_body(request)
 
-      assert request.url.path == "/openai/v1/responses"
+      assert Request.build_uri(request).path == "/openai/v1/responses"
       assert [%{"role" => "user"}] = body["input"]
       refute Map.has_key?(body, "messages")
       assert [%{"type" => "function", "name" => "get_weather"}] = body["tools"]
@@ -169,12 +187,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       assert body["max_output_tokens"] == 400
       refute Map.has_key?(body, "max_tokens")
 
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
       assert Regex.scan(~r/"model":/, stream.body) == [["\"model\":"]]
       assert stream.body =~ ~s("model":"openai.gpt-5.6-terra")
-      body = Jason.decode!(stream.body)
+      body = Helpers.decoded_request_body(stream)
 
-      assert stream.path == "/openai/v1/responses"
+      assert Request.build_uri(stream).path == "/openai/v1/responses"
       assert [%{"role" => "user"}] = body["input"]
       assert [%{"type" => "function", "name" => "get_weather"}] = body["tools"]
       assert body["max_output_tokens"] == 400
@@ -194,7 +212,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
           })
 
         {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-        assert request.url.path == "/openai/v1/responses"
+        assert Request.build_uri(request).path == "/openai/v1/responses"
       end
 
       {:ok, model} =
@@ -205,7 +223,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
         })
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      assert request.url.path == "/v1/chat/completions"
+      assert Request.build_uri(request).path == "/v1/chat/completions"
     end
 
     test "constrains object requests with a strict schema on both Mantle transports", %{
@@ -217,8 +235,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
         ReqLLM.Schema.compile(location: [type: :string, required: true])
 
       opts = Keyword.merge(opts, operation: :object, compiled_schema: compiled_schema)
+      stream_opts = Keyword.put(opts, :stream, true)
       {:ok, request} = AmazonBedrock.prepare_request(:object, model, context, opts)
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+      {:ok, stream} = AmazonBedrock.prepare_request(:object, model, context, stream_opts)
 
       for body <- [request.body, stream.body] do
         body = Jason.decode!(body)
@@ -245,12 +264,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
         ]
       }
 
-      {_request, response} =
-        AmazonBedrock.decode_response({request, %Req.Response{status: 200, body: payload}})
+      assert {:ok, response} =
+               AmazonBedrock.decode_response(request, Helpers.http_response(200, payload))
 
-      assert response.body.object == %{"location" => "Boston"}
-      assert response.body.model == "openai.gpt-5.6-terra"
-      assert request.options[:compiled_schema] == compiled_schema
+      assert response.object == %{"location" => "Boston"}
+      assert response.model == "openai.gpt-5.6-terra"
+      assert Request.get_private(request, :compiled_schema) == compiled_schema
     end
 
     test "disables Responses storage by default and accepts explicit storage options", %{
@@ -265,13 +284,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
           if store == :default, do: provider_opts, else: Keyword.put(provider_opts, :store, store)
 
         opts = Keyword.put(opts, :provider_options, provider_opts)
+        stream_opts = Keyword.put(opts, :stream, true)
         expected_store = store == true
 
         {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-        {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+        {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-        assert Jason.decode!(request.body)["store"] == expected_store
-        assert Jason.decode!(stream.body)["store"] == expected_store
+        assert Helpers.decoded_request_body(request)["store"] == expected_store
+        assert Helpers.decoded_request_body(stream)["store"] == expected_store
       end
     end
 
@@ -280,10 +300,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       opts: opts,
       gpt_5: model
     } do
-      opts = Keyword.delete(opts, :provider_options)
-      {:ok, request} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-      assert request.path == "/model/openai.gpt-5.6-terra/invoke-with-response-stream"
-      assert Map.has_key?(Jason.decode!(request.body), "messages")
+      opts = opts |> Keyword.delete(:provider_options) |> Keyword.put(:stream, true)
+      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+
+      assert Request.build_uri(request).path ==
+               "/model/openai.gpt-5.6-terra/invoke-with-response-stream"
+
+      assert Map.has_key?(Helpers.decoded_request_body(request), "messages")
 
       delta = %{
         "object" => "chat.completion.chunk",
@@ -306,15 +329,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       claude: model
     } do
       opts = Keyword.put(opts, :max_tokens, 400)
+      stream_opts = Keyword.put(opts, :stream, true)
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      body = Jason.decode!(request.body)
+      body = Helpers.decoded_request_body(request)
 
       assert body["max_tokens"] == 400
       refute Map.has_key?(body, "max_completion_tokens")
 
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-      body = Jason.decode!(stream.body)
+      {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+      body = Helpers.decoded_request_body(stream)
 
       assert body["max_tokens"] == 400
       refute Map.has_key?(body, "max_completion_tokens")
@@ -326,18 +350,19 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       gpt_oss: model
     } do
       opts = Keyword.put(opts, :service_tier, "flex")
+      stream_opts = Keyword.put(opts, :stream, true)
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      body = Jason.decode!(request.body)
+      body = Helpers.decoded_request_body(request)
 
-      assert request.url.path == "/v1/chat/completions"
+      assert Request.build_uri(request).path == "/v1/chat/completions"
       assert body["service_tier"] == "flex"
       refute Map.has_key?(body, "serviceTier")
 
-      {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-      body = Jason.decode!(stream.body)
+      {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+      body = Helpers.decoded_request_body(stream)
 
-      assert stream.path == "/v1/chat/completions"
+      assert Request.build_uri(stream).path == "/v1/chat/completions"
       assert body["service_tier"] == "flex"
       refute Map.has_key?(body, "serviceTier")
     end
@@ -355,15 +380,20 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       to_v1 = Keyword.put(opts, :provider_options, endpoint: :mantle, mantle_base_path: "/v1")
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, gpt_oss, context, to_openai)
-      assert request.url.path == "/openai/v1/chat/completions"
+      assert Request.build_uri(request).path == "/openai/v1/chat/completions"
 
       {:ok, request} = AmazonBedrock.prepare_request(:chat, gpt_5, context, to_v1)
-      assert request.url.path == "/v1/responses"
+      assert Request.build_uri(request).path == "/v1/responses"
 
-      {:ok, finch_request} =
-        AmazonBedrock.attach_stream(gpt_oss, context, to_openai, ReqLLM.Finch)
+      {:ok, stream} =
+        AmazonBedrock.prepare_request(
+          :chat,
+          gpt_oss,
+          context,
+          Keyword.put(to_openai, :stream, true)
+        )
 
-      assert finch_request.path == "/openai/v1/chat/completions"
+      assert Request.build_uri(stream).path == "/openai/v1/chat/completions"
     end
 
     test "sends Claude through the Anthropic Messages API", %{
@@ -372,13 +402,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       claude: model
     } do
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+      uri = Request.build_uri(request)
 
-      assert request.url.host == "bedrock-mantle.eu-west-1.api.aws"
-      assert request.url.path == "/anthropic/v1/messages"
-      assert request.options[:model_family] == "anthropic"
-      assert Req.Request.get_header(request, "anthropic-version") == ["2023-06-01"]
+      assert uri.host == "bedrock-mantle.eu-west-1.api.aws"
+      assert uri.path == "/anthropic/v1/messages"
+      assert Request.get_private(request, :model_family) == "anthropic"
+      assert Request.get_header(request, "anthropic-version") == "2023-06-01"
 
-      body = Jason.decode!(request.body)
+      body = Helpers.decoded_request_body(request)
       assert body["model"] == "anthropic.claude-3-haiku-20240307-v1:0"
       refute Map.has_key?(body, "anthropic_version")
       assert [%{"role" => "user"}] = body["messages"]
@@ -392,11 +423,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       opts = [api_key: "bedrock-key", region: "eu-west-1", provider_options: [endpoint: :mantle]]
 
       {:ok, chat} = AmazonBedrock.prepare_request(:chat, gpt_oss, context, opts)
-      assert Req.Request.get_header(chat, "authorization") == ["Bearer bedrock-key"]
+      assert {:ok, signed_chat} = Request.run_before_attempt(chat)
+      assert Request.get_header(signed_chat, "authorization") == "Bearer bedrock-key"
 
       {:ok, messages} = AmazonBedrock.prepare_request(:chat, claude, context, opts)
-      assert Req.Request.get_header(messages, "x-api-key") == ["bedrock-key"]
-      assert Req.Request.get_header(messages, "authorization") == []
+      assert {:ok, signed_messages} = Request.run_before_attempt(messages)
+      assert Request.get_header(signed_messages, "x-api-key") == "bedrock-key"
+      assert Request.get_header(signed_messages, "authorization") == nil
     end
 
     test "streams as server-sent events", %{
@@ -405,23 +438,25 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       gpt_oss: gpt_oss,
       claude: claude
     } do
-      {:ok, chat} = AmazonBedrock.attach_stream(gpt_oss, context, opts, ReqLLM.Finch)
-      headers = Map.new(chat.headers)
+      stream_opts = Keyword.put(opts, :stream, true)
+      {:ok, chat} = AmazonBedrock.prepare_request(:chat, gpt_oss, context, stream_opts)
+      assert {:ok, signed_chat} = Request.run_before_attempt(chat)
+      chat_uri = Request.build_uri(chat)
 
-      assert chat.host == "bedrock-mantle.eu-west-1.api.aws"
-      assert chat.path == "/v1/chat/completions"
-      assert headers["accept"] == "text/event-stream"
-      assert headers["authorization"] =~ "AWS4-HMAC-SHA256"
-      assert headers["authorization"] =~ "/bedrock-mantle/aws4_request"
-      assert %{"stream" => true} = Jason.decode!(chat.body)
+      assert chat_uri.host == "bedrock-mantle.eu-west-1.api.aws"
+      assert chat_uri.path == "/v1/chat/completions"
+      assert Request.get_header(signed_chat, "accept") == "text/event-stream"
+      assert Request.get_header(signed_chat, "authorization") =~ "AWS4-HMAC-SHA256"
+      assert Request.get_header(signed_chat, "authorization") =~ "/bedrock-mantle/aws4_request"
+      assert %{"stream" => true} = Helpers.decoded_request_body(chat)
 
-      {:ok, messages} = AmazonBedrock.attach_stream(claude, context, opts, ReqLLM.Finch)
+      {:ok, messages} = AmazonBedrock.prepare_request(:chat, claude, context, stream_opts)
 
-      assert messages.path == "/anthropic/v1/messages"
-      assert Map.new(messages.headers)["anthropic-version"] == "2023-06-01"
+      assert Request.build_uri(messages).path == "/anthropic/v1/messages"
+      assert Request.get_header(messages, "anthropic-version") == "2023-06-01"
 
       assert %{"stream" => true, "model" => "anthropic.claude-3-haiku-20240307-v1:0"} =
-               Jason.decode!(messages.body)
+               Helpers.decoded_request_body(messages)
     end
 
     test "picks the stream parser from the endpoint", %{gpt_oss: model} do
@@ -491,10 +526,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
         "usage" => %{"input_tokens" => 8, "output_tokens" => 12}
       }
 
-      {_request, response} =
-        AmazonBedrock.decode_response({request, %Req.Response{status: 200, body: payload}})
+      assert {:ok, response} =
+               AmazonBedrock.decode_response(request, Helpers.http_response(200, payload))
 
-      assert [tool_call] = response.body.message.tool_calls
+      assert [tool_call] = response.message.tool_calls
       assert tool_call.id == "call_123"
       assert tool_call.function.name == "get_weather"
     end
@@ -506,18 +541,19 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       claude: claude
     } do
       opts = put_in(opts, [:provider_options, :project], "proj_abc123")
+      stream_opts = Keyword.put(opts, :stream, true)
 
       {:ok, chat} = AmazonBedrock.prepare_request(:chat, gpt_oss, context, opts)
-      assert Req.Request.get_header(chat, "openai-project") == ["proj_abc123"]
+      assert Request.get_header(chat, "openai-project") == "proj_abc123"
 
       {:ok, messages} = AmazonBedrock.prepare_request(:chat, claude, context, opts)
-      assert Req.Request.get_header(messages, "anthropic-workspace-id") == ["proj_abc123"]
-      assert Req.Request.get_header(messages, "openai-project") == []
+      assert Request.get_header(messages, "anthropic-workspace-id") == "proj_abc123"
+      assert Request.get_header(messages, "openai-project") == nil
 
-      {:ok, stream} = AmazonBedrock.attach_stream(gpt_oss, context, opts, ReqLLM.Finch)
-      headers = Map.new(stream.headers)
-      assert headers["openai-project"] == "proj_abc123"
-      assert headers["authorization"] =~ "openai-project"
+      {:ok, stream} = AmazonBedrock.prepare_request(:chat, gpt_oss, context, stream_opts)
+      assert {:ok, signed_stream} = Request.run_before_attempt(stream)
+      assert Request.get_header(signed_stream, "openai-project") == "proj_abc123"
+      assert Request.get_header(signed_stream, "authorization") =~ "openai-project"
     end
 
     test "sends no project header off bedrock-mantle", %{
@@ -526,12 +562,12 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       gpt_oss: model
     } do
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      assert Req.Request.get_header(request, "openai-project") == []
+      assert Request.get_header(request, "openai-project") == nil
 
       runtime = Keyword.put(opts, :provider_options, project: "proj_abc123")
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, runtime)
-      assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-      assert Req.Request.get_header(request, "openai-project") == []
+      assert Request.build_uri(request).host == "bedrock-runtime.eu-west-1.amazonaws.com"
+      assert Request.get_header(request, "openai-project") == nil
     end
   end
 
@@ -551,6 +587,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       context: context,
       opts: opts
     } do
+      stream_opts = Keyword.put(opts, :stream, true)
+
       for {id, path} <- [
             {"openai.gpt-oss-120b-1:0", "/openai/v1/chat/completions"},
             {"global.openai.gpt-6-luna", "/openai/v1/responses"},
@@ -559,16 +597,20 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
         {:ok, model} = ReqLLM.model(%{provider: :amazon_bedrock, id: id})
 
         {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-        assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
-        assert request.url.path == path
+        uri = Request.build_uri(request)
+        assert uri.host == "bedrock-runtime.eu-west-1.amazonaws.com"
+        assert uri.path == path
 
-        {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-        headers = Map.new(stream.headers)
+        {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+        assert {:ok, signed_stream} = Request.run_before_attempt(stream)
+        stream_uri = Request.build_uri(stream)
 
-        assert {stream.host, stream.path} == {"bedrock-runtime.eu-west-1.amazonaws.com", path}
-        assert headers["accept"] == "text/event-stream"
-        assert headers["authorization"] =~ "/bedrock/aws4_request"
-        assert %{"model" => ^id, "stream" => true} = Jason.decode!(stream.body)
+        assert {stream_uri.host, stream_uri.path} ==
+                 {"bedrock-runtime.eu-west-1.amazonaws.com", path}
+
+        assert Request.get_header(signed_stream, "accept") == "text/event-stream"
+        assert Request.get_header(signed_stream, "authorization") =~ "/bedrock/aws4_request"
+        assert %{"model" => ^id, "stream" => true} = Helpers.decoded_request_body(stream)
 
         sse = AmazonBedrock.stream_protocol_parser(model, opts)
         assert {:ok, [%{data: "{}"}], _state} = sse.("data: {}\n\n", nil)
@@ -584,6 +626,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
       opts =
         Keyword.update!(opts, :provider_options, &Keyword.put(&1, :inference_profile_arn, arn))
 
+      stream_opts = Keyword.put(opts, :stream, true)
+
       for id <- [
             "openai.gpt-oss-120b-1:0",
             "global.openai.gpt-6-luna",
@@ -591,19 +635,21 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
           ] do
         model = ReqLLM.model!(%{provider: :amazon_bedrock, id: id})
 
-        assert_raise ReqLLM.Error.Invalid.Parameter, ~r/inference_profile_arn requires/, fn ->
-          AmazonBedrock.prepare_request(:chat, model, context, opts)
-        end
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
+                 AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-        assert {:error, {:bedrock_stream_build_failed, %ReqLLM.Error.Invalid.Parameter{} = error}} =
-                 AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+        assert Exception.message(error) =~ "inference_profile_arn requires"
 
-        assert error.parameter =~ "inference_profile_arn requires"
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{} = stream_error} =
+                 AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+
+        assert Exception.message(stream_error) =~ "inference_profile_arn requires"
       end
     end
 
     test "sends the project header on each route", %{context: context, opts: opts} do
       opts = Keyword.update!(opts, :provider_options, &(&1 ++ [project: "default"]))
+      stream_opts = Keyword.put(opts, :stream, true)
 
       for {id, header} <- [
             {"openai.gpt-oss-120b-1:0", "openai-project"},
@@ -613,10 +659,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
         {:ok, model} = ReqLLM.model(%{provider: :amazon_bedrock, id: id})
 
         {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-        assert Req.Request.get_header(request, header) == ["default"]
+        assert Request.get_header(request, header) == "default"
 
-        {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-        assert Map.new(stream.headers)[header] == "default"
+        {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+        assert Request.get_header(stream, header) == "default"
       end
     end
 
@@ -628,15 +674,17 @@ defmodule ReqLLM.Providers.AmazonBedrock.MantleEndpointTest do
           &(&1 ++ [guardrail_identifier: "g1", guardrail_version: "DRAFT"])
         )
 
+      stream_opts = Keyword.put(opts, :stream, true)
+
       for id <- ["openai.gpt-oss-120b-1:0", "eu.anthropic.claude-haiku-4-5-20251001-v1:0"] do
         {:ok, model} = ReqLLM.model(%{provider: :amazon_bedrock, id: id})
 
         {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-        assert Req.Request.get_header(request, "x-amzn-bedrock-guardrailidentifier") == ["g1"]
-        assert Req.Request.get_header(request, "x-amzn-bedrock-guardrailversion") == ["DRAFT"]
+        assert Request.get_header(request, "x-amzn-bedrock-guardrailidentifier") == "g1"
+        assert Request.get_header(request, "x-amzn-bedrock-guardrailversion") == "DRAFT"
 
-        {:ok, stream} = AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-        assert Map.new(stream.headers)["x-amzn-bedrock-guardrailidentifier"] == "g1"
+        {:ok, stream} = AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
+        assert Request.get_header(stream, "x-amzn-bedrock-guardrailidentifier") == "g1"
       end
     end
   end

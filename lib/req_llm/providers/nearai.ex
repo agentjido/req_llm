@@ -51,10 +51,11 @@ defmodule ReqLLM.Providers.NearAI do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    request
-    |> ReqLLM.Provider.Defaults.default_build_body()
-    |> put_max_completion_alias(request.options)
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    operation
+    |> ReqLLM.Provider.Defaults.default_build_body(model, input, opts)
+    |> put_max_completion_alias(opts)
     |> strip_strict_from_tools()
   end
 

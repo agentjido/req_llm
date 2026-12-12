@@ -213,20 +213,18 @@ defmodule ReqLLM.Providers.Google.GroundingToolsTest do
 
   defp buffered_response(model, context, opts, parts) do
     assert {:ok, request} = Google.prepare_request(:chat, model, context, opts)
-
-    {_, %{body: response}} =
-      Google.decode_response(
-        {request, %Req.Response{status: 200, body: candidate(parts, "STOP")}}
-      )
-
+    http_resp = Helpers.http_response(200, candidate(parts, "STOP"))
+    assert {:ok, response} = Google.decode_response(request, http_resp)
     response
   end
 
   defp request_bodies(model, context, opts) do
     assert {:ok, request} = Google.prepare_request(:chat, model, context, opts)
-    assert {:ok, streamed} = Google.attach_stream(model, context, opts, nil)
 
-    [request |> Google.encode_body() |> Helpers.json_body(), Jason.decode!(streamed.body)]
+    assert {:ok, streamed} =
+             Google.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+    [Helpers.decoded_request_body(request), Helpers.decoded_request_body(streamed)]
   end
 
   defp stream_response(model, context, parts) do

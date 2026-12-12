@@ -43,7 +43,13 @@ defmodule ReqLLM.Providers.Minimax do
     default_base_url: "https://api.minimax.io/v1",
     default_env_key: "MINIMAX_API_KEY"
 
-  import ReqLLM.Provider.Utils, only: [maybe_put: 3]
+  import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1, maybe_put: 3]
+
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.HTTPRequest
+  alias ReqLLM.Provider.OpenAICompatReasoning
+  alias ReqLLM.Provider.Options
 
   @recommended_max_completion_tokens 131_072
 
@@ -92,33 +98,15 @@ defmodule ReqLLM.Providers.Minimax do
   end
 
   def prepare_request(:image, model_spec, prompt_or_messages, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec),
          {:ok, context, prompt} <- image_context(prompt_or_messages, opts),
          opts_with_context = Keyword.put(opts, :context, context),
-         http_opts = Keyword.get(opts, :req_http_options, []),
          {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(__MODULE__, :image, model, opts_with_context) do
+           Options.process(__MODULE__, :image, model, opts_with_context) do
       api_mod = ReqLLM.Providers.Minimax.ImagesAPI
-      path = api_mod.path()
-
-      req_keys =
-        supported_provider_options() ++
-          [
-            :context,
-            :operation,
-            :model,
-            :prompt,
-            :n,
-            :size,
-            :aspect_ratio,
-            :output_format,
-            :response_format,
-            :seed,
-            :provider_options,
-            :req_http_options,
-            :api_mod,
-            :base_url
-          ]
+      body = api_mod.build_body(:image, model, prompt, processed_opts)
 
       timeout =
         Keyword.get(
@@ -127,59 +115,30 @@ defmodule ReqLLM.Providers.Minimax do
           Application.get_env(:req_llm, :image_receive_timeout, 120_000)
         )
 
-      request =
-        Req.new(
-          [
-            url: path,
-            method: :post,
-            receive_timeout: timeout
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, req_keys) ++
-            [
-              operation: :image,
-              model: model.provider_model_id || model.id,
-              prompt: prompt,
-              context: context,
-              base_url: Keyword.get(processed_opts, :base_url, default_base_url()),
-              api_mod: api_mod
-            ]
-        )
-        |> attach(model, processed_opts)
-
-      {:ok, request}
+      {:ok,
+       build_api_request(
+         :post,
+         Keyword.get(processed_opts, :base_url, default_base_url()),
+         api_mod.path(),
+         model,
+         processed_opts,
+         timeout,
+         %{json: body},
+         %{operation: :image, api_mod: api_mod, context: context, prompt: prompt}
+       )}
     end
   end
 
   def prepare_request(:video, model_spec, content, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec),
          {:ok, content} <- video_content(content),
-         http_opts = Keyword.get(opts, :req_http_options, []),
          api_mod = video_api_mod(model),
          opts = Keyword.put_new(opts, :base_url, api_mod.base_url()),
          {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(__MODULE__, :video, model, opts) do
-      path = api_mod.path()
-
-      req_keys =
-        supported_provider_options() ++
-          [
-            :operation,
-            :model,
-            :content,
-            :duration,
-            :resolution,
-            :ratio,
-            :callback_url,
-            :prompt_optimizer,
-            :fast_pretreatment,
-            :provider_options,
-            :req_http_options,
-            :api_mod,
-            :base_url
-          ]
+           Options.process(__MODULE__, :video, model, opts) do
+      body = api_mod.build_body(:video, model, content, processed_opts)
 
       timeout =
         Keyword.get(
@@ -188,144 +147,94 @@ defmodule ReqLLM.Providers.Minimax do
           Application.get_env(:req_llm, :video_receive_timeout, 60_000)
         )
 
-      request =
-        Req.new(
-          [
-            url: path,
-            method: :post,
-            receive_timeout: timeout
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, req_keys) ++
-            [
-              operation: :video,
-              model: model.provider_model_id || model.id,
-              content: content,
-              base_url: Keyword.get(opts, :base_url, api_mod.base_url()),
-              api_mod: api_mod
-            ]
-        )
-        |> attach(model, processed_opts)
-
-      {:ok, request}
+      {:ok,
+       build_api_request(
+         :post,
+         Keyword.get(processed_opts, :base_url, api_mod.base_url()),
+         api_mod.path(),
+         model,
+         processed_opts,
+         timeout,
+         %{json: body},
+         %{operation: :video, api_mod: api_mod, content: content}
+       )}
     end
   end
 
   def prepare_request(:video_query, model_spec, task_id, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec) do
       api_mod = video_api_mod(model)
-      path = api_mod.query_path(task_id)
-      http_opts = Keyword.get(opts, :req_http_options, [])
       timeout = Keyword.get(opts, :receive_timeout, 30_000)
 
-      request =
-        Req.new(
-          [
-            url: path,
-            method: :get,
-            receive_timeout: timeout
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.register_options([
-          :operation,
-          :model,
-          :task_id,
-          :api_mod,
-          :base_url,
-          :req_http_options
-        ])
-        |> Req.Request.merge_options(
-          operation: :video_query,
-          model: model.provider_model_id || model.id,
-          task_id: task_id,
-          base_url: Keyword.get(opts, :base_url, api_mod.base_url()),
-          api_mod: api_mod
-        )
-        |> attach(model, opts)
-
-      {:ok, request}
+      {:ok,
+       build_api_request(
+         :get,
+         Keyword.get(opts, :base_url, api_mod.base_url()),
+         api_mod.query_path(task_id),
+         model,
+         opts,
+         timeout,
+         %{},
+         %{operation: :video_query, api_mod: api_mod, task_id: task_id}
+       )}
     end
   end
 
   def prepare_request(:video_retrieve, model_spec, file_id, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec) do
       api_mod = ReqLLM.Providers.Minimax.VideoAPIV1
-      path = api_mod.retrieve_path(file_id)
-      http_opts = Keyword.get(opts, :req_http_options, [])
       timeout = Keyword.get(opts, :receive_timeout, 30_000)
 
-      request =
-        Req.new(
-          [
-            url: path,
-            method: :get,
-            receive_timeout: timeout
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.register_options([
-          :operation,
-          :model,
-          :file_id,
-          :api_mod,
-          :base_url,
-          :req_http_options
-        ])
-        |> Req.Request.merge_options(
-          operation: :video_retrieve,
-          model: model.provider_model_id || model.id,
-          file_id: file_id,
-          base_url: Keyword.get(opts, :base_url, api_mod.base_url()),
-          api_mod: api_mod
-        )
-        |> attach(model, opts)
-
-      {:ok, request}
+      {:ok,
+       build_api_request(
+         :get,
+         Keyword.get(opts, :base_url, api_mod.base_url()),
+         api_mod.retrieve_path(file_id),
+         model,
+         opts,
+         timeout,
+         %{},
+         %{operation: :video_retrieve, api_mod: api_mod, file_id: file_id}
+       )}
     end
   end
 
   def prepare_request(:video_upload, model_spec, file_binary, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_spec) do
       api_mod = ReqLLM.Providers.Minimax.VideoAPIV1
-      path = api_mod.upload_path()
-      http_opts = Keyword.get(opts, :req_http_options, [])
       timeout = Keyword.get(opts, :receive_timeout, 60_000)
       purpose = Keyword.get(opts, :purpose, "video_generation_input")
       media_type = Keyword.get(opts, :media_type, "application/octet-stream")
       filename = Keyword.get(opts, :filename) || upload_filename(media_type)
 
-      request =
-        Req.new(
-          [
-            url: path,
-            method: :post,
-            receive_timeout: timeout,
-            form_multipart: [
-              {"purpose", purpose},
-              {"file", {file_binary, [filename: filename, content_type: media_type]}}
-            ]
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.register_options([
-          :operation,
-          :model,
-          :api_mod,
-          :base_url,
-          :req_http_options,
-          :purpose,
-          :filename,
-          :media_type
-        ])
-        |> Req.Request.merge_options(
-          operation: :video_upload,
-          model: model.provider_model_id || model.id,
-          base_url: Keyword.get(opts, :base_url, api_mod.base_url()),
-          api_mod: api_mod
-        )
-        |> attach(model, opts)
+      form_multipart = [
+        {"purpose", purpose},
+        {"file", {file_binary, [filename: filename, content_type: media_type]}}
+      ]
 
-      {:ok, request}
+      {:ok,
+       build_api_request(
+         :post,
+         Keyword.get(opts, :base_url, api_mod.base_url()),
+         api_mod.upload_path(),
+         model,
+         opts,
+         timeout,
+         %{form_multipart: form_multipart},
+         %{
+           operation: :video_upload,
+           api_mod: api_mod,
+           purpose: purpose,
+           filename: filename,
+           media_type: media_type
+         }
+       )}
     end
   end
 
@@ -387,33 +296,25 @@ defmodule ReqLLM.Providers.Minimax do
   def pre_validate_options(_operation, _model, opts), do: opts
 
   @impl ReqLLM.Provider
-  def encode_body(%{options: %{api_mod: api_mod}} = request) when is_atom(api_mod) do
-    api_mod.encode_body(request)
-  end
+  def build_body(operation, %LLMDB.Model{} = model, input, opts) do
+    reasoning_split = option_value(opts, :reasoning_split, true)
+    original_context = input || opts[:context]
+    stripped_input = OpenAICompatReasoning.strip_from_context(original_context)
 
-  def encode_body(request) do
-    body = build_body(request)
-    ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
-  end
-
-  @impl ReqLLM.Provider
-  def build_body(request) do
-    reasoning_split = option_value(request.options, :reasoning_split, true)
-    original_context = request.options[:context]
-
-    request
-    |> strip_reasoning_details_from_context()
-    |> ReqLLM.Provider.Defaults.default_build_body()
-    |> encode_minimax_reasoning_history(original_context)
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, stripped_input, opts)
+    |> OpenAICompatReasoning.encode_in_messages(
+      original_context,
+      &encode_minimax_reasoning_detail/1
+    )
     |> Map.delete(:max_tokens)
     |> Map.delete("max_tokens")
-    |> maybe_put(:max_completion_tokens, request.options[:max_completion_tokens])
+    |> maybe_put(:max_completion_tokens, opts[:max_completion_tokens])
     |> maybe_put(:reasoning_split, reasoning_split)
     |> maybe_put(
       :reasoning_effort,
-      wire_effort(provider_option(request.options, :reasoning_effort))
+      wire_effort(provider_option(opts, :reasoning_effort))
     )
-    |> maybe_put(:thinking, provider_option(request.options, :thinking))
+    |> maybe_put(:thinking, provider_option(opts, :thinking))
   end
 
   defp wire_effort(nil), do: nil
@@ -421,40 +322,52 @@ defmodule ReqLLM.Providers.Minimax do
   defp wire_effort(effort), do: effort
 
   @impl ReqLLM.Provider
-  def decode_response({req, resp} = _args) do
-    case req.options[:api_mod] do
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
+    case Request.get_private(req, :api_mod) || Request.get_option(req, :api_mod) do
       api_mod when is_atom(api_mod) and not is_nil(api_mod) ->
-        api_mod.decode_response({req, resp})
+        api_mod.decode_response(req, resp)
 
-      _ ->
-        decode_chat_response({req, resp})
+      _other ->
+        decode_chat_response(req, resp)
     end
   end
 
-  defp decode_chat_response({req, %Req.Response{status: 200} = resp}) do
+  defp decode_chat_response(%Request{} = req, %HTTPResponse{status: 200} = resp) do
     case ensure_parsed_body(resp.body) do
       %{"base_resp" => %{"status_code" => code} = failure} = body
       when is_integer(code) and code != 0 ->
-        {req,
+        {:error,
          ReqLLM.Error.API.Request.exception(
            reason: failure["status_msg"] || "MiniMax chat error",
            status: resp.status,
            provider_code: to_string(code),
            response_body: body,
-           headers: Map.take(resp.headers, ["retry-after"])
+           headers: HTTPResponse.take_headers(resp, ["retry-after"])
          )}
 
       body ->
-        reasoning_details = extract_reasoning_details(body)
+        reasoning_details =
+          OpenAICompatReasoning.extract_reasoning_details(body,
+            require_maps: false,
+            normalize: &normalize_reasoning_detail/2
+          )
 
-        {req, decoded_resp} =
-          ReqLLM.Provider.Defaults.default_decode_response({req, %{resp | body: body}})
+        case ReqLLM.Provider.Defaults.default_decode_response(req, %{resp | body: body}) do
+          {:ok, decoded} ->
+            {:ok,
+             OpenAICompatReasoning.attach_to_response(decoded, reasoning_details,
+               ignore_empty: true
+             )}
 
-        {req, attach_reasoning_details_to_response(decoded_resp, reasoning_details)}
+          {:error, _reason} = error ->
+            error
+        end
     end
   end
 
-  defp decode_chat_response(args), do: ReqLLM.Provider.Defaults.default_decode_response(args)
+  defp decode_chat_response(%Request{} = req, %HTTPResponse{} = resp) do
+    ReqLLM.Provider.Defaults.default_decode_response(req, resp)
+  end
 
   @impl ReqLLM.Provider
   def decode_stream_event(event, model) do
@@ -541,7 +454,9 @@ defmodule ReqLLM.Providers.Minimax do
     end
   end
 
-  defp extract_image_prompt(%ReqLLM.Context{messages: messages}) do
+  defp extract_image_prompt(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     last_user =
       messages
       |> Enum.reverse()
@@ -771,17 +686,6 @@ defmodule ReqLLM.Providers.Minimax do
       option_value(option_value(options, :provider_options, []), key, nil)
   end
 
-  defp extract_reasoning_details(body) when is_map(body) do
-    with %{"choices" => [first_choice | _]} <- body,
-         %{"message" => %{"reasoning_details" => details}} when is_list(details) <- first_choice do
-      normalize_reasoning_details(details)
-    else
-      _ -> nil
-    end
-  end
-
-  defp extract_reasoning_details(_body), do: nil
-
   defp normalize_stream_chunk(%ReqLLM.StreamChunk{type: :meta, metadata: metadata} = chunk) do
     case metadata do
       %{reasoning_details: details} when is_list(details) ->
@@ -793,79 +697,6 @@ defmodule ReqLLM.Providers.Minimax do
   end
 
   defp normalize_stream_chunk(chunk), do: chunk
-
-  defp strip_reasoning_details_from_context(%Req.Request{options: options} = request) do
-    case options[:context] do
-      %ReqLLM.Context{messages: messages} = context ->
-        stripped_messages =
-          Enum.map(messages, fn
-            %ReqLLM.Message{} = message -> %{message | reasoning_details: nil}
-            message -> message
-          end)
-
-        put_in(request.options[:context], %{context | messages: stripped_messages})
-
-      _ ->
-        request
-    end
-  end
-
-  defp encode_minimax_reasoning_history(body, %ReqLLM.Context{messages: context_messages}) do
-    cond do
-      is_list(Map.get(body, :messages)) ->
-        %{body | messages: encode_minimax_messages_reasoning(body.messages, context_messages)}
-
-      is_list(Map.get(body, "messages")) ->
-        %{
-          body
-          | "messages" => encode_minimax_messages_reasoning(body["messages"], context_messages)
-        }
-
-      true ->
-        body
-    end
-  end
-
-  defp encode_minimax_reasoning_history(body, _context), do: body
-
-  defp encode_minimax_messages_reasoning(encoded_messages, context_messages)
-       when length(encoded_messages) == length(context_messages) do
-    encoded_messages
-    |> Enum.zip(context_messages)
-    |> Enum.map(fn {encoded_message, context_message} ->
-      encode_minimax_message_reasoning(encoded_message, context_message)
-    end)
-  end
-
-  defp encode_minimax_messages_reasoning(encoded_messages, _context_messages),
-    do: encoded_messages
-
-  defp encode_minimax_message_reasoning(encoded_message, %ReqLLM.Message{
-         reasoning_details: details
-       })
-       when is_list(details) do
-    put_minimax_reasoning_details(encoded_message, encode_minimax_reasoning_details(details))
-  end
-
-  defp encode_minimax_message_reasoning(encoded_message, _context_message), do: encoded_message
-
-  defp put_minimax_reasoning_details(message, []) when is_map(message) do
-    message
-    |> Map.delete(:reasoning_details)
-    |> Map.delete("reasoning_details")
-  end
-
-  defp put_minimax_reasoning_details(%{} = message, details) do
-    cond do
-      Map.has_key?(message, :role) -> Map.put(message, :reasoning_details, details)
-      Map.has_key?(message, "role") -> Map.put(message, "reasoning_details", details)
-      true -> Map.put(message, :reasoning_details, details)
-    end
-  end
-
-  defp encode_minimax_reasoning_details(details) do
-    Enum.map(details, &encode_minimax_reasoning_detail/1)
-  end
 
   defp encode_minimax_reasoning_detail(%ReqLLM.Message.ReasoningDetails{} = detail) do
     detail
@@ -938,10 +769,10 @@ defmodule ReqLLM.Providers.Minimax do
   defp normalize_reasoning_details(details) do
     details
     |> Enum.with_index()
-    |> Enum.map(&normalize_reasoning_detail/1)
+    |> Enum.map(fn {raw, fallback_index} -> normalize_reasoning_detail(raw, fallback_index) end)
   end
 
-  defp normalize_reasoning_detail({%ReqLLM.Message.ReasoningDetails{} = detail, fallback_index}) do
+  defp normalize_reasoning_detail(%ReqLLM.Message.ReasoningDetails{} = detail, fallback_index) do
     provider_data = normalize_provider_data(detail.provider_data)
 
     %ReqLLM.Message.ReasoningDetails{
@@ -955,7 +786,7 @@ defmodule ReqLLM.Providers.Minimax do
     }
   end
 
-  defp normalize_reasoning_detail({raw, fallback_index}) when is_map(raw) do
+  defp normalize_reasoning_detail(raw, fallback_index) when is_map(raw) do
     %ReqLLM.Message.ReasoningDetails{
       text: raw["text"],
       signature: raw["id"],
@@ -967,7 +798,7 @@ defmodule ReqLLM.Providers.Minimax do
     }
   end
 
-  defp normalize_reasoning_detail({raw, fallback_index}) do
+  defp normalize_reasoning_detail(raw, fallback_index) do
     %ReqLLM.Message.ReasoningDetails{
       text: inspect(raw),
       encrypted?: false,
@@ -978,60 +809,40 @@ defmodule ReqLLM.Providers.Minimax do
     }
   end
 
-  defp attach_reasoning_details_to_response(resp, nil), do: resp
-  defp attach_reasoning_details_to_response(resp, []), do: resp
-
-  defp attach_reasoning_details_to_response(
-         %Req.Response{body: %ReqLLM.Response{} = body} = resp,
-         details
+  defp build_api_request(
+         method,
+         base_url,
+         path,
+         model,
+         opts,
+         default_timeout,
+         body_opts,
+         extra_private
        ) do
-    case body.message do
-      nil ->
-        resp
+    api_key = ReqLLM.Keys.get!(model, opts)
 
-      message ->
-        updated_message = %{message | reasoning_details: details}
+    base_headers =
+      if Map.has_key?(body_opts, :json) do
+        [{"content-type", "application/json"}, {"authorization", "Bearer " <> api_key}]
+      else
+        [{"authorization", "Bearer " <> api_key}]
+      end
 
-        updated_context =
-          attach_reasoning_details_to_context(body.context, updated_message, details)
+    private =
+      HTTPRequest.base_private(__MODULE__, model, extra_private[:operation], opts, extra_private)
 
-        updated_body = %{body | message: updated_message, context: updated_context}
-        %{resp | body: updated_body}
-    end
+    HTTPRequest.build(
+      method: method,
+      base_url: base_url,
+      url: path,
+      headers: base_headers,
+      opts: opts,
+      default_timeout: default_timeout,
+      default_pool_timeout: true,
+      request_options: body_opts,
+      private: private
+    )
   end
-
-  defp attach_reasoning_details_to_response(resp, _details), do: resp
-
-  defp attach_reasoning_details_to_context(
-         %ReqLLM.Context{messages: messages} = context,
-         message,
-         details
-       ) do
-    case messages do
-      [] ->
-        %{context | messages: [message]}
-
-      _ ->
-        {init, [last]} = Enum.split(messages, -1)
-
-        if is_struct(last, ReqLLM.Message) and last.role == message.role do
-          %{context | messages: init ++ [%{last | reasoning_details: details}]}
-        else
-          context
-        end
-    end
-  end
-
-  defp attach_reasoning_details_to_context(context, _message, _details), do: context
-
-  defp ensure_parsed_body(body) when is_binary(body) do
-    case Jason.decode(body) do
-      {:ok, parsed} -> parsed
-      {:error, _reason} -> body
-    end
-  end
-
-  defp ensure_parsed_body(body), do: body
 
   defp option_value(options, key, default) when is_list(options),
     do: Keyword.get(options, key, default)
@@ -1040,4 +851,32 @@ defmodule ReqLLM.Providers.Minimax do
     do: Map.get(options, key, default)
 
   defp option_value(_options, _key, default), do: default
+
+  @doc false
+  @spec resolved_response_builder(LLMDB.Model.t()) :: module()
+  def resolved_response_builder(_model), do: ReqLLM.Providers.Minimax.ResponseBuilder
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:image, :video]
+
+  @doc false
+  @spec resolved_uncataloged_model(String.t()) :: {:inline, map()}
+  def resolved_uncataloged_model(model_id) do
+    {:inline,
+     %{
+       provider: :minimax,
+       id: model_id,
+       model: model_id,
+       provider_model_id: model_id,
+       capabilities: %{chat: true, tools: %{enabled: true}},
+       limits: %{context: 204_800, output: 2048},
+       extra: %{wire: %{protocol: "openai_chat"}}
+     }}
+  end
+
+  @doc false
+  @spec resolved_video_upload_references?(LLMDB.Model.t()) :: boolean()
+  def resolved_video_upload_references?(model),
+    do: video_api_mod(model) == ReqLLM.Providers.Minimax.VideoAPI
 end

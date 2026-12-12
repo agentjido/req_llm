@@ -21,27 +21,8 @@ defmodule ReqLLM.Providers.AtlasCloud do
   use ReqLLM.Provider,
     id: :atlascloud,
     default_base_url: "https://api.atlascloud.ai/v1",
-    default_env_key: "ATLASCLOUD_API_KEY"
+    default_env_key: "ATLASCLOUD_API_KEY",
+    supported_operations: [:chat, :object]
 
   @provider_schema []
-
-  @impl ReqLLM.Provider
-  def prepare_request(operation, _model_spec, _input, _opts)
-      when operation in [:embedding, :transcription, :speech] do
-    unsupported_operation(operation)
-  end
-
-  def prepare_request(operation, model_spec, input, opts) do
-    ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
-  end
-
-  defp unsupported_operation(operation) do
-    supported_operations = [:chat, :object]
-
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter:
-         "operation: #{inspect(operation)} not supported by #{inspect(__MODULE__)}. Supported operations: #{inspect(supported_operations)}"
-     )}
-  end
 end

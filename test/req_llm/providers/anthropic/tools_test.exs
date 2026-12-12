@@ -5,11 +5,12 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Anthropic, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Anthropic
 
   describe "body encoding & context translation" do
-    test "encode_body merges consecutive tool results into single user message" do
+    test "build_body merges consecutive tool results into single user message" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       context =
@@ -34,16 +35,9 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           ReqLLM.Context.tool_result("tool_2", "18°C and cloudy")
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       messages = decoded["messages"]
 
@@ -61,7 +55,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert result2["tool_use_id"] == "tool_2"
     end
 
-    test "encode_body round trips matched tool exchanges in assistant call order" do
+    test "build_body round trips matched tool exchanges in assistant call order" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       base_context = ReqLLM.Context.new([ReqLLM.Context.user("Get weather and time")])
 
@@ -82,11 +76,9 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert {:ok, context} =
                ReqLLM.Context.append_tool_exchange(base_context, assistant, results)
 
-      mock_request = %Req.Request{
-        options: [context: context, model: model.model, stream: false]
-      }
-
-      decoded = mock_request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       tool_result_blocks =
         decoded["messages"]
@@ -96,7 +88,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert Enum.map(tool_result_blocks, & &1["tool_use_id"]) == ["tool_1", "tool_2"]
     end
 
-    test "encode_body preserves multimodal tool_result content blocks" do
+    test "build_body preserves multimodal tool_result content blocks" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       image_part = ContentPart.image(<<137, 80, 78, 71>>, "image/png")
@@ -117,16 +109,9 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           ReqLLM.Context.tool_result("tool_1", [image_part, file_part])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       tool_result_msg = List.last(decoded["messages"])
       [tool_result_block] = tool_result_msg["content"]
@@ -140,7 +125,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert Enum.any?(content_blocks, fn block -> block["type"] == "document" end)
     end
 
-    test "encode_body with tools" do
+    test "build_body with tools" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
@@ -156,18 +141,13 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
 
       tool_choice = %{type: "tool", name: "test_tool"}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           tools: [tool],
           tool_choice: tool_choice
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        )
+        |> decoded_request_body()
 
       assert is_list(decoded["tools"])
       assert length(decoded["tools"]) == 1
@@ -179,7 +159,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert is_map(encoded_tool["input_schema"])
     end
 
-    test "encode_body normalizes tool_choice :required to Anthropic format" do
+    test "build_body normalizes tool_choice :required to Anthropic format" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
@@ -191,24 +171,18 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           tools: [tool],
           tool_choice: :required
-        ]
-      }
+        )
+        |> decoded_request_body()
 
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # :required should be normalized to %{type: "any"} for Anthropic
       assert decoded["tool_choice"] == %{"type" => "any"}
     end
 
-    test "encode_body normalizes tool_choice :auto to Anthropic format" do
+    test "build_body normalizes tool_choice :auto to Anthropic format" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
@@ -220,24 +194,18 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           tools: [tool],
           tool_choice: :auto
-        ]
-      }
+        )
+        |> decoded_request_body()
 
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # :auto should be normalized to %{type: "auto"} for Anthropic
       assert decoded["tool_choice"] == %{"type" => "auto"}
     end
 
-    test "encode_body normalizes tool_choice {:tool, name} to Anthropic format" do
+    test "build_body normalizes tool_choice {:tool, name} to Anthropic format" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
@@ -249,24 +217,18 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
+      decoded =
+        Anthropic.build_body(:chat, model, context,
           stream: false,
           tools: [tool],
           tool_choice: {:tool, "test_tool"}
-        ]
-      }
+        )
+        |> decoded_request_body()
 
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # {:tool, name} should be normalized to %{type: "tool", name: "..."} for Anthropic
       assert decoded["tool_choice"] == %{"type" => "tool", "name" => "test_tool"}
     end
 
-    test "encode_body emits is_error on tool_result when metadata contains is_error" do
+    test "build_body emits is_error on tool_result when metadata contains is_error" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       error_tool_msg =
@@ -292,16 +254,9 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           error_tool_msg
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       tool_result_msg = List.last(decoded["messages"])
       [tool_result_block] = tool_result_msg["content"]
@@ -311,7 +266,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert tool_result_block["is_error"] == true
     end
 
-    test "encode_body keeps is_error true when ToolResult metadata conflicts" do
+    test "build_body keeps is_error true when ToolResult metadata conflicts" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       failing_tool =
@@ -343,16 +298,9 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
         ])
         |> ReqLLM.Context.execute_and_append_tools([tool_call], [failing_tool])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       tool_result_msg = List.last(decoded["messages"])
       [tool_result_block] = tool_result_msg["content"]
@@ -362,7 +310,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert tool_result_block["is_error"] == true
     end
 
-    test "encode_body omits is_error on successful tool_result" do
+    test "build_body omits is_error on successful tool_result" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       ok_tool_msg =
@@ -387,16 +335,9 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           ok_tool_msg
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       tool_result_msg = List.last(decoded["messages"])
       [tool_result_block] = tool_result_msg["content"]
@@ -445,7 +386,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
              end)
     end
 
-    test "encode_body sanitizes OpenAI-style tool call IDs for Anthropic" do
+    test "build_body sanitizes OpenAI-style tool call IDs for Anthropic" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       context =
@@ -463,12 +404,10 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           ReqLLM.Context.tool_result("functions.add:0", "3")
         ])
 
-      mock_request = %Req.Request{
-        options: [context: context, model: model.model, stream: false]
-      }
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
       messages = decoded["messages"]
 
       assistant_block =
@@ -487,7 +426,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert tool_result_block["tool_use_id"] == "functions_add_0"
     end
 
-    test "encode_body handles tool calls with empty string arguments" do
+    test "build_body handles tool calls with empty string arguments" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       context =
@@ -505,12 +444,10 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           ReqLLM.Context.tool_result("call_1", "screenshot.png")
         ])
 
-      mock_request = %Req.Request{
-        options: [context: context, model: model.model, stream: false]
-      }
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
       messages = decoded["messages"]
 
       tool_use_block =
@@ -524,7 +461,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert tool_use_block["input"] == %{}
     end
 
-    test "encode_body rejects contexts ending with unresolved tool calls" do
+    test "build_body rejects contexts ending with unresolved tool calls" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       context =
@@ -541,14 +478,10 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           )
         ])
 
-      mock_request = %Req.Request{
-        options: [context: context, model: model.model, stream: false]
-      }
-
       assert_raise ReqLLM.Error.Invalid.Parameter,
                    ~r/Switch providers only after appending tool results/,
                    fn ->
-                     Anthropic.encode_body(mock_request)
+                     Anthropic.build_body(:chat, model, context, stream: false)
                    end
     end
   end
@@ -611,7 +544,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
     end
   end
 
-  describe "encode_body with anthropic-native tool fields" do
+  describe "build_body with anthropic-native tool fields" do
     test "serializes defer_loading on tool definitions" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
@@ -625,17 +558,9 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           provider_options: [anthropic: [defer_loading: true]]
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          tools: [tool]
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false, tools: [tool])
+        |> decoded_request_body()
 
       [encoded_tool] = decoded["tools"]
       assert encoded_tool["defer_loading"] == true
@@ -665,10 +590,8 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
 
       schema = ReqLLM.Schema.to_anthropic_format(tool)
 
-      # Verify Anthropic format
       assert schema["name"] == "get_weather"
       assert schema["description"] == "Get weather information"
-      # The JSON schema should pass through unchanged
       assert schema["input_schema"] == json_schema
     end
 
@@ -691,7 +614,6 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           callback: fn _ -> {:ok, %{}} end
         )
 
-      # Should successfully prepare request with map-based tool
       {:ok, request} =
         Anthropic.prepare_request(
           :chat,
@@ -700,8 +622,9 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           tools: [tool]
         )
 
-      assert %Req.Request{} = request
-      assert request.options[:tools] == [tool]
+      assert %Request{} = request
+      assert request.private[:options][:tools] == [tool]
+      assert [%{"name" => "weather_lookup"}] = decoded_request_body(request)["tools"]
     end
 
     test "complex JSON Schema features preserved in Anthropic format" do
@@ -732,7 +655,6 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
 
       schema = ReqLLM.Schema.to_anthropic_format(tool)
 
-      # Complex schema should pass through unchanged
       assert schema["input_schema"] == complex_schema
       assert schema["input_schema"]["properties"]["filter"]["oneOf"]
     end

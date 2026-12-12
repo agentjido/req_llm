@@ -12,6 +12,9 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
 
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1, request_header: 2]
+
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Azure
 
   describe "multi-family routing" do
@@ -27,42 +30,32 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "my-deployment"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/chat/completions"
-      refute url =~ "/messages"
+      assert request.url =~ "/chat/completions"
+      refute request.url =~ "/messages"
     end
 
     test "routes o1 models to chat/completions endpoint" do
       model = traditional_reasoning_model()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "my-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "my-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      url_string =
-        case finch_request do
-          %{path: path, query: query} when is_binary(query) and query != "" ->
-            path <> "?" <> query
-
-          %{path: path} ->
-            path
-        end
-
+      url_string = Request.build_url(request)
       assert url_string =~ "/chat/completions"
       refute url_string =~ "/messages"
     end
 
     test "routes gpt-5.4 models to responses endpoint" do
-      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
 
       {:ok, request} =
         Azure.prepare_request(
@@ -73,44 +66,35 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "my-deployment"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/responses"
-      refute url =~ "/chat/completions"
+      assert request.url =~ "/responses"
+      refute request.url =~ "/chat/completions"
 
-      assert request.options[:json]["model"] == "gpt-5.4"
-      assert is_list(request.options[:json]["input"])
-      refute Map.has_key?(request.options[:json], :messages)
+      body = decoded_request_body(request)
+      assert body["model"] == "gpt-5.4"
+      assert is_list(body["input"])
+      refute Map.has_key?(body, "messages")
     end
 
     test "routes gpt-5.4 streaming requests to responses endpoint" do
-      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "my-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "my-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      url_string =
-        case finch_request do
-          %{path: path, query: query} when is_binary(query) and query != "" ->
-            path <> "?" <> query
-
-          %{path: path} ->
-            path
-        end
-
+      url_string = Request.build_url(request)
       assert url_string =~ "/responses"
       refute url_string =~ "/chat/completions"
 
-      body = Jason.decode!(finch_request.body)
+      body = decoded_request_body(request)
       assert body["model"] == "gpt-5.4"
       assert is_list(body["input"])
       refute Map.has_key?(body, "messages")
@@ -120,21 +104,19 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "my-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "my-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      header_map = Map.new(finch_request.headers)
-      assert header_map["api-key"] == "test-api-key"
-      refute Map.has_key?(header_map, "anthropic-version")
+      assert request_header(request, "api-key") == "test-api-key"
+      assert request_header(request, "anthropic-version") == nil
     end
 
     test "routes Claude models to messages endpoint" do
@@ -150,61 +132,47 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "claude-deployment"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/messages"
-      refute url =~ "/chat/completions"
+      assert request.url =~ "/messages"
+      refute request.url =~ "/chat/completions"
     end
 
     test "routes Claude models to messages endpoint in streaming" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "claude-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "claude-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      url_string =
-        case finch_request do
-          %{path: path, query: query} when is_binary(query) and query != "" ->
-            path <> "?" <> query
-
-          %{path: path} ->
-            path
-        end
-
+      url_string = Request.build_url(request)
       assert url_string =~ "/messages"
       refute url_string =~ "/chat/completions"
     end
 
     test "uses correct headers for Claude models" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "claude-deployment",
-            base_url: "https://my-resource.openai.azure.com/openai"
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "claude-deployment",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true
         )
 
-      header_map = Map.new(finch_request.headers)
-      assert header_map["x-api-key"] == "test-api-key"
-      assert header_map["anthropic-version"] == "2023-06-01"
+      assert request_header(request, "x-api-key") == "test-api-key"
+      assert request_header(request, "anthropic-version") == "2023-06-01"
     end
   end
 
@@ -233,8 +201,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/chat/completions"
+      assert request.url =~ "/chat/completions"
     end
 
     test "recognizes text-embedding family" do
@@ -248,8 +215,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/embeddings"
+      assert request.url =~ "/embeddings"
     end
 
     test "provider_model_id takes precedence over id for model family routing" do
@@ -269,8 +235,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/chat/completions"
+      assert request.url =~ "/chat/completions"
     end
   end
 
@@ -287,9 +252,8 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "gpt-deployment"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/chat/completions"
-      refute url =~ "/messages"
+      assert request.url =~ "/chat/completions"
+      refute request.url =~ "/messages"
     end
 
     test "applies correct formatter for OpenAI models (no model field, string keys)" do
@@ -314,7 +278,6 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
 
     test "uses correct api-key header for each model family" do
       openai_model = ReqLLM.Test.AzureModelHelpers.chat_model("gpt-4o")
-
       claude_model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
 
       {:ok, openai_request} =
@@ -337,16 +300,12 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           api_key: "test-key"
         )
 
-      openai_api_key = get_header(openai_request.headers, "api-key")
-      claude_api_key = get_header(claude_request.headers, "x-api-key")
-
-      assert openai_api_key == "test-key"
-      assert claude_api_key == "test-key"
+      assert request_header(openai_request, "api-key") == "test-key"
+      assert request_header(claude_request, "x-api-key") == "test-key"
     end
 
     test "includes anthropic-version header only for Claude models" do
       openai_model = ReqLLM.Test.AzureModelHelpers.chat_model("gpt-4o")
-
       claude_model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
 
       {:ok, openai_request} =
@@ -369,11 +328,8 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "claude-deployment"
         )
 
-      openai_anthropic_version = get_header(openai_request.headers, "anthropic-version")
-      claude_anthropic_version = get_header(claude_request.headers, "anthropic-version")
-
-      assert openai_anthropic_version == nil
-      assert claude_anthropic_version == "2023-06-01"
+      assert request_header(openai_request, "anthropic-version") == nil
+      assert request_header(claude_request, "anthropic-version") == "2023-06-01"
     end
   end
 
@@ -390,9 +346,8 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "my-custom-deployment"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/deployments/my-custom-deployment/"
-      refute url =~ "/deployments/gpt-4o/"
+      assert request.url =~ "/deployments/my-custom-deployment/"
+      refute request.url =~ "/deployments/gpt-4o/"
     end
 
     test "handles deployment names with special characters" do
@@ -407,8 +362,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "gpt-4o-prod-v2"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/deployments/gpt-4o-prod-v2/"
+      assert request.url =~ "/deployments/gpt-4o-prod-v2/"
     end
 
     test "falls back to model ID when deployment not specified" do
@@ -422,8 +376,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/deployments/gpt-4o/"
+      assert request.url =~ "/deployments/gpt-4o/"
     end
 
     test "does not auto-use provider_model_id for deployment (requires explicit option)" do
@@ -442,9 +395,8 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/deployments/gpt-4o/"
-      refute url =~ "/deployments/gpt-4o-2024-08-06/"
+      assert request.url =~ "/deployments/gpt-4o/"
+      refute request.url =~ "/deployments/gpt-4o-2024-08-06/"
     end
 
     test "provider_model_id IS used for model family routing" do
@@ -465,9 +417,8 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "claude-deployment"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/messages"
-      refute url =~ "/chat/completions"
+      assert request.url =~ "/messages"
+      refute request.url =~ "/chat/completions"
     end
 
     test "deployment precedence: explicit option > model.id" do
@@ -487,10 +438,9 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "production-gpt4"
         )
 
-      url = URI.to_string(request.url)
-      assert url =~ "/deployments/production-gpt4/"
-      refute url =~ "/deployments/gpt-4o/"
-      refute url =~ "/deployments/gpt-4o-2024-08-06/"
+      assert request.url =~ "/deployments/production-gpt4/"
+      refute request.url =~ "/deployments/gpt-4o/"
+      refute request.url =~ "/deployments/gpt-4o-2024-08-06/"
     end
   end
 
@@ -507,8 +457,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "my-gpt-4o-deployment"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/my-gpt-4o-deployment/"
+      assert request.url =~ "/deployments/my-gpt-4o-deployment/"
     end
 
     test "accepts deployment with underscores" do
@@ -523,8 +472,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "my_gpt_4o_deployment"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/my_gpt_4o_deployment/"
+      assert request.url =~ "/deployments/my_gpt_4o_deployment/"
     end
 
     test "accepts deployment with numbers" do
@@ -539,8 +487,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           deployment: "gpt4o-v2-20240101"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/gpt4o-v2-20240101/"
+      assert request.url =~ "/deployments/gpt4o-v2-20240101/"
     end
 
     test "uses model.id as default deployment" do
@@ -554,16 +501,7 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
           base_url: "https://my-resource.openai.azure.com/openai"
         )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/gpt-4o/"
-    end
-  end
-
-  defp get_header(headers, key) do
-    case Enum.find(headers, fn {k, _v} -> k == key end) do
-      {_, [value | _]} -> value
-      {_, value} when is_binary(value) -> value
-      nil -> nil
+      assert request.url =~ "/deployments/gpt-4o/"
     end
   end
 

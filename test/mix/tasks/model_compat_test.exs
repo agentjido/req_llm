@@ -3,6 +3,32 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
 
   alias Mix.Tasks.ReqLlm.ModelCompat
 
+  setup_all do
+    if ReqLLM.Test.CatalogFixture.installed_models?() do
+      models = [
+        %{provider: :google, id: "gemini-2.5-flash", capabilities: %{chat: true}},
+        %{provider: :openai, id: "gpt-4o-mini", capabilities: %{chat: true}}
+      ]
+
+      retiring =
+        for id <- ["MiniMax-M2.5", "MiniMax-M2.5-highspeed"] do
+          %{
+            provider: :minimax,
+            id: id,
+            capabilities: %{chat: true},
+            lifecycle: %{status: "deprecated", retires_at: "2026-11-18T00:00:00Z"}
+          }
+        end
+
+      ReqLLM.Test.CatalogFixture.install!(
+        :req_llm_replay_fixtures,
+        Enum.reject(models ++ retiring, &LLMDB.allowed?({&1.provider, &1.id}))
+      )
+    end
+
+    :ok
+  end
+
   describe "scenarios_for_opts/2" do
     test "parses explicit scenario lists" do
       assert ModelCompat.scenarios_for_opts([scenario: "basic,usage"], :text) == [

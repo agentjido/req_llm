@@ -1,7 +1,46 @@
 defmodule ReqLLM.OAuth do
   @moduledoc false
 
+  alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.HTTP.Client
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response
+
   @default_files ["oauth.json", "auth.json"]
+  @http_option_keys [
+    :url,
+    :base_url,
+    :params,
+    :headers,
+    :adapter,
+    :finch,
+    :connect_options,
+    :inet6,
+    :pool_timeout,
+    :pool_max_idle_time,
+    :unix_socket,
+    :pool_tag,
+    :receive_timeout,
+    :total_timeout,
+    :deadline,
+    :retry,
+    :max_retries,
+    :retry_statuses,
+    :retry_delay,
+    :on_retry,
+    :redirect,
+    :max_redirects,
+    :redirect_trusted,
+    :compressed,
+    :max_decompressed_bytes,
+    :decode_body,
+    :raw,
+    :before_attempt,
+    :on_finch_request,
+    :post_decode,
+    :options,
+    :private
+  ]
 
   @type resolved_credential :: %{
           token: String.t(),
@@ -19,6 +58,86 @@ defmodule ReqLLM.OAuth do
     with {:ok, provider, provider_mod} <- fetch_provider(provider_or_model),
          {:ok, oauth_file} <- oauth_file_path(opts, provider_opts) do
       resolve_serialized(provider, provider_mod, oauth_file, opts, provider_opts)
+    end
+  end
+
+  @doc false
+  @spec http_option_keys() :: [atom()]
+  def http_option_keys, do: @http_option_keys
+
+  @doc false
+  @spec http_options(keyword() | map()) :: {:ok, keyword()} | {:error, Exception.t()}
+  def http_options(opts) do
+    raw_http_opts =
+      case get_option(opts, :oauth_http_options) do
+        nil -> get_option(opts, :http_options) || []
+        value -> value
+      end
+
+    validate_http_options(raw_http_opts)
+  end
+
+  @doc false
+  @spec post_token(keyword(), keyword() | map()) ::
+          {:ok, Response.t()} | {:error, Exception.t()}
+  def post_token(request_opts, opts \\ []) when is_list(request_opts) do
+    case http_options(opts) do
+      {:ok, http_opts} ->
+        [method: :post, redirect: false, retry: false]
+        |> Keyword.merge(request_opts)
+        |> Request.new()
+        |> Client.request(http_opts)
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp validate_http_options(opts) when is_list(opts) do
+    if Keyword.keyword?(opts) do
+      check_allowed_http_options(opts)
+    else
+      {:error,
+       Parameter.exception(
+         parameter: ":oauth_http_options must be a keyword list or map of HTTP options"
+       )}
+    end
+  end
+
+  defp validate_http_options(opts) when is_map(opts) do
+    opts
+    |> Map.to_list()
+    |> validate_http_options()
+  end
+
+  defp validate_http_options(_opts) do
+    {:error,
+     Parameter.exception(
+       parameter: ":oauth_http_options must be a keyword list or map of HTTP options"
+     )}
+  end
+
+  defp check_allowed_http_options(opts) do
+    unknown_keys =
+      opts
+      |> Keyword.keys()
+      |> Enum.reject(&(&1 in @http_option_keys))
+      |> Enum.uniq()
+
+    if unknown_keys == [] do
+      {:ok, opts}
+    else
+      hint =
+        if :plug in unknown_keys do
+          " (use :adapter with ReqLLM.HTTP.Test instead of :plug)"
+        else
+          ""
+        end
+
+      {:error,
+       Parameter.exception(
+         parameter: "Unsupported OAuth HTTP option(s): #{inspect(unknown_keys)}#{hint}"
+       )}
     end
   end
 

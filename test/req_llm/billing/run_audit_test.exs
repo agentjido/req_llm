@@ -1,5 +1,5 @@
 defmodule ReqLLM.Billing.RunAuditTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
   @moduletag :billing
 
   if System.get_env("REQ_LLM_BILLING_MODE") == "audit" do

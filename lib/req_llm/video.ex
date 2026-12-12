@@ -32,7 +32,11 @@ defmodule ReqLLM.Video do
   """
 
   alias LLMDB.Model
-  alias ReqLLM.RequestPlan
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.ModelOperation
+  alias ReqLLM.Operation
+  alias ReqLLM.Provider.Declarations
+  alias ReqLLM.Provider.Options
   alias ReqLLM.Runtime
 
   @terminal_statuses [:succeeded, :failed, :cancelled]
@@ -45,62 +49,26 @@ defmodule ReqLLM.Video do
                )
 
   @base_schema NimbleOptions.new!(
-                 duration: [
-                   type: :pos_integer,
-                   doc:
-                     "Duration of the generated video in seconds (provider dependent, e.g. 4-15)"
-                 ],
-                 resolution: [
-                   type: :string,
-                   doc: ~s(Output resolution, e.g. "768P" or "2K")
-                 ],
-                 ratio: [
-                   type: :string,
-                   doc:
-                     ~s(Aspect ratio, e.g. "16:9" or "adaptive". Required for text-to-video; defaults to "adaptive" otherwise.)
-                 ],
-                 callback_url: [
-                   type: :string,
-                   doc: "Optional callback URL for task status changes (provider dependent)"
-                 ],
-                 provider_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Provider-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 req_http_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Req-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 telemetry: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "ReqLLM telemetry options (for example, [payloads: :raw])",
-                   default: []
-                 ],
-                 receive_timeout: [
-                   type: :pos_integer,
-                   doc: "Timeout for receiving HTTP responses in milliseconds"
-                 ],
-                 total_timeout: [
-                   type: {:or, [:pos_integer, {:in, [:infinity]}]},
-                   doc: "Optional total model-call timeout in milliseconds, including retries"
-                 ],
-                 max_retries: [
-                   type: :non_neg_integer,
-                   default: 3,
-                   doc:
-                     "Maximum number of retry attempts for transient network errors. Set to 0 to disable retries."
-                 ],
-                 on_unsupported: [
-                   type: {:in, [:warn, :error, :ignore]},
-                   default: :warn,
-                   doc: "How to handle provider option translation warnings"
-                 ],
-                 fixture: [
-                   type: {:or, [:string, {:tuple, [:atom, :string]}]},
-                   doc: "HTTP fixture for testing (provider inferred from model if string)"
-                 ]
+                 [
+                   duration: [
+                     type: :pos_integer,
+                     doc:
+                       "Duration of the generated video in seconds (provider dependent, e.g. 4-15)"
+                   ],
+                   resolution: [
+                     type: :string,
+                     doc: ~s(Output resolution, e.g. "768P" or "2K")
+                   ],
+                   ratio: [
+                     type: :string,
+                     doc:
+                       ~s(Aspect ratio, e.g. "16:9" or "adaptive". Required for text-to-video; defaults to "adaptive" otherwise.)
+                   ],
+                   callback_url: [
+                     type: :string,
+                     doc: "Optional callback URL for task status changes (provider dependent)"
+                   ]
+                 ] ++ Options.common_operation_options()
                )
 
   @doc """
@@ -180,19 +148,17 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :video,
-             model,
-             opts
-           ),
+    with {:ok, planning_input, provider_module} <-
+           Operation.resolve(:video, model_spec, content, opts, validate_model: :video),
          {:ok, content} <- validate_content(content),
-         {:ok, content} <- maybe_upload_content(model, content, opts, deadline),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :video, provider_module, opts, :req) do
-      Runtime.execute(plan, content, deadline, &handle_task_response/1)
+         {:ok, content} <-
+           maybe_upload_content(planning_input.model, content, planning_input.options, deadline) do
+      Operation.execute_plan(
+        %{planning_input | input: content},
+        provider_module,
+        deadline,
+        struct_policy(Task)
+      )
     end
   end
 
@@ -205,15 +171,11 @@ defmodule ReqLLM.Video do
   @spec query_video(ReqLLM.model_input(), String.t(), keyword()) ::
           {:ok, Task.t()} | {:error, term()}
   def query_video(model_spec, task_id, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
-    deadline = ReqLLM.TimeoutBudget.deadline(opts)
-
-    with {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(model, :video_query, provider_module, opts, :req) do
-      Runtime.execute(plan, task_id, deadline, &handle_task_response/1)
-    end
+    Operation.run(:video_query, model_spec, task_id, opts,
+      tuple_operation: :video,
+      validate_model: :video,
+      result_policy: struct_policy(Task)
+    )
   end
 
   @doc """
@@ -240,11 +202,10 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
 
     with {:ok, wait_opts, request_opts} <- validate_wait_options(opts),
-         {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(model, :video_query, provider_module, request_opts, :req),
-         {:ok, request} <- Runtime.prepare(plan, task_id) do
+         {:ok, request, _planning_input} <-
+           Operation.prepare(:video_query, model_spec, task_id, request_opts,
+             validate_model: :video
+           ) do
       wait_deadline = ReqLLM.TimeoutBudget.deadline(total_timeout: wait_opts[:timeout])
 
       do_wait(
@@ -263,7 +224,7 @@ defmodule ReqLLM.Video do
     else
       request_deadline = earliest_deadline(wait_deadline, ReqLLM.TimeoutBudget.deadline(opts))
 
-      case Runtime.execute_prepared(request, request_deadline, &handle_task_response/1) do
+      case Runtime.execute_prepared(request, request_deadline, struct_policy(Task)) do
         {:ok, %Task{status: status} = task} when status in @terminal_statuses ->
           {:ok, task}
 
@@ -280,20 +241,13 @@ defmodule ReqLLM.Video do
     end
   end
 
-  defp handle_task_response(%Req.Response{status: status, body: %Task{} = task})
-       when status in 200..299 do
-    {:ok, task}
-  end
-
-  defp handle_task_response(response), do: request_error(response)
-
-  defp request_error(%Req.Response{status: status, body: body}) do
-    {:error,
-     ReqLLM.Error.API.Request.exception(
-       reason: "HTTP #{status}: Request failed",
-       status: status,
-       response_body: body
-     )}
+  defp struct_policy(struct_mod) do
+    Operation.result_policy(
+      on_success: fn
+        %HTTPResponse{body: body} when is_struct(body, struct_mod) -> {:ok, body}
+        response -> Operation.http_error(response, "Request failed")
+      end
+    )
   end
 
   defp continue_wait(request, poll_interval, wait_deadline, retries_left, opts) do
@@ -330,14 +284,12 @@ defmodule ReqLLM.Video do
     end
   end
 
-  defp transient_error?(%Req.TransportError{reason: reason}),
-    do: reason in [:closed, :timeout, :econnrefused]
-
-  defp transient_error?(%ReqLLM.Error.API.Request{cause: %Req.TransportError{reason: reason}}),
-    do: reason in [:closed, :timeout, :econnrefused]
-
   defp transient_error?(%ReqLLM.Error.API.Timeout{}), do: true
-  defp transient_error?(_error), do: false
+
+  defp transient_error?(%ReqLLM.Error.API.Request{cause: cause}) when not is_nil(cause),
+    do: transient_error?(cause)
+
+  defp transient_error?(error), do: ReqLLM.RetryPolicy.retryable_transport?(:operation, error)
 
   @doc """
   Resolves a video `file_id` to a time-limited download URL.
@@ -352,15 +304,10 @@ defmodule ReqLLM.Video do
   @spec retrieve_file(ReqLLM.model_input(), file_id(), keyword()) ::
           {:ok, File.t()} | {:error, term()}
   def retrieve_file(model_spec, file_id, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
-    deadline = ReqLLM.TimeoutBudget.deadline(opts)
-
-    with {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(model, :video_retrieve, provider_module, opts, :req) do
-      Runtime.execute(plan, file_id, deadline, &handle_retrieve_response/1)
-    end
+    Operation.run(:video_retrieve, model_spec, file_id, opts,
+      tuple_operation: :video,
+      validate_model: :video
+    )
   end
 
   @doc """
@@ -411,12 +358,12 @@ defmodule ReqLLM.Video do
     :max_retries,
     :telemetry,
     :fixture,
-    :req_http_options
+    :http_options
   ]
 
   defp maybe_upload_content(model, content, opts, deadline) do
     upload_opts = Keyword.take(opts, @upload_opts)
-    v2? = ReqLLM.Providers.Minimax.video_api_mod(model) == ReqLLM.Providers.Minimax.VideoAPI
+    v2? = upload_references?(model)
 
     Enum.reduce_while(@media_keys, {:ok, content}, fn key, {:ok, acc} ->
       case Keyword.fetch(acc, key) do
@@ -430,6 +377,13 @@ defmodule ReqLLM.Video do
           {:cont, {:ok, acc}}
       end
     end)
+  end
+
+  defp upload_references?(model) do
+    case Declarations.first_party(model.provider, :resolved_video_upload_references?, 1) do
+      {:ok, provider_module} -> provider_module.resolved_video_upload_references?(model)
+      :error -> false
+    end
   end
 
   defp resolve_media_value(model, v2?, values, upload_opts, deadline) when is_list(values) do
@@ -466,7 +420,7 @@ defmodule ReqLLM.Video do
           model,
           v2?,
           binary,
-          media_type_from_path(path),
+          MIME.from_path(path),
           upload_opts,
           deadline
         )
@@ -500,26 +454,13 @@ defmodule ReqLLM.Video do
   end
 
   defp upload_file_with_deadline(model, file_binary, opts, deadline) do
-    with {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(model, :video_upload, provider_module, opts, :req) do
-      Runtime.execute(plan, file_binary, deadline, &handle_upload_response/1)
-    end
+    Operation.run(:video_upload, model, file_binary, opts,
+      merge_tuple_defaults: false,
+      direct_model?: true,
+      deadline: deadline,
+      result_policy: struct_policy(File)
+    )
   end
-
-  defp handle_upload_response(%Req.Response{status: status, body: %File{} = file})
-       when status in 200..299 do
-    {:ok, file}
-  end
-
-  defp handle_upload_response(response), do: request_error(response)
-
-  defp handle_retrieve_response(%Req.Response{status: status, body: body})
-       when status in 200..299 do
-    {:ok, body}
-  end
-
-  defp handle_retrieve_response(response), do: request_error(response)
 
   defp validate_content(content) when is_list(content) do
     if Keyword.keyword?(content) do
@@ -546,56 +487,15 @@ defmodule ReqLLM.Video do
      ReqLLM.Error.Invalid.Parameter.exception(parameter: "uploaded file must be a binary")}
   end
 
-  defp media_type_from_path(path) do
-    case path |> Path.extname() |> String.downcase() |> String.trim_leading(".") do
-      "jpg" -> "image/jpeg"
-      "jpeg" -> "image/jpeg"
-      "png" -> "image/png"
-      "webp" -> "image/webp"
-      "heic" -> "image/heic"
-      "heif" -> "image/heif"
-      "mp4" -> "video/mp4"
-      "mov" -> "video/quicktime"
-      "wav" -> "audio/wav"
-      "mp3" -> "audio/mpeg"
-      _ -> "application/octet-stream"
-    end
-  end
-
   @doc """
   Returns a list of model specs that likely support video generation.
   """
   @spec supported_models() :: [String.t()]
-  def supported_models do
-    ReqLLM.Providers.list()
-    |> Enum.flat_map(fn provider ->
-      LLMDB.models(provider)
-      |> Enum.filter(&video_capable_model?/1)
-      |> Enum.map(&LLMDB.Model.spec/1)
-    end)
-  end
+  def supported_models, do: ModelOperation.supported_models(:video)
 
   @doc """
   Validates that a model supports video generation operations.
   """
   @spec validate_model(ReqLLM.model_input()) :: {:ok, Model.t()} | {:error, term()}
-  def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
-      model_string = LLMDB.Model.spec(model)
-
-      if video_capable_model?(model) do
-        {:ok, model}
-      else
-        {:error,
-         ReqLLM.Error.Invalid.Parameter.exception(
-           parameter: "model: #{model_string} does not appear to support video generation"
-         )}
-      end
-    end
-  end
-
-  defp video_capable_model?(model) do
-    ReqLLM.ModelOperation.supported?(model, :video)
-  end
+  def validate_model(model_spec), do: ModelOperation.validate_model(model_spec, :video)
 end

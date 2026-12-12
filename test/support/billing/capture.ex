@@ -4,28 +4,7 @@ defmodule ReqLLM.Test.Billing.Capture do
   alias ReqLLM.Test.Billing.{Reference, Run}
 
   def buffered_response({request, response}) do
-    path = request.private[:llm_fixture_path]
-
-    if path && not File.exists?(path) do
-      model = request.private[:req_llm_model]
-      raw = if is_binary(response.body), do: response.body, else: Jason.encode!(response.body)
-
-      :ok =
-        ReqLLM.Test.VCR.record(path,
-          provider: model.provider,
-          model: "#{model.provider}:#{model.provider_model_id || model.id}",
-          request: %{
-            method: to_string(request.method),
-            url: URI.to_string(request.url),
-            headers: request.headers,
-            canonical_json: request.private[:llm_canonical_json] || %{}
-          },
-          response: %{status: response.status, headers: Enum.to_list(response.headers)},
-          body: raw
-        )
-    end
-
-    {request, response}
+    ReqLLM.FixtureCapture.record(:billing, request, response)
   end
 
   def buffered_started(path, request) do
@@ -39,8 +18,8 @@ defmodule ReqLLM.Test.Billing.Capture do
             "kind" => "request_started",
             "captured_at" => Run.now(),
             "body" => request.private[:llm_canonical_json],
-            "headers" => request.headers,
-            "url" => URI.to_string(request.url),
+            "headers" => ReqLLM.FixtureCapture.sanitize_headers(Map.new(request.headers || %{})),
+            "url" => ReqLLM.HTTP.Request.build_url(request),
             "method" => to_string(request.method)
           })
         end

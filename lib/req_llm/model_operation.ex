@@ -1,15 +1,214 @@
 defmodule ReqLLM.ModelOperation do
   @moduledoc false
 
+  alias ReqLLM.Provider.Declarations
+
   @operations ~w(text embedding image speech transcription rerank ocr video all)a
-  @image_providers ~w(openai google xai minimax azure)a
-  @speech_providers ~w(openai elevenlabs stepfun stepfun_ai)a
-  @transcription_providers ~w(openai groq elevenlabs openrouter stepfun stepfun_ai)a
-  @rerank_providers ~w(cohere)a
-  @video_providers ~w(minimax)a
   @operation_map for operation <- @operations,
                      into: %{},
                      do: {Atom.to_string(operation), operation}
+
+  @execution_descriptors [
+    %{
+      operation: :chat,
+      model_operation: :text,
+      option_schema: {ReqLLM.Generation, :schema},
+      evidence_category: "core",
+      runtime_actions: [:prepare_execute, :stream],
+      result_owner: ReqLLM.Generation,
+      result_policy: :response,
+      stream_result_policy: :stream_response
+    },
+    %{
+      operation: :object,
+      model_operation: :text,
+      option_schema: {ReqLLM.Generation, :schema},
+      evidence_category: "core",
+      runtime_actions: [:prepare_execute, :prepare_stream],
+      result_owner: ReqLLM.Generation,
+      result_policy: :object_response,
+      stream_result_policy: :object_stream_response
+    },
+    %{
+      operation: :embedding,
+      model_operation: :embedding,
+      option_schema: {ReqLLM.Embedding, :schema},
+      evidence_category: "embedding",
+      runtime_actions: [:prepare_execute],
+      result_owner: ReqLLM.Embedding,
+      result_policy: :embedding_vectors,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :image,
+      model_operation: :image,
+      option_schema: {ReqLLM.Images, :schema},
+      evidence_category: "image",
+      runtime_actions: [:execute, :stream],
+      result_owner: ReqLLM.Images,
+      result_policy: :image_response,
+      stream_result_policy: :stream_response
+    },
+    %{
+      operation: :speech,
+      model_operation: :speech,
+      option_schema: {ReqLLM.Speech, :schema},
+      evidence_category: "speech",
+      runtime_actions: [:prepare_execute],
+      result_owner: ReqLLM.Speech,
+      result_policy: :speech_result,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :transcription,
+      model_operation: :transcription,
+      option_schema: {ReqLLM.Transcription, :schema},
+      evidence_category: "transcription",
+      runtime_actions: [:prepare_execute],
+      result_owner: ReqLLM.Transcription,
+      result_policy: :transcription_result,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :rerank,
+      model_operation: :rerank,
+      option_schema: {ReqLLM.Rerank, :schema},
+      evidence_category: "rerank",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Rerank,
+      result_policy: :rerank_response,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :ocr,
+      model_operation: :ocr,
+      option_schema: {ReqLLM.OCR, :schema},
+      evidence_category: "ocr",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.OCR,
+      result_policy: :ocr_result,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :video,
+      model_operation: :video,
+      option_schema: {ReqLLM.Video, :schema},
+      evidence_category: "video",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Video,
+      result_policy: :video_task,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :video_query,
+      model_operation: :video,
+      option_schema: {ReqLLM.Video, :schema},
+      evidence_category: "video",
+      runtime_actions: [:execute, :poll],
+      result_owner: ReqLLM.Video,
+      result_policy: :video_task,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :video_upload,
+      model_operation: :video,
+      option_schema: {ReqLLM.Video, :schema},
+      evidence_category: "video",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Video,
+      result_policy: :video_file,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :video_retrieve,
+      model_operation: :video,
+      option_schema: {ReqLLM.Video, :schema},
+      evidence_category: "video",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Video,
+      result_policy: :video_content,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :compact,
+      model_operation: :text,
+      option_schema: {ReqLLM.Compaction, :schema},
+      evidence_category: "core",
+      runtime_actions: [:execute],
+      result_owner: ReqLLM.Compaction,
+      result_policy: :compaction_response,
+      stream_result_policy: nil
+    },
+    %{
+      operation: :evaluate,
+      model_operation: nil,
+      option_schema: {ReqLLM.Evaluation, :schema},
+      evidence_category: nil,
+      runtime_actions: [:prepare_execute],
+      result_owner: ReqLLM.Evaluation,
+      result_policy: :evaluation_result,
+      stream_result_policy: nil
+    }
+  ]
+  @execution_operations Enum.map(@execution_descriptors, & &1.operation)
+  @descriptor_map Map.new(@execution_descriptors, &{&1.operation, &1})
+
+  @type runtime_action :: :execute | :prepare_execute | :stream | :prepare_stream | :poll
+
+  @type descriptor :: %{
+          operation: atom(),
+          model_operation: atom() | nil,
+          option_schema: {module(), atom()},
+          evidence_category: String.t() | nil,
+          runtime_actions: [runtime_action()],
+          result_owner: module(),
+          result_policy: atom(),
+          stream_result_policy: atom() | nil
+        }
+
+  @doc false
+  @spec execution_operations() :: [atom()]
+  def execution_operations, do: @execution_operations
+
+  @doc false
+  @spec descriptors() :: [descriptor()]
+  def descriptors, do: @execution_descriptors
+
+  @doc false
+  @spec descriptor(atom()) :: {:ok, descriptor()} | :error
+  def descriptor(operation), do: Map.fetch(@descriptor_map, operation)
+
+  @doc false
+  @spec descriptor!(atom()) :: descriptor()
+  def descriptor!(operation) when is_map_key(@descriptor_map, operation),
+    do: Map.fetch!(@descriptor_map, operation)
+
+  @doc false
+  @spec option_schema(atom()) :: term()
+  def option_schema(operation) do
+    {module, function} = descriptor!(operation).option_schema
+    apply(module, function, [])
+  end
+
+  @doc false
+  @spec runtime_actions(atom()) :: [runtime_action()]
+  def runtime_actions(operation), do: descriptor!(operation).runtime_actions
+
+  @doc false
+  @spec result_policy(atom()) :: {module(), atom()}
+  def result_policy(operation) do
+    descriptor = descriptor!(operation)
+    {descriptor.result_owner, descriptor.result_policy}
+  end
+
+  @doc false
+  @spec stream_result_policy(atom()) :: {module(), atom()} | nil
+  def stream_result_policy(operation) do
+    case descriptor!(operation) do
+      %{stream_result_policy: nil} -> nil
+      descriptor -> {descriptor.result_owner, descriptor.stream_result_policy}
+    end
+  end
 
   @spec operations() :: [atom()]
   def operations, do: @operations
@@ -40,6 +239,50 @@ defmodule ReqLLM.ModelOperation do
   def supported?(model, :video), do: video?(model)
   def supported?(model, :text), do: text?(model)
   def supported?(_model, _operation), do: false
+
+  @spec supported_models(atom()) :: [String.t()]
+  def supported_models(operation) do
+    ReqLLM.Providers.list()
+    |> Enum.flat_map(fn provider ->
+      provider
+      |> LLMDB.models()
+      |> Enum.filter(&supported?(&1, operation))
+      |> Enum.map(&LLMDB.Model.spec/1)
+    end)
+  end
+
+  @spec validate_model(ReqLLM.model_input(), atom()) ::
+          {:ok, LLMDB.Model.t()} | {:error, term()}
+  def validate_model(%LLMDB.Model{} = model, operation) do
+    validate_resolved_model(model, operation)
+  end
+
+  def validate_model(model_spec, operation) do
+    case ReqLLM.model(model_spec) do
+      {:ok, model} -> validate_resolved_model(model, operation)
+      {:error, _reason} = error -> error
+    end
+  end
+
+  @doc false
+  @spec validate_resolved_model(LLMDB.Model.t(), atom()) ::
+          {:ok, LLMDB.Model.t()} | {:error, term()}
+  def validate_resolved_model(%LLMDB.Model{} = model, operation) do
+    case ReqLLM.Provider.Adapter.resolve(model, operation) do
+      {:ok, _provider_module} ->
+        if capable_for_validation?(model, operation) do
+          {:ok, model}
+        else
+          {:error,
+           ReqLLM.Error.Invalid.Parameter.exception(
+             parameter: unsupported_model_message(LLMDB.Model.spec(model), operation)
+           )}
+        end
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
 
   @spec category(atom()) :: String.t()
   def category(:embedding), do: "embedding"
@@ -94,42 +337,40 @@ defmodule ReqLLM.ModelOperation do
   end
 
   defp image?(model) do
-    provider?(model, @image_providers) and image_model?(model)
+    provider?(model, :image) and image_model?(model)
   end
 
   defp speech?(model) do
-    provider?(model, @speech_providers) and speech_model?(model) and
-      stepfun_operation?(model, :speech)
+    provider?(model, :speech) and speech_model?(model) and
+      operation_model?(model, :speech)
   end
 
   defp transcription?(model) do
-    provider?(model, @transcription_providers) and transcription_model?(model) and
-      stepfun_operation?(model, :transcription)
+    provider?(model, :transcription) and transcription_model?(model) and
+      operation_model?(model, :transcription)
   end
 
-  defp stepfun_operation?(model, operation) do
-    if provider?(model, [:stepfun, :stepfun_ai]) do
-      id = field(model, :provider_model_id) || field(model, :id)
+  defp operation_model?(model, operation) do
+    case declaring_module(model, :resolved_operation_model_ids, 1) do
+      {:ok, provider_module} ->
+        id = field(model, :provider_model_id) || field(model, :id)
+        id in provider_module.resolved_operation_model_ids(operation)
 
-      case operation do
-        :speech -> id in ~w(stepaudio-3-tts stepaudio-2.5-tts)
-        :transcription -> id in ~w(stepaudio-3-asr-max stepaudio-2.5-asr)
-      end
-    else
-      true
+      :error ->
+        true
     end
   end
 
   defp rerank?(model) do
-    provider?(model, @rerank_providers) and rerank_model?(model)
+    provider?(model, :rerank) and rerank_model?(model)
   end
 
   defp ocr?(model) do
-    field(model, :provider) == :google_vertex and ocr_model?(model)
+    ocr_host?(field(model, :provider)) and ocr_model?(model)
   end
 
   defp video?(model) do
-    provider?(model, @video_providers) and video_model?(model)
+    provider?(model, :video) and video_model?(model)
   end
 
   defp image_model?(model) do
@@ -155,10 +396,63 @@ defmodule ReqLLM.ModelOperation do
   end
 
   defp ocr_model?(model) do
+    family = field(model, :family) || get_path(model, [:extra, :family])
+
     capability_truthy?(model, [:ocr]) or
-      field(model, :family) == "mistral-ocr" or
+      family == "mistral-ocr" or
       id_contains?(model, ["ocr"])
   end
+
+  defp capable_for_validation?(model, :embedding) do
+    embedding?(model) or
+      (not capability_disabled?(model, [:embeddings]) and id_contains?(model, ["embedding"]))
+  end
+
+  defp capable_for_validation?(model, :image), do: image_model?(model)
+
+  defp capable_for_validation?(model, :rerank) do
+    capability_truthy?(model, [:rerank]) or declared_rerank_model?(model)
+  end
+
+  defp capable_for_validation?(model, operation), do: supported?(model, operation)
+
+  defp declared_rerank_model?(model) do
+    case declaring_module(model, :resolved_rerank_model?, 1) do
+      {:ok, provider_module} ->
+        id = to_string(field(model, :provider_model_id) || field(model, :id) || "")
+        provider_module.resolved_rerank_model?(id)
+
+      :error ->
+        false
+    end
+  end
+
+  defp capability_disabled?(model, path) do
+    case capability(model, path) do
+      false -> true
+      %{enabled: false} -> true
+      %{"enabled" => false} -> true
+      _other -> false
+    end
+  end
+
+  defp unsupported_model_message(model_string, :embedding),
+    do: "model: #{model_string} does not support embedding operations"
+
+  defp unsupported_model_message(model_string, :image),
+    do: "model: #{model_string} does not appear to support image generation"
+
+  defp unsupported_model_message(model_string, :rerank),
+    do: "model: #{model_string} does not support reranking operations"
+
+  defp unsupported_model_message(model_string, :ocr),
+    do: "model: #{model_string} does not support OCR operations"
+
+  defp unsupported_model_message(model_string, :video),
+    do: "model: #{model_string} does not appear to support video generation"
+
+  defp unsupported_model_message(model_string, operation),
+    do: "model: #{model_string} does not support #{operation} operations"
 
   defp video_model?(model) do
     capability_truthy?(model, [:video]) or
@@ -208,9 +502,25 @@ defmodule ReqLLM.ModelOperation do
     Enum.any?(needles, &String.contains?(id, &1))
   end
 
-  defp provider?(model, providers) do
-    provider = field(model, :provider)
-    provider in providers or to_string(provider) in Enum.map(providers, &Atom.to_string/1)
+  defp provider?(model, operation) do
+    case declaring_module(model, :resolved_model_operations, 0) do
+      {:ok, provider_module} -> operation in provider_module.resolved_model_operations()
+      :error -> false
+    end
+  end
+
+  defp declaring_module(model, name, arity) do
+    model
+    |> field(:provider)
+    |> to_string()
+    |> Declarations.first_party_named(name, arity)
+  end
+
+  defp ocr_host?(provider) do
+    case Declarations.first_party(provider, :resolved_ocr_host?, 0) do
+      {:ok, provider_module} -> provider_module.resolved_ocr_host?()
+      :error -> false
+    end
   end
 
   defp get_path(nil, _path), do: nil

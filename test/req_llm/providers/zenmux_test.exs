@@ -12,7 +12,6 @@ defmodule ReqLLM.Providers.ZenmuxTest do
       {:ok, model} = ReqLLM.model("zenmux:xiaomi/mimo-v2-flash")
       context = context_fixture()
 
-      # Unsupported operation
       {:error, error} = Zenmux.prepare_request(:embedding, model, context, [])
       assert %ReqLLM.Error.Invalid.Parameter{} = error
       assert error.parameter =~ "operation: :embedding not supported"
@@ -52,7 +51,7 @@ defmodule ReqLLM.Providers.ZenmuxTest do
       end
     end
 
-    test "encode_body includes Zenmux-specific fields" do
+    test "build_body includes Zenmux-specific fields" do
       {:ok, model} = ReqLLM.model("zenmux:xiaomi/mimo-v2-flash")
       context = context_fixture()
 
@@ -66,13 +65,9 @@ defmodule ReqLLM.Providers.ZenmuxTest do
         reasoning_effort: "high"
       ]
 
-      mock_request = %Req.Request{
-        options: [context: context, model: model.model] ++ zenmux_opts
-      }
-
-      updated_request = Zenmux.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Zenmux.build_body(:chat, model, context, zenmux_opts)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["provider"] == %{"routing" => %{"type" => "priority"}}
       assert decoded["model_routing_config"] == %{"preference" => "fastest"}
@@ -83,42 +78,28 @@ defmodule ReqLLM.Providers.ZenmuxTest do
       assert decoded["reasoning_effort"] == "high"
     end
 
-    test "encode_body adds stream_options when streaming" do
+    test "build_body adds stream_options when streaming" do
       {:ok, model} = ReqLLM.model("zenmux:xiaomi/mimo-v2-flash")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [context: context, model: model.model, stream: true]
-      }
-
-      updated_request = Zenmux.encode_body(mock_request)
-      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Zenmux.build_body(:chat, model, context, stream: true)
+      assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+      decoded = decoded_request_body(body)
 
       assert decoded["stream_options"] == %{"include_usage" => true}
     end
 
-    test "encode_body translates tool_choice format" do
+    test "build_body translates tool_choice format" do
       {:ok, model} = ReqLLM.model("zenmux:xiaomi/mimo-v2-flash")
       context = context_fixture()
 
-      # We need to simulate the body already having tool_choice in the legacy format
-      # default_encode_body (which Zenmux calls) will put tool_choice from options into the body.
-      # If tool_choice in options is %{type: "tool", name: "my_tool"},
-      # default_encode_body encodes it.
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          # Ensure it's not :embedding
+      body =
+        Zenmux.build_body(:chat, model, context,
           operation: :chat,
           tool_choice: %{type: "tool", name: "my_tool"}
-        ]
-      }
+        )
 
-      updated_request = Zenmux.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded = decoded_request_body(body)
 
       assert decoded["tool_choice"] == %{
                "type" => "function",
@@ -126,7 +107,7 @@ defmodule ReqLLM.Providers.ZenmuxTest do
              }
     end
 
-    test "encode_body preserves atom tool_choice values" do
+    test "build_body preserves atom tool_choice values" do
       {:ok, model} = ReqLLM.model("zenmux:xiaomi/mimo-v2-flash")
       context = context_fixture()
 
@@ -141,19 +122,15 @@ defmodule ReqLLM.Providers.ZenmuxTest do
         )
 
       for tool_choice <- [:auto, :none, :required] do
-        mock_request = %Req.Request{
-          options: [
-            context: context,
-            model: model.model,
+        body =
+          Zenmux.build_body(:chat, model, context,
             stream: false,
             tools: [tool],
             tool_choice: tool_choice
-          ]
-        }
+          )
 
-        updated_request = Zenmux.encode_body(mock_request)
-        assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(updated_request))
-        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(body))
+        decoded = decoded_request_body(body)
 
         assert is_list(decoded["tools"])
         assert decoded["tool_choice"] == to_string(tool_choice)
@@ -170,37 +147,37 @@ defmodule ReqLLM.Providers.ZenmuxTest do
       opts = [compiled_schema: schema]
       {:ok, request} = Zenmux.prepare_request(:object, model, context, opts)
 
-      assert request.options[:tool_choice] == %{
+      assert request.private[:options][:tool_choice] == %{
                type: "function",
                function: %{name: "structured_output"}
              }
 
-      assert length(request.options[:tools]) == 1
+      assert length(request.private[:options][:tools]) == 1
 
-      tool = hd(request.options[:tools])
+      tool = hd(request.private[:options][:tools])
       assert tool.name == "structured_output"
       assert tool.parameter_schema == schema.schema
     end
 
     test "prepare_request for :object sets default max_tokens" do
-      {:ok, model} = ReqLLM.model("zenmux:xiaomi/mimo-v2-flash")
+      {:ok, model} =
+        ReqLLM.model(%{provider: :zenmux, id: "xiaomi/mimo-v2-flash", limits: %{output: 8192}})
+
       context = context_fixture()
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string])
 
       {:ok, req1} = Zenmux.prepare_request(:object, model, context, compiled_schema: schema)
-      assert req1.options[:max_completion_tokens] == model.limits.output
+      assert req1.private[:options][:max_completion_tokens] == model.limits.output
 
-      # Case 2: Low max_tokens -> 200
       {:ok, req2} =
         Zenmux.prepare_request(:object, model, context, compiled_schema: schema, max_tokens: 50)
 
-      assert req2.options[:max_completion_tokens] == 200
+      assert req2.private[:options][:max_completion_tokens] == 200
 
-      # Case 3: High max_tokens -> kept
       {:ok, req3} =
         Zenmux.prepare_request(:object, model, context, compiled_schema: schema, max_tokens: 1000)
 
-      assert req3.options[:max_completion_tokens] == 1000
+      assert req3.private[:options][:max_completion_tokens] == 1000
     end
   end
 
@@ -222,19 +199,21 @@ defmodule ReqLLM.Providers.ZenmuxTest do
         ]
       }
 
-      mock_resp = %Req.Response{status: 200, body: response_body}
+      mock_resp = http_response(200, response_body)
 
       {:ok, model} = ReqLLM.model("zenmux:xiaomi/mimo-v2-flash")
 
-      mock_req = %Req.Request{
-        options: [context: context_fixture(), stream: false],
-        private: %{req_llm_model: model}
-      }
+      mock_req =
+        http_request(
+          private: %{
+            model: model,
+            req_llm_model: model,
+            context: context_fixture(),
+            stream: false
+          }
+        )
 
-      {_, decoded_resp} = Zenmux.decode_response({mock_req, mock_resp})
-      response = decoded_resp.body
-
-      assert %ReqLLM.Response{} = response
+      assert {:ok, %ReqLLM.Response{} = response} = Zenmux.decode_response(mock_req, mock_resp)
       message = response.message
 
       assert is_list(message.tool_calls)
@@ -262,17 +241,21 @@ defmodule ReqLLM.Providers.ZenmuxTest do
         ]
       }
 
-      mock_resp = %Req.Response{status: 200, body: response_body}
+      mock_resp = http_response(200, response_body)
 
       {:ok, model} = ReqLLM.model("zenmux:xiaomi/mimo-v2-flash")
 
-      mock_req = %Req.Request{
-        options: [context: context_fixture(), stream: false],
-        private: %{req_llm_model: model}
-      }
+      mock_req =
+        http_request(
+          private: %{
+            model: model,
+            req_llm_model: model,
+            context: context_fixture(),
+            stream: false
+          }
+        )
 
-      {_, decoded_resp} = Zenmux.decode_response({mock_req, mock_resp})
-      response = decoded_resp.body
+      assert {:ok, %ReqLLM.Response{} = response} = Zenmux.decode_response(mock_req, mock_resp)
 
       assert response.message.reasoning_details == details
     end

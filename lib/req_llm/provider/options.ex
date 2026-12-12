@@ -237,9 +237,9 @@ defmodule ReqLLM.Provider.Options do
                                  doc: "How to handle unsupported parameter translations",
                                  default: :warn
                                ],
-                               req_http_options: [
-                                 type: {:list, :any},
-                                 doc: "Req HTTP client options"
+                               http_options: [
+                                 type: {:or, [:keyword_list, :map]},
+                                 doc: "HTTP transport and adapter options for ReqLLM.HTTP.Client"
                                ],
                                telemetry: [
                                  type: {:or, [:map, :keyword_list]},
@@ -294,7 +294,7 @@ defmodule ReqLLM.Provider.Options do
     :base_url,
     :on_unsupported,
     :fixture,
-    :req_http_options,
+    :http_options,
     :telemetry,
     :compiled_schema,
     :operation,
@@ -310,7 +310,6 @@ defmodule ReqLLM.Provider.Options do
     :model,
     :model_family,
     :params,
-    :plug,
     :pool_timeout,
     :response_formatter,
     :retry,
@@ -323,6 +322,88 @@ defmodule ReqLLM.Provider.Options do
   Returns the core generation options schema.
   """
   def generation_schema, do: @generation_options_schema
+
+  @doc false
+  @spec common_operation_options(keyword()) :: keyword()
+  def common_operation_options(opts \\ []) do
+    exclude = Keyword.get(opts, :exclude, [])
+    receive_timeout_type = Keyword.get(opts, :receive_timeout_type, :pos_integer)
+
+    receive_timeout_doc =
+      Keyword.get(
+        opts,
+        :receive_timeout_doc,
+        "Timeout for receiving HTTP responses in milliseconds"
+      )
+
+    receive_timeout_spec =
+      [type: receive_timeout_type, doc: receive_timeout_doc]
+      |> maybe_put_default(Keyword.fetch(opts, :receive_timeout_default))
+
+    base = [
+      provider_options: [
+        type: {:or, [:map, {:list, :any}]},
+        doc:
+          Keyword.get(
+            opts,
+            :provider_options_doc,
+            "Provider-specific options (keyword list or map)"
+          ),
+        default: []
+      ],
+      http_options: [
+        type: {:or, [:map, {:list, :any}]},
+        doc: "HTTP transport and adapter options (keyword list or map)",
+        default: []
+      ],
+      telemetry: [
+        type: {:or, [:map, {:list, :any}]},
+        doc: "ReqLLM telemetry options (for example, [payloads: :raw])",
+        default: []
+      ],
+      receive_timeout: receive_timeout_spec,
+      total_timeout: [
+        type: {:or, [:pos_integer, {:in, [:infinity]}]},
+        doc: "Optional total model-call timeout in milliseconds, including retries"
+      ],
+      max_retries: [
+        type: :non_neg_integer,
+        default: 3,
+        doc:
+          "Maximum number of retry attempts for transient network errors. Set to 0 to disable retries."
+      ],
+      on_unsupported: [
+        type: {:in, [:warn, :error, :ignore]},
+        default: :warn,
+        doc: "How to handle provider option translation warnings"
+      ],
+      fixture: [
+        type: {:or, [:string, {:tuple, [:atom, :string]}]},
+        doc: "HTTP fixture for testing (provider inferred from model if string)"
+      ]
+    ]
+
+    Keyword.drop(base, exclude)
+  end
+
+  @doc false
+  @spec provider_option(keyword(), atom(), term()) :: term()
+  def provider_option(opts, key, default \\ nil) when is_list(opts) and is_atom(key) do
+    case Keyword.get(opts, :provider_options, []) do
+      provider_opts when is_list(provider_opts) ->
+        if Keyword.keyword?(provider_opts) do
+          Keyword.get(provider_opts, key, default)
+        else
+          default
+        end
+
+      provider_opts when is_map(provider_opts) ->
+        ReqLLM.MapAccess.get(provider_opts, key, default)
+
+      _other ->
+        default
+    end
+  end
 
   @doc """
   Main processing function - validates, translates, and composes options.
@@ -359,7 +440,6 @@ defmodule ReqLLM.Provider.Options do
     {:ok, processed_opts}
   rescue
     error in [NimbleOptions.ValidationError] ->
-      # Enhance validation error messages with helpful suggestions
       enhanced_error = enhance_validation_error(error, provider_mod, opts)
       {:error, ReqLLM.Error.Unknown.Unknown.exception(error: enhanced_error)}
 
@@ -372,6 +452,7 @@ defmodule ReqLLM.Provider.Options do
   """
   @spec process!(module(), atom(), LLMDB.Model.t(), keyword()) :: keyword()
   def process!(provider_mod, operation, model, opts) do
+    opts = normalize_http_options!(opts)
     {internal_opts, user_opts} = Keyword.split(opts, @internal_keys)
 
     {user_opts, namespace_warnings} =
@@ -380,15 +461,10 @@ defmodule ReqLLM.Provider.Options do
     user_opts = normalize_flat_provider_options!(provider_mod, user_opts)
     user_opts = handle_stream_alias(user_opts)
     user_opts = normalize_legacy_options(user_opts)
-
-    # Extract model options (e.g. max_tokens) if present
     user_opts = maybe_extract_model_options(provider_mod, operation, model, user_opts)
 
-    # Check for key collisions before schema validation
-    check_provider_key_collisions!(provider_mod, user_opts)
-
-    # Auto-hoist provider-specific top-level options into :provider_options
-    user_opts = auto_hoist_provider_options(provider_mod, operation, user_opts)
+    {schema, hoist_keys} = cached_schema_and_hoist_keys(provider_mod, operation)
+    user_opts = auto_hoist_provider_options(hoist_keys, user_opts)
 
     reasoning_advisory_options = flatten_options_for_advisories(user_opts)
 
@@ -396,11 +472,9 @@ defmodule ReqLLM.Provider.Options do
       user_opts
       |> Keyword.merge(Keyword.take(internal_opts, [:telemetry, :context, :text, :operation]))
 
-    # Apply pre-validation normalization (allows providers to filter/map unsupported options)
     {user_opts, prevalidation_warnings} =
       apply_pre_validation(provider_mod, operation, model, user_opts)
 
-    schema = compose_schema_internal(base_schema_for_operation(operation), provider_mod)
     validated_opts = NimbleOptions.validate!(user_opts, schema)
 
     {provider_options, standard_opts} = Keyword.pop(validated_opts, :provider_options, [])
@@ -458,18 +532,31 @@ defmodule ReqLLM.Provider.Options do
   end
 
   @doc """
-  Processes options for provider streaming callbacks.
+  Processes options for provider streaming requests.
 
-  Streaming can receive options copied from prepared `Req.Request` structs, so this
-  trims request-only keys before running the normal generation option pipeline.
+  Trims internal transport/request keys before running the normal generation
+  option pipeline with `stream: true`.
   """
   @spec process_stream!(module(), atom(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword()) ::
           keyword()
   def process_stream!(provider_mod, operation, model, context, opts) do
     opts
+    |> normalize_http_options!()
     |> strip_stream_request_options()
     |> Keyword.merge(stream: true, context: context, operation: operation)
     |> then(&process!(provider_mod, operation, model, &1))
+  end
+
+  @doc false
+  @spec normalize_http_options!(keyword()) :: keyword()
+  def normalize_http_options!(opts) when is_list(opts) do
+    if Keyword.has_key?(opts, :req_http_options) do
+      raise ReqLLM.Error.Invalid.Parameter.exception(
+              parameter: ":req_http_options was removed in ReqLLM 2.0; pass :http_options instead"
+            )
+    end
+
+    normalize_http_options_entry(opts)
   end
 
   @doc false
@@ -521,53 +608,28 @@ defmodule ReqLLM.Provider.Options do
 
   defp base_schema_for_operation(_operation), do: @generation_options_schema
 
-  @doc """
-  Extracts provider-specific options from a mixed options list.
+  @doc false
+  @spec validate_provider_schema_keys!(atom(), keyword()) :: :ok
+  def validate_provider_schema_keys!(provider_id, provider_schema_kw)
+      when is_list(provider_schema_kw) do
+    provider_keys = Keyword.keys(provider_schema_kw)
+    core_keys = all_generation_keys() |> Enum.reject(&(&1 == :provider_options))
 
-  This is useful for separating standard options from provider-specific ones.
+    collisions = MapSet.intersection(MapSet.new(provider_keys), MapSet.new(core_keys))
 
-  ## Examples
+    if !Enum.empty?(collisions) do
+      collision_list = collisions |> Enum.sort() |> Enum.join(", ")
 
-      iex> opts = [temperature: 0.7, max_tokens: 100, custom_param: "value"]
-      iex> ReqLLM.Provider.Options.extract_provider_options(opts)
-      {[temperature: 0.7, max_tokens: 100], [custom_param: "value"]}
-  """
-  def extract_provider_options(opts) do
-    opts_with_aliases = handle_stream_alias(opts)
-    known_keys = all_generation_keys() |> Enum.reject(&(&1 == :provider_options))
-    {standard, custom} = Keyword.split(opts_with_aliases, known_keys)
-    {standard, custom}
-  end
+      raise ReqLLM.Error.Invalid.Parameter.exception(
+              parameter:
+                "Provider #{provider_id} defines options that shadow core generation options: " <>
+                  "#{collision_list}. Provider-specific options must not conflict with core " <>
+                  "ReqLLM generation options. Please rename these provider options or move " <>
+                  "them to a different namespace."
+            )
+    end
 
-  @doc """
-  Extracts only generation options from a mixed options list.
-
-  Unlike `extract_provider_options/1`, this returns only the generation
-  options without the unused remainder.
-
-  ## Examples
-
-      iex> mixed_opts = [temperature: 0.7, custom_param: "value", max_tokens: 100]
-      iex> ReqLLM.Provider.Options.extract_generation_opts(mixed_opts)
-      [temperature: 0.7, max_tokens: 100]
-  """
-  def extract_generation_opts(opts) do
-    {generation_opts, _rest} = extract_provider_options(opts)
-    generation_opts
-  end
-
-  @doc """
-  Returns a NimbleOptions schema that contains only the requested generation keys.
-
-  ## Examples
-
-      iex> schema = ReqLLM.Provider.Options.generation_subset_schema([:temperature, :max_tokens])
-      iex> NimbleOptions.validate([temperature: 0.7], schema)
-      {:ok, [temperature: 0.7]}
-  """
-  def generation_subset_schema(keys) when is_list(keys) do
-    wanted = Keyword.take(@generation_options_schema.schema, keys)
-    NimbleOptions.new!(wanted)
+    :ok
   end
 
   @doc """
@@ -581,42 +643,9 @@ defmodule ReqLLM.Provider.Options do
       ...> )
       {:ok, [temperature: 0.7, max_tokens: 100]}
   """
-  def validate_generation_options(opts, only: keys) do
-    schema = generation_subset_schema(keys)
+  def validate_generation_options(opts, only: keys) when is_list(keys) do
+    schema = @generation_options_schema.schema |> Keyword.take(keys) |> NimbleOptions.new!()
     NimbleOptions.validate(opts, schema)
-  end
-
-  @doc """
-  Filters generation options to only include supported keys.
-
-  This is a pure filter function that doesn't validate - it just removes
-  unsupported keys from the options.
-
-  ## Examples
-
-      iex> opts = [temperature: 0.7, unsupported_key: "value", max_tokens: 100]
-      iex> ReqLLM.Provider.Options.filter_generation_options(opts, [:temperature, :max_tokens])
-      [temperature: 0.7, max_tokens: 100]
-  """
-  def filter_generation_options(opts, keys) when is_list(keys) do
-    Keyword.take(opts, keys)
-  end
-
-  @doc """
-  Merges options with defaults, respecting user-provided overrides.
-
-  ## Examples
-
-      iex> defaults = [temperature: 0.7, max_tokens: 1000]
-      iex> user_opts = [temperature: 0.9]
-      iex> result = ReqLLM.Provider.Options.merge_with_defaults(user_opts, defaults)
-      iex> result[:temperature]
-      0.9
-      iex> result[:max_tokens]
-      1000
-  """
-  def merge_with_defaults(opts, defaults) do
-    Keyword.merge(defaults, opts)
   end
 
   @doc """
@@ -641,7 +670,16 @@ defmodule ReqLLM.Provider.Options do
       )
   """
   def compose_schema(base_schema, provider_mod) do
-    compose_schema_internal(base_schema, provider_mod)
+    if base_schema == @generation_options_schema do
+      cache_key = {__MODULE__, :composed_schema, provider_mod, :generation}
+
+      case :persistent_term.get(cache_key, :miss) do
+        {schema, _hoist_keys} -> schema
+        :miss -> compose_schema_internal(base_schema, provider_mod)
+      end
+    else
+      compose_schema_internal(base_schema, provider_mod)
+    end
   end
 
   @doc """
@@ -723,7 +761,7 @@ defmodule ReqLLM.Provider.Options do
     opts
     |> normalize_stop_sequences()
     |> ReqLLM.Provider.Reasoning.normalize_options()
-    |> normalize_req_http_options()
+    |> normalize_http_options_entry()
     |> normalize_tools()
   end
 
@@ -851,13 +889,30 @@ defmodule ReqLLM.Provider.Options do
     end
   end
 
-  defp normalize_req_http_options(opts) do
-    case Keyword.get(opts, :req_http_options) do
-      map when is_map(map) ->
-        Keyword.put(opts, :req_http_options, Map.to_list(map))
-
-      _ ->
+  defp normalize_http_options_entry(opts) do
+    case Keyword.fetch(opts, :http_options) do
+      :error ->
         opts
+
+      {:ok, nil} ->
+        Keyword.delete(opts, :http_options)
+
+      {:ok, map} when is_map(map) and not is_struct(map) ->
+        Keyword.put(opts, :http_options, Map.to_list(map))
+
+      {:ok, list} when is_list(list) ->
+        if Keyword.keyword?(list) do
+          opts
+        else
+          raise ReqLLM.Error.Invalid.Parameter.exception(
+                  parameter: ":http_options must be a keyword list or map, got: #{inspect(list)}"
+                )
+        end
+
+      {:ok, other} ->
+        raise ReqLLM.Error.Invalid.Parameter.exception(
+                parameter: ":http_options must be a keyword list or map, got: #{inspect(other)}"
+              )
     end
   end
 
@@ -878,22 +933,50 @@ defmodule ReqLLM.Provider.Options do
     end
   end
 
-  defp auto_hoist_provider_options(provider_mod, operation, opts) do
+  defp cached_schema_and_hoist_keys(provider_mod, operation) do
+    bucket = schema_cache_bucket(operation)
+    cache_key = {__MODULE__, :composed_schema, provider_mod, bucket}
+
+    case :persistent_term.get(cache_key, :miss) do
+      :miss ->
+        check_provider_key_collisions!(provider_mod)
+        schema = compose_schema_internal(base_schema_for_operation(bucket), provider_mod)
+        hoist_keys = compute_hoist_keys(provider_mod, bucket)
+        entry = {schema, hoist_keys}
+        :persistent_term.put(cache_key, entry)
+        entry
+
+      entry ->
+        entry
+    end
+  end
+
+  defp schema_cache_bucket(:image), do: :image
+  defp schema_cache_bucket(:video), do: :video
+  defp schema_cache_bucket(:embedding), do: :embedding
+  defp schema_cache_bucket(:rerank), do: :rerank
+  defp schema_cache_bucket(_operation), do: :generation
+
+  defp compute_hoist_keys(provider_mod, bucket) do
     if function_exported?(provider_mod, :provider_schema, 0) do
       provider_schema = provider_mod.provider_schema()
-      provider_keys = Keyword.keys(provider_schema.schema) -- hoist_protected_keys(operation)
-
-      {provider_specific, rest} = Keyword.split(opts, provider_keys)
-
-      if provider_specific == [] do
-        opts
-      else
-        existing_provider_opts = Keyword.get(rest, :provider_options, [])
-        merged_provider_opts = Keyword.merge(provider_specific, existing_provider_opts)
-        Keyword.put(rest, :provider_options, merged_provider_opts)
-      end
+      Keyword.keys(provider_schema.schema) -- hoist_protected_keys(bucket)
     else
+      []
+    end
+  end
+
+  defp auto_hoist_provider_options([], opts), do: opts
+
+  defp auto_hoist_provider_options(provider_keys, opts) do
+    {provider_specific, rest} = Keyword.split(opts, provider_keys)
+
+    if provider_specific == [] do
       opts
+    else
+      existing_provider_opts = Keyword.get(rest, :provider_options, [])
+      merged_provider_opts = Keyword.merge(provider_specific, existing_provider_opts)
+      Keyword.put(rest, :provider_options, merged_provider_opts)
     end
   end
 
@@ -1019,24 +1102,10 @@ defmodule ReqLLM.Provider.Options do
     end
   end
 
-  defp check_provider_key_collisions!(provider_mod, _opts) do
+  defp check_provider_key_collisions!(provider_mod) do
     if function_exported?(provider_mod, :provider_schema, 0) do
       provider_schema = provider_mod.provider_schema()
-      provider_keys = Keyword.keys(provider_schema.schema)
-      core_keys = all_generation_keys() |> Enum.reject(&(&1 == :provider_options))
-
-      collisions = MapSet.intersection(MapSet.new(provider_keys), MapSet.new(core_keys))
-
-      if !Enum.empty?(collisions) do
-        collision_list = collisions |> Enum.sort() |> Enum.join(", ")
-
-        raise ReqLLM.Error.Invalid.Parameter.exception(
-                parameter:
-                  "Provider #{provider_mod.provider_id()} defines options that shadow core generation options: #{collision_list}. " <>
-                    "Provider-specific options must not conflict with core ReqLLM generation options. " <>
-                    "Please rename these provider options or move them to a different namespace."
-              )
-      end
+      validate_provider_schema_keys!(provider_mod.provider_id(), provider_schema.schema)
     end
   end
 
@@ -1153,14 +1222,24 @@ defmodule ReqLLM.Provider.Options do
 
   defp base_url_from_provider_metadata(provider) do
     case LLMDB.provider(provider) do
-      {:ok, %{base_url: "https://api.uberllm.dev/v1"}} when provider == :uberllm ->
-        nil
-
       {:ok, provider_data} ->
-        provider_data.base_url
+        if ignored_catalog_base_url?(provider, provider_data),
+          do: nil,
+          else: provider_data.base_url
 
       {:error, _} ->
         nil
+    end
+  end
+
+  defp ignored_catalog_base_url?(provider, %{base_url: base_url}) do
+    case ReqLLM.Provider.Declarations.first_party(
+           provider,
+           :resolved_ignored_catalog_base_url,
+           0
+         ) do
+      {:ok, provider_module} -> provider_module.resolved_ignored_catalog_base_url() == base_url
+      :error -> false
     end
   end
 
@@ -1176,4 +1255,7 @@ defmodule ReqLLM.Provider.Options do
   end
 
   defp config_value(_config, _key), do: nil
+
+  defp maybe_put_default(spec, {:ok, default}), do: Keyword.put(spec, :default, default)
+  defp maybe_put_default(spec, :error), do: spec
 end

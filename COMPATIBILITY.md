@@ -1,10 +1,18 @@
-# ReqLLM 1.x Compatibility Policy
+# ReqLLM Compatibility Policy
 
-ReqLLM 1.x evolves without requiring applications or third-party providers to
-rewrite working integrations. Internal architecture may change substantially,
-but stable observable behavior follows semantic versioning.
+ReqLLM evolves without requiring applications to rewrite high-level
+integrations. Internal architecture may change across releases, while stable
+observable behavior follows semantic versioning.
 
-This policy applies to the 1.x release line.
+In **ReqLLM 2.0**, the public facade functions (`generate_text/3`,
+`stream_text/3`, `generate_object/4`, and operation modules) and canonical data
+structures remain stable, while all HTTP transport moves onto Finch via
+`ReqLLM.HTTP.Request`, `ReqLLM.HTTP.Response`, and `ReqLLM.HTTP.Client`
+(`:http_options` replaces `:req_http_options`, and `ReqLLM.Provider` unifies
+buffered and streaming calls on `prepare_request/4`, `build_body/4`, and
+`decode_response/2`).
+
+This policy describes the stable contract guarantees across the release line.
 
 ## Contract classifications
 
@@ -48,14 +56,6 @@ must provide:
 Stable runtime APIs are not removed during V1 merely because the overlap window
 has elapsed. Their removal belongs to a major release. The window creates a
 usable V1 bridge before that release.
-
-The versioned
-[`priv/deprecations.json`](https://github.com/agentjido/req_llm/blob/main/priv/deprecations.json)
-ledger records
-every active deprecation and its owner, replacement, window, target, approved or
-unapproved V2 scope status, guide, and precise detector. Run
-`mix req_llm.migration_audit` to inventory mechanical V2 work without evaluating
-or rewriting application source.
 
 ### Internal
 

@@ -1,12 +1,16 @@
 # Ensure ReqLLM and its regular OTP dependencies are started
 Application.ensure_all_started(:req_llm)
 
-# Reload LLMDB with custom test models merged with snapshot
-custom_providers = Application.get_env(:llm_db, :custom, %{})
-LLMDB.load(custom: custom_providers)
+# Load the configured test models for the published LLMDB version.
+if function_exported?(LLMDB, :load, 1) do
+  Function.capture(LLMDB, :load, 1).([])
+end
 
 # Install fake API keys for tests when not in LIVE mode
 ReqLLM.TestSupport.FakeKeys.install!()
+
+# Start the async-safe HTTP test stubbing harness
+{:ok, _} = ReqLLM.HTTP.Test.start_link()
 
 # Logger level is configured via config/config.exs based on REQ_LLM_DEBUG
 

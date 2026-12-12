@@ -69,6 +69,7 @@ defmodule ReqLLM.StreamResponse do
   """
 
   alias ReqLLM.Context
+  alias ReqLLM.Provider.FinishReason
   alias ReqLLM.Provider.ResponseBuilder
   alias ReqLLM.Response
   alias ReqLLM.Response.Stream, as: ResponseStream
@@ -468,25 +469,11 @@ defmodule ReqLLM.StreamResponse do
   def process_stream(%__MODULE__{} = stream_response, opts \\ []) do
     callbacks = extract_callbacks(opts)
 
-    chunks = process_stream_with_callbacks(stream_response.stream, callbacks)
-
-    stream_response
-    |> materialize_chunks(chunks)
-    |> finish_conversion(stream_response)
-  rescue
-    error -> finish_conversion({:error, error}, stream_response)
-  catch
-    :exit, reason ->
-      finish_conversion({:error, reason}, stream_response)
-
-    kind, reason ->
-      finish_conversion({:error, reason}, stream_response)
-      :erlang.raise(kind, reason, __STACKTRACE__)
-  after
-    MetadataHandle.stop(stream_response.metadata_handle)
+    convert_stream(stream_response, fn stream ->
+      process_stream_with_callbacks(stream, callbacks)
+    end)
   end
 
-  # Process stream chunks, invoking callbacks and collecting chunks
   defp process_stream_with_callbacks(stream, callbacks) do
     Enum.map(stream, fn chunk ->
       invoke_callbacks(chunk, callbacks)
@@ -513,7 +500,6 @@ defmodule ReqLLM.StreamResponse do
     end
   end
 
-  # Extract callbacks from options
   defp extract_callbacks(opts) do
     %{
       on_chunk: Keyword.get(opts, :on_chunk),
@@ -598,11 +584,9 @@ defmodule ReqLLM.StreamResponse do
     metadata = MetadataHandle.await(handle)
 
     case metadata do
-      %{finish_reason: finish_reason} when is_atom(finish_reason) ->
-        normalize_finish_reason(finish_reason)
-
-      %{finish_reason: finish_reason} when is_binary(finish_reason) ->
-        normalize_finish_reason(finish_reason)
+      %{finish_reason: finish_reason}
+      when is_atom(finish_reason) or is_binary(finish_reason) ->
+        FinishReason.normalize(:canonical, finish_reason)
 
       _ ->
         nil
@@ -621,44 +605,6 @@ defmodule ReqLLM.StreamResponse do
     cancel.()
   after
     MetadataHandle.stop(handle)
-  end
-
-  defp normalize_finish_reason(reason) when is_atom(reason) do
-    case reason do
-      :tool_use -> :tool_calls
-      :completed -> :stop
-      :end_turn -> :stop
-      :max_tokens -> :length
-      :max_output_tokens -> :length
-      :stop -> :stop
-      :tool_calls -> :tool_calls
-      :length -> :length
-      :content_filter -> :content_filter
-      :error -> :error
-      :cancelled -> :cancelled
-      :incomplete -> :incomplete
-      :unknown -> :unknown
-      _ -> :unknown
-    end
-  end
-
-  defp normalize_finish_reason(reason) when is_binary(reason) do
-    case reason do
-      "stop" -> :stop
-      "completed" -> :stop
-      "tool_calls" -> :tool_calls
-      "tool_use" -> :tool_calls
-      "length" -> :length
-      "max_tokens" -> :length
-      "max_output_tokens" -> :length
-      "content_filter" -> :content_filter
-      "end_turn" -> :stop
-      "error" -> :error
-      "cancelled" -> :cancelled
-      "incomplete" -> :incomplete
-      "unknown" -> :unknown
-      _ -> :unknown
-    end
   end
 
   @doc """
@@ -694,7 +640,11 @@ defmodule ReqLLM.StreamResponse do
   """
   @spec to_response(t()) :: {:ok, Response.t()} | {:error, term()}
   def to_response(%__MODULE__{} = stream_response) do
-    chunks = Enum.to_list(stream_response.stream)
+    convert_stream(stream_response, &Enum.to_list/1)
+  end
+
+  defp convert_stream(stream_response, collect_chunks) do
+    chunks = collect_chunks.(stream_response.stream)
 
     stream_response
     |> materialize_chunks(chunks)

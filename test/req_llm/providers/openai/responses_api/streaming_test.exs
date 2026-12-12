@@ -1038,7 +1038,7 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
         )
 
       assert config.url == "ws://localhost:4010/v1/responses"
-      assert [{"Authorization", "Bearer test-key-12345"}] = config.headers
+      assert [{"authorization", "Bearer test-key-12345"}] = config.headers
       assert %ReqLLM.Streaming.Fixtures.HTTPContext{} = config.http_context
       assert config.canonical_json["model"] == "gpt-5"
       refute Map.has_key?(config.canonical_json, "stream")

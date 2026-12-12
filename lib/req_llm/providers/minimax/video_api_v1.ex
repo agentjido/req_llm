@@ -17,10 +17,11 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
   `Success` / `Fail`.
   """
 
-  @behaviour ReqLLM.Providers.OpenAI.API
-
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Providers.Minimax.VideoShared
   alias ReqLLM.Video.Task
 
   @status_map %{
@@ -31,7 +32,7 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
     "Fail" => :failed
   }
 
-  @impl true
+  @spec path() :: String.t()
   def path, do: "/video_generation"
 
   @doc """
@@ -62,150 +63,112 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
   @spec base_url() :: String.t()
   def base_url, do: "https://api.minimax.io/v1"
 
-  @impl true
-  def encode_body(request) do
-    case request.options[:operation] do
-      :video -> encode_create_body(request)
-      :video_query -> request
-      :video_retrieve -> request
-      :video_upload -> request
-    end
+  @spec build_body(atom(), LLMDB.Model.t() | String.t(), term(), keyword() | map()) ::
+          map() | nil
+  def build_body(:video, model, content, opts) do
+    opts_map = VideoShared.to_options_map(opts)
+    provider_opts = provider_options(opts_map)
+    content = content || opts_map[:content] || []
+
+    %{"model" => VideoShared.model_id(model) || opts_map[:model]}
+    |> VideoShared.maybe_put_string("prompt", Keyword.get(content, :prompt))
+    |> VideoShared.maybe_put_string("first_frame_image", Keyword.get(content, :first_frame_image))
+    |> VideoShared.maybe_put_string("last_frame_image", Keyword.get(content, :last_frame_image))
+    |> VideoShared.maybe_put_boolean(
+      "prompt_optimizer",
+      option_lookup(opts_map, provider_opts, :prompt_optimizer)
+    )
+    |> VideoShared.maybe_put_boolean(
+      "fast_pretreatment",
+      option_lookup(opts_map, provider_opts, :fast_pretreatment)
+    )
+    |> VideoShared.maybe_put_integer("duration", opts_map[:duration])
+    |> VideoShared.maybe_put_string("resolution", opts_map[:resolution])
+    |> VideoShared.maybe_put_string("callback_url", opts_map[:callback_url])
   end
 
-  defp encode_create_body(request) do
-    opts = request.options
-    content = opts[:content] || []
-
-    body =
-      %{"model" => opts[:model]}
-      |> maybe_put_string("prompt", Keyword.get(content, :prompt))
-      |> maybe_put_string("first_frame_image", Keyword.get(content, :first_frame_image))
-      |> maybe_put_string("last_frame_image", Keyword.get(content, :last_frame_image))
-      |> maybe_put_boolean("prompt_optimizer", opts[:prompt_optimizer])
-      |> maybe_put_boolean("fast_pretreatment", opts[:fast_pretreatment])
-      |> maybe_put_integer("duration", opts[:duration])
-      |> maybe_put_string("resolution", opts[:resolution])
-      |> maybe_put_string("callback_url", opts[:callback_url])
-
-    put_in(request.options[:json], body)
+  def build_body(operation, _model, _input, _opts)
+      when operation in [:video_query, :video_retrieve, :video_upload] do
+    nil
   end
 
-  @impl true
-  def decode_response({req, %Req.Response{status: status} = resp}) when status not in 200..299 do
+  @spec decode_response(Request.t(), HTTPResponse.t()) ::
+          {:ok, Task.t() | ReqLLM.Video.File.t()} | {:error, Exception.t()}
+  def decode_response(%Request{}, %HTTPResponse{status: status} = resp)
+      when status not in 200..299 do
     body = ensure_parsed_body(resp.body)
 
-    error =
-      ReqLLM.Error.API.Response.exception(
-        reason: http_error_reason(body),
-        status: status,
-        response_body: body
-      )
-
-    {req, error}
+    {:error,
+     ReqLLM.Error.API.Response.exception(
+       reason: http_error_reason(body),
+       status: status,
+       headers: HTTPResponse.take_headers(resp, ["retry-after"]),
+       response_body: body
+     )}
   end
 
-  def decode_response({req, resp}) do
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
     body = ensure_parsed_body(resp.body)
 
-    case req.options[:operation] do
+    case VideoShared.request_operation(req) do
       :video ->
-        case minimax_error?(body) do
-          {:error, error} ->
-            {req, error}
-
-          :ok ->
-            decode_create_response(req, resp, body)
+        with :ok <- VideoShared.minimax_error?(body) do
+          VideoShared.decode_create_response(req, resp, body)
         end
 
       :video_query ->
         decode_query_response(req, resp, body)
 
       :video_retrieve ->
-        case minimax_error?(body) do
-          {:error, error} -> {req, error}
-          :ok -> decode_retrieve_response(req, resp, body)
+        with :ok <- VideoShared.minimax_error?(body) do
+          decode_retrieve_response(req, resp, body)
         end
 
       :video_upload ->
-        case minimax_error?(body) do
-          {:error, error} -> {req, error}
-          :ok -> decode_upload_response(req, resp, body)
+        with :ok <- VideoShared.minimax_error?(body) do
+          decode_upload_response(req, resp, body)
         end
     end
   end
 
-  @impl true
-  def decode_stream_event(_event, _model), do: []
-
-  @impl true
-  def attach_stream(_model, _context, _opts, _finch_name) do
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(parameter: "streaming not supported for :video")}
-  end
-
-  defp decode_create_response(req, resp, %{"task_id" => task_id} = body) do
-    task = %Task{
-      task_id: task_id,
-      status: :queued,
-      model: req.options[:model],
-      provider: :minimax,
-      provider_meta: %{"minimax" => Map.delete(body, "task_id")}
-    }
-
-    {req, %{resp | body: task}}
-  end
-
-  defp decode_create_response(req, resp, body) do
-    err =
-      ReqLLM.Error.API.Response.exception(
-        reason: "MiniMax Video API error: missing task_id in response",
-        status: resp.status,
-        response_body: body
-      )
-
-    {req, err}
-  end
-
-  defp decode_query_response(req, resp, %{"status" => status} = body)
+  defp decode_query_response(req, _resp, %{"status" => status} = body)
        when is_binary(status) do
     case get_in(body, ["base_resp", "status_code"]) do
       code when is_integer(code) and code != 0 and status != "Fail" ->
         status_msg =
           get_in(body, ["base_resp", "status_msg"]) || "MiniMax video query failed"
 
-        err =
-          ReqLLM.Error.API.Response.exception(
-            reason: "MiniMax error #{code}: #{status_msg}",
-            status: code,
-            response_body: body
-          )
-
-        {req, err}
+        {:error,
+         ReqLLM.Error.API.Response.exception(
+           reason: "MiniMax error #{code}: #{status_msg}",
+           status: code,
+           response_body: body
+         )}
 
       _ ->
         task = %Task{
-          task_id: Map.get(body, "task_id", req.options[:task_id]),
-          status: decode_status(Map.get(body, "status")),
+          task_id: Map.get(body, "task_id", VideoShared.request_task_id(req)),
+          status: VideoShared.decode_status(Map.get(body, "status"), @status_map),
           file_id: Map.get(body, "file_id"),
           error: decode_error(body),
-          model: req.options[:model],
+          model: VideoShared.request_model_id(req),
           provider: :minimax,
           provider_meta: %{
             "minimax" => Map.take(body, ["video_width", "video_height", "base_resp"])
           }
         }
 
-        {req, %{resp | body: task}}
+        {:ok, task}
     end
   end
 
-  defp decode_query_response(req, resp, body) do
-    malformed_response(req, resp, body, "missing status in query response")
+  defp decode_query_response(_req, resp, body) do
+    VideoShared.malformed_response(resp, body, "missing status in query response")
   end
 
   defp decode_upload_response(
-         req,
-         resp,
+         _req,
+         _resp,
          %{"file" => %{"file_id" => file_id} = file_body} = body
        )
        when is_binary(file_id) or is_integer(file_id) do
@@ -217,16 +180,16 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
       provider_meta: %{"minimax" => Map.take(body, ["base_resp"])}
     }
 
-    {req, %{resp | body: file}}
+    {:ok, file}
   end
 
-  defp decode_upload_response(req, resp, body) do
-    malformed_response(req, resp, body, "missing file_id in upload response")
+  defp decode_upload_response(_req, resp, body) do
+    VideoShared.malformed_response(resp, body, "missing file_id in upload response")
   end
 
   defp decode_retrieve_response(
-         req,
-         resp,
+         _req,
+         _resp,
          %{
            "file" => %{"file_id" => file_id, "download_url" => download_url} = file_body
          } = body
@@ -242,41 +205,22 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
       provider_meta: %{"minimax" => Map.take(body, ["base_resp"])}
     }
 
-    {req, %{resp | body: file}}
+    {:ok, file}
   end
 
-  defp decode_retrieve_response(req, resp, body) do
-    malformed_response(req, resp, body, "missing file_id or download_url in retrieve response")
+  defp decode_retrieve_response(_req, resp, body) do
+    VideoShared.malformed_response(
+      resp,
+      body,
+      "missing file_id or download_url in retrieve response"
+    )
   end
-
-  defp decode_status(status) when is_binary(status), do: Map.get(@status_map, status, :queued)
-  defp decode_status(_status), do: :queued
 
   defp decode_error(%{"status" => "Fail"} = body) do
     get_in(body, ["base_resp", "status_msg"]) || "MiniMax video generation failed"
   end
 
   defp decode_error(_body), do: nil
-
-  defp minimax_error?(body) when is_map(body) do
-    case get_in(body, ["base_resp", "status_code"]) do
-      code when is_integer(code) and code != 0 ->
-        status_msg =
-          get_in(body, ["base_resp", "status_msg"]) || "MiniMax video generation failed"
-
-        {:error,
-         ReqLLM.Error.API.Response.exception(
-           reason: "MiniMax error #{code}: #{status_msg}",
-           status: code,
-           response_body: body
-         )}
-
-      _ ->
-        :ok
-    end
-  end
-
-  defp minimax_error?(_body), do: :ok
 
   defp http_error_reason(body) do
     case get_in(body, ["base_resp", "status_code"]) do
@@ -289,34 +233,22 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
     end
   end
 
-  defp malformed_response(req, resp, body, detail) do
-    error =
-      ReqLLM.Error.API.Response.exception(
-        reason: "MiniMax Video API error: #{detail}",
-        status: resp.status,
-        response_body: body
-      )
-
-    {req, error}
+  defp provider_options(opts_map) do
+    case Map.get(opts_map, :provider_options, []) do
+      list when is_list(list) -> list
+      map when is_map(map) -> map
+      _other -> []
+    end
   end
 
-  defp maybe_put_string(body, _key, nil), do: body
-
-  defp maybe_put_string(body, key, value) when is_atom(value) do
-    Map.put(body, key, Atom.to_string(value))
+  defp option_lookup(opts_map, provider_opts, key) do
+    case Map.fetch(opts_map, key) do
+      {:ok, value} when not is_nil(value) -> value
+      _other -> provider_opt_get(provider_opts, key)
+    end
   end
 
-  defp maybe_put_string(body, key, value) when is_binary(value) do
-    Map.put(body, key, value)
-  end
-
-  defp maybe_put_string(body, _key, _), do: body
-
-  defp maybe_put_integer(body, _key, nil), do: body
-  defp maybe_put_integer(body, key, value) when is_integer(value), do: Map.put(body, key, value)
-  defp maybe_put_integer(body, _key, _), do: body
-
-  defp maybe_put_boolean(body, _key, nil), do: body
-  defp maybe_put_boolean(body, key, value) when is_boolean(value), do: Map.put(body, key, value)
-  defp maybe_put_boolean(body, _key, _), do: body
+  defp provider_opt_get(opts, key) when is_list(opts), do: Keyword.get(opts, key)
+  defp provider_opt_get(opts, key) when is_map(opts), do: Map.get(opts, key)
+  defp provider_opt_get(_opts, _key), do: nil
 end

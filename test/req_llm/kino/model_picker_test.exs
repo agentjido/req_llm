@@ -1,16 +1,16 @@
 defmodule ReqLLM.Kino.ModelPickerTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Kino.ModelPicker
   alias ReqLLM.Kino.ModelPicker.Source
 
   @base_url "http://127.0.0.1:4444/v1"
+  @http_options [http_options: [adapter: {HTTPTest, __MODULE__}]]
   @env_vars ~w(LB_LMSTUDIO_API_KEY LMSTUDIO_API_KEY LB_ANTHROPIC_API_KEY LB_OPENAI_API_KEY)
 
   setup do
-    defaults = Req.default_options()
-    Req.default_options(Keyword.put(defaults, :plug, {Req.Test, __MODULE__}))
-
     env = Map.take(System.get_env(), @env_vars)
     Enum.each(@env_vars, &System.delete_env/1)
 
@@ -18,7 +18,6 @@ defmodule ReqLLM.Kino.ModelPickerTest do
     Application.delete_env(:req_llm, :lmstudio_api_key)
 
     on_exit(fn ->
-      Req.default_options(defaults)
       Enum.each(@env_vars, &System.delete_env/1)
       System.put_env(env)
 
@@ -34,13 +33,14 @@ defmodule ReqLLM.Kino.ModelPickerTest do
     System.put_env("LMSTUDIO_API_KEY", "fixture-env-key")
     base_url = Source.base_url!(:lmstudio, base_url: @base_url <> "/")
 
-    Req.Test.stub(__MODULE__, fn conn ->
-      assert conn.method == "GET"
-      assert conn.request_path == "/v1/models"
-      assert conn.port == 4444
-      assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer fixture-lmstudio-key"]
+    HTTPTest.stub(__MODULE__, fn req ->
+      uri = Request.build_uri(req)
+      assert req.method == :get
+      assert uri.path == "/v1/models"
+      assert uri.port == 4444
+      assert Request.get_header(req, "authorization") == "Bearer fixture-lmstudio-key"
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "data" => [
           %{"id" => "org/chat:Q4"},
           %{"id" => "another-model"},
@@ -53,7 +53,7 @@ defmodule ReqLLM.Kino.ModelPickerTest do
     end)
 
     assert {:ok, [{"another-model", _}, {"org/chat:Q4", _}]} =
-             Source.choices(:lmstudio, base_url)
+             Source.choices(:lmstudio, base_url, @http_options)
 
     assert {:ok,
             %LLMDB.Model{provider: :lmstudio, id: "org/chat:Q4", base_url: @base_url} = model} =
@@ -65,17 +65,17 @@ defmodule ReqLLM.Kino.ModelPickerTest do
 
   test "handles LM Studio failures and keeps the manual ID available" do
     for {reply, message} <- [
-          {&Req.Test.json(&1, %{"data" => []}), "no models"},
-          {&Req.Test.json(&1, %{"unexpected" => true}), "invalid model list"},
-          {&Plug.Conn.send_resp(&1, 401, "fixture-secret-response"), "LMSTUDIO_API_KEY"},
-          {&Req.Test.transport_error(&1, :econnrefused), "Could not get"}
+          {fn -> HTTPTest.json(%{"data" => []}) end, "no models"},
+          {fn -> HTTPTest.json(%{"unexpected" => true}) end, "invalid model list"},
+          {fn -> HTTPTest.text(401, "fixture-secret-response") end, "LMSTUDIO_API_KEY"},
+          {fn -> HTTPTest.transport_error(:econnrefused) end, "Could not get"}
         ] do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert Plug.Conn.get_req_header(conn, "authorization") == []
-        reply.(conn)
+      HTTPTest.stub(__MODULE__, fn req ->
+        assert Request.get_header(req, "authorization") == nil
+        reply.()
       end)
 
-      assert {:error, notice} = Source.choices(:lmstudio, @base_url)
+      assert {:error, notice} = Source.choices(:lmstudio, @base_url, @http_options)
       assert notice =~ message
       refute notice =~ "fixture-secret-response"
     end
@@ -93,10 +93,10 @@ defmodule ReqLLM.Kino.ModelPickerTest do
   end
 
   test "lists cloud text models from the catalog and accepts IDs outside the catalog" do
-    Req.Test.stub(__MODULE__, fn _conn -> flunk("Cloud model selection must use the catalog") end)
+    HTTPTest.stub(__MODULE__, fn _req -> flunk("Cloud model selection must use the catalog") end)
 
     for provider <- [:anthropic, :openai] do
-      assert {:ok, [{id, _label} | _] = choices} = Source.choices(provider, nil)
+      assert {:ok, [{id, _label} | _] = choices} = Source.choices(provider, nil, @http_options)
       refute List.keymember?(choices, "text-embedding-3-small", 0)
       refute List.keymember?(choices, "gpt-realtime-2.1", 0)
 

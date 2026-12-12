@@ -1,6 +1,8 @@
 defmodule ReqLLM.Providers.GoogleVertex.ResponseTest do
   use ExUnit.Case, async: true
 
+  alias ReqLLM.HTTP.Test, as: HTTPTest
+
   @model "google_vertex:gemini-2.5-flash"
   @provider_options [
     access_token: "test-token",
@@ -12,10 +14,8 @@ defmodule ReqLLM.Providers.GoogleVertex.ResponseTest do
     body =
       "upstream connect error or disconnect/reset before headers. reset reason: connection termination"
 
-    Req.Test.stub(__MODULE__.PlainTextError, fn conn ->
-      conn
-      |> Plug.Conn.put_resp_content_type("text/plain")
-      |> Plug.Conn.send_resp(503, body)
+    HTTPTest.stub(__MODULE__.PlainTextError, fn _req ->
+      HTTPTest.text(503, body)
     end)
 
     assert {:error, %ReqLLM.Error.API.Request{} = error} =
@@ -28,20 +28,20 @@ defmodule ReqLLM.Providers.GoogleVertex.ResponseTest do
 
   for {family, model, stub} <- [
         {"Anthropic", "google_vertex:claude-haiku-4-5@20251001", __MODULE__.AnthropicError},
-        {"OpenAI-compatible", "google_vertex:zai-org/glm-4.7-maas", __MODULE__.OpenAICompatError}
+        {"OpenAI-compatible",
+         ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm"),
+         __MODULE__.OpenAICompatError}
       ] do
     test "generate_text/3 bypasses the #{family} formatter for non-2xx responses" do
       body = "temporarily unavailable"
       stub = unquote(stub)
 
-      Req.Test.stub(stub, fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type("text/plain")
-        |> Plug.Conn.send_resp(503, body)
+      HTTPTest.stub(stub, fn _req ->
+        HTTPTest.text(503, body)
       end)
 
       assert {:error, %ReqLLM.Error.API.Request{status: 503, response_body: ^body}} =
-               generate_for(unquote(model), stub, max_retries: 0)
+               generate_for(unquote(Macro.escape(model)), stub, max_retries: 0)
     end
   end
 
@@ -54,10 +54,8 @@ defmodule ReqLLM.Providers.GoogleVertex.ResponseTest do
       }
     }
 
-    Req.Test.stub(__MODULE__.JSONError, fn conn ->
-      conn
-      |> Plug.Conn.put_status(429)
-      |> Req.Test.json(body)
+    HTTPTest.stub(__MODULE__.JSONError, fn _req ->
+      HTTPTest.json(429, body)
     end)
 
     assert {:error, %ReqLLM.Error.API.Request{} = error} =
@@ -68,7 +66,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ResponseTest do
   end
 
   test "generate_text/3 preserves successful Gemini response decoding" do
-    Req.Test.stub(__MODULE__.Success, &Req.Test.json(&1, success_body()))
+    HTTPTest.stub(__MODULE__.Success, fn _req -> HTTPTest.json(success_body()) end)
 
     assert {:ok, response} = generate(__MODULE__.Success)
     assert ReqLLM.Response.text(response) == "Hello from Vertex"
@@ -77,15 +75,13 @@ defmodule ReqLLM.Providers.GoogleVertex.ResponseTest do
   test "generate_text/3 still retries a transient response before decoding" do
     attempts = :atomics.new(1, [])
 
-    Req.Test.stub(__MODULE__.Retry, fn conn ->
+    HTTPTest.stub(__MODULE__.Retry, fn _req ->
       case :atomics.add_get(attempts, 1, 1) do
         1 ->
-          conn
-          |> Plug.Conn.put_resp_header("retry-after", "0")
-          |> Plug.Conn.send_resp(503, "temporarily unavailable")
+          HTTPTest.text(503, "temporarily unavailable", [{"retry-after", "0"}])
 
         2 ->
-          Req.Test.json(conn, success_body())
+          HTTPTest.json(success_body())
       end
     end)
 
@@ -103,7 +99,7 @@ defmodule ReqLLM.Providers.GoogleVertex.ResponseTest do
       model,
       "hi",
       Keyword.merge(
-        [provider_options: @provider_options, req_http_options: [plug: {Req.Test, stub}]],
+        [provider_options: @provider_options, http_options: [adapter: {HTTPTest, stub}]],
         opts
       )
     )

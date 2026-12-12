@@ -143,7 +143,7 @@ defmodule ReqLLM.Coverage.LMStudio.InferenceTest do
         assert {:ok, result} =
                  ReqLLM.embed(embedding_model(), @embedding_input,
                    fixture: @embedding_fixture,
-                   req_http_options: [receive_timeout: 180_000],
+                   http_options: [receive_timeout: 180_000],
                    return_usage: true
                  )
 

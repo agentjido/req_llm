@@ -3,7 +3,8 @@ defmodule ReqLLM.OpenAICompatibleBackendTest do
 
   alias ReqLLM.Context
   alias ReqLLM.Generation
-  alias ReqLLM.Provider.Options
+  alias ReqLLM.HTTP.Request, as: HTTPRequest
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Response
   alias ReqLLM.Transcription
 
@@ -23,11 +24,11 @@ defmodule ReqLLM.OpenAICompatibleBackendTest do
   end
 
   test "generate_text allows explicit Ollama models without OPENAI_API_KEY" do
-    Req.Test.stub(ReqLLM.OpenAICompatibleBackendGenerateTextTest, fn conn ->
-      assert conn.request_path == "/v1/chat/completions"
-      assert Plug.Conn.get_req_header(conn, "authorization") == []
+    HTTPTest.stub(ReqLLM.OpenAICompatibleBackendGenerateTextTest, fn req ->
+      assert HTTPRequest.build_uri(req).path == "/v1/chat/completions"
+      assert HTTPRequest.get_header(req, "authorization") == nil
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "id" => "chatcmpl_test_123",
         "model" => "llama3",
         "choices" => [
@@ -43,8 +44,8 @@ defmodule ReqLLM.OpenAICompatibleBackendTest do
              Generation.generate_text(
                ollama_model(extra: %{openai_compatible_backend: :ollama}),
                "Hello",
-               req_http_options: [
-                 plug: {Req.Test, ReqLLM.OpenAICompatibleBackendGenerateTextTest}
+               http_options: [
+                 adapter: {HTTPTest, ReqLLM.OpenAICompatibleBackendGenerateTextTest}
                ]
              )
 
@@ -55,30 +56,25 @@ defmodule ReqLLM.OpenAICompatibleBackendTest do
     model = ReqLLM.model!(ollama_model())
     context = Context.new([Context.user("Hello")])
 
-    opts =
-      Options.process!(
-        ReqLLM.Providers.OpenAI,
-        :chat,
-        model,
-        provider_options: [openai_compatible_backend: :ollama]
-      )
+    assert {:ok, %HTTPRequest{} = request} =
+             ReqLLM.Providers.OpenAI.prepare_request(
+               :chat,
+               model,
+               context,
+               stream: true,
+               provider_options: [openai_compatible_backend: :ollama]
+             )
 
-    assert {:ok, finch_request} =
-             ReqLLM.Providers.OpenAI.ChatAPI.attach_stream(model, context, opts, nil)
-
-    refute Enum.any?(finch_request.headers, fn {name, _value} ->
-             String.downcase(name) == "authorization"
-           end)
-
-    assert finch_request.path == "/v1/chat/completions"
+    refute HTTPRequest.get_header(request, "authorization")
+    assert HTTPRequest.build_uri(request).path == "/v1/chat/completions"
   end
 
   test "transcribe allows explicit Ollama provider options without OPENAI_API_KEY" do
-    Req.Test.stub(ReqLLM.OpenAICompatibleBackendTranscriptionTest, fn conn ->
-      assert conn.request_path == "/v1/audio/transcriptions"
-      assert Plug.Conn.get_req_header(conn, "authorization") == []
+    HTTPTest.stub(ReqLLM.OpenAICompatibleBackendTranscriptionTest, fn req ->
+      assert HTTPRequest.build_uri(req).path == "/v1/audio/transcriptions"
+      assert HTTPRequest.get_header(req, "authorization") == nil
 
-      Req.Test.json(conn, %{
+      HTTPTest.json(%{
         "text" => "Hello from Ollama",
         "language" => "en"
       })
@@ -89,8 +85,8 @@ defmodule ReqLLM.OpenAICompatibleBackendTest do
                ollama_model(id: "whisper-1"),
                {:binary, "fake audio", "audio/mpeg"},
                provider_options: [openai_compatible_backend: :ollama],
-               req_http_options: [
-                 plug: {Req.Test, ReqLLM.OpenAICompatibleBackendTranscriptionTest}
+               http_options: [
+                 adapter: {HTTPTest, ReqLLM.OpenAICompatibleBackendTranscriptionTest}
                ]
              )
 

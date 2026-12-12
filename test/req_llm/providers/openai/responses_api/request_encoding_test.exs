@@ -1,8 +1,9 @@
 defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
   use ExUnit.Case, async: false
 
-  import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [build_request: 1]
+  import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [build_body: 1]
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
@@ -12,12 +13,9 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
     end
   end
 
-  describe "encode_body/1" do
+  describe "build_body/4" do
     test "encodes basic request with max_output_tokens" do
-      request = build_request(max_output_tokens: 1000)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(max_output_tokens: 1000) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["max_output_tokens"] == 1000
       assert body["model"] == "gpt-5"
@@ -25,42 +23,32 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
     end
 
     test "normalizes max_completion_tokens to max_output_tokens" do
-      request = build_request(max_completion_tokens: 2048)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(max_completion_tokens: 2048) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["max_output_tokens"] == 2048
     end
 
     test "normalizes max_tokens to max_output_tokens" do
-      request = build_request(max_tokens: 512)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(max_tokens: 512) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["max_output_tokens"] == 512
     end
 
     test "prioritizes max_output_tokens over other token limits" do
-      request =
-        build_request(
+      body =
+        [
           max_output_tokens: 1000,
           max_completion_tokens: 2000,
           max_tokens: 3000
-        )
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+        ]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["max_output_tokens"] == 1000
     end
 
     test "encodes streaming request" do
-      request = build_request(stream: true)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(stream: true) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["stream"] == true
     end
@@ -71,11 +59,14 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
       opts = [api_key: "test-key"]
 
       assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
-      body = request |> OpenAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = ReqLLM.Test.Helpers.decoded_request_body(request)
       refute Map.has_key?(body, "access_programs")
 
-      assert {:ok, stream} = OpenAI.attach_stream(model, context, opts, ReqLLM.Finch)
-      refute Map.has_key?(Jason.decode!(stream.body), "access_programs")
+      assert {:ok, stream_request} =
+               OpenAI.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+      stream_body = ReqLLM.Test.Helpers.decoded_request_body(stream_request)
+      refute Map.has_key?(stream_body, "access_programs")
 
       assert {:ok, %{initial_messages: [event]}} =
                OpenAI.attach_websocket_stream(model, context, opts)
@@ -91,13 +82,17 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
         opts = [api_key: "test-key", provider_options: [access_programs: programs]]
 
         assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
-        assert request.url.path == "/responses"
+        assert Request.build_uri(request).path == "/v1/responses"
 
-        buffered = request |> OpenAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        buffered = ReqLLM.Test.Helpers.decoded_request_body(request)
         assert buffered["access_programs"] == %{"cyber" => "daybreak_blue"}
 
-        assert {:ok, stream} = OpenAI.attach_stream(model, context, opts, ReqLLM.Finch)
-        assert Jason.decode!(stream.body)["access_programs"] == %{"cyber" => "daybreak_blue"}
+        assert {:ok, stream_request} =
+                 OpenAI.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+        stream_body = ReqLLM.Test.Helpers.decoded_request_body(stream_request)
+        assert stream_body["access_programs"] == %{"cyber" => "daybreak_blue"}
+        assert stream_body["stream"] == true
       end
     end
 
@@ -112,8 +107,7 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
                  )
 
         assert request
-               |> OpenAI.encode_body()
-               |> ReqLLM.Test.Helpers.json_body()
+               |> ReqLLM.Test.Helpers.decoded_request_body()
                |> Map.get("access_programs") ==
                  %{"cyber" => program}
       end
@@ -154,9 +148,11 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
 
       assert parameter =~ "access_programs requires an OpenAI Responses API generation request"
 
-      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/access_programs requires/, fn ->
-        OpenAI.attach_stream(model, context, opts, ReqLLM.Finch)
-      end
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: stream_parameter}} =
+               OpenAI.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+      assert stream_parameter =~
+               "access_programs requires an OpenAI Responses API generation request"
     end
 
     test "encodes top-level and nested access_programs on WebSocket requests" do
@@ -204,16 +200,16 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
           ])
         ])
 
-      request =
-        build_request(
+      body =
+        [
           context: context,
           provider_options: [
             prompt_cache_key: "tenant:acme:knowledge-v1",
             prompt_cache_options: %{mode: "explicit", ttl: "30m"}
           ]
-        )
-
-      body = request |> ResponsesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        ]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["prompt_cache_key"] == "tenant:acme:knowledge-v1"
       assert body["prompt_cache_options"] == %{"mode" => "explicit", "ttl" => "30m"}
@@ -235,8 +231,8 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
         ])
 
       body =
-        build_request(context: context)
-        |> ResponsesAPI.encode_body()
+        [context: context]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert [%{"content" => [low_block, high_block, plain_block]}] = body["input"]
@@ -248,12 +244,9 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
     test "does not emit unverified-model warnings when the request uses the id field" do
       warning =
         ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          request = build_request([])
+          body = build_body(id: "gpt-5.4") |> ReqLLM.Test.Helpers.json_body()
 
-          encoded = ResponsesAPI.encode_body(request)
-          body = ReqLLM.Test.Helpers.json_body(encoded)
-
-          assert body["model"] == "gpt-5"
+          assert body["model"] == "gpt-5.4"
         end)
 
       assert warning == ""
@@ -274,10 +267,7 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
         ]
       }
 
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       assert [
                %{
@@ -306,8 +296,7 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
         ]
       }
 
-      body = context |> then(&build_request(context: &1)) |> ResponsesAPI.encode_body()
-      decoded = ReqLLM.Test.Helpers.json_body(body)
+      decoded = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       assert [%{"content" => [%{"type" => "input_file", "file_id" => "file-owned"}]}] =
                decoded["input"]
@@ -327,10 +316,7 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
       }
 
       context = %ReqLLM.Context{messages: [msg1, msg2]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       assert [input1, input2] = body["input"]
       assert input1["role"] == "user"
@@ -354,10 +340,8 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
         }
       }
 
-      request = build_request(provider_options: [response_format: response_format])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      built = build_body(provider_options: [response_format: response_format])
+      body = ReqLLM.Test.Helpers.json_body(built)
 
       assert body["text"]["format"]["type"] == "json_schema"
       assert body["text"]["format"]["name"] == "person_schema"
@@ -368,11 +352,9 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
       assert body["text"]["format"]["schema"]["properties"]["age"]["minimum"] == 1
       assert body["text"]["format"]["schema"]["required"] == ["name"]
 
-      # propertyOrdering is consumed during encoding — verify wire order instead
       refute Map.has_key?(body["text"]["format"]["schema"], "propertyOrdering")
 
-      # Verify the actual JSON wire order of properties
-      assert IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(encoded)) =~
+      assert IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(built)) =~
                ~r/"properties"\s*:\s*\{\s*"name".*"age"/s
     end
 
@@ -396,15 +378,14 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
         }
       }
 
-      request = build_request(provider_options: [response_format: response_format])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [provider_options: [response_format: response_format]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["text"]["format"]["type"] == "json_schema"
       assert body["text"]["format"]["name"] == "weather_schema"
       assert body["text"]["format"]["strict"] == true
-      # Schema should pass through unchanged
       assert body["text"]["format"]["schema"] == json_schema
     end
 
@@ -424,10 +405,10 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
         }
       }
 
-      request = build_request(provider_options: [response_format: response_format])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [provider_options: [response_format: response_format]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["text"]["format"]["type"] == "json_schema"
       assert body["text"]["format"]["name"] == "search_schema"
@@ -436,28 +417,22 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
     end
 
     test "encodes verbosity when provided as atom" do
-      request = build_request(provider_options: [verbosity: :low])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(provider_options: [verbosity: :low]) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["text"]["verbosity"] == "low"
     end
 
     test "encodes verbosity when provided as string" do
-      request = build_request(provider_options: [verbosity: "high"])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [provider_options: [verbosity: "high"]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["text"]["verbosity"] == "high"
     end
 
     test "omits text field when no verbosity or response_format" do
-      request = build_request(provider_options: [])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(provider_options: []) |> ReqLLM.Test.Helpers.json_body()
 
       refute Map.has_key?(body, "text")
     end
@@ -478,11 +453,10 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
         }
       }
 
-      request =
-        build_request(provider_options: [response_format: response_format, verbosity: :medium])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [provider_options: [response_format: response_format, verbosity: :medium]]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["text"]["format"]["type"] == "json_schema"
       assert body["text"]["format"]["name"] == "test_schema"

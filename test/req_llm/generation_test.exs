@@ -4,6 +4,7 @@ defmodule ReqLLM.GenerationTest do
   @moduletag contract: :public_api
 
   alias ReqLLM.{Context, Generation, Response, StreamResponse}
+  alias ReqLLM.HTTP.Request
 
   @chat_model %{provider: :openai, id: "gpt-4-turbo"}
 
@@ -103,9 +104,8 @@ defmodule ReqLLM.GenerationTest do
   end
 
   setup do
-    # Stub HTTP responses for testing
-    Req.Test.stub(ReqLLM.GenerationTest, fn conn ->
-      Req.Test.json(conn, %{
+    ReqLLM.HTTP.Test.stub(ReqLLM.GenerationTest, fn _req ->
+      ReqLLM.HTTP.Test.json(%{
         "id" => "cmpl_test_123",
         "model" => "gpt-4-turbo",
         "choices" => [
@@ -142,14 +142,14 @@ defmodule ReqLLM.GenerationTest do
 
       request_options = [
         api_key: "test-key",
-        req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+        http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
       ]
 
       assert {:ok, priced} =
                ReqLLM.generate_text(model, "Hello",
                  pricing_context: %{pricing_period: "peak"},
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
                )
 
       assert priced.usage.pricing.status == :priced
@@ -165,11 +165,10 @@ defmodule ReqLLM.GenerationTest do
         Generation.generate_text(
           @chat_model,
           "Hello",
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
       assert %Response{} = response
-      # Model might have version suffix
       assert response.model =~ "gpt-4-turbo"
       assert is_binary(Response.text(response))
       assert String.length(Response.text(response)) > 0
@@ -188,8 +187,8 @@ defmodule ReqLLM.GenerationTest do
           })
       }
 
-      Req.Test.stub(CacheWriteHTTP, fn conn ->
-        Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.stub(CacheWriteHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(%{
           "id" => "chatcmpl-cache-write",
           "model" => model.id,
           "choices" => [
@@ -213,7 +212,7 @@ defmodule ReqLLM.GenerationTest do
       assert {:ok, response} =
                Generation.generate_text(model, "Hello",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, CacheWriteHTTP}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, CacheWriteHTTP}]
                )
 
       assert response.usage.cached_tokens == 1_200
@@ -230,7 +229,7 @@ defmodule ReqLLM.GenerationTest do
         Generation.generate_text(
           @chat_model,
           context,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
       assert %Response{} = response
@@ -246,7 +245,7 @@ defmodule ReqLLM.GenerationTest do
         Generation.generate_text(
           @chat_model,
           messages,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
       assert %Response{} = response
@@ -258,12 +257,10 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Hello",
           system_prompt: "Be helpful",
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
       assert %Response{} = response
-      # System prompt gets added to context, which we can verify indirectly
-      # system + user at minimum
       assert length(response.context.messages) >= 2
     end
 
@@ -277,10 +274,10 @@ defmodule ReqLLM.GenerationTest do
           cache: CacheBackend,
           cache_ttl: 600,
           cache_options: [agent: cache_agent, namespace: "chat"],
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
-      Req.Test.stub(FailingHTTP, fn _conn ->
+      ReqLLM.HTTP.Test.stub(FailingHTTP, fn _req ->
         raise "HTTP request should not execute on cache hit"
       end)
 
@@ -291,7 +288,7 @@ defmodule ReqLLM.GenerationTest do
           cache: CacheBackend,
           cache_ttl: 600,
           cache_options: [agent: cache_agent, namespace: "chat"],
-          req_http_options: [plug: {Req.Test, FailingHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, FailingHTTP}]
         )
 
       assert Response.text(first_response) == Response.text(cached_response)
@@ -308,7 +305,7 @@ defmodule ReqLLM.GenerationTest do
   end
 
   describe "generate_text/3 error cases" do
-    test "enforces a total timeout across the Req lifecycle" do
+    test "enforces a total timeout across the HTTP lifecycle" do
       conversation_id = "total-timeout-#{System.unique_integer([:positive])}"
       handler_id = {__MODULE__, self(), make_ref()}
 
@@ -330,10 +327,10 @@ defmodule ReqLLM.GenerationTest do
 
       on_exit(fn -> :telemetry.detach(handler_id) end)
 
-      Req.Test.stub(SlowHTTP, fn conn ->
+      ReqLLM.HTTP.Test.stub(SlowHTTP, fn _req ->
         Process.sleep(250)
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_too_late",
           "model" => "gpt-4-turbo",
           "choices" => [%{"message" => %{"role" => "assistant", "content" => "late"}}]
@@ -346,7 +343,7 @@ defmodule ReqLLM.GenerationTest do
                  "Hello",
                  total_timeout: 20,
                  telemetry: [conversation_id: conversation_id],
-                 req_http_options: [plug: {Req.Test, SlowHTTP}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, SlowHTTP}]
                )
 
       assert_receive {:timeout_telemetry, [:req_llm, :request, :start], _, start_metadata}
@@ -370,7 +367,6 @@ defmodule ReqLLM.GenerationTest do
 
       {:error, error} = Generation.generate_text(@chat_model, messages)
 
-      # Should get a Role error
       assert %ReqLLM.Error.Invalid.Role{} = error
       assert error.role == "invalid_role"
     end
@@ -383,7 +379,6 @@ defmodule ReqLLM.GenerationTest do
           temperature: "invalid"
         )
 
-      # The error gets wrapped in Unknown, so we need to check the wrapped error
       assert %ReqLLM.Error.Unknown.Unknown{} = error
       assert %NimbleOptions.ValidationError{} = error.error
     end
@@ -401,10 +396,8 @@ defmodule ReqLLM.GenerationTest do
     end
 
     test "returns request errors for non-success responses" do
-      Req.Test.stub(ErrorHTTP, fn conn ->
-        conn
-        |> Plug.Conn.put_status(429)
-        |> Req.Test.json(%{"error" => %{"message" => "rate limited"}})
+      ReqLLM.HTTP.Test.stub(ErrorHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(429, %{"error" => %{"message" => "rate limited"}})
       end)
 
       assert {:error, %ReqLLM.Error.API.Request{status: 429, response_body: body}} =
@@ -412,7 +405,7 @@ defmodule ReqLLM.GenerationTest do
                  @chat_model,
                  "Hello",
                  max_retries: 0,
-                 req_http_options: [plug: {Req.Test, ErrorHTTP}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, ErrorHTTP}]
                )
 
       assert body == %{"error" => %{"message" => "rate limited"}}
@@ -425,7 +418,7 @@ defmodule ReqLLM.GenerationTest do
         Generation.generate_text!(
           @chat_model,
           "Hello",
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
       assert is_binary(result)
@@ -441,16 +434,13 @@ defmodule ReqLLM.GenerationTest do
 
   describe "stream_text/3 core functionality" do
     setup do
-      # Stub streaming response with SSE format
-      Req.Test.stub(ReqLLM.GenerationStreamTest, fn conn ->
+      ReqLLM.HTTP.Test.stub(ReqLLM.GenerationStreamTest, fn _req ->
         sse_body =
           ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":"Hello"}}]}\n\n) <>
             ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":" world"}}]}\n\n) <>
             "data: [DONE]\n\n"
 
-        conn
-        |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
-        |> Plug.Conn.send_resp(200, sse_body)
+        ReqLLM.HTTP.Test.sse(sse_body)
       end)
 
       :ok
@@ -461,7 +451,7 @@ defmodule ReqLLM.GenerationTest do
         Generation.stream_text(
           @chat_model,
           "Tell me a story",
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationStreamTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationStreamTest}]
         )
 
       assert %StreamResponse{} = response
@@ -477,10 +467,10 @@ defmodule ReqLLM.GenerationTest do
           "Tell me a story",
           cache: CacheBackend,
           cache_options: [agent: cache_agent, namespace: "stream"],
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
-      Req.Test.stub(FailingHTTP, fn _conn ->
+      ReqLLM.HTTP.Test.stub(FailingHTTP, fn _req ->
         raise "HTTP request should not execute on cache hit"
       end)
 
@@ -490,7 +480,7 @@ defmodule ReqLLM.GenerationTest do
           "Tell me a story",
           cache: CacheBackend,
           cache_options: [agent: cache_agent, namespace: "stream"],
-          req_http_options: [plug: {Req.Test, FailingHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, FailingHTTP}]
         )
 
       assert %StreamResponse{} = response
@@ -511,26 +501,12 @@ defmodule ReqLLM.GenerationTest do
     end
   end
 
-  describe "stream_text!/3" do
-    test "emits a deprecation warning" do
-      stream_text_fun = Function.capture(Generation, :stream_text!, 2)
-
-      warning =
-        ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          assert :ok = stream_text_fun.(@chat_model, "Hello")
-        end)
-
-      assert warning =~ "ReqLLM.Generation.stream_text!/3 is deprecated"
-      assert warning =~ "Please migrate to the new streaming API"
-    end
-  end
-
   describe "generate_object/4 cache support" do
     test "uses schema-aware cache keys" do
       {:ok, cache_agent} = Agent.start_link(fn -> %{entries: %{}, puts: 0} end)
 
-      Req.Test.stub(ObjectHTTP, fn conn ->
-        Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.stub(ObjectHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_object_123",
           "model" => "gpt-4-turbo",
           "choices" => [
@@ -564,10 +540,10 @@ defmodule ReqLLM.GenerationTest do
           schema,
           cache: CacheBackend,
           cache_options: [agent: cache_agent, namespace: "object"],
-          req_http_options: [plug: {Req.Test, ObjectHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ObjectHTTP}]
         )
 
-      Req.Test.stub(FailingHTTP, fn _conn ->
+      ReqLLM.HTTP.Test.stub(FailingHTTP, fn _req ->
         raise "HTTP request should not execute on cache hit"
       end)
 
@@ -578,7 +554,7 @@ defmodule ReqLLM.GenerationTest do
           schema,
           cache: CacheBackend,
           cache_options: [agent: cache_agent, namespace: "object"],
-          req_http_options: [plug: {Req.Test, FailingHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, FailingHTTP}]
         )
 
       assert first_response.object == %{"name" => "Ada"}
@@ -597,7 +573,7 @@ defmodule ReqLLM.GenerationTest do
     end
 
     test "returns an error before HTTP for Anthropic object contexts ending with assistant" do
-      Req.Test.stub(FailingHTTP, fn _conn ->
+      ReqLLM.HTTP.Test.stub(FailingHTTP, fn _req ->
         raise "HTTP request should not execute for invalid Anthropic object context"
       end)
 
@@ -607,7 +583,7 @@ defmodule ReqLLM.GenerationTest do
           [Context.assistant("I will inform the user if I support context pre-filling")],
           [answer: [type: :boolean, required: true]],
           api_key: "test-key",
-          req_http_options: [plug: {Req.Test, FailingHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, FailingHTTP}]
         )
 
       assert %ReqLLM.Error.Invalid.Parameter{} = error
@@ -621,8 +597,8 @@ defmodule ReqLLM.GenerationTest do
     end
 
     test "generate_object!/4 returns the decoded object on success" do
-      Req.Test.stub(ObjectHTTP, fn conn ->
-        Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.stub(ObjectHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_object_123",
           "model" => "gpt-4-turbo",
           "choices" => [
@@ -653,15 +629,13 @@ defmodule ReqLLM.GenerationTest do
                @chat_model,
                "Return a person",
                schema,
-               req_http_options: [plug: {Req.Test, ObjectHTTP}]
+               http_options: [adapter: {ReqLLM.HTTP.Test, ObjectHTTP}]
              ) == %{"name" => "Ada"}
     end
 
     test "generate_object!/4 raises on request errors" do
-      Req.Test.stub(ErrorObjectHTTP, fn conn ->
-        conn
-        |> Plug.Conn.put_status(500)
-        |> Req.Test.json(%{"error" => %{"message" => "server error"}})
+      ReqLLM.HTTP.Test.stub(ErrorObjectHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(500, %{"error" => %{"message" => "server error"}})
       end)
 
       assert_raise ReqLLM.Error.API.Request, fn ->
@@ -670,7 +644,7 @@ defmodule ReqLLM.GenerationTest do
           "Return a person",
           [name: [type: :string, required: true]],
           max_retries: 0,
-          req_http_options: [plug: {Req.Test, ErrorObjectHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ErrorObjectHTTP}]
         )
       end
     end
@@ -678,8 +652,8 @@ defmodule ReqLLM.GenerationTest do
 
   describe "generate_object/4 JSON repair" do
     test "repairs slightly broken structured output arguments by default" do
-      Req.Test.stub(BrokenObjectHTTP, fn conn ->
-        Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.stub(BrokenObjectHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_object_123",
           "model" => "gpt-4-turbo",
           "choices" => [
@@ -712,15 +686,15 @@ defmodule ReqLLM.GenerationTest do
           "Return a person",
           schema,
           openai_structured_output_mode: :tool_strict,
-          req_http_options: [plug: {Req.Test, BrokenObjectHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, BrokenObjectHTTP}]
         )
 
       assert response.object == %{"name" => "Ada"}
     end
 
     test "allows JSON repair to be disabled" do
-      Req.Test.stub(BrokenObjectHTTP, fn conn ->
-        Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.stub(BrokenObjectHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_object_123",
           "model" => "gpt-4-turbo",
           "choices" => [
@@ -754,7 +728,7 @@ defmodule ReqLLM.GenerationTest do
           schema,
           json_repair: false,
           openai_structured_output_mode: :tool_strict,
-          req_http_options: [plug: {Req.Test, BrokenObjectHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, BrokenObjectHTTP}]
         )
 
       assert response.object == nil
@@ -763,10 +737,8 @@ defmodule ReqLLM.GenerationTest do
 
   describe "generate_object/4 error handling and coercion" do
     test "returns request errors for non-success responses" do
-      Req.Test.stub(ErrorObjectHTTP, fn conn ->
-        conn
-        |> Plug.Conn.put_status(500)
-        |> Req.Test.json(%{"error" => %{"message" => "server error"}})
+      ReqLLM.HTTP.Test.stub(ErrorObjectHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(500, %{"error" => %{"message" => "server error"}})
       end)
 
       assert {:error, %ReqLLM.Error.API.Request{status: 500, response_body: body}} =
@@ -775,15 +747,15 @@ defmodule ReqLLM.GenerationTest do
                  "Return a person",
                  [name: [type: :string, required: true]],
                  max_retries: 0,
-                 req_http_options: [plug: {Req.Test, ErrorObjectHTTP}]
+                 http_options: [adapter: {ReqLLM.HTTP.Test, ErrorObjectHTTP}]
                )
 
       assert body == %{"error" => %{"message" => "server error"}}
     end
 
     test "coerces primitive values to match the requested schema for non-strict models" do
-      Req.Test.stub(CoerceObjectHTTP, fn conn ->
-        Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.stub(CoerceObjectHTTP, fn _req ->
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_object_123",
           "model" => "gpt-4-turbo",
           "choices" => [
@@ -819,7 +791,7 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Return typed values",
           schema,
-          req_http_options: [plug: {Req.Test, CoerceObjectHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, CoerceObjectHTTP}]
         )
 
       assert response.object == %{"count" => 42, "active" => true, "rating" => 4.5}
@@ -828,15 +800,13 @@ defmodule ReqLLM.GenerationTest do
 
   describe "stream_object/4" do
     test "returns a streaming response for structured output" do
-      Req.Test.stub(ObjectStreamHTTP, fn conn ->
+      ReqLLM.HTTP.Test.stub(ObjectStreamHTTP, fn _req ->
         sse_body =
           ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_123","type":"function","function":{"name":"structured_output","arguments":"{\\"name\\":\\"Ada\\"}"}}]},"finish_reason":null}]}\n\n) <>
             ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n) <>
             "data: [DONE]\n\n"
 
-        conn
-        |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
-        |> Plug.Conn.send_resp(200, sse_body)
+        ReqLLM.HTTP.Test.sse(sse_body)
       end)
 
       {:ok, response} =
@@ -844,7 +814,7 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Return a person",
           [name: [type: :string, required: true]],
-          req_http_options: [plug: {Req.Test, ObjectStreamHTTP}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ObjectStreamHTTP}]
         )
 
       assert %StreamResponse{} = response
@@ -854,25 +824,6 @@ defmodule ReqLLM.GenerationTest do
     test "returns an error for invalid model specs" do
       assert {:error, :unknown_provider} =
                Generation.stream_object("invalid:model", "Hello", [])
-    end
-  end
-
-  describe "stream_object!/4" do
-    test "emits a deprecation warning" do
-      stream_object_fun = Function.capture(Generation, :stream_object!, 3)
-
-      warning =
-        ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          assert :ok =
-                   stream_object_fun.(
-                     @chat_model,
-                     "Hello",
-                     name: [type: :string, required: true]
-                   )
-        end)
-
-      assert warning =~ "ReqLLM.Generation.stream_object!/4 is deprecated"
-      assert warning =~ "Please migrate to the new streaming API"
     end
   end
 
@@ -921,7 +872,6 @@ defmodule ReqLLM.GenerationTest do
           ReqLLM.Providers.OpenAI
         )
 
-      # Should include both base and provider options
       assert provider_schema.schema[:temperature] != nil
       assert provider_schema.schema[:provider_options] != nil
     end
@@ -936,7 +886,7 @@ defmodule ReqLLM.GenerationTest do
           temperature: 0.8,
           max_tokens: 50,
           top_p: 0.9,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
       assert %Response{} = response
@@ -948,7 +898,7 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Hello",
           frequency_penalty: 0.1,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
       assert %Response{} = response
@@ -960,23 +910,46 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Hello",
           provider_options: [openai: [openai_logprobs: true]],
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTest}]
         )
 
       assert %Response{} = response
     end
   end
 
-  describe "generate_text/3 with req_http_options" do
-    test "correctly passes http options to Req" do
-      # We pass an intentionally invalid option to Req. If `req_http_options` are being passed correctly,
-      # Req's internal validation will raise an ArgumentError. This confirms the options are being passed
-      # all the way to `Req.new/1` without making a real network request.
-      assert_raise ArgumentError, ~r/got unsupported atom method :invalid_method/, fn ->
-        Generation.generate_text(@chat_model, "Hello",
-          req_http_options: [method: :invalid_method]
-        )
-      end
+  describe "generate_text/3 with http_options" do
+    test "forwards http_options to ReqLLM.HTTP.Client" do
+      stub = {__MODULE__, make_ref()}
+
+      ReqLLM.HTTP.Test.stub(stub, fn req ->
+        assert Request.get_header(req, "x-custom-test") == "forwarded"
+
+        ReqLLM.HTTP.Test.json(%{
+          "id" => "cmpl_test_123",
+          "model" => "gpt-4-turbo",
+          "choices" => [
+            %{"message" => %{"role" => "assistant", "content" => "Response"}}
+          ],
+          "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5, "total_tokens" => 15}
+        })
+      end)
+
+      assert {:ok, %Response{}} =
+               Generation.generate_text(@chat_model, "Hello",
+                 http_options: [
+                   headers: [{"x-custom-test", "forwarded"}],
+                   adapter: {ReqLLM.HTTP.Test, stub}
+                 ]
+               )
+    end
+
+    test "rejects removed req_http_options key" do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               Generation.generate_text(@chat_model, "Hello",
+                 req_http_options: [receive_timeout: 5_000]
+               )
+
+      assert message =~ ":http_options"
     end
   end
 
@@ -984,13 +957,13 @@ defmodule ReqLLM.GenerationTest do
     test "api_key option takes precedence over other configuration methods" do
       custom_key = "test-api-key-#{System.unique_integer([:positive])}"
 
-      Req.Test.stub(ReqLLM.GenerationTestAPIKey, fn conn ->
-        auth_header = Plug.Conn.get_req_header(conn, "authorization")
+      ReqLLM.HTTP.Test.stub(ReqLLM.GenerationTestAPIKey, fn req ->
+        auth_header = Request.get_header(req, "authorization")
 
-        assert auth_header == ["Bearer #{custom_key}"],
+        assert auth_header == "Bearer #{custom_key}",
                "Expected Authorization header to contain custom api_key"
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_test_123",
           "model" => "gpt-4-turbo",
           "choices" => [
@@ -1007,7 +980,7 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Hello",
           api_key: custom_key,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTestAPIKey}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTestAPIKey}]
         )
 
       assert %Response{} = response
@@ -1016,13 +989,13 @@ defmodule ReqLLM.GenerationTest do
     test "auth_mode :api_key ignores access_token and uses API key" do
       custom_key = "test-api-key-explicit-mode-#{System.unique_integer([:positive])}"
 
-      Req.Test.stub(ReqLLM.GenerationTestAPIKeyMode, fn conn ->
-        auth_header = Plug.Conn.get_req_header(conn, "authorization")
+      ReqLLM.HTTP.Test.stub(ReqLLM.GenerationTestAPIKeyMode, fn req ->
+        auth_header = Request.get_header(req, "authorization")
 
-        assert auth_header == ["Bearer #{custom_key}"],
+        assert auth_header == "Bearer #{custom_key}",
                "Expected Authorization header to use API key when auth_mode is :api_key"
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_test_123",
           "model" => "gpt-4-turbo",
           "choices" => [
@@ -1040,7 +1013,7 @@ defmodule ReqLLM.GenerationTest do
           "Hello",
           api_key: custom_key,
           provider_options: [auth_mode: :api_key, access_token: "stale-oauth-token"],
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTestAPIKeyMode}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTestAPIKeyMode}]
         )
 
       assert %Response{} = response
@@ -1051,13 +1024,13 @@ defmodule ReqLLM.GenerationTest do
     test "access_token in provider_options takes precedence for generate_text" do
       oauth_token = "oauth-token-#{System.unique_integer([:positive])}"
 
-      Req.Test.stub(ReqLLM.GenerationTestOAuthAccessToken, fn conn ->
-        auth_header = Plug.Conn.get_req_header(conn, "authorization")
+      ReqLLM.HTTP.Test.stub(ReqLLM.GenerationTestOAuthAccessToken, fn req ->
+        auth_header = Request.get_header(req, "authorization")
 
-        assert auth_header == ["Bearer #{oauth_token}"],
+        assert auth_header == "Bearer #{oauth_token}",
                "Expected Authorization header to contain OAuth access_token"
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_test_123",
           "model" => "gpt-4-turbo",
           "choices" => [
@@ -1074,7 +1047,7 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Hello",
           provider_options: [auth_mode: :oauth, access_token: oauth_token],
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTestOAuthAccessToken}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTestOAuthAccessToken}]
         )
 
       assert %Response{} = response
@@ -1107,13 +1080,13 @@ defmodule ReqLLM.GenerationTest do
         )
       )
 
-      Req.Test.stub(ReqLLM.GenerationTestOAuthFile, fn conn ->
-        auth_header = Plug.Conn.get_req_header(conn, "authorization")
+      ReqLLM.HTTP.Test.stub(ReqLLM.GenerationTestOAuthFile, fn req ->
+        auth_header = Request.get_header(req, "authorization")
 
-        assert auth_header == ["Bearer oauth-file-token-generate"],
+        assert auth_header == "Bearer oauth-file-token-generate",
                "Expected Authorization header to contain OAuth token loaded from oauth file"
 
-        Req.Test.json(conn, %{
+        ReqLLM.HTTP.Test.json(%{
           "id" => "cmpl_test_123",
           "model" => "gpt-4-turbo",
           "choices" => [
@@ -1130,7 +1103,7 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Hello",
           provider_options: [auth_mode: :oauth, oauth_file: path],
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTestOAuthFile}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationTestOAuthFile}]
         )
 
       assert %Response{} = response
@@ -1139,19 +1112,17 @@ defmodule ReqLLM.GenerationTest do
     test "access_token in provider_options takes precedence for stream_text" do
       oauth_token = "oauth-stream-token-#{System.unique_integer([:positive])}"
 
-      Req.Test.stub(ReqLLM.GenerationStreamTestOAuthAccessToken, fn conn ->
-        auth_header = Plug.Conn.get_req_header(conn, "authorization")
+      ReqLLM.HTTP.Test.stub(ReqLLM.GenerationStreamTestOAuthAccessToken, fn req ->
+        auth_header = Request.get_header(req, "authorization")
 
-        assert auth_header == ["Bearer #{oauth_token}"],
+        assert auth_header == "Bearer #{oauth_token}",
                "Expected Authorization header to contain OAuth access_token in streaming request"
 
         sse_body =
           ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":"Hello"}}]}\n\n) <>
             "data: [DONE]\n\n"
 
-        conn
-        |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
-        |> Plug.Conn.send_resp(200, sse_body)
+        ReqLLM.HTTP.Test.sse(sse_body)
       end)
 
       {:ok, response} =
@@ -1159,7 +1130,9 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Hello",
           provider_options: [auth_mode: :oauth, access_token: oauth_token],
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationStreamTestOAuthAccessToken}]
+          http_options: [
+            adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationStreamTestOAuthAccessToken}
+          ]
         )
 
       assert %StreamResponse{} = response
@@ -1170,19 +1143,17 @@ defmodule ReqLLM.GenerationTest do
     test "api_key option takes precedence in streaming requests" do
       custom_key = "test-stream-key-#{System.unique_integer([:positive])}"
 
-      Req.Test.stub(ReqLLM.GenerationStreamTestAPIKey, fn conn ->
-        auth_header = Plug.Conn.get_req_header(conn, "authorization")
+      ReqLLM.HTTP.Test.stub(ReqLLM.GenerationStreamTestAPIKey, fn req ->
+        auth_header = Request.get_header(req, "authorization")
 
-        assert auth_header == ["Bearer #{custom_key}"],
+        assert auth_header == "Bearer #{custom_key}",
                "Expected Authorization header to contain custom api_key in streaming request"
 
         sse_body =
           ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":"Hello"}}]}\n\n) <>
             "data: [DONE]\n\n"
 
-        conn
-        |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
-        |> Plug.Conn.send_resp(200, sse_body)
+        ReqLLM.HTTP.Test.sse(sse_body)
       end)
 
       {:ok, response} =
@@ -1190,7 +1161,7 @@ defmodule ReqLLM.GenerationTest do
           @chat_model,
           "Hello",
           api_key: custom_key,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationStreamTestAPIKey}]
+          http_options: [adapter: {ReqLLM.HTTP.Test, ReqLLM.GenerationStreamTestAPIKey}]
         )
 
       assert %StreamResponse{} = response

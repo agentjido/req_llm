@@ -112,7 +112,9 @@ defmodule ReqLLM.Streaming do
   def start_stream(provider_mod, model, context, opts \\ []) do
     operation = Keyword.get(opts, :operation, :chat)
 
-    with {:ok, plan} <- RequestPlan.from_stream(model, operation, provider_mod, opts) do
+    input = %RequestPlan.Input{operation: operation, model: model, input: context, options: opts}
+
+    with {:ok, plan} <- RequestPlan.from_stream_input(input, provider_mod, :stream) do
       Runtime.execute_stream(plan, context)
     end
   end
@@ -149,58 +151,45 @@ defmodule ReqLLM.Streaming do
          stream_idle_timeout
        ) do
     opts = plan.options
+    transport = Adapter.execution_transport(plan)
 
-    with {:ok, _http_task_pid, http_context, canonical_json} <-
-           start_transport_streaming(
-             plan,
-             context,
-             server_pid
-           ),
-         :ok <- set_fixture_context_if_needed(server_pid, http_context, canonical_json) do
-      stream_context =
-        plan.model
-        |> ReqLLM.Telemetry.new_context(
-          Keyword.put_new(opts, :context, context),
-          mode: :stream,
-          transport: telemetry_transport(plan.transport),
-          operation: plan.operation,
-          reasoning_contract:
-            ReqLLM.Telemetry.reasoning_contract_for(
-              plan.model,
-              Keyword.put_new(opts, :context, context),
-              canonical_json
-            )
-        )
-        |> ReqLLM.Telemetry.put_server_from_source(http_context)
-        |> ReqLLM.Telemetry.start_request(canonical_json)
+    telemetry_fun = fn http_context, canonical_json ->
+      ReqLLM.Telemetry.start_stream(
+        plan.model,
+        Keyword.put_new(opts, :context, context),
+        [transport: transport, operation: plan.operation],
+        canonical_json,
+        http_context
+      )
+    end
 
-      :ok = StreamServer.set_telemetry_context(server_pid, stream_context)
+    case start_transport_streaming(plan, context, server_pid, transport, telemetry_fun) do
+      {:ok, _http_task_pid, _http_context, _canonical_json} ->
+        default_timeout =
+          Application.get_env(
+            :req_llm,
+            :stream_receive_timeout,
+            Application.get_env(:req_llm, :receive_timeout, 30_000)
+          )
 
-      default_timeout =
-        Application.get_env(
-          :req_llm,
-          :stream_receive_timeout,
-          Application.get_env(:req_llm, :receive_timeout, 30_000)
-        )
+        receive_timeout = Keyword.get(opts, :receive_timeout, default_timeout)
+        next_timeout = stream_next_timeout(stream_idle_timeout, receive_timeout)
+        metadata_handle = start_metadata_handle(server_pid, opts)
+        cancel_fn = fn -> cancel_stream(server_pid, metadata_handle) end
 
-      receive_timeout = Keyword.get(opts, :receive_timeout, default_timeout)
-      next_timeout = stream_next_timeout(stream_idle_timeout, receive_timeout)
-      metadata_handle = start_metadata_handle(server_pid, opts)
-      cancel_fn = fn -> cancel_stream(server_pid, metadata_handle) end
+        stream =
+          create_lazy_stream(server_pid, next_timeout, cancel_fn, transport == :in_process)
 
-      stream =
-        create_lazy_stream(server_pid, next_timeout, cancel_fn, plan.transport == :in_process)
+        stream_response = %StreamResponse{
+          stream: stream,
+          metadata_handle: metadata_handle,
+          cancel: cancel_fn,
+          model: plan.model,
+          context: context
+        }
 
-      stream_response = %StreamResponse{
-        stream: stream,
-        metadata_handle: metadata_handle,
-        cancel: cancel_fn,
-        model: plan.model,
-        context: context
-      }
+        {:ok, stream_response}
 
-      {:ok, stream_response}
-    else
       {:error, reason} ->
         cancel_failed_setup(server_pid)
         Logger.error("Failed to start streaming: #{inspect(reason)}")
@@ -224,7 +213,6 @@ defmodule ReqLLM.Streaming do
     _kind, _reason -> :ok
   end
 
-  # Start StreamServer with provider configuration
   defp start_stream_server(
          plan,
          total_timeout,
@@ -232,19 +220,21 @@ defmodule ReqLLM.Streaming do
          stream_idle_timeout
        ) do
     opts = plan.options
+    transport = Adapter.execution_transport(plan)
+    provider_mod = Adapter.execution_provider_module(plan)
 
     server_opts = [
-      provider_mod: plan.provider_module,
+      provider_mod: provider_mod,
       model: plan.model,
       pricing_context: Keyword.get(opts, :pricing_context),
       protocol_parser:
-        protocol_parser_for_transport(plan.transport) ||
-          Adapter.stream_protocol_parser(plan.provider_module, plan.model, opts),
+        protocol_parser_for_transport(transport) ||
+          Adapter.stream_protocol_parser(provider_mod, plan.model, opts),
       fixture_path: maybe_capture_fixture(plan.model, opts),
       total_timeout: total_timeout,
       total_timeout_deadline: total_timeout_deadline,
       stream_idle_timeout: configured_stream_idle_timeout(stream_idle_timeout),
-      canonical_stream?: plan.transport == :in_process,
+      canonical_stream?: transport == :in_process,
       completion_cleanup_after:
         Keyword.get(
           opts,
@@ -268,21 +258,15 @@ defmodule ReqLLM.Streaming do
     end
   end
 
-  defp start_transport_streaming(plan, context, stream_server_pid) do
-    planned_start = %{
-      plan
-      | options:
-          plan.options
-          |> Keyword.delete(:pricing_context)
-          |> Keyword.put(:defer_http_events_until_telemetry?, true)
-    }
+  defp start_transport_streaming(plan, context, stream_server_pid, transport, telemetry_fun) do
+    planned_start = %{plan | options: Keyword.delete(plan.options, :pricing_context)}
 
-    case StreamServer.start_stream(stream_server_pid, planned_start, context) do
+    case StreamServer.start_stream(stream_server_pid, planned_start, context, telemetry_fun) do
       {:ok, task_pid, http_context, canonical_json} ->
         {:ok, task_pid, http_context, canonical_json}
 
       {:error, reason} ->
-        transport_start_error(plan.transport, reason)
+        transport_start_error(transport, reason)
     end
   end
 
@@ -315,10 +299,6 @@ defmodule ReqLLM.Streaming do
 
   defp stream_next_timeout({:configured, _timeout}, _receive_timeout), do: :infinity
   defp stream_next_timeout(:legacy, receive_timeout), do: receive_timeout
-
-  defp telemetry_transport(:websocket), do: :websocket
-  defp telemetry_transport(:in_process), do: :in_process
-  defp telemetry_transport(:finch), do: :finch
 
   defp protocol_parser_for_transport(:websocket),
     do: &ReqLLM.Streaming.WebSocketProtocol.parse_message/2
@@ -358,22 +338,6 @@ defmodule ReqLLM.Streaming do
     end
   end
 
-  defp set_fixture_context_if_needed(server_pid, http_context, canonical_json) do
-    if fixture_mode() == :record do
-      ReqLLM.StreamServer.set_fixture_context(server_pid, http_context, canonical_json)
-    else
-      :ok
-    end
-  end
-
-  defp fixture_mode do
-    case Code.ensure_loaded(ReqLLM.Test.Fixtures) do
-      {:module, mod} -> mod.mode()
-      {:error, _} -> :replay
-    end
-  end
-
-  # Create lazy stream using Stream.resource that calls StreamServer.next/2
   defp create_lazy_stream(server_pid, timeout, cancel, cancel_on_timeout?) do
     Stream.resource(
       fn ->

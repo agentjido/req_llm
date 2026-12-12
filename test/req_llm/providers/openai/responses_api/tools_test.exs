@@ -1,11 +1,11 @@
 defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
-  import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [build_request: 1, build_response: 2]
+  import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [build_body: 1, decode_response: 2]
 
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
-  describe "encode_body/1" do
+  describe "build_body/4" do
     test "encodes tools when present" do
       tool =
         ReqLLM.Tool.new!(
@@ -17,10 +17,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      request = build_request(tools: [tool])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tools: [tool]) |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
       assert encoded_tool["type"] == "function"
@@ -42,10 +39,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
           strict: false
         )
 
-      request = build_request(tools: [tool])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tools: [tool]) |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
       assert encoded_tool["strict"] == false
@@ -76,8 +70,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         )
 
       body =
-        build_request(tools: [tool])
-        |> ResponsesAPI.encode_body()
+        [tools: [tool]]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
@@ -102,8 +96,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
           )
 
         body =
-          build_request(tools: [tool])
-          |> ResponsesAPI.encode_body()
+          [tools: [tool]]
+          |> build_body()
           |> ReqLLM.Test.Helpers.json_body()
 
         assert [encoded_tool] = body["tools"]
@@ -140,8 +134,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         )
 
       body =
-        build_request(tools: [tool])
-        |> ResponsesAPI.encode_body()
+        [tools: [tool]]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
@@ -164,8 +158,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         )
 
       body =
-        build_request(tools: [tool])
-        |> ResponsesAPI.encode_body()
+        [tools: [tool]]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
@@ -183,8 +177,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
           )
 
         body =
-          build_request(tools: [tool])
-          |> ResponsesAPI.encode_body()
+          [tools: [tool]]
+          |> build_body()
           |> ReqLLM.Test.Helpers.json_body()
 
         assert [encoded_tool] = body["tools"]
@@ -229,8 +223,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
             }
           ] do
         body =
-          build_request(tools: [tool])
-          |> ResponsesAPI.encode_body()
+          [tools: [tool]]
+          |> build_body()
           |> ReqLLM.Test.Helpers.json_body()
 
         assert [encoded_tool] = body["tools"]
@@ -264,8 +258,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
             }
           ] do
         body =
-          build_request(tools: [tool])
-          |> ResponsesAPI.encode_body()
+          [tools: [tool]]
+          |> build_body()
           |> ReqLLM.Test.Helpers.json_body()
 
         assert [encoded_tool] = body["tools"]
@@ -280,8 +274,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         tool = %{"type" => "function", "name" => "get_time", "strict" => strict}
 
         body =
-          build_request(tools: [tool])
-          |> ResponsesAPI.encode_body()
+          [tools: [tool]]
+          |> build_body()
           |> ReqLLM.Test.Helpers.json_body()
 
         assert [encoded_tool] = body["tools"]
@@ -294,8 +288,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
       tool = %{"type" => "function", "name" => "get_time", "strict" => false, "parameters" => %{}}
 
       body =
-        build_request(tools: [tool])
-        |> ResponsesAPI.encode_body()
+        [tools: [tool]]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert [%{"parameters" => %{}}] = body["tools"]
@@ -315,10 +309,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
           strict: true
         )
 
-      request = build_request(tools: [tool])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tools: [tool]) |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
       assert encoded_tool["strict"] == true
@@ -357,10 +348,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         }
       }
 
-      request = build_request(tools: [tool])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tools: [tool]) |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
       assert encoded_tool["type"] == "function"
@@ -393,10 +381,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         "container" => %{"type" => "auto", "memory_limit" => "4g"}
       }
 
-      request = build_request(tools: [tool])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tools: [tool]) |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
       assert encoded_tool["type"] == "code_interpreter"
@@ -408,10 +393,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
     test "passes through atom-keyed code_interpreter tool maps" do
       tool = %{type: :code_interpreter, container: %{type: :auto, memory_limit: "4g"}}
 
-      request = build_request(tools: [tool])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tools: [tool]) |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
       assert encoded_tool["type"] == "code_interpreter"
@@ -421,10 +403,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
     test "passes through string container IDs for code_interpreter" do
       tool = %{"type" => "code_interpreter", "container" => "cntr_abc123"}
 
-      request = build_request(tools: [tool])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tools: [tool]) |> ReqLLM.Test.Helpers.json_body()
 
       assert [encoded_tool] = body["tools"]
       assert encoded_tool["type"] == "code_interpreter"
@@ -432,37 +411,25 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
     end
 
     test "omits tools when empty list" do
-      request = build_request(tools: [])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tools: []) |> ReqLLM.Test.Helpers.json_body()
 
       refute Map.has_key?(body, "tools")
     end
 
     test "encodes tool_choice auto" do
-      request = build_request(tool_choice: :auto)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tool_choice: :auto) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["tool_choice"] == "auto"
     end
 
     test "encodes tool_choice none" do
-      request = build_request(tool_choice: :none)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tool_choice: :none) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["tool_choice"] == "none"
     end
 
     test "encodes tool_choice required" do
-      request = build_request(tool_choice: :required)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(tool_choice: :required) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["tool_choice"] == "required"
     end
@@ -488,10 +455,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         )
 
       context = %ReqLLM.Context{messages: [assistant_msg, tool_result]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       tool_output =
         Enum.find(body["input"], fn item ->
@@ -514,10 +478,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         )
 
       context = %ReqLLM.Context{messages: [tool_result]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       tool_output =
         Enum.find(body["input"], fn item ->
@@ -561,9 +522,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
       ]
 
       for context <- contexts do
-        request = build_request(context: context)
-        encoded = ResponsesAPI.encode_body(request)
-        body = Jason.decode!(encoded.body)
+        body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
         refute Enum.any?(body["input"], &(&1["type"] == "function_call"))
       end
@@ -595,8 +554,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
       assert {:ok, context} =
                ReqLLM.Context.append_tool_exchange(base_context, assistant, [result])
 
-      request = build_request(context: context)
-      body = request |> ResponsesAPI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       function_items =
         Enum.filter(body["input"], &(&1["type"] in ["function_call", "function_call_output"]))
@@ -629,10 +587,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         ])
 
       context = %ReqLLM.Context{messages: [assistant_msg, tool_result]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       tool_output =
         Enum.find(body["input"], fn item ->
@@ -672,10 +627,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         ])
 
       context = %ReqLLM.Context{messages: [assistant_msg, tool_result]}
-      request = build_request(context: context)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(context: context) |> ReqLLM.Test.Helpers.json_body()
 
       tool_output =
         Enum.find(body["input"], fn item ->
@@ -697,57 +649,46 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
     end
 
     test "encodes canonical specific tool choice with atom keys" do
-      request = build_request(tool_choice: %{type: "tool", name: "get_weather"})
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [tool_choice: %{type: "tool", name: "get_weather"}]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["tool_choice"] == %{"type" => "function", "name" => "get_weather"}
     end
 
     test "encodes OpenAI Chat-style specific tool choice with atom keys" do
-      request =
-        build_request(tool_choice: %{type: "function", function: %{name: "get_weather"}})
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [tool_choice: %{type: "function", function: %{name: "get_weather"}}]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["tool_choice"] == %{"type" => "function", "name" => "get_weather"}
     end
 
     test "encodes OpenAI Chat-style specific tool choice with string keys" do
-      request =
-        build_request(tool_choice: %{"type" => "function", "function" => %{"name" => "search"}})
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body =
+        [tool_choice: %{"type" => "function", "function" => %{"name" => "search"}}]
+        |> build_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
       assert body["tool_choice"] == %{"type" => "function", "name" => "search"}
     end
 
     test "encodes parallel_tool_calls true" do
-      request = build_request(parallel_tool_calls: true)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(parallel_tool_calls: true) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["parallel_tool_calls"] == true
     end
 
     test "encodes parallel_tool_calls false" do
-      request = build_request(parallel_tool_calls: false)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body(parallel_tool_calls: false) |> ReqLLM.Test.Helpers.json_body()
 
       assert body["parallel_tool_calls"] == false
     end
 
     test "omits parallel_tool_calls when not set" do
-      request = build_request([])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      body = build_body([]) |> ReqLLM.Test.Helpers.json_body()
 
       refute Map.has_key?(body, "parallel_tool_calls")
     end
@@ -833,50 +774,46 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
     defp encode_tools(tools) do
       context = ReqLLM.Context.new([ReqLLM.Context.user("hi")])
 
-      %Req.Request{
-        url: URI.parse("https://api.openai.com/v1/responses"),
-        method: :post,
-        options: [context: context, model: "gpt-5.4", tools: tools]
-      }
-      |> ResponsesAPI.encode_body()
+      [context: context, model: "gpt-5.4", tools: tools]
+      |> build_body()
       |> ReqLLM.Test.Helpers.json_body()
       |> Map.fetch!("tools")
     end
 
-    test "decode_response/1 keeps search items as provider blocks in output order" do
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, search_response()))
+    test "decode_response/2 keeps search items as provider blocks in output order" do
+      assert {:ok, response} = decode_response(200, search_response())
 
       assert [
                %ReqLLM.Message.ContentPart{type: :text, text: "Looking up the device tools."},
                %ReqLLM.Message.ContentPart{type: :provider_block, data: @search_call} = call_part,
                %ReqLLM.Message.ContentPart{type: :provider_block, data: @search_output}
-             ] = resp.body.message.content
+             ] = response.message.content
 
       assert call_part.metadata.provider == :openai
       assert call_part.metadata.block_type == "tool_search_call"
-      refute Map.has_key?(resp.body.message.metadata, :responses_replay)
+      refute Map.has_key?(response.message.metadata, :responses_replay)
     end
 
-    test "decode_response/1 keeps a function call's namespace in its metadata" do
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, search_response()))
+    test "decode_response/2 keeps a function call's namespace in its metadata" do
+      assert {:ok, response} = decode_response(200, search_response())
 
-      assert [tool_call] = resp.body.message.tool_calls
+      assert [tool_call] = response.message.tool_calls
       assert ReqLLM.ToolCall.name(tool_call) == "list"
       assert ReqLLM.ToolCall.metadata(tool_call) == %{namespace: "devices"}
-      assert resp.body.finish_reason == :tool_calls
+      assert response.finish_reason == :tool_calls
     end
 
     test "a namespaced call still resolves as an application tool call" do
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, search_response()))
-      [tool_call] = resp.body.message.tool_calls
+      assert {:ok, response} = decode_response(200, search_response())
+      [tool_call] = response.message.tool_calls
 
       assert %{state: :valid, arguments: %{"site" => "hq"}} =
                ReqLLM.ToolCall.resolve(tool_call, [list_tool(openai: [namespace: "devices"])])
     end
 
     test "a decoded namespaced call executes the matching tool when names repeat" do
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, search_response()))
-      [tool_call] = resp.body.message.tool_calls
+      assert {:ok, response} = decode_response(200, search_response())
+      [tool_call] = response.message.tool_calls
 
       billing = list_tool(openai: [namespace: "billing"])
       billing = %{billing | callback: fn _ -> flunk("executed the billing tool") end}
@@ -944,19 +881,19 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
       assert ReqLLM.ToolCall.metadata(tool_call) == %{namespace: "devices"}
     end
 
-    test "encode_body/1 replays a decoded search turn as the items the API returned" do
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, search_response()))
+    test "build_body/4 replays a decoded search turn as the items the API returned" do
+      assert {:ok, response} = decode_response(200, search_response())
 
       context =
         ReqLLM.Context.new([
           ReqLLM.Context.user("How many devices at hq?"),
-          resp.body.message,
+          response.message,
           ReqLLM.Context.tool_result("call_123", "17 devices.")
         ])
 
       body =
-        build_request(context: context, provider_options: [store: false])
-        |> ResponsesAPI.encode_body()
+        [context: context, provider_options: [store: false]]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert [user, commentary, search_call, search_output, function_call, output] =
@@ -978,7 +915,7 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
       assert output["type"] == "function_call_output"
     end
 
-    test "encode_body/1 sends a call without a namespace without the key" do
+    test "build_body/4 sends a call without a namespace without the key" do
       tool_call = ReqLLM.ToolCall.new("call_1", "get_time", "{}")
 
       context =
@@ -988,15 +925,15 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
         ])
 
       body =
-        build_request(context: context)
-        |> ResponsesAPI.encode_body()
+        [context: context]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert [_user, function_call] = body["input"]
       refute Map.has_key?(function_call, "namespace")
     end
 
-    test "encode_body/1 drops search items owned by another provider" do
+    test "build_body/4 drops search items owned by another provider" do
       assistant_msg = %ReqLLM.Message{
         role: :assistant,
         content: [
@@ -1006,14 +943,14 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
       }
 
       body =
-        build_request(context: ReqLLM.Context.new([assistant_msg]))
-        |> ResponsesAPI.encode_body()
+        [context: ReqLLM.Context.new([assistant_msg])]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       refute Enum.any?(body["input"], &(&1["type"] in ["tool_search_call", "tool_search_output"]))
     end
 
-    test "encode_body/1 skips search items when chaining via previous_response_id" do
+    test "build_body/4 skips search items when chaining via previous_response_id" do
       assistant_msg = %ReqLLM.Message{
         role: :assistant,
         content: [
@@ -1024,8 +961,8 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
       }
 
       body =
-        build_request(context: ReqLLM.Context.new([assistant_msg, ReqLLM.Context.user("Next")]))
-        |> ResponsesAPI.encode_body()
+        [context: ReqLLM.Context.new([assistant_msg, ReqLLM.Context.user("Next")])]
+        |> build_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert body["previous_response_id"] == "resp_prev"

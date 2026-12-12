@@ -4,11 +4,12 @@ defmodule ReqLLM.ImagesTest do
   @moduletag contract: :public_api
 
   alias ReqLLM.{Context, Images, Response}
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Test.Models
 
   setup do
-    Req.Test.stub(__MODULE__, fn conn ->
-      Req.Test.json(conn, %{
+    HTTPTest.stub(__MODULE__, fn _req ->
+      HTTPTest.json(%{
         "created" => 1_234,
         "data" => [%{"b64_json" => Base.encode64("image-bytes")}]
       })
@@ -43,7 +44,7 @@ defmodule ReqLLM.ImagesTest do
 
     opts = [
       api_key: "test-key",
-      req_http_options: [plug: {Req.Test, __MODULE__}]
+      http_options: [adapter: {HTTPTest, __MODULE__}]
     ]
 
     assert {:ok, %Response{} = response} =

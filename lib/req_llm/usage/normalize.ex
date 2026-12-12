@@ -6,9 +6,6 @@ defmodule ReqLLM.Usage.Normalize do
   alias ReqLLM.Usage.ProviderCost
   alias ReqLLM.Usage.Tool
 
-  @spec tool_usage(any()) :: map()
-  def tool_usage(usage), do: Tool.normalize(usage)
-
   @spec image_usage(any()) :: map()
   def image_usage(usage), do: Image.normalize(usage)
 

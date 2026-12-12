@@ -3,63 +3,45 @@ defmodule ReqLLM.ModelPrefixResolutionTest do
 
   import ExUnit.CaptureIO
 
-  alias LLMDB.{Catalog, Model, Provider, Store}
+  alias LLMDB.Model
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Test.CatalogFixture
 
   @moduletag contract: :public_api
 
-  @sonnet "anthropic.claude-sonnet-4-5-20250929-v1:0"
-  @opus "anthropic.claude-opus-4-7"
+  @sonnet "anthropic.claude-prefix-fixture-v1:0"
+  @opus "anthropic.claude-regional-fixture"
 
   setup_all do
-    snapshot = Store.snapshot()
-    opts = Store.last_opts()
     warn_unverified_models = Application.fetch_env(:req_llm, :warn_unverified_models)
     Application.put_env(:req_llm, :warn_unverified_models, true)
 
     on_exit(fn ->
-      if snapshot, do: Store.put!(snapshot, opts), else: Store.clear!()
-
       case warn_unverified_models do
         {:ok, value} -> Application.put_env(:req_llm, :warn_unverified_models, value)
         :error -> Application.delete_env(:req_llm, :warn_unverified_models)
       end
     end)
 
-    providers = [
-      Provider.new!(%{id: :amazon_bedrock}),
-      Provider.new!(%{id: :anthropic, extra: %{model_id_prefixes: ["zone.", "zone.long."]}}),
-      Provider.new!(%{id: :openai})
-    ]
-
     models = [
       catalog_model(@sonnet, 3.0, aliases: ["sonnet"], provider_model_id: "global." <> @sonnet),
-      catalog_model("cohere.embed-v4", 0.1, provider_model_id: "cohere.embed-v4:0"),
+      catalog_model("cohere.embed-prefix-fixture", 0.1,
+        provider_model_id: "cohere.embed-prefix-fixture:0"
+      ),
       catalog_model(@opus, 5.0),
       catalog_model("eu." <> @opus, 5.5),
-      Model.new!(%{
-        provider: :anthropic,
-        id: "claude-versioned",
-        aliases: ["claude-short"],
-        provider_model_id: "claude-api-version"
-      }),
-      Model.new!(%{
-        provider: :anthropic,
-        id: "zone.claude-versioned",
-        provider_model_id: "zone.claude-api-version"
-      }),
-      Model.new!(%{provider: :openai, id: "gpt-test", aliases: ["gpt-short"]})
+      catalog_model("claude-versioned-fixture", 3.0,
+        aliases: ["claude-short-fixture"],
+        provider_model_id: "claude-api-version-fixture"
+      ),
+      catalog_model("jp.claude-versioned-fixture", 3.0,
+        provider_model_id: "jp.claude-api-version-fixture"
+      ),
+      %{provider: :openai, id: "gpt-test-fixture", aliases: ["gpt-short-fixture"]}
     ]
 
-    catalog =
-      Catalog.build(providers, models, models,
-        filters: %{allow: :all, deny: %{}},
-        loaded_at: nil,
-        digest: "reqllm-prefix-test"
-      )
-
-    Store.put!(catalog, [])
-    :ok
+    CatalogFixture.install!(:req_llm_prefix_fixtures, models)
   end
 
   test "all spec forms replace a default profile with the resolved profile" do
@@ -86,10 +68,10 @@ defmodule ReqLLM.ModelPrefixResolutionTest do
   end
 
   test "the API ID suffix is retained when the canonical ID has no suffix" do
-    for spec <- specs(:amazon_bedrock, "global.cohere.embed-v4") do
+    for spec <- specs(:amazon_bedrock, "global.cohere.embed-prefix-fixture") do
       assert {:ok, model} = ReqLLM.model(spec)
-      assert model.id == "cohere.embed-v4"
-      assert model.provider_model_id == "global.cohere.embed-v4:0"
+      assert model.id == "cohere.embed-prefix-fixture"
+      assert model.provider_model_id == "global.cohere.embed-prefix-fixture:0"
     end
   end
 
@@ -124,12 +106,15 @@ defmodule ReqLLM.ModelPrefixResolutionTest do
     for spec <- specs(:amazon_bedrock, "eu.sonnet") do
       model = ReqLLM.model!(spec)
       assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      assert request.url.path == "/model/eu.#{@sonnet}/invoke"
+      assert Request.build_uri(request).path == "/model/eu.#{@sonnet}/invoke"
+
+      stream_opts = Keyword.put(opts, :stream, true)
 
       assert {:ok, stream_request} =
-               AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+               AmazonBedrock.prepare_request(:chat, model, context, stream_opts)
 
-      assert stream_request.path == "/model/eu.#{@sonnet}/invoke-with-response-stream"
+      assert Request.build_uri(stream_request).path ==
+               "/model/eu.#{@sonnet}/invoke-with-response-stream"
     end
   end
 
@@ -139,26 +124,26 @@ defmodule ReqLLM.ModelPrefixResolutionTest do
       assert model.provider_model_id == "global." <> @sonnet
     end
 
-    for spec <- specs(:anthropic, "claude-short") do
+    for spec <- specs(:amazon_bedrock, "claude-short-fixture") do
       assert {:ok, model} = ReqLLM.model(spec)
-      assert model.id == "claude-versioned"
-      assert model.provider_model_id == "claude-api-version"
+      assert model.id == "claude-versioned-fixture"
+      assert model.provider_model_id == "claude-api-version-fixture"
     end
   end
 
-  test "provider-defined prefixes retain an exact API route" do
-    for spec <- specs(:anthropic, "zone.claude-versioned") do
+  test "an exact regional offer retains its API route" do
+    for spec <- specs(:amazon_bedrock, "jp.claude-versioned-fixture") do
       assert {:ok, model} = ReqLLM.model(spec)
-      assert model.id == "zone.claude-versioned"
-      assert model.provider_model_id == "zone.claude-api-version"
+      assert model.id == "jp.claude-versioned-fixture"
+      assert model.provider_model_id == "jp.claude-api-version-fixture"
     end
   end
 
-  test "a base alias uses the provider's longest declared prefix" do
-    for spec <- specs(:anthropic, "zone.long.claude-short") do
+  test "a base alias retains the US GovCloud prefix" do
+    for spec <- specs(:amazon_bedrock, "us-gov.claude-short-fixture") do
       assert {:ok, model} = ReqLLM.model(spec)
-      assert model.id == "claude-versioned"
-      assert model.provider_model_id == "zone.long.claude-api-version"
+      assert model.id == "claude-versioned-fixture"
+      assert model.provider_model_id == "us-gov.claude-api-version-fixture"
     end
   end
 
@@ -172,11 +157,11 @@ defmodule ReqLLM.ModelPrefixResolutionTest do
   end
 
   test "at-format specs support providers registered only in ReqLLM" do
-    for spec <- specs(:openai_codex, "gpt-short") do
+    for spec <- specs(:openai_codex, "gpt-short-fixture") do
       assert {:ok, model} = ReqLLM.model(spec)
       assert model.provider == :openai_codex
-      assert model.id == "gpt-test"
-      assert model.provider_model_id == "gpt-test"
+      assert model.id == "gpt-test-fixture"
+      assert model.provider_model_id == "gpt-test-fixture"
     end
   end
 

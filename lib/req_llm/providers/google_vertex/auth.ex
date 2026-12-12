@@ -6,8 +6,13 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
   credentials.
   """
 
+  alias ReqLLM.Error.API.Request, as: RequestError
+  alias ReqLLM.HTTP.Client
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response
   alias ReqLLM.Provider.Utils
   alias ReqLLM.Providers.GoogleVertex.GothAdapter
+  alias ReqLLM.Providers.GoogleVertex.TokenCache
 
   require Logger
 
@@ -51,8 +56,8 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
     end
   end
 
-  def fetch_access_token({:service_account, service_account}, _opts) do
-    fetch_service_account_access_token(service_account)
+  def fetch_access_token({:service_account, service_account}, opts) do
+    fetch_service_account_access_token(service_account, opts)
   end
 
   def fetch_access_token({type, _credentials} = source, opts)
@@ -68,8 +73,37 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
     |> fetch_goth_token()
   end
 
-  def fetch_access_token(service_account, _opts) do
-    fetch_service_account_access_token(service_account)
+  def fetch_access_token(service_account, opts) do
+    fetch_service_account_access_token(service_account, opts)
+  end
+
+  @doc """
+  Returns a `ReqLLM.HTTP.Request` `before_attempt` callback that lazily fetches a
+  Google Cloud OAuth2 access token and sets the `authorization` Bearer header.
+
+  Runs after offline fixture replay so replayed requests never invoke live GCP auth.
+  """
+  @spec gcp_oauth_before_attempt(term(), keyword()) ::
+          (Request.t() -> {:ok, Request.t()} | {:error, Exception.t()})
+  def gcp_oauth_before_attempt(credentials, opts \\ []) when is_list(opts) do
+    fn %Request{} = request ->
+      Logger.debug("Getting GCP access token for Vertex AI")
+
+      case resolve_bearer_token(credentials, opts) do
+        {:ok, access_token} ->
+          Logger.debug("Successfully obtained GCP access token")
+          {:ok, Request.put_header(request, "authorization", "Bearer #{access_token}")}
+
+        {:error, reason} ->
+          Logger.error("Failed to get GCP access token: #{inspect(reason)}")
+
+          {:error,
+           RequestError.exception(
+             reason: "Failed to get GCP access token: #{inspect(reason)}",
+             cause: reason
+           )}
+      end
+    end
   end
 
   @doc false
@@ -79,18 +113,61 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
     {headers, options} = Keyword.pop!(options, :headers)
     {body, options} = Keyword.pop(options, :body, "")
 
-    method
-    |> Finch.build(url, headers, body || "")
-    |> Finch.request(ReqLLM.Application.finch_name(), options)
+    request =
+      Request.new(
+        method: method,
+        url: url,
+        headers: headers,
+        body: body || "",
+        finch: ReqLLM.Application.finch_name(),
+        decode_body: false,
+        redirect: false,
+        retry: false
+      )
+
+    Client.request(request, options)
   end
 
-  defp fetch_service_account_access_token(service_account) do
+  defp resolve_bearer_token(token_fun, _opts) when is_function(token_fun, 0) do
+    token_fun.()
+  end
+
+  defp resolve_bearer_token(%{access_token: token}, _opts)
+       when is_binary(token) and byte_size(token) > 0 do
+    {:ok, token}
+  end
+
+  defp resolve_bearer_token(%{auth_source: auth_source}, opts) when not is_nil(auth_source) do
+    cached_token(auth_source, opts)
+  end
+
+  defp resolve_bearer_token(%{service_account_json: service_account}, opts)
+       when not is_nil(service_account) do
+    cached_token({:service_account, service_account}, opts)
+  end
+
+  defp resolve_bearer_token(:adc, opts) do
+    cached_token(:adc, opts)
+  end
+
+  defp resolve_bearer_token({:service_account, _credentials} = source, opts) do
+    cached_token(source, opts)
+  end
+
+  defp resolve_bearer_token(_credentials, _opts) do
+    {:error, :missing_credentials}
+  end
+
+  defp cached_token(source, []), do: TokenCache.get_or_refresh(source)
+  defp cached_token(source, opts), do: TokenCache.get_or_refresh(source, opts)
+
+  defp fetch_service_account_access_token(service_account, opts) do
     Logger.debug("Getting GCP access token")
 
     with {:ok, service_account} <- read_service_account(service_account),
          :ok <- validate_service_account(service_account),
          {:ok, jwt} <- create_jwt(service_account),
-         {:ok, token_response} <- exchange_jwt_for_token(jwt) do
+         {:ok, token_response} <- exchange_jwt_for_token(jwt, opts) do
       access_token = Map.get(token_response, "access_token")
       Logger.debug("Successfully obtained GCP access token")
       {:ok, %{token: access_token, expires_at: service_account_token_expires_at(token_response)}}
@@ -196,26 +273,37 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
     e -> {:error, "Failed to sign JWT: #{inspect(e)}"}
   end
 
-  defp exchange_jwt_for_token(jwt) do
-    body = "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=#{jwt}"
+  defp exchange_jwt_for_token(jwt, opts) do
+    http_opts = Keyword.get(opts, :http_options, [])
 
     request =
-      Req.new(
-        finch: [name: ReqLLM.Application.finch_name()],
-        redirect: false,
-        url: @token_uri,
+      Request.new(
         method: :post,
-        body: body,
-        headers: [
-          {"content-type", "application/x-www-form-urlencoded"}
-        ]
+        url: @token_uri,
+        headers: [{"content-type", "application/x-www-form-urlencoded"}],
+        form: [
+          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+          assertion: jwt
+        ],
+        finch: ReqLLM.Application.finch_name(),
+        redirect: false,
+        retry: false
       )
 
-    case Req.request(request) do
-      {:ok, %{status: 200, body: body}} ->
+    case Client.request(request, http_opts) do
+      {:ok, %Response{status: 200, body: body}} when is_map(body) ->
         {:ok, body}
 
-      {:ok, %{status: status, body: body}} ->
+      {:ok, %Response{status: 200, body: body}} when is_binary(body) ->
+        case Jason.decode(body) do
+          {:ok, decoded} ->
+            {:ok, decoded}
+
+          {:error, reason} ->
+            {:error, "Token exchange response decode failed: #{inspect(reason)}"}
+        end
+
+      {:ok, %Response{status: status, body: body}} ->
         {:error, "Token exchange failed with status #{status}: #{inspect(body)}"}
 
       {:error, reason} ->

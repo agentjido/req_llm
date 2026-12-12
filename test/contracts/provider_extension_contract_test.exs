@@ -24,9 +24,7 @@ defmodule ReqLLM.ProviderExtensionContractTest do
     @behaviour ReqLLM.Provider
 
     def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
-    def attach(request, _model, _opts), do: request
-    def encode_body(request), do: request
-    def decode_response(request_response), do: request_response
+    def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
   @tag contract: :provider_extension

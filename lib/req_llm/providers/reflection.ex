@@ -26,6 +26,8 @@ defmodule ReqLLM.Providers.Reflection do
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
+  alias ReqLLM.Provider.Defaults
+
   @reasoning_efforts [:low, :medium, :high, :xhigh, :max]
   @unsupported_options [:top_k, :reasoning_token_budget, :stop, :seed]
 
@@ -40,6 +42,7 @@ defmodule ReqLLM.Providers.Reflection do
   ]
 
   @doc "Returns the provider name."
+  @spec display_name() :: String.t()
   def display_name, do: "Reflection AI"
 
   @impl ReqLLM.Provider
@@ -48,15 +51,10 @@ defmodule ReqLLM.Providers.Reflection do
          :ok <- validate_context(context) do
       case operation do
         :chat ->
-          ReqLLM.Provider.Defaults.prepare_request(__MODULE__, :chat, model_spec, context, opts)
+          Defaults.prepare_request(__MODULE__, :chat, model_spec, context, opts)
 
         :object ->
-          ReqLLM.Provider.Defaults.prepare_json_schema_object_request(
-            __MODULE__,
-            model_spec,
-            context,
-            opts
-          )
+          Defaults.prepare_json_schema_object_request(__MODULE__, model_spec, context, opts)
       end
     end
   end
@@ -65,26 +63,15 @@ defmodule ReqLLM.Providers.Reflection do
     do: {:error, unsupported_operation(operation)}
 
   @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name) do
-    operation = opts[:operation] || :chat
-
-    with :ok <- validate_operation(operation),
-         :ok <- validate_context(context) do
-      super(model, context, opts, finch_name)
-    end
-  rescue
-    error -> {:error, error}
-  end
-
-  @impl ReqLLM.Provider
   def translate_options(_operation, _model, opts) do
     {max_tokens, opts} = Keyword.pop(opts, :max_tokens)
     {effort, opts} = Keyword.pop(opts, :reasoning_effort)
 
     warnings =
-      if max_tokens && opts[:max_completion_tokens] && max_tokens != opts[:max_completion_tokens],
-        do: ["Reflection uses max_completion_tokens; ignored max_tokens because both are set."],
-        else: []
+      if max_tokens && opts[:max_completion_tokens] &&
+           max_tokens != opts[:max_completion_tokens],
+         do: ["Reflection uses max_completion_tokens; ignored max_tokens because both are set."],
+         else: []
 
     opts =
       opts
@@ -104,9 +91,16 @@ defmodule ReqLLM.Providers.Reflection do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    body = ReqLLM.Provider.Defaults.default_build_body(request)
+  def build_body(operation, model, input, opts) do
+    body = Defaults.default_build_body(operation, model, input, opts)
     validate_messages!(body.messages)
+    provider_opts = opts[:provider_options] || []
+
+    parallel_tool_calls =
+      case Keyword.fetch(opts, :parallel_tool_calls) do
+        {:ok, value} -> value
+        :error -> provider_opts[:parallel_tool_calls]
+      end
 
     body
     |> Map.update!(
@@ -116,11 +110,14 @@ defmodule ReqLLM.Providers.Reflection do
     |> Map.drop([:max_tokens | @unsupported_options])
     |> maybe_put(
       :max_completion_tokens,
-      request.options[:max_completion_tokens] || request.options[:max_tokens]
+      opts[:max_completion_tokens] || provider_opts[:max_completion_tokens] || opts[:max_tokens]
     )
-    |> maybe_put(:reasoning_effort, wire_effort(request.options[:reasoning_effort]))
-    |> maybe_put(:safety_identifier, request.options[:safety_identifier])
-    |> put_parallel_tool_calls(request.options[:parallel_tool_calls])
+    |> maybe_put(:reasoning_effort, wire_effort(opts[:reasoning_effort]))
+    |> maybe_put(
+      :safety_identifier,
+      opts[:safety_identifier] || provider_opts[:safety_identifier]
+    )
+    |> put_parallel_tool_calls(parallel_tool_calls)
     |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
   end
 
@@ -145,9 +142,6 @@ defmodule ReqLLM.Providers.Reflection do
 
   defp put_parallel_tool_calls(body, _value), do: body
 
-  defp validate_operation(operation) when operation in [:chat, :object], do: :ok
-  defp validate_operation(operation), do: {:error, unsupported_operation(operation)}
-
   defp unsupported_operation(operation) do
     ReqLLM.Error.Invalid.Parameter.exception(
       parameter: "Reflection does not support operation #{inspect(operation)}"
@@ -163,9 +157,7 @@ defmodule ReqLLM.Providers.Reflection do
       end)
     end)
 
-    %{messages: messages} =
-      ReqLLM.Provider.Defaults.encode_context_to_openai_format(context, "")
-
+    %{messages: messages} = Defaults.encode_context_to_openai_format(context, "")
     validate_messages!(messages)
     :ok
   rescue
@@ -188,9 +180,21 @@ defmodule ReqLLM.Providers.Reflection do
             raise ReqLLM.Error.Invalid.Parameter, parameter: "Reflection accepts text input only"
           end
 
-        _ ->
+        _other ->
           :ok
       end
     end)
   end
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(_model, operation, _opts) when operation in [:chat, :object],
+    do: :openai_chat
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_response_builder(LLMDB.Model.t()) :: module()
+  def resolved_response_builder(_model), do: ReqLLM.Providers.Reflection.ResponseBuilder
 end

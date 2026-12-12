@@ -130,7 +130,6 @@ defmodule ReqLLM.Provider.AnthropicMaterializationTest do
     assert response.id == "msg_ordered"
     assert response.model == "claude-wire"
     assert response.finish_reason == :unknown
-    # A turn with thinking keeps its blocks in the wire order, for the next request.
     assert response.message.metadata.anthropic_content_blocks == body["content"]
 
     assert response.message.content == [
@@ -216,27 +215,23 @@ defmodule ReqLLM.Provider.AnthropicMaterializationTest do
   test "native provider decoding still advances the caller context", %{model: model} do
     context = Context.new([Context.user("Question")])
 
-    request = %Req.Request{
-      method: :post,
-      url: URI.parse("https://api.anthropic.com/v1/messages"),
-      headers: %{},
-      options: %{context: context, model: model.id, operation: :chat, stream: false},
-      private: %{req_llm_model: model}
-    }
+    request =
+      ReqLLM.Test.Helpers.http_request(
+        method: :post,
+        url: "https://api.anthropic.com/v1/messages",
+        options: %{context: context, model: model.id, operation: :chat, stream: false},
+        private: %{model: model, req_llm_model: model, context: context, operation: :chat}
+      )
 
-    http_response = %Req.Response{
-      status: 200,
-      headers: %{},
-      body: %{
+    http_response =
+      ReqLLM.Test.Helpers.http_response(200, %{
         "id" => "msg_context",
         "model" => model.id,
         "content" => [%{"type" => "text", "text" => "Answer"}],
         "stop_reason" => "end_turn"
-      }
-    }
+      })
 
-    {_request, decoded} = Anthropic.decode_response({request, http_response})
-    response = decoded.body
+    assert {:ok, response} = Anthropic.decode_response(request, http_response)
 
     assert response.context == Context.new(context.messages ++ [response.message])
     assert ReqLLM.Response.text(response) == "Answer"

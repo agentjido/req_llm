@@ -6,8 +6,9 @@ defmodule ReqLLM.Keys do
   2. `Application.get_env(:req_llm, config_key)`
   3. `System.get_env(env_var)`
 
-  Under Mix, `.env` is loaded at startup; releases skip it unless
-  `config :req_llm, load_dotenv: true` is set.
+  Under Mix, `.env` is loaded at startup when the optional `:dotenvy` dependency
+  is installed; releases skip it unless `config :req_llm, load_dotenv: true` is
+  set.
 
   Happy path: works with ReqLLM.Model structs and provider atoms.
   Uses each provider's `default_env_key/0` callback when available.
@@ -117,13 +118,6 @@ defmodule ReqLLM.Keys do
         "#{provider |> Atom.to_string() |> String.upcase()}_API_KEY"
     end
   end
-
-  # Backward compatibility - deprecated
-  @deprecated "Use ReqLLM.Keys.get!/2 instead"
-  defdelegate fetch!(provider_id, opts \\ []), to: __MODULE__, as: :get!
-
-  @deprecated "Use ReqLLM.Keys.get/2 instead"
-  defdelegate fetch(provider_id, opts \\ []), to: __MODULE__, as: :get
 
   # Private helpers
 

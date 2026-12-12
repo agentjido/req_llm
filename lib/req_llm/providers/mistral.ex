@@ -119,54 +119,57 @@ defmodule ReqLLM.Providers.Mistral do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request) do
-    case request.options[:operation] do
-      :embedding -> build_embedding_body(request)
-      _ -> build_chat_body(request)
-    end
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(:embedding, model, input, opts) do
+    build_embedding_body(model, input, opts)
   end
 
-  defp build_chat_body(request) do
-    ReqLLM.Provider.Defaults.default_build_body(request)
+  def build_body(operation, model, input, opts) do
+    build_chat_body(operation, model, input, opts)
+  end
+
+  defp build_chat_body(operation, model, input, opts) do
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
     |> Map.delete(:seed)
-    |> maybe_put(:random_seed, provider_option(request, :random_seed) || request.options[:seed])
-    |> maybe_put(:metadata, normalized_provider_map(request, :metadata))
-    |> maybe_put(:prediction, normalized_provider_map(request, :prediction))
-    |> maybe_put(:response_format, normalized_provider_map(request, :response_format))
+    |> maybe_put(:random_seed, provider_option(opts, :random_seed) || opts[:seed])
+    |> maybe_put(:metadata, normalized_provider_map(opts, :metadata))
+    |> maybe_put(:prediction, normalized_provider_map(opts, :prediction))
+    |> maybe_put(:response_format, normalized_provider_map(opts, :response_format))
     |> maybe_put_skip(
       :parallel_tool_calls,
-      provider_option(request, :parallel_tool_calls),
+      provider_option(opts, :parallel_tool_calls),
       [true]
     )
-    |> maybe_put(:prompt_mode, normalize_prompt_mode(provider_option(request, :prompt_mode)))
+    |> maybe_put(:prompt_mode, normalize_prompt_mode(provider_option(opts, :prompt_mode)))
     |> maybe_put(
       :reasoning_effort,
-      normalize_reasoning_effort(request.options[:reasoning_effort])
+      normalize_reasoning_effort(opts[:reasoning_effort])
     )
-    |> maybe_put_skip(:safe_prompt, provider_option(request, :safe_prompt), [false])
+    |> maybe_put_skip(:safe_prompt, provider_option(opts, :safe_prompt), [false])
   end
 
-  defp build_embedding_body(request) do
+  defp build_embedding_body(model, input, opts) do
+    model_name = model.provider_model_id || model.id
+
     %{
-      model: request.options[:model],
-      input: request.options[:text]
+      model: model_name,
+      input: input || opts[:text]
     }
-    |> maybe_put(:encoding_format, request.options[:encoding_format])
+    |> maybe_put(:encoding_format, provider_option(opts, :encoding_format))
     |> maybe_put(
       :output_dimension,
-      provider_option(request, :output_dimension) ||
-        request.options[:dimensions]
+      provider_option(opts, :output_dimension) || provider_option(opts, :dimensions)
     )
-    |> maybe_put(:output_dtype, provider_option(request, :output_dtype))
-    |> maybe_put(:metadata, normalized_provider_map(request, :metadata))
+    |> maybe_put(:output_dtype, provider_option(opts, :output_dtype))
+    |> maybe_put(:metadata, normalized_provider_map(opts, :metadata))
   end
 
-  defp provider_option(request, key) do
-    provider_opts = request.options[:provider_options] || []
+  defp provider_option(opts, key) do
+    provider_opts = opts[:provider_options] || []
 
     cond do
-      option_present?(request.options, key) ->
-        option_value(request.options, key)
+      option_present?(opts, key) ->
+        option_value(opts, key)
 
       option_present?(provider_opts, key) ->
         option_value(provider_opts, key)
@@ -176,8 +179,8 @@ defmodule ReqLLM.Providers.Mistral do
     end
   end
 
-  defp normalized_provider_map(request, key) do
-    request
+  defp normalized_provider_map(opts, key) do
+    opts
     |> provider_option(key)
     |> normalize_nested_value()
   end
@@ -230,6 +233,27 @@ defmodule ReqLLM.Providers.Mistral do
       Map.has_key?(value, key) -> Map.fetch!(value, key)
       Map.has_key?(value, Atom.to_string(key)) -> Map.fetch!(value, Atom.to_string(key))
       true -> nil
+    end
+  end
+
+  @doc false
+  @spec resolved_uncataloged_model(String.t()) :: {:inline, map()}
+  def resolved_uncataloged_model(model_id) do
+    base_attrs = %{
+      provider: :mistral,
+      id: model_id,
+      model: model_id,
+      provider_model_id: model_id
+    }
+
+    if String.contains?(model_id, "embed") do
+      {:inline, Map.put(base_attrs, :capabilities, %{embeddings: true})}
+    else
+      {:inline,
+       Map.merge(base_attrs, %{
+         capabilities: %{chat: true, tools: %{enabled: true}},
+         extra: %{wire: %{protocol: "openai_chat"}}
+       })}
     end
   end
 end

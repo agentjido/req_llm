@@ -6,7 +6,7 @@ defmodule ReqLLM.Providers.FireworksAI do
 
   Uses built-in OpenAI-style encoding/decoding defaults. Fireworks exposes an
   OpenAI-compatible endpoint, so request/response handling reuses the standard
-  OpenAI wire format. Fireworks-specific extensions are added via `build_body/1`.
+  OpenAI wire format. Fireworks-specific extensions are added via `build_body/4`.
 
   Model identifiers follow the canonical `accounts/fireworks/models/<slug>` form
   (e.g. `fireworks_ai:accounts/fireworks/models/kimi-k2-instruct`).
@@ -61,6 +61,8 @@ defmodule ReqLLM.Providers.FireworksAI do
     default_env_key: "FIREWORKS_API_KEY"
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
+
+  alias ReqLLM.Provider.StructuredOutput
 
   @non_streaming_max_tokens 4096
   @default_receive_timeout 300_000
@@ -232,23 +234,12 @@ defmodule ReqLLM.Providers.FireworksAI do
     )
   end
 
-  defp prepare_object_via_tool(model_spec, prompt, compiled_schema, opts) do
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        strict: true,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
+  defp prepare_object_via_tool(model_spec, prompt, _compiled_schema, opts) do
     opts_with_tool =
-      opts
-      |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-      |> Keyword.put(:tool_choice, %{type: "function", function: %{name: "structured_output"}})
-      |> Keyword.put(:parallel_tool_calls, false)
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
-      |> Keyword.put(:operation, :object)
+      StructuredOutput.inject_tool(opts, model_spec,
+        strict: true,
+        parallel_tool_calls: false
+      )
 
     ReqLLM.Provider.Defaults.prepare_request(
       __MODULE__,
@@ -304,16 +295,6 @@ defmodule ReqLLM.Providers.FireworksAI do
   defp render_reasoning_effort(other), do: other
 
   @doc """
-  Custom encode_body wrapper that delegates body construction to `build_body/1`
-  and serialises the result with the default OpenAI-compatible JSON encoder.
-  """
-  @impl ReqLLM.Provider
-  def encode_body(request) do
-    body = build_body(request)
-    ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
-  end
-
-  @doc """
   Custom body building that adds Fireworks-specific extensions to the default
   OpenAI-compatible format.
 
@@ -323,47 +304,46 @@ defmodule ReqLLM.Providers.FireworksAI do
   atoms to the strings Fireworks expects, and forwards the full
   Fireworks-specific parameter surface (sampling, prompt cache keys,
   speculation, response_format, etc.). `stream_options.include_usage` is
-  added by `default_build_body/1` for streaming requests. Embedding requests
+  added by `default_build_body/4` for streaming requests. Embedding requests
   keep the shared OpenAI-compatible body without these generation options.
   """
   @impl ReqLLM.Provider
-  def build_body(request) do
-    body =
-      request
-      |> ReqLLM.Provider.Defaults.default_build_body()
-      |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
-      |> strip_rejected_message_fields()
-
-    if request.options[:operation] == :embedding do
-      body
-    else
-      put_generation_options(body, request)
-    end
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(:embedding, model, input, opts) do
+    ReqLLM.Provider.Defaults.default_build_body(:embedding, model, input, opts)
   end
 
-  defp put_generation_options(body, request) do
+  def build_body(operation, model, input, opts) do
+    operation
+    |> ReqLLM.Provider.Defaults.default_build_body(model, input, opts)
+    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+    |> strip_rejected_message_fields()
+    |> put_generation_options(opts)
+  end
+
+  defp put_generation_options(body, opts) do
     body
-    |> maybe_put(:reasoning_effort, fireworks_reasoning_effort(request))
-    |> maybe_put(:prompt_cache_key, request.options[:prompt_cache_key])
-    |> maybe_put(:prompt_cache_isolation_key, request.options[:prompt_cache_isolation_key])
-    |> maybe_put(:prompt_truncate_len, request.options[:prompt_truncate_len])
-    |> maybe_put(:safe_tokenization, request.options[:safe_tokenization])
-    |> maybe_put(:min_p, request.options[:min_p])
-    |> maybe_put(:repetition_penalty, request.options[:repetition_penalty])
-    |> maybe_put(:typical_p, request.options[:typical_p])
-    |> maybe_put(:mirostat_target, request.options[:mirostat_target])
-    |> maybe_put(:mirostat_lr, request.options[:mirostat_lr])
-    |> maybe_put(:perf_metrics_in_response, request.options[:perf_metrics_in_response])
-    |> maybe_put(:raw_output, request.options[:raw_output])
-    |> maybe_put(:speculation, request.options[:speculation])
-    |> maybe_put(:prediction, request.options[:prediction])
-    |> maybe_put(:metadata, request.options[:metadata])
-    |> maybe_put(:parallel_tool_calls, request.options[:parallel_tool_calls])
-    |> maybe_put(:max_completion_tokens, request.options[:max_completion_tokens])
-    |> maybe_put(:response_format, request.options[:response_format])
+    |> maybe_put(:reasoning_effort, fireworks_reasoning_effort(opts))
+    |> maybe_put(:prompt_cache_key, opts[:prompt_cache_key])
+    |> maybe_put(:prompt_cache_isolation_key, opts[:prompt_cache_isolation_key])
+    |> maybe_put(:prompt_truncate_len, opts[:prompt_truncate_len])
+    |> maybe_put(:safe_tokenization, opts[:safe_tokenization])
+    |> maybe_put(:min_p, opts[:min_p])
+    |> maybe_put(:repetition_penalty, opts[:repetition_penalty])
+    |> maybe_put(:typical_p, opts[:typical_p])
+    |> maybe_put(:mirostat_target, opts[:mirostat_target])
+    |> maybe_put(:mirostat_lr, opts[:mirostat_lr])
+    |> maybe_put(:perf_metrics_in_response, opts[:perf_metrics_in_response])
+    |> maybe_put(:raw_output, opts[:raw_output])
+    |> maybe_put(:speculation, opts[:speculation])
+    |> maybe_put(:prediction, opts[:prediction])
+    |> maybe_put(:metadata, opts[:metadata])
+    |> maybe_put(:parallel_tool_calls, opts[:parallel_tool_calls])
+    |> maybe_put(:max_completion_tokens, opts[:max_completion_tokens])
+    |> maybe_put(:response_format, opts[:response_format])
     |> maybe_put(
       :context_length_exceeded_behavior,
-      request.options[:context_length_exceeded_behavior]
+      opts[:context_length_exceeded_behavior]
     )
   end
 
@@ -448,8 +428,8 @@ defmodule ReqLLM.Providers.FireworksAI do
     end
   end
 
-  defp fireworks_reasoning_effort(request) do
-    request.options[:fireworks_reasoning_effort] ||
-      render_reasoning_effort(request.options[:reasoning_effort])
+  defp fireworks_reasoning_effort(opts) do
+    opts[:fireworks_reasoning_effort] ||
+      render_reasoning_effort(opts[:reasoning_effort])
   end
 end

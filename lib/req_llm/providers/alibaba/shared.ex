@@ -97,6 +97,8 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   Overrides the default request preparation for :object operations to inject
   the appropriate `response_format` for DashScope's native structured output (JSON output).
   """
+  @spec prepare_request(module(), atom(), term(), term(), keyword()) ::
+          {:ok, ReqLLM.HTTP.Request.t()} | {:error, Exception.t()}
   def prepare_request(provider_mod, operation, model_spec, prompt, opts) do
     case operation do
       :object ->
@@ -114,16 +116,11 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   end
 
   defp prepare_object_request(provider_mod, model_spec, prompt, opts) do
-    # Fetch schema and options
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-    # Build json schema from the provided schema struct
     json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
     final_schema = enforce_strict_schema_requirements(json_schema)
-
     schema_name = Map.get(compiled_schema, :name, "output_schema")
 
-    # Construct response_format
     response_format = %{
       type: "json_schema",
       json_schema: %{
@@ -133,7 +130,6 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
       }
     }
 
-    # Inject 'response_format' into :provider_options so they are passed to the API.
     opts_with_format =
       opts
       |> Keyword.update(
@@ -141,12 +137,12 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
         [response_format: response_format],
         fn existing ->
           existing
+          |> Enum.to_list()
           |> Keyword.put(:response_format, response_format)
         end
       )
       |> Keyword.put(:operation, :object)
 
-    # Note: Fully qualified call to Defaults
     ReqLLM.Provider.Defaults.prepare_chat_request(
       provider_mod,
       model_spec,
@@ -158,11 +154,12 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   @doc """
   Builds the request body map with DashScope-specific parameters merged in.
   """
-  def build_body(request) do
-    dashscope_params = request.options[:dashscope_parameters]
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    dashscope_params = opts[:dashscope_parameters]
 
-    ReqLLM.Provider.Defaults.default_build_body(request)
-    |> maybe_put(:top_k, request.options[:top_k])
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
+    |> maybe_put(:top_k, opts[:top_k])
     |> maybe_put(:enable_search, dashscope_params[:enable_search])
     |> maybe_put(:search_options, encode_map_param(dashscope_params[:search_options]))
     |> maybe_put(:enable_thinking, dashscope_params[:enable_thinking])
@@ -171,36 +168,6 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
     |> maybe_put(:enable_code_interpreter, dashscope_params[:enable_code_interpreter])
     |> maybe_put(:vl_high_resolution_images, dashscope_params[:vl_high_resolution_images])
     |> maybe_put(:incremental_output, dashscope_params[:incremental_output])
-  end
-
-  @doc """
-  Encodes the request body using the DashScope body builder.
-  """
-  def encode_body(request) do
-    body = build_body(request)
-    ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
-  end
-
-  @doc """
-  Builds a streaming request with validated and translated options.
-  """
-  def attach_stream(provider_mod, model, context, opts, finch_name) do
-    processed_opts =
-      ReqLLM.Provider.Options.process_stream!(
-        provider_mod,
-        :chat,
-        model,
-        context,
-        opts
-      )
-
-    ReqLLM.Provider.Defaults.default_attach_stream(
-      provider_mod,
-      model,
-      context,
-      processed_opts,
-      finch_name
-    )
   end
 
   defp encode_map_param(nil), do: nil

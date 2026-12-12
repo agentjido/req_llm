@@ -8,36 +8,79 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
 
   This fixes bug #269 where streaming tool-call-only responses
   produced empty content blocks that Anthropic's API rejected.
+
+  Both paths reduce into one internal ReqLLM.Provider.Reduction value and
+  project it with `to_response/2`: the streamed path from the stream chunks
+  and metadata, the buffered path from the Messages body that
+  `ReqLLM.Providers.Anthropic.Response` decodes. The projection takes the
+  Anthropic content block snapshot out of the chunks, projects the rest
+  through `ReqLLM.Provider.Defaults.ResponseBuilder`, and then applies the
+  rule of the value's `source`: a streamed message with tool calls and no
+  content gets one empty text part, and a buffered body without message
+  content gives no message.
   """
 
   @behaviour ReqLLM.Provider.ResponseBuilder
+  @behaviour ReqLLM.Provider.Reduction
 
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.Defaults.ResponseBuilder, as: DefaultBuilder
+  alias ReqLLM.Provider.Reduction
 
-  @impl true
+  @impl ReqLLM.Provider.ResponseBuilder
   def build_response(chunks, metadata, opts) do
-    {blocks, chunks} = take_content_blocks(chunks)
+    {blocks, rest, _rereduce?} = take_content_blocks(chunks)
 
-    with {:ok, response} <- DefaultBuilder.build_response(chunks, metadata, opts) do
-      {:ok,
-       response |> ensure_non_empty_content() |> keep_content_blocks(blocks, response.message)}
-    end
-  end
-
-  @doc false
-  @spec build_buffered_response([ReqLLM.StreamChunk.t()], map(), keyword()) ::
-          {:ok, ReqLLM.Response.t()} | {:error, term()}
-  def build_buffered_response(chunks, metadata, opts) do
-    {blocks, chunks} = take_content_blocks(chunks)
-
-    with {:ok, response} <- DefaultBuilder.build_buffered_response(chunks, metadata, opts) do
+    with {:ok, reduction} <- DefaultBuilder.reduce_output(rest, metadata, opts, :stream),
+         {:ok, response} <- DefaultBuilder.to_response(reduction, opts) do
       {:ok,
        response
-       |> preserve_empty_message(chunks, opts)
+       |> ensure_non_empty_content()
        |> keep_content_blocks(blocks, response.message)}
     end
   end
+
+  @impl ReqLLM.Provider.Reduction
+  def from_buffered(body, model, opts) do
+    {chunks, metadata} = ReqLLM.Providers.Anthropic.Response.buffered_output(body, model)
+
+    DefaultBuilder.reduce_output(
+      Enum.to_list(chunks),
+      metadata,
+      [context: Keyword.get(opts, :context, %ReqLLM.Context{messages: []}), model: model],
+      :buffered
+    )
+  end
+
+  @impl ReqLLM.Provider.Reduction
+  def to_response(%Reduction{} = reduction, opts) do
+    {blocks, rest, rereduce?} = take_content_blocks(Reduction.chunks(reduction))
+
+    with {:ok, projected} <- without_content_blocks(reduction, rereduce?, rest),
+         {:ok, response} <- DefaultBuilder.to_response(projected, opts) do
+      {:ok,
+       reduction.source
+       |> apply_source_rule(response, rest, reduction.context)
+       |> keep_content_blocks(blocks, response.message)}
+    end
+  end
+
+  defp without_content_blocks(reduction, false, _rest), do: {:ok, reduction}
+
+  defp without_content_blocks(reduction, true, rest) do
+    DefaultBuilder.reduce_output(
+      rest,
+      reduction.metadata,
+      [context: reduction.context, model: reduction.model],
+      reduction.source
+    )
+  end
+
+  defp apply_source_rule(:buffered, response, chunks, context),
+    do: preserve_empty_message(response, chunks, context)
+
+  defp apply_source_rule(_source, response, _chunks, _context),
+    do: ensure_non_empty_content(response)
 
   # Keep wire order for unedited messages that contain signed or redacted thinking.
   defp take_content_blocks(chunks) do
@@ -47,9 +90,14 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
         _chunk -> false
       end)
 
+    rereduce? = Enum.any?(meta, &(map_size(&1.metadata) > 1))
+
     case List.last(meta) do
-      %ReqLLM.StreamChunk{metadata: %{anthropic_content_blocks: blocks}} -> {blocks, rest}
-      nil -> {nil, rest}
+      %ReqLLM.StreamChunk{metadata: %{anthropic_content_blocks: blocks}} ->
+        {blocks, rest, rereduce?}
+
+      nil ->
+        {nil, rest, false}
     end
   end
 
@@ -70,7 +118,9 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
   defp keep_content_blocks(response, _blocks, _original), do: response
 
   # `Context.merge_response/3` appended the message to the context before it got the blocks.
-  defp replace_message(%ReqLLM.Context{messages: messages} = context, old, new) do
+  defp replace_message(%ReqLLM.Context{} = context, old, new) do
+    messages = ReqLLM.Context.to_list(context)
+
     case List.last(messages) do
       ^old -> %{context | messages: List.replace_at(messages, -1, new)}
       _other -> context
@@ -87,11 +137,11 @@ defmodule ReqLLM.Providers.Anthropic.ResponseBuilder do
 
   defp ensure_non_empty_content(response), do: response
 
-  defp preserve_empty_message(response, chunks, opts) do
+  defp preserve_empty_message(response, chunks, context) do
     if Enum.any?(chunks, &message_chunk?/1) do
       response
     else
-      %{response | message: nil, context: Keyword.fetch!(opts, :context)}
+      %{response | message: nil, context: context}
     end
   end
 

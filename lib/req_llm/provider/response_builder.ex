@@ -105,51 +105,25 @@ defmodule ReqLLM.Provider.ResponseBuilder do
 
   """
   @spec for_model(LLMDB.Model.t()) :: module()
-  def for_model(%LLMDB.Model{provider: :anthropic}),
-    do: ReqLLM.Providers.Anthropic.ResponseBuilder
-
-  def for_model(%LLMDB.Model{provider: :google}), do: ReqLLM.Providers.Google.ResponseBuilder
-
-  def for_model(%LLMDB.Model{provider: :minimax}), do: ReqLLM.Providers.Minimax.ResponseBuilder
-
-  def for_model(%LLMDB.Model{provider: :reflection}),
-    do: ReqLLM.Providers.Reflection.ResponseBuilder
-
-  def for_model(%LLMDB.Model{provider: :xai}), do: ReqLLM.Providers.XAI.ResponseBuilder
-
-  def for_model(%LLMDB.Model{provider: :meta}),
-    do: ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
-
-  def for_model(%LLMDB.Model{provider: :amazon_bedrock} = model) do
-    if ReqLLM.Providers.AmazonBedrock.mantle_wire(model) == :responses do
-      ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
-    else
-      ReqLLM.Provider.Defaults.ResponseBuilder
+  def for_model(%LLMDB.Model{provider: provider} = model) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_response_builder, 1) do
+      {:ok, provider_module} -> provider_module.resolved_response_builder(model)
+      :error -> wire_builder(model)
     end
   end
-
-  def for_model(%LLMDB.Model{provider: :google_vertex} = model) do
-    if vertex_claude_model?(model) do
-      ReqLLM.Providers.Anthropic.ResponseBuilder
-    else
-      ReqLLM.Providers.Google.ResponseBuilder
-    end
-  end
-
-  def for_model(%LLMDB.Model{extra: %{wire: %{protocol: "openai_responses"}}}),
-    do: ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
-
-  def for_model(%LLMDB.Model{extra: %{wire: %{protocol: "openai_codex_responses"}}}),
-    do: ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
 
   def for_model(_model), do: ReqLLM.Provider.Defaults.ResponseBuilder
 
-  defp vertex_claude_model?(%LLMDB.Model{} = model) do
-    model_id = model.provider_model_id || model.id || ""
-    extra = model.extra || %{}
-    extra_family = extra[:family]
+  # A first-party provider module states its builder through the internal
+  # `resolved_response_builder/1` declaration. `Provider.Declarations` indexes
+  # only ReqLLM's own modules, so a custom provider registered under a
+  # first-party id does not change the builder that id selects. Models of
+  # other providers use the wire rules.
+  defp wire_builder(%LLMDB.Model{extra: %{wire: %{protocol: "openai_responses"}}}),
+    do: ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
 
-    String.starts_with?(model_id, "claude-") or
-      (is_binary(extra_family) and String.starts_with?(extra_family, "claude"))
-  end
+  defp wire_builder(%LLMDB.Model{extra: %{wire: %{protocol: "openai_codex_responses"}}}),
+    do: ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder
+
+  defp wire_builder(_model), do: ReqLLM.Provider.Defaults.ResponseBuilder
 end

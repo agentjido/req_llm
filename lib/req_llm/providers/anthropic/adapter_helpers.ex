@@ -44,6 +44,113 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
     {updated_context, updated_opts}
   end
 
+  @doc false
+  def platform_structured_output_mode(_opts, false), do: :auto
+  def platform_structured_output_mode(opts, true), do: structured_output_mode(opts)
+
+  @doc false
+  def maybe_prepare_structured_output_context(context, opts, mode) do
+    if opts[:operation] == :object and mode != :json_schema do
+      prepare_structured_output_context(context, opts)
+    else
+      {context, opts}
+    end
+  end
+
+  @doc false
+  def default_max_tokens(:object), do: 4096
+  def default_max_tokens(_operation), do: 1024
+
+  @doc false
+  def put_sampling_params(body, opts) do
+    body
+    |> maybe_add_param(:max_tokens, opts[:max_tokens] || default_max_tokens(opts[:operation]))
+    |> maybe_add_param(:temperature, opts[:temperature])
+    |> maybe_add_param(:top_p, opts[:top_p])
+    |> maybe_add_param(:top_k, opts[:top_k])
+    |> maybe_add_param(:stop_sequences, opts[:stop_sequences])
+  end
+
+  @doc false
+  def maybe_add_platform_tools(body, opts, platform_opts) do
+    tools =
+      opts
+      |> Keyword.get(:tools, [])
+      |> with_stub_tools(body, Keyword.get(platform_opts, :stub_tools, false))
+
+    case tools do
+      [] ->
+        body
+
+      tools when is_list(tools) ->
+        tool_format = Keyword.fetch!(platform_opts, :tool_format)
+        anthropic_tools = Enum.map(tools, &platform_tool(&1, tool_format))
+        body = Map.put(body, :tools, leading_tools(opts, platform_opts) ++ anthropic_tools)
+
+        case Keyword.get(opts, :tool_choice) do
+          nil ->
+            body
+
+          choice ->
+            tool_choice =
+              platform_tool_choice(choice, Keyword.fetch!(platform_opts, :tool_choice))
+
+            Map.put(body, :tool_choice, tool_choice)
+        end
+    end
+  end
+
+  defp with_stub_tools([], body, true), do: extract_stub_tools_from_messages(body)
+  defp with_stub_tools(tools, _body, _stub_tools), do: tools
+
+  defp platform_tool(%ReqLLM.Tool{} = tool, _tool_format),
+    do: ReqLLM.Providers.Anthropic.tool_to_anthropic_format(tool)
+
+  defp platform_tool(%{name: _, description: _, input_schema: _} = stub, _tool_format), do: stub
+
+  defp platform_tool(tool, :any), do: ReqLLM.Providers.Anthropic.tool_to_anthropic_format(tool)
+
+  defp platform_tool_choice(choice, :raw), do: choice
+
+  defp platform_tool_choice(choice, :normalize),
+    do: ReqLLM.Providers.Anthropic.normalize_tool_choice(choice)
+
+  defp leading_tools(opts, platform_opts) do
+    if Keyword.get(platform_opts, :tool_search, false) do
+      case get_in(opts, [:provider_options, :tool_search]) do
+        config when is_map(config) -> [ReqLLM.Providers.Anthropic.build_tool_search_tool(config)]
+        _none -> []
+      end
+    else
+      []
+    end
+  end
+
+  @doc false
+  def decode_platform_response(body, model_id, opts, json_schema_supported?) do
+    model = LLMDB.Model.new!(%{id: model_id, provider: :anthropic})
+
+    {:ok, response} = ReqLLM.Providers.Anthropic.Response.decode_response(body, model)
+    input_context = opts[:context] || %ReqLLM.Context{messages: []}
+    merged_response = ReqLLM.Context.merge_response(input_context, response)
+
+    {:ok, put_platform_object(merged_response, opts, json_schema_supported?)}
+  end
+
+  defp put_platform_object(response, opts, json_schema_supported?) do
+    cond do
+      opts[:operation] == :object and
+          platform_structured_output_mode(opts, json_schema_supported?) == :json_schema ->
+        extract_object_from_text(response, opts)
+
+      opts[:operation] == :object ->
+        extract_and_set_object(response)
+
+      true ->
+        response
+    end
+  end
+
   @doc """
   Resolve the `anthropic_structured_output_mode` from opts (top-level or nested
   under `:provider_options`), defaulting to `:auto`.
@@ -197,12 +304,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   Used for :object operations to get the final structured output.
   """
   def extract_and_set_object(response) do
-    extracted_object =
-      response
-      |> ReqLLM.Response.tool_calls()
-      |> ReqLLM.ToolCall.find_args("structured_output")
-
-    %{response | object: extracted_object}
+    ReqLLM.Provider.ObjectExtraction.put_tool_call_object(response, [])
   end
 
   @doc """

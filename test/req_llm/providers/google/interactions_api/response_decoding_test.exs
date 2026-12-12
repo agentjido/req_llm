@@ -1,15 +1,17 @@
 defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
   use ExUnit.Case, async: true
 
-  import ReqLLM.Test.Google.InteractionsAPIHelpers, only: [inline_json_plug: 1]
+  import ReqLLM.Test.Google.InteractionsAPIHelpers, only: [inline_json_adapter: 1]
 
   alias ReqLLM.Context
   alias ReqLLM.Error.API.Response, as: ResponseError
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Google
   alias ReqLLM.Providers.Google.InteractionsAPI
   alias ReqLLM.Providers.Google.InteractionsAPI.Decoder
+  alias ReqLLM.Test.Helpers
   alias ReqLLM.ToolCall
 
   @model_id "google:gemini-4-hydrogen"
@@ -112,12 +114,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
   end
 
   describe "buffered HTTP generation and response decoding" do
-    test "executes buffered generate_text and generate_object through Req.Test stub plug" do
+    test "executes buffered generate_text and generate_object through HTTP test adapter" do
       parent = self()
 
-      chat_plug =
-        inline_json_plug(fn %{conn: conn, body: req_body} ->
-          send(parent, {:chat_request, conn.request_path, conn.req_headers, req_body})
+      chat_adapter =
+        inline_json_adapter(fn %{path: path, headers: headers, body: req_body} ->
+          send(parent, {:chat_request, path, headers, req_body})
 
           {200,
            %{
@@ -147,7 +149,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
         ReqLLM.generate_text(@model_id, "Hi",
           api_key: @api_key,
           google_api: :interactions,
-          req_http_options: [plug: chat_plug]
+          http_options: [adapter: chat_adapter]
         )
 
       assert_receive {:chat_request, "/v1/interactions", headers, req_body}
@@ -167,8 +169,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
 
       schema = [answer: [type: :integer, required: true]]
 
-      obj_plug =
-        inline_json_plug(fn %{body: req_body} ->
+      obj_adapter =
+        inline_json_adapter(fn %{body: req_body} ->
           send(parent, {:obj_request, req_body})
 
           {200,
@@ -194,7 +196,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
         ReqLLM.generate_object(@model_id, "Answer?", schema,
           api_key: @api_key,
           google_api: :interactions,
-          req_http_options: [plug: obj_plug]
+          http_options: [adapter: obj_adapter]
         )
 
       assert_receive {:obj_request, obj_req_body}
@@ -204,8 +206,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
 
     test "plain :chat keeps resp.object nil for JSON text" do
       for payload_text <- [~s({"ok":true}), ~s([1,2,3])] do
-        chat_plug = fn conn ->
-          Req.Test.json(%{conn | status: 200}, %{
+        chat_adapter = fn _req ->
+          HTTPTest.json(200, %{
             "id" => "int_chat_json",
             "model" => "gemini-4-hydrogen",
             "status" => "completed",
@@ -222,7 +224,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
           ReqLLM.generate_text(@model_id, "Reply",
             api_key: @api_key,
             google_api: :interactions,
-            req_http_options: [plug: chat_plug]
+            http_options: [adapter: chat_adapter]
           )
 
         assert ReqLLM.Response.text(chat_resp) == payload_text
@@ -230,7 +232,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
       end
     end
 
-    test "decodes attached Google HTTP responses symmetrically and resolves managed agent model" do
+    test "decodes prepared Google HTTP responses and resolves managed agent model" do
       {:ok, agent_model} = ReqLLM.model(@model_id)
 
       {:ok, agent_resp} =
@@ -250,30 +252,26 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
       assert agent_resp.model == "deep-research-pro-preview-12-2025"
       assert agent_resp.provider_meta["agent"] == "deep-research-pro-preview-12-2025"
 
-      attach_req =
-        Req.new(url: "/interactions", method: :post)
-        |> Google.attach(agent_model,
+      {:ok, prepared_req} =
+        Google.prepare_request(:chat, agent_model, "Research",
           api_key: @api_key,
           provider_options: [google_api: :interactions]
         )
 
       raw_http_resp =
-        Req.Response.new(
-          status: 200,
-          body: %{
-            "id" => "int_attached",
-            "status" => "completed",
-            "steps" => [
-              %{
-                "type" => "model_output",
-                "content" => [%{"type" => "text", "text" => "Symmetry"}]
-              }
-            ]
-          }
-        )
+        Helpers.http_response(200, %{
+          "id" => "int_attached",
+          "status" => "completed",
+          "steps" => [
+            %{
+              "type" => "model_output",
+              "content" => [%{"type" => "text", "text" => "Symmetry"}]
+            }
+          ]
+        })
 
-      {_req, %Req.Response{body: %ReqLLM.Response{} = decoded_sym}} =
-        Google.decode_response({attach_req, raw_http_resp})
+      assert {:ok, %ReqLLM.Response{} = decoded_sym} =
+               Google.decode_response(prepared_req, raw_http_resp)
 
       assert ReqLLM.Response.text(decoded_sym) == "Symmetry"
     end
@@ -422,17 +420,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
           google_api: :interactions
         )
 
-      failed_http = %Req.Response{
-        status: 200,
-        body: %{
+      failed_http =
+        Helpers.http_response(200, %{
           "id" => "int_fail",
           "status" => "failed",
           "errors" => [%{"code" => "internal", "message" => "Execution failed"}]
-        }
-      }
+        })
 
-      {_, %ResponseError{reason: "Execution failed"}} =
-        Google.decode_response({sync_req, failed_http})
+      assert {:error, %ResponseError{reason: "Execution failed"}} =
+               Google.decode_response(sync_req, failed_http)
 
       {:ok, bg_req} =
         Google.prepare_request(:chat, @model_id, "Hi",
@@ -441,17 +437,14 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
           background: true
         )
 
-      {_,
-       %Req.Response{
-         body: %ReqLLM.Response{
-           finish_reason: :error,
-           error: %ResponseError{reason: "Execution failed"}
-         }
-       }} =
-        Google.decode_response({bg_req, failed_http})
+      assert {:ok,
+              %ReqLLM.Response{
+                finish_reason: :error,
+                error: %ResponseError{reason: "Execution failed"}
+              }} = Google.decode_response(bg_req, failed_http)
 
-      {_, %ResponseError{status: 200}} =
-        Google.decode_response({sync_req, %Req.Response{status: 200, body: "<html>bad</html>"}})
+      assert {:error, %ResponseError{status: 200}} =
+               Google.decode_response(sync_req, Helpers.http_response(200, "<html>bad</html>"))
     end
 
     test "verifies and replays multimodal image responses and drops verified steps when tampered" do

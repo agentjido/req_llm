@@ -51,8 +51,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     end
 
     agent = Helpers.get_opt(opts, :agent)
-    {system_instruction, chat_messages} = split_system_messages(context.messages, opts)
-    input = compile_input!(chat_messages, context.messages, opts)
+    {system_instruction, chat_messages} = split_system_messages(Context.to_list(context), opts)
+    input = compile_input!(chat_messages, Context.to_list(context), opts)
 
     base =
       if Helpers.non_empty_binary?(agent) do

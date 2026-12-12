@@ -15,6 +15,10 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
 
   @moduletag :capture_log
 
+  import ReqLLM.Test.Helpers,
+    only: [decoded_request_body: 1, http_response: 2, request_header: 2]
+
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Azure
 
   @traditional_base_url "https://my-resource.openai.azure.com/openai"
@@ -42,14 +46,14 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
     test "constructs deployment-based URL with api-version" do
       request = prepare!(base_url: @traditional_base_url)
 
-      assert URI.to_string(request.url) ==
+      assert request.url ==
                "/deployments/my-image-deploy/images/generations?api-version=2025-04-01-preview"
     end
 
     test "body contains prompt and n but no model or response_format" do
       request = prepare!(base_url: @traditional_base_url)
 
-      body = request.options[:json]
+      body = decoded_request_body(request)
       assert body["prompt"] == "A simple red square"
       assert body["n"] == 1
       refute Map.has_key?(body, "model")
@@ -59,9 +63,9 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
     test "sets operation, JSON content-type, api-key header, and image timeout" do
       request = prepare!(base_url: @traditional_base_url)
 
-      assert request.options[:operation] == :image
-      assert Req.Request.get_header(request, "content-type") == ["application/json"]
-      assert Req.Request.get_header(request, "api-key") == ["test-api-key"]
+      assert Request.get_private(request, :operation) == :image
+      assert request_header(request, "content-type") == "application/json"
+      assert request_header(request, "api-key") == "test-api-key"
       assert request.options[:receive_timeout] == 120_000
     end
 
@@ -74,7 +78,7 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
           user: "test-user"
         )
 
-      body = request.options[:json]
+      body = decoded_request_body(request)
       assert body["size"] == "1024x1536"
       assert body["quality"] == "high"
       assert body["user"] == "test-user"
@@ -87,13 +91,13 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
           provider_options: [api_version: "2026-01-01-preview"]
         )
 
-      assert URI.to_string(request.url) =~ "api-version=2026-01-01-preview"
+      assert request.url =~ "api-version=2026-01-01-preview"
     end
 
     test "passes n and a supported output_format into the body" do
       request = prepare!(base_url: @traditional_base_url, n: 3, output_format: :jpeg)
 
-      body = request.options[:json]
+      body = decoded_request_body(request)
       assert body["n"] == 3
       assert body["output_format"] == "jpeg"
     end
@@ -113,16 +117,13 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
       assert Exception.message(error) =~ ":png or :jpeg"
     end
 
-    # The Images API rejects these with `unknown_parameter`, so they are dropped
-    # with a warning before the request goes out rather than surfacing as a
-    # provider 400; `on_unsupported: :error` upgrades the drop to a hard error.
     for {option, value} <- [seed: 42, negative_prompt: "blurry"] do
       test "drops :#{option}, which the Images API does not accept" do
         request =
           prepare!([base_url: @traditional_base_url] ++ [{unquote(option), unquote(value)}])
 
-        assert request.options[unquote(option)] == nil
-        refute Map.has_key?(request.options[:json], to_string(unquote(option)))
+        assert Keyword.get(Request.get_private(request, :options), unquote(option)) == nil
+        refute Map.has_key?(decoded_request_body(request), to_string(unquote(option)))
       end
 
       test ":#{option} with on_unsupported: :error is a hard error" do
@@ -146,14 +147,14 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
     test "translates the DALL-E :hd quality name for gpt-image deployments" do
       request = prepare!(base_url: @traditional_base_url, quality: :hd)
 
-      assert request.options[:json]["quality"] == "high"
+      assert decoded_request_body(request)["quality"] == "high"
     end
 
     test "passes the gpt-image quality tiers through as strings" do
       for quality <- [:auto, :low, :medium, :high, :xhigh, :max] do
         request = prepare!(base_url: @traditional_base_url, quality: quality)
 
-        assert request.options[:json]["quality"] == Atom.to_string(quality)
+        assert decoded_request_body(request)["quality"] == Atom.to_string(quality)
       end
     end
 
@@ -162,29 +163,31 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
         request =
           prepare!(base_url: unquote(base_url), background: :transparent, output_format: :png)
 
-        assert request.options[:json]["background"] == "transparent"
-        assert request.options[:json]["output_format"] == "png"
+        body = decoded_request_body(request)
+        assert body["background"] == "transparent"
+        assert body["output_format"] == "png"
       end
 
       test "forwards moderation for Azure to accept or reject (#{base_url})" do
         request = prepare!(base_url: unquote(base_url), moderation: :low)
 
-        assert request.options[:json]["moderation"] == "low"
+        assert decoded_request_body(request)["moderation"] == "low"
       end
 
       test "sends output_compression with JPEG output (#{base_url})" do
         request =
           prepare!(base_url: unquote(base_url), output_compression: 70, output_format: :jpeg)
 
-        assert request.options[:json]["output_compression"] == 70
-        assert request.options[:json]["output_format"] == "jpeg"
+        body = decoded_request_body(request)
+        assert body["output_compression"] == 70
+        assert body["output_format"] == "jpeg"
       end
     end
 
     test "drops output_compression for the default PNG output" do
       request = prepare!(base_url: @traditional_base_url, output_compression: 70)
 
-      refute Map.has_key?(request.options[:json], "output_compression")
+      refute Map.has_key?(decoded_request_body(request), "output_compression")
     end
 
     test "output_compression on PNG with on_unsupported: :error is a hard error" do
@@ -221,22 +224,23 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
 
     test "validates response_format against the image schema and drops :url for gpt-image" do
       request = prepare!(base_url: @traditional_base_url, response_format: :url)
+      private_opts = Request.get_private(request, :options)
 
-      refute Map.has_key?(request.options, :response_format)
-      assert request.options[:provider_options][:response_format] == nil
-      refute Map.has_key?(request.options[:json], "response_format")
+      refute Keyword.has_key?(private_opts, :response_format)
+      assert get_in(private_opts, [:provider_options, :response_format]) == nil
+      refute Map.has_key?(decoded_request_body(request), "response_format")
     end
 
     test "drops :style, which gpt-image models do not accept" do
       request = prepare!(base_url: @traditional_base_url, style: "vivid")
 
-      refute Map.has_key?(request.options[:json], "style")
+      refute Map.has_key?(decoded_request_body(request), "style")
     end
 
     test "sets a Finch pool_timeout matching the long image receive_timeout" do
       request = prepare!(base_url: @traditional_base_url)
 
-      assert request.options[:finch][:pool_timeout] == 120_000
+      assert request.options[:pool_timeout] == 120_000
     end
 
     test "resolves aspect_ratio to the nearest size the model offers" do
@@ -249,7 +253,7 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
           ] do
         request = prepare!(base_url: @traditional_base_url, aspect_ratio: ratio)
 
-        assert request.options[:json]["size"] == expected
+        assert decoded_request_body(request)["size"] == expected
       end
     end
 
@@ -257,13 +261,13 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
       request =
         prepare!(base_url: @traditional_base_url, size: "1024x1024", aspect_ratio: "16:9")
 
-      assert request.options[:json]["size"] == "1024x1024"
+      assert decoded_request_body(request)["size"] == "1024x1024"
     end
 
     test "never sends aspect_ratio on the wire" do
       request = prepare!(base_url: @traditional_base_url, aspect_ratio: "16:9")
 
-      refute Map.has_key?(request.options[:json], "aspect_ratio")
+      refute Map.has_key?(decoded_request_body(request), "aspect_ratio")
     end
 
     test "rejects a malformed aspect_ratio" do
@@ -330,8 +334,8 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
     test "uses /images/generations without api-version and puts deployment in body" do
       request = prepare!(base_url: @v1_ga_base_url)
 
-      assert URI.to_string(request.url) == "/images/generations"
-      assert request.options[:json]["model"] == "my-image-deploy"
+      assert request.url == "/images/generations"
+      assert decoded_request_body(request)["model"] == "my-image-deploy"
     end
   end
 
@@ -376,7 +380,7 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
           mask: @png_bytes
         )
 
-      assert URI.to_string(request.url) ==
+      assert request.url ==
                "/deployments/my-image-deploy/images/edits?api-version=2025-04-01-preview"
 
       parts = request.options[:form_multipart]
@@ -409,7 +413,7 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
           source_image: @png_bytes
         )
 
-      assert Req.Request.get_header(request, "content-type") == []
+      assert request_header(request, "content-type") == nil
     end
 
     test "v1 GA format keeps the deployment as the model form part" do
@@ -419,7 +423,7 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
           source_image: @png_bytes
         )
 
-      assert URI.to_string(request.url) == "/images/edits"
+      assert request.url == "/images/edits"
       assert request.options[:form_multipart][:model] == "my-image-deploy"
     end
   end
@@ -470,30 +474,27 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
     end
   end
 
-  describe "decode_response/1" do
+  describe "decode_response/2" do
     test "decodes b64_json image data into a ReqLLM.Response with image content parts" do
       request = prepare!(base_url: @traditional_base_url)
 
       image_data = @png_bytes
       body = %{"created" => 1_700_000_000, "data" => [%{"b64_json" => Base.encode64(image_data)}]}
-      response = %Req.Response{status: 200, body: body}
+      response = http_response(200, body)
 
-      {_req, decoded} = Azure.decode_response({request, response})
-
-      assert %ReqLLM.Response{} = decoded.body
-      images = ReqLLM.Response.images(decoded.body)
+      assert {:ok, %ReqLLM.Response{} = decoded} = Azure.decode_response(request, response)
+      images = ReqLLM.Response.images(decoded)
       assert [%ReqLLM.Message.ContentPart{type: :image, data: ^image_data}] = images
     end
 
     test "reports the model id and image usage metadata" do
       request = prepare!(base_url: @traditional_base_url, size: "1024x1024", quality: "high")
-
       body = %{"created" => 1_700_000_000, "data" => [%{"b64_json" => Base.encode64(@png_bytes)}]}
 
-      {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 200, body: body}})
+      assert {:ok, decoded} = Azure.decode_response(request, http_response(200, body))
 
-      assert decoded.body.model == "gpt-image-1"
-      assert %{image_usage: image_usage} = decoded.body.usage
+      assert decoded.model == "gpt-image-1"
+      assert %{image_usage: image_usage} = decoded.usage
       assert map_size(image_usage) > 0
     end
 
@@ -506,9 +507,9 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
         "usage" => %{"input_tokens" => 14, "output_tokens" => 229, "total_tokens" => 243}
       }
 
-      {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 200, body: body}})
+      assert {:ok, decoded} = Azure.decode_response(request, http_response(200, body))
 
-      usage = decoded.body.usage
+      usage = decoded.usage
       assert usage.input_tokens == 14
       assert usage.output_tokens == 229
       assert usage.total_tokens == 243
@@ -524,70 +525,67 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
         "usage" => %{"input_tokens" => 14, "output_tokens" => 229, "total_tokens" => 243}
       }
 
-      {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 200, body: body}})
-      {:ok, model} = ReqLLM.model("azure:gpt-image-1")
+      assert {:ok, decoded} = Azure.decode_response(request, http_response(200, body))
 
-      model = %{
-        model
-        | pricing: %{
-            components: [
-              %{id: "token.input", kind: "token", per: 1_000_000, rate: 5.0},
-              %{id: "token.output", kind: "token", per: 1_000_000, rate: 40.0}
-            ]
-          }
+      model = %LLMDB.Model{
+        provider: :azure,
+        id: "gpt-image-1",
+        modalities: %{input: [:text, :image], output: [:image]},
+        pricing: %{
+          currency: "USD",
+          components: [
+            %{id: "token.input", kind: "token", per: 1_000_000, rate: 5.0},
+            %{id: "token.output", kind: "token", per: 1_000_000, rate: 40.0}
+          ]
+        }
       }
 
-      assert {:ok, breakdown} = ReqLLM.Billing.calculate(decoded.body.usage, model)
+      assert {:ok, breakdown} = ReqLLM.Billing.calculate(decoded.usage, model)
       assert breakdown.total > 0
       assert breakdown.tokens > 0
     end
 
     test "a response without a usage object still reports image usage" do
       request = prepare!(base_url: @traditional_base_url, size: "1024x1024", quality: "low")
-
       body = %{"created" => 1_700_000_000, "data" => [%{"b64_json" => Base.encode64(@png_bytes)}]}
 
-      {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 200, body: body}})
+      assert {:ok, decoded} = Azure.decode_response(request, http_response(200, body))
 
-      usage = decoded.body.usage
+      usage = decoded.usage
       assert %{generated: %{count: 1}} = usage.image_usage
       refute Map.has_key?(usage, :input_tokens)
     end
 
     test "keys provider_meta under azure rather than openai" do
       request = prepare!(base_url: @traditional_base_url)
-
       body = %{"created" => 1_700_000_000, "data" => [%{"b64_json" => Base.encode64(@png_bytes)}]}
 
-      {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 200, body: body}})
+      assert {:ok, decoded} = Azure.decode_response(request, http_response(200, body))
 
-      assert %{"azure" => meta} = decoded.body.provider_meta
+      assert %{"azure" => meta} = decoded.provider_meta
       assert meta["created"] == 1_700_000_000
-      refute Map.has_key?(decoded.body.provider_meta, "openai")
+      refute Map.has_key?(decoded.provider_meta, "openai")
     end
 
     test "a non-200 2xx response still decodes as success" do
       request = prepare!(base_url: @traditional_base_url)
-
       body = %{"created" => 1_700_000_000, "data" => [%{"b64_json" => Base.encode64(@png_bytes)}]}
 
-      {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 202, body: body}})
+      assert {:ok, %ReqLLM.Response{} = decoded} =
+               Azure.decode_response(request, http_response(202, body))
 
-      assert %ReqLLM.Response{} = decoded.body
-      assert [_image] = ReqLLM.Response.images(decoded.body)
+      assert [_image] = ReqLLM.Response.images(decoded)
     end
 
     test "non-200 image responses fall through to Azure error handling" do
       request = prepare!(base_url: @traditional_base_url)
 
-      response = %Req.Response{
-        status: 400,
-        body: %{"error" => %{"message" => "Bad prompt", "code" => "invalid_prompt"}}
-      }
+      response =
+        http_response(400, %{"error" => %{"message" => "Bad prompt", "code" => "invalid_prompt"}})
 
-      {_req, error} = Azure.decode_response({request, response})
+      assert {:error, %ReqLLM.Error.API.Response{} = error} =
+               Azure.decode_response(request, response)
 
-      assert %ReqLLM.Error.API.Response{} = error
       assert error.reason =~ "Bad prompt"
     end
   end
@@ -596,30 +594,31 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
     test "accepts idle timeouts without sending them to the API" do
       for timeout <- [120_000, :infinity] do
         assert {:ok, request} =
-                 attach_image_stream(
+                 prepare_image_stream(
                    base_url: @traditional_base_url,
                    stream_idle_timeout: timeout
                  )
 
-        body = Jason.decode!(request.body)
+        body = decoded_request_body(request)
         assert body["stream"] == true
         refute Map.has_key?(body, "stream_idle_timeout")
       end
     end
 
     test "traditional format builds the deployment URL with api-version and SSE headers" do
-      {:ok, request} = attach_image_stream(base_url: @traditional_base_url)
+      {:ok, request} = prepare_image_stream(base_url: @traditional_base_url)
+      uri = Request.build_uri(request)
 
-      assert %Finch.Request{method: "POST", host: "my-resource.openai.azure.com"} = request
-      assert request.path == "/openai/deployments/my-image-deploy/images/generations"
-      assert request.query == "api-version=2025-04-01-preview"
+      assert %Request{method: :post} = request
+      assert uri.host == "my-resource.openai.azure.com"
+      assert uri.path == "/openai/deployments/my-image-deploy/images/generations"
+      assert uri.query == "api-version=2025-04-01-preview"
 
-      headers = Map.new(request.headers)
-      assert headers["api-key"] == "test-api-key"
-      assert headers["accept"] == "text/event-stream"
-      assert headers["content-type"] == "application/json"
+      assert request_header(request, "api-key") == "test-api-key"
+      assert request_header(request, "accept") == "text/event-stream"
+      assert request_header(request, "content-type") == "application/json"
 
-      body = Jason.decode!(request.body)
+      body = decoded_request_body(request)
       assert body["stream"] == true
       assert body["partial_images"] == 2
       assert body["prompt"] == "A simple red square"
@@ -629,54 +628,53 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
     end
 
     test "v1 GA format uses the flat generations path with the deployment as model" do
-      {:ok, request} = attach_image_stream(base_url: @v1_ga_base_url)
+      {:ok, request} = prepare_image_stream(base_url: @v1_ga_base_url)
+      uri = Request.build_uri(request)
 
-      assert request.path == "/openai/v1/images/generations"
-      assert request.query in [nil, ""]
+      assert uri.path == "/openai/v1/images/generations"
+      assert uri.query in [nil, ""]
 
-      body = Jason.decode!(request.body)
+      body = decoded_request_body(request)
       assert body["model"] == "my-image-deploy"
       assert body["stream"] == true
     end
 
     test "Foundry endpoints are rejected" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               attach_image_stream(base_url: @foundry_base_url)
+               prepare_image_stream(base_url: @foundry_base_url)
 
       assert message =~ "Foundry"
     end
 
     test "rejects webp output" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               attach_image_stream(base_url: @traditional_base_url, output_format: :webp)
+               prepare_image_stream(base_url: @traditional_base_url, output_format: :webp)
 
       assert message =~ "output_format"
     end
 
     test "rejects multi-image and edit requests" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: n_message}} =
-               attach_image_stream(base_url: @traditional_base_url, n: 2)
+               prepare_image_stream(base_url: @traditional_base_url, n: 2)
 
       assert n_message =~ "single image"
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: edit_message}} =
-               attach_image_stream(base_url: @traditional_base_url, source_image: "png-bytes")
+               prepare_image_stream(base_url: @traditional_base_url, source_image: "png-bytes")
 
       assert edit_message =~ "streaming image edits are not supported"
     end
 
     test "rejects chat models" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               Azure.attach_stream(
+               Azure.prepare_request(
+                 :image,
                  ReqLLM.model!("azure:gpt-4o"),
                  ReqLLM.Context.new([ReqLLM.Context.user("A simple red square")]),
-                 [
-                   api_key: "test-api-key",
-                   deployment: "my-deploy",
-                   base_url: @traditional_base_url,
-                   operation: :image
-                 ],
-                 :req_llm_finch
+                 api_key: "test-api-key",
+                 deployment: "my-deploy",
+                 base_url: @traditional_base_url,
+                 stream: true
                )
 
       assert message =~ "does not support image generation on Azure"
@@ -708,21 +706,21 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
     end
   end
 
-  defp attach_image_stream(opts) do
-    Azure.attach_stream(
+  defp prepare_image_stream(opts) do
+    Azure.prepare_request(
+      :image,
       ReqLLM.model!("azure:gpt-image-1"),
       ReqLLM.Context.new([ReqLLM.Context.user("A simple red square")]),
       Keyword.merge(
         [
           api_key: "test-api-key",
           deployment: "my-image-deploy",
-          operation: :image,
+          stream: true,
           partial_images: 2,
           quality: :low
         ],
         opts
-      ),
-      :req_llm_finch
+      )
     )
   end
 end

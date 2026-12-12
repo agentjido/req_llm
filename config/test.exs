@@ -1,7 +1,6 @@
 import Config
 
 config :llm_db,
-  compile_embed: false,
   integrity_policy: :warn,
   custom: %{
     anthropic: [
@@ -353,6 +352,7 @@ config :req_llm, :sample_text_models, ~w(
 config :req_llm, :test_sample_per_provider, 1
 
 config :req_llm,
+  fixture_capture_backend: ReqLLM.Test.FixtureCaptureBackend,
   receive_timeout: 300_000,
   stream_receive_timeout: 300_000,
   stream_pool_timeout: 300_000,

@@ -110,10 +110,11 @@ defmodule ReqLLM.RouterTest do
   test "generate_text continues through the existing provider path after routing" do
     router = %StaticRouter{model_spec: "openai:gpt-4o-mini"}
 
-    Req.Test.stub(__MODULE__.TextHTTP, fn conn ->
-      assert conn.body_params["model"] == "gpt-4o-mini"
+    ReqLLM.HTTP.Test.stub(__MODULE__.TextHTTP, fn req ->
+      body = req.body |> IO.iodata_to_binary() |> Jason.decode!()
+      assert body["model"] == "gpt-4o-mini"
 
-      Req.Test.json(conn, %{
+      ReqLLM.HTTP.Test.json(%{
         "id" => "response-1",
         "model" => "gpt-4o-mini",
         "choices" => [%{"message" => %{"role" => "assistant", "content" => "Hello"}}],
@@ -125,7 +126,7 @@ defmodule ReqLLM.RouterTest do
              ReqLLM.generate_text(router, "Hi",
                api_key: "test-key",
                routing_context: %{request_class: :interactive},
-               req_http_options: [plug: {Req.Test, __MODULE__.TextHTTP}]
+               http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__.TextHTTP}]
              )
 
     assert response.model == "gpt-4o-mini"

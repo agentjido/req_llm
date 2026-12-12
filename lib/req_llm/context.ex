@@ -28,6 +28,7 @@ defmodule ReqLLM.Context do
   This prevents sensitive prompts from leaking into logs or crash reports.
   """
 
+  alias ReqLLM.MapAccess
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.ToolCall
@@ -68,6 +69,10 @@ defmodule ReqLLM.Context do
   @doc "Return the underlying message list."
   @spec to_list(t()) :: [Message.t()]
   def to_list(%__MODULE__{messages: msgs}), do: msgs
+
+  @doc false
+  @spec tools(t()) :: [term()]
+  def tools(%__MODULE__{tools: tools}), do: tools
 
   @doc """
   Append one message or a list of messages to the context.
@@ -381,13 +386,6 @@ defmodule ReqLLM.Context do
     %Message{role: :system, content: content, metadata: meta}
   end
 
-  @deprecated "Use assistant(content, tool_calls: [...]) instead"
-  @doc "Create an assistant message with tool calls."
-  @spec assistant_with_tools([ToolCall.t()], String.t() | nil) :: Message.t()
-  def assistant_with_tools(tool_calls, text \\ nil) when is_list(tool_calls) do
-    assistant(text || "", tool_calls: tool_calls)
-  end
-
   @doc """
   Create a tool result message with tool_call_id and content.
 
@@ -456,24 +454,6 @@ defmodule ReqLLM.Context do
 
   def tool_result(tool_call_id, name, output) do
     tool_result_message(name, tool_call_id, output)
-  end
-
-  @deprecated "Use assistant(\"\", tool_calls: [{name, input}]) instead"
-  @doc "Build an assistant message with a tool call."
-  @spec assistant_tool_call(String.t(), term(), keyword()) :: Message.t()
-  def assistant_tool_call(name, input, opts \\ []) do
-    id = opts[:id]
-    meta = Keyword.get(opts, :meta, %{})
-    assistant("", tool_calls: [{name, input, id: id}], metadata: meta)
-  end
-
-  @deprecated "Use assistant(\"\", tool_calls: [...]) instead"
-  @doc "Build an assistant message with multiple tool calls."
-  @spec assistant_tool_calls([%{id: String.t(), name: String.t(), input: term()}], map()) ::
-          Message.t()
-  def assistant_tool_calls(calls, meta \\ %{}) do
-    tool_calls = Enum.map(calls, fn call -> {call.name, call.input, id: call.id} end)
-    assistant("", tool_calls: tool_calls, metadata: meta)
   end
 
   @doc """
@@ -667,44 +647,6 @@ defmodule ReqLLM.Context do
                 reason: "Invalid context: #{reason}",
                 context: [context: context]
               )
-    end
-  end
-
-  @doc """
-  Wrap a context with provider-specific tagged struct.
-
-  Takes a `ReqLLM.Context` and `ReqLLM.Model` and wraps the context
-  in the appropriate provider-specific struct for encoding/decoding.
-
-  ## Parameters
-
-    * `context` - A `ReqLLM.Context` to wrap
-    * `model` - A `ReqLLM.Model` indicating the provider
-
-  ## Returns
-
-    * Provider-specific tagged struct ready for encoding
-
-  ## Examples
-
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-      model = ReqLLM.model("anthropic:claude-3-haiku-20240307")
-      tagged = ReqLLM.Context.wrap(context, model)
-      #=> %ReqLLM.Providers.Anthropic.Context{context: context}
-
-  """
-  @spec wrap(t(), LLMDB.Model.t()) :: term()
-  def wrap(%__MODULE__{} = ctx, %LLMDB.Model{provider: provider_atom}) do
-    case ReqLLM.provider(provider_atom) do
-      {:ok, provider_mod} ->
-        if function_exported?(provider_mod, :wrap_context, 1) do
-          provider_mod.wrap_context(ctx)
-        else
-          ctx
-        end
-
-      {:error, _} ->
-        ctx
     end
   end
 
@@ -982,13 +924,10 @@ defmodule ReqLLM.Context do
   end
 
   defp convert_loose_map(%{role: :tool, tool_call_id: id, content: content} = msg)
-       when is_binary(id) and is_list(content) do
-    name = Map.get(msg, :name)
-
-    if name do
-      {:ok, tool_result(id, name, content)}
-    else
-      {:ok, tool_result(id, content)}
+       when is_binary(id) and (is_list(content) or is_binary(content)) do
+    case Map.get(msg, :name) do
+      nil -> {:ok, tool_result(id, content)}
+      name -> {:ok, tool_result(id, name, content)}
     end
   end
 
@@ -998,17 +937,6 @@ defmodule ReqLLM.Context do
     meta = Map.get(msg, :metadata, %{})
 
     {:ok, tool_result_message(name, id, output, meta)}
-  end
-
-  defp convert_loose_map(%{role: :tool, tool_call_id: id, content: content} = msg)
-       when is_binary(id) and is_binary(content) do
-    name = Map.get(msg, :name)
-
-    if name do
-      {:ok, tool_result(id, name, content)}
-    else
-      {:ok, tool_result(id, content)}
-    end
   end
 
   defp convert_loose_map(%{role: role, content: content} = msg)
@@ -1032,158 +960,70 @@ defmodule ReqLLM.Context do
   end
 
   defp convert_loose_map(%{role: role, content: content} = msg)
-       when is_binary(role) and is_list(content) do
-    convert_loose_role_list_content(
-      role,
-      content,
-      Map.get(msg, :metadata, %{}),
-      Map.get(msg, :reasoning_details),
-      Map.get(msg, :name)
-    )
-  end
-
-  defp convert_loose_map(%{role: role, content: content} = msg)
-       when is_binary(role) and is_binary(content) do
-    metadata = Map.get(msg, :metadata, %{})
-    reasoning_details = Map.get(msg, :reasoning_details)
-
-    case role do
-      "user" ->
-        {:ok, text(:user, content, metadata) |> maybe_put_name(Map.get(msg, :name))}
-
-      "assistant" ->
-        {:ok,
-         text(:assistant, content, metadata)
-         |> maybe_put_name(Map.get(msg, :name))
-         |> maybe_put_reasoning_details(reasoning_details)}
-
-      "system" ->
-        {:ok, text(:system, content, metadata) |> maybe_put_name(Map.get(msg, :name))}
-
-      _ ->
-        {:error, ReqLLM.Error.Invalid.Role.exception(role: role)}
-    end
+       when is_binary(role) and (is_binary(content) or is_list(content)) do
+    convert_loose_string_role(role, content, msg)
   end
 
   defp convert_loose_map(%{"role" => role, "content" => content} = msg)
-       when is_binary(role) and is_list(content) do
-    convert_loose_role_list_content(
-      role,
-      content,
-      Map.get(msg, "metadata", %{}),
-      Map.get(msg, "reasoning_details"),
-      Map.get(msg, "name")
-    )
-  end
-
-  defp convert_loose_map(%{"role" => role, "content" => content} = msg)
-       when is_binary(role) and is_binary(content) do
-    metadata = Map.get(msg, "metadata", %{})
-    reasoning_details = Map.get(msg, "reasoning_details")
-
-    case role do
-      "user" ->
-        {:ok, text(:user, content, metadata) |> maybe_put_name(Map.get(msg, "name"))}
-
-      "assistant" ->
-        {:ok,
-         text(:assistant, content, metadata)
-         |> maybe_put_name(Map.get(msg, "name"))
-         |> maybe_put_reasoning_details(reasoning_details)}
-
-      "system" ->
-        {:ok, text(:system, content, metadata) |> maybe_put_name(Map.get(msg, "name"))}
-
-      _ ->
-        {:error, ReqLLM.Error.Invalid.Role.exception(role: role)}
-    end
+       when is_binary(role) and (is_binary(content) or is_list(content)) do
+    convert_loose_string_role(role, content, msg)
   end
 
   defp convert_loose_map(_map), do: {:error, :invalid_loose_map}
 
-  defp to_part_list(%ContentPart{} = part), do: [part]
+  defp convert_loose_string_role(role, content, msg) do
+    case loose_string_role_atom(role) do
+      {:ok, role_atom} ->
+        metadata = MapAccess.get(msg, :metadata, %{})
+        name = MapAccess.get(msg, :name)
 
-  defp to_part_list(%{"type" => type} = part) do
-    case type do
-      "text" ->
-        text = part["text"]
+        message =
+          if is_binary(content) do
+            text(role_atom, content, metadata)
+          else
+            %Message{role: role_atom, content: to_parts(content), metadata: metadata}
+          end
+          |> maybe_put_name(name)
 
-        if is_binary(text) and text != "" do
-          [ContentPart.text(text)]
-        else
-          []
-        end
+        message =
+          if role_atom == :assistant do
+            maybe_put_reasoning_details(message, MapAccess.get(msg, :reasoning_details))
+          else
+            message
+          end
 
-      "thinking" ->
-        text = part["text"] || part["thinking"]
+        {:ok, message}
 
-        if is_binary(text) and text != "" do
-          [ContentPart.thinking(text)]
-        else
-          []
-        end
-
-      "image_url" ->
-        case url_content_part(part, "image_url") do
-          {:ok, url_part} -> [url_part]
-          :error -> []
-        end
-
-      "video_url" ->
-        case url_content_part(part, "video_url") do
-          {:ok, url_part} -> [url_part]
-          :error -> []
-        end
-
-      type when type in ["file", "file_id", "document", "image"] ->
-        case file_content_part(part) do
-          {:ok, file_part} -> [file_part]
-          :error -> []
-        end
-
-      _ ->
-        []
+      :error ->
+        {:error, ReqLLM.Error.Invalid.Role.exception(role: role)}
     end
   end
 
-  defp to_part_list(%{type: type} = part) do
-    case type do
-      :text ->
-        text = part[:text]
+  defp loose_string_role_atom("user"), do: {:ok, :user}
+  defp loose_string_role_atom("assistant"), do: {:ok, :assistant}
+  defp loose_string_role_atom("system"), do: {:ok, :system}
+  defp loose_string_role_atom(_role), do: :error
 
-        if is_binary(text) and text != "" do
-          [ContentPart.text(text)]
-        else
-          []
-        end
+  defp to_part_list(%ContentPart{} = part), do: [part]
 
-      :thinking ->
-        text = part[:text] || part[:thinking]
+  defp to_part_list(part) when is_map(part) do
+    case MapAccess.get(part, :type) do
+      type when type in [:text, "text"] ->
+        non_empty_part(MapAccess.get(part, :text), &ContentPart.text/1)
 
-        if is_binary(text) and text != "" do
-          [ContentPart.thinking(text)]
-        else
-          []
-        end
+      type when type in [:thinking, "thinking"] ->
+        text = MapAccess.get(part, :text) || MapAccess.get(part, :thinking)
+        non_empty_part(text, &ContentPart.thinking/1)
 
-      :image_url ->
-        case url_content_part(part, :image_url) do
-          {:ok, url_part} -> [url_part]
-          :error -> []
-        end
+      type when type in [:image_url, "image_url"] ->
+        wrap_optional_part(url_content_part(part, :image_url))
 
-      :video_url ->
-        case url_content_part(part, :video_url) do
-          {:ok, url_part} -> [url_part]
-          :error -> []
-        end
+      type when type in [:video_url, "video_url"] ->
+        wrap_optional_part(url_content_part(part, :video_url))
 
       type
       when type in [:file, "file", :file_id, "file_id", :document, "document", :image, "image"] ->
-        case file_content_part(part) do
-          {:ok, file_part} -> [file_part]
-          :error -> []
-        end
+        wrap_optional_part(file_content_part(part))
 
       _ ->
         []
@@ -1192,44 +1032,17 @@ defmodule ReqLLM.Context do
 
   defp to_part_list(_part), do: []
 
-  defp url_content_part(part, kind) when is_binary(kind) do
-    metadata = part["metadata"] || %{}
-    nested = part[kind]
+  defp non_empty_part(text, builder) when is_binary(text) and text != "", do: [builder.(text)]
+  defp non_empty_part(_text, _builder), do: []
 
-    url =
-      part["url"] ||
-        if(is_map(nested), do: nested["url"])
+  defp wrap_optional_part({:ok, part}), do: [part]
+  defp wrap_optional_part(:error), do: []
 
-    media_type =
-      part["media_type"] ||
-        if(is_map(nested), do: nested["media_type"])
-
-    if is_binary(url) and url != "" do
-      atom_kind = String.to_existing_atom(kind)
-
-      content_part =
-        case atom_kind do
-          :image_url -> ContentPart.image_url(url, metadata)
-          :video_url -> ContentPart.video_url(url, metadata)
-        end
-
-      {:ok, maybe_put_url_media_type(content_part, media_type)}
-    else
-      :error
-    end
-  end
-
-  defp url_content_part(part, kind) when is_atom(kind) do
-    metadata = part[:metadata] || %{}
-    nested = part[kind]
-
-    url =
-      part[:url] ||
-        if(is_map(nested), do: nested[:url])
-
-    media_type =
-      part[:media_type] ||
-        if(is_map(nested), do: nested[:media_type])
+  defp url_content_part(part, kind) when kind in [:image_url, :video_url] do
+    metadata = MapAccess.get(part, :metadata, %{})
+    nested = MapAccess.get(part, kind)
+    url = nested_map_get(part, nested, :url)
+    media_type = nested_map_get(part, nested, :media_type)
 
     if is_binary(url) and url != "" do
       content_part =
@@ -1255,27 +1068,13 @@ defmodule ReqLLM.Context do
     metadata = file_content_metadata(part)
 
     nested =
-      Map.get(part, :file) ||
-        Map.get(part, "file") ||
-        Map.get(part, :document) ||
-        Map.get(part, "document") ||
-        Map.get(part, :source) ||
-        Map.get(part, "source")
+      MapAccess.get(part, :file) ||
+        MapAccess.get(part, :document) ||
+        MapAccess.get(part, :source)
 
-    file_id =
-      Map.get(part, :file_id) ||
-        Map.get(part, "file_id") ||
-        if(is_map(nested), do: Map.get(nested, :file_id) || Map.get(nested, "file_id"))
-
-    media_type =
-      Map.get(part, :media_type) ||
-        Map.get(part, "media_type") ||
-        if(is_map(nested), do: Map.get(nested, :media_type) || Map.get(nested, "media_type"))
-
-    filename =
-      Map.get(part, :filename) ||
-        Map.get(part, "filename") ||
-        if(is_map(nested), do: Map.get(nested, :filename) || Map.get(nested, "filename"))
+    file_id = nested_map_get(part, nested, :file_id)
+    media_type = nested_map_get(part, nested, :media_type)
+    filename = nested_map_get(part, nested, :filename)
 
     if is_binary(file_id) and file_id != "" do
       file_part = ContentPart.file_id(file_id, media_type || "application/pdf", metadata)
@@ -1296,18 +1095,14 @@ defmodule ReqLLM.Context do
     end
   end
 
+  defp nested_map_get(part, nested, key) do
+    MapAccess.get(part, key) || if(is_map(nested), do: MapAccess.get(nested, key))
+  end
+
   defp file_content_data(part, nested, media_type) do
-    data =
-      Map.get(part, :file_data) ||
-        Map.get(part, "file_data") ||
-        if(is_map(nested), do: Map.get(nested, :file_data) || Map.get(nested, "file_data"))
-
-    case data do
-      data when is_binary(data) ->
-        decode_file_data(data, media_type)
-
-      _ ->
-        :error
+    case nested_map_get(part, nested, :file_data) do
+      data when is_binary(data) -> decode_file_data(data, media_type)
+      _ -> :error
     end
   end
 
@@ -1348,40 +1143,14 @@ defmodule ReqLLM.Context do
   defp maybe_put_file_filename(%ContentPart{} = part, _filename), do: part
 
   defp file_content_metadata(part) do
-    metadata = Map.get(part, :metadata) || Map.get(part, "metadata") || %{}
+    metadata = MapAccess.get(part, :metadata, %{})
 
     Enum.reduce([:title, :context, :citations], metadata, fn key, acc ->
-      value = Map.get(part, key) || Map.get(part, Atom.to_string(key))
-
-      if is_nil(value) do
-        acc
-      else
-        Map.put_new(acc, key, value)
+      case MapAccess.get(part, key) do
+        nil -> acc
+        value -> Map.put_new(acc, key, value)
       end
     end)
-  end
-
-  defp convert_loose_role_list_content(role, content, metadata, reasoning_details, name) do
-    case role do
-      "user" ->
-        {:ok,
-         %Message{role: :user, content: to_parts(content), metadata: metadata}
-         |> maybe_put_name(name)}
-
-      "assistant" ->
-        {:ok,
-         %Message{role: :assistant, content: to_parts(content), metadata: metadata}
-         |> maybe_put_name(name)
-         |> maybe_put_reasoning_details(reasoning_details)}
-
-      "system" ->
-        {:ok,
-         %Message{role: :system, content: to_parts(content), metadata: metadata}
-         |> maybe_put_name(name)}
-
-      _ ->
-        {:error, ReqLLM.Error.Invalid.Role.exception(role: role)}
-    end
   end
 
   defp maybe_add_system(context, nil), do: context

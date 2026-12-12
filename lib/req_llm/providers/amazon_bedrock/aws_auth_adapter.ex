@@ -4,20 +4,21 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter do
   @aws_auth_module :"Elixir.AWSAuth"
   @credentials_module :"Elixir.AWSAuth.Credentials"
   @event_stream_module :"Elixir.AWSAuth.EventStream"
-  @req_module :"Elixir.AWSAuth.Req"
 
   @dependency_error """
   AWS Bedrock IAM, STS, and bidirectional streaming require the ex_aws_auth dependency.
   Please add {:ex_aws_auth, "~> 1.6"} to your mix.exs dependencies.
   """
 
-  def dependency_error, do: @dependency_error
-
+  @spec ensure_available!() :: :ok
   def ensure_available! do
+    ensure_sigv4_available!()
+  end
+
+  @spec ensure_sigv4_available!() :: :ok
+  def ensure_sigv4_available! do
     ensure_loaded!(@credentials_module)
     ensure_loaded!(@aws_auth_module)
-    ensure_loaded!(@event_stream_module)
-    ensure_loaded!(@req_module)
     :ok
   end
 
@@ -37,11 +38,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter do
     is_map(value) and Map.get(value, :__struct__) == @credentials_module
   end
 
-  def attach_request(request, opts) do
-    call(@req_module, :attach, [request, opts])
-  end
-
-  def sign_authorization_header(credentials, method, url, service, opts) do
+  @spec sign_authorization_header(map(), String.t(), String.t(), String.t() | nil, keyword()) ::
+          [{String.t(), String.t()}] | %{optional(String.t()) => String.t() | [String.t()]}
+  def sign_authorization_header(credentials, method, url, service, opts \\ [])
+      when is_list(opts) do
     call(@aws_auth_module, :sign_authorization_header, [credentials, method, url, service, opts])
   end
 

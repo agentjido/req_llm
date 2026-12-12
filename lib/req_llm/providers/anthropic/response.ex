@@ -60,10 +60,28 @@ defmodule ReqLLM.Providers.Anthropic.Response do
   """
   @spec decode_response(map(), LLMDB.Model.t()) :: {:ok, ReqLLM.Response.t()} | {:error, term()}
   def decode_response(data, model) when is_map(data) do
+    with {:ok, reduction} <-
+           ReqLLM.Providers.Anthropic.ResponseBuilder.from_buffered(data, model,
+             context: %ReqLLM.Context{messages: []}
+           ) do
+      ReqLLM.Providers.Anthropic.ResponseBuilder.to_response(reduction, [])
+    end
+  end
+
+  def decode_response(_data, _model) do
+    {:error, :not_implemented}
+  end
+
+  @doc false
+  @spec buffered_output(map(), LLMDB.Model.t()) :: {[ReqLLM.StreamChunk.t()], map()}
+  def buffered_output(data, model) do
     id = Map.get(data, "id", "unknown")
     model_name = Map.get(data, "model", model.id || "unknown")
     usage = parse_usage(Map.get(data, "usage"))
-    finish_reason = parse_finish_reason(Map.get(data, "stop_reason"))
+
+    finish_reason =
+      ReqLLM.Provider.FinishReason.normalize(:anthropic_messages, Map.get(data, "stop_reason"))
+
     content_chunks = decode_content(Map.get(data, "content", []))
 
     chunks =
@@ -82,16 +100,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
         |> Map.merge(pricing_metadata(Map.get(data, "usage")))
     }
 
-    ReqLLM.Providers.Anthropic.ResponseBuilder.build_buffered_response(
-      chunks,
-      metadata,
-      context: %ReqLLM.Context{messages: []},
-      model: model
-    )
-  end
-
-  def decode_response(_data, _model) do
-    {:error, :not_implemented}
+    {chunks, metadata}
   end
 
   @doc """
@@ -526,18 +535,6 @@ defmodule ReqLLM.Providers.Anthropic.Response do
 
   defp maybe_put_tool_usage(tool_usage, _tool, _count), do: tool_usage
 
-  defp parse_finish_reason("stop"), do: :stop
-  defp parse_finish_reason("end_turn"), do: :stop
-  defp parse_finish_reason("stop_sequence"), do: :stop
-  defp parse_finish_reason("max_tokens"), do: :length
-  defp parse_finish_reason("model_context_window_exceeded"), do: :length
-  defp parse_finish_reason("tool_use"), do: :tool_calls
-  defp parse_finish_reason("pause_turn"), do: :incomplete
-  defp parse_finish_reason("refusal"), do: :content_filter
-  defp parse_finish_reason("content_filter"), do: :content_filter
-  defp parse_finish_reason(reason) when is_binary(reason), do: :unknown
-  defp parse_finish_reason(_), do: nil
-
   defp ensure_stream_state(nil), do: init_stream_state()
 
   defp ensure_stream_state(state) do
@@ -597,7 +594,9 @@ defmodule ReqLLM.Providers.Anthropic.Response do
 
   defp message_delta_chunks(data, delta) do
     stop_reason = Map.get(delta, "stop_reason")
-    finish_reason = parse_finish_reason(stop_reason) || :unknown
+
+    finish_reason =
+      ReqLLM.Provider.FinishReason.normalize(:anthropic_messages, stop_reason) || :unknown
 
     raw_usage = Map.get(data, "usage", %{})
 

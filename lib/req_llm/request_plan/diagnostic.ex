@@ -3,6 +3,7 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
 
   alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.RequestPlan
+  alias ReqLLM.RequestPlan.Input
 
   @omitted_option_keys [
     :access_token,
@@ -13,10 +14,10 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
     :compiled_schema,
     :context,
     :fixture,
+    :http_options,
     :oauth_file,
     :oauth_http_options,
     :on_finch_request,
-    :req_http_options,
     :text
   ]
 
@@ -28,7 +29,19 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
 
   def build(model_input, operation, opts) when is_list(opts) do
     with :ok <- validate_options(opts),
-         {:ok, plan} <- RequestPlan.build(model_input, operation, opts),
+         :ok <- validate_operation(operation),
+         {merged_opts, input_warnings} <-
+           ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
+         {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input),
+         {:ok, provider_module} <- ReqLLM.provider(model.provider),
+         {:ok, plan} <-
+           RequestPlan.from_input(
+             %Input{operation: operation, model: model, input: nil, options: merged_opts},
+             provider_module,
+             :declared,
+             input_warnings: input_warnings,
+             operation_policy: false
+           ),
          {:ok, normalized_options} <- normalize_options(plan.options),
          {:ok, canonical_options} <- flatten_provider_options(normalized_options),
          {:ok, translated_options, enforceable_warnings, diagnostic_warnings} <-
@@ -63,6 +76,14 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
 
   defp validate_options(opts) do
     if Keyword.keyword?(opts), do: :ok, else: invalid_parameter("options must be a keyword list")
+  end
+
+  defp validate_operation(operation) when operation in [:chat, :object], do: :ok
+
+  defp validate_operation(operation) do
+    invalid_parameter(
+      "request planning supports only :chat and :object operations, got: #{inspect(operation)}"
+    )
   end
 
   defp flatten_provider_options(opts) do
@@ -238,6 +259,9 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
 
         String.contains?(parameter, "provider option") ->
           "provider option is invalid; verify option names and types"
+
+        String.contains?(parameter, ":req_http_options") ->
+          parameter
 
         true ->
           "request plan is invalid; verify provider, operation, and transport metadata"

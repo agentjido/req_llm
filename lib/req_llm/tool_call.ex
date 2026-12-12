@@ -192,10 +192,6 @@ defmodule ReqLLM.ToolCall do
 
   def flagged_builtin?(_), do: false
 
-  @deprecated "Use flagged_builtin?/1 instead — the rename makes the flag-only semantics explicit"
-  @spec builtin_flag?(any()) :: boolean()
-  def builtin_flag?(map), do: flagged_builtin?(map)
-
   @doc """
   Sets `:builtin? => true` on `map` when `flag` is `true`; otherwise returns
   `map` unchanged. Used by stream/response builders that propagate the

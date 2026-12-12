@@ -8,7 +8,7 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
   alias ReqLLM.Providers.Google
 
   describe "file attachment support" do
-    test "encode_body handles :file ContentPart with inline_data format" do
+    test "build_body handles :file ContentPart with inline_data format" do
       file_content = "test file content"
 
       file_part = %ReqLLM.Message.ContentPart{
@@ -24,16 +24,8 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message_with_file]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       parts = user_msg["parts"]
@@ -46,7 +38,7 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
       assert Base.decode64!(part["inline_data"]["data"]) == file_content
     end
 
-    test "encode_body consumes explicitly owned Google file references" do
+    test "build_body consumes explicitly owned Google file references" do
       file_part =
         ReqLLM.Message.ContentPart.owned_file_id(
           "https://generativelanguage.googleapis.com/v1beta/files/report",
@@ -60,11 +52,9 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
         messages: [%ReqLLM.Message{role: :user, content: [file_part]}]
       }
 
-      request = %Req.Request{
-        options: [context: context, id: "gemini-1.5-flash", stream: false]
-      }
-
-      decoded = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      decoded =
+        Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+        |> decoded_request_body()
 
       assert [%{"parts" => [part]}] = decoded["contents"]
 
@@ -78,7 +68,7 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
       refute Jason.encode!(decoded) =~ "req_llm"
     end
 
-    test "encode_body handles video ContentPart with inline_data format" do
+    test "build_body handles video ContentPart with inline_data format" do
       video_content = "fake video bytes"
 
       video_part = %ReqLLM.Message.ContentPart{
@@ -94,16 +84,8 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message_with_video]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
@@ -113,7 +95,7 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
       assert Base.decode64!(part["inline_data"]["data"]) == video_content
     end
 
-    test "encode_body handles image ContentPart with inline_data format" do
+    test "build_body handles image ContentPart with inline_data format" do
       image_content = <<137, 80, 78, 71, 13, 10, 26, 10>>
 
       image_part = %ReqLLM.Message.ContentPart{
@@ -129,16 +111,8 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message_with_image]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
@@ -150,7 +124,7 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
   end
 
   describe "image_url file URI support" do
-    test "encode_body converts HTTPS image_url to fileData format" do
+    test "build_body converts HTTPS image_url to fileData format" do
       url = "https://example.com/images/photo.jpg"
 
       image_url_part = ReqLLM.Message.ContentPart.image_url(url)
@@ -162,16 +136,8 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
@@ -181,7 +147,7 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
       assert part["fileData"]["mimeType"] == "image/jpeg"
     end
 
-    test "encode_body converts HTTP image_url to fileData format" do
+    test "build_body converts HTTP image_url to fileData format" do
       url = "http://example.com/images/photo.png"
 
       image_url_part = ReqLLM.Message.ContentPart.image_url(url)
@@ -193,16 +159,8 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
@@ -212,27 +170,21 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
       assert part["fileData"]["mimeType"] == "image/png"
     end
 
-    test "encode_body converts OpenAI-format video_url to fileData format" do
+    test "build_body converts OpenAI-format video_url to fileData format" do
       url = "https://example.com/videos/clip.mp4"
 
-      mock_request = %Req.Request{
-        options: [
-          messages: [
-            %{
-              "role" => "user",
-              "content" => [
-                %{"type" => "text", "text" => "What happens in this video?"},
-                %{"type" => "video_url", "video_url" => %{"url" => url}}
-              ]
-            }
-          ],
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
+      messages = [
+        %{
+          "role" => "user",
+          "content" => [
+            %{"type" => "text", "text" => "What happens in this video?"},
+            %{"type" => "video_url", "video_url" => %{"url" => url}}
+          ]
+        }
+      ]
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", nil, messages: messages, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [_text_part, part] = user_msg["parts"]
@@ -242,7 +194,7 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
       assert part["fileData"]["mimeType"] == "video/mp4"
     end
 
-    test "encode_body converts GCS URI to fileData format" do
+    test "build_body converts GCS URI to fileData format" do
       url = "gs://my-bucket/path/to/document.pdf"
 
       image_url_part = ReqLLM.Message.ContentPart.image_url(url)
@@ -254,16 +206,8 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
@@ -273,7 +217,7 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
       assert part["fileData"]["mimeType"] == "application/pdf"
     end
 
-    test "encode_body infers mime type from URL extension" do
+    test "build_body infers mime type from URL extension" do
       test_cases = [
         {"https://example.com/file.jpg", "image/jpeg"},
         {"https://example.com/file.jpeg", "image/jpeg"},
@@ -297,16 +241,8 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
         context = %ReqLLM.Context{messages: [message]}
 
-        mock_request = %Req.Request{
-          options: [
-            context: context,
-            id: "gemini-1.5-flash",
-            stream: false
-          ]
-        }
-
-        updated_request = Google.encode_body(mock_request)
-        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+        decoded = decoded_request_body(body)
 
         [user_msg] = decoded["contents"]
         [part] = user_msg["parts"]
@@ -316,19 +252,15 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
       end
     end
 
-    test "encode_body omits mimeType for URLs with unrecognizable extensions" do
+    test "build_body omits mimeType for URLs with unrecognizable extensions" do
       url = "https://example.com/file.unknown"
       image_url_part = ReqLLM.Message.ContentPart.image_url(url)
 
       message = %ReqLLM.Message{role: :user, content: [image_url_part]}
       context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [context: context, id: "gemini-1.5-flash", stream: false]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
@@ -339,19 +271,15 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
              "mimeType should be omitted for unrecognizable extensions"
     end
 
-    test "encode_body omits mimeType for YouTube URLs" do
+    test "build_body omits mimeType for YouTube URLs" do
       url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
       image_url_part = ReqLLM.Message.ContentPart.image_url(url)
 
       message = %ReqLLM.Message{role: :user, content: [image_url_part]}
       context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [context: context, id: "gemini-1.5-flash", stream: false]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
@@ -362,7 +290,7 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
              "mimeType should be omitted for YouTube URLs so Gemini can infer it"
     end
 
-    test "encode_body strips query params when inferring mime type from URL" do
+    test "build_body strips query params when inferring mime type from URL" do
       url = "https://example.com/image.jpg?token=abc123&size=large"
 
       image_url_part = ReqLLM.Message.ContentPart.image_url(url)
@@ -374,26 +302,17 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
 
       assert part["fileData"]["mimeType"] == "image/jpeg"
-      # URL should be preserved with query params
       assert part["fileData"]["fileUri"] == url
     end
 
-    test "encode_body handles data URI format in image_url" do
+    test "build_body handles data URI format in image_url" do
       base64_data = Base.encode64("fake image data")
       url = "data:image/png;base64,#{base64_data}"
 
@@ -406,27 +325,18 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
 
-      # Data URIs should use inline_data format, not fileData
       assert Map.has_key?(part, "inline_data")
       assert part["inline_data"]["mime_type"] == "image/png"
       assert part["inline_data"]["data"] == base64_data
     end
 
-    test "encode_body returns error text for unsupported URL schemes" do
+    test "build_body returns error text for unsupported URL schemes" do
       url = "ftp://example.com/file.jpg"
 
       image_url_part = ReqLLM.Message.ContentPart.image_url(url)
@@ -438,27 +348,17 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]
 
-      # Should fall back to text with error message
       assert Map.has_key?(part, "text")
       assert part["text"] =~ "Unsupported URL scheme"
     end
 
-    test "encode_body handles malformed data URI gracefully" do
-      # Data URI without the comma separator
+    test "build_body handles malformed data URI gracefully" do
       url = "data:image/png;base64"
 
       image_url_part = ReqLLM.Message.ContentPart.image_url(url)
@@ -470,16 +370,8 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
       context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      body = Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+      decoded = decoded_request_body(body)
 
       [user_msg] = decoded["contents"]
       [part] = user_msg["parts"]

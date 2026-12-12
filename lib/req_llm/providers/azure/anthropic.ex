@@ -45,8 +45,8 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   ## Streaming
 
   Streaming is fully supported using the same SSE format as native Anthropic.
-  The parent `Azure` provider handles `attach_stream/4` for building streaming
-  requests; this module provides `decode_stream_event/2` for parsing SSE events.
+  The parent `Azure` provider handles `prepare_request/4` with `stream: true` for building
+  streaming requests; this module provides `decode_stream_event/2` for parsing SSE events.
   Usage information is automatically included in streaming responses.
   """
 
@@ -56,6 +56,9 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   alias ReqLLM.Providers.Anthropic.PlatformReasoning
 
   require Logger
+
+  @tools [stub_tools: true, tool_choice: :raw, tool_format: :strict]
+  @reasoning [unsupported: :drop_and_warn, warn_on_temperature: true]
 
   @doc """
   Pre-validates and transforms options for Claude models on Azure.
@@ -67,7 +70,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
       if ModelHelpers.adaptive_thinking_required?(model) do
         PlatformReasoning.prepare_adaptive_options(operation, model, opts)
       else
-        {maybe_translate_reasoning_params(model, opts), []}
+        {PlatformReasoning.translate_budget_reasoning(model, opts, @reasoning), []}
       end
 
     opts = warn_if_json_schema_response_format(opts)
@@ -125,14 +128,10 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   leverage Claude's tool-calling for structured JSON output.
   """
   def format_request(model_id, context, opts) do
-    operation = opts[:operation]
+    mode = AdapterHelpers.platform_structured_output_mode(opts, false)
 
     {context, opts} =
-      if operation == :object do
-        AdapterHelpers.prepare_structured_output_context(context, opts)
-      else
-        {context, opts}
-      end
+      AdapterHelpers.maybe_prepare_structured_output_context(context, opts, mode)
 
     context =
       ReqLLM.ToolCallIdCompat.apply_context_with_policy(
@@ -141,57 +140,15 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
         opts
       )
 
-    model = %{model: model_id}
-
-    body = Anthropic.Context.encode_request(context, model)
-
-    default_max_tokens = if operation == :object, do: 4096, else: 1024
-
-    body
-    |> AdapterHelpers.maybe_add_param(:max_tokens, opts[:max_tokens] || default_max_tokens)
-    |> AdapterHelpers.maybe_add_param(:temperature, opts[:temperature])
-    |> AdapterHelpers.maybe_add_param(:top_p, opts[:top_p])
-    |> AdapterHelpers.maybe_add_param(:top_k, opts[:top_k])
-    |> AdapterHelpers.maybe_add_param(:stop_sequences, opts[:stop_sequences])
+    context
+    |> Anthropic.Context.encode_request(%{model: model_id})
+    |> AdapterHelpers.put_sampling_params(opts)
     |> AdapterHelpers.maybe_add_param(:stream, opts[:stream])
     |> AdapterHelpers.maybe_add_thinking(opts)
     |> AdapterHelpers.maybe_add_output_config(opts)
-    |> maybe_add_tools(opts)
+    |> AdapterHelpers.maybe_add_platform_tools(opts, @tools)
     |> Anthropic.maybe_apply_prompt_caching(opts)
   end
-
-  defp maybe_add_tools(body, opts) do
-    tools = Keyword.get(opts, :tools, [])
-
-    tools =
-      case tools do
-        [] ->
-          AdapterHelpers.extract_stub_tools_from_messages(body)
-
-        tools when is_list(tools) ->
-          tools
-      end
-
-    case tools do
-      [] ->
-        body
-
-      tools when is_list(tools) ->
-        anthropic_tools = Enum.map(tools, &tool_to_anthropic_format/1)
-        body = Map.put(body, :tools, anthropic_tools)
-
-        case Keyword.get(opts, :tool_choice) do
-          nil -> body
-          choice -> Map.put(body, :tool_choice, choice)
-        end
-    end
-  end
-
-  defp tool_to_anthropic_format(%ReqLLM.Tool{} = tool) do
-    Anthropic.tool_to_anthropic_format(tool)
-  end
-
-  defp tool_to_anthropic_format(%{name: _, description: _, input_schema: _} = stub), do: stub
 
   defp tool_call_id_policy do
     %{
@@ -224,21 +181,11 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
       end
 
     model_id = ReqLLM.ModelId.normalize(model_id, "azure-anthropic")
-    anthropic_model = LLMDB.Model.new!(%{id: model_id, provider: :anthropic})
-
-    {:ok, response} = Anthropic.Response.decode_response(body, anthropic_model)
-    input_context = opts[:context] || %ReqLLM.Context{messages: []}
-    merged_response = ReqLLM.Context.merge_response(input_context, response)
-
-    final_response =
-      if opts[:operation] == :object do
-        AdapterHelpers.extract_and_set_object(merged_response)
-      else
-        merged_response
-      end
-
-    {:ok, final_response}
+    AdapterHelpers.decode_platform_response(body, model_id, opts, false)
   end
+
+  @doc false
+  defdelegate init_stream_state(), to: Anthropic.Response
 
   @doc """
   Decodes Server-Sent Events for streaming responses.
@@ -246,17 +193,12 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   Delegates to native Anthropic SSE event parsing since Azure uses the same
   streaming format.
   """
-  def init_stream_state do
-    Anthropic.Response.init_stream_state()
-  end
+  defdelegate decode_stream_event(event, model), to: Anthropic.Response
 
-  def decode_stream_event(event, model) do
-    Anthropic.Response.decode_stream_event(event, model)
-  end
-
-  def decode_stream_event(event, model, state) do
-    Anthropic.Response.decode_stream_event(event, model, state)
-  end
+  @doc """
+  Decodes Server-Sent Events for streaming responses with accumulated state.
+  """
+  defdelegate decode_stream_event(event, model, state), to: Anthropic.Response
 
   def flush_stream_state(state) do
     model = LLMDB.Model.new!(%{id: "azure-anthropic", provider: :anthropic})
@@ -268,9 +210,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
 
   Delegates to the native Anthropic provider.
   """
-  def extract_usage(body, model) do
-    Anthropic.extract_usage(body, model)
-  end
+  defdelegate extract_usage(body, model), to: Anthropic
 
   @doc """
   Anthropic Claude models do not support embeddings.
@@ -293,59 +233,9 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   Delegates to shared PlatformReasoning module.
   See `ReqLLM.Providers.Anthropic.PlatformReasoning.maybe_clean_thinking_after_translation/2`.
   """
-  def maybe_clean_thinking_after_translation(opts, operation) do
-    PlatformReasoning.maybe_clean_thinking_after_translation(opts, operation)
-  end
+  defdelegate maybe_clean_thinking_after_translation(opts, operation), to: PlatformReasoning
 
-  defp maybe_translate_reasoning_params(model, opts) do
-    {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-    {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
-
-    has_reasoning =
-      ModelHelpers.reasoning_enabled?(model) or ModelHelpers.adaptive_thinking_required?(model)
-
-    cond do
-      has_reasoning && reasoning_budget && is_integer(reasoning_budget) ->
-        opts
-        |> PlatformReasoning.add_reasoning_to_additional_fields(reasoning_budget, model)
-        |> ensure_min_max_tokens(reasoning_budget)
-        |> set_reasoning_temperature(model)
-
-      has_reasoning && reasoning_effort && reasoning_effort != :none ->
-        budget = Anthropic.map_reasoning_effort_to_budget(reasoning_effort)
-
-        opts
-        |> PlatformReasoning.add_reasoning_to_additional_fields(budget, model)
-        |> ensure_min_max_tokens(budget)
-        |> set_reasoning_temperature(model)
-
-      (reasoning_effort || reasoning_budget) && !has_reasoning ->
-        Logger.warning(
-          "Reasoning parameters ignored: model #{inspect(model.id)} does not support extended thinking"
-        )
-
-        opts
-
-      true ->
-        opts
-    end
-  end
-
-  defp set_reasoning_temperature(opts, model) do
-    existing_temp = Keyword.get(opts, :temperature)
-
-    if existing_temp && existing_temp != 1.0 do
-      Logger.warning(
-        "Extended thinking requires temperature=1.0 for model #{inspect(model.id)}. " <>
-          "Overriding your temperature=#{existing_temp} setting."
-      )
-    end
-
-    Keyword.put(opts, :temperature, 1.0)
-  end
-
-  defp ensure_min_max_tokens(opts, budget_tokens) do
-    min_tokens = budget_tokens + 201
-    Keyword.update(opts, :max_tokens, min_tokens, fn current -> max(current, min_tokens) end)
-  end
+  @doc false
+  @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract, do: :platform_anthropic
 end

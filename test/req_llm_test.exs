@@ -136,9 +136,9 @@ defmodule ReqLLMTest do
       assert {:ok,
               %LLMDB.Model{
                 provider: :mistral,
-                id: "mistral-small-latest",
-                provider_model_id: "mistral-small-latest"
-              } = model} = ReqLLM.model("mistral:mistral-small-latest")
+                id: "mistral-fixture-chat",
+                provider_model_id: "mistral-fixture-chat"
+              } = model} = ReqLLM.model("mistral:mistral-fixture-chat")
 
       assert get_in(model.capabilities, [:tools, :enabled]) == true
       assert get_in(model, [Access.key(:extra, %{}), :wire, :protocol]) == "openai_chat"
@@ -148,9 +148,9 @@ defmodule ReqLLMTest do
       assert {:ok,
               %LLMDB.Model{
                 provider: :mistral,
-                id: "mistral-embed",
-                provider_model_id: "mistral-embed"
-              } = model} = ReqLLM.model({:mistral, id: "mistral-embed"})
+                id: "mistral-fixture-embed",
+                provider_model_id: "mistral-fixture-embed"
+              } = model} = ReqLLM.model({:mistral, id: "mistral-fixture-embed"})
 
       assert get_in(model.capabilities, [:embeddings]) == true
     end
@@ -374,35 +374,6 @@ defmodule ReqLLMTest do
       assert {:error, :unknown_provider} = ReqLLM.generate_video("invalid:model", prompt: "x")
       assert {:error, :unknown_provider} = ReqLLM.query_video("invalid:model", "task-1")
       assert {:error, :unknown_provider} = ReqLLM.wait_video("invalid:model", "task-1")
-    end
-  end
-
-  describe "deprecated top-level streaming helpers" do
-    test "stream_text!/2 emits a warning" do
-      stream_text_fun = Function.capture(ReqLLM, :stream_text!, 2)
-
-      warning =
-        capture_io(:stderr, fn ->
-          assert :ok = stream_text_fun.("openai:gpt-4o", "Hello")
-        end)
-
-      assert warning =~ "ReqLLM.stream_text!/3 is deprecated"
-    end
-
-    test "stream_object!/3 emits a warning" do
-      stream_object_fun = Function.capture(ReqLLM, :stream_object!, 3)
-
-      warning =
-        capture_io(:stderr, fn ->
-          assert :ok =
-                   stream_object_fun.(
-                     "openai:gpt-4o",
-                     "Hello",
-                     name: [type: :string, required: true]
-                   )
-        end)
-
-      assert warning =~ "ReqLLM.stream_object!/4 is deprecated"
     end
   end
 

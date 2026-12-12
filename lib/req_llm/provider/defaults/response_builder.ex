@@ -27,97 +27,140 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
 
       {:ok, response} = Defaults.ResponseBuilder.build_response(chunks, metadata, opts)
 
+  ## Reduction
+
+  Both the streamed path (`build_response/3`) and the buffered path
+  (`from_buffered/3`, which the OpenAI Chat Completions body decoder calls)
+  reduce their chunks and metadata into one internal
+  ReqLLM.Provider.Reduction value and project it with one assembly
+  function. The differences between the two paths are selected by the
+  value's `source`: a buffered value keeps the provider block order, the
+  decoder's message metadata, object, model, and response id, and only the
+  actionable tool call markers; a streamed value keeps arrival order and
+  derives those fields from the chunks.
   """
 
   @behaviour ReqLLM.Provider.ResponseBuilder
+  @behaviour ReqLLM.Provider.Reduction
 
   alias ReqLLM.Context
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.ChunkAccumulator
+  alias ReqLLM.Provider.Defaults.OpenAIDecoder
+  alias ReqLLM.Provider.FinishReason
+  alias ReqLLM.Provider.Reduction
   alias ReqLLM.Response
   alias ReqLLM.StreamChunk
   alias ReqLLM.ToolCall
 
-  @impl true
+  @impl ReqLLM.Provider.ResponseBuilder
   @spec build_response([StreamChunk.t()], map(), keyword()) ::
           {:ok, Response.t()} | {:error, term()}
   def build_response(chunks, metadata, opts) do
-    do_build_response(chunks, metadata, opts, :stream)
+    build(chunks, metadata, opts, :stream)
   end
 
   @doc false
-  @spec build_buffered_response([StreamChunk.t()], map(), keyword()) ::
-          {:ok, Response.t()} | {:error, term()}
-  def build_buffered_response(chunks, metadata, opts) do
-    do_build_response(chunks, metadata, opts, :buffered)
-  end
+  @spec reduce_output([StreamChunk.t()], map(), keyword(), Reduction.source()) ::
+          {:ok, Reduction.t()} | {:error, term()}
+  def reduce_output(chunks, nil, opts, :stream), do: reduce_output(chunks, %{}, opts, :stream)
 
-  defp do_build_response(chunks, metadata, opts, profile) do
+  def reduce_output(chunks, metadata, opts, source) do
     context = Keyword.fetch!(opts, :context)
     model = Keyword.fetch!(opts, :model)
 
-    acc =
-      chunks
-      |> accumulator_chunks(profile)
-      |> then(&ChunkAccumulator.reduce(ChunkAccumulator.new(), &1))
+    reduction =
+      [source: source, model: model, context: context]
+      |> Reduction.new()
+      |> Reduction.reduce(chunks)
+      |> Reduction.finish(metadata)
 
-    reconstructed_tool_calls = ChunkAccumulator.finalize_tool_calls_for_response(acc)
-    normalized_tool_calls = normalize_tool_calls(reconstructed_tool_calls, profile)
+    {:ok, reduction}
+  rescue
+    error -> {:error, error}
+  end
 
-    text_content = ChunkAccumulator.finalize_text(acc)
-    thinking_content = ChunkAccumulator.finalize_thinking(acc)
+  @impl ReqLLM.Provider.Reduction
+  def from_buffered(body, model, opts) do
+    {chunks, metadata} = OpenAIDecoder.buffered_output(body, model)
+
+    reduce_output(
+      chunks,
+      metadata,
+      [context: Keyword.get(opts, :context, %Context{messages: []}), model: model],
+      :buffered
+    )
+  end
+
+  @impl ReqLLM.Provider.Reduction
+  def to_response(%Reduction{} = reduction, _opts) do
+    {:ok, assemble(reduction)}
+  rescue
+    error -> {:error, error}
+  end
+
+  defp build(chunks, metadata, opts, source) do
+    with {:ok, reduction} <- reduce_output(chunks, metadata, opts, source) do
+      to_response(reduction, opts)
+    end
+  end
+
+  defp assemble(%Reduction{source: source, model: model, metadata: metadata} = reduction) do
+    chunks = Reduction.chunks(reduction)
+    acc = accumulator(reduction, chunks)
+
+    normalized_tool_calls =
+      acc
+      |> ChunkAccumulator.finalize_tool_calls_for_response()
+      |> normalize_tool_calls(source)
 
     content_parts =
       materialize_content_parts(
-        profile,
+        source,
         chunks,
         acc,
-        text_content,
-        thinking_content,
+        ChunkAccumulator.finalize_text(acc),
+        ChunkAccumulator.finalize_thinking(acc),
         normalized_tool_calls
       )
-
-    reasoning_details = materialize_reasoning_details(profile, chunks, acc, model.provider)
 
     message = %Message{
       role: :assistant,
       content: content_parts,
       tool_calls: if(normalized_tool_calls != [], do: normalized_tool_calls),
-      metadata: materialize_message_metadata(profile, metadata),
-      reasoning_details: reasoning_details
+      metadata: materialize_message_metadata(source, metadata),
+      reasoning_details: materialize_reasoning_details(source, chunks, acc, model.provider)
     }
 
-    object = materialize_object(profile, message, metadata)
-    usage = normalize_usage_fields(metadata[:usage])
-    finish_reason = normalize_finish_reason(metadata[:finish_reason])
-    base_provider_meta = metadata[:provider_meta] || %{}
-
     provider_meta =
-      base_provider_meta
+      reduction.provider_meta
       |> put_streamed_logprobs(ChunkAccumulator.finalize_logprobs(acc))
       |> put_streamed_annotations(ChunkAccumulator.finalize_annotations(acc))
 
-    base_response = %Response{
-      id: materialize_response_id(profile, metadata),
-      model: materialize_model(profile, metadata, model),
-      context: context,
+    Context.merge_response(reduction.context, %Response{
+      id: materialize_response_id(source, metadata),
+      model: materialize_model(source, metadata, model),
+      context: reduction.context,
       message: message,
-      object: object,
+      object: materialize_object(source, message, metadata),
       stream?: false,
       stream: nil,
-      usage: usage,
-      finish_reason: finish_reason,
+      usage: normalize_usage_fields(reduction.usage),
+      finish_reason: FinishReason.normalize(:chunk_metadata, metadata[:finish_reason]),
       provider_meta: provider_meta,
       error: nil
-    }
-
-    merged_response = Context.merge_response(context, base_response)
-
-    {:ok, merged_response}
-  rescue
-    error -> {:error, error}
+    })
   end
+
+  defp accumulator(%Reduction{source: :buffered}, chunks) do
+    ChunkAccumulator.reduce(
+      ChunkAccumulator.new(),
+      Enum.map(chunks, &restore_buffered_tool_arguments/1)
+    )
+  end
+
+  defp accumulator(%Reduction{accumulator: acc}, _chunks), do: acc
 
   defp put_streamed_logprobs(provider_meta, []), do: provider_meta
 
@@ -155,46 +198,46 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
 
   def normalize_tool_calls(_), do: []
 
-  defp normalize_tool_calls(tool_calls, profile) when is_list(tool_calls) do
-    Enum.map(tool_calls, &normalize_tool_call(&1, profile))
+  defp normalize_tool_calls(tool_calls, source) when is_list(tool_calls) do
+    Enum.map(tool_calls, &normalize_tool_call(&1, source))
   end
 
-  defp normalize_tool_calls(_tool_calls, _profile), do: []
+  defp normalize_tool_calls(_tool_calls, _source), do: []
 
-  defp normalize_tool_call(%ToolCall{} = call, _profile), do: call
+  defp normalize_tool_call(%ToolCall{} = call, _source), do: call
 
-  defp normalize_tool_call(%{id: id, name: name, arguments: args} = m, profile) do
+  defp normalize_tool_call(%{id: id, name: name, arguments: args} = m, source) do
     constructor =
       if ToolCall.flagged_builtin?(m), do: &ToolCall.new_builtin/3, else: &ToolCall.new/3
 
     constructor.(id, name, encode_tool_args(args))
-    |> put_tool_call_metadata(m, profile)
+    |> put_tool_call_metadata(m, source)
   end
 
-  defp normalize_tool_call(%{"id" => id, "name" => name, "arguments" => args} = m, profile) do
+  defp normalize_tool_call(%{"id" => id, "name" => name, "arguments" => args} = m, source) do
     constructor =
       if ToolCall.flagged_builtin?(m), do: &ToolCall.new_builtin/3, else: &ToolCall.new/3
 
     constructor.(id, name, encode_tool_args(args))
-    |> put_tool_call_metadata(m, profile)
+    |> put_tool_call_metadata(m, source)
   end
 
-  defp normalize_tool_call(other, profile) when is_map(other) do
+  defp normalize_tool_call(other, source) when is_map(other) do
     constructor =
       if ToolCall.flagged_builtin?(other), do: &ToolCall.new_builtin/3, else: &ToolCall.new/3
 
     constructor.(other[:id], other[:name], encode_tool_args(other[:arguments]))
-    |> put_tool_call_metadata(other, profile)
+    |> put_tool_call_metadata(other, source)
   end
 
   # Buffered responses keep only the markers the caller acts on: the
   # async flag, the provider status of a builtin call (so a failed
   # `web_search_call` reaches the OTel tool span as an error), and the flag
   # for arguments that were not a JSON object (normalized to `{}`).
-  defp put_tool_call_metadata(%ToolCall{} = call, source, :buffered) do
+  defp put_tool_call_metadata(%ToolCall{} = call, raw, :buffered) do
     ToolCall.put_metadata(
       call,
-      Map.take(ToolCall.metadata(source), [
+      Map.take(ToolCall.metadata(raw), [
         :async,
         "async",
         :invalid_arguments,
@@ -209,8 +252,8 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     )
   end
 
-  defp put_tool_call_metadata(%ToolCall{} = call, source, _profile) do
-    ToolCall.put_metadata(call, ToolCall.metadata(source))
+  defp put_tool_call_metadata(%ToolCall{} = call, raw, _source) do
+    ToolCall.put_metadata(call, ToolCall.metadata(raw))
   end
 
   defp encode_tool_args(args) when is_binary(args), do: args
@@ -304,12 +347,6 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     String.starts_with?(trimmed, "{") and String.ends_with?(trimmed, "}")
   end
 
-  defp accumulator_chunks(chunks, :buffered) do
-    Enum.map(chunks, &restore_buffered_tool_arguments/1)
-  end
-
-  defp accumulator_chunks(chunks, _profile), do: chunks
-
   defp restore_buffered_tool_arguments(
          %StreamChunk{
            type: :tool_call,
@@ -356,7 +393,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     end)
   end
 
-  defp materialize_content_parts(_profile, _chunks, acc, text, thinking, tool_calls) do
+  defp materialize_content_parts(_source, _chunks, acc, text, thinking, tool_calls) do
     if ChunkAccumulator.ordered_content?(acc) do
       ChunkAccumulator.finalize_ordered_content(acc)
     else
@@ -371,7 +408,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     end
   end
 
-  defp materialize_reasoning_details(_profile, chunks, acc, provider) do
+  defp materialize_reasoning_details(_source, chunks, acc, provider) do
     case ChunkAccumulator.finalize_reasoning_details(acc) do
       [] -> extract_reasoning_from_thinking_chunks(chunks, provider)
       details -> details
@@ -382,10 +419,10 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     Map.get(metadata, :message_metadata, %{})
   end
 
-  defp materialize_message_metadata(_profile, metadata), do: build_message_metadata(metadata)
+  defp materialize_message_metadata(_source, metadata), do: build_message_metadata(metadata)
 
   defp materialize_object(:buffered, _message, metadata), do: Map.get(metadata, :object)
-  defp materialize_object(_profile, message, _metadata), do: extract_object_from_message(message)
+  defp materialize_object(_source, message, _metadata), do: extract_object_from_message(message)
 
   defp materialize_model(:buffered, metadata, model) do
     case Map.fetch(metadata, :response_model) do
@@ -394,7 +431,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     end
   end
 
-  defp materialize_model(_profile, _metadata, model), do: model.id
+  defp materialize_model(_source, _metadata, model), do: model.id
 
   defp materialize_response_id(:buffered, metadata) do
     case Map.fetch(metadata, :response_id) do
@@ -403,7 +440,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     end
   end
 
-  defp materialize_response_id(_profile, metadata) do
+  defp materialize_response_id(_source, metadata) do
     metadata[:response_id] || generate_response_id()
   end
 
@@ -446,25 +483,6 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     |> Map.put_new(:cached_tokens, Map.get(usage, :cached_input, 0))
     |> Map.put_new(:reasoning_tokens, Map.get(usage, :reasoning, 0))
   end
-
-  # Normalize finish_reason to atoms (providers may emit strings)
-  # Uses explicit mapping to avoid atom table exhaustion from untrusted input
-  defp normalize_finish_reason(nil), do: nil
-  defp normalize_finish_reason(reason) when is_atom(reason), do: reason
-  defp normalize_finish_reason("stop"), do: :stop
-  defp normalize_finish_reason("completed"), do: :stop
-  defp normalize_finish_reason("tool_calls"), do: :tool_calls
-  defp normalize_finish_reason("length"), do: :length
-  defp normalize_finish_reason("max_tokens"), do: :length
-  defp normalize_finish_reason("max_output_tokens"), do: :length
-  defp normalize_finish_reason("content_filter"), do: :content_filter
-  defp normalize_finish_reason("tool_use"), do: :tool_calls
-  defp normalize_finish_reason("end_turn"), do: :stop
-  defp normalize_finish_reason("error"), do: :error
-  defp normalize_finish_reason("cancelled"), do: :cancelled
-  defp normalize_finish_reason("incomplete"), do: :incomplete
-  # Fallback to :unknown for any unrecognized values to prevent atom table exhaustion
-  defp normalize_finish_reason(_other), do: :unknown
 
   defp extract_reasoning_from_thinking_chunks(chunks, provider) do
     thinking_chunks =

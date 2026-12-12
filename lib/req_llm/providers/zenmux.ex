@@ -45,7 +45,13 @@ defmodule ReqLLM.Providers.Zenmux do
     default_base_url: "https://zenmux.ai/api/v1",
     default_env_key: "ZENMUX_API_KEY"
 
-  import ReqLLM.Provider.Utils, only: [maybe_put: 3]
+  import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1, maybe_put: 3]
+
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.OpenAICompatReasoning
+  alias ReqLLM.Provider.StructuredOutput
 
   @provider_schema [
     provider: [
@@ -82,40 +88,8 @@ defmodule ReqLLM.Providers.Zenmux do
   """
   @impl ReqLLM.Provider
   def prepare_request(:object, model_spec, prompt, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
-    opts_with_tool =
-      opts
-      |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-      |> Keyword.put(:tool_choice, %{type: "function", function: %{name: "structured_output"}})
-
-    opts_with_tokens =
-      opts_with_tool
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
-      |> then(fn opts ->
-        case Keyword.get(opts, :max_tokens) do
-          tokens when is_integer(tokens) and tokens < 200 -> Keyword.put(opts, :max_tokens, 200)
-          _tokens -> opts
-        end
-      end)
-
-    opts_with_operation = Keyword.put(opts_with_tokens, :operation, :object)
-
-    ReqLLM.Provider.Defaults.prepare_request(
-      __MODULE__,
-      :chat,
-      model_spec,
-      prompt,
-      opts_with_operation
-    )
+    opts_with_tool = StructuredOutput.inject_tool(opts, model_spec, min_max_tokens: 200)
+    Defaults.prepare_request(__MODULE__, :chat, model_spec, prompt, opts_with_tool)
   end
 
   def prepare_request(:embedding, _model_spec, _input, _opts) do
@@ -124,12 +98,13 @@ defmodule ReqLLM.Providers.Zenmux do
     {:error,
      ReqLLM.Error.Invalid.Parameter.exception(
        parameter:
-         "operation: :embedding not supported by #{inspect(__MODULE__)}. Supported operations: #{inspect(supported_operations)}"
+         "operation: :embedding not supported by #{inspect(__MODULE__)}. " <>
+           "Supported operations: #{inspect(supported_operations)}"
      )}
   end
 
   def prepare_request(operation, model_spec, input, opts) do
-    ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
+    Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
   end
 
   @impl ReqLLM.Provider
@@ -166,7 +141,7 @@ defmodule ReqLLM.Providers.Zenmux do
   end
 
   @doc """
-  Custom body encoding that adds Zenmux-specific extensions to the default OpenAI-compatible format.
+  Custom body builder adding Zenmux-specific extensions to the default OpenAI-compatible format.
 
   Adds support for Zenmux routing and configuration parameters:
   - provider (routing configuration)
@@ -178,21 +153,10 @@ defmodule ReqLLM.Providers.Zenmux do
   - max_completion_tokens (replaces max_tokens)
   """
   @impl ReqLLM.Provider
-  def encode_body(request) do
-    body = build_body(request)
-    ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
-  end
-
-  @impl ReqLLM.Provider
-  def build_body(request) do
-    body = ReqLLM.Provider.Defaults.default_build_body(request)
-
-    tool_choice_opt =
-      cond do
-        is_map(request.options) -> Map.get(request.options, :tool_choice)
-        Keyword.keyword?(request.options) -> Keyword.get(request.options, :tool_choice)
-        true -> nil
-      end
+  def build_body(operation, model, input, opts) do
+    body = Defaults.default_build_body(operation, model, input, opts)
+    provider_opts = opts[:provider_options] || []
+    tool_choice_opt = opts[:tool_choice]
 
     body =
       if !Map.has_key?(body, :tool_choice) and tool_choice_opt do
@@ -203,14 +167,23 @@ defmodule ReqLLM.Providers.Zenmux do
 
     body
     |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
-    |> maybe_put(:max_completion_tokens, request.options[:max_completion_tokens])
-    |> maybe_put(:provider, request.options[:provider])
-    |> maybe_put(:model_routing_config, request.options[:model_routing_config])
-    |> maybe_put(:reasoning, request.options[:reasoning])
-    |> maybe_put(:web_search_options, request.options[:web_search_options])
-    |> maybe_put(:verbosity, request.options[:verbosity])
-    |> maybe_put(:reasoning_effort, request.options[:reasoning_effort])
-    |> add_stream_options(request.options)
+    |> maybe_put(
+      :max_completion_tokens,
+      opts[:max_completion_tokens] || provider_opts[:max_completion_tokens]
+    )
+    |> maybe_put(:provider, opts[:provider] || provider_opts[:provider])
+    |> maybe_put(
+      :model_routing_config,
+      opts[:model_routing_config] || provider_opts[:model_routing_config]
+    )
+    |> maybe_put(:reasoning, opts[:reasoning] || provider_opts[:reasoning])
+    |> maybe_put(
+      :web_search_options,
+      opts[:web_search_options] || provider_opts[:web_search_options]
+    )
+    |> maybe_put(:verbosity, opts[:verbosity] || provider_opts[:verbosity])
+    |> maybe_put(:reasoning_effort, opts[:reasoning_effort])
+    |> add_stream_options(opts)
   end
 
   defp add_stream_options(body, request_options) do
@@ -222,136 +195,31 @@ defmodule ReqLLM.Providers.Zenmux do
   end
 
   @impl ReqLLM.Provider
-  def decode_response({req, resp} = args) do
-    case resp.status do
-      200 ->
-        body = ensure_parsed_body(resp.body)
+  def decode_response(%Request{} = req, %HTTPResponse{status: 200} = resp) do
+    body = ensure_parsed_body(resp.body)
+    reasoning_details = OpenAICompatReasoning.extract_reasoning_details(body)
+    body_with_tool_calls = OpenAICompatReasoning.apply_deepseek_tool_calls(body)
 
-        reasoning_details = extract_reasoning_details(body)
+    case Defaults.default_decode_response(req, %{resp | body: body_with_tool_calls}) do
+      {:ok, decoded} ->
+        {:ok, OpenAICompatReasoning.attach_to_response(decoded, reasoning_details)}
 
-        body_with_tool_calls =
-          case extract_deepseek_tool_calls(body) do
-            {:ok, updated_body} -> updated_body
-            :no_tool_calls -> body
-          end
-
-        {req, resp_with_decoded} =
-          ReqLLM.Provider.Defaults.default_decode_response(
-            {req, %{resp | body: body_with_tool_calls}}
-          )
-
-        updated_resp = attach_reasoning_details_to_response(resp_with_decoded, reasoning_details)
-
-        {req, updated_resp}
-
-      _ ->
-        ReqLLM.Provider.Defaults.default_decode_response(args)
+      {:error, _reason} = error ->
+        error
     end
   end
 
-  defp extract_deepseek_tool_calls(body) when is_map(body) do
-    with %{"choices" => [first_choice | _]} <- body,
-         %{"message" => %{"reasoning" => reasoning}} when is_binary(reasoning) <- first_choice do
-      case parse_deepseek_tool_calls(reasoning) do
-        [] ->
-          :no_tool_calls
-
-        tool_calls ->
-          updated_message =
-            first_choice["message"]
-            |> Map.put("tool_calls", tool_calls)
-            |> Map.update("content", "", fn content ->
-              if content == "", do: clean_reasoning_text(reasoning), else: content
-            end)
-
-          updated_choice = Map.put(first_choice, "message", updated_message)
-          updated_choices = [updated_choice | tl(body["choices"])]
-          updated_body = Map.put(body, "choices", updated_choices)
-
-          {:ok, updated_body}
-      end
-    else
-      _ -> :no_tool_calls
-    end
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
+    Defaults.default_decode_response(req, resp)
   end
 
-  defp extract_deepseek_tool_calls(_), do: :no_tool_calls
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(_model), do: :zenmux_reasoning
 
-  defp parse_deepseek_tool_calls(reasoning) do
-    ~r/<｜tool▁call▁begin｜>([^<]+)<｜tool▁sep｜>({[^}]+})<｜tool▁call▁end｜>/
-    |> Regex.scan(reasoning, capture: :all_but_first)
-    |> Enum.with_index()
-    |> Enum.map(fn {[name, args_json], index} ->
-      %{
-        "id" => "call_#{index}",
-        "type" => "function",
-        "function" => %{
-          "name" => name,
-          "arguments" => args_json
-        }
-      }
-    end)
-  end
-
-  defp clean_reasoning_text(reasoning) do
-    reasoning
-    |> String.replace(~r/<｜tool▁call▁begin｜>.*?<｜tool▁call▁end｜>/s, "")
-    |> String.trim()
-  end
-
-  defp extract_reasoning_details(body) when is_map(body) do
-    with %{"choices" => [first_choice | _]} <- body,
-         %{"message" => %{"reasoning_details" => details}} when is_list(details) <- first_choice do
-      if Enum.all?(details, &is_map/1) do
-        details
-      end
-    else
-      _ -> nil
-    end
-  end
-
-  defp extract_reasoning_details(_), do: nil
-
-  defp attach_reasoning_details_to_response(resp, nil), do: resp
-
-  defp attach_reasoning_details_to_response(%Req.Response{body: body} = resp, details)
-       when is_struct(body, ReqLLM.Response) do
-    case body.message do
-      nil ->
-        resp
-
-      message ->
-        updated_message = Map.put(message, :reasoning_details, details)
-
-        updated_context =
-          case body.context.messages do
-            [] ->
-              %{body.context | messages: [updated_message]}
-
-            msgs ->
-              {init, [last]} = Enum.split(msgs, -1)
-
-              if is_struct(last, ReqLLM.Message) and last.role == message.role do
-                updated_last = Map.put(last, :reasoning_details, details)
-                %{body.context | messages: init ++ [updated_last]}
-              else
-                %{body.context | messages: msgs}
-              end
-          end
-
-        updated_body = %{body | message: updated_message, context: updated_context}
-        %{resp | body: updated_body}
-    end
-  end
-
-  defp attach_reasoning_details_to_response(resp, _details), do: resp
-
-  defp ensure_parsed_body(body) when is_binary(body) do
-    case Jason.decode(body) do
-      {:ok, parsed} -> parsed
-      {:error, _} -> body
-    end
-  end
-
-  defp ensure_parsed_body(body), do: body
+  @doc false
+  @spec resolved_request_reasoning_contract(term(), term()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
+  def resolved_request_reasoning_contract(_model_family, body),
+    do: ReqLLM.Telemetry.Reasoning.body_contract(body, zenmux_reasoning: :zenmux_reasoning)
 end

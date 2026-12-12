@@ -23,24 +23,22 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
   end
 
   describe "request preparation & pipeline wiring" do
-    test "attach_stream adds beta header for web_fetch server tool" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+    test "streaming prepare_request adds beta header for web_fetch server tool" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Fetch example.com")])
 
-      {:ok, finch_request} =
-        Anthropic.attach_stream(
-          model,
-          context,
-          [api_key: "anthropic-test-key", provider_options: [web_fetch: %{max_uses: 1}]],
-          nil
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, context,
+          api_key: "anthropic-test-key",
+          stream: true,
+          provider_options: [web_fetch: %{max_uses: 1}]
         )
 
-      headers = Map.new(finch_request.headers)
-      assert headers["anthropic-beta"] == "tools-2024-05-16"
+      assert request_header(request, "anthropic-beta") == "tools-2024-05-16"
     end
 
-    test "attach_stream adds files beta header for uploaded file references" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+    test "streaming prepare_request adds files beta header for uploaded file references" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
         ReqLLM.Context.new([
@@ -50,31 +48,38 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
           ])
         ])
 
-      {:ok, finch_request} =
-        Anthropic.attach_stream(model, context, [api_key: "anthropic-test-key"], nil)
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, context,
+          api_key: "anthropic-test-key",
+          stream: true
+        )
 
-      headers = Map.new(finch_request.headers)
-      assert headers["anthropic-beta"] == "files-api-2025-04-14"
+      assert request_header(request, "anthropic-beta") == "files-api-2025-04-14"
     end
 
-    test "attach_stream defaults max_tokens from model output limit" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+    test "streaming prepare_request defaults max_tokens from model output limit" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Write a detailed answer")])
 
-      {:ok, finch_request} = Anthropic.attach_stream(model, context, [api_key: "test-key"], nil)
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, context, api_key: "test-key", stream: true)
 
-      body = Jason.decode!(finch_request.body)
+      body = decoded_request_body(request)
       assert body["max_tokens"] == model.limits.output
     end
 
-    test "attach_stream preserves explicit max_tokens" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+    test "streaming prepare_request preserves explicit max_tokens" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Write a detailed answer")])
 
-      {:ok, finch_request} =
-        Anthropic.attach_stream(model, context, [api_key: "test-key", max_tokens: 123], nil)
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, context,
+          api_key: "test-key",
+          max_tokens: 123,
+          stream: true
+        )
 
-      body = Jason.decode!(finch_request.body)
+      body = decoded_request_body(request)
       assert body["max_tokens"] == 123
     end
   end
@@ -141,7 +146,7 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
     end
 
     test "a message_delta carries the provider's stop_reason on its terminal chunk" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       event = %{
         data: %{
@@ -167,7 +172,7 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
 
     test "a streamed paused turn reports its stop_reason in the stream's provider_meta" do
       Process.flag(:trap_exit, true)
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       server =
         ReqLLM.Test.StreamServerHelpers.start_server(
@@ -211,7 +216,7 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
     end
 
     test "decode_stream_event returns keepalive meta chunk for ping events" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       event = %{data: %{"type" => "ping"}}
 
       assert [%ReqLLM.StreamChunk{} = chunk] = Anthropic.decode_stream_event(event, model)
@@ -357,7 +362,7 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
     end
 
     test "empty streamed tool arguments do not report lost args" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = %ReqLLM.Context{messages: []}
 
       events = [

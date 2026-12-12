@@ -216,8 +216,8 @@ defmodule ReqLLM.StreamChunk do
   ## Warning
 
   The `metadata` field contains provider-specific keys that may be merged or transformed
-  when chunks are processed by `ReqLLM.Response.join_stream/1`. Provider-specific keys
-  should not be relied upon for application logic.
+  when chunks are assembled into a response (for example, by `ReqLLM.StreamResponse.to_response/1`).
+  Provider-specific keys should not be relied upon for application logic.
 
   ## Parameters
 

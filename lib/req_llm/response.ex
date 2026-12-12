@@ -31,6 +31,7 @@ defmodule ReqLLM.Response do
 
   """
 
+  alias ReqLLM.MapAccess
   alias ReqLLM.Message
   alias ReqLLM.Response.OutputItem
   alias ReqLLM.ToolCall
@@ -372,9 +373,10 @@ defmodule ReqLLM.Response do
       |> Map.get(:finish_reason)
 
     normalized_finish_reason =
-      raw_finish_reason
-      |> reason_to_string_for_classify()
-      |> normalize_finish_reason_for_classify()
+      ReqLLM.Provider.FinishReason.normalize(
+        :chunk_metadata,
+        reason_to_string_for_classify(raw_finish_reason)
+      )
 
     actionable_tool_calls = Enum.reject(normalized_tool_calls, &ToolCall.flagged_builtin?/1)
 
@@ -476,76 +478,6 @@ defmodule ReqLLM.Response do
   def ok?(%__MODULE__{error: _error}), do: false
 
   @doc """
-  Create a stream of text content chunks from a streaming response.
-
-  Only yields content from :content type stream chunks, filtering out
-  metadata and other chunk types.
-
-  ## Examples
-
-      response
-      |> ReqLLM.Response.text_stream()
-      |> Stream.each(&IO.write/1)
-      |> Stream.run()
-
-  """
-  @spec text_stream(t()) :: Enumerable.t()
-  def text_stream(%__MODULE__{stream?: false}), do: []
-  def text_stream(%__MODULE__{stream: nil}), do: []
-
-  def text_stream(%__MODULE__{stream: stream}) do
-    stream
-    |> Stream.filter(&(&1.type == :content))
-    |> Stream.map(& &1.text)
-  end
-
-  # ---------- Stream Helpers ----------
-
-  @doc """
-  Create a stream of structured objects from a streaming response.
-
-  Only yields valid objects from tool call stream chunks, filtering out
-  metadata and other chunk types.
-
-  ## Examples
-
-      response
-      |> ReqLLM.Response.object_stream()
-      |> Stream.each(&IO.inspect/1)
-      |> Stream.run()
-
-  """
-  @spec object_stream(t()) :: Enumerable.t()
-  def object_stream(%__MODULE__{stream?: false}), do: []
-  def object_stream(%__MODULE__{stream: nil}), do: []
-
-  def object_stream(%__MODULE__{stream: stream}) do
-    stream
-    |> Stream.filter(&(&1.type == :tool_call))
-    |> Stream.filter(&(&1.name == "structured_output"))
-    |> Stream.map(& &1.arguments)
-  end
-
-  @doc """
-  Materialize a streaming response into a complete response.
-
-  Consumes the entire stream, builds the complete message, and returns
-  a new response with the stream consumed and message populated.
-
-  ## Examples
-
-      {:ok, complete_response} = ReqLLM.Response.join_stream(streaming_response)
-
-  """
-  @spec join_stream(t()) :: {:ok, t()} | {:error, term()}
-  def join_stream(%__MODULE__{stream?: false} = response), do: {:ok, response}
-  def join_stream(%__MODULE__{stream: nil} = response), do: {:ok, response}
-
-  def join_stream(%__MODULE__{stream: stream} = response) do
-    ReqLLM.Response.Stream.join(stream, response)
-  end
-
-  @doc """
   Decode provider response data into a canonical ReqLLM.Response.
 
   This is a façade function that accepts raw provider data and a model specification,
@@ -590,114 +522,57 @@ defmodule ReqLLM.Response do
           raw_data
         end
 
-      fixture_request = %Req.Request{
-        private: %{req_llm_model: model},
-        options: %{model: model.id}
-      }
+      http_request =
+        ReqLLM.HTTP.Request.new(
+          method: :post,
+          options: %{model: model.id, operation: :chat},
+          private: %{
+            model: model,
+            req_llm_model: model,
+            operation: :chat,
+            context: %ReqLLM.Context{messages: []}
+          }
+        )
 
-      fixture_response = %Req.Response{body: wrapped_data, status: 200}
-      {_req, result} = provider_mod.decode_response({fixture_request, fixture_response})
+      http_response = ReqLLM.HTTP.Response.new(status: 200, body: wrapped_data)
 
-      case result do
-        %Req.Response{body: %ReqLLM.Response{}} = resp ->
-          {_req, final_resp} = ReqLLM.Step.Usage.handle({fixture_request, resp})
-          {:ok, final_resp.body}
+      case provider_mod.decode_response(http_request, http_response) do
+        {:ok, %__MODULE__{} = decoded} ->
+          {:ok, attach_decoded_usage(decoded, wrapped_data, model, http_request)}
 
-        error ->
-          {:error, error}
+        {:ok, other} ->
+          {:ok, other}
+
+        {:error, reason} ->
+          {:error, reason}
       end
     end
   end
 
-  @doc """
-  Decode provider response data into a Response with structured object.
+  defp attach_decoded_usage(%__MODULE__{usage: response_usage} = decoded, raw_data, model, req)
+       when is_map(response_usage) do
+    base_context = ReqLLM.HTTP.Request.get_private(req, :req_llm_pricing_context)
 
-  Similar to decode_response/2 but specifically for object generation responses.
-  Extracts the structured object from tool calls and validates it against the schema.
+    pricing_ctx =
+      ReqLLM.Usage.Pipeline.pricing_context(
+        model,
+        {:buffered, raw_data},
+        base_context,
+        fn -> {ReqLLM.HTTP.Request.build_url(req), req.body} end
+      )
 
-  ## Parameters
+    with {:ok, usage} <- ReqLLM.Usage.Pipeline.extract(raw_data, model, :chat),
+         {:ok, cost_breakdown} <- ReqLLM.Usage.Pipeline.cost(usage, model, pricing_ctx) do
+      updated_usage =
+        ReqLLM.Usage.Pipeline.buffered_response_usage(response_usage, usage, cost_breakdown)
 
-    * `raw_data` - Raw provider response data
-    * `model_spec` - Model specification (supports all formats from ReqLLM.model/1)
-    * `schema` - Schema definition for validation
-
-  ## Returns
-
-    * `{:ok, %ReqLLM.Response{}}` with object field populated on success
-    * `{:error, reason}` on failure
-
-  """
-  @spec decode_object(
-          term(),
-          ReqLLM.model_input(),
-          keyword()
-        ) ::
-          {:ok, t()} | {:error, term()}
-  def decode_object(raw_data, model_spec, schema) do
-    with {:ok, response} <- decode_response(raw_data, model_spec),
-         {:ok, object} <- extract_object_from_response(response, schema) do
-      {:ok, %{response | object: object}}
+      %{decoded | usage: updated_usage}
+    else
+      _ -> decoded
     end
   end
 
-  @doc """
-  Decode provider streaming response data into a Response with object stream.
-
-  Similar to decode_response/2 but for streaming object generation.
-  The response will contain a stream of structured objects.
-
-  ## Parameters
-
-    * `raw_data` - Raw provider streaming response data
-    * `model_spec` - Model specification (supports all formats from ReqLLM.model/1)
-    * `schema` - Schema definition for validation
-
-  ## Returns
-
-    * `{:ok, %ReqLLM.Response{}}` with stream populated on success
-    * `{:error, reason}` on failure
-
-  """
-  @spec decode_object_stream(
-          term(),
-          ReqLLM.model_input(),
-          keyword()
-        ) ::
-          {:ok, t()} | {:error, term()}
-  def decode_object_stream(raw_data, model_spec, _schema) do
-    decode_response(raw_data, model_spec)
-  end
-
-  # Helper function to extract structured object from tool calls
-  defp extract_object_from_response(response, schema) do
-    case tool_calls(response) do
-      [] ->
-        {:error, %ReqLLM.Error.API.Response{reason: "No structured output found in response"}}
-
-      tool_calls ->
-        # Find the structured_output tool call
-        case Enum.find(tool_calls, &(&1.name == "structured_output")) do
-          nil ->
-            {:error, %ReqLLM.Error.API.Response{reason: "No structured_output tool call found"}}
-
-          %{arguments: object} ->
-            # Validate the extracted object against the original schema
-            case ReqLLM.Schema.validate(object, schema) do
-              {:ok, _validated_data} ->
-                {:ok, object}
-
-              {:error, validation_error} ->
-                {:error,
-                 %ReqLLM.Error.API.Response{
-                   reason:
-                     "Structured output failed schema validation: #{Exception.message(validation_error)}",
-                   status: 422,
-                   response_body: object
-                 }}
-            end
-        end
-    end
-  end
+  defp attach_decoded_usage(decoded, _raw_data, _model, _req), do: decoded
 
   @doc """
   Extracts the structured object from a Response. Evaluation responses contain
@@ -738,31 +613,22 @@ defmodule ReqLLM.Response do
       |> Enum.filter(&(&1.type == :text))
       |> Enum.map_join("", & &1.text)
 
-    tool_call_content =
-      content
-      |> Enum.find(&(&1.type == :tool_call && &1.tool_name == "structured_output"))
+    if text_content != "" do
+      case ReqLLM.JSON.decode(text_content, opts) do
+        {:ok, object} when is_map(object) ->
+          {:ok, object}
 
-    cond do
-      tool_call_content != nil ->
-        {:ok, tool_call_content.input}
+        {:ok, array} when is_list(array) ->
+          {:ok, array}
 
-      text_content != "" ->
-        case ReqLLM.JSON.decode(text_content, opts) do
-          {:ok, object} when is_map(object) ->
-            {:ok, object}
+        {:ok, _other} ->
+          {:error, %ReqLLM.Error.API.Response{reason: "Decoded JSON is not an object"}}
 
-          {:ok, array} when is_list(array) ->
-            {:ok, array}
-
-          {:ok, _other} ->
-            {:error, %ReqLLM.Error.API.Response{reason: "Decoded JSON is not an object"}}
-
-          {:error, _} ->
-            {:error, %ReqLLM.Error.API.Response{reason: "Failed to parse JSON from text content"}}
-        end
-
-      true ->
-        {:error, %ReqLLM.Error.API.Response{reason: "No structured output found in response"}}
+        {:error, _} ->
+          {:error, %ReqLLM.Error.API.Response{reason: "Failed to parse JSON from text content"}}
+      end
+    else
+      {:error, %ReqLLM.Error.API.Response{reason: "No structured output found in response"}}
     end
   end
 
@@ -778,55 +644,47 @@ defmodule ReqLLM.Response do
     |> ToolCall.put_builtin_flag(ToolCall.builtin?(tool_call))
   end
 
-  defp normalize_tool_call_for_classify(%{id: id, name: name, arguments: args} = m) do
-    %{
-      id: normalize_tool_call_id(id),
-      name: name,
-      arguments: parse_tool_call_arguments(args)
-    }
-    |> ToolCall.put_builtin_flag(ToolCall.flagged_builtin?(m))
-  end
+  defp normalize_tool_call_for_classify(tool_call) when is_map(tool_call) do
+    case MapAccess.get(tool_call, :function) do
+      function when is_map(function) ->
+        with {:ok, name} <- fetch_map_key(function, :name),
+             {:ok, args} <- fetch_map_key(function, :arguments) do
+          %{
+            id: normalize_tool_call_id(MapAccess.get(tool_call, :id)),
+            name: name,
+            arguments: parse_tool_call_arguments(args)
+          }
+          |> ToolCall.put_builtin_flag(
+            ToolCall.flagged_builtin?(tool_call) or ToolCall.flagged_builtin?(function)
+          )
+        else
+          :error -> nil
+        end
 
-  defp normalize_tool_call_for_classify(%{"id" => id, "name" => name, "arguments" => args} = m) do
-    %{
-      id: normalize_tool_call_id(id),
-      name: name,
-      arguments: parse_tool_call_arguments(args)
-    }
-    |> ToolCall.put_builtin_flag(ToolCall.flagged_builtin?(m))
-  end
-
-  defp normalize_tool_call_for_classify(
-         %{function: %{name: name, arguments: args} = function} = tool_call
-       ) do
-    id = Map.get(tool_call, :id)
-
-    %{
-      id: normalize_tool_call_id(id),
-      name: name,
-      arguments: parse_tool_call_arguments(args)
-    }
-    |> ToolCall.put_builtin_flag(
-      ToolCall.flagged_builtin?(tool_call) or ToolCall.flagged_builtin?(function)
-    )
-  end
-
-  defp normalize_tool_call_for_classify(
-         %{"function" => %{"name" => name, "arguments" => args} = function} = tool_call
-       ) do
-    id = Map.get(tool_call, "id")
-
-    %{
-      id: normalize_tool_call_id(id),
-      name: name,
-      arguments: parse_tool_call_arguments(args)
-    }
-    |> ToolCall.put_builtin_flag(
-      ToolCall.flagged_builtin?(tool_call) or ToolCall.flagged_builtin?(function)
-    )
+      _ ->
+        with {:ok, id} <- fetch_map_key(tool_call, :id),
+             {:ok, name} <- fetch_map_key(tool_call, :name),
+             {:ok, args} <- fetch_map_key(tool_call, :arguments) do
+          %{
+            id: normalize_tool_call_id(id),
+            name: name,
+            arguments: parse_tool_call_arguments(args)
+          }
+          |> ToolCall.put_builtin_flag(ToolCall.flagged_builtin?(tool_call))
+        else
+          :error -> nil
+        end
+    end
   end
 
   defp normalize_tool_call_for_classify(_), do: nil
+
+  defp fetch_map_key(map, key) when is_map(map) and is_atom(key) do
+    case Map.fetch(map, key) do
+      {:ok, _} = found -> found
+      :error -> Map.fetch(map, Atom.to_string(key))
+    end
+  end
 
   defp normalize_tool_call_id(nil), do: ""
   defp normalize_tool_call_id(id) when is_binary(id), do: id
@@ -849,20 +707,4 @@ defmodule ReqLLM.Response do
   defp reason_to_string_for_classify(reason) when is_binary(reason), do: reason
   defp reason_to_string_for_classify(reason) when is_atom(reason), do: Atom.to_string(reason)
   defp reason_to_string_for_classify(_), do: "__unknown__"
-
-  defp normalize_finish_reason_for_classify(nil), do: nil
-  defp normalize_finish_reason_for_classify("stop"), do: :stop
-  defp normalize_finish_reason_for_classify("completed"), do: :stop
-  defp normalize_finish_reason_for_classify("tool_calls"), do: :tool_calls
-  defp normalize_finish_reason_for_classify("tool_use"), do: :tool_calls
-  defp normalize_finish_reason_for_classify("length"), do: :length
-  defp normalize_finish_reason_for_classify("max_tokens"), do: :length
-  defp normalize_finish_reason_for_classify("max_output_tokens"), do: :length
-  defp normalize_finish_reason_for_classify("content_filter"), do: :content_filter
-  defp normalize_finish_reason_for_classify("end_turn"), do: :stop
-  defp normalize_finish_reason_for_classify("error"), do: :error
-  defp normalize_finish_reason_for_classify("cancelled"), do: :cancelled
-  defp normalize_finish_reason_for_classify("incomplete"), do: :incomplete
-  defp normalize_finish_reason_for_classify("unknown"), do: :unknown
-  defp normalize_finish_reason_for_classify(_), do: :unknown
 end

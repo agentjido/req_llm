@@ -12,6 +12,8 @@ defmodule ReqLLM.Providers.OpenAI.DecisionsAPI do
 
   alias ReqLLM.Error.API.Response, as: APIResponseError
   alias ReqLLM.Error.Invalid.Parameter, as: InvalidParameter
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
 
   @request_private_key :req_llm_openai_decisions
 
@@ -44,59 +46,53 @@ defmodule ReqLLM.Providers.OpenAI.DecisionsAPI do
   end
 
   @impl true
-  def encode_body(request) do
-    Map.put(request, :body, Jason.encode!(request.options[:decisions_body]))
+  def build_body(_operation, %LLMDB.Model{} = _model, _input, opts) do
+    Keyword.get(opts, :decisions_body) || %{}
   end
 
   @impl true
-  def decode_response({request, %Req.Response{status: status} = response})
+  def decode_response(%Request{} = request, %HTTPResponse{status: status} = response)
       when status in 200..299 do
     body = ensure_parsed_body(response.body)
-    contract = request.private[@request_private_key]
-
-    provider = request.private[:req_llm_evaluation_provider] || :openai
+    contract = Request.get_private(request, @request_private_key)
+    provider = Request.get_private(request, :req_llm_evaluation_provider) || :openai
 
     case decode_success(body, contract, provider) do
       {:ok, result} ->
-        {request, %{response | body: result}}
+        {:ok, result}
 
       {:error, reason} ->
-        {request,
+        {:error,
          APIResponseError.exception(
            reason: "Invalid OpenAI Decisions response: #{reason}",
            status: status,
+           headers: HTTPResponse.take_headers(response, ["retry-after"]),
            response_body: body
          )}
     end
   rescue
     error ->
-      {request,
+      {:error,
        APIResponseError.exception(
          reason: "Invalid OpenAI Decisions response: #{Exception.message(error)}",
          status: response.status,
+         headers: HTTPResponse.take_headers(response, ["retry-after"]),
          response_body: response.body
        )}
   end
 
-  def decode_response({request, %Req.Response{status: status} = response}) do
-    {request,
+  def decode_response(%Request{} = _request, %HTTPResponse{status: status} = response) do
+    {:error,
      APIResponseError.exception(
        reason: "OpenAI Decisions request failed",
        status: status,
+       headers: HTTPResponse.take_headers(response, ["retry-after"]),
        response_body: ensure_parsed_body(response.body)
      )}
   end
 
   @impl true
   def decode_stream_event(_event, _model), do: []
-
-  @impl true
-  def attach_stream(_model, _context, _opts, _finch_name) do
-    {:error,
-     InvalidParameter.exception(
-       parameter: "streaming is not supported by OpenAI Decisions; use evaluate/4"
-     )}
-  end
 
   @doc false
   def request_private_key, do: @request_private_key
@@ -109,7 +105,9 @@ defmodule ReqLLM.Providers.OpenAI.DecisionsAPI do
   defp compile_state(%ReqLLM.Context{messages: []}),
     do: invalid("OpenAI Decisions context state must contain at least one message")
 
-  defp compile_state(%ReqLLM.Context{messages: messages}) do
+  defp compile_state(%ReqLLM.Context{} = context) do
+    messages = ReqLLM.Context.to_list(context)
+
     messages
     |> Enum.reduce_while({:ok, []}, fn message, {:ok, compiled} ->
       case compile_message(message) do

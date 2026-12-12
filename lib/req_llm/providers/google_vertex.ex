@@ -107,13 +107,33 @@ defmodule ReqLLM.Providers.GoogleVertex do
     default_base_url: "https://{region}-aiplatform.googleapis.com",
     default_env_key: "GOOGLE_APPLICATION_CREDENTIALS"
 
-  import ReqLLM.Provider.Utils, only: [presence: 1, present_env: 1]
+  import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1, presence: 1, present_env: 1]
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.ModelHelpers
+  alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.Google
+  alias ReqLLM.Providers.GoogleVertex.Auth
 
   require Logger
+
+  @transport_option_keys [
+    :total_timeout,
+    :max_retries,
+    :retry_statuses,
+    :retry,
+    :retry_delay,
+    :on_retry,
+    :pool_timeout,
+    :request_timeout,
+    :pool_strategy,
+    :receive_timeout,
+    :telemetry_context
+  ]
+
+  @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
   @gemini_option_keys [
     :google_safety_settings,
@@ -241,6 +261,8 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   @impl ReqLLM.Provider
   def prepare_request(:ocr, model_input, document_binary, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_input),
          :ok <- validate_ocr_model(model) do
       {gcp_creds, other_opts} = extract_gcp_credentials(opts)
@@ -276,30 +298,26 @@ defmodule ReqLLM.Providers.GoogleVertex do
       path = build_model_path(model_family, model_id, project_id, region)
       url = "#{base_url}#{path}"
 
-      http_opts = Keyword.get(other_opts, :req_http_options, [])
-
-      request =
-        Req.new(
-          [
-            url: url,
-            method: :post,
-            json: body,
-            receive_timeout: 120_000,
-            headers: [{"content-type", "application/json"}]
-          ] ++ http_opts
-        )
-        |> Req.Request.register_options([:operation])
-        |> Req.Request.merge_options(operation: :ocr)
-        |> Req.Request.put_private(:gcp_credentials, gcp_creds)
-        |> Req.Request.put_private(:model, model)
-        |> attach_ocr(model, gcp_creds, request_opts)
-
-      {:ok, request}
+      {:ok,
+       build_vertex_request(
+         url,
+         body,
+         model,
+         gcp_creds,
+         request_opts,
+         120_000,
+         %{
+           operation: :ocr,
+           telemetry_original_opts: telemetry_opts
+         }
+       )}
     end
   end
 
   @impl ReqLLM.Provider
   def prepare_request(:embedding, model_input, text, opts) do
+    opts = Options.normalize_http_options!(opts)
+
     with {:ok, model} <- ReqLLM.model(model_input),
          {gcp_creds, other_opts} = extract_gcp_credentials(opts),
          _ = validate_gcp_credentials!(gcp_creds),
@@ -312,25 +330,21 @@ defmodule ReqLLM.Providers.GoogleVertex do
       path = build_embedding_path(model_id, project_id, region, method)
       url = "#{base_url}#{path}"
 
-      http_opts = Keyword.get(other_opts, :req_http_options, [])
+      embedding_opts = Keyword.put(other_opts, :text, text)
 
-      request =
-        Req.new(
-          [
-            url: url,
-            method: :post,
-            json: body,
-            receive_timeout: 60_000,
-            headers: [{"content-type", "application/json"}]
-          ] ++ http_opts
-        )
-        |> Req.Request.register_options([:operation, :text])
-        |> Req.Request.merge_options(operation: :embedding, text: text)
-        |> Req.Request.put_private(:gcp_credentials, gcp_creds)
-        |> Req.Request.put_private(:model, model)
-        |> attach_embedding(model, gcp_creds, Keyword.put(other_opts, :text, text))
-
-      {:ok, request}
+      {:ok,
+       build_vertex_request(
+         url,
+         body,
+         model,
+         gcp_creds,
+         embedding_opts,
+         60_000,
+         %{
+           operation: :embedding,
+           text: text
+         }
+       )}
     end
   end
 
@@ -338,13 +352,19 @@ defmodule ReqLLM.Providers.GoogleVertex do
     with {:ok, model} <- ReqLLM.model(model_input),
          {:ok, context} <- ReqLLM.Context.normalize(input, opts),
          :ok <- validate_no_prefill(model, context) do
-      # Process and validate options
+      stream? = Keyword.get(opts, :stream, false) == true
       operation = opts[:operation] || :chat
 
-      {gcp_creds, other_opts, model_family, formatter} =
-        process_and_validate_opts(opts, model, operation)
+      clean_opts =
+        if stream? do
+          opts |> Options.strip_stream_request_options() |> Keyword.delete(:finch_name)
+        else
+          opts
+        end
 
-      # Add context to opts so it can be stored in request.options
+      {gcp_creds, other_opts, model_family, formatter} =
+        process_and_validate_opts(clean_opts, model, operation)
+
       other_opts = Keyword.put(other_opts, :context, context)
 
       context =
@@ -352,24 +372,26 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
       other_opts = Keyword.put(other_opts, :context, context)
 
-      formatter_opts = Keyword.put(other_opts, :provider_model, model)
+      formatter_opts =
+        other_opts
+        |> Keyword.put(:provider_model, model)
+        |> maybe_put_stream_opt(stream?)
 
-      body =
-        formatter.format_request(model.provider_model_id || model.id, context, formatter_opts)
+      model_id = model.provider_model_id || model.id
+      body = formatter.format_request(model_id, context, formatter_opts)
 
-      # Build Vertex AI endpoint URL
       region = gcp_creds[:region] || @default_region
       project_id = gcp_creds[:project_id]
 
-      # Vertex AI URL structure depends on model family
       path =
-        build_model_path(model_family, model.provider_model_id || model.id, project_id, region)
+        if stream? do
+          build_stream_path(model_family, model_id, project_id, region)
+        else
+          build_model_path(model_family, model_id, project_id, region)
+        end
 
       base_url = build_base_url(region)
       url = "#{base_url}#{path}"
-
-      # Reasoning models with extended thinking need longer timeouts
-      http_opts = Keyword.get(other_opts, :req_http_options, [])
 
       default_timeout =
         if ModelHelpers.reasoning_enabled?(model) do
@@ -378,31 +400,88 @@ defmodule ReqLLM.Providers.GoogleVertex do
           60_000
         end
 
-      # Create request
-      request =
-        Req.new(
-          [
-            url: url,
-            method: :post,
-            json: body,
-            receive_timeout: Keyword.get(other_opts, :receive_timeout, default_timeout),
-            headers: [
-              {"content-type", "application/json"}
-            ]
-          ] ++ http_opts
-        )
-        |> Req.Request.register_options([:context, :operation, :model_family])
-        |> Req.Request.merge_options(
-          Keyword.take(other_opts, [:context, :operation]) ++ [model_family: model_family]
-        )
-        |> Req.Request.put_private(:gcp_credentials, gcp_creds)
-        |> Req.Request.put_private(:model, model)
-        |> Req.Request.put_private(:formatter, formatter)
-        |> attach(model, other_opts)
-
-      {:ok, request}
+      {:ok,
+       build_vertex_request(
+         url,
+         body,
+         model,
+         gcp_creds,
+         other_opts,
+         default_timeout,
+         %{
+           operation: operation,
+           context: context,
+           model_family: model_family,
+           formatter: formatter,
+           stream: stream?
+         }
+       )}
     end
   end
+
+  defp build_vertex_request(url, body, model, gcp_creds, opts, default_timeout, extra_private) do
+    stream? = Map.get(extra_private, :stream, false) == true
+    http_options = extract_http_options(opts)
+
+    headers =
+      [{"content-type", "application/json"}]
+      |> maybe_append_accept_sse(stream?)
+      |> Kernel.++(extract_custom_headers(http_options))
+
+    before_attempt =
+      [Auth.gcp_oauth_before_attempt(gcp_creds)] ++
+        List.wrap(Map.get(http_options, :before_attempt))
+
+    request_options =
+      build_transport_options(opts, http_options, default_timeout)
+      |> Map.put(:json, body)
+
+    private =
+      %{
+        gcp_credentials: gcp_creds,
+        model: model,
+        req_llm_model: model,
+        options: opts,
+        provider_mod: __MODULE__,
+        telemetry_original_opts: Keyword.get(opts, :telemetry_original_opts),
+        req_llm_pricing_context: Keyword.get(opts, :pricing_context),
+        fixture: Keyword.get(opts, :fixture)
+      }
+      |> Map.merge(extra_private)
+
+    Request.new(
+      method: :post,
+      url: url,
+      headers: headers,
+      before_attempt: before_attempt,
+      on_finch_request:
+        Keyword.get(opts, :on_finch_request) || Map.get(http_options, :on_finch_request),
+      post_decode: Map.get(http_options, :post_decode),
+      options: request_options,
+      private: private
+    )
+  end
+
+  defp extract_http_options(opts) do
+    opts
+    |> Keyword.get(:http_options, [])
+    |> Map.new()
+  end
+
+  defp build_transport_options(opts, http_options, default_timeout) do
+    top_level = opts |> Keyword.take(@transport_option_keys) |> Map.new()
+    cleaned_http = Map.drop(http_options, [:headers | @hook_keys])
+
+    %{receive_timeout: default_timeout}
+    |> Map.merge(top_level)
+    |> Map.merge(cleaned_http)
+  end
+
+  defp maybe_put_stream_opt(opts, true), do: Keyword.put(opts, :stream, true)
+  defp maybe_put_stream_opt(opts, false), do: opts
+
+  defp maybe_append_accept_sse(headers, false), do: headers
+  defp maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
 
   defp validate_no_prefill(model, context) do
     case get_model_family(model) do
@@ -411,87 +490,11 @@ defmodule ReqLLM.Providers.GoogleVertex do
     end
   end
 
-  @impl ReqLLM.Provider
-  def attach(request, model, opts) do
-    # Get GCP credentials - store them for lazy auth in request step
-    gcp_creds = Req.Request.get_private(request, :gcp_credentials)
-
-    request
-    |> Req.Request.merge_options(ReqLLM.Provider.Defaults.finch_option(request))
-    |> ReqLLM.Step.Error.attach()
-    |> ReqLLM.Step.Retry.attach(opts)
-    |> Req.Request.append_response_steps(llm_decode_response: &decode_response/1)
-    |> ReqLLM.Step.Usage.attach(model)
-    |> ReqLLM.Step.Telemetry.attach(model, opts)
-    |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
-    |> put_gcp_auth(gcp_creds)
-  end
-
-  # Attach GCP OAuth2 authentication as a request step
-  # This runs AFTER Fixture.maybe_attach so replay mode can intercept before auth
-  defp put_gcp_auth(request, gcp_creds) do
-    Req.Request.append_request_steps(request,
-      gcp_vertex_auth: fn req ->
-        Logger.debug("Getting GCP access token for Vertex AI")
-
-        case fetch_access_token(gcp_creds) do
-          {:ok, access_token} ->
-            Logger.debug("Successfully obtained GCP access token")
-            Req.Request.put_header(req, "authorization", "Bearer #{access_token}")
-
-          {:error, reason} ->
-            Logger.error("Failed to get GCP access token: #{inspect(reason)}")
-            raise "Failed to get GCP access token: #{inspect(reason)}"
-        end
-      end
-    )
-  end
-
-  defp attach_ocr(request, model, gcp_creds, opts) do
-    request
-    |> Req.Request.merge_options(ReqLLM.Provider.Defaults.finch_option(request))
-    |> ReqLLM.Step.Error.attach()
-    |> ReqLLM.Step.Retry.attach(opts)
-    |> Req.Request.append_response_steps(ocr_classify_failure: &classify_ocr_failure/1)
-    |> ReqLLM.Step.Usage.attach(model)
-    |> ReqLLM.Step.Telemetry.attach(model, opts)
-    |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
-    |> put_gcp_auth(gcp_creds)
-  end
-
   defp ocr_page_count(opts) do
     case Keyword.get(opts, :pages) do
       pages when is_list(pages) -> length(pages)
       _ -> nil
     end
-  end
-
-  defp classify_ocr_failure({request, %Req.Response{status: status} = response})
-       when status not in 200..299 do
-    req_llm =
-      response.private
-      |> Map.get(:req_llm, %{})
-      |> Map.put(:failure_classification, %{
-        operation: :ocr,
-        kind: :provider_http,
-        status: status
-      })
-
-    {request, %{response | private: Map.put(response.private, :req_llm, req_llm)}}
-  end
-
-  defp classify_ocr_failure(request_response), do: request_response
-
-  defp attach_embedding(request, model, gcp_creds, opts) do
-    request
-    |> Req.Request.merge_options(ReqLLM.Provider.Defaults.finch_option(request))
-    |> ReqLLM.Step.Error.attach()
-    |> ReqLLM.Step.Retry.attach(opts)
-    |> ReqLLM.Step.Usage.attach(model)
-    |> Req.Request.append_response_steps(llm_decode_response: &decode_embedding_response/1)
-    |> ReqLLM.Step.Telemetry.attach(model, opts)
-    |> ReqLLM.Step.Fixture.maybe_attach(model, opts)
-    |> put_gcp_auth(gcp_creds)
   end
 
   @doc """
@@ -633,7 +636,6 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   defp encode_embedding_part(%ContentPart{type: type, url: url} = part)
        when type in [:image_url, :video_url] and is_binary(url) do
-    # URI schemes are case-insensitive.
     if Regex.match?(~r/\A[\x00-\x20]*data:/i, url),
       do: inline_data_url_part(part, url),
       else: file_data_part(part, url)
@@ -709,7 +711,9 @@ defmodule ReqLLM.Providers.GoogleVertex do
   end
 
   @doc false
-  def decode_embedding_response({request, %Req.Response{status: status} = response})
+  @spec decode_embedding_response(Request.t(), HTTPResponse.t()) ::
+          {:ok, term()} | {:error, Exception.t()}
+  def decode_embedding_response(%Request{} = request, %HTTPResponse{status: status} = response)
       when status in 200..299 do
     body =
       case response.body do
@@ -717,21 +721,21 @@ defmodule ReqLLM.Providers.GoogleVertex do
         b when is_map(b) -> b
       end
 
-    case normalize_vertex_embedding_response(body, request.options[:text]) do
+    input = Request.get_private(request, :text) || Request.get_option(request, :text)
+
+    case normalize_vertex_embedding_response(body, input) do
       {:ok, normalized} ->
-        {request, %{response | body: normalized}}
+        {:ok, normalized}
 
       {:error, reason} ->
-        {request,
-         ReqLLM.Error.API.Response.exception(
-           reason: reason,
-           status: status,
-           response_body: body
-         )}
+        {:error, ReqLLM.HTTPErrorMapping.api_response(reason, status, body)}
     end
   end
 
-  def decode_embedding_response({request, response}), do: {request, response}
+  def decode_embedding_response(_request, %HTTPResponse{status: status} = response) do
+    {:error,
+     ReqLLM.HTTPErrorMapping.api_response("Google Vertex API error", status, response.body)}
+  end
 
   defp normalize_vertex_embedding_response(%{"predictions" => predictions}, _input)
        when is_list(predictions) do
@@ -773,20 +777,6 @@ defmodule ReqLLM.Providers.GoogleVertex do
     end
   end
 
-  defp fetch_access_token(%{access_token: token})
-       when is_binary(token) and byte_size(token) > 0 do
-    {:ok, token}
-  end
-
-  defp fetch_access_token(%{auth_source: auth_source}) when not is_nil(auth_source) do
-    ReqLLM.Providers.GoogleVertex.TokenCache.get_or_refresh(auth_source)
-  end
-
-  defp fetch_access_token(_), do: {:error, :missing_credentials}
-
-  # Get model family from model metadata.
-  # First tries prefix matching on model ID for backward compatibility,
-  # then falls back to extra.family metadata for third-party MaaS models.
   defp get_model_family(%LLMDB.Model{} = model),
     do: classify_model_family(model.provider_model_id || model.id, model)
 
@@ -797,11 +787,15 @@ defmodule ReqLLM.Providers.GoogleVertex do
     do: classify_model_family(model_id, %{})
 
   defp classify_model_family(model_id, model) when is_binary(model_id) do
+    model_family(model_id, model) || raise ArgumentError, "Unknown model family for: #{model_id}"
+  end
+
+  defp model_family(model_id, model) do
     cond do
       String.starts_with?(model_id, "claude-") -> "claude"
       String.starts_with?(model_id, "gemini-") -> "gemini"
       mistral_model?(model_id) -> "mistral"
-      true -> resolve_family_from_metadata(model, model_id)
+      true -> resolve_family_from_metadata(model)
     end
   end
 
@@ -814,7 +808,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
     String.starts_with?(model_id, "mistral-") or String.starts_with?(model_id, "codestral")
   end
 
-  defp resolve_family_from_metadata(model, model_id) do
+  defp resolve_family_from_metadata(model) do
     extra = model.extra || %{}
     extra_family = extra[:family]
 
@@ -834,9 +828,141 @@ defmodule ReqLLM.Providers.GoogleVertex do
         "openai_compat"
 
       true ->
-        raise ArgumentError, "Unknown model family for: #{model_id}"
+        nil
     end
   end
+
+  @doc false
+  @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
+          ReqLLM.Provider.ResolvedExecution.wire_protocol()
+  def resolved_wire_protocol(%LLMDB.Model{} = model, operation, _opts)
+      when operation in [:chat, :object] do
+    model_id = model.provider_model_id || model.id
+
+    with true <- is_binary(model_id),
+         family when is_binary(family) <- model_family(model_id, model) do
+      family |> get_formatter_module() |> formatter_wire_protocol()
+    else
+      _unclassified -> :provider
+    end
+  end
+
+  def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(%LLMDB.Model{} = model) do
+    case ReqLLM.Telemetry.Reasoning.hosted_model_family(model) do
+      :claude -> :platform_anthropic
+      :gemini -> :google_budget
+      _ -> :unsupported
+    end
+  end
+
+  @doc false
+  @spec resolved_request_reasoning_contract(term(), term()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
+  def resolved_request_reasoning_contract("gemini", _body), do: :google_budget
+  def resolved_request_reasoning_contract("claude", _body), do: :platform_anthropic
+
+  def resolved_request_reasoning_contract(_model_family, body) do
+    ReqLLM.Telemetry.Reasoning.body_contract(body,
+      google_reasoning: :google_budget,
+      anthropic_thinking: :platform_anthropic
+    )
+  end
+
+  @doc false
+  @spec resolved_response_builder(LLMDB.Model.t()) :: module()
+  def resolved_response_builder(%LLMDB.Model{} = model) do
+    if response_builder_claude_model?(model) do
+      ReqLLM.Providers.Anthropic.ResponseBuilder
+    else
+      ReqLLM.Providers.Google.ResponseBuilder
+    end
+  end
+
+  @doc false
+  @spec resolved_reasoning_advisory_rules() :: ReqLLM.Provider.Reasoning.advisory_rules()
+  def resolved_reasoning_advisory_rules, do: [effort: :gemini_thinking_level]
+
+  @doc false
+  @spec resolved_ocr_host?() :: true
+  def resolved_ocr_host?, do: true
+
+  @doc false
+  @spec resolved_availability_requirement((atom() -> term())) :: tuple()
+  def resolved_availability_requirement(option) do
+    config = Application.get_env(:req_llm, :google_vertex, [])
+
+    service_account_json =
+      option.(:service_account_json) ||
+        config_value(config, :service_account_json)
+
+    access_token = option.(:access_token) || config_value(config, :access_token)
+
+    project_id =
+      option.(:project_id) ||
+        config_value(config, :project_id) ||
+        System.get_env("GOOGLE_CLOUD_PROJECT")
+
+    {:all,
+     [
+       {:value, project_id},
+       {:any,
+        [
+          {:value, service_account_json},
+          {:value, access_token},
+          {:check, &adc_hint_available?/0}
+        ]}
+     ]}
+  end
+
+  @doc false
+  @spec resolved_doctor_requirement() :: tuple()
+  def resolved_doctor_requirement do
+    config = Application.get_env(:req_llm, :google_vertex, [])
+
+    {:all,
+     [
+       {:any,
+        [
+          {:value, config_value(config, :project_id)},
+          {:value, System.get_env("GOOGLE_CLOUD_PROJECT")}
+        ]},
+       {:any,
+        [
+          {:value, config_value(config, :service_account_json)},
+          {:value, config_value(config, :access_token)},
+          {:check, &ReqLLM.Providers.GoogleVertex.Auth.adc_credentials_present?/0}
+        ]}
+     ]}
+  end
+
+  # Local ADC credentials, or env hints that a GCP metadata server is
+  # reachable. Plain GCE VMs and GKE pods set none of these env vars, so
+  # this under-reports availability there even though the metadata-server
+  # fallback in Auth would succeed at request time — we accept that rather
+  # than probing the metadata server over the network here.
+  defp adc_hint_available? do
+    ReqLLM.Providers.GoogleVertex.Auth.adc_credentials_present?() or
+      present_env("GCE_METADATA_HOST") != nil or
+      present_env("K_SERVICE") != nil or
+      present_env("GAE_ENV") != nil
+  end
+
+  defp response_builder_claude_model?(%LLMDB.Model{} = model) do
+    model_id = model.provider_model_id || model.id || ""
+    extra = model.extra || %{}
+    extra_family = extra[:family]
+
+    String.starts_with?(model_id, "claude-") or
+      (is_binary(extra_family) and String.starts_with?(extra_family, "claude"))
+  end
+
+  defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.Anthropic), do: :anthropic_messages
+  defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.Gemini), do: :google_gemini
+  defp formatter_wire_protocol(ReqLLM.Providers.GoogleVertex.OpenAICompat), do: :openai_chat
 
   # Get formatter module for model family
   defp get_formatter_module(model_family) do
@@ -861,17 +987,14 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   # Build the model path for Vertex AI
   defp build_model_path("claude", model_id, project_id, region) do
-    # Anthropic models on Vertex use the publishers/anthropic path
     "/v1/projects/#{project_id}/locations/#{region}/publishers/anthropic/models/#{model_id}:rawPredict"
   end
 
   defp build_model_path("gemini", model_id, project_id, region) do
-    # Gemini models on Vertex use the publishers/google path
     "/v1/projects/#{project_id}/locations/#{region}/publishers/google/models/#{model_id}:generateContent"
   end
 
   defp build_model_path("mistral", model_id, project_id, region) do
-    # Mistral AI models on Vertex use the publishers/mistralai path with rawPredict
     "/v1/projects/#{project_id}/locations/#{region}/publishers/mistralai/models/#{model_id}:rawPredict"
   end
 
@@ -898,31 +1021,24 @@ defmodule ReqLLM.Providers.GoogleVertex do
     String.replace(@vertex_base_url_regional, "{region}", region)
   end
 
-  # Process and validate options (shared between do_prepare_request and attach_stream)
   defp process_and_validate_opts(opts, model, operation) do
-    # Extract and validate GCP credentials
     {gcp_creds, other_opts} = extract_gcp_credentials(opts)
     validate_gcp_credentials!(gcp_creds)
 
-    # Extract Req HTTP options before validation (they'll be re-added later)
-    {req_opts, other_opts} =
+    {transport_opts, other_opts} =
       Keyword.split(other_opts, [:json, :retry, :max_retries, :retry_log_level])
 
-    # Process options (validates, normalizes, and calls translate_options)
     other_opts =
-      case ReqLLM.Provider.Options.process(__MODULE__, operation, model, other_opts) do
+      case Options.process(__MODULE__, operation, model, other_opts) do
         {:ok, processed_opts} -> processed_opts
         {:error, error} -> raise error
       end
 
-    # Merge Req options back
-    other_opts = Keyword.merge(other_opts, req_opts)
+    other_opts = Keyword.merge(other_opts, transport_opts)
 
-    # Get model family and formatter
     model_family = get_model_family(model)
     formatter = get_formatter_module(model_family)
 
-    # Clean thinking after translation if incompatible
     other_opts =
       if function_exported?(formatter, :maybe_clean_thinking_after_translation, 2) do
         call_formatter(formatter, :maybe_clean_thinking_after_translation, [other_opts, operation])
@@ -933,16 +1049,11 @@ defmodule ReqLLM.Providers.GoogleVertex do
     {gcp_creds, other_opts, model_family, formatter}
   end
 
-  # Extract GCP credentials from options.
-  # Credentials can be passed at the top level or inside :provider_options.
-  # Top-level values take precedence over :provider_options values.
   defp extract_gcp_credentials(opts) do
     gcp_keys = [:service_account_json, :access_token, :project_id, :region]
 
-    # Extract from top-level opts
     {top_creds, other_opts} = Keyword.split(opts, gcp_keys)
 
-    # Also extract from provider_options (users may pass credentials there per docs)
     {provider_creds, remaining_provider_opts} =
       case Keyword.get(other_opts, :provider_options) do
         po when is_list(po) and po != [] ->
@@ -953,7 +1064,6 @@ defmodule ReqLLM.Providers.GoogleVertex do
           {[], nil}
       end
 
-    # Update provider_options if we extracted credentials from it
     other_opts =
       case remaining_provider_opts do
         nil -> other_opts
@@ -1031,53 +1141,77 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   defp auth_source(_access_token, _service_account_json), do: :adc
 
-  # Decode response
-  def decode_response({request, %Req.Response{status: status} = response})
+  @impl ReqLLM.Provider
+  def decode_response(%Request{} = _request, %HTTPResponse{status: status} = response)
       when status not in 200..299 do
-    error =
-      ReqLLM.Error.API.Response.exception(
-        reason: "Google Vertex API error",
-        status: status,
-        response_body: response.body
-      )
-
-    {request, error}
+    {:error,
+     ReqLLM.HTTPErrorMapping.api_response("Google Vertex API error", status, response.body)}
   end
 
-  def decode_response({request, response}) do
-    # Get formatter for this model
-    model = Req.Request.get_private(request, :model)
-    formatter = get_formatter(model)
+  def decode_response(%Request{} = request, %HTTPResponse{} = response) do
+    operation =
+      Request.get_private(request, :operation) || Request.get_option(request, :operation)
 
-    opts =
-      [:operation, :context, :provider_options, :anthropic_structured_output_mode]
-      |> Enum.reduce([], fn key, acc ->
-        case request.options[key] do
-          nil -> acc
-          value -> Keyword.put(acc, key, value)
-        end
-      end)
+    case operation do
+      :embedding ->
+        decode_embedding_response(request, response)
 
-    # Parse response using formatter
-    result = formatter.parse_response(response.body, model, opts)
+      :ocr ->
+        {:ok, ReqLLM.OCR.normalize_response(response.body)}
 
-    case result do
+      _other ->
+        decode_generation_response(request, response)
+    end
+  end
+
+  defp decode_generation_response(request, response) do
+    model = Request.get_private(request, :model) || Request.get_private(request, :req_llm_model)
+    formatter = Request.get_private(request, :formatter) || get_formatter(model)
+    opts = extract_decode_options(request)
+
+    case formatter.parse_response(response.body, model, opts) do
       {:ok, parsed} ->
-        {request, %{response | body: parsed}}
+        {:ok, parsed}
 
       {:error, %ReqLLM.Error.API.Request{} = error} ->
-        {request, error}
+        {:error, error}
+
+      {:error, exception} when is_exception(exception) ->
+        {:error, exception}
 
       {:error, reason} ->
         raise "Failed to parse Vertex AI response: #{inspect(reason)}"
     end
   end
 
+  defp extract_decode_options(request) do
+    stored_opts =
+      case Request.get_private(request, :options) do
+        opts when is_list(opts) -> opts
+        opts when is_map(opts) -> Enum.to_list(opts)
+        _other -> []
+      end
+
+    keys = [
+      :operation,
+      :context,
+      :provider_options,
+      :anthropic_structured_output_mode,
+      :json_repair
+    ]
+
+    Enum.reduce(keys, [], fn key, acc ->
+      value =
+        Request.get_private(request, key) ||
+          Keyword.get(stored_opts, key) ||
+          Request.get_option(request, key)
+
+      if is_nil(value), do: acc, else: Keyword.put(acc, key, value)
+    end)
+  end
+
   @impl ReqLLM.Provider
   def thinking_constraints do
-    # Google Vertex AI requires the same constraints as Bedrock for extended thinking
-    # temperature=1.0 and max_tokens > thinking.budget_tokens (4000 for :low effort)
-    # See: https://docs.claude.com/en/docs/build-with-claude/extended-thinking
     %{required_temperature: 1.0, min_max_tokens: 4001}
   end
 
@@ -1143,12 +1277,9 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
     case model_family do
       "gemini" ->
-        # Delegate to Google provider for Gemini-specific pre-validation
-        # (handles reasoning_effort inside provider_options)
         ReqLLM.Providers.Google.pre_validate_options(operation, model, opts)
 
       _ ->
-        # Delegate to model-specific formatter if it has pre_validate_options
         formatter = get_formatter(model)
 
         if function_exported?(formatter, :pre_validate_options, 3) do
@@ -1161,23 +1292,18 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   @impl ReqLLM.Provider
   def translate_options(operation, model, opts) do
-    # Delegate to native Anthropic option translation for Anthropic models
-    # This ensures we get all Anthropic-specific handling (temperature/top_p conflicts, etc.)
     model_family = get_model_family(model)
 
     case model_family do
       "claude" ->
         opts = warn_and_strip_response_format(opts, "Claude")
-        # Delegate to Anthropic provider for Anthropic-specific option handling
         ReqLLM.Providers.Anthropic.translate_options(operation, model, opts)
 
       "gemini" ->
         opts = warn_and_strip_response_format(opts, "Gemini")
-        # Delegate to Google provider for Gemini-specific option handling
         ReqLLM.Providers.Google.translate_options(operation, model, opts)
 
       _ ->
-        # Other model families (openai_compat): no translation needed
         {opts, []}
     end
   end
@@ -1214,70 +1340,6 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
       _ ->
         %{mode: :passthrough}
-    end
-  end
-
-  @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, _finch_name) do
-    with :ok <- validate_no_prefill(model, context) do
-      do_attach_stream(model, context, opts)
-    end
-  rescue
-    error ->
-      {:error,
-       ReqLLM.Error.API.Request.exception(
-         reason: "Failed to build Vertex stream request: #{inspect(error)}"
-       )}
-  end
-
-  defp do_attach_stream(model, context, opts) do
-    # Process and validate options
-    opts = ReqLLM.Provider.Options.strip_stream_request_options(opts)
-    operation = opts[:operation] || :chat
-
-    {gcp_creds, other_opts, model_family, formatter} =
-      process_and_validate_opts(opts, model, operation)
-
-    context =
-      ReqLLM.ToolCallIdCompat.apply_context(__MODULE__, operation, model, context, other_opts)
-
-    other_opts = Keyword.put(other_opts, :context, context)
-
-    formatter_opts = Keyword.put(other_opts, :provider_model, model)
-
-    body =
-      formatter.format_request(
-        model.provider_model_id || model.id,
-        context,
-        Keyword.put(formatter_opts, :stream, true)
-      )
-
-    # Build Vertex AI endpoint URL for streaming
-    region = gcp_creds[:region] || @default_region
-    project_id = gcp_creds[:project_id]
-
-    path =
-      build_stream_path(model_family, model.provider_model_id || model.id, project_id, region)
-
-    base_url = build_base_url(region)
-    url = "#{base_url}#{path}"
-
-    case fetch_access_token(gcp_creds) do
-      {:ok, access_token} ->
-        headers = [
-          {"Authorization", "Bearer #{access_token}"},
-          {"Content-Type", "application/json"},
-          {"Accept", "text/event-stream"}
-        ]
-
-        finch_request = Finch.build(:post, url, headers, Jason.encode!(body))
-        {:ok, finch_request}
-
-      {:error, reason} ->
-        {:error,
-         ReqLLM.Error.API.Request.exception(
-           reason: "Failed to get GCP access token: #{inspect(reason)}"
-         )}
     end
   end
 
@@ -1344,17 +1406,14 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
   # Build streaming path for model
   defp build_stream_path("claude", model_id, project_id, region) do
-    # Use streamRawPredict for streaming
     "/v1/projects/#{project_id}/locations/#{region}/publishers/anthropic/models/#{model_id}:streamRawPredict"
   end
 
   defp build_stream_path("gemini", model_id, project_id, region) do
-    # Use streamGenerateContent for Gemini streaming
     "/v1/projects/#{project_id}/locations/#{region}/publishers/google/models/#{model_id}:streamGenerateContent"
   end
 
   defp build_stream_path("mistral", model_id, project_id, region) do
-    # Mistral AI models on Vertex use streamRawPredict for streaming
     "/v1/projects/#{project_id}/locations/#{region}/publishers/mistralai/models/#{model_id}:streamRawPredict"
   end
 

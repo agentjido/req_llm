@@ -43,9 +43,12 @@ defmodule ReqLLM.Embedding do
   """
 
   alias LLMDB.Model
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message.ContentPart
-  alias ReqLLM.Provider.Adapter
-  alias ReqLLM.RequestPlan
+  alias ReqLLM.ModelOperation
+  alias ReqLLM.Operation
+  alias ReqLLM.Provider.Options
   alias ReqLLM.Runtime
 
   @embeddable_part_types [:text, :image, :image_url, :video_url, :file]
@@ -56,62 +59,33 @@ defmodule ReqLLM.Embedding do
   @typedoc "One embedding input: a single part, or several parts embedded as one vector."
   @type input :: input_part() | [input_part()]
 
-  defp get_embedding_models do
-    ReqLLM.Providers.list()
-    |> Enum.flat_map(fn provider ->
-      LLMDB.models(provider)
-      |> Enum.filter(fn model ->
-        model.capabilities && model.capabilities.embeddings
-      end)
-      |> Enum.map(fn model ->
-        LLMDB.Model.spec(model)
-      end)
-    end)
-  end
-
   @base_schema NimbleOptions.new!(
-                 dimensions: [
-                   type: :pos_integer,
-                   doc: "Number of dimensions for the embedding vector"
-                 ],
-                 encoding_format: [
-                   type: {:in, ["float", "base64"]},
-                   doc: "Format for encoding the embedding vector",
-                   default: "float"
-                 ],
-                 user: [
-                   type: :string,
-                   doc: "User identifier for tracking and abuse detection"
-                 ],
-                 provider_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Provider-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 req_http_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Req-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 telemetry: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "ReqLLM telemetry options (for example, [payloads: :raw])",
-                   default: []
-                 ],
-                 total_timeout: [
-                   type: {:or, [:pos_integer, {:in, [:infinity]}]},
-                   doc: "Optional total model-call timeout in milliseconds, including retries"
-                 ],
-                 fixture: [
-                   type: {:or, [:string, {:tuple, [:atom, :string]}]},
-                   doc: "HTTP fixture for testing (provider inferred from model if string)"
-                 ],
-                 return_usage: [
-                   type: :boolean,
-                   default: false,
-                   doc:
-                     "When true, returns %{embedding: vectors, usage: usage_map} instead of just vectors"
-                 ]
+                 [
+                   dimensions: [
+                     type: :pos_integer,
+                     doc: "Number of dimensions for the embedding vector"
+                   ],
+                   encoding_format: [
+                     type: {:in, ["float", "base64"]},
+                     doc: "Format for encoding the embedding vector",
+                     default: "float"
+                   ],
+                   user: [
+                     type: :string,
+                     doc: "User identifier for tracking and abuse detection"
+                   ]
+                 ] ++
+                   Options.common_operation_options(
+                     exclude: [:receive_timeout, :max_retries, :on_unsupported]
+                   ) ++
+                   [
+                     return_usage: [
+                       type: :boolean,
+                       default: false,
+                       doc:
+                         "When true, returns %{embedding: vectors, usage: usage_map} instead of just vectors"
+                     ]
+                   ]
                )
 
   @doc """
@@ -124,7 +98,7 @@ defmodule ReqLLM.Embedding do
 
   """
   @spec supported_models() :: [String.t()]
-  def supported_models, do: get_embedding_models()
+  def supported_models, do: ModelOperation.supported_models(:embedding)
 
   @doc """
   Validates that a model supports embedding operations.
@@ -144,45 +118,7 @@ defmodule ReqLLM.Embedding do
   """
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
-  def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
-      model_string = LLMDB.Model.spec(model)
-
-      if embedding_capable_model?(model) do
-        {:ok, model}
-      else
-        {:error,
-         ReqLLM.Error.Invalid.Parameter.exception(
-           parameter: "model: #{model_string} does not support embedding operations"
-         )}
-      end
-    end
-  end
-
-  # Fallback detection for embedding models when LLMDB capabilities metadata is missing/null.
-  defp embedding_model_id?(model_id) when is_binary(model_id) do
-    String.contains?(model_id, "embedding")
-  end
-
-  defp embedding_capable_model?(%Model{} = model) do
-    model_string = LLMDB.Model.spec(model)
-    capabilities = model.capabilities || %{}
-
-    model_string in get_embedding_models() or
-      embeddings_enabled?(capabilities) or
-      embedding_model_id?(model.provider_model_id || model.id)
-  end
-
-  defp embeddings_enabled?(capabilities) when is_map(capabilities) do
-    case capabilities[:embeddings] do
-      true -> true
-      %{enabled: true} -> true
-      _ -> false
-    end
-  end
-
-  defp embeddings_enabled?(_), do: false
+  def validate_model(model_spec), do: ModelOperation.validate_model(model_spec, :embedding)
 
   @doc """
   Returns the base embedding options schema.
@@ -247,87 +183,53 @@ defmodule ReqLLM.Embedding do
   def embed(model_spec, input, opts \\ [])
 
   def embed(model_spec, text, opts) when is_binary(text) or is_struct(text, ContentPart) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :embedding, opts)
-    {return_usage, request_opts} = Keyword.pop(opts, :return_usage, false)
-    deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
-
-    with {:ok, model} <- validate_model(model_spec),
-         :ok <- validate_input(text),
-         {:ok, provider_module} <- Adapter.resolve(model, :embedding),
-         :ok <- validate_input_support(provider_module, model, text),
-         {:ok, provider_opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :embedding,
-             model,
-             request_opts
-           ),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(model, :embedding, provider_module, provider_opts, :req),
-         {:ok, request} <- Runtime.prepare(plan, text) do
-      Runtime.execute_prepared(request, deadline, fn
-        %Req.Response{status: status} = response when status in 200..299 ->
-          with {:ok, embedding} <- extract_single_embedding(response.body),
-               :ok <-
-                 validate_single_embedding_dimensions(embedding, requested_dimensions(request)) do
-            if return_usage do
-              {:ok, %{embedding: embedding, usage: extract_usage(response)}}
-            else
-              {:ok, embedding}
-            end
-          end
-
-        %Req.Response{} = response ->
-          http_error(response)
-      end)
-    end
+    do_embed(model_spec, text, opts, :single)
   end
 
   def embed(model_spec, texts, opts) when is_list(texts) do
+    do_embed(model_spec, texts, opts, :batch)
+  end
+
+  defp do_embed(model_spec, input, opts, mode) do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :embedding, opts)
     {return_usage, request_opts} = Keyword.pop(opts, :return_usage, false)
     deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
 
-    with {:ok, model} <- validate_model(model_spec),
-         :ok <- validate_input(texts),
-         {:ok, provider_module} <- Adapter.resolve(model, :embedding),
-         :ok <- validate_input_support(provider_module, model, texts),
-         {:ok, provider_opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :embedding,
-             model,
-             request_opts
+    with {:ok, planning_input, provider_module} <-
+           Operation.resolve(:embedding, model_spec, input, request_opts,
+             validate_model: :embedding
            ),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(model, :embedding, provider_module, provider_opts, :req),
-         {:ok, request} <- Runtime.prepare(plan, texts) do
-      Runtime.execute_prepared(request, deadline, fn
-        %Req.Response{status: status} = response when status in 200..299 ->
-          with {:ok, embeddings} <- extract_multiple_embeddings(response.body),
-               :ok <-
-                 validate_multiple_embedding_dimensions(embeddings, requested_dimensions(request)) do
-            if return_usage do
-              {:ok, %{embedding: embeddings, usage: extract_usage(response)}}
-            else
-              {:ok, embeddings}
-            end
-          end
+         :ok <- validate_input(input),
+         :ok <- validate_input_support(provider_module, planning_input.model, input),
+         {:ok, request} <- Operation.prepare_plan(planning_input, provider_module) do
+      policy =
+        Operation.result_policy(
+          on_success: &handle_embedding_success(&1, request, mode, return_usage)
+        )
 
-        %Req.Response{} = response ->
-          http_error(response)
-      end)
+      Runtime.execute_prepared(request, deadline, policy)
     end
   end
 
-  defp http_error(%Req.Response{status: status, body: body}) do
-    {:error,
-     ReqLLM.Error.API.Request.exception(
-       reason: "HTTP #{status}: Request failed",
-       status: status,
-       response_body: body
-     )}
+  defp handle_embedding_success(response, request, mode, return_usage) do
+    with {:ok, result} <- extract_embeddings(response.body, mode),
+         :ok <- validate_dimensions(result, requested_dimensions(request), mode) do
+      if return_usage do
+        {:ok, %{embedding: result, usage: extract_usage(response)}}
+      else
+        {:ok, result}
+      end
+    end
   end
+
+  defp extract_embeddings(body, :single), do: extract_single_embedding(body)
+  defp extract_embeddings(body, :batch), do: extract_multiple_embeddings(body)
+
+  defp validate_dimensions(embedding, expected, :single),
+    do: validate_single_embedding_dimensions(embedding, expected)
+
+  defp validate_dimensions(embeddings, expected, :batch),
+    do: validate_multiple_embedding_dimensions(embeddings, expected)
 
   defp validate_input("") do
     {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: "text: cannot be empty")}
@@ -449,10 +351,25 @@ defmodule ReqLLM.Embedding do
      )}
   end
 
-  defp requested_dimensions(%Req.Request{} = request) do
-    provider_opts = request.options[:provider_options] || []
-    provider_opts[:dimensions] || request.options[:dimensions]
+  defp requested_dimensions(%Request{} = request) do
+    private_opts = Request.get_private(request, :options) || []
+
+    provider_opts =
+      opt_value(request.options, :provider_options) ||
+        opt_value(private_opts, :provider_options)
+
+    opt_value(provider_opts, :dimensions) ||
+      opt_value(request.options, :dimensions) ||
+      opt_value(private_opts, :dimensions)
   end
+
+  defp opt_value(opts, key) when is_map(opts), do: Map.get(opts, key)
+
+  defp opt_value(opts, key) when is_list(opts) do
+    if Keyword.keyword?(opts), do: Keyword.get(opts, key)
+  end
+
+  defp opt_value(_opts, _key), do: nil
 
   defp validate_single_embedding_dimensions(_embedding, nil), do: :ok
 
@@ -485,7 +402,7 @@ defmodule ReqLLM.Embedding do
      )}
   end
 
-  defp extract_usage(%Req.Response{private: private}) do
+  defp extract_usage(%HTTPResponse{private: private}) do
     case get_in(private, [:req_llm, :usage]) do
       %{tokens: tokens} = usage_meta when is_map(tokens) ->
         usage_meta

@@ -2,6 +2,9 @@ defmodule ReqLLM.Kino.ModelPicker.Source do
   @moduledoc false
 
   alias LLMDB.Model
+  alias ReqLLM.HTTP.Client
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response
   alias ReqLLM.Keys
   alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.LMStudio
@@ -25,27 +28,39 @@ defmodule ReqLLM.Kino.ModelPicker.Source do
 
   def base_url!(_provider, _opts), do: nil
 
-  def choices(provider, base_url, operation \\ :text)
+  @spec choices(atom(), String.t() | nil, atom() | keyword(), keyword()) ::
+          {:ok, [{String.t(), String.t()}]} | {:error, String.t()}
+  def choices(provider, base_url, operation_or_opts \\ :text, opts \\ [])
 
-  def choices(:lmstudio, base_url, :text) do
+  def choices(provider, base_url, opts, []) when is_list(opts) do
+    {operation, rest_opts} = Keyword.pop(opts, :operation, :text)
+    choices(provider, base_url, operation, rest_opts)
+  end
+
+  def choices(:lmstudio, base_url, :text, opts) when is_list(opts) do
     auth =
       case Keys.get(:lmstudio, request_options(:lmstudio)) do
         {:ok, key, _source} -> {:bearer, key}
         {:error, _reason} -> nil
       end
 
-    Req.get(
+    http_options = extract_http_options(opts)
+
+    [
+      method: :get,
       url: base_url <> "/models",
       auth: auth,
       retry: false,
       redirect: false,
       connect_options: [timeout: 2_000],
       receive_timeout: 3_000
-    )
+    ]
+    |> Request.new()
+    |> Client.request(http_options)
     |> parse_local_models()
   end
 
-  def choices(provider, nil, operation) do
+  def choices(provider, nil, operation, _opts) do
     choices =
       provider
       |> LLMDB.models()
@@ -88,7 +103,15 @@ defmodule ReqLLM.Kino.ModelPicker.Source do
     end
   end
 
-  defp parse_local_models({:ok, %Req.Response{status: 200, body: %{"data" => models}}})
+  defp extract_http_options(opts) do
+    case Keyword.fetch(opts, :http_options) do
+      {:ok, http_opts} when is_list(http_opts) -> http_opts
+      {:ok, http_opts} when is_map(http_opts) -> Map.to_list(http_opts)
+      :error -> Keyword.take(opts, [:adapter, :connect_options, :receive_timeout, :finch])
+    end
+  end
+
+  defp parse_local_models({:ok, %Response{status: 200, body: %{"data" => models}}})
        when is_list(models) do
     ids = for %{"id" => id} <- models, is_binary(id), byte_size(id) > 0, do: id
 
@@ -98,16 +121,16 @@ defmodule ReqLLM.Kino.ModelPicker.Source do
     end
   end
 
-  defp parse_local_models({:ok, %Req.Response{status: 200}}) do
+  defp parse_local_models({:ok, %Response{status: 200}}) do
     {:error,
      "LM Studio returned an invalid model list. Check the server URL or enter a model ID."}
   end
 
-  defp parse_local_models({:ok, %Req.Response{status: status}}) when status in [401, 403] do
+  defp parse_local_models({:ok, %Response{status: status}}) when status in [401, 403] do
     {:error, "LM Studio rejected the request. Check the LMSTUDIO_API_KEY secret."}
   end
 
-  defp parse_local_models({:ok, %Req.Response{status: status}}) do
+  defp parse_local_models({:ok, %Response{status: status}}) do
     {:error, "LM Studio returned HTTP #{status}. Check the server URL or enter a model ID."}
   end
 

@@ -35,8 +35,11 @@ defmodule ReqLLM.WorkflowTelemetryTest do
     @provider provider
 
     test "#{operation} preserves lifecycle events, measurements and request correlation" do
-      Req.Test.stub(__MODULE__, fn conn -> Req.Test.json(conn, response_body(@operation)) end)
-      opts = [api_key: "test-key", req_http_options: [plug: {Req.Test, __MODULE__}]]
+      ReqLLM.HTTP.Test.stub(__MODULE__, fn _req ->
+        ReqLLM.HTTP.Test.json(response_body(@operation))
+      end)
+
+      opts = [api_key: "test-key", http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__}]]
 
       assert {:ok, _result} = call(@operation, opts)
 
@@ -51,7 +54,7 @@ defmodule ReqLLM.WorkflowTelemetryTest do
       assert Enum.sort(Map.keys(stop_measurements)) == [:duration, :system_time]
       assert start_meta.operation == @operation
       assert start_meta.provider == @provider
-      assert start_meta.transport == :req
+      assert start_meta.transport == :finch
       assert start_meta.mode == :sync
       assert stop_meta.request_id == start_meta.request_id
       assert stop_meta.operation == @operation
@@ -62,19 +65,19 @@ defmodule ReqLLM.WorkflowTelemetryTest do
   end
 
   test "video wait preserves per-poll lifecycle events and shared request correlation" do
-    Req.Test.verify_on_exit!()
+    ReqLLM.HTTP.Test.verify_on_exit!()
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      Req.Test.json(conn, %{"task" => %{"id" => "task-1", "status" => "running"}})
+    ReqLLM.HTTP.Test.expect(__MODULE__, fn _req ->
+      ReqLLM.HTTP.Test.json(%{"task" => %{"id" => "task-1", "status" => "running"}})
     end)
 
-    Req.Test.expect(__MODULE__, fn conn ->
-      Req.Test.json(conn, response_body(:video_query))
+    ReqLLM.HTTP.Test.expect(__MODULE__, fn _req ->
+      ReqLLM.HTTP.Test.json(response_body(:video_query))
     end)
 
     opts = [
       api_key: "test-key",
-      req_http_options: [plug: {Req.Test, __MODULE__}],
+      http_options: [adapter: {ReqLLM.HTTP.Test, __MODULE__}],
       poll_interval: 1,
       timeout: 1_000
     ]
@@ -97,7 +100,7 @@ defmodule ReqLLM.WorkflowTelemetryTest do
         assert %{
                  operation: :video_query,
                  provider: :minimax,
-                 transport: :req,
+                 transport: :finch,
                  mode: :sync,
                  request_id: request_id
                } = start_meta
@@ -105,7 +108,7 @@ defmodule ReqLLM.WorkflowTelemetryTest do
         assert %{
                  operation: :video_query,
                  provider: :minimax,
-                 transport: :req,
+                 transport: :finch,
                  mode: :sync,
                  http_status: 200,
                  request_id: ^request_id

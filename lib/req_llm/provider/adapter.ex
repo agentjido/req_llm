@@ -1,6 +1,47 @@
 defmodule ReqLLM.Provider.Adapter do
   @moduledoc false
 
+  alias ReqLLM.Provider.ResolvedExecution
+  alias ReqLLM.RequestPlan
+
+  @doc """
+  Builds the plan-time execution record from values the plan already holds
+  without calling provider routing or response-builder resolution.
+  """
+  @spec plan_execution(RequestPlan.t()) :: ResolvedExecution.t()
+  def plan_execution(%RequestPlan{} = plan) do
+    %ResolvedExecution{
+      host: plan.model.provider,
+      provider_module: plan.provider_module,
+      api_module: plan.api_module,
+      transport: plan.transport,
+      result_policy: plan.result_policy
+    }
+  end
+
+  @doc """
+  Returns the provider module of a plan's resolved execution, or the plan's own
+  provider module when the plan has no resolved execution.
+  """
+  @spec execution_provider_module(RequestPlan.t()) :: module()
+  def execution_provider_module(%RequestPlan{
+        execution: %ResolvedExecution{provider_module: provider_module}
+      }),
+      do: provider_module
+
+  def execution_provider_module(%RequestPlan{provider_module: provider_module}),
+    do: provider_module
+
+  @doc """
+  Returns the transport of a plan's resolved execution, or the plan's own
+  transport when the plan has no resolved execution.
+  """
+  @spec execution_transport(RequestPlan.t()) :: RequestPlan.transport()
+  def execution_transport(%RequestPlan{execution: %ResolvedExecution{transport: transport}}),
+    do: transport
+
+  def execution_transport(%RequestPlan{transport: transport}), do: transport
+
   @doc """
   Selects the existing provider for an already resolved model. Chat, object,
   rerank, transcription, and evaluation requests can use the catalog gateway fallback;
@@ -22,12 +63,10 @@ defmodule ReqLLM.Provider.Adapter do
   end
 
   @doc """
-  Calls the v1 preparation callback without resolving the model, processing
-  options, or changing the provider's result. The provider still owns its Req
-  pipeline, including attachment, encoding, decoding, and option translation.
+  Calls the provider's `prepare_request/4` callback without altering its result.
   """
   @spec prepare_request(module(), atom(), term(), term(), keyword()) ::
-          {:ok, Req.Request.t()} | {:error, term()}
+          {:ok, ReqLLM.HTTP.Request.t()} | {:error, term()}
   def prepare_request(provider_module, operation, model, input, opts) do
     provider_module.prepare_request(operation, model, input, opts)
   end
@@ -54,17 +93,6 @@ defmodule ReqLLM.Provider.Adapter do
     if function_exported?(provider_module, :stream_protocol_parser, 2) do
       provider_module.stream_protocol_parser(model, opts)
     end
-  end
-
-  @doc """
-  Calls the Finch startup callback directly, as the current Finch client does.
-  A missing callback still raises UndefinedFunctionError. Provider defaults,
-  including the legacy streaming_http/3 hook, remain provider-owned.
-  """
-  @spec attach_stream(module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
-          {:ok, Finch.Request.t()} | {:error, term()}
-  def attach_stream(provider_module, model, context, opts, finch_name) do
-    provider_module.attach_stream(model, context, opts, finch_name)
   end
 
   @doc """

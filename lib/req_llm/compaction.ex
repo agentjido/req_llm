@@ -36,38 +36,39 @@ defmodule ReqLLM.Compaction do
   `previous_response_id`.
   """
 
-  alias LLMDB.Model
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
-  alias ReqLLM.RequestPlan
+  alias ReqLLM.Operation
+  alias ReqLLM.Provider.Options
   alias ReqLLM.Response
-  alias ReqLLM.Runtime
 
   @compaction_block_type "compaction"
 
   @base_schema NimbleOptions.new!(
-                 previous_response_id: [
-                   type: :string,
-                   doc: "Stored response to compact instead of replaying a context"
-                 ],
-                 provider_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Provider-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 req_http_options: [
-                   type: {:or, [:map, {:list, :any}]},
-                   doc: "Req-specific options (keyword list or map)",
-                   default: []
-                 ],
-                 receive_timeout: [
-                   type: :timeout,
-                   doc: "Timeout for the compaction request in milliseconds"
-                 ],
-                 base_url: [type: :string, doc: "Override the provider base URL"],
-                 api_key: [type: :string, doc: "Override the provider API key"],
-                 deployment: [type: :string, doc: "Azure deployment name"]
+                 [
+                   previous_response_id: [
+                     type: :string,
+                     doc: "Stored response to compact instead of replaying a context"
+                   ]
+                 ] ++
+                   Options.common_operation_options(
+                     exclude: [
+                       :telemetry,
+                       :total_timeout,
+                       :max_retries,
+                       :on_unsupported,
+                       :fixture
+                     ],
+                     receive_timeout_type: :timeout,
+                     receive_timeout_doc: "Timeout for the compaction request in milliseconds"
+                   ) ++
+                   [
+                     base_url: [type: :string, doc: "Override the provider base URL"],
+                     api_key: [type: :string, doc: "Override the provider API key"],
+                     deployment: [type: :string, doc: "Azure deployment name"]
+                   ]
                )
 
   @doc "Returns the option schema used for tuple-model defaults."
@@ -93,27 +94,28 @@ defmodule ReqLLM.Compaction do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :compact, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, %Model{} = model} <- ReqLLM.model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :compact,
-             model,
-             opts
-           ),
-         {:ok, context} <- Context.normalize(messages || [], opts),
-         :ok <- validate_input(context, opts),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(
-             model,
-             :compact,
-             provider_module,
-             Keyword.put(opts, :operation, :compact),
-             :req
-           ),
-         {:ok, response} <- Runtime.execute(plan, context, deadline, &handle_response/1) do
-      {:ok, finalize(response)}
+    with {:ok, planning_input, provider_module} <-
+           Operation.resolve(:compact, model_spec, messages, opts),
+         {:ok, context} <- Context.normalize(messages || [], planning_input.options),
+         :ok <- validate_input(context, planning_input.options) do
+      policy =
+        Operation.result_policy(
+          failure: "compaction request failed",
+          on_success: fn
+            %HTTPResponse{body: %Response{} = response} ->
+              {:ok, finalize(response)}
+
+            response ->
+              Operation.http_error(response, "compaction request failed")
+          end
+        )
+
+      %{
+        planning_input
+        | input: context,
+          options: Keyword.put(planning_input.options, :operation, :compact)
+      }
+      |> Operation.execute_plan(provider_module, deadline, policy)
     end
   end
 
@@ -147,7 +149,9 @@ defmodule ReqLLM.Compaction do
   no compaction item.
   """
   @spec trim(Context.t()) :: Context.t()
-  def trim(%Context{messages: messages} = context) do
+  def trim(%Context{} = context) do
+    messages = Context.to_list(context)
+
     messages
     |> Enum.reverse()
     |> Enum.find_index(&compaction_message?/1)
@@ -198,31 +202,7 @@ defmodule ReqLLM.Compaction do
 
   defp previous_response_id(opts) do
     Keyword.get(opts, :previous_response_id) ||
-      provider_option(Keyword.get(opts, :provider_options, []), :previous_response_id)
-  end
-
-  defp provider_option(provider_options, key) when is_list(provider_options) do
-    if Keyword.keyword?(provider_options), do: Keyword.get(provider_options, key), else: nil
-  end
-
-  defp provider_option(provider_options, key) when is_map(provider_options) do
-    Map.get(provider_options, key) || Map.get(provider_options, Atom.to_string(key))
-  end
-
-  defp provider_option(_provider_options, _key), do: nil
-
-  defp handle_response(%Req.Response{status: status, body: %Response{} = response})
-       when status in 200..299 do
-    {:ok, response}
-  end
-
-  defp handle_response(%Req.Response{status: status, body: body}) do
-    {:error,
-     ReqLLM.Error.API.Request.exception(
-       reason: "HTTP #{status}: compaction request failed",
-       status: status,
-       response_body: body
-     )}
+      Options.provider_option(opts, :previous_response_id)
   end
 
   defp finalize(%Response{message: %Message{} = message} = response) do

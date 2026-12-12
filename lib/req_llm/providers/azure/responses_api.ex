@@ -40,6 +40,8 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
   """
   def format_request(model_id, context, opts) when is_list(opts) do
     provider_opts = opts[:provider_options] || []
+    model = request_model(model_id, opts)
+    operation = opts[:operation] || :chat
 
     parallel_tool_calls =
       fetch_first([
@@ -48,45 +50,43 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
         {provider_opts, :parallel_tool_calls}
       ])
 
-    fake_request = %{
-      options: %{
-        model: model_id,
-        id: model_id,
-        req_llm_model: request_model(model_id, opts),
-        context: context,
-        stream: opts[:stream],
-        max_tokens: opts[:max_tokens],
-        max_output_tokens: opts[:max_output_tokens],
-        max_completion_tokens: opts[:max_completion_tokens],
-        reasoning_effort: opts[:reasoning_effort],
-        parallel_tool_calls: parallel_tool_calls,
-        tools: opts[:tools],
-        tool_choice: opts[:tool_choice],
-        provider_options: provider_opts
-      }
-    }
+    build_opts = [
+      model: model_id,
+      id: model_id,
+      req_llm_model: model,
+      context: context,
+      stream: opts[:stream],
+      max_tokens: opts[:max_tokens],
+      max_output_tokens: opts[:max_output_tokens],
+      max_completion_tokens: opts[:max_completion_tokens],
+      reasoning_effort: opts[:reasoning_effort],
+      parallel_tool_calls: parallel_tool_calls,
+      tools: opts[:tools],
+      tool_choice: opts[:tool_choice],
+      provider_options: provider_opts
+    ]
 
-    ResponsesAPI.build_body(fake_request)
+    ResponsesAPI.build_body(operation, model, context, build_opts)
   end
 
   @doc """
   Formats a request body for the Azure Responses API compaction endpoint.
 
-  Delegates to `ReqLLM.Providers.OpenAI.ResponsesAPI.build_compact_body/4`.
+  Delegates to the OpenAI Responses API body builder.
   """
   def format_compact_request(model_id, context, opts) when is_list(opts) do
-    fake_request = %{
-      options: %{
-        model: model_id,
-        id: model_id,
-        req_llm_model: request_model(model_id, opts),
-        operation: :compact,
-        context: context,
-        provider_options: opts[:provider_options] || []
-      }
-    }
+    model = request_model(model_id, opts)
 
-    ResponsesAPI.build_compact_body(context, model_id, fake_request.options, fake_request)
+    build_opts = [
+      model: model_id,
+      id: model_id,
+      req_llm_model: model,
+      operation: :compact,
+      context: context,
+      provider_options: opts[:provider_options] || []
+    ]
+
+    ResponsesAPI.build_body(:compact, model, context, build_opts)
   end
 
   defp request_model(model_id, opts) do
@@ -111,28 +111,7 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
   Delegates to the native OpenAI ResponsesAPI decoder.
   """
   def parse_response(body, model, opts) do
-    fake_request = %{
-      options: %{
-        model: model.id,
-        req_llm_model: model,
-        operation: opts[:operation],
-        context: opts[:context],
-        compiled_schema: opts[:compiled_schema]
-      }
-    }
-
-    fake_response = %{status: 200, body: body}
-
-    case ResponsesAPI.decode_response({fake_request, fake_response}) do
-      {_req, %{body: %ReqLLM.Response{} = response}} ->
-        {:ok, response}
-
-      {_req, %ReqLLM.Error.API.Response{} = error} ->
-        {:error, error}
-
-      {_req, response} when is_map(response) ->
-        {:ok, response}
-    end
+    ResponsesAPI.decode_body(body, model, opts)
   end
 
   @doc """
@@ -152,36 +131,8 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
   @doc """
   Extracts usage from Azure Responses API payloads.
   """
-  def extract_usage(body, _model) do
-    parsed_body = ReqLLM.Provider.Utils.ensure_parsed_body(body)
-
-    case parsed_body do
-      %{"usage" => usage} ->
-        input_tokens = usage["input_tokens"] || 0
-        output_tokens = usage["output_tokens"] || 0
-        total_tokens = usage["total_tokens"] || input_tokens + output_tokens
-
-        reasoning_tokens =
-          usage["reasoning_tokens"] ||
-            get_in(usage, ["output_tokens_details", "reasoning_tokens"]) ||
-            get_in(usage, ["completion_tokens_details", "reasoning_tokens"]) || 0
-
-        cached_tokens =
-          get_in(usage, ["input_tokens_details", "cached_tokens"]) ||
-            get_in(usage, ["prompt_tokens_details", "cached_tokens"]) || 0
-
-        {:ok,
-         %{
-           input_tokens: input_tokens,
-           output_tokens: output_tokens,
-           total_tokens: total_tokens,
-           cached_tokens: cached_tokens,
-           reasoning_tokens: reasoning_tokens
-         }}
-
-      _ ->
-        {:error, :no_usage_found}
-    end
+  def extract_usage(body, model) do
+    ResponsesAPI.extract_usage(body, model)
   end
 
   @doc """

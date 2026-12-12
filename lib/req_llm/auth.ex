@@ -90,19 +90,6 @@ defmodule ReqLLM.Auth do
     end
   end
 
-  @doc false
-  @spec validate_request!(Req.Request.t(), credential() | :none) :: Req.Request.t()
-  def validate_request!(%Req.Request{} = request, :none) do
-    if request.options[:auth] != nil or Req.Request.get_header(request, "authorization") != [] do
-      raise ReqLLM.Error.Invalid.Parameter,
-        parameter: "Anonymous authentication cannot use a preconfigured authenticated request"
-    end
-
-    request
-  end
-
-  def validate_request!(%Req.Request{} = request, _credential), do: request
-
   defp fetch_access_token(opts, provider_opts) do
     cond do
       is_binary(get_option(opts, :access_token)) ->
@@ -131,19 +118,33 @@ defmodule ReqLLM.Auth do
   defp resolve_anonymous(%LLMDB.Model{provider: provider}, opts),
     do: resolve_anonymous(provider, opts)
 
-  defp resolve_anonymous(:openai, opts) do
-    http_opts = get_option(opts, :req_http_options) || []
+  defp resolve_anonymous(provider, opts) do
+    if anonymous_auth_provider?(provider) do
+      resolve_anonymous_request(opts)
+    else
+      {:error, "Anonymous authentication is supported only by the OpenAI provider"}
+    end
+  end
 
-    if authenticated_http_options?(opts) or authenticated_http_options?(http_opts) do
+  defp anonymous_auth_provider?(provider) do
+    case ReqLLM.Provider.Declarations.first_party(provider, :resolved_anonymous_auth?, 0) do
+      {:ok, provider_module} -> provider_module.resolved_anonymous_auth?()
+      :error -> false
+    end
+  end
+
+  defp resolve_anonymous_request(opts) do
+    http_opts = get_option(opts, :http_options) || []
+    legacy_http_opts = get_option(opts, :req_http_options) || []
+
+    if authenticated_http_options?(opts) or authenticated_http_options?(http_opts) or
+         authenticated_http_options?(legacy_http_opts) do
       {:error,
        "Anonymous authentication cannot include HTTP authentication options or Authorization headers"}
     else
       {:ok, :none}
     end
   end
-
-  defp resolve_anonymous(_provider, _opts),
-    do: {:error, "Anonymous authentication is supported only by the OpenAI provider"}
 
   defp authenticated_http_options?(opts) do
     get_option(opts, :auth) != nil or authorization_headers?(get_option(opts, :headers))

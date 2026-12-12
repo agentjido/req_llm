@@ -5,6 +5,9 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
 
   use ExUnit.Case, async: true
 
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1, request_header: 2]
+
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Azure
 
   describe "verbosity option" do
@@ -204,7 +207,7 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
              ]
     end
 
-    test "attach_stream accepts include for Responses API models" do
+    test "prepare_request with stream: true accepts include for Responses API models" do
       model = %LLMDB.Model{
         id: "gpt-5",
         provider: :azure,
@@ -214,24 +217,23 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
 
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "gpt-5",
-            base_url: "https://my-resource.openai.azure.com/openai/v1",
-            provider_options: [include: ["web_search_call.action.sources"]]
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "gpt-5",
+          base_url: "https://my-resource.openai.azure.com/openai/v1",
+          stream: true,
+          provider_options: [include: ["web_search_call.action.sources"]]
         )
 
-      assert %Finch.Request{} = finch_request
-      assert Jason.decode!(finch_request.body)["include"] == ["web_search_call.action.sources"]
+      assert %Request{} = request
+      assert decoded_request_body(request)["include"] == ["web_search_call.action.sources"]
     end
 
-    test "attach_stream accepts reasoning_summary for Responses API models" do
+    test "prepare_request with stream: true accepts reasoning_summary for Responses API models" do
       model = %LLMDB.Model{
         id: "gpt-5",
         provider: :azure,
@@ -241,28 +243,27 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
 
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      {:ok, finch_request} =
-        Azure.attach_stream(
+      {:ok, request} =
+        Azure.prepare_request(
+          :chat,
           model,
           context,
-          [
-            api_key: "test-api-key",
-            deployment: "gpt-5",
-            base_url: "https://my-resource.openai.azure.com/openai",
-            reasoning_effort: :high,
-            provider_options: [reasoning_summary: :auto]
-          ],
-          :req_llm_finch
+          api_key: "test-api-key",
+          deployment: "gpt-5",
+          base_url: "https://my-resource.openai.azure.com/openai",
+          stream: true,
+          reasoning_effort: :high,
+          provider_options: [reasoning_summary: :auto]
         )
 
-      assert Jason.decode!(finch_request.body)["reasoning"] == %{
+      assert decoded_request_body(request)["reasoning"] == %{
                "effort" => "high",
                "summary" => "auto"
              }
     end
 
     test "prepare_request(:compact) targets the v1 GA compaction endpoint" do
-      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
       {:ok, request} =
@@ -272,16 +273,18 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
           base_url: "https://my-resource.openai.azure.com/openai/v1"
         )
 
-      assert URI.to_string(request.url) == "/responses/compact"
-      assert request.options[:base_url] == "https://my-resource.openai.azure.com/openai/v1"
-      assert request.options[:json]["model"] == "my-gpt-5-4"
-      assert [%{"role" => "user"}] = request.options[:json]["input"]
-      assert Req.Request.get_private(request, :formatter) == Azure.ResponsesAPI
-      assert Req.Request.get_header(request, "api-key") == ["test-api-key"]
+      body = decoded_request_body(request)
+
+      assert request.url == "/responses/compact"
+      assert request.base_url == "https://my-resource.openai.azure.com/openai/v1"
+      assert body["model"] == "my-gpt-5-4"
+      assert [%{"role" => "user"}] = body["input"]
+      assert Request.get_private(request, :formatter) == Azure.ResponsesAPI
+      assert request_header(request, "api-key") == "test-api-key"
     end
 
     test "prepare_request(:compact) appends api-version on the legacy base URL" do
-      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
+      model = ReqLLM.Test.AzureModelHelpers.responses_model("gpt-5.4")
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
       {:ok, request} =
@@ -292,9 +295,9 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
           provider_options: [api_version: "2025-04-01-preview", previous_response_id: "resp_1"]
         )
 
-      assert URI.to_string(request.url) == "/responses/compact?api-version=2025-04-01-preview"
+      assert request.url == "/responses/compact?api-version=2025-04-01-preview"
 
-      assert request.options[:json] == %{
+      assert decoded_request_body(request) == %{
                "model" => "gpt-5.4",
                "previous_response_id" => "resp_1"
              }

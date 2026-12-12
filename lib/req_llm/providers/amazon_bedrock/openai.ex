@@ -10,6 +10,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
 
   alias ReqLLM.Provider.Defaults
   alias ReqLLM.Providers.AmazonBedrock
+  alias ReqLLM.Providers.AmazonBedrock.OpenAI.ResponseBuilder
   alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
   @doc """
@@ -29,7 +30,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   def format_request(model_id, context, opts) do
     operation = opts[:operation]
 
-    # For :object operation, inject the structured_output tool
     {context, opts} =
       if operation == :object do
         prepare_structured_output_context(context, opts)
@@ -37,46 +37,32 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
         {context, opts}
       end
 
-    # Get tools from context if available
     tools = opts[:tools] || Map.get(context, :tools, [])
+    model = LLMDB.Model.new!(%{id: model_id, provider: :amazon_bedrock})
 
-    # Create a minimal request struct to use default OpenAI encoding
-    temp_request =
-      Req.new(method: :post, url: URI.parse("https://example.com/temp"))
-      |> Map.put(:body, {:json, %{}})
-      |> Map.put(
-        :options,
-        Map.new(
-          [
-            model: model_id,
-            context: context,
-            operation: operation || :chat,
-            tools: tools
-          ] ++ Keyword.drop(opts, [:model, :tools, :operation])
-        )
-      )
+    build_opts =
+      opts
+      |> Keyword.drop([:model, :tools, :operation])
+      |> Keyword.merge(operation: operation || :chat, tools: tools)
 
     body =
-      temp_request
-      |> Defaults.default_build_body()
+      (operation || :chat)
+      |> Defaults.default_build_body(model, context, build_opts)
       |> AdapterHelpers.translate_tool_choice_format()
 
     messages = body[:messages]
 
-    updated_body =
-      if is_list(messages) do
-        updated_messages = strip_name_from_tool_messages(messages)
+    if is_list(messages) do
+      updated_messages = strip_name_from_tool_messages(messages)
 
-        if is_map_key(body, :messages) do
-          Map.put(body, :messages, updated_messages)
-        else
-          Map.put(body, "messages", updated_messages)
-        end
+      if is_map_key(body, :messages) do
+        Map.put(body, :messages, updated_messages)
       else
-        body
+        Map.put(body, "messages", updated_messages)
       end
-
-    updated_body
+    else
+      body
+    end
   end
 
   defp strip_name_from_tool_messages(messages) when is_list(messages) do
@@ -84,19 +70,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
       role = message[:role]
 
       if role == "tool" do
-        message
-        |> Map.drop([:name, "name"])
+        Map.drop(message, [:name, "name"])
       else
         message
       end
     end)
   end
 
-  # Create the synthetic structured_output tool for :object operations
   defp prepare_structured_output_context(context, opts) do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
 
-    # Create the structured_output tool (same as native Anthropic provider)
     structured_output_tool =
       ReqLLM.Tool.new!(
         name: "structured_output",
@@ -105,11 +88,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
         callback: fn _args -> {:ok, "structured output generated"} end
       )
 
-    # Add tool to context - Context may or may not have a tools field
     existing_tools = Map.get(context, :tools, [])
     updated_context = Map.put(context, :tools, [structured_output_tool | existing_tools])
 
-    # Update opts to force tool choice (OpenAI format)
     updated_opts =
       opts
       |> Keyword.put(:tools, [structured_output_tool | Keyword.get(opts, :tools, [])])
@@ -129,58 +110,69 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   For :object operations, extracts the structured output from the tool call.
   """
   def parse_response(body, opts) when is_map(body) do
-    # OpenAI response format has choices array with message object
+    with {:ok, reduction} <- ResponseBuilder.from_buffered(body, opts[:model], opts) do
+      ResponseBuilder.to_response(reduction, opts)
+    end
+  end
+
+  @doc false
+  @spec buffered_output(map(), term()) ::
+          {:ok, {[ReqLLM.StreamChunk.t()], map()}} | {:error, String.t()}
+  def buffered_output(body, opts) do
     with {:ok, choices} <- Map.fetch(body, "choices"),
          [choice | _] <- choices,
          {:ok, message_data} <- Map.fetch(choice, "message") do
-      # Parse the message content
       message = parse_message(message_data)
 
-      # Extract usage if present
       usage = Map.get(body, "usage", %{})
 
-      # Extract finish reason
-      finish_reason = parse_finish_reason(Map.get(choice, "finish_reason"))
+      raw_finish_reason = Map.get(choice, "finish_reason")
 
-      response = %ReqLLM.Response{
-        id: Map.get(body, "id", "unknown"),
-        model: Map.get(body, "model", opts[:model] || "openai.gpt-oss-20b-1:0"),
-        context: %ReqLLM.Context{messages: [message]},
-        message: message,
-        stream?: false,
-        stream: nil,
+      finish_reason =
+        ReqLLM.Provider.FinishReason.normalize(:openai_chat_stop_default, raw_finish_reason)
+
+      metadata = %{
+        response_id: Map.get(body, "id", "unknown"),
+        response_model: Map.get(body, "model", opts[:model] || "openai.gpt-oss-20b-1:0"),
         usage: parse_usage(usage),
         finish_reason: finish_reason,
-        provider_meta: Map.drop(body, ["choices", "usage", "id", "model"])
+        raw_finish_reason: raw_finish_reason,
+        provider_meta: Map.drop(body, ["choices", "usage", "id", "model"]),
+        message_role: message.role,
+        tool_calls?: not is_nil(message.tool_calls)
       }
 
-      # For :object operation, extract structured output from tool call
-      final_response =
-        if opts[:operation] == :object do
-          extract_and_set_object(response, opts)
-        else
-          response
-        end
+      chunks =
+        message_chunks(message) ++
+          [ReqLLM.StreamChunk.meta(%{finish_reason: finish_reason, terminal?: true})]
 
-      {:ok, final_response}
+      {:ok, {chunks, metadata}}
     else
       :error -> {:error, "Invalid OpenAI response format"}
       [] -> {:error, "Empty choices array"}
     end
   end
 
-  # Extract structured output from tool call (same logic as native Anthropic provider)
-  defp extract_and_set_object(response, opts) do
-    extracted_object =
-      response
-      |> ReqLLM.Response.tool_calls()
-      |> ReqLLM.ToolCall.find_args("structured_output", opts)
+  defp message_chunks(%ReqLLM.Message{} = message) do
+    content_chunks =
+      Enum.map(message.content, fn %ReqLLM.Message.ContentPart{type: :text, text: text} ->
+        %ReqLLM.StreamChunk{type: :content, text: text, metadata: %{}}
+      end)
 
-    %{response | object: extracted_object}
+    tool_call_chunks =
+      Enum.map(message.tool_calls || [], fn %ReqLLM.ToolCall{} = call ->
+        %ReqLLM.StreamChunk{
+          type: :tool_call,
+          name: call.function.name,
+          arguments: %{},
+          metadata: %{id: call.id, buffered_arguments: call.function.arguments}
+        }
+      end)
+
+    content_chunks ++ tool_call_chunks
   end
 
   defp parse_message(%{"role" => role, "content" => content} = data) do
-    # Handle tool calls if present (new ToolCall pattern)
     tool_calls =
       if tc_data = Map.get(data, "tool_calls") do
         Enum.map(tc_data, fn tc ->
@@ -192,7 +184,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
         end)
       end
 
-    # Build content parts
     content_parts =
       if content && content != "" do
         [%ReqLLM.Message.ContentPart{type: :text, text: content}]
@@ -200,7 +191,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
         []
       end
 
-    # Build message with tool_calls if present
     message = %ReqLLM.Message{
       role: parse_role(role),
       content: content_parts
@@ -219,24 +209,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   defp parse_role("tool"), do: :tool
   defp parse_role(_), do: :assistant
 
-  defp parse_usage(%{"prompt_tokens" => input, "completion_tokens" => output} = usage) do
-    cached = get_in(usage, ["prompt_tokens_details", "cached_tokens"]) || 0
-
-    %{
-      input_tokens: input,
-      output_tokens: output,
-      total_tokens: input + output,
-      cached_tokens: cached,
-      reasoning_tokens: 0
-    }
-  end
-
-  defp parse_usage(_), do: nil
-
-  defp parse_finish_reason("stop"), do: :stop
-  defp parse_finish_reason("length"), do: :length
-  defp parse_finish_reason("tool_calls"), do: :tool_calls
-  defp parse_finish_reason(_), do: :stop
+  defp parse_usage(usage), do: build_usage_map(usage, false)
 
   @doc """
   Parses a streaming chunk for OpenAI models.
@@ -245,9 +218,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   SSE event parsing. Handles Bedrock-specific usage metrics.
   """
   def parse_stream_chunk(chunk, opts) when is_map(chunk) do
-    # First, unwrap the Bedrock AWS event stream encoding
     with {:ok, event} <- AmazonBedrock.Response.unwrap_stream_chunk(chunk) do
-      # Check for Bedrock-specific usage metrics first
       case event do
         %{"amazon-bedrock-invocationMetrics" => metrics} ->
           usage = %{
@@ -260,13 +231,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
           {:ok, ReqLLM.StreamChunk.meta(%{usage: usage})}
 
         _ ->
-          # Create a model struct for SSE decoding
           model_id = ReqLLM.ModelId.normalize(opts[:model], "bedrock-openai")
-
           model = LLMDB.Model.new!(%{id: model_id, provider: :openai})
-
-          # Delegate to standard OpenAI SSE event parsing
-          # Event is already parsed JSON, wrap in SSE format expected by decoder
           sse_event = %{data: event}
 
           case Defaults.default_decode_stream_event(sse_event, model) do
@@ -285,23 +251,35 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   Delegates to standard OpenAI usage extraction.
   """
   def extract_usage(body, _model) when is_map(body) do
-    case Map.get(body, "usage") do
-      %{"prompt_tokens" => input, "completion_tokens" => output} = usage ->
-        cached = get_in(usage, ["prompt_tokens_details", "cached_tokens"]) || 0
-
-        {:ok,
-         %{
-           input_tokens: input,
-           output_tokens: output,
-           total_tokens: Map.get(usage, "total_tokens", input + output),
-           cached_tokens: cached,
-           reasoning_tokens: 0
-         }}
-
-      _ ->
-        {:error, :no_usage}
+    case build_usage_map(Map.get(body, "usage"), true) do
+      nil -> {:error, :no_usage}
+      usage -> {:ok, usage}
     end
   end
 
   def extract_usage(_, _), do: {:error, :no_usage}
+
+  defp build_usage_map(
+         %{"prompt_tokens" => input, "completion_tokens" => output} = usage,
+         use_reported_total?
+       ) do
+    cached = get_in(usage, ["prompt_tokens_details", "cached_tokens"]) || 0
+
+    total =
+      if use_reported_total? do
+        Map.get(usage, "total_tokens", input + output)
+      else
+        input + output
+      end
+
+    %{
+      input_tokens: input,
+      output_tokens: output,
+      total_tokens: total,
+      cached_tokens: cached,
+      reasoning_tokens: 0
+    }
+  end
+
+  defp build_usage_map(_, _), do: nil
 end

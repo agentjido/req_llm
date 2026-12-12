@@ -44,6 +44,8 @@ defmodule ReqLLM.Images.OpenAICompatible do
   """
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Response
@@ -105,7 +107,7 @@ defmodule ReqLLM.Images.OpenAICompatible do
 
   @plumbing_option_keys [
     :provider_options,
-    :req_http_options,
+    :http_options,
     :telemetry,
     :receive_timeout,
     :total_timeout,
@@ -145,7 +147,7 @@ defmodule ReqLLM.Images.OpenAICompatible do
   def path(:edit), do: "/images/edits"
 
   @doc """
-  Image option keys providers should register on the Req request.
+  Image option keys providers should attach to the HTTP request.
 
   Covers every option that can reach the wire, plus `:prompt`. Plumbing options
   (`:provider_options`, `:receive_timeout`, …) are deliberately excluded —
@@ -177,7 +179,7 @@ defmodule ReqLLM.Images.OpenAICompatible do
   Streaming is generation-only (`:source_image` selects the multipart edits
   endpoint, which has no SSE form) and single-image (`:n` must be 1 when set).
   `ReqLLM.Images.stream_image/3` runs this before starting the stream, and the
-  OpenAI and Azure `attach_stream/4` image paths run it again so a direct
+  OpenAI and Azure `prepare_request/4` image paths run it again so a direct
   `ReqLLM.Streaming.start_stream/4` caller gets the same guarantees.
   """
   @spec validate_stream_options(keyword()) :: :ok | {:error, Exception.t()}
@@ -547,7 +549,9 @@ defmodule ReqLLM.Images.OpenAICompatible do
 
   @doc false
   @spec prompt_from_context(Context.t()) :: {:ok, String.t()} | {:error, Exception.t()}
-  def prompt_from_context(%Context{messages: messages}) do
+  def prompt_from_context(%Context{} = context) do
+    messages = Context.to_list(context)
+
     last_user =
       messages
       |> Enum.reverse()
@@ -628,7 +632,7 @@ defmodule ReqLLM.Images.OpenAICompatible do
   defp maybe_put_stream(body, _stream, _partial_images), do: body
 
   @doc """
-  Builds the Req `:form_multipart` keyword list for the edits endpoint.
+  Builds the `:form_multipart` keyword list for the edits endpoint.
 
   Required keys in `opts`: `:model`, `:prompt`, `:source_image`. Optional keys
   (`:mask`, `:n`, `:size`, `:quality`, `:output_format`, `:user`, `:background`,
@@ -669,24 +673,21 @@ defmodule ReqLLM.Images.OpenAICompatible do
   to surface; providers with their own error extraction should route those
   through it before reaching here.
   """
-  @spec decode_response({Req.Request.t(), Req.Response.t()}) ::
-          {Req.Request.t(), Req.Response.t() | Exception.t()}
-  def decode_response({req, resp}) do
+  @spec decode_response(Request.t(), HTTPResponse.t()) ::
+          {:ok, Response.t()} | {:error, Exception.t()}
+  def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
     case resp.status do
       status when status in 200..299 ->
         body = ReqLLM.Provider.Utils.ensure_parsed_body(resp.body)
-        merged_response = decode_images_response(req, body)
-        {req, %{resp | body: merged_response}}
+        {:ok, decode_images_response(req, body)}
 
       status ->
-        err =
-          ReqLLM.Error.API.Response.exception(
-            reason: "Images API error",
-            status: status,
-            response_body: resp.body
-          )
-
-        {req, err}
+        {:error,
+         ReqLLM.Error.API.Response.exception(
+           reason: "Images API error",
+           status: status,
+           response_body: resp.body
+         )}
     end
   end
 
@@ -794,14 +795,14 @@ defmodule ReqLLM.Images.OpenAICompatible do
 
   @doc """
   Headers for a streaming generations request: the provider's auth headers,
-  JSON content type, SSE accept, and any custom headers from `:req_http_options`.
+  JSON content type, SSE accept, and any custom headers from `:http_options`.
   """
   @spec stream_request_headers([{String.t(), String.t()}], keyword()) ::
           [{String.t(), String.t()}]
   def stream_request_headers(auth_headers, opts) do
     auth_headers ++
       [{"content-type", "application/json"}, {"accept", "text/event-stream"}] ++
-      ReqLLM.Provider.Utils.extract_custom_headers(opts[:req_http_options])
+      ReqLLM.Provider.Utils.extract_custom_headers(opts[:http_options])
   end
 
   @doc """
@@ -817,7 +818,9 @@ defmodule ReqLLM.Images.OpenAICompatible do
     |> build_generation_body()
   end
 
-  defp provider_meta_key(req), do: provider_key(req.private[:model])
+  defp provider_meta_key(req) do
+    provider_key(Request.get_private(req, :model) || Request.get_private(req, :req_llm_model))
+  end
 
   # This codec is shared with providers that reuse the OpenAI Images wire
   # format, so provider_meta is keyed by whichever provider actually served the
@@ -833,7 +836,7 @@ defmodule ReqLLM.Images.OpenAICompatible do
 
     media_type =
       media_type_for_output_format(
-        echoed_option(body, "output_format") || req.options[:output_format]
+        echoed_option(body, "output_format") || request_option(req, :output_format)
       )
 
     parts =
@@ -845,8 +848,8 @@ defmodule ReqLLM.Images.OpenAICompatible do
 
     size_class =
       image_size_class(
-        echoed_option(body, "size") || req.options[:size],
-        echoed_option(body, "quality") || req.options[:quality]
+        echoed_option(body, "size") || request_option(req, :size),
+        echoed_option(body, "quality") || request_option(req, :quality)
       )
 
     image_usage = ReqLLM.Usage.Image.build_generated(length(parts), size_class)
@@ -854,8 +857,8 @@ defmodule ReqLLM.Images.OpenAICompatible do
 
     base_response = %Response{
       id: image_response_id(),
-      model: req.options[:model] || "unknown",
-      context: req.options[:context] || %Context{messages: []},
+      model: request_model_id(req),
+      context: request_context(req),
       message: message,
       object: nil,
       stream?: false,
@@ -867,6 +870,34 @@ defmodule ReqLLM.Images.OpenAICompatible do
     }
 
     Context.merge_response(base_response.context, base_response)
+  end
+
+  defp request_option(req, key) do
+    case Request.fetch_option(req, key) do
+      {:ok, value} when not is_nil(value) ->
+        value
+
+      _ ->
+        private_opts = Request.get_private(req, :options)
+        if Keyword.keyword?(private_opts), do: Keyword.get(private_opts, key)
+    end
+  end
+
+  defp request_model_id(req) do
+    case request_option(req, :model) do
+      model_id when is_binary(model_id) ->
+        model_id
+
+      _ ->
+        case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+          %LLMDB.Model{} = model -> model.provider_model_id || model.id || "unknown"
+          _ -> "unknown"
+        end
+    end
+  end
+
+  defp request_context(req) do
+    Request.get_private(req, :context) || request_option(req, :context) || %Context{messages: []}
   end
 
   # gpt-image models report token usage in the response body, and providers do

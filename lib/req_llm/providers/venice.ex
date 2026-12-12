@@ -135,16 +135,11 @@ defmodule ReqLLM.Providers.Venice do
   end
 
   @impl ReqLLM.Provider
-  def encode_body(request) do
-    body = build_body(request)
-    ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
-  end
+  @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
+  def build_body(operation, model, input, opts) do
+    venice_params = opts[:venice_parameters]
 
-  @impl ReqLLM.Provider
-  def build_body(request) do
-    venice_params = request.options[:venice_parameters]
-
-    ReqLLM.Provider.Defaults.default_build_body(request)
+    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
     |> maybe_put(:venice_parameters, encode_venice_parameters(venice_params))
   end
 

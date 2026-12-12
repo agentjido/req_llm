@@ -10,7 +10,11 @@ defmodule ReqLLM.Test.Helpers do
 
   import ExUnit.Assertions
 
-  alias ReqLLM.{Context, Message, Response, StreamChunk}
+  alias ReqLLM.Context
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Message
+  alias ReqLLM.Response
 
   @doc """
   Create a basic context fixture for testing.
@@ -64,10 +68,66 @@ defmodule ReqLLM.Test.Helpers do
   def pricing_from_cost(_), do: %{components: []}
 
   @doc """
-  Returns a decoded JSON body from a request-like struct.
+  Builds a `%ReqLLM.HTTP.Request{}` from a keyword list, map, or existing request.
+  """
+  @spec http_request(keyword() | map() | Request.t()) :: Request.t()
+  def http_request(attrs \\ []) do
+    Request.new(attrs)
+  end
 
-  Req keeps `options[:json]` unencoded until its native encode step runs, while
-  some lower-level tests still inspect provider body builders directly.
+  @doc """
+  Builds a `%ReqLLM.HTTP.Response{}` with `status`, `body`, and optional `headers`.
+  """
+  @spec http_response(non_neg_integer(), term(), HTTPResponse.headers()) :: HTTPResponse.t()
+  def http_response(status, body, headers \\ []) when is_integer(status) do
+    HTTPResponse.new(status: status, headers: headers, body: body)
+  end
+
+  @doc """
+  Returns a decoded JSON body from a `ReqLLM.HTTP.Request`, `Finch.Request`, map, or iodata.
+  """
+  @spec decoded_request_body(term()) :: term()
+  def decoded_request_body(request_or_body) do
+    json_body(request_or_body)
+  end
+
+  @doc """
+  Returns the first value for request header `name` (case-insensitive), or `nil`.
+  """
+  @spec request_header(
+          Request.t() | Finch.Request.t() | Request.headers() | map(),
+          String.t() | atom()
+        ) :: String.t() | nil
+  def request_header(%Request{} = request, name) do
+    Request.get_header(request, name)
+  end
+
+  def request_header(%Finch.Request{headers: headers}, name) do
+    Request.get_header(headers, name)
+  end
+
+  def request_header(headers, name) when is_list(headers) do
+    Request.get_header(headers, name)
+  end
+
+  def request_header(headers, name) when is_map(headers) do
+    target = normalize_header_name(name)
+
+    Enum.find_value(headers, fn {header_name, value} ->
+      if normalize_header_name(header_name) == target do
+        case value do
+          [first | _rest] -> to_string(first)
+          other -> to_string(other)
+        end
+      end
+    end)
+  end
+
+  @doc """
+  Returns a decoded JSON body from a request-like struct or body payload.
+
+  `ReqLLM.HTTP.Request` keeps `options[:json]` unencoded until `ReqLLM.HTTP.Client`
+  serializes it, while lower-level tests may inspect provider requests or body maps directly.
   """
   def json_body(request_or_body) do
     request_or_body
@@ -76,9 +136,16 @@ defmodule ReqLLM.Test.Helpers do
   end
 
   @doc """
-  Returns JSON iodata from either a materialized body or pending `options[:json]`.
+  Returns JSON binary from either a materialized body or pending `options[:json]`.
   """
-  def json_iodata(%Req.Request{options: options, body: body}) do
+  def json_iodata(%Request{options: options, body: body}) do
+    case Map.get(options, :json) do
+      nil -> json_iodata(body)
+      json -> json |> Jason.encode_to_iodata!() |> IO.iodata_to_binary()
+    end
+  end
+
+  def json_iodata(%{options: options, body: body}) when is_map(options) or is_list(options) do
     case options[:json] do
       nil -> json_iodata(body)
       json -> json |> Jason.encode_to_iodata!() |> IO.iodata_to_binary()
@@ -88,8 +155,23 @@ defmodule ReqLLM.Test.Helpers do
   def json_iodata(%{body: body}), do: json_iodata(body)
   def json_iodata({:json, body}), do: body |> Jason.encode_to_iodata!() |> IO.iodata_to_binary()
 
+  def json_iodata(body) when is_map(body) do
+    body |> Jason.encode_to_iodata!() |> IO.iodata_to_binary()
+  end
+
   def json_iodata(body) when is_binary(body) or is_list(body) do
     IO.iodata_to_binary(body)
+  end
+
+  defp normalize_header_name(name) when is_atom(name) do
+    name
+    |> Atom.to_string()
+    |> String.replace("_", "-")
+    |> String.downcase(:ascii)
+  end
+
+  defp normalize_header_name(name) when is_binary(name) do
+    String.downcase(name, :ascii)
   end
 
   @doc """
@@ -162,33 +244,6 @@ defmodule ReqLLM.Test.Helpers do
     assert_usage_normalized(response.usage)
     assert_context_advanced(response)
     response
-  end
-
-  @doc """
-  Assert that a streaming response meets all normalization guarantees.
-
-  Verifies:
-  1. Stream structure (stream? == true, stream is %Stream{})
-  2. Chunk types (all StreamChunk, proper type atoms)
-  3. Content presence (at least one text chunk)
-  4. Materialization works and passes assert_normalized_response
-
-  """
-  def assert_normalized_stream(%Response{stream?: true} = response) do
-    assert_stream_structure(response)
-
-    chunks = Enum.to_list(response.stream)
-    assert_chunk_types(chunks)
-    assert_content_presence(chunks)
-
-    materialized = Response.join_stream(response)
-    assert_normalized_response(materialized)
-
-    response
-  end
-
-  def assert_normalized_stream(%Response{stream?: false}) do
-    flunk("Expected streaming response but got stream? == false")
   end
 
   @doc """
@@ -316,36 +371,6 @@ defmodule ReqLLM.Test.Helpers do
 
     assert last_message.role == :assistant,
            "Last message role must be :assistant, got: #{inspect(last_message.role)}"
-  end
-
-  defp assert_stream_structure(response) do
-    assert response.stream? == true,
-           "response.stream? must be true for streaming responses"
-
-    assert match?(%Stream{}, response.stream),
-           "response.stream must be %Stream{}, got: #{inspect(response.stream)}"
-  end
-
-  defp assert_chunk_types(chunks) do
-    valid_types = [:content, :thinking, :tool_call, :meta]
-
-    Enum.each(chunks, fn chunk ->
-      assert %StreamChunk{} = chunk,
-             "All chunks must be %StreamChunk{}, got: #{inspect(chunk)}"
-
-      assert chunk.type in valid_types,
-             "chunk.type must be in #{inspect(valid_types)}, got: #{inspect(chunk.type)}"
-    end)
-  end
-
-  defp assert_content_presence(chunks) do
-    content_chunks =
-      Enum.filter(chunks, fn chunk ->
-        chunk.type == :content and chunk.text != nil and chunk.text != ""
-      end)
-
-    assert not Enum.empty?(content_chunks),
-           "Stream must contain at least one non-empty text/content chunk"
   end
 
   @doc """

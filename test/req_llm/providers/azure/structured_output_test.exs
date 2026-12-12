@@ -24,10 +24,25 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
   - Cross-family option warnings
   """
 
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
+
+  setup_all do
+    if ReqLLM.Test.CatalogFixture.installed_models?() do
+      models =
+        ~w(gpt-4o gpt-4o-mini gpt-4.1 o1)
+        |> Enum.map(&ReqLLM.Test.AzureModelHelpers.responses_model/1)
+        |> Enum.reject(&LLMDB.allowed?/1)
+
+      ReqLLM.Test.CatalogFixture.install!(:req_llm_azure_capability_fixtures, models)
+    end
+
+    :ok
+  end
 
   import ExUnit.CaptureLog
+  import ReqLLM.Test.Helpers, only: [decoded_request_body: 1, http_response: 2]
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Providers.Azure
   alias ReqLLM.Tool
 
@@ -52,9 +67,9 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
           compiled_schema: compiled_schema
         )
 
-      assert %Req.Request{} = request
+      assert %Request{} = request
 
-      tools = request.options[:tools]
+      tools = Request.get_private(request, :options)[:tools]
       assert is_list(tools)
       assert Enum.any?(tools, &(&1.name == "structured_output"))
     end
@@ -183,7 +198,7 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
           compiled_schema: compiled_schema
         )
 
-      assert %Req.Request{} = request
+      assert %Request{} = request
     end
   end
 
@@ -238,13 +253,13 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
     end
 
     test "default request keeps the non-strict tool and omits parallel_tool_calls" do
-      body = prepare_object("openai_chat", []).options[:json]
+      body = prepare_object("openai_chat", []) |> decoded_request_body()
 
-      [tool] = body[:tools]
+      [tool] = body["tools"]
       refute Map.has_key?(tool["function"], "strict")
       assert tool["function"]["parameters"]["required"] == ["filename"]
       refute Map.has_key?(tool["function"]["parameters"], "additionalProperties")
-      refute Map.has_key?(body, :parallel_tool_calls)
+      refute Map.has_key?(body, "parallel_tool_calls")
     end
 
     test "other mode values keep the non-strict tool" do
@@ -252,25 +267,29 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
         request =
           prepare_object("openai_chat", provider_options: [openai_structured_output_mode: mode])
 
-        body = request.options[:json]
-        [tool] = body[:tools]
+        body = decoded_request_body(request)
+        [tool] = body["tools"]
         refute Map.has_key?(tool["function"], "strict")
-        refute Map.has_key?(body, :parallel_tool_calls)
+        refute Map.has_key?(body, "parallel_tool_calls")
       end
     end
 
     test "Chat Completions sends a strict tool and parallel_tool_calls false" do
-      body = prepare_object("openai_chat", @strict_mode).options[:json]
+      body = prepare_object("openai_chat", @strict_mode) |> decoded_request_body()
 
-      [tool] = body[:tools]
+      [tool] = body["tools"]
       assert tool["function"]["strict"] == true
       assert_strict_parameters(tool["function"]["parameters"])
-      assert body[:parallel_tool_calls] == false
-      assert body[:tool_choice] == %{type: "function", function: %{name: "structured_output"}}
+      assert body["parallel_tool_calls"] == false
+
+      assert body["tool_choice"] == %{
+               "type" => "function",
+               "function" => %{"name" => "structured_output"}
+             }
     end
 
     test "Responses API sends a strict tool and parallel_tool_calls false" do
-      body = prepare_object("openai_responses", @strict_mode).options[:json]
+      body = prepare_object("openai_responses", @strict_mode) |> decoded_request_body()
 
       [tool] = body["tools"]
       assert tool["strict"] == true
@@ -280,11 +299,12 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
 
     test "the top-level option behaves like provider_options" do
       body =
-        prepare_object("openai_chat", openai_structured_output_mode: :tool_strict).options[:json]
+        prepare_object("openai_chat", openai_structured_output_mode: :tool_strict)
+        |> decoded_request_body()
 
-      [tool] = body[:tools]
+      [tool] = body["tools"]
       assert tool["function"]["strict"] == true
-      assert body[:parallel_tool_calls] == false
+      assert body["parallel_tool_calls"] == false
     end
 
     test "map provider_options support strict mode" do
@@ -296,31 +316,18 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
       ]
 
       for options <- provider_options do
-        body = prepare_object("openai_chat", provider_options: options).options[:json]
+        body = prepare_object("openai_chat", provider_options: options) |> decoded_request_body()
 
-        [tool] = body[:tools]
+        [tool] = body["tools"]
         assert tool["function"]["strict"] == true
-        assert body[:parallel_tool_calls] == false
+        assert body["parallel_tool_calls"] == false
       end
     end
 
     defp stream_body(protocol, extra_opts) do
-      request = prepare_object(protocol, extra_opts)
-
-      stream_opts =
-        request.options
-        |> Map.to_list()
-        |> Keyword.put(:stream, true)
-
-      {:ok, finch_request} =
-        Azure.attach_stream(
-          object_model(protocol),
-          request.options[:context],
-          stream_opts,
-          nil
-        )
-
-      Jason.decode!(finch_request.body)
+      protocol
+      |> prepare_object([{:stream, true} | extra_opts])
+      |> decoded_request_body()
     end
 
     test "streaming Chat Completions sends a strict tool and parallel_tool_calls false" do
@@ -385,10 +392,9 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
         "usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5, "total_tokens" => 15}
       }
 
-      {_request, result} =
-        Azure.decode_response({request, %Req.Response{status: 200, body: response_body}})
+      assert {:ok, %ReqLLM.Response{} = response} =
+               Azure.decode_response(request, http_response(200, response_body))
 
-      assert %Req.Response{body: %ReqLLM.Response{} = response} = result
       assert ReqLLM.Response.object(response) == %{"filename" => "report.pdf", "pages" => nil}
     end
   end
@@ -424,22 +430,22 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
 
   describe "capability detection for OpenAI models on Azure" do
     test "gpt-4o has tools enabled" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
+      assert {:ok, model} = ReqLLM.model("azure:gpt-4o")
       assert get_in(model.capabilities, [:tools, :enabled]) == true
     end
 
     test "gpt-4o-mini has tools enabled" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o-mini")
+      assert {:ok, model} = ReqLLM.model("azure:gpt-4o-mini")
       assert get_in(model.capabilities, [:tools, :enabled]) == true
     end
 
     test "gpt-4.1 has tools enabled" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4.1")
+      assert {:ok, model} = ReqLLM.model("azure:gpt-4.1")
       assert get_in(model.capabilities, [:tools, :enabled]) == true
     end
 
     test "o1 supports reasoning" do
-      {:ok, model} = ReqLLM.model("azure:o1")
+      assert {:ok, model} = ReqLLM.model("azure:o1")
       assert get_in(model.capabilities, [:reasoning, :enabled]) == true
     end
 

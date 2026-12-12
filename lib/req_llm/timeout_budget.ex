@@ -3,8 +3,6 @@ defmodule ReqLLM.TimeoutBudget do
 
   alias ReqLLM.Error.API.Timeout
 
-  @capture_key :req_llm_timeout_capture
-
   @type budget_timeout :: pos_integer() | :infinity
   @type deadline :: :infinity | %{timeout: pos_integer(), expires_at: integer()}
 
@@ -38,75 +36,36 @@ defmodule ReqLLM.TimeoutBudget do
     max(expires_at - now(), 0)
   end
 
-  @spec error(:total | :stream_idle, pos_integer()) :: Timeout.t()
+  @spec error(:total | :stream_idle, integer() | nil) :: Timeout.t()
   def error(kind, timeout) do
     Timeout.exception(kind: kind, timeout: timeout)
   end
 
-  @spec request(Req.Request.t(), deadline()) ::
-          {:ok, Req.Response.t()} | {:error, Exception.t()}
-  def request(%Req.Request{} = request, :infinity) do
-    request |> ReqLLM.Transport.attach() |> Req.request()
+  @spec run(deadline(), (-> result) | (deadline() -> result), keyword()) ::
+          result | {:error, Timeout.t()}
+        when result: var
+  def run(deadline, fun, opts \\ [])
+
+  def run(:infinity, fun, _opts) when is_function(fun, 0) or is_function(fun, 1) do
+    invoke_budget_fun(fun, :infinity)
   end
 
-  def request(%Req.Request{} = request, %{timeout: timeout} = deadline) do
-    capture_ref = make_ref()
-
-    request =
-      request
-      |> ReqLLM.Transport.attach()
-      |> Req.Request.put_private(@capture_key, %{owner: self(), ref: capture_ref})
-      |> Req.Request.append_request_steps(
-        llm_timeout_capture: &__MODULE__.capture_request_context/1
-      )
-      |> stop_retries_at(deadline)
-
+  def run(%{timeout: timeout} = deadline, fun, opts)
+      when (is_function(fun, 0) or is_function(fun, 1)) and is_list(opts) do
     case remaining(deadline) do
       0 ->
-        timeout_result(request, capture_ref, timeout)
+        timeout_error_result(timeout, opts)
 
-      remaining ->
-        request
-        |> run_request_task(remaining)
-        |> resolve_request_task(request, capture_ref, timeout)
-    end
-  end
+      rem_ms ->
+        otel_ctx = current_otel_ctx()
 
-  @doc false
-  @spec capture_request_context(Req.Request.t()) :: Req.Request.t()
-  def capture_request_context(%Req.Request{} = request) do
-    case request.private[@capture_key] do
-      %{owner: owner, ref: ref} ->
-        send(owner, {__MODULE__, ref, ReqLLM.Telemetry.request_context(request)})
+        task =
+          Task.Supervisor.async_nolink(ReqLLM.TaskSupervisor, fn ->
+            attach_otel_ctx(otel_ctx)
+            invoke_budget_fun(fun, deadline)
+          end)
 
-      _other ->
-        :ok
-    end
-
-    request
-  end
-
-  # The caller enforces the deadline from Task.yield/2, but a busy scheduler can
-  # wake it late while the request task keeps running. An attempt that ends
-  # after the deadline (for example on its own receive timeout) must not start
-  # another one: nobody waits for its result, and it repeats a billed request.
-  defp stop_retries_at(%Req.Request{options: %{retry: retry}} = request, deadline)
-       when is_function(retry, 2) do
-    Req.Request.merge_options(request, retry: &retry_before_deadline(retry, deadline, &1, &2))
-  end
-
-  defp stop_retries_at(request, _deadline), do: request
-
-  defp retry_before_deadline(retry, deadline, request, response_or_exception) do
-    case remaining(deadline) do
-      0 ->
-        false
-
-      remaining ->
-        case retry.(request, response_or_exception) do
-          {:delay, delay} when delay >= remaining -> false
-          decision -> decision
-        end
+        resolve_task(task, Task.yield(task, rem_ms), timeout, opts)
     end
   end
 
@@ -126,91 +85,68 @@ defmodule ReqLLM.TimeoutBudget do
           )
   end
 
-  defp run_request_task(request, timeout) do
-    otel_ctx = current_otel_ctx()
+  defp invoke_budget_fun(fun, _deadline) when is_function(fun, 0), do: fun.()
+  defp invoke_budget_fun(fun, deadline) when is_function(fun, 1), do: fun.(deadline)
 
-    task =
-      Task.Supervisor.async_nolink(ReqLLM.TaskSupervisor, fn ->
-        attach_otel_ctx(otel_ctx)
-        Req.request(request)
-      end)
-
-    {task, Task.yield(task, timeout)}
-  end
-
-  # The request runs in a task, and OpenTelemetry keeps its context in the process
-  # dictionary. Without the caller's context, the request span starts a new trace
-  # instead of a child of the caller's span.
   defp current_otel_ctx do
-    if otel_ctx_available?(), do: call(:otel_ctx, :get_current, []), else: nil
+    case otel_ctx_module() do
+      nil -> nil
+      mod -> Function.capture(mod, :get_current, 0).()
+    end
   end
 
   defp attach_otel_ctx(nil), do: :ok
 
   defp attach_otel_ctx(ctx) do
-    call(:otel_ctx, :attach, [ctx])
+    case otel_ctx_module() do
+      nil -> :ok
+      mod -> Function.capture(mod, :attach, 1).(ctx)
+    end
+
     :ok
   end
 
-  defp otel_ctx_available? do
-    Code.ensure_loaded?(:otel_ctx) and function_exported?(:otel_ctx, :get_current, 0) and
-      function_exported?(:otel_ctx, :attach, 1)
+  defp otel_ctx_module do
+    mod = :erlang.binary_to_existing_atom("otel_ctx", :utf8)
+
+    if Code.ensure_loaded?(mod) and function_exported?(mod, :get_current, 0) and
+         function_exported?(mod, :attach, 1) do
+      mod
+    else
+      nil
+    end
+  rescue
+    ArgumentError -> nil
   end
 
-  defp call(module, function, arguments), do: apply(module, function, arguments)
+  defp resolve_task(_task, {:ok, result}, _timeout, _opts), do: result
 
-  defp resolve_request_task({_task, {:ok, result}}, _request, capture_ref, _timeout) do
-    discard_captured_context(capture_ref)
-    result
-  end
-
-  defp resolve_request_task({_task, {:exit, reason}}, _request, capture_ref, _timeout) do
-    discard_captured_context(capture_ref)
+  defp resolve_task(_task, {:exit, reason}, _timeout, _opts) do
     propagate_task_exit(reason)
   end
 
-  defp resolve_request_task({task, nil}, request, capture_ref, timeout) do
+  defp resolve_task(task, nil, timeout, opts) do
     case Task.shutdown(task, :brutal_kill) do
       {:ok, result} ->
-        discard_captured_context(capture_ref)
         result
 
       {:exit, reason} ->
-        discard_captured_context(capture_ref)
         propagate_task_exit(reason)
 
       nil ->
-        timeout_result(request, capture_ref, timeout)
+        timeout_error_result(timeout, opts)
     end
   end
 
-  defp timeout_result(request, capture_ref, timeout) do
-    error = error(:total, timeout)
-    emit_timeout_telemetry(request, capture_ref, error)
-    {:error, error}
-  end
+  defp timeout_error_result(timeout, opts) do
+    err = error(:total, timeout)
 
-  defp emit_timeout_telemetry(request, capture_ref, error) do
-    context = captured_context(capture_ref) || ReqLLM.Telemetry.request_context(request)
-
-    if context do
-      ReqLLM.Telemetry.exception_request(context, error)
+    case Keyword.get(opts, :on_timeout) do
+      callback when is_function(callback, 1) -> callback.(err)
+      _other -> :ok
     end
 
-    :ok
-  end
-
-  defp captured_context(capture_ref, latest \\ nil) do
-    receive do
-      {__MODULE__, ^capture_ref, context} -> captured_context(capture_ref, context)
-    after
-      0 -> latest
-    end
-  end
-
-  defp discard_captured_context(capture_ref) do
-    captured_context(capture_ref)
-    :ok
+    {:error, err}
   end
 
   defp propagate_task_exit({%{__exception__: true} = exception, stacktrace})

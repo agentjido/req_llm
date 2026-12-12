@@ -105,9 +105,8 @@ defmodule ReqLLM.StreamServer.StreamingTest do
       assert_receive {:DOWN, ^server_ref, :process, ^server, :normal}
     end
 
-    test "telemetry deferral cannot bypass the watermark" do
+    test "multi-chunk transport events still enforce the watermark" do
       server = start_server(high_watermark: 2)
-      :sys.replace_state(server, &%{&1 | telemetry_pending?: true})
 
       event = """
       data: {"choices": [{"delta": {"content": "one"}}]}
@@ -120,10 +119,7 @@ defmodule ReqLLM.StreamServer.StreamingTest do
 
       producer = Task.async(fn -> StreamServer.http_event(server, {:data, event}) end)
 
-      assert :ok = wait_for_telemetry_backpressure(server)
-      assert Process.alive?(producer.pid)
-
-      assert :ok = StreamServer.set_telemetry_context(server, nil)
+      assert :ok = wait_for_backpressure(server, nil, 3)
       assert Process.alive?(producer.pid)
 
       assert {:ok, chunk} = StreamServer.next(server, 100)
@@ -314,7 +310,7 @@ defmodule ReqLLM.StreamServer.StreamingTest do
 
       task =
         Task.async(fn ->
-          stream_fun = fn _request, _finch_name, acc, _callback, _opts ->
+          adapter = fn _request, acc, _fun ->
             send(test_pid, :stream_budget_attempt)
 
             receive do
@@ -322,13 +318,14 @@ defmodule ReqLLM.StreamServer.StreamingTest do
             end
           end
 
-          ReqLLM.Streaming.Retry.stream(
-            Finch.build(:post, "https://example.com/stream"),
-            ReqLLM.Finch,
+          ReqLLM.HTTP.Client.stream(
+            ReqLLM.HTTP.Request.new(method: :post, url: "https://example.com/stream"),
             :ok,
             fn _event, acc -> acc end,
-            [max_retries: 3, receive_timeout: 1_000],
-            stream_fun
+            adapter: adapter,
+            max_retries: 3,
+            retry_delay: 0,
+            receive_timeout: 1_000
           )
         end)
 
@@ -487,22 +484,28 @@ defmodule ReqLLM.StreamServer.StreamingTest do
     end
   end
 
-  defp wait_for_backpressure(server, expected_raw_bytes \\ nil, attempts \\ 100)
+  defp wait_for_backpressure(
+         server,
+         expected_raw_bytes \\ nil,
+         expected_queue_len \\ 1,
+         attempts \\ 100
+       )
 
-  defp wait_for_backpressure(_server, _expected_raw_bytes, 0) do
+  defp wait_for_backpressure(_server, _expected_raw_bytes, _expected_queue_len, 0) do
     flunk("StreamServer did not apply backpressure")
   end
 
-  defp wait_for_backpressure(server, expected_raw_bytes, attempts) do
+  defp wait_for_backpressure(server, expected_raw_bytes, expected_queue_len, attempts) do
     state = :sys.get_state(server)
 
     raw_bytes_match? = is_nil(expected_raw_bytes) or state.raw_bytes == expected_raw_bytes
 
-    if state.blocked_http_event && :queue.len(state.queue) == 1 && raw_bytes_match? do
+    if state.blocked_http_event && :queue.len(state.queue) == expected_queue_len &&
+         raw_bytes_match? do
       :ok
     else
       Process.sleep(10)
-      wait_for_backpressure(server, expected_raw_bytes, attempts - 1)
+      wait_for_backpressure(server, expected_raw_bytes, expected_queue_len, attempts - 1)
     end
   end
 
@@ -520,23 +523,6 @@ defmodule ReqLLM.StreamServer.StreamingTest do
     else
       Process.sleep(10)
       wait_for_pending_http_call(server, attempts - 1)
-    end
-  end
-
-  defp wait_for_telemetry_backpressure(server, attempts \\ 100)
-
-  defp wait_for_telemetry_backpressure(_server, 0) do
-    flunk("StreamServer did not backpressure deferred telemetry events")
-  end
-
-  defp wait_for_telemetry_backpressure(server, attempts) do
-    state = :sys.get_state(server)
-
-    if state.blocked_http_event && length(state.pending_http_events) == 1 do
-      :ok
-    else
-      Process.sleep(10)
-      wait_for_telemetry_backpressure(server, attempts - 1)
     end
   end
 end

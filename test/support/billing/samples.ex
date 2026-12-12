@@ -1,7 +1,11 @@
 defmodule ReqLLM.Test.Billing.Samples do
   @moduledoc false
 
-  alias ReqLLM.Test.Billing.{Cases, Reference}
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response
+  alias ReqLLM.Test.Billing.Cases
+  alias ReqLLM.Test.Billing.Reference
+  alias ReqLLM.Usage.Pipeline
 
   def all do
     Enum.map(Cases.all(), fn spec ->
@@ -56,7 +60,8 @@ defmodule ReqLLM.Test.Billing.Samples do
 
   def buffered(sample) do
     model = ReqLLM.model!(sample.model)
-    opts = %{model: model.id, context: ReqLLM.Context.new([])}
+    context = ReqLLM.Context.new([])
+    opts = %{model: model.id, context: context}
 
     opts =
       if sample.case_id == "compact_unknown",
@@ -66,22 +71,59 @@ defmodule ReqLLM.Test.Billing.Samples do
     pricing_context =
       if model.provider == :anthropic, do: %{api: "chat", inference_geo: "global"}, else: %{}
 
-    request = %Req.Request{
-      url: URI.parse(sample.request["url"]),
-      options: opts,
-      private: %{
-        req_llm_model: model,
-        req_llm_pricing_context: pricing_context
-      }
-    }
+    request =
+      Request.new(
+        method: :post,
+        url: sample.request["url"],
+        options: opts,
+        private: %{
+          model: model,
+          req_llm_model: model,
+          operation: :chat,
+          context: context,
+          req_llm_pricing_context: pricing_context
+        }
+      )
 
+    http_response = Response.new(status: 200, body: sample.body)
     {:ok, provider} = ReqLLM.provider(model.provider)
+    {:ok, decoded} = provider.decode_response(request, http_response)
 
-    {request, response} =
-      provider.decode_response({request, %Req.Response{status: 200, body: sample.body}})
+    apply_usage_pipeline(request, sample.body, model, decoded)
+  end
 
-    {_request, response} = ReqLLM.Step.Usage.handle({request, response})
-    response.body
+  defp apply_usage_pipeline(request, raw_body, model, decoded) do
+    operation = Request.get_private(request, :operation) || :chat
+    pricing_target = if(match?(%ReqLLM.Response{}, decoded), do: decoded, else: raw_body)
+
+    with {:ok, usage} <- extract_buffered_usage(decoded, raw_body, model, operation),
+         base_ctx = Request.get_private(request, :req_llm_pricing_context),
+         pricing_ctx =
+           Pipeline.pricing_context(
+             model,
+             {:buffered, pricing_target},
+             base_ctx,
+             fn -> {Request.build_url(request), request.body} end
+           ),
+         {:ok, cost_breakdown} <- Pipeline.cost(usage, model, pricing_ctx) do
+      case decoded do
+        %ReqLLM.Response{usage: response_usage} when is_map(response_usage) ->
+          augmented = Pipeline.buffered_response_usage(response_usage, usage, cost_breakdown)
+          %{decoded | usage: augmented}
+
+        _other ->
+          decoded
+      end
+    else
+      _other -> decoded
+    end
+  end
+
+  defp extract_buffered_usage(decoded, raw_body, model, operation) do
+    case Pipeline.extract(decoded, model, operation) do
+      {:ok, usage} -> {:ok, usage}
+      :error -> Pipeline.extract(raw_body, model, operation)
+    end
   end
 
   def events(sample) do

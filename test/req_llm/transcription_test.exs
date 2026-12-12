@@ -17,6 +17,7 @@ defmodule ReqLLM.TranscriptionTest do
 
   import ReqLLM.Test.Helpers, only: [pricing_from_cost: 1]
 
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Transcription
   alias ReqLLM.Transcription.DetailedResult
   alias ReqLLM.Transcription.Result
@@ -78,8 +79,8 @@ defmodule ReqLLM.TranscriptionTest do
 
   describe "transcribe/3 - audio resolution" do
     setup do
-      Req.Test.stub(AudioResolutionHTTP, fn conn ->
-        Req.Test.json(conn, %{"text" => "resolved"})
+      HTTPTest.stub(AudioResolutionHTTP, fn _req ->
+        HTTPTest.json(%{"text" => "resolved"})
       end)
 
       :ok
@@ -113,7 +114,7 @@ defmodule ReqLLM.TranscriptionTest do
                  "openai:whisper-1",
                  {:binary, "fake audio", "audio/mpeg"},
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, AudioResolutionHTTP}]
+                 http_options: [adapter: {HTTPTest, AudioResolutionHTTP}]
                )
     end
 
@@ -125,7 +126,7 @@ defmodule ReqLLM.TranscriptionTest do
                  "openai:whisper-1",
                  {:base64, encoded, "audio/mpeg"},
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, AudioResolutionHTTP}]
+                 http_options: [adapter: {HTTPTest, AudioResolutionHTTP}]
                )
     end
   end
@@ -142,8 +143,8 @@ defmodule ReqLLM.TranscriptionTest do
 
   describe "transcribe/3 - ElevenLabs compatibility" do
     setup do
-      Req.Test.stub(__MODULE__, fn conn ->
-        Req.Test.json(conn, %{
+      HTTPTest.stub(__MODULE__, fn _req ->
+        HTTPTest.json(%{
           "language_code" => "eng",
           "text" => "Hello world",
           "words" => [
@@ -162,7 +163,7 @@ defmodule ReqLLM.TranscriptionTest do
                  %{id: "scribe_v2", provider: :elevenlabs},
                  {:binary, "fake audio", "audio/mpeg"},
                  api_key: "test-key-123",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert result.text == "Hello world"
@@ -202,25 +203,29 @@ defmodule ReqLLM.TranscriptionTest do
 
       on_exit(fn -> :telemetry.detach(handler_id) end)
 
-      Req.Test.stub(DetailedHTTP, fn conn ->
+      HTTPTest.stub(DetailedHTTP, fn _req ->
         send(test_pid, :detailed_request)
 
-        conn
-        |> Plug.Conn.put_resp_header("x-request-id", "provider_req_123")
-        |> Plug.Conn.put_resp_header("openai-processing-ms", "8")
-        |> Req.Test.json(%{
-          "id" => "transcription_123",
-          "text" => "Hello world",
-          "segments" => [%{"text" => "Hello world", "start" => 0.0, "end" => 1.0}],
-          "language" => "english",
-          "duration" => 1.0,
-          "usage" => %{"input_tokens" => 10, "output_tokens" => 4, "total_tokens" => 14},
-          "warnings" => ["credential sk-secret was ignored"],
-          "provider_metadata" => %{
-            "api_key" => "sk-secret",
-            "url" => "https://example.com/transcription?token=sk-secret"
-          }
-        })
+        HTTPTest.json(
+          200,
+          %{
+            "id" => "transcription_123",
+            "text" => "Hello world",
+            "segments" => [%{"text" => "Hello world", "start" => 0.0, "end" => 1.0}],
+            "language" => "english",
+            "duration" => 1.0,
+            "usage" => %{"input_tokens" => 10, "output_tokens" => 4, "total_tokens" => 14},
+            "warnings" => ["credential sk-secret was ignored"],
+            "provider_metadata" => %{
+              "api_key" => "sk-secret",
+              "url" => "https://example.com/transcription?token=sk-secret"
+            }
+          },
+          [
+            {"x-request-id", "provider_req_123"},
+            {"openai-processing-ms", "8"}
+          ]
+        )
       end)
 
       model = %LLMDB.Model{
@@ -234,7 +239,7 @@ defmodule ReqLLM.TranscriptionTest do
                  model,
                  {:binary, "audio", "audio/mpeg"},
                  api_key: "sk-secret",
-                 req_http_options: [plug: {Req.Test, DetailedHTTP}]
+                 http_options: [adapter: {HTTPTest, DetailedHTTP}]
                )
 
       assert_receive :detailed_request
@@ -283,8 +288,8 @@ defmodule ReqLLM.TranscriptionTest do
     end
 
     test "omits metadata that the provider and request pipeline do not supply" do
-      Req.Test.stub(SparseDetailedHTTP, fn conn ->
-        Req.Test.json(conn, %{"text" => "Hello"})
+      HTTPTest.stub(SparseDetailedHTTP, fn _req ->
+        HTTPTest.json(%{"text" => "Hello"})
       end)
 
       assert {:ok, %DetailedResult{result: %Result{text: "Hello"}} = detailed} =
@@ -292,7 +297,7 @@ defmodule ReqLLM.TranscriptionTest do
                  %LLMDB.Model{id: "whisper-1", provider: :openai},
                  {:binary, "audio", "audio/mpeg"},
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, SparseDetailedHTTP}]
+                 http_options: [adapter: {HTTPTest, SparseDetailedHTTP}]
                )
 
       assert detailed.call_metadata.model == "whisper-1"

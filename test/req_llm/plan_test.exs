@@ -96,7 +96,7 @@ defmodule ReqLLM.PlanTest do
 
       assert diagnostic.operation == :object
       assert diagnostic.surface == :anthropic_messages
-      assert diagnostic.transport == :req
+      assert diagnostic.transport == :finch
       assert diagnostic.route == %{method: :post, path: "/v1/messages"}
 
       assert diagnostic.options.canonical == [
@@ -172,7 +172,7 @@ defmodule ReqLLM.PlanTest do
         assert diagnostic.surface == execution_plan.surface
         assert diagnostic.transport == execution_plan.transport
         assert diagnostic.operation == execution_plan.operation
-        assert diagnostic.route.path == request.url.path
+        assert diagnostic.route.path == URI.parse(request.url).path
       end
     end
 
@@ -182,13 +182,13 @@ defmodule ReqLLM.PlanTest do
       opts = [api_key: @api_key, max_tokens: 64, stream: true]
 
       assert {:ok, diagnostic} = ReqLLM.plan(model, :chat, opts)
-      assert {:ok, request} = Anthropic.attach_stream(model, context, opts, nil)
+      assert {:ok, request} = Anthropic.prepare_request(:chat, model, context, opts)
 
       execution_plan = request.private[:req_llm_request_plan]
 
       assert diagnostic.surface == execution_plan.surface
       assert diagnostic.transport == execution_plan.transport
-      assert diagnostic.route.path == request.path
+      assert diagnostic.route.path == URI.parse(request.url).path
     end
 
     test "reports the option translation used by object request execution" do
@@ -207,9 +207,9 @@ defmodule ReqLLM.PlanTest do
                )
 
       assert diagnostic.options.translated == [:max_completion_tokens]
-      assert request.options[:max_completion_tokens] == 128
-      refute Map.has_key?(request.options, :max_tokens)
-      refute Map.has_key?(request.options, :temperature)
+      assert request.private[:options][:max_completion_tokens] == 128
+      refute Keyword.has_key?(request.private[:options], :max_tokens)
+      refute Keyword.has_key?(request.private[:options], :temperature)
     end
   end
 
@@ -261,7 +261,7 @@ defmodule ReqLLM.PlanTest do
                  files: [@sensitive_value],
                  max_tokens: 64,
                  on_finch_request: callback,
-                 req_http_options: [headers: [{"x-secret", @sensitive_value}]],
+                 http_options: [headers: [{"x-secret", @sensitive_value}]],
                  system_prompt: @sensitive_value,
                  tools: [%{name: @sensitive_value}],
                  provider_options: [secret_header: @sensitive_value]
@@ -275,7 +275,7 @@ defmodule ReqLLM.PlanTest do
       refute :auth_mode in diagnostic.options.canonical
       refute :fixture in diagnostic.options.canonical
       refute :on_finch_request in diagnostic.options.canonical
-      refute :req_http_options in diagnostic.options.canonical
+      refute :http_options in diagnostic.options.canonical
       refute :secret_header in diagnostic.options.canonical
       assert :base_url in diagnostic.options.canonical
       assert :files in diagnostic.options.canonical

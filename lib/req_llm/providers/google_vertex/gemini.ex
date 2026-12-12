@@ -24,6 +24,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
   - All standard Gemini options (safety settings, etc.)
   """
 
+  alias ReqLLM.Provider.Utils
   alias ReqLLM.Providers.Google
 
   @doc """
@@ -35,27 +36,23 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
   def format_request(model_id, context, opts) do
     {provider_opts, rest} = Keyword.pop(opts, :provider_options, [])
     provider_model = Keyword.get(opts, :provider_model)
+    operation = opts[:operation] || :chat
 
-    opts_map =
+    encoder_opts =
       rest
       |> Keyword.merge(provider_opts)
-      |> Map.new()
-      |> Map.merge(%{context: context, model: model_id, google_api_type: :generate_content})
+      |> Keyword.put(:context, context)
+      |> Keyword.put(:model, model_id)
+      |> Keyword.put(:google_api_type, :generate_content)
 
-    temp_request =
-      Req.new(method: :post, url: URI.parse("https://example.com/temp"))
-      |> Map.put(:options, opts_map)
-
-    %Req.Request{body: encoded_body} =
-      temp_request
-      |> Google.encode_body()
-      |> Req.Steps.encode_body()
-
-    body = Jason.decode!(encoded_body)
+    body =
+      operation
+      |> Google.build_body(provider_model || model_id, context, encoder_opts)
+      |> Utils.stringify_keys_deep()
 
     ReqLLM.ToolCallIdCompat.apply_body(
       ReqLLM.Providers.GoogleVertex,
-      opts[:operation] || :chat,
+      operation,
       provider_model || %{id: model_id, provider_model_id: model_id, provider: :google_vertex},
       body,
       opts
@@ -71,30 +68,23 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
     operation = opts[:operation]
     context = opts[:context] || %ReqLLM.Context{messages: []}
     model_id = model.provider_model_id || model.id || model.model
+    google_model = LLMDB.Model.new!(%{id: model_id, provider: :google})
 
-    temp_req = %Req.Request{
-      options: %{
+    request_options =
+      opts
+      |> Map.new()
+      |> Map.merge(%{
         context: context,
         model: model_id,
         operation: operation,
         stream: false
-      }
-    }
+      })
 
-    temp_resp = %Req.Response{
-      status: 200,
-      body: body
-    }
-
-    {_req, decoded_resp} = Google.decode_response({temp_req, temp_resp})
-
-    case decoded_resp do
-      %Req.Response{body: parsed_body} ->
-        {:ok, parsed_body}
-
-      error ->
-        {:error, error}
-    end
+    Google.decode_body(body, google_model,
+      operation: operation,
+      context: context,
+      request_options: request_options
+    )
   end
 
   @doc """
@@ -114,4 +104,8 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
   def decode_stream_event(event, model) do
     Google.decode_stream_event(event, model)
   end
+
+  @doc false
+  @spec resolved_reasoning_contract() :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract, do: :google_budget
 end

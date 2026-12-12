@@ -26,28 +26,12 @@ defmodule ReqLLM.Providers.UberLLM do
   use ReqLLM.Provider,
     id: :uberllm,
     default_base_url: "https://api.martllm.com/v1",
-    default_env_key: "UBERLLM_API_KEY"
-
-  alias ReqLLM.Provider.Defaults
+    default_env_key: "UBERLLM_API_KEY",
+    supported_operations: [:chat, :object]
 
   @provider_schema []
-  @supported_operations [:chat, :object]
 
-  @impl ReqLLM.Provider
-  def prepare_request(operation, model_spec, input, opts)
-      when operation in @supported_operations do
-    Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
-  end
-
-  def prepare_request(operation, _model_spec, _input, _opts) do
-    unsupported_operation(operation)
-  end
-
-  defp unsupported_operation(operation) do
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter:
-         "operation: #{inspect(operation)} not supported by #{inspect(__MODULE__)}. Supported operations: #{inspect(@supported_operations)}"
-     )}
-  end
+  @doc false
+  @spec resolved_ignored_catalog_base_url() :: String.t()
+  def resolved_ignored_catalog_base_url, do: "https://api.uberllm.dev/v1"
 end

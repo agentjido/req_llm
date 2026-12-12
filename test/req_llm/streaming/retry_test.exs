@@ -1,34 +1,25 @@
 defmodule ReqLLM.Streaming.RetryTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.Streaming.Retry
+  alias ReqLLM.HTTP.Client
+  alias ReqLLM.HTTP.Pool
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.RetryPolicy
+  alias ReqLLM.TimeoutBudget
 
-  test "passes Finch checkout options through to the stream transport" do
-    parent = self()
+  test "resolves Finch checkout options through HTTP.Pool for stream requests" do
+    request =
+      Request.new(
+        method: :post,
+        url: "https://example.com/stream",
+        pool_timeout: 30_000,
+        pool_strategy: :random,
+        receive_timeout: 1_000,
+        request_timeout: 60_000
+      )
 
-    stream_fun = fn _request, _finch_name, acc, callback, opts ->
-      send(parent, {:stream_opts, opts})
-      acc = callback.(:done, acc)
-      {:ok, acc}
-    end
+    {_finch_name, opts, _build_opts} = Pool.resolve_finch_options(request.options, [])
 
-    assert {:ok, []} =
-             Retry.stream(
-               Finch.build(:post, "https://example.com/stream"),
-               ReqLLM.Finch,
-               [],
-               fn _event, acc -> acc end,
-               [
-                 max_retries: 0,
-                 pool_timeout: 30_000,
-                 pool_strategy: :random,
-                 receive_timeout: 1_000,
-                 request_timeout: 60_000
-               ],
-               stream_fun
-             )
-
-    assert_receive {:stream_opts, opts}
     assert opts[:pool_timeout] == 30_000
     assert opts[:pool_strategy] == :random
     assert opts[:receive_timeout] == 1_000
@@ -39,7 +30,7 @@ defmodule ReqLLM.Streaming.RetryTest do
     {:ok, counter} = Agent.start_link(fn -> 0 end)
     test_pid = self()
 
-    stream_fun = fn _request, _finch_name, acc, callback, _opts ->
+    adapter = fn _request, acc, callback ->
       attempt = Agent.get_and_update(counter, fn current -> {current + 1, current + 1} end)
       acc = callback.({:status, 200}, acc)
       acc = callback.({:headers, [{"content-type", "text/event-stream"}]}, acc)
@@ -58,17 +49,13 @@ defmodule ReqLLM.Streaming.RetryTest do
     callback = fn event, acc -> [event | acc] end
 
     assert {:ok, events} =
-             Retry.stream(
-               Finch.build(:post, "https://example.com/stream"),
-               ReqLLM.Finch,
+             Client.stream(
+               [method: :post, url: "https://example.com/stream", adapter: adapter],
                [],
                callback,
-               [
-                 max_retries: 1,
-                 receive_timeout: 1_000,
-                 on_retry: fn retry -> send(test_pid, {:retry_timing, retry}) end
-               ],
-               stream_fun
+               max_retries: 1,
+               receive_timeout: 1_000,
+               on_retry: fn retry -> send(test_pid, {:retry_timing, retry}) end
              )
 
     assert Agent.get(counter, & &1) == 2
@@ -91,47 +78,47 @@ defmodule ReqLLM.Streaming.RetryTest do
 
   test "does not retry transient transport errors after data has been received" do
     {:ok, counter} = Agent.start_link(fn -> 0 end)
+    test_pid = self()
 
-    stream_fun = fn _request, _finch_name, acc, callback, _opts ->
+    adapter = fn _request, acc, callback ->
       Agent.update(counter, &(&1 + 1))
       acc = callback.({:data, "partial"}, acc)
       {:error, %Mint.TransportError{reason: :timeout}, acc}
     end
 
-    callback = fn event, acc -> [event | acc] end
+    callback = fn event, acc ->
+      send(test_pid, {:stream_event, event})
+      [event | acc]
+    end
 
-    assert {:error, %Mint.TransportError{reason: :timeout}, events} =
-             Retry.stream(
-               Finch.build(:post, "https://example.com/stream"),
-               ReqLLM.Finch,
+    assert {:error, %Mint.TransportError{reason: :timeout}} =
+             Client.stream(
+               [method: :post, url: "https://example.com/stream", adapter: adapter],
                [],
                callback,
-               [max_retries: 3, receive_timeout: 1_000],
-               stream_fun
+               max_retries: 3,
+               receive_timeout: 1_000
              )
 
     assert Agent.get(counter, & &1) == 1
-    assert Enum.reverse(events) == [{:data, "partial"}]
+    assert_received {:stream_event, {:data, "partial"}}
   end
 
   test "does not retry non-retryable transport errors" do
     {:ok, counter} = Agent.start_link(fn -> 0 end)
 
-    stream_fun = fn _request, _finch_name, acc, _callback, _opts ->
+    adapter = fn _request, acc, _callback ->
       Agent.update(counter, &(&1 + 1))
       {:error, %Mint.TransportError{reason: :protocol_not_negotiated}, acc}
     end
 
-    callback = fn event, acc -> [event | acc] end
-
-    assert {:error, %Mint.TransportError{reason: :protocol_not_negotiated}, []} =
-             Retry.stream(
-               Finch.build(:post, "https://example.com/stream"),
-               ReqLLM.Finch,
+    assert {:error, %Mint.TransportError{reason: :protocol_not_negotiated}} =
+             Client.stream(
+               [method: :post, url: "https://example.com/stream", adapter: adapter],
                [],
-               callback,
-               [max_retries: 3, receive_timeout: 1_000],
-               stream_fun
+               fn event, acc -> [event | acc] end,
+               max_retries: 3,
+               receive_timeout: 1_000
              )
 
     assert Agent.get(counter, & &1) == 1
@@ -140,7 +127,7 @@ defmodule ReqLLM.Streaming.RetryTest do
   test "retries 429 responses before forwarding events to the callback" do
     {:ok, counter} = Agent.start_link(fn -> 0 end)
 
-    stream_fun = fn _request, _finch_name, acc, callback, _opts ->
+    adapter = fn _request, acc, callback ->
       attempt = Agent.get_and_update(counter, fn current -> {current + 1, current + 1} end)
 
       case attempt do
@@ -160,16 +147,13 @@ defmodule ReqLLM.Streaming.RetryTest do
       end
     end
 
-    callback = fn event, acc -> [event | acc] end
-
     assert {:ok, events} =
-             Retry.stream(
-               Finch.build(:post, "https://example.com/stream"),
-               ReqLLM.Finch,
+             Client.stream(
+               [method: :post, url: "https://example.com/stream", adapter: adapter],
                [],
-               callback,
-               [max_retries: 1, receive_timeout: 1_000],
-               stream_fun
+               fn event, acc -> [event | acc] end,
+               max_retries: 1,
+               receive_timeout: 1_000
              )
 
     assert Agent.get(counter, & &1) == 2
@@ -184,8 +168,9 @@ defmodule ReqLLM.Streaming.RetryTest do
 
   test "returns a single final 429 error after retries are exhausted" do
     {:ok, counter} = Agent.start_link(fn -> 0 end)
+    test_pid = self()
 
-    stream_fun = fn _request, _finch_name, acc, callback, _opts ->
+    adapter = fn _request, acc, callback ->
       Agent.update(counter, &(&1 + 1))
       acc = callback.({:status, 429}, acc)
       acc = callback.({:headers, [{"retry-after", "0"}]}, acc)
@@ -194,16 +179,18 @@ defmodule ReqLLM.Streaming.RetryTest do
       {:ok, acc}
     end
 
-    callback = fn event, acc -> [event | acc] end
+    callback = fn event, acc ->
+      send(test_pid, {:stream_event, event})
+      [event | acc]
+    end
 
-    assert {:error, %ReqLLM.Error.API.Request{} = error, events} =
-             Retry.stream(
-               Finch.build(:post, "https://example.com/stream"),
-               ReqLLM.Finch,
+    assert {:error, %ReqLLM.Error.API.Request{} = error} =
+             Client.stream(
+               [method: :post, url: "https://example.com/stream", adapter: adapter],
                [],
                callback,
-               [max_retries: 1, receive_timeout: 1_000],
-               stream_fun
+               max_retries: 1,
+               receive_timeout: 1_000
              )
 
     assert Agent.get(counter, & &1) == 2
@@ -212,11 +199,14 @@ defmodule ReqLLM.Streaming.RetryTest do
     assert error.response_body == "Too many requests"
     assert error.headers == [{"retry-after", "0"}]
     assert error.retryable == true
-    assert Enum.reverse(events) == [{:status, 429}, {:headers, [{"retry-after", "0"}]}]
+    assert_received {:stream_event, {:status, 429}}
+    assert_received {:stream_event, {:headers, [{"retry-after", "0"}]}}
   end
 
   test "buffers a 503 response and returns one structured API failure" do
-    stream_fun = fn _request, _finch_name, acc, callback, _opts ->
+    test_pid = self()
+
+    adapter = fn _request, acc, callback ->
       acc = callback.({:status, 503}, acc)
       acc = callback.({:headers, [{"content-type", "application/json"}]}, acc)
       acc = callback.({:data, ~s({"error":{"code":"over)}, acc)
@@ -225,33 +215,32 @@ defmodule ReqLLM.Streaming.RetryTest do
       {:ok, acc}
     end
 
-    callback = fn event, acc -> [event | acc] end
+    callback = fn event, acc ->
+      send(test_pid, {:stream_event, event})
+      [event | acc]
+    end
 
-    assert {:error, %ReqLLM.Error.API.Request{} = error, events} =
-             Retry.stream(
-               Finch.build(:post, "https://example.com/stream"),
-               ReqLLM.Finch,
+    assert {:error, %ReqLLM.Error.API.Request{} = error} =
+             Client.stream(
+               [method: :post, url: "https://example.com/stream", adapter: adapter],
                [],
                callback,
-               [max_retries: 0, receive_timeout: 1_000],
-               stream_fun
+               max_retries: 0,
+               receive_timeout: 1_000
              )
 
     assert error.status == 503
     assert error.reason == "try later"
     assert error.provider_code == "overloaded"
     assert error.retryable == true
-
-    assert Enum.reverse(events) == [
-             {:status, 503},
-             {:headers, [{"content-type", "application/json"}]}
-           ]
+    assert_received {:stream_event, {:status, 503}}
+    assert_received {:stream_event, {:headers, [{"content-type", "application/json"}]}}
   end
 
   test "retries 429 errors returned from the streaming transport" do
     {:ok, counter} = Agent.start_link(fn -> 0 end)
 
-    stream_fun = fn _request, _finch_name, acc, callback, _opts ->
+    adapter = fn _request, acc, callback ->
       attempt = Agent.get_and_update(counter, fn current -> {current + 1, current + 1} end)
 
       case attempt do
@@ -269,16 +258,13 @@ defmodule ReqLLM.Streaming.RetryTest do
       end
     end
 
-    callback = fn event, acc -> [event | acc] end
-
     assert {:ok, events} =
-             Retry.stream(
-               Finch.build(:post, "https://example.com/stream"),
-               ReqLLM.Finch,
+             Client.stream(
+               [method: :post, url: "https://example.com/stream", adapter: adapter],
                [],
-               callback,
-               [max_retries: 1, receive_timeout: 1_000],
-               stream_fun
+               fn event, acc -> [event | acc] end,
+               max_retries: 1,
+               receive_timeout: 1_000
              )
 
     assert Agent.get(counter, & &1) == 2
@@ -289,5 +275,34 @@ defmodule ReqLLM.Streaming.RetryTest do
              {:data, "hello"},
              :done
            ]
+  end
+
+  test "respects RetryPolicy pool_not_available delay and TimeoutBudget deadline clamping" do
+    assert {:retry, 250} =
+             RetryPolicy.decide(:stream, 0, %Finch.Error{reason: :pool_not_available}, nil,
+               max_retries: 1
+             )
+
+    {:ok, counter} = Agent.start_link(fn -> 0 end)
+
+    adapter = fn _request, acc, callback ->
+      Agent.update(counter, &(&1 + 1))
+      acc = callback.({:status, 429}, acc)
+      acc = callback.({:headers, [{"retry-after", "5"}]}, acc)
+      {:ok, acc}
+    end
+
+    deadline = TimeoutBudget.deadline(total_timeout: 80)
+
+    assert {:error, %ReqLLM.Error.API.Request{status: 429}} =
+             Client.stream(
+               [method: :post, url: "https://example.com/stream", adapter: adapter],
+               [],
+               fn event, acc -> [event | acc] end,
+               max_retries: 3,
+               deadline: deadline
+             )
+
+    assert Agent.get(counter, & &1) == 1
   end
 end

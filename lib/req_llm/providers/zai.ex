@@ -53,19 +53,25 @@ defmodule ReqLLM.Providers.Zai do
     do: Shared.prepare_request(__MODULE__, operation, model_spec, input, opts)
 
   @impl ReqLLM.Provider
-  def attach(request, model_input, user_opts),
-    do: Shared.attach(__MODULE__, request, model_input, user_opts)
+  defdelegate build_body(operation, model, input, opts), to: Shared
 
   @impl ReqLLM.Provider
   defdelegate translate_options(operation, model, opts), to: Shared
 
   @impl ReqLLM.Provider
-  def decode_response(request_response),
-    do: Shared.decode_response(request_response, :zai)
-
-  @impl ReqLLM.Provider
-  defdelegate encode_body(request), to: Shared
+  def decode_response(request, response),
+    do: Shared.decode_response(request, response, :zai)
 
   @impl ReqLLM.Provider
   defdelegate extract_usage(body, model), to: Shared
+
+  @doc false
+  @spec resolved_reasoning_contract(LLMDB.Model.t()) :: ReqLLM.Telemetry.reasoning_contract()
+  def resolved_reasoning_contract(_model), do: :thinking_toggle
+
+  @doc false
+  @spec resolved_request_reasoning_contract(term(), term()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
+  def resolved_request_reasoning_contract(_model_family, body),
+    do: ReqLLM.Telemetry.Reasoning.body_contract(body, thinking_toggle: :thinking_toggle)
 end

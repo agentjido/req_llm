@@ -25,7 +25,12 @@ defmodule ReqLLM.Integration.OllamaRequestBodyTest do
 
   @ollama_up? match?(
                 {:ok, %{status: 200}},
-                Req.get(@base_url <> "/api/tags", retry: false, receive_timeout: 1_000)
+                ReqLLM.HTTP.Client.request(
+                  method: :get,
+                  url: @base_url <> "/api/tags",
+                  retry: false,
+                  receive_timeout: 1_000
+                )
               )
 
   if not @ollama_up? do
@@ -57,7 +62,7 @@ defmodule ReqLLM.Integration.OllamaRequestBodyTest do
       {:error, error} ->
         flunk("""
         Ollama rejected the streaming request — likely an empty request body regression
-        in encode_stream_body/3 (missing Req.Steps.encode_body/1 materialization step):
+        in streaming request body encoding:
         #{inspect(error, pretty: true)}
         """)
     end

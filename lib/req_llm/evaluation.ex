@@ -7,8 +7,10 @@ defmodule ReqLLM.Evaluation do
   """
 
   alias ReqLLM.Evaluation.AnswerValidation
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.MapAccess
+  alias ReqLLM.Operation
   alias ReqLLM.Provider.Adapter
-  alias ReqLLM.RequestPlan
   alias ReqLLM.Response
   alias ReqLLM.Runtime
 
@@ -28,7 +30,7 @@ defmodule ReqLLM.Evaluation do
                       answer_validation: Zoi.enum([:strict]),
                       provider_options:
                         Zoi.union([Zoi.map(Zoi.any(), Zoi.any()), @keyword_options]),
-                      req_http_options: @keyword_options,
+                      http_options: Zoi.union([Zoi.map(Zoi.any(), Zoi.any()), @keyword_options]),
                       fixture: Zoi.union([Zoi.string(), Zoi.tuple({Zoi.atom(), Zoi.string()})]),
                       telemetry: Zoi.union([Zoi.map(Zoi.any(), Zoi.any()), @keyword_options])
                     ],
@@ -99,20 +101,23 @@ defmodule ReqLLM.Evaluation do
          {:ok, opts} <- validate_options(opts),
          {:ok, model} <- resolve_model(model_spec),
          :ok <- AnswerValidation.validate_protocol(model, opts[:answer_validation]),
-         {:ok, provider} <- Adapter.resolve(model, :evaluate, opts),
-         :ok <- validate_state_support(model, state),
-         {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider,
+         {:ok, planning_input, provider} <-
+           Operation.resolve(
              :evaluate,
              model,
-             opts
+             %{state: state, questions: questions},
+             opts,
+             direct_model?: true,
+             dispatch_opts: opts
            ),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :evaluate, provider, opts, :req),
-         {:ok, request} <- Runtime.prepare(plan, %{state: state, questions: questions}) do
+         :ok <- validate_state_support(model, state),
+         {:ok, request} <- Operation.prepare_plan(planning_input, provider) do
       request
-      |> AnswerValidation.attach(opts[:answer_validation], questions)
-      |> Runtime.execute_prepared(ReqLLM.TimeoutBudget.deadline(opts), &result/1)
+      |> AnswerValidation.attach(planning_input.options[:answer_validation], questions)
+      |> Runtime.execute_prepared(
+        ReqLLM.TimeoutBudget.deadline(planning_input.options),
+        &result/1
+      )
     end
   end
 
@@ -132,8 +137,8 @@ defmodule ReqLLM.Evaluation do
     catalog_specs =
       LLMDB.candidates(require: [evaluate: true])
       |> Enum.filter(fn spec ->
-        case LLMDB.Spec.resolve(spec) do
-          {:ok, {_provider, _id, model}} -> callable?(model)
+        case LLMDB.model(spec) do
+          {:ok, model} -> callable?(model)
           _ -> false
         end
       end)
@@ -165,7 +170,7 @@ defmodule ReqLLM.Evaluation do
         ReqLLM.model(model)
 
       _ ->
-        case LLMDB.Spec.parse_spec(model_spec) do
+        case LLMDB.parse(model_spec) do
           {:ok, {provider, id}} -> unavailable_model(provider, id)
           _ -> {:error, unknown_model(model_spec)}
         end
@@ -177,16 +182,16 @@ defmodule ReqLLM.Evaluation do
   end
 
   defp resolve_model({provider, id} = spec) when is_atom(provider) and is_binary(id) do
-    case LLMDB.Spec.resolve(spec) do
-      {:ok, {_provider, _id, model}} -> ReqLLM.model(model)
+    case LLMDB.model(spec) do
+      {:ok, model} -> ReqLLM.model(model)
       _ -> unavailable_model(provider, id)
     end
   end
 
   defp resolve_model(model_spec) do
     with {:ok, model} <- ReqLLM.model(model_spec) do
-      case LLMDB.Spec.resolve({model.provider, model.id}) do
-        {:ok, {_provider, _id, catalog_model}} ->
+      case LLMDB.model(model.provider, model.id) do
+        {:ok, catalog_model} ->
           ReqLLM.model(catalog_model)
 
         _ ->
@@ -216,9 +221,23 @@ defmodule ReqLLM.Evaluation do
   end
 
   defp base_catalog_model(provider, id) do
-    LLMDB.Catalog.ensure_loaded!()
+    with {:module, llmdb} <- Code.ensure_loaded(LLMDB),
+         true <- function_exported?(llmdb, :model, 3) do
+      case Function.capture(llmdb, :model, 3).(provider, id, match: :exact, catalog: :base) do
+        {:ok, model} -> {:ok, model}
+        {:error, :not_found} -> :error
+        {:error, reason} -> raise LLMDB.LoadError, reason: reason
+      end
+    else
+      _ -> legacy_base_catalog_model(provider, id)
+    end
+  end
 
-    case LLMDB.Catalog.snapshot() do
+  defp legacy_base_catalog_model(provider, id) do
+    catalog = Module.concat(LLMDB, "Catalog")
+    Function.capture(catalog, :ensure_loaded!, 0).()
+
+    case Function.capture(catalog, :snapshot, 0).() do
       %{base_models: models} when is_list(models) ->
         case Enum.find(models, &(&1.provider == provider and &1.id == id)) do
           nil -> :error
@@ -249,21 +268,18 @@ defmodule ReqLLM.Evaluation do
   end
 
   defp explicit_inline_evaluation?(spec) when is_map(spec) do
-    capabilities = field(spec, :capabilities)
-    execution = field(field(spec, :execution), :evaluate)
+    capabilities = MapAccess.get(spec, :capabilities)
+    execution = spec |> MapAccess.get(:execution) |> MapAccess.get(:evaluate)
 
-    field(capabilities, :evaluate) == true and
-      field(execution, :supported) == true and
-      is_binary(field(execution, :family)) and
-      is_binary(field(execution, :wire_protocol)) and
-      is_binary(field(execution, :path)) and
-      is_binary(field(execution, :provider_model_id))
+    MapAccess.get(capabilities, :evaluate) == true and
+      MapAccess.get(execution, :supported) == true and
+      is_binary(MapAccess.get(execution, :family)) and
+      is_binary(MapAccess.get(execution, :wire_protocol)) and
+      is_binary(MapAccess.get(execution, :path)) and
+      is_binary(MapAccess.get(execution, :provider_model_id))
   end
 
   defp explicit_inline_evaluation?(_), do: false
-
-  defp field(map, key) when is_map(map), do: Map.get(map, key) || Map.get(map, to_string(key))
-  defp field(_, _), do: nil
 
   defp validate_support(model) do
     case Adapter.resolve(model, :evaluate) do
@@ -354,11 +370,11 @@ defmodule ReqLLM.Evaluation do
     end)
   end
 
-  defp result(%Req.Response{status: status, body: %Response{} = body})
+  defp result(%HTTPResponse{status: status, body: %Response{} = body})
        when status in 200..299,
        do: {:ok, body}
 
-  defp result(%Req.Response{status: status, body: body}) do
+  defp result(%HTTPResponse{status: status, body: body}) do
     {:error,
      ReqLLM.Error.API.Request.exception(
        reason: "Evaluation request failed",

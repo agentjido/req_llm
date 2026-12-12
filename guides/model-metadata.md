@@ -35,11 +35,26 @@ mix deps.update llm_db
 
 If the model is still missing after that, use the [Model Specs](model-specs.md) path first. Add or patch registry metadata only when you want the model to be shared, discoverable, and available to tooling like `mix mc`.
 
+The packaged LLMDB CDB supports offline lookup of qualified model IDs and
+aliases. For a new offer that is already on LLMCatalog, install it in your app.
+
+```elixir
+config :llm_db, installed_models: :my_app
+```
+
+```bash
+mix llm_db.model.install amazon_bedrock:us.amazon.ergo-1.0
+```
+
+Commit the definition under `priv/llm_db/models/`. ReqLLM can then resolve the
+offer offline. If an LLMDB upgrade includes the same offer, remove the local
+definition named in the load error.
+
 ### 2. Local Patch Integration
 
-ReqLLM automatically discovers and merges local patches from `priv/models_local/` on top of the `llm_db` data.
+`priv/models_local/` is used by compatibility tooling such as `mix mc` (for example, exclusion lists) rather than automatic runtime model loading.
 
-Use this when you want missing models to behave like first-class registry entries for the whole codebase, not when you just need to make one request.
+For runtime custom models or overrides, configure `config :llm_db, custom: ...` or pass an explicit model spec (`LLMDB.Model.new!/1`) directly to ReqLLM.
 
 ## File Structure
 

@@ -23,6 +23,8 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
     (handles model capability checks and calls shared functions)
   """
 
+  require Logger
+
   @doc """
   Adds thinking config to provider_options.additional_model_request_fields.
 
@@ -110,6 +112,75 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
       ReqLLM.Providers.Anthropic.translate_options(operation, translation_model, opts)
 
     {move_fields(opts), warnings}
+  end
+
+  @doc false
+  def translate_budget_reasoning(model, opts, platform_opts) do
+    if reasoning_supported?(model) do
+      {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
+      {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
+
+      cond do
+        reasoning_budget && is_integer(reasoning_budget) ->
+          apply_reasoning_budget(opts, reasoning_budget, model, platform_opts)
+
+        reasoning_effort && reasoning_effort != :none ->
+          budget = ReqLLM.Providers.Anthropic.map_reasoning_effort_to_budget(reasoning_effort)
+          apply_reasoning_budget(opts, budget, model, platform_opts)
+
+        true ->
+          opts
+      end
+    else
+      unsupported_reasoning(opts, model, Keyword.fetch!(platform_opts, :unsupported))
+    end
+  end
+
+  defp reasoning_supported?(model) do
+    ReqLLM.ModelHelpers.reasoning_enabled?(model) or
+      ReqLLM.ModelHelpers.adaptive_thinking_required?(model)
+  end
+
+  defp apply_reasoning_budget(opts, budget, model, platform_opts) do
+    opts
+    |> add_reasoning_to_additional_fields(budget, model)
+    |> ensure_min_max_tokens(budget)
+    |> put_reasoning_temperature(model, Keyword.get(platform_opts, :warn_on_temperature, false))
+  end
+
+  defp ensure_min_max_tokens(opts, budget_tokens) do
+    min_tokens = budget_tokens + 201
+    Keyword.update(opts, :max_tokens, min_tokens, fn current -> max(current, min_tokens) end)
+  end
+
+  defp put_reasoning_temperature(opts, model, true) do
+    existing_temp = Keyword.get(opts, :temperature)
+
+    if existing_temp && existing_temp != 1.0 do
+      Logger.warning(
+        "Extended thinking requires temperature=1.0 for model #{inspect(model.id)}. " <>
+          "Overriding your temperature=#{existing_temp} setting."
+      )
+    end
+
+    Keyword.put(opts, :temperature, 1.0)
+  end
+
+  defp put_reasoning_temperature(opts, _model, false), do: Keyword.put(opts, :temperature, 1.0)
+
+  defp unsupported_reasoning(opts, _model, :keep), do: opts
+
+  defp unsupported_reasoning(opts, model, :drop_and_warn) do
+    {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
+    {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
+
+    if reasoning_effort || reasoning_budget do
+      Logger.warning(
+        "Reasoning parameters ignored: model #{inspect(model.id)} does not support extended thinking"
+      )
+    end
+
+    opts
   end
 
   defp put_default_option(opts, _key, nil), do: opts

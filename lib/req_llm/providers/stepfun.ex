@@ -21,10 +21,21 @@ defmodule ReqLLM.Providers.StepFun do
   end
 
   @impl ReqLLM.Provider
-  def build_body(request), do: Shared.build_body(request)
+  def build_body(operation, model, input, opts) do
+    Shared.build_body(operation, model, input, opts)
+  end
 
   @impl ReqLLM.Provider
-  def attach_stream(model, context, opts, finch_name) do
-    Shared.attach_stream(__MODULE__, model, context, opts, finch_name)
+  def decode_response(request, response) do
+    Shared.decode_response(request, response)
   end
+
+  @doc false
+  @spec resolved_model_operations() :: [atom()]
+  def resolved_model_operations, do: [:speech, :transcription]
+
+  @doc false
+  @spec resolved_operation_model_ids(:speech | :transcription) :: [String.t()]
+  def resolved_operation_model_ids(:speech), do: ~w(stepaudio-3-tts stepaudio-2.5-tts)
+  def resolved_operation_model_ids(:transcription), do: ~w(stepaudio-3-asr-max stepaudio-2.5-asr)
 end

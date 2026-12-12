@@ -1,6 +1,9 @@
 defmodule ReqLLM.VideoGenerationTest do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Minimax, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.Minimax
   alias ReqLLM.Providers.Minimax.VideoAPI
   alias ReqLLM.Video.Task
@@ -44,13 +47,13 @@ defmodule ReqLLM.VideoGenerationTest do
           api_key: "test-key"
         )
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/v2/video_generation"
+      assert %Request{} = request
+      assert request.url == "/v2/video_generation"
       assert request.method == :post
-      assert request.options[:base_url] == "https://api.minimax.io"
-      assert request.options[:api_mod] == VideoAPI
-      assert request.options[:operation] == :video
-      assert request.options[:content][:prompt] == "A boy playing basketball by the sea"
+      assert request.base_url == "https://api.minimax.io"
+      assert request.private[:api_mod] == VideoAPI
+      assert request.private[:operation] == :video
+      assert request.private[:content][:prompt] == "A boy playing basketball by the sea"
     end
 
     test "prepare_request for :video rejects empty prompt" do
@@ -66,49 +69,27 @@ defmodule ReqLLM.VideoGenerationTest do
       {:ok, request} =
         Minimax.prepare_request(:video_query, model, "task-123", api_key: "test-key")
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/v2/query/video_generation/task-123"
+      assert %Request{} = request
+      assert request.url == "/v2/query/video_generation/task-123"
       assert request.method == :get
-      assert request.options[:api_mod] == VideoAPI
-      assert request.options[:operation] == :video_query
-      assert request.options[:task_id] == "task-123"
+      assert request.private[:api_mod] == VideoAPI
+      assert request.private[:operation] == :video_query
+      assert request.private[:task_id] == "task-123"
     end
   end
 
-  describe "encode_body" do
-    defp video_request(content, opts) do
-      Req.new(url: VideoAPI.path())
-      |> Req.Request.register_options([
-        :model,
-        :content,
-        :duration,
-        :resolution,
-        :ratio,
-        :callback_url,
-        :operation
-      ])
-      |> Req.Request.merge_options(
-        Keyword.merge(
-          [
-            model: "MiniMax-H3",
-            content: content,
-            operation: :video
-          ],
-          opts
-        )
-      )
+  describe "build_body" do
+    defp video_body(content, opts) do
+      VideoAPI.build_body(:video, "MiniMax-H3", content, opts)
     end
 
     test "text-to-video content encoding" do
-      encoded =
-        video_request([prompt: "A boy playing basketball by the sea"],
+      body =
+        video_body([prompt: "A boy playing basketball by the sea"],
           duration: 5,
           resolution: "2K",
           ratio: "16:9"
         )
-        |> VideoAPI.encode_body()
-
-      body = ReqLLM.Test.Helpers.json_body(encoded)
 
       assert body["model"] == "MiniMax-H3"
       assert body["duration"] == 5
@@ -121,8 +102,8 @@ defmodule ReqLLM.VideoGenerationTest do
     end
 
     test "image-to-video content encoding with first and last frame" do
-      encoded =
-        video_request(
+      body =
+        video_body(
           [
             prompt: "A little girl grows up",
             first_frame_image: "https://example.com/start.png",
@@ -131,9 +112,6 @@ defmodule ReqLLM.VideoGenerationTest do
           duration: 5,
           resolution: "2K"
         )
-        |> VideoAPI.encode_body()
-
-      body = ReqLLM.Test.Helpers.json_body(encoded)
 
       assert body["content"] == [
                %{"type" => "text", "text" => "A little girl grows up"},
@@ -151,8 +129,8 @@ defmodule ReqLLM.VideoGenerationTest do
     end
 
     test "reference-to-video content encoding" do
-      encoded =
-        video_request(
+      body =
+        video_body(
           [
             prompt: "Character dances following the reference",
             reference_images: ["https://example.com/char.png"],
@@ -162,9 +140,6 @@ defmodule ReqLLM.VideoGenerationTest do
           duration: 5,
           resolution: "2K"
         )
-        |> VideoAPI.encode_body()
-
-      body = ReqLLM.Test.Helpers.json_body(encoded)
 
       assert body["content"] == [
                %{"type" => "text", "text" => "Character dances following the reference"},
@@ -187,15 +162,12 @@ defmodule ReqLLM.VideoGenerationTest do
     end
 
     test "single media value is accepted without a list" do
-      encoded =
-        video_request(
+      body =
+        video_body(
           [prompt: "A cat", first_frame_image: "https://example.com/cat.png"],
           duration: 4,
           resolution: "768P"
         )
-        |> VideoAPI.encode_body()
-
-      body = ReqLLM.Test.Helpers.json_body(encoded)
 
       assert [%{"type" => "text"}, %{"type" => "image_url", "role" => "first_frame"}] =
                body["content"]
@@ -205,160 +177,149 @@ defmodule ReqLLM.VideoGenerationTest do
   describe "decode_response" do
     test "create response yields a Task with task_id" do
       req =
-        Req.new(url: VideoAPI.path())
-        |> Req.Request.register_options([:model, :operation])
-        |> Req.Request.merge_options(model: "MiniMax-H3", operation: :video)
+        Request.new(
+          url: VideoAPI.path(),
+          private: %{model: "MiniMax-H3", operation: :video}
+        )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{"task_id" => "424010985738629"}
-      }
+      resp =
+        HTTPResponse.new(
+          status: 200,
+          body: %{"task_id" => "424010985738629"}
+        )
 
-      {_req, updated} = VideoAPI.decode_response({req, resp})
-
-      assert %Task{task_id: "424010985738629", status: :queued, provider: :minimax} =
-               updated.body
+      assert {:ok, %Task{task_id: "424010985738629", status: :queued, provider: :minimax}} =
+               VideoAPI.decode_response(req, resp)
     end
 
     test "query response yields a Task with url on success" do
       req =
-        Req.new(url: VideoAPI.query_path("task-1"))
-        |> Req.Request.register_options([:model, :operation, :task_id])
-        |> Req.Request.merge_options(
-          model: "MiniMax-H3",
-          operation: :video_query,
-          task_id: "task-1"
+        Request.new(
+          url: VideoAPI.query_path("task-1"),
+          private: %{model: "MiniMax-H3", operation: :video_query, task_id: "task-1"}
         )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
-          "task" => %{
-            "id" => "task-1",
-            "model" => "MiniMax-H3",
-            "status" => "succeeded",
-            "content" => %{"url" => "https://cdn.example.com/output.mp4"},
-            "resolution" => "2K",
-            "duration" => 5,
-            "ratio" => "16:9"
+      resp =
+        HTTPResponse.new(
+          status: 200,
+          body: %{
+            "task" => %{
+              "id" => "task-1",
+              "model" => "MiniMax-H3",
+              "status" => "succeeded",
+              "content" => %{"url" => "https://cdn.example.com/output.mp4"},
+              "resolution" => "2K",
+              "duration" => 5,
+              "ratio" => "16:9"
+            }
           }
-        }
-      }
+        )
 
-      {_req, updated} = VideoAPI.decode_response({req, resp})
-
-      assert %Task{
-               task_id: "task-1",
-               status: :succeeded,
-               url: "https://cdn.example.com/output.mp4",
-               error: nil
-             } = updated.body
+      assert {:ok,
+              %Task{
+                task_id: "task-1",
+                status: :succeeded,
+                url: "https://cdn.example.com/output.mp4",
+                error: nil
+              }} = VideoAPI.decode_response(req, resp)
     end
 
     test "query response yields a Task with error on failure" do
       req =
-        Req.new(url: VideoAPI.query_path("task-2"))
-        |> Req.Request.register_options([:model, :operation, :task_id])
-        |> Req.Request.merge_options(
-          model: "MiniMax-H3",
-          operation: :video_query,
-          task_id: "task-2"
+        Request.new(
+          url: VideoAPI.query_path("task-2"),
+          private: %{model: "MiniMax-H3", operation: :video_query, task_id: "task-2"}
         )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
-          "task" => %{
-            "id" => "task-2",
-            "status" => "failed",
-            "error" => %{"code" => "1026", "message" => "sensitive content"}
+      resp =
+        HTTPResponse.new(
+          status: 200,
+          body: %{
+            "task" => %{
+              "id" => "task-2",
+              "status" => "failed",
+              "error" => %{"code" => "1026", "message" => "sensitive content"}
+            }
           }
-        }
-      }
+        )
 
-      {_req, updated} = VideoAPI.decode_response({req, resp})
-
-      assert %Task{task_id: "task-2", status: :failed, error: "1026: sensitive content"} =
-               updated.body
+      assert {:ok, %Task{task_id: "task-2", status: :failed, error: "1026: sensitive content"}} =
+               VideoAPI.decode_response(req, resp)
     end
 
     test "query response maps running status" do
       req =
-        Req.new(url: VideoAPI.query_path("task-3"))
-        |> Req.Request.register_options([:model, :operation, :task_id])
-        |> Req.Request.merge_options(
-          model: "MiniMax-H3",
-          operation: :video_query,
-          task_id: "task-3"
+        Request.new(
+          url: VideoAPI.query_path("task-3"),
+          private: %{model: "MiniMax-H3", operation: :video_query, task_id: "task-3"}
         )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{"task" => %{"id" => "task-3", "status" => "running"}}
-      }
+      resp =
+        HTTPResponse.new(
+          status: 200,
+          body: %{"task" => %{"id" => "task-3", "status" => "running"}}
+        )
 
-      {_req, updated} = VideoAPI.decode_response({req, resp})
-
-      assert %Task{task_id: "task-3", status: :running, url: nil} = updated.body
+      assert {:ok, %Task{task_id: "task-3", status: :running, url: nil}} =
+               VideoAPI.decode_response(req, resp)
     end
 
     test "200 response with OpenAI-style error body is surfaced" do
       req =
-        Req.new(url: VideoAPI.path())
-        |> Req.Request.register_options([:model, :operation])
-        |> Req.Request.merge_options(model: "MiniMax-H3", operation: :video)
+        Request.new(
+          url: VideoAPI.path(),
+          private: %{model: "MiniMax-H3", operation: :video}
+        )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
-          "type" => "error",
-          "error" => %{
-            "type" => "bad_request_error",
-            "message" => "invalid params, content must include a non-empty text item (2013)",
-            "http_code" => "400"
+      resp =
+        HTTPResponse.new(
+          status: 200,
+          body: %{
+            "type" => "error",
+            "error" => %{
+              "type" => "bad_request_error",
+              "message" => "invalid params, content must include a non-empty text item (2013)",
+              "http_code" => "400"
+            }
           }
-        }
-      }
+        )
 
-      {_req, updated} = VideoAPI.decode_response({req, resp})
-
-      assert %ReqLLM.Error.API.Response{} = updated
-      assert updated.reason =~ "2013"
+      assert {:error, %ReqLLM.Error.API.Response{} = error} = VideoAPI.decode_response(req, resp)
+      assert error.reason =~ "2013"
     end
 
     test "OpenAI-style error body is surfaced" do
       req =
-        Req.new(url: VideoAPI.path())
-        |> Req.Request.register_options([:model, :operation])
-        |> Req.Request.merge_options(model: "MiniMax-H3", operation: :video)
+        Request.new(
+          url: VideoAPI.path(),
+          private: %{model: "MiniMax-H3", operation: :video}
+        )
 
-      resp = %Req.Response{
-        status: 400,
-        body: %{
-          "type" => "error",
-          "error" => %{
-            "type" => "bad_request_error",
-            "message" => "content must include a non-empty text item (2013)",
-            "http_code" => "400"
+      resp =
+        HTTPResponse.new(
+          status: 400,
+          body: %{
+            "type" => "error",
+            "error" => %{
+              "type" => "bad_request_error",
+              "message" => "content must include a non-empty text item (2013)",
+              "http_code" => "400"
+            }
           }
-        }
-      }
+        )
 
-      {_req, updated} = VideoAPI.decode_response({req, resp})
-
-      assert %ReqLLM.Error.API.Response{} = updated
+      assert {:error, %ReqLLM.Error.API.Response{}} = VideoAPI.decode_response(req, resp)
     end
   end
 
   describe "generate_video" do
     test "completes a MiniMax public API round trip" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "POST"
-        assert conn.request_path == "/v2/video_generation"
-        assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
+      HTTPTest.stub(__MODULE__, fn req ->
+        assert req.method == :post
+        assert Request.build_uri(req).path == "/v2/video_generation"
+        assert Request.get_header(req, "authorization") == "Bearer test-key"
 
-        {:ok, request_body, conn} = Plug.Conn.read_body(conn)
-        request_json = Jason.decode!(request_body)
+        request_json = req.body |> IO.iodata_to_binary() |> Jason.decode!()
 
         assert request_json["model"] == "MiniMax-H3"
         assert request_json["duration"] == 5
@@ -368,7 +329,7 @@ defmodule ReqLLM.VideoGenerationTest do
         assert [%{"type" => "text", "text" => "A boy playing basketball by the sea"}] =
                  request_json["content"]
 
-        Req.Test.json(conn, %{"task_id" => "424010985738629"})
+        HTTPTest.json(%{"task_id" => "424010985738629"})
       end)
 
       assert {:ok, %Task{task_id: "424010985738629", status: :queued}} =
@@ -379,7 +340,7 @@ defmodule ReqLLM.VideoGenerationTest do
                  resolution: "2K",
                  ratio: "16:9",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
@@ -424,12 +385,12 @@ defmodule ReqLLM.VideoGenerationTest do
 
   describe "query_video" do
     test "completes a MiniMax query round trip" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "GET"
-        assert conn.request_path == "/v2/query/video_generation/task-1"
-        assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
+      HTTPTest.stub(__MODULE__, fn req ->
+        assert req.method == :get
+        assert Request.build_uri(req).path == "/v2/query/video_generation/task-1"
+        assert Request.get_header(req, "authorization") == "Bearer test-key"
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "task" => %{
             "id" => "task-1",
             "model" => "MiniMax-H3",
@@ -442,17 +403,17 @@ defmodule ReqLLM.VideoGenerationTest do
       assert {:ok, %Task{status: :succeeded, url: "https://cdn.example.com/output.mp4"}} =
                ReqLLM.Video.query_video(minimax_video_model(), "task-1",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
   end
 
   describe "wait_video" do
     test "polls until the task succeeds" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.request_path == "/v2/query/video_generation/task-1"
+      HTTPTest.stub(__MODULE__, fn req ->
+        assert Request.build_uri(req).path == "/v2/query/video_generation/task-1"
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "task" => %{
             "id" => "task-1",
             "status" => "succeeded",
@@ -465,13 +426,13 @@ defmodule ReqLLM.VideoGenerationTest do
                ReqLLM.Video.wait_video(minimax_video_model(), "task-1",
                  api_key: "test-key",
                  poll_interval: 1,
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
     test "returns the failed task with error" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        Req.Test.json(conn, %{
+      HTTPTest.stub(__MODULE__, fn _req ->
+        HTTPTest.json(%{
           "task" => %{
             "id" => "task-2",
             "status" => "failed",
@@ -484,19 +445,19 @@ defmodule ReqLLM.VideoGenerationTest do
                ReqLLM.Video.wait_video(minimax_video_model(), "task-2",
                  api_key: "test-key",
                  poll_interval: 1,
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
     test "retries transient query errors until the task succeeds" do
       counter = :counters.new(1, [])
 
-      Req.Test.stub(__MODULE__, fn conn ->
+      HTTPTest.stub(__MODULE__, fn _req ->
         if :counters.get(counter, 1) < 4 do
           :counters.add(counter, 1, 1)
-          Req.Test.transport_error(conn, :closed)
+          HTTPTest.transport_error(:closed)
         else
-          Req.Test.json(conn, %{
+          HTTPTest.json(%{
             "task" => %{
               "id" => "task-1",
               "status" => "succeeded",
@@ -511,27 +472,27 @@ defmodule ReqLLM.VideoGenerationTest do
                  api_key: "test-key",
                  poll_interval: 1,
                  max_transient_retries: 3,
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
     test "gives up after max_transient_retries on persistent transient errors" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        Req.Test.transport_error(conn, :closed)
+      HTTPTest.stub(__MODULE__, fn _req ->
+        HTTPTest.transport_error(:closed)
       end)
 
-      assert {:error, %ReqLLM.Error.API.Request{cause: %Req.TransportError{reason: :closed}}} =
+      assert {:error, %ReqLLM.Error.API.Request{cause: %Mint.TransportError{reason: :closed}}} =
                ReqLLM.Video.wait_video(minimax_video_model(), "task-1",
                  api_key: "test-key",
                  poll_interval: 1,
                  max_transient_retries: 1,
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
     test "times out when the task never reaches a terminal state" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        Req.Test.json(conn, %{
+      HTTPTest.stub(__MODULE__, fn _req ->
+        HTTPTest.json(%{
           "task" => %{"id" => "task-3", "status" => "running"}
         })
       end)
@@ -541,15 +502,15 @@ defmodule ReqLLM.VideoGenerationTest do
                  api_key: "test-key",
                  poll_interval: 1,
                  timeout: 5,
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
     test "enforces the wait timeout while a query request is running" do
-      Req.Test.stub(__MODULE__, fn conn ->
+      HTTPTest.stub(__MODULE__, fn _req ->
         Process.sleep(50)
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "task" => %{"id" => "task-4", "status" => "succeeded"}
         })
       end)
@@ -559,7 +520,7 @@ defmodule ReqLLM.VideoGenerationTest do
                  api_key: "test-key",
                  poll_interval: 1,
                  timeout: 10,
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
   end
@@ -568,6 +529,9 @@ end
 defmodule ReqLLM.VideoGenerationV1Test do
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Minimax, async: true
 
+  alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.Test, as: HTTPTest
   alias ReqLLM.Providers.Minimax
   alias ReqLLM.Providers.Minimax.VideoAPIV1
   alias ReqLLM.Video.Task
@@ -603,8 +567,8 @@ defmodule ReqLLM.VideoGenerationV1Test do
       {:ok, request} =
         Minimax.prepare_request(:video, model, [prompt: "test"], api_key: "test-key")
 
-      assert request.options[:api_mod] == ReqLLM.Providers.Minimax.VideoAPI
-      assert request.url.path == "/v2/video_generation"
+      assert request.private[:api_mod] == ReqLLM.Providers.Minimax.VideoAPI
+      assert request.url == "/v2/video_generation"
     end
 
     test "Hailuo models route to the V1 API driver" do
@@ -613,9 +577,9 @@ defmodule ReqLLM.VideoGenerationV1Test do
       {:ok, request} =
         Minimax.prepare_request(:video, model, [prompt: "test"], api_key: "test-key")
 
-      assert request.options[:api_mod] == VideoAPIV1
-      assert request.url.path == "/video_generation"
-      assert request.options[:base_url] == "https://api.minimax.io/v1"
+      assert request.private[:api_mod] == VideoAPIV1
+      assert request.url == "/video_generation"
+      assert request.base_url == "https://api.minimax.io/v1"
     end
   end
 
@@ -633,11 +597,11 @@ defmodule ReqLLM.VideoGenerationV1Test do
           api_key: "test-key"
         )
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/video_generation"
+      assert %Request{} = request
+      assert request.url == "/video_generation"
       assert request.method == :post
-      assert request.options[:api_mod] == VideoAPIV1
-      assert request.options[:operation] == :video
+      assert request.private[:api_mod] == VideoAPIV1
+      assert request.private[:operation] == :video
     end
 
     test "accepts fast pretreatment and preserves the video prompt optimizer default" do
@@ -649,8 +613,8 @@ defmodule ReqLLM.VideoGenerationV1Test do
                  api_key: "test-key"
                )
 
-      assert request.options[:fast_pretreatment] == true
-      assert request.options[:prompt_optimizer] == true
+      assert request.private[:options][:fast_pretreatment] == true
+      assert request.private[:options][:prompt_optimizer] == true
 
       assert {:ok, request} =
                Minimax.prepare_request(:video, model, [prompt: "A cat"],
@@ -658,7 +622,7 @@ defmodule ReqLLM.VideoGenerationV1Test do
                  api_key: "test-key"
                )
 
-      assert request.options[:prompt_optimizer] == false
+      assert request.private[:options][:prompt_optimizer] == false
     end
 
     test "creates query request with task_id as query param" do
@@ -667,10 +631,11 @@ defmodule ReqLLM.VideoGenerationV1Test do
       {:ok, request} =
         Minimax.prepare_request(:video_query, model, "task-1", api_key: "test-key")
 
-      assert request.url.path == "/query/video_generation"
-      assert request.url.query == "task_id=task-1"
+      uri = URI.parse(request.url)
+      assert uri.path == "/query/video_generation"
+      assert uri.query == "task_id=task-1"
       assert request.method == :get
-      assert request.options[:api_mod] == VideoAPIV1
+      assert request.private[:api_mod] == VideoAPIV1
     end
 
     test "creates file retrieve request" do
@@ -679,30 +644,22 @@ defmodule ReqLLM.VideoGenerationV1Test do
       {:ok, request} =
         Minimax.prepare_request(:video_retrieve, model, "file-1", api_key: "test-key")
 
-      assert request.url.path == "/files/retrieve"
-      assert request.url.query == "file_id=file-1"
+      uri = URI.parse(request.url)
+      assert uri.path == "/files/retrieve"
+      assert uri.query == "file_id=file-1"
       assert request.method == :get
-      assert request.options[:api_mod] == VideoAPIV1
-      assert request.options[:operation] == :video_retrieve
+      assert request.private[:api_mod] == VideoAPIV1
+      assert request.private[:operation] == :video_retrieve
     end
   end
 
-  describe "V1 encode_body" do
+  describe "V1 build_body" do
     test "emits flat MiniMax V1 JSON" do
-      request =
-        Req.new(url: VideoAPIV1.path())
-        |> Req.Request.register_options([
-          :model,
-          :content,
-          :duration,
-          :resolution,
-          :prompt_optimizer,
-          :fast_pretreatment,
-          :operation
-        ])
-        |> Req.Request.merge_options(
-          model: "MiniMax-Hailuo-2.3",
-          content: [
+      body =
+        VideoAPIV1.build_body(
+          :video,
+          "MiniMax-Hailuo-2.3",
+          [
             prompt: "A cat",
             first_frame_image: "https://example.com/cat.png",
             last_frame_image: "https://example.com/adult-cat.png"
@@ -710,12 +667,8 @@ defmodule ReqLLM.VideoGenerationV1Test do
           duration: 6,
           resolution: "768P",
           prompt_optimizer: true,
-          fast_pretreatment: false,
-          operation: :video
+          fast_pretreatment: false
         )
-
-      encoded = VideoAPIV1.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
 
       assert body["model"] == "MiniMax-Hailuo-2.3"
       assert body["prompt"] == "A cat"
@@ -730,13 +683,7 @@ defmodule ReqLLM.VideoGenerationV1Test do
 
     test "query and retrieve requests carry no body" do
       for operation <- [:video_query, :video_retrieve] do
-        request =
-          Req.new(url: VideoAPIV1.path())
-          |> Req.Request.register_options([:model, :operation])
-          |> Req.Request.merge_options(model: "MiniMax-Hailuo-2.3", operation: operation)
-
-        encoded = VideoAPIV1.encode_body(request)
-        refute Map.has_key?(encoded.options, :json)
+        assert VideoAPIV1.build_body(operation, "MiniMax-Hailuo-2.3", nil, []) == nil
       end
     end
   end
@@ -744,44 +691,38 @@ defmodule ReqLLM.VideoGenerationV1Test do
   describe "V1 decode_response" do
     test "query response maps statuses and file_id" do
       req =
-        Req.new(url: VideoAPIV1.query_path("task-1"))
-        |> Req.Request.register_options([:model, :operation, :task_id])
-        |> Req.Request.merge_options(
-          model: "MiniMax-Hailuo-2.3",
-          operation: :video_query,
-          task_id: "task-1"
+        Request.new(
+          url: VideoAPIV1.query_path("task-1"),
+          private: %{model: "MiniMax-Hailuo-2.3", operation: :video_query, task_id: "task-1"}
         )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
-          "task_id" => "task-1",
-          "status" => "Success",
-          "file_id" => "file-1",
-          "video_width" => 1920,
-          "video_height" => 1080,
-          "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
-        }
-      }
+      resp =
+        HTTPResponse.new(
+          status: 200,
+          body: %{
+            "task_id" => "task-1",
+            "status" => "Success",
+            "file_id" => "file-1",
+            "video_width" => 1920,
+            "video_height" => 1080,
+            "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
+          }
+        )
 
-      {_req, updated} = VideoAPIV1.decode_response({req, resp})
-
-      assert %Task{
-               task_id: "task-1",
-               status: :succeeded,
-               file_id: "file-1",
-               url: nil
-             } = updated.body
+      assert {:ok,
+              %Task{
+                task_id: "task-1",
+                status: :succeeded,
+                file_id: "file-1",
+                url: nil
+              }} = VideoAPIV1.decode_response(req, resp)
     end
 
     test "query response maps processing and fail statuses" do
       req =
-        Req.new(url: VideoAPIV1.query_path("task-2"))
-        |> Req.Request.register_options([:model, :operation, :task_id])
-        |> Req.Request.merge_options(
-          model: "MiniMax-Hailuo-2.3",
-          operation: :video_query,
-          task_id: "task-2"
+        Request.new(
+          url: VideoAPIV1.query_path("task-2"),
+          private: %{model: "MiniMax-Hailuo-2.3", operation: :video_query, task_id: "task-2"}
         )
 
       for {wire_status, expected} <- [
@@ -789,125 +730,121 @@ defmodule ReqLLM.VideoGenerationV1Test do
             {"Queueing", :queued},
             {"Fail", :failed}
           ] do
-        resp = %Req.Response{
-          status: 200,
-          body: %{"task_id" => "task-2", "status" => wire_status}
-        }
+        resp =
+          HTTPResponse.new(
+            status: 200,
+            body: %{"task_id" => "task-2", "status" => wire_status}
+          )
 
-        {_req, updated} = VideoAPIV1.decode_response({req, resp})
-        assert updated.body.status == expected
+        assert {:ok, %Task{status: ^expected}} = VideoAPIV1.decode_response(req, resp)
       end
     end
 
     test "query response with Fail status yields a failed Task with error" do
       req =
-        Req.new(url: VideoAPIV1.query_path("task-4"))
-        |> Req.Request.register_options([:model, :operation, :task_id])
-        |> Req.Request.merge_options(
-          model: "MiniMax-Hailuo-2.3",
-          operation: :video_query,
-          task_id: "task-4"
+        Request.new(
+          url: VideoAPIV1.query_path("task-4"),
+          private: %{model: "MiniMax-Hailuo-2.3", operation: :video_query, task_id: "task-4"}
         )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
-          "task_id" => "task-4",
-          "status" => "Fail",
-          "file_id" => "",
-          "video_width" => 0,
-          "video_height" => 0,
-          "base_resp" => %{
-            "status_code" => 2013,
-            "status_msg" => "invalid params, first_frame_image"
+      resp =
+        HTTPResponse.new(
+          status: 200,
+          body: %{
+            "task_id" => "task-4",
+            "status" => "Fail",
+            "file_id" => "",
+            "video_width" => 0,
+            "video_height" => 0,
+            "base_resp" => %{
+              "status_code" => 2013,
+              "status_msg" => "invalid params, first_frame_image"
+            }
           }
-        }
-      }
+        )
 
-      {_req, updated} = VideoAPIV1.decode_response({req, resp})
-
-      assert %Task{
-               task_id: "task-4",
-               status: :failed,
-               error: "invalid params, first_frame_image"
-             } = updated.body
+      assert {:ok,
+              %Task{
+                task_id: "task-4",
+                status: :failed,
+                error: "invalid params, first_frame_image"
+              }} = VideoAPIV1.decode_response(req, resp)
     end
 
     test "retrieve response passes through download_url" do
       req =
-        Req.new(url: VideoAPIV1.retrieve_path("file-1"))
-        |> Req.Request.register_options([:model, :operation, :file_id])
-        |> Req.Request.merge_options(
-          model: "MiniMax-Hailuo-2.3",
-          operation: :video_retrieve,
-          file_id: "file-1"
+        Request.new(
+          url: VideoAPIV1.retrieve_path("file-1"),
+          private: %{
+            model: "MiniMax-Hailuo-2.3",
+            operation: :video_retrieve,
+            file_id: "file-1"
+          }
         )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
-          "base_resp" => %{"status_code" => 0, "status_msg" => "success"},
-          "file" => %{
-            "file_id" => "file-1",
-            "bytes" => 1024,
-            "download_url" => "https://cdn.example.com/video.mp4",
-            "filename" => "output.mp4",
-            "purpose" => "video_generation"
+      resp =
+        HTTPResponse.new(
+          status: 200,
+          body: %{
+            "base_resp" => %{"status_code" => 0, "status_msg" => "success"},
+            "file" => %{
+              "file_id" => "file-1",
+              "bytes" => 1024,
+              "download_url" => "https://cdn.example.com/video.mp4",
+              "filename" => "output.mp4",
+              "purpose" => "video_generation"
+            }
           }
-        }
-      }
+        )
 
-      {_req, updated} = VideoAPIV1.decode_response({req, resp})
-
-      assert %ReqLLM.Video.File{
-               file_id: "file-1",
-               url: "https://cdn.example.com/video.mp4",
-               filename: "output.mp4",
-               bytes: 1024,
-               purpose: "video_generation"
-             } = updated.body
+      assert {:ok,
+              %ReqLLM.Video.File{
+                file_id: "file-1",
+                url: "https://cdn.example.com/video.mp4",
+                filename: "output.mp4",
+                bytes: 1024,
+                purpose: "video_generation"
+              }} = VideoAPIV1.decode_response(req, resp)
     end
 
     test "base_resp error is surfaced" do
       req =
-        Req.new(url: VideoAPIV1.path())
-        |> Req.Request.register_options([:model, :operation])
-        |> Req.Request.merge_options(model: "MiniMax-Hailuo-2.3", operation: :video)
+        Request.new(
+          url: VideoAPIV1.path(),
+          private: %{model: "MiniMax-Hailuo-2.3", operation: :video}
+        )
 
-      resp = %Req.Response{
-        status: 200,
-        body: %{
-          "base_resp" => %{"status_code" => 1004, "status_msg" => "auth failed"}
-        }
-      }
+      resp =
+        HTTPResponse.new(
+          status: 200,
+          body: %{
+            "base_resp" => %{"status_code" => 1004, "status_msg" => "auth failed"}
+          }
+        )
 
-      {_req, updated} = VideoAPIV1.decode_response({req, resp})
-
-      assert %ReqLLM.Error.API.Response{} = updated
+      assert {:error, %ReqLLM.Error.API.Response{}} = VideoAPIV1.decode_response(req, resp)
     end
 
     test "non-success HTTP responses are surfaced before operation decoding" do
       req =
-        Req.new(url: VideoAPIV1.query_path("task-1"))
-        |> Req.Request.register_options([:model, :operation, :task_id])
-        |> Req.Request.merge_options(
-          model: "MiniMax-Hailuo-2.3",
-          operation: :video_query,
-          task_id: "task-1"
+        Request.new(
+          url: VideoAPIV1.query_path("task-1"),
+          private: %{model: "MiniMax-Hailuo-2.3", operation: :video_query, task_id: "task-1"}
         )
 
-      resp = %Req.Response{
-        status: 503,
-        body: %{
-          "base_resp" => %{"status_code" => 1001, "status_msg" => "service unavailable"}
-        }
-      }
+      resp =
+        HTTPResponse.new(
+          status: 503,
+          body: %{
+            "base_resp" => %{"status_code" => 1001, "status_msg" => "service unavailable"}
+          }
+        )
 
-      {_req, updated} = VideoAPIV1.decode_response({req, resp})
+      assert {:error, %ReqLLM.Error.API.Response{status: 503} = error} =
+               VideoAPIV1.decode_response(req, resp)
 
-      assert %ReqLLM.Error.API.Response{status: 503} = updated
-      assert updated.reason =~ "1001"
-      assert updated.reason =~ "service unavailable"
+      assert error.reason =~ "1001"
+      assert error.reason =~ "service unavailable"
     end
 
     test "malformed successful responses are surfaced" do
@@ -919,37 +856,39 @@ defmodule ReqLLM.VideoGenerationV1Test do
              %{"file" => %{"file_id" => "file-1"}}, "missing file_id or download_url"}
           ] do
         req =
-          Req.new(url: path)
-          |> Req.Request.register_options([:model, :operation, :task_id, :file_id])
-          |> Req.Request.merge_options(
-            model: "MiniMax-Hailuo-2.3",
-            operation: operation,
-            task_id: "task-1",
-            file_id: "file-1"
+          Request.new(
+            url: path,
+            private: %{
+              model: "MiniMax-Hailuo-2.3",
+              operation: operation,
+              task_id: "task-1",
+              file_id: "file-1"
+            }
           )
 
-        resp = %Req.Response{status: 200, body: body}
-        {_req, updated} = VideoAPIV1.decode_response({req, resp})
+        resp = HTTPResponse.new(status: 200, body: body)
 
-        assert %ReqLLM.Error.API.Response{status: 200} = updated
-        assert updated.reason =~ detail
+        assert {:error, %ReqLLM.Error.API.Response{status: 200} = error} =
+                 VideoAPIV1.decode_response(req, resp)
+
+        assert error.reason =~ detail
       end
     end
   end
 
   describe "V1 upload" do
     test "upload_file completes a multipart round trip" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "POST"
-        assert conn.request_path == "/v1/files/upload"
-        assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
+      HTTPTest.stub(__MODULE__, fn req ->
+        assert req.method == :post
+        assert Request.build_uri(req).path == "/v1/files/upload"
+        assert Request.get_header(req, "authorization") == "Bearer test-key"
 
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        body = IO.iodata_to_binary(req.body)
         assert body =~ "video_generation_input"
         assert body =~ "cat.png"
         assert body =~ "fake-image-bytes"
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "file" => %{
             "file_id" => 42_921_536_529_229,
             "bytes" => 17,
@@ -968,16 +907,16 @@ defmodule ReqLLM.VideoGenerationV1Test do
                  filename: "cat.png",
                  media_type: "image/png",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
     test "upload filename derives extension from media_type" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        {:ok, body, conn} = Plug.Conn.read_body(conn)
+      HTTPTest.stub(__MODULE__, fn req ->
+        body = IO.iodata_to_binary(req.body)
         assert body =~ ~s(filename="input.jpg")
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "file" => %{
             "file_id" => 789,
             "bytes" => 17,
@@ -994,22 +933,21 @@ defmodule ReqLLM.VideoGenerationV1Test do
                ReqLLM.Video.upload_file(model, "fake-image-bytes",
                  media_type: "image/jpeg",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
     test "generate_video inlines {:upload, binary, media_type} as a data URL for V1" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "POST"
-        assert conn.request_path == "/v1/video_generation"
+      HTTPTest.stub(__MODULE__, fn req ->
+        assert req.method == :post
+        assert Request.build_uri(req).path == "/v1/video_generation"
 
-        {:ok, request_body, conn} = Plug.Conn.read_body(conn)
-        request_json = Jason.decode!(request_body)
+        request_json = req.body |> IO.iodata_to_binary() |> Jason.decode!()
 
         assert request_json["first_frame_image"] ==
                  "data:image/png;base64," <> Base.encode64("fake-image-bytes")
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "task_id" => "task-1",
           "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
         })
@@ -1027,7 +965,7 @@ defmodule ReqLLM.VideoGenerationV1Test do
                  duration: 6,
                  resolution: "768P",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
@@ -1035,17 +973,16 @@ defmodule ReqLLM.VideoGenerationV1Test do
       path = Path.join(System.tmp_dir!(), "req_llm_upload_test.png")
       File.write!(path, "fake-image-bytes")
 
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "POST"
-        assert conn.request_path == "/v1/video_generation"
+      HTTPTest.stub(__MODULE__, fn req ->
+        assert req.method == :post
+        assert Request.build_uri(req).path == "/v1/video_generation"
 
-        {:ok, request_body, conn} = Plug.Conn.read_body(conn)
-        request_json = Jason.decode!(request_body)
+        request_json = req.body |> IO.iodata_to_binary() |> Jason.decode!()
 
         assert request_json["first_frame_image"] ==
                  "data:image/png;base64," <> Base.encode64("fake-image-bytes")
 
-        Req.Test.json(conn, %{
+        HTTPTest.json(%{
           "task_id" => "task-2",
           "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
         })
@@ -1060,7 +997,7 @@ defmodule ReqLLM.VideoGenerationV1Test do
                  duration: 6,
                  resolution: "768P",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       File.rm!(path)
@@ -1094,14 +1031,14 @@ defmodule ReqLLM.VideoGenerationV1Test do
 
   describe "V2 auto-upload" do
     test "generate_video uploads {:upload, ...} and references mm_file:// for H3" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        case {conn.method, conn.request_path} do
-          {"POST", "/v1/files/upload"} ->
-            {:ok, body, conn} = Plug.Conn.read_body(conn)
+      HTTPTest.stub(__MODULE__, fn req ->
+        case {req.method, Request.build_uri(req).path} do
+          {:post, "/v1/files/upload"} ->
+            body = IO.iodata_to_binary(req.body)
             assert body =~ "video_generation_input"
             assert body =~ "fake-image-bytes"
 
-            Req.Test.json(conn, %{
+            HTTPTest.json(%{
               "file" => %{
                 "file_id" => 123,
                 "bytes" => 17,
@@ -1111,9 +1048,8 @@ defmodule ReqLLM.VideoGenerationV1Test do
               "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
             })
 
-          {"POST", "/v2/video_generation"} ->
-            {:ok, request_body, conn} = Plug.Conn.read_body(conn)
-            request_json = Jason.decode!(request_body)
+          {:post, "/v2/video_generation"} ->
+            request_json = req.body |> IO.iodata_to_binary() |> Jason.decode!()
 
             assert [%{"type" => "text"}, %{"type" => "image_url"}] =
                      request_json["content"]
@@ -1121,7 +1057,7 @@ defmodule ReqLLM.VideoGenerationV1Test do
             assert get_in(request_json, ["content", Access.at(1), "image_url", "url"]) ==
                      "mm_file://123"
 
-            Req.Test.json(conn, %{"task_id" => "task-1"})
+            HTTPTest.json(%{"task_id" => "task-1"})
         end
       end)
 
@@ -1147,20 +1083,20 @@ defmodule ReqLLM.VideoGenerationV1Test do
                  duration: 5,
                  resolution: "2K",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
 
     test "uploads private media inside reference lists" do
       upload_counter = :counters.new(1, [])
 
-      Req.Test.stub(__MODULE__, fn conn ->
-        case {conn.method, conn.request_path} do
-          {"POST", "/v1/files/upload"} ->
+      HTTPTest.stub(__MODULE__, fn req ->
+        case {req.method, Request.build_uri(req).path} do
+          {:post, "/v1/files/upload"} ->
             :counters.add(upload_counter, 1, 1)
             file_id = :counters.get(upload_counter, 1)
 
-            Req.Test.json(conn, %{
+            HTTPTest.json(%{
               "file" => %{
                 "file_id" => file_id,
                 "bytes" => 17,
@@ -1170,9 +1106,8 @@ defmodule ReqLLM.VideoGenerationV1Test do
               "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
             })
 
-          {"POST", "/v2/video_generation"} ->
-            {:ok, request_body, conn} = Plug.Conn.read_body(conn)
-            request_json = Jason.decode!(request_body)
+          {:post, "/v2/video_generation"} ->
+            request_json = req.body |> IO.iodata_to_binary() |> Jason.decode!()
 
             assert [
                      %{"type" => "text"},
@@ -1180,7 +1115,7 @@ defmodule ReqLLM.VideoGenerationV1Test do
                      %{"image_url" => %{"url" => "mm_file://2"}}
                    ] = request_json["content"]
 
-            Req.Test.json(conn, %{"task_id" => "task-list"})
+            HTTPTest.json(%{"task_id" => "task-list"})
         end
       end)
 
@@ -1207,44 +1142,45 @@ defmodule ReqLLM.VideoGenerationV1Test do
                    ]
                  ],
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
   end
 
   describe "V1 round trip" do
     test "generate, query, and retrieve complete a full flow" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        case {conn.method, conn.request_path} do
-          {"POST", "/v1/video_generation"} ->
-            assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
+      HTTPTest.stub(__MODULE__, fn req ->
+        uri = Request.build_uri(req)
 
-            {:ok, request_body, conn} = Plug.Conn.read_body(conn)
-            request_json = Jason.decode!(request_body)
+        case {req.method, uri.path} do
+          {:post, "/v1/video_generation"} ->
+            assert Request.get_header(req, "authorization") == "Bearer test-key"
+
+            request_json = req.body |> IO.iodata_to_binary() |> Jason.decode!()
 
             assert request_json["model"] == "MiniMax-Hailuo-2.3"
             assert request_json["prompt"] == "A cat"
             assert request_json["first_frame_image"] == "https://example.com/cat.png"
 
-            Req.Test.json(conn, %{
+            HTTPTest.json(%{
               "task_id" => "task-1",
               "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
             })
 
-          {"GET", "/v1/query/video_generation"} ->
-            assert conn.query_string == "task_id=task-1"
+          {:get, "/v1/query/video_generation"} ->
+            assert uri.query == "task_id=task-1"
 
-            Req.Test.json(conn, %{
+            HTTPTest.json(%{
               "task_id" => "task-1",
               "status" => "Success",
               "file_id" => "file-1",
               "base_resp" => %{"status_code" => 0, "status_msg" => "success"}
             })
 
-          {"GET", "/v1/files/retrieve"} ->
-            assert conn.query_string == "file_id=file-1"
+          {:get, "/v1/files/retrieve"} ->
+            assert uri.query == "file_id=file-1"
 
-            Req.Test.json(conn, %{
+            HTTPTest.json(%{
               "base_resp" => %{"status_code" => 0, "status_msg" => "success"},
               "file" => %{
                 "file_id" => "file-1",
@@ -1266,19 +1202,19 @@ defmodule ReqLLM.VideoGenerationV1Test do
                  duration: 6,
                  resolution: "768P",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert {:ok, %Task{status: :succeeded, file_id: "file-1"}} =
                ReqLLM.Video.query_video(model, "task-1",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
 
       assert {:ok, %ReqLLM.Video.File{url: "https://cdn.example.com/video.mp4"}} =
                ReqLLM.Video.retrieve_file(model, "file-1",
                  api_key: "test-key",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
+                 http_options: [adapter: {HTTPTest, __MODULE__}]
                )
     end
   end

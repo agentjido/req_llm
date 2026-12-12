@@ -5,44 +5,49 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Anthropic, async: true
 
+  alias ReqLLM.HTTP.Request
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Providers.Anthropic
 
   describe "request preparation & pipeline wiring" do
     test "prepare_request creates configured request" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       prompt = "Hello world"
       opts = [temperature: 0.7, max_tokens: 100]
 
       {:ok, request} = Anthropic.prepare_request(:chat, model, prompt, opts)
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/v1/messages"
+      assert %Request{} = request
+      assert Request.build_uri(request).path == "/v1/messages"
       assert request.method == :post
     end
 
-    test "attach adds beta header for web_fetch server tool" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+    test "prepare_request adds beta header for web_fetch server tool" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
-      request =
-        Req.new()
-        |> Anthropic.attach(model, provider_options: [web_fetch: %{max_uses: 1}])
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, "Fetch example.com",
+          api_key: "test-key",
+          provider_options: [web_fetch: %{max_uses: 1}]
+        )
 
-      assert request.headers["anthropic-beta"] == ["tools-2024-05-16"]
+      assert request_header(request, "anthropic-beta") == "tools-2024-05-16"
     end
 
-    test "attach supports manual anthropic beta headers through public provider options" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+    test "prepare_request supports manual anthropic beta headers via provider options" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
-      request =
-        Req.new()
-        |> Anthropic.attach(model, provider_options: [anthropic_beta: ["advanced-tool-use-test"]])
+      {:ok, request} =
+        Anthropic.prepare_request(:chat, model, "Hello",
+          api_key: "test-key",
+          provider_options: [anthropic_beta: ["advanced-tool-use-test"]]
+        )
 
-      assert request.headers["anthropic-beta"] == ["advanced-tool-use-test"]
+      assert request_header(request, "anthropic-beta") == "advanced-tool-use-test"
     end
 
     test "prepare_request adds files beta header for uploaded file references" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
         ReqLLM.Context.new([
@@ -54,11 +59,11 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
 
       {:ok, request} = Anthropic.prepare_request(:chat, model, context, api_key: "test-key")
 
-      assert request.headers["anthropic-beta"] == ["files-api-2025-04-14"]
+      assert request_header(request, "anthropic-beta") == "files-api-2025-04-14"
     end
 
     test "prepare_request combines files beta header with manual beta headers" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
         ReqLLM.Context.new([
@@ -74,43 +79,40 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           provider_options: [anthropic_beta: ["manual-beta-flag"]]
         )
 
-      [beta_header] = request.headers["anthropic-beta"]
+      beta_header = request_header(request, "anthropic-beta")
 
       assert beta_header =~ "files-api-2025-04-14"
       assert beta_header =~ "manual-beta-flag"
     end
 
     test "prepare_request for :object defaults max_tokens from model output limit" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = ReqLLM.Context.new([ReqLLM.Context.user("Generate a person")])
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
 
       {:ok, request} = Anthropic.prepare_request(:object, model, context, compiled_schema: schema)
 
-      body = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = decoded_request_body(request)
       assert body["max_tokens"] == model.limits.output
     end
 
     test "error handling for invalid configurations" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       prompt = "Hello world"
 
-      # Unsupported operation
       {:error, error} = Anthropic.prepare_request(:unsupported, model, prompt, [])
       assert %ReqLLM.Error.Invalid.Parameter{} = error
 
-      # Provider mismatch
       {:ok, wrong_model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
 
-      assert_raise ReqLLM.Error.Invalid.Provider, fn ->
-        Req.new() |> Anthropic.attach(wrong_model, [])
-      end
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               Anthropic.prepare_request(:chat, wrong_model, prompt, [])
     end
   end
 
   describe "body encoding & context translation" do
-    test "encode_body converts file_id content parts to Anthropic file sources" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+    test "build_body converts file_id content parts to Anthropic file sources" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       document_part =
         ContentPart.file_id("file_011CNha8iCJcU1wXNR6q4V8w", "application/pdf", %{
@@ -130,16 +132,9 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           ])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       [user_message] = decoded["messages"]
       [_text_block, document_block, image_block] = user_message["content"]
@@ -164,8 +159,8 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
              }
     end
 
-    test "encode_body consumes explicitly owned Anthropic file references" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+    test "build_body consumes explicitly owned Anthropic file references" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       file_part =
         ContentPart.owned_file_id("file_owned", :anthropic,
@@ -176,11 +171,9 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
 
       context = ReqLLM.Context.new([ReqLLM.Context.user([file_part])])
 
-      request = %Req.Request{
-        options: [context: context, model: model.model, stream: false]
-      }
-
-      decoded = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      decoded =
+        Anthropic.build_body(:chat, model, context, stream: false)
+        |> decoded_request_body()
 
       assert [%{"content" => [block]}] = decoded["messages"]
 
@@ -193,33 +186,21 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
       refute Jason.encode!(decoded) =~ "req_llm"
     end
 
-    test "encode_body without tools" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+    test "build_body without tools" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
       context = context_fixture()
 
-      # Create a mock request with the expected structure
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
+      body = Anthropic.build_body(:chat, model, context, stream: false)
 
-      # Test the encode_body function directly
-      updated_request = Anthropic.encode_body(mock_request)
-
-      assert is_binary(IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(updated_request)))
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      assert is_binary(IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(body)))
+      decoded = decoded_request_body(body)
 
       assert decoded["model"] == "claude-sonnet-4-5-20250929"
       assert is_list(decoded["messages"])
-      # Only user message, system goes to top-level
       assert length(decoded["messages"]) == 1
       assert decoded["stream"] == false
       refute Map.has_key?(decoded, "tools")
 
-      # Check top-level system parameter (Anthropic format)
       assert decoded["system"] == "You are a helpful assistant."
 
       [user_msg] = decoded["messages"]
@@ -228,7 +209,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "encode_request encodes multiple system messages as non-empty blocks" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
         ReqLLM.Context.new([
@@ -248,7 +229,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
     end
 
     test "encode_request drops whitespace-only system text blocks" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       context =
         ReqLLM.Context.new([
@@ -277,21 +258,19 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
 
   describe "option translation" do
     test "translate_options converts stop to stop_sequences" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
-      # Test single stop string
       {translated_opts, []} = Anthropic.translate_options(:chat, model, stop: "STOP")
       assert Keyword.get(translated_opts, :stop_sequences) == ["STOP"]
       assert Keyword.get(translated_opts, :stop) == nil
 
-      # Test stop list
       {translated_opts, []} = Anthropic.translate_options(:chat, model, stop: ["STOP", "END"])
       assert Keyword.get(translated_opts, :stop_sequences) == ["STOP", "END"]
       assert Keyword.get(translated_opts, :stop) == nil
     end
 
     test "translate_options removes unsupported parameters" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
 
       opts = [
         temperature: 0.7,
@@ -303,10 +282,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
 
       {translated_opts, []} = Anthropic.translate_options(:chat, model, opts)
 
-      # Should keep supported parameters
       assert Keyword.get(translated_opts, :temperature) == 0.7
-
-      # Should remove unsupported parameters
       assert Keyword.get(translated_opts, :presence_penalty) == nil
       assert Keyword.get(translated_opts, :frequency_penalty) == nil
       assert Keyword.get(translated_opts, :logprobs) == nil
@@ -366,13 +342,13 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           reasoning_effort: :low
         )
 
-      body = request |> Anthropic.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      body = decoded_request_body(request)
 
       assert body["output_config"]["effort"] == "low"
       assert body["output_config"]["format"]["type"] == "json_schema"
       assert body["output_config"]["format"]["schema"]["required"] == ["name"]
       refute Map.has_key?(body, "output_format")
-      refute Map.has_key?(request.headers, "anthropic-beta")
+      assert request_header(request, "anthropic-beta") == nil
     end
   end
 
@@ -388,11 +364,10 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           compiled_schema: schema
         )
 
-      provider_opts = request.options[:provider_options]
-      output_format = Keyword.get(provider_opts, :output_format)
+      props = decoded_request_body(request)["output_config"]["format"]["schema"]["properties"]
 
-      refute Map.has_key?(output_format.schema["properties"]["count"], "minimum")
-      assert output_format.schema["properties"]["count"]["type"] == "integer"
+      refute Map.has_key?(props["count"], "minimum")
+      assert props["count"]["type"] == "integer"
     end
 
     test "strips maximum constraint from integer schema" do
@@ -410,11 +385,10 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           compiled_schema: compiled_schema
         )
 
-      provider_opts = request.options[:provider_options]
-      output_format = Keyword.get(provider_opts, :output_format)
+      props = decoded_request_body(request)["output_config"]["format"]["schema"]["properties"]
 
-      refute Map.has_key?(output_format.schema["properties"]["rating"], "minimum")
-      refute Map.has_key?(output_format.schema["properties"]["rating"], "maximum")
+      refute Map.has_key?(props["rating"], "minimum")
+      refute Map.has_key?(props["rating"], "maximum")
     end
 
     test "strips minLength and maxLength from string schema" do
@@ -432,11 +406,10 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           compiled_schema: compiled_schema
         )
 
-      provider_opts = request.options[:provider_options]
-      output_format = Keyword.get(provider_opts, :output_format)
+      props = decoded_request_body(request)["output_config"]["format"]["schema"]["properties"]
 
-      refute Map.has_key?(output_format.schema["properties"]["name"], "minLength")
-      refute Map.has_key?(output_format.schema["properties"]["name"], "maxLength")
+      refute Map.has_key?(props["name"], "minLength")
+      refute Map.has_key?(props["name"], "maxLength")
     end
 
     test "recursively strips constraints from nested schemas" do
@@ -464,9 +437,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           compiled_schema: compiled_schema
         )
 
-      provider_opts = request.options[:provider_options]
-      output_format = Keyword.get(provider_opts, :output_format)
-      props = output_format.schema["properties"]
+      props = decoded_request_body(request)["output_config"]["format"]["schema"]["properties"]
 
       refute Map.has_key?(props["user"]["properties"]["age"], "minimum")
       refute Map.has_key?(props["user"]["properties"]["age"], "maximum")
@@ -495,10 +466,10 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           tools: [tool]
         )
 
-      tools = request.options[:tools]
-      structured_tool = Enum.find(tools, fn t -> t.name == "structured_output" end)
+      tools = decoded_request_body(request)["tools"]
+      structured_tool = Enum.find(tools, fn t -> t["name"] == "structured_output" end)
 
-      refute Map.has_key?(structured_tool.parameter_schema["properties"]["value"], "minimum")
+      refute Map.has_key?(structured_tool["input_schema"]["properties"]["value"], "minimum")
     end
   end
 end
