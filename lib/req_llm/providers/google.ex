@@ -344,6 +344,9 @@ defmodule ReqLLM.Providers.Google do
   def prepare_request(operation, model_spec, input, opts),
     do: RequestPreparation.prepare_request(operation, model_spec, input, opts)
 
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt), to: RequestPreparation
+
   @impl ReqLLM.Provider
   def evaluation_protocols, do: ["google_decisions"]
 

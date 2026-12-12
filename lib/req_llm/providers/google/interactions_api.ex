@@ -124,8 +124,20 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   @doc false
   @spec validate_options(keyword() | map()) :: :ok | {:error, Exception.t()}
   def validate_options(opts) do
+    with {:ok, _mode} <- validated_mode(opts), do: :ok
+  end
+
+  @doc false
+  def validated_mode(opts) do
     with {:ok, mode} <- resolve_mode(opts),
-         :ok <- validate_store_compat(opts),
+         :ok <- validate_options(opts, mode) do
+      {:ok, mode}
+    end
+  end
+
+  @doc false
+  def validate_options(opts, mode) do
+    with :ok <- validate_store_compat(opts),
          :ok <- validate_target_compat(opts),
          :ok <- validate_generate_content_response_format(opts) do
       validate_thinking_compat(mode, opts)

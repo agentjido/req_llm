@@ -10,83 +10,74 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
 
   @doc false
   def encode_context_messages_for_gemini(%ReqLLM.Context{} = ctx, model_name) do
-    normalized_context = normalize_context_video_urls(ctx)
+    {messages, {metadata, files}} = Enum.map_reduce(ctx.messages, {%{}, %{}}, &prepare_message/2)
+    normalized_context = %{ctx | messages: messages}
 
     encoded =
       ReqLLM.Provider.Defaults.encode_context_to_openai_format(normalized_context, model_name,
         include_metadata?: true
       )
 
-    encoded
-    |> Map.get(:messages, [])
-    |> preserve_tool_call_metadata_in_messages(normalized_context)
-    |> preserve_text_thought_signatures_in_messages(normalized_context)
-    |> preserve_provider_file_metadata_in_messages(normalized_context)
-    |> attach_verified_tool_history(ctx, model_name)
-  end
+    history? = gemini_3_or_later?(model_name)
 
-  defp attach_verified_tool_history(messages, context, model_name) do
-    if gemini_3_or_later?(model_name) do
-      Enum.zip_with(messages, context.messages, fn encoded, original ->
-        maybe_put(encoded, :google_tool_history, ToolHistory.parts(original))
-      end)
-    else
-      messages
-    end
-  end
-
-  defp preserve_text_thought_signatures_in_messages(messages, context) do
-    Enum.zip_with(messages, context.messages, fn message, original ->
-      signatures =
-        for %{type: :text, metadata: metadata} <- List.wrap(original.content) do
-          Map.get(metadata, :thought_signature) || Map.get(metadata, "thought_signature")
-        end
-
-      if Enum.any?(signatures, &(is_binary(&1) and &1 != "")) do
-        content =
-          case message.content do
-            text when is_binary(text) -> [%{type: "text", text: text}]
-            parts -> parts
-          end
-
-        {content, _} =
-          Enum.map_reduce(content, signatures, fn
-            %{type: "text"} = part, [signature | rest] ->
-              part =
-                if is_binary(signature) and signature != "",
-                  do: Map.put(part, :thought_signature, signature),
-                  else: part
-
-              {part, rest}
-
-            part, rest ->
-              {part, rest}
-          end)
-
-        %{message | content: content}
-      else
+    Enum.zip_with(encoded.messages, ctx.messages, fn message, original ->
+      message =
         message
-      end
+        |> preserve_message_tool_call_metadata(metadata)
+        |> preserve_text_thought_signatures(original)
+        |> preserve_message_provider_files(files)
+
+      if history?,
+        do: maybe_put(message, :google_tool_history, ToolHistory.parts(original)),
+        else: message
     end)
   end
 
-  defp preserve_provider_file_metadata_in_messages(messages, %ReqLLM.Context{} = context) do
-    context_messages = ReqLLM.Context.to_list(context)
+  defp preserve_text_thought_signatures(message, original) do
+    signatures =
+      for %{type: :text, metadata: metadata} <- List.wrap(original.content) do
+        Map.get(metadata, :thought_signature) || Map.get(metadata, "thought_signature")
+      end
 
-    owned_files =
-      context_messages
-      |> Enum.flat_map(fn message -> List.wrap(message.content) end)
-      |> Enum.reduce(%{}, fn part, acc ->
-        case ReqLLM.ProviderFileReference.reference_id(part, :google) do
-          {:ok, reference_id} ->
-            Map.put(acc, reference_id, %{media_type: part.media_type})
-
-          :error ->
-            acc
+    if Enum.any?(signatures, &(is_binary(&1) and &1 != "")) do
+      content =
+        case message.content do
+          text when is_binary(text) -> [%{type: "text", text: text}]
+          parts -> parts
         end
-      end)
 
-    Enum.map(messages, &preserve_message_provider_files(&1, owned_files))
+      {content, _} =
+        Enum.map_reduce(content, signatures, fn
+          %{type: "text"} = part, [signature | rest] ->
+            part =
+              if is_binary(signature) and signature != "",
+                do: Map.put(part, :thought_signature, signature),
+                else: part
+
+            {part, rest}
+
+          part, rest ->
+            {part, rest}
+        end)
+
+      %{message | content: content}
+    else
+      message
+    end
+  end
+
+  defp prepare_message(message, {calls, files}) do
+    message = normalize_message_video_urls(message)
+    calls = Enum.reduce(message_tool_calls(message), calls, &index_tool_call/2)
+    files = Enum.reduce(List.wrap(message.content), files, &index_provider_file/2)
+    {message, {calls, files}}
+  end
+
+  defp index_provider_file(part, files) do
+    case ReqLLM.ProviderFileReference.reference_id(part, :google) do
+      {:ok, id} -> Map.put(files, id, %{media_type: part.media_type})
+      :error -> files
+    end
   end
 
   defp preserve_message_provider_files(message, owned_files) when map_size(owned_files) == 0,
@@ -108,28 +99,14 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
 
   defp preserve_provider_file(part, _owned_files), do: part
 
-  defp preserve_tool_call_metadata_in_messages(messages, %ReqLLM.Context{} = context) do
-    context_messages = ReqLLM.Context.to_list(context)
+  defp index_tool_call(call, calls) do
+    case {tool_call_id(call), ReqLLM.ToolCall.metadata(call)} do
+      {id, metadata} when is_binary(id) and id != "" and map_size(metadata) > 0 ->
+        Map.put(calls, id, metadata)
 
-    metadata_by_id =
-      context_messages
-      |> Enum.flat_map(fn
-        %ReqLLM.Message{tool_calls: tool_calls} when is_list(tool_calls) -> tool_calls
-        _ -> []
-      end)
-      |> Enum.reduce(%{}, fn tool_call, acc ->
-        metadata = ReqLLM.ToolCall.metadata(tool_call)
-
-        case {tool_call_id(tool_call), metadata} do
-          {id, metadata} when is_binary(id) and id != "" and map_size(metadata) > 0 ->
-            Map.put(acc, id, metadata)
-
-          _ ->
-            acc
-        end
-      end)
-
-    Enum.map(messages, &preserve_message_tool_call_metadata(&1, metadata_by_id))
+      _ ->
+        calls
+    end
   end
 
   defp preserve_message_tool_call_metadata(message, metadata_by_id)
@@ -284,25 +261,11 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
   end
 
   defp convert_single_message_to_gemini(message, model, native_id \\ nil) do
-    raw_role =
-      case message do
-        %{role: role} -> role
-        %{"role" => role} -> role
-        _ -> "user"
-      end
-
     role =
-      case raw_role do
-        :user -> "user"
-        "user" -> "user"
-        :assistant -> "model"
-        "assistant" -> "model"
-        :tool -> "user"
-        "tool" -> "user"
-        :system -> "user"
-        "system" -> "user"
-        other when is_binary(other) -> other
-        other -> to_string(other)
+      case message do
+        %{role: role} -> gemini_role(role)
+        %{"role" => role} -> gemini_role(role)
+        _ -> "user"
       end
 
     raw_content =
@@ -315,53 +278,27 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
     thought_parts = encode_reasoning_details_for_gemini(message)
 
     tool_result? = tool_result_message?(message)
-
-    nest_multimodal? =
-      tool_result? and multimodal_tool_result?(raw_content) and gemini_3_or_later?(model)
+    media = if tool_result?, do: tool_media(raw_content), else: []
+    nested = if media != [] and gemini_3_or_later?(model), do: media
 
     content_parts =
       cond do
-        nest_multimodal? ->
-          []
-
-        tool_result? and is_list(raw_content) ->
-          raw_content
-          |> Enum.filter(&multimodal_part?/1)
-          |> Enum.map(&convert_content_part/1)
-
-        tool_result? ->
-          []
-
-        raw_content == "" and role == "model" and
-            (match?(%{tool_calls: [_ | _]}, message) or
-               match?(%{"tool_calls" => [_ | _]}, message)) ->
-          []
-
-        is_binary(raw_content) ->
-          [%{text: raw_content}]
-
-        is_list(raw_content) ->
-          Enum.map(raw_content, &convert_content_part/1)
-
-        true ->
-          []
+        nested -> []
+        tool_result? -> media
+        true -> message_content_parts(role, raw_content, message)
       end
 
-    tool_call_parts =
+    calls =
       case message do
-        %{"tool_calls" => tool_calls} when is_list(tool_calls) ->
-          Enum.map(tool_calls, &convert_tool_call_to_function_call/1)
-
-        %{tool_calls: tool_calls} when is_list(tool_calls) ->
-          Enum.map(tool_calls, &convert_tool_call_to_function_call/1)
-
-        _ ->
-          []
+        %{"tool_calls" => calls} when is_list(calls) -> calls
+        _ -> message_tool_calls(message)
       end
+
+    tool_call_parts = Enum.map(calls, &convert_tool_call_to_function_call/1)
 
     tool_result_parts =
       if tool_result? do
-        [build_tool_result_part(message, raw_content, nest_multimodal?, native_id)]
+        [build_tool_result_part(message, raw_content, nested, native_id)]
       else
         []
       end
@@ -371,20 +308,29 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
     %{role: role, parts: parts}
   end
 
+  defp gemini_role(role) when role in [:assistant, "assistant"], do: "model"
+  defp gemini_role(role) when role in [:tool, "tool", :system, "system"], do: "user"
+  defp gemini_role(role), do: to_string(role)
+
+  defp message_content_parts("model", "", %{tool_calls: [_ | _]}), do: []
+  defp message_content_parts("model", "", %{"tool_calls" => [_ | _]}), do: []
+  defp message_content_parts(_, text, _) when is_binary(text), do: [%{text: text}]
+
+  defp message_content_parts(_, parts, _) when is_list(parts),
+    do: Enum.map(parts, &convert_content_part/1)
+
+  defp message_content_parts(_, _, _), do: []
+
   defp tool_result_message?(%{tool_call_id: _, role: "tool"}), do: true
   defp tool_result_message?(%{tool_call_id: _, role: :tool}), do: true
   defp tool_result_message?(%{"tool_call_id" => _, "role" => "tool"}), do: true
   defp tool_result_message?(_), do: false
 
-  defp multimodal_tool_result?(content) when is_list(content) do
-    Enum.any?(content, &multimodal_part?/1)
+  defp tool_media(content) when is_list(content) do
+    for part <- content, multimodal_part?(part), do: convert_content_part(part)
   end
 
-  defp multimodal_tool_result?(_), do: false
-
-  defp multimodal_part?(%ReqLLM.Message.ContentPart{type: type})
-       when type in [:file, :image, :image_url, :video_url],
-       do: true
+  defp tool_media(_), do: []
 
   defp multimodal_part?(%{type: type})
        when type in [:file, :image, :image_url, :video_url],
@@ -473,42 +419,23 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
   @thought_sig_dummy Base.encode64("skip_thought_signature_validator")
 
   defp convert_tool_call_to_function_call(
-         %ReqLLM.ToolCall{
-           type: "function",
-           function: %{name: name, arguments: args}
-         } = tool_call
-       ) do
-    %{
-      functionCall: %{name: name, args: Jason.decode!(args)},
-      thoughtSignature: tool_call_thought_signature(tool_call)
-    }
-  end
+         %{"type" => "function", "function" => %{"name" => name, "arguments" => args}} = call
+       ),
+       do: function_call(call, name, args)
 
   defp convert_tool_call_to_function_call(
-         %{
-           "type" => "function",
-           "function" => %{"name" => name, "arguments" => args}
-         } = tool_call
-       ) do
-    %{
-      functionCall: %{name: name, args: Jason.decode!(args)},
-      thoughtSignature: tool_call_thought_signature(tool_call)
-    }
-  end
-
-  defp convert_tool_call_to_function_call(
-         %{
-           type: "function",
-           function: %{name: name, arguments: args}
-         } = tool_call
-       ) do
-    %{
-      functionCall: %{name: name, args: Jason.decode!(args)},
-      thoughtSignature: tool_call_thought_signature(tool_call)
-    }
-  end
+         %{type: "function", function: %{name: name, arguments: args}} = call
+       ),
+       do: function_call(call, name, args)
 
   defp convert_tool_call_to_function_call(_), do: nil
+
+  defp function_call(call, name, args) do
+    %{
+      functionCall: %{name: name, args: Jason.decode!(args)},
+      thoughtSignature: tool_call_thought_signature(call)
+    }
+  end
 
   defp tool_call_thought_signature(tool_call) do
     metadata = ReqLLM.ToolCall.metadata(tool_call)
@@ -535,14 +462,7 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
 
   defp extract_content_text(_), do: ""
 
-  defp build_tool_result_part(message, raw_content, nest_multimodal?, native_id) do
-    media_parts =
-      if nest_multimodal? do
-        raw_content
-        |> Enum.filter(&multimodal_part?/1)
-        |> Enum.map(&convert_content_part/1)
-      end
-
+  defp build_tool_result_part(message, raw_content, media_parts, native_id) do
     result =
       %{name: tool_result_name(message), response: tool_result_response(message, raw_content)}
       |> maybe_put(:id, native_id)
@@ -601,15 +521,6 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
       text when is_binary(text) -> text
       part -> to_string(part)
     end)
-  end
-
-  defp normalize_context_video_urls(%ReqLLM.Context{} = context) do
-    messages = ReqLLM.Context.to_list(context)
-
-    %{
-      context
-      | messages: Enum.map(messages, &normalize_message_video_urls/1)
-    }
   end
 
   defp normalize_message_video_urls(%ReqLLM.Message{content: content} = message)

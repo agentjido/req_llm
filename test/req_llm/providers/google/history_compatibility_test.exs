@@ -8,7 +8,54 @@ defmodule ReqLLM.Providers.Google.HistoryCompatibilityTest do
   alias ReqLLM.Context
   alias ReqLLM.Providers.Google
 
-  describe "error handling & robustness" do
+  describe "Gemini message conversion" do
+    alias ReqLLM.Message.ContentPart
+    alias ReqLLM.Providers.Google.MessageEncoder
+
+    test "raw messages retain signed calls, skip blank call text and tolerate missing content" do
+      call = %{
+        "type" => "function",
+        "function" => %{
+          "name" => "lookup",
+          "arguments" => "{}",
+          "metadata" => %{"thought_signature" => "real"}
+        }
+      }
+
+      messages = [
+        %{"role" => "assistant", "content" => "", "tool_calls" => [call]},
+        %{"role" => "user", "content" => nil}
+      ]
+
+      assert {nil,
+              [
+                %{
+                  role: "model",
+                  parts: [
+                    %{functionCall: %{name: "lookup", args: args}, thoughtSignature: "real"}
+                  ]
+                },
+                %{role: "user", parts: []}
+              ]} =
+               MessageEncoder.split_messages_for_gemini(messages, "gemini-3-pro")
+
+      assert args == %{}
+    end
+
+    test "media before signed text does not take its signature" do
+      parts = [
+        ContentPart.image_url("gs://bucket/image.png"),
+        ContentPart.text("Next", %{thought_signature: "signed"})
+      ]
+
+      ctx = Context.new([%ReqLLM.Message{role: :assistant, content: parts}])
+
+      assert [%{content: [image, %{text: "Next", thought_signature: "signed"}]}] =
+               MessageEncoder.encode_context_messages_for_gemini(ctx, "gemini-3-pro")
+
+      assert image.type == "image_url"
+      refute Map.has_key?(image, :thought_signature)
+    end
   end
 
   describe "consecutive role merging for parallel tool results" do

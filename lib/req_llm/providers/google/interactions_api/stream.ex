@@ -833,32 +833,20 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
   defp merge_stopped_step_entry(entry, step) when is_map(entry) and is_map(step) do
     effective_type = prefer_populated(step["type"], entry["type"])
     summary_chunks = Map.get(entry, "_summary_chunks", [])
-    emitted_start_summary? = extract_thought_summary_text(entry["summary"]) != ""
-    emitted_delta_summary? = extract_thought_summary_text(summary_chunks) != ""
     has_summary_deltas? = summary_chunks != []
-    stop_summary = step["summary"]
-    has_stop_summary? = is_list(stop_summary) and stop_summary != []
+    stop_summary? = effective_type == "thought" and match?([_ | _], step["summary"])
 
     summary_from_stop? =
-      effective_type == "thought" and
-        not emitted_start_summary? and
-        not emitted_delta_summary? and
-        has_stop_summary?
+      stop_summary? and not summary_text?(entry["summary"]) and not summary_text?(summary_chunks)
 
     merged =
       Map.merge(step, entry, fn
-        "_arg_chunks", _step_val, entry_val ->
-          entry_val
-
-        "_summary_chunks", _step_val, entry_val ->
-          if(effective_type == "thought" and has_stop_summary?, do: [], else: entry_val)
-
-        "_blocks_rev", _step_val, entry_val ->
+        key, _step_val, entry_val when key in ["_arg_chunks", "_summary_chunks", "_blocks_rev"] ->
           entry_val
 
         "summary", step_val, entry_val ->
           cond do
-            effective_type == "thought" and is_list(step_val) and step_val != [] ->
+            stop_summary? ->
               step_val
 
             effective_type == "thought" and has_summary_deltas? ->
@@ -868,9 +856,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
               prefer_populated(entry_val, step_val)
           end
 
-        "arguments", step_val, entry_val ->
-          prefer_populated(entry_val, step_val)
-
         _k, step_val, entry_val ->
           prefer_populated(entry_val, step_val)
       end)
@@ -878,7 +863,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
       |> drop_inferred_empty_summary(effective_type, entry, step)
 
     merged =
-      if effective_type == "thought" and has_stop_summary? do
+      if stop_summary? do
         Map.put(merged, "_summary_chunks", [])
       else
         merged
@@ -1331,46 +1316,29 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
   end
 
   defp materialize_model_output_blocks(blocks_rev) do
-    blocks_rev
-    |> Enum.reverse()
-    |> Enum.flat_map(fn
-      {:text_acc, rev_texts, rev_anns} ->
+    Enum.reduce(blocks_rev, [], fn
+      {:text_acc, rev_texts, rev_anns}, items ->
         text = rev_texts |> Enum.reverse() |> IO.iodata_to_binary()
         anns = Enum.reverse(rev_anns)
 
         if text != "" or anns != [] do
           item = %{"type" => "text", "text" => text}
           item = if(anns != [], do: Map.put(item, "annotations", anns), else: item)
-          [item]
+          [item | items]
         else
-          []
+          items
         end
 
-      {:item, item} ->
-        [item]
+      {:item, item}, items ->
+        [item | items]
     end)
   end
 
   defp reconcile_model_output_with_stop(blocks_content, stop_content) do
-    emitted_text = model_output_text(blocks_content)
-    stop_text = model_output_text(stop_content)
-    emitted_anns = model_output_annotations(blocks_content)
-    stop_anns = model_output_annotations(stop_content)
-    emitted_items = Enum.reject(blocks_content, &(Map.get(&1, "type") == "text"))
-    stop_items = Enum.reject(stop_content, &(Map.get(&1, "type") == "text"))
+    {emitted_text, emitted_anns, emitted_items} = model_output_parts(blocks_content)
+    {stop_text, stop_anns, stop_items} = model_output_parts(stop_content)
 
-    text_chunks =
-      cond do
-        stop_text != "" and String.starts_with?(stop_text, emitted_text) ->
-          suffix = String.replace_prefix(stop_text, emitted_text, "")
-          if(suffix != "", do: [StreamChunk.text(suffix)], else: [])
-
-        emitted_text == "" and stop_text != "" ->
-          [StreamChunk.text(stop_text)]
-
-        true ->
-          []
-      end
+    text_chunks = remaining_text_chunks(emitted_text, stop_text)
 
     new_anns = trailing_new_items(stop_anns, emitted_anns, &(&1 == &2))
     ann_chunks = if(new_anns != [], do: [StreamChunk.meta(%{annotations: new_anns})], else: [])
@@ -1399,6 +1367,18 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     {text_chunks ++ ann_chunks ++ item_chunks, final_content}
   end
 
+  defp remaining_text_chunks(emitted, final) do
+    size = byte_size(emitted)
+
+    case final do
+      <<^emitted::binary-size(^size), suffix::binary>> when suffix != "" ->
+        [StreamChunk.text(suffix)]
+
+      _ ->
+        []
+    end
+  end
+
   defp has_meaningful_model_output_content?(content) when is_list(content) do
     Enum.any?(content, fn
       %{"type" => "text", "text" => text} = item when is_binary(text) ->
@@ -1412,33 +1392,41 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     end)
   end
 
-  defp model_output_text(items) do
-    Enum.map_join(items, "", fn
-      %{"type" => "text", "text" => text} when is_binary(text) -> text
-      _ -> ""
-    end)
-  end
+  defp model_output_parts(items) do
+    {texts, annotations, media} =
+      List.foldr(items, {[], [], []}, fn item, {texts, annotations, media} ->
+        annotations = List.wrap(Map.get(item, "annotations")) ++ annotations
 
-  defp model_output_annotations(items) do
-    Enum.flat_map(items, &List.wrap(Map.get(&1, "annotations")))
-  end
+        case item do
+          %{"type" => "text", "text" => text} when is_binary(text) ->
+            {[text | texts], annotations, media}
 
-  defp trailing_new_items(stop_list, [], _eq_fn), do: stop_list
-  defp trailing_new_items([], _emitted_list, _eq_fn), do: []
+          %{"type" => "text"} ->
+            {texts, annotations, media}
+
+          _ ->
+            {texts, annotations, [item | media]}
+        end
+      end)
+
+    {IO.iodata_to_binary(texts), annotations, media}
+  end
 
   defp trailing_new_items(stop_list, emitted_list, eq_fn) do
-    if prefix_match?(stop_list, emitted_list, eq_fn) do
-      Enum.drop(stop_list, length(emitted_list))
-    else
-      Enum.reject(stop_list, fn s -> Enum.any?(emitted_list, &eq_fn.(s, &1)) end)
+    case drop_matching_prefix(stop_list, emitted_list, eq_fn) do
+      :mismatch ->
+        Enum.reject(stop_list, fn item -> Enum.any?(emitted_list, &eq_fn.(item, &1)) end)
+
+      remaining ->
+        remaining
     end
   end
 
-  defp prefix_match?(_stop_list, [], _eq_fn), do: true
-  defp prefix_match?([], _emitted_list, _eq_fn), do: false
+  defp drop_matching_prefix(items, [], _eq_fn), do: items
+  defp drop_matching_prefix([], [_ | _], _eq_fn), do: :mismatch
 
-  defp prefix_match?([s | s_rest], [e | e_rest], eq_fn) do
-    eq_fn.(s, e) and prefix_match?(s_rest, e_rest, eq_fn)
+  defp drop_matching_prefix([item | rest], [prior | emitted], eq_fn) do
+    if eq_fn.(item, prior), do: drop_matching_prefix(rest, emitted, eq_fn), else: :mismatch
   end
 
   defp same_model_output_item?(a, b) when a == b, do: true
@@ -1477,6 +1465,13 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     else
       updated ++ [%{"type" => "text", "text" => "", "annotations" => new_anns}]
     end
+  end
+
+  defp summary_text?(summary) do
+    Enum.any?(List.wrap(summary), fn
+      %{"text" => text} when is_binary(text) -> text != ""
+      _ -> false
+    end)
   end
 
   defp extract_thought_summary_text(summary) do

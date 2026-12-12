@@ -6,7 +6,6 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
   import ReqLLM.Providers.Google.MessageEncoder,
     only: [
       encode_context_messages_for_gemini: 2,
-      split_messages_for_gemini: 2,
       split_messages_for_gemini: 3
     ]
 
@@ -48,14 +47,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
 
   defp encode_gemini_image_body(model_name, input, opts) do
     {system_instruction, contents} =
-      case resolve_context(input, opts) do
-        %ReqLLM.Context{} = ctx ->
-          messages = encode_context_messages_for_gemini(ctx, model_name)
-          split_messages_for_gemini(messages, model_name)
-
-        _other ->
-          split_messages_for_gemini(opts[:messages] || [], model_name)
-      end
+      gemini_messages(input, opts, model_name)
 
     generation_config =
       %{}
@@ -225,15 +217,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
       get_in(tools_data, [:toolConfig, :includeServerSideToolInvocations]) == true
 
     {system_instruction, contents} =
-      case resolve_context(input, opts) do
-        %ReqLLM.Context{} = ctx ->
-          messages = encode_context_messages_for_gemini(ctx, model_name)
-          split_messages_for_gemini(messages, model_name, replay_function_history?)
-
-        _other ->
-          messages = opts[:messages] || []
-          split_messages_for_gemini(messages, model_name, replay_function_history?)
-      end
+      gemini_messages(input, opts, model_name, replay_function_history?)
 
     generation_config =
       %{}
@@ -283,14 +267,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
 
   defp encode_object_body(model_name, input, opts) do
     {system_instruction, contents} =
-      case resolve_context(input, opts) do
-        %ReqLLM.Context{} = ctx ->
-          messages = encode_context_messages_for_gemini(ctx, model_name)
-          split_messages_for_gemini(messages, model_name)
-
-        _other ->
-          split_messages_for_gemini(opts[:messages] || [], model_name)
-      end
+      gemini_messages(input, opts, model_name)
 
     compiled_schema = Map.get(opts, :compiled_schema)
 
@@ -437,6 +414,16 @@ defmodule ReqLLM.Providers.Google.RequestEncoder do
   defp extract_model_name(%LLMDB.Model{id: id}), do: id
   defp extract_model_name(name) when is_binary(name), do: name
   defp extract_model_name(_other), do: nil
+
+  defp gemini_messages(input, opts, model_name, replay_function_history? \\ false) do
+    messages =
+      case resolve_context(input, opts) do
+        %ReqLLM.Context{} = ctx -> encode_context_messages_for_gemini(ctx, model_name)
+        _ -> opts[:messages] || []
+      end
+
+    split_messages_for_gemini(messages, model_name, replay_function_history?)
+  end
 
   defp resolve_context(%ReqLLM.Context{} = ctx, _opts), do: ctx
   defp resolve_context(_input, opts), do: opts[:context]

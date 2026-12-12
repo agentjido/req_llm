@@ -8,7 +8,7 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     only: [
       effective_base_url: 1,
       reject_interactions_for_operation: 2,
-      reject_object_tools_before_gemini_3: 2,
+      reject_object_tools_before_gemini_3: 3,
       resolve_api_version: 1,
       use_header_auth?: 1,
       validate_no_prefill: 2,
@@ -26,37 +26,10 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
 
   @spec prepare_request(atom(), term(), term(), keyword()) ::
           {:ok, Request.t()} | {:error, Exception.t()}
-  def prepare_request(:chat, model_spec, prompt, opts) do
-    with {:ok, mode} <- InteractionsAPI.resolve_mode(opts),
-         :ok <- InteractionsAPI.validate_options(opts),
-         {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
-         {:ok, context} <- ReqLLM.Context.normalize(prompt, opts) do
-      case mode do
-        :interactions ->
-          prepare_interactions_request(:chat, model, context, opts)
-
-        :generate_content ->
-          prepare_generate_content_chat(model, context, opts)
-      end
-    end
-  end
-
-  def prepare_request(:object, model_spec, prompt, opts) do
-    with {:ok, mode} <- InteractionsAPI.resolve_mode(opts),
-         :ok <- InteractionsAPI.validate_options(opts),
-         {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
-         :ok <- reject_object_tools_before_gemini_3(model, opts) do
-      case mode do
-        :interactions ->
-          with {:ok, context} <- ReqLLM.Context.normalize(prompt, opts) do
-            prepare_interactions_request(:object, model, context, opts)
-          end
-
-        :generate_content ->
-          prepare_generate_content_object(model, prompt, opts)
-      end
+  def prepare_request(operation, model_spec, prompt, opts) when operation in [:chat, :object] do
+    with {:ok, mode} <- InteractionsAPI.validated_mode(opts),
+         {:ok, model} <- ReqLLM.model(model_spec) do
+      prepare_generation(operation, model, prompt, opts, mode)
     end
   end
 
@@ -171,51 +144,60 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     ReqLLM.Provider.Defaults.prepare_request(Google, operation, model_spec, input, opts)
   end
 
-  defp prepare_interactions_request(:chat, model, context, opts) do
-    opts_with_context = prepare_process_opts(opts, context, :chat)
+  @doc false
+  def prepare_planned_request(plan, prompt) do
+    mode =
+      case plan.wire_protocol do
+        :google_gemini -> :generate_content
+        :google_interactions -> :interactions
+      end
 
-    with {:ok, processed_opts} <- Options.process(Google, :chat, model, opts_with_context) do
-      InteractionsAPI.prepare_request(:chat, model, context, opts, processed_opts)
+    with :ok <- InteractionsAPI.validate_options(plan.options, mode) do
+      prepare_generation(plan.operation, plan.model, prompt, plan.options, mode)
     end
   end
 
-  defp prepare_interactions_request(:object, model, context, opts) do
-    opts_with_context = prepare_process_opts(opts, context, :object)
-
-    with {:ok, processed_opts} <- Options.process(Google, :object, model, opts_with_context) do
-      InteractionsAPI.prepare_request(:object, model, context, opts, processed_opts)
-    end
-  end
-
-  defp prepare_generate_content_chat(model, context, opts) do
-    with :ok <- validate_no_prefill(model, context),
-         opts_with_context = prepare_process_opts(opts, context, :chat),
-         {:ok, processed_opts0} <- Options.process(Google, :chat, model, opts_with_context),
-         :ok <- validate_version_feature_compat(processed_opts0) do
-      base_url = effective_base_url(processed_opts0)
-      processed_opts = Keyword.put(processed_opts0, :base_url, base_url)
-      build_generation_request(:chat, model, context, processed_opts)
-    end
-  end
-
-  defp prepare_generate_content_object(model, prompt, opts) do
-    with :ok <- reject_object_tools_before_gemini_3(model, opts),
-         {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
-         :ok <- validate_no_prefill(model, context) do
-      opts_with_tokens =
-        opts
-        |> Options.put_model_max_tokens_default(model, fallback: 4096)
-        |> enforce_object_min_tokens()
-
-      opts_with_context = prepare_process_opts(opts_with_tokens, context, :object)
-
-      with {:ok, processed_opts0} <- Options.process(Google, :object, model, opts_with_context),
-           :ok <- validate_version_feature_compat(processed_opts0) do
-        base_url = effective_base_url(processed_opts0)
-        processed_opts = Keyword.put(processed_opts0, :base_url, base_url)
-        build_generation_request(:object, model, context, processed_opts)
+  defp prepare_generation(operation, model, prompt, opts, mode) do
+    with :ok <- validate_provider_model(model),
+         :ok <- validate_tools(operation, model, opts, mode),
+         {:ok, context} <- ReqLLM.Context.normalize(prompt, opts) do
+      case mode do
+        :interactions -> prepare_interactions_request(operation, model, context, opts)
+        :generate_content -> prepare_generate_content(operation, model, context, opts)
       end
     end
+  end
+
+  defp validate_tools(:chat, _model, _opts, _mode), do: :ok
+
+  defp validate_tools(:object, model, opts, mode),
+    do: reject_object_tools_before_gemini_3(model, opts, mode == :interactions)
+
+  defp prepare_interactions_request(operation, model, context, opts) do
+    opts_with_context = prepare_process_opts(opts, context, operation)
+
+    with {:ok, processed_opts} <- Options.process(Google, operation, model, opts_with_context) do
+      InteractionsAPI.prepare_request(operation, model, context, opts, processed_opts)
+    end
+  end
+
+  defp prepare_generate_content(operation, model, context, opts) do
+    with :ok <- validate_no_prefill(model, context),
+         opts = generation_tokens(operation, model, opts),
+         input = prepare_process_opts(opts, context, operation),
+         {:ok, processed} <- Options.process(Google, operation, model, input),
+         :ok <- validate_version_feature_compat(processed) do
+      request_opts = Keyword.put(processed, :base_url, effective_base_url(processed))
+      build_generation_request(operation, model, context, request_opts)
+    end
+  end
+
+  defp generation_tokens(:chat, _model, opts), do: opts
+
+  defp generation_tokens(:object, model, opts) do
+    opts
+    |> Options.put_model_max_tokens_default(model, fallback: 4096)
+    |> enforce_object_min_tokens()
   end
 
   defp build_generation_request(operation, model, context, processed_opts) do

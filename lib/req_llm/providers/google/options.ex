@@ -16,12 +16,11 @@ defmodule ReqLLM.Providers.Google.Options do
 
   alias ReqLLM.Providers.Google.InteractionsAPI
 
-  defp has_grounding?(opts) do
-    provider =
-      opts
-      |> Keyword.get(:provider_options, [])
-      |> normalize_provider_opts_to_keyword()
+  defp provider_options(opts) do
+    opts |> Keyword.get(:provider_options, []) |> normalize_provider_opts_to_keyword()
+  end
 
+  defp has_grounding?(provider) do
     case Keyword.get(provider, :google_grounding) do
       m when is_map(m) and map_size(m) > 0 -> true
       _ -> false
@@ -72,7 +71,7 @@ defmodule ReqLLM.Providers.Google.Options do
 
   @doc false
   def validate_version_feature_compat(processed_opts) do
-    case {resolve_api_version(processed_opts), has_grounding?(processed_opts),
+    case {resolve_api_version(processed_opts), has_grounding?(provider_options(processed_opts)),
           has_tools?(processed_opts)} do
       {"v1", true, _} ->
         {:error,
@@ -168,8 +167,6 @@ defmodule ReqLLM.Providers.Google.Options do
       |> normalize_response_modalities()
       |> normalize_url_context()
 
-    use_thinking_level? = gemini_3_or_later?(model) or InteractionsAPI.interactions_mode?(opts)
-
     has_budget? =
       Keyword.get(rest, :reasoning_token_budget) != nil or
         Keyword.get(rest, :google_thinking_budget) != nil or
@@ -181,7 +178,7 @@ defmodule ReqLLM.Providers.Google.Options do
         Keyword.get(provider_opts, :google_thinking_level) != nil
 
     provider_opts =
-      case {effort, use_thinking_level?} do
+      case {effort, use_thinking_level?(effort, model, opts)} do
         {nil, _} ->
           provider_opts
 
@@ -271,17 +268,17 @@ defmodule ReqLLM.Providers.Google.Options do
     validate_gemini_options!(operation, model, opts)
     {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
     {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-    use_thinking_level? = gemini_3_or_later?(model) or InteractionsAPI.interactions_mode?(opts)
+
+    use_thinking_level? = use_thinking_level?(reasoning_effort, model, opts)
 
     opts =
       cond do
         reasoning_budget ->
           Keyword.put(opts, :google_thinking_budget, reasoning_budget)
 
-        reasoning_effort && use_thinking_level? && Keyword.has_key?(opts, :google_thinking_budget) ->
-          opts
-
-        reasoning_effort && use_thinking_level? && Keyword.has_key?(opts, :google_thinking_level) ->
+        reasoning_effort && use_thinking_level? &&
+            (Keyword.has_key?(opts, :google_thinking_budget) or
+               Keyword.has_key?(opts, :google_thinking_level)) ->
           opts
 
         reasoning_effort && use_thinking_level? ->
@@ -305,6 +302,11 @@ defmodule ReqLLM.Providers.Google.Options do
     end
   end
 
+  defp use_thinking_level?(nil, _model, _opts), do: false
+
+  defp use_thinking_level?(_effort, model, opts),
+    do: gemini_3_or_later?(model) or InteractionsAPI.interactions_mode?(opts)
+
   defp parse_size(size) when is_binary(size) do
     case String.split(size, "x") do
       [w, h] ->
@@ -327,8 +329,12 @@ defmodule ReqLLM.Providers.Google.Options do
   end
 
   @doc false
-  def reject_object_tools_before_gemini_3(%LLMDB.Model{} = model, opts) do
-    if has_object_tools?(opts) and
+  def reject_object_tools_before_gemini_3(%LLMDB.Model{} = model, opts),
+    do: reject_object_tools_before_gemini_3(model, opts, InteractionsAPI.interactions_mode?(opts))
+
+  @doc false
+  def reject_object_tools_before_gemini_3(%LLMDB.Model{} = model, opts, interactions?) do
+    if (has_tools?(opts) or (interactions? and has_builtin_tools?(opts))) and
          not InteractionsAPI.explicit_option?(opts, :agent) and
          not gemini_3_or_later?(model) do
       {:error,
@@ -340,37 +346,21 @@ defmodule ReqLLM.Providers.Google.Options do
     end
   end
 
-  defp has_object_tools?(opts) do
-    explicit_tools? =
-      case Keyword.get(opts, :tools) do
-        tools when is_list(tools) and tools != [] -> true
-        _ -> false
-      end
+  defp has_builtin_tools?(opts) do
+    keys = [
+      :google_code_execution,
+      :google_url_context,
+      :google_file_search,
+      :google_mcp_servers,
+      :google_search_types
+    ]
 
-    builtin_tools? =
-      InteractionsAPI.interactions_mode?(opts) and
-        (has_grounding?(opts) or
-           Enum.any?(
-             [
-               :google_code_execution,
-               :google_url_context,
-               :google_file_search,
-               :google_mcp_servers,
-               :google_search_types
-             ],
-             fn key ->
-               val =
-                 Keyword.get(opts, key) ||
-                   Keyword.get(
-                     normalize_provider_opts_to_keyword(Keyword.get(opts, :provider_options, [])),
-                     key
-                   )
+    provider = provider_options(opts)
 
-               val not in [nil, false, [], %{}]
-             end
-           ))
-
-    explicit_tools? or builtin_tools?
+    has_grounding?(provider) or
+      Enum.any?(keys, fn key ->
+        (Keyword.get(opts, key) || Keyword.get(provider, key)) not in [nil, false, [], %{}]
+      end)
   end
 
   @doc false
@@ -396,24 +386,20 @@ defmodule ReqLLM.Providers.Google.Options do
 
   @doc false
   def validate_gemini_options!(operation, model, opts) when operation in [:chat, :object] do
-    provider_opts =
-      opts
-      |> Keyword.get(:provider_options, [])
-      |> normalize_provider_opts_to_keyword()
+    all_opts = Keyword.merge(opts, provider_options(opts))
 
-    all_opts = Keyword.merge(opts, provider_opts)
-
-    case InteractionsAPI.validate_options(all_opts) do
-      {:error, exception} -> raise exception
-      :ok -> :ok
-    end
+    mode =
+      case InteractionsAPI.validated_mode(all_opts) do
+        {:error, exception} -> raise exception
+        {:ok, mode} -> mode
+      end
 
     agent = Keyword.get(all_opts, :agent)
 
     if is_binary(agent) and agent != "" do
       :ok
     else
-      validate_model_gemini_options!(model, all_opts)
+      validate_model_gemini_options!(model, all_opts, mode)
     end
   end
 
@@ -446,7 +432,7 @@ defmodule ReqLLM.Providers.Google.Options do
 
   defp normalize_provider_opts_to_keyword(_), do: []
 
-  defp validate_model_gemini_options!(model, all_opts) do
+  defp validate_model_gemini_options!(model, all_opts, mode) do
     unsupported =
       if gemini_3_or_later?(model), do: [:google_candidate_count], else: []
 
@@ -465,7 +451,6 @@ defmodule ReqLLM.Providers.Google.Options do
       end
     end)
 
-    interactions? = InteractionsAPI.interactions_mode?(all_opts)
     supported = supported_thinking_levels(model)
 
     levels =
@@ -473,7 +458,7 @@ defmodule ReqLLM.Providers.Google.Options do
         supported != [] ->
           supported
 
-        interactions? and legacy_gemini_version?(model) ->
+        mode == :interactions and legacy_gemini_version?(model) ->
           [:minimal, :low, :medium, :high]
 
         gemini_3_family?(model) ->

@@ -173,6 +173,23 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
   end
 
   describe "option validation" do
+    test "direct callbacks validate conflicting modes and legacy object tools" do
+      model = LLMDB.Model.new!(%{provider: :google, id: "gemini-2.5-flash"})
+
+      assert_raise Parameter, ~r/cannot be combined/, fn ->
+        Google.pre_validate_options(:chat, model,
+          google_api: :generate_content,
+          previous_interaction_id: "id"
+        )
+      end
+
+      assert {:error, %Parameter{}} =
+               Google.Options.reject_object_tools_if_object(model,
+                 operation: :object,
+                 provider_options: [google_api: :interactions, google_code_execution: true]
+               )
+    end
+
     test "rejects conflicting google_api and store option combinations" do
       assert {:error, %Parameter{}} =
                Google.prepare_request(:chat, @model_id, "Hello",

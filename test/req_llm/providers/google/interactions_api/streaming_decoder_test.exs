@@ -1585,6 +1585,69 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              }
     end
 
+    test "a shorter or reordered stop list appends only new annotations", %{model: model} do
+      [a, b, c] = Enum.map(["a", "b", "c"], &%{"id" => &1})
+      init = Google.init_stream_state(model, google_api: :interactions)
+      start = start_step(0, %{"type" => "model_output"})
+      delta = step_delta(0, %{"type" => "text", "text" => "Hello", "annotations" => [a, b]})
+      {_, state} = decode_events([start, delta], model, init)
+
+      for {incoming, expected, extra} <- [{[a], [a, b], []}, {[b, c, a], [a, b, c], [[a, b, c]]}] do
+        content = [%{"type" => "text", "annotations" => incoming}]
+        stop = stop_step(0, %{"type" => "model_output", "content" => content})
+        {chunks, final} = Google.decode_stream_event(stop, model, state)
+        assert Enum.map(chunks, & &1.metadata.annotations) == extra
+
+        assert [%{"text" => "Hello", "annotations" => ^expected}] =
+                 final.completed_steps[0]["content"]
+      end
+    end
+
+    test "a thought without text still emits the summary from the stop event", %{model: model} do
+      init = Google.init_stream_state(model, google_api: :interactions)
+      summary = [%{"type" => "text", "text" => "New"}]
+
+      events = [
+        start_step(0, %{"type" => "thought", "summary" => [%{"type" => "image"}]}),
+        stop_step(0, %{"type" => "thought", "summary" => summary})
+      ]
+
+      assert {[%StreamChunk{type: :thinking, text: "New"}], final} =
+               decode_events(events, model, init)
+
+      assert final.completed_steps[0]["summary"] == summary
+    end
+
+    test "a stop event emits only new text and keeps the final provider content", %{model: model} do
+      for {deltas, final, expected} <- [
+            {["ha", "ha"], "haha", ["ha", "ha"]},
+            {["Hel", "lo"], "Hello!", ["Hel", "lo", "!"]},
+            {["A"], "A💡", ["A", "💡"]},
+            {["Hey"], "Hello", ["Hey"]},
+            {[], "Hello", ["Hello"]}
+          ] do
+        start = start_step(0, %{"type" => "model_output"})
+        events = Enum.map(deltas, &step_delta(0, %{"type" => "text", "text" => &1}))
+        content = [%{"type" => "text", "text" => final}]
+        stop = stop_step(0, %{"type" => "model_output", "content" => content})
+        init = Google.init_stream_state(model, google_api: :interactions)
+
+        {chunks, state} =
+          decode_events(
+            [start | events] ++ [stop, completed_interaction("int_text")],
+            model,
+            init
+          )
+
+        assert Enum.map(chunks, & &1.type) ==
+                 List.duplicate(:content, length(expected)) ++ [:meta]
+
+        assert for(%StreamChunk{type: :content, text: text} <- chunks, do: text) == expected
+        assert List.last(chunks).metadata.terminal?
+        assert state.completed_steps[0]["content"] == content
+      end
+    end
+
     test "merges streamed text deltas with model_output stop annotations and media", %{
       model: model
     } do
