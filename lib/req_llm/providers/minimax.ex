@@ -97,7 +97,8 @@ defmodule ReqLLM.Providers.Minimax do
     opts = Options.normalize_http_options!(opts)
 
     with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, context, prompt} <- image_context(prompt_or_messages, opts),
+         {:ok, context, prompt} <-
+           ReqLLM.Images.OpenAICompatible.image_context(prompt_or_messages, opts),
          opts_with_context = Keyword.put(opts, :context, context),
          {:ok, processed_opts} <-
            Options.process(__MODULE__, :image, model, opts_with_context) do
@@ -407,82 +408,18 @@ defmodule ReqLLM.Providers.Minimax do
     end
   end
 
-  defp video_content(content) when is_list(content) do
-    if Keyword.keyword?(content) do
-      validate_video_prompt(content)
-    else
-      invalid_video_content()
-    end
-  end
+  defp video_content(content) do
+    with {:ok, content} <- ReqLLM.Video.validate_content(content) do
+      prompt = Keyword.get(content, :prompt)
 
-  defp video_content(_content), do: invalid_video_content()
-
-  defp validate_video_prompt(content) do
-    prompt = Keyword.get(content, :prompt)
-
-    if is_binary(prompt) and String.trim(prompt) != "" do
-      {:ok, content}
-    else
-      {:error,
-       ReqLLM.Error.Invalid.Parameter.exception(
-         parameter: "video generation requires a non-empty :prompt in content"
-       )}
-    end
-  end
-
-  defp invalid_video_content do
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter: "video content must be a keyword list with a :prompt"
-     )}
-  end
-
-  defp image_context(prompt_or_messages, opts) do
-    context_result =
-      case Keyword.get(opts, :context) do
-        %ReqLLM.Context{} = context -> {:ok, context}
-        _ -> ReqLLM.Context.normalize(prompt_or_messages, opts)
+      if is_binary(prompt) and String.trim(prompt) != "" do
+        {:ok, content}
+      else
+        {:error,
+         ReqLLM.Error.Invalid.Parameter.exception(
+           parameter: "video generation requires a non-empty :prompt in content"
+         )}
       end
-
-    with {:ok, context} <- context_result,
-         {:ok, prompt} <- extract_image_prompt(context) do
-      {:ok, context, prompt}
-    end
-  end
-
-  defp extract_image_prompt(%ReqLLM.Context{} = context) do
-    messages = ReqLLM.Context.to_list(context)
-
-    last_user =
-      messages
-      |> Enum.reverse()
-      |> Enum.find(&(&1.role == :user))
-
-    prompt =
-      case last_user do
-        nil ->
-          ""
-
-        %ReqLLM.Message{content: content} when is_list(content) ->
-          content
-          |> Enum.filter(&(&1.type == :text))
-          |> Enum.map_join("", & &1.text)
-
-        %ReqLLM.Message{content: content} when is_binary(content) ->
-          content
-
-        _ ->
-          ""
-      end
-      |> String.trim()
-
-    if prompt == "" do
-      {:error,
-       ReqLLM.Error.Invalid.Parameter.exception(
-         parameter: "image generation requires a non-empty user text prompt"
-       )}
-    else
-      {:ok, prompt}
     end
   end
 

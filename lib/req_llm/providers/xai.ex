@@ -219,13 +219,10 @@ defmodule ReqLLM.Providers.XAI do
 
   @impl ReqLLM.Provider
   def prepare_request(:embedding, _model_spec, _input, _opts) do
-    supported_operations = [:chat, :object]
-
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter:
-         "operation: :embedding not supported by #{inspect(__MODULE__)}. Supported operations: #{inspect(supported_operations)}"
-     )}
+    ReqLLM.Provider.Defaults.RequestPreparation.unsupported_operation(__MODULE__, :embedding, [
+      :chat,
+      :object
+    ])
   end
 
   @impl ReqLLM.Provider

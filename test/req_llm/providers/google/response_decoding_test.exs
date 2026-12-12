@@ -8,6 +8,24 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
   alias ReqLLM.Providers.Google
 
   describe "response decoding" do
+    test "grounding keeps source order and distinguishes missing titles from null titles" do
+      metadata = %{
+        "groundingChunks" => [
+          %{"web" => %{"uri" => "a", "extra" => true}},
+          %{"web" => %{"title" => "No URL"}},
+          nil,
+          %{"web" => %{"uri" => "b", "title" => nil}}
+        ]
+      }
+
+      body = %{"candidates" => [%{"groundingMetadata" => metadata}]}
+
+      assert Google.ResponseDecoder.extract_grounding_metadata(body) == %{
+               "grounding_metadata" => metadata,
+               "sources" => [%{"uri" => "a"}, %{"uri" => "b", "title" => nil}]
+             }
+    end
+
     test "decode_response handles non-streaming responses" do
       google_response = %{
         "candidates" => [

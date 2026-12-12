@@ -171,6 +171,13 @@ defmodule ReqLLM.Operation do
     end
   end
 
+  def invalid_options(other) do
+    {:error,
+     ReqLLM.Error.Invalid.Parameter.exception(
+       parameter: "opts: expected a keyword list, got: #{inspect(other)}"
+     )}
+  end
+
   defp request_timings(started_at) when is_integer(started_at) do
     duration = System.monotonic_time() - started_at
     microseconds = System.convert_time_unit(duration, :native, :microsecond)

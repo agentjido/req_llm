@@ -8,6 +8,26 @@ defmodule ReqLLM.Providers.Anthropic.PromptCacheBreakpointsTest do
   import ReqLLM.Test.AnthropicToolHelpers,
     only: [deferred_tool: 1, direct_tool: 1, encode_tools: 3]
 
+  alias ReqLLM.Providers.Anthropic.PromptCaching
+
+  test "cache offsets select one message and leave explicit block settings intact" do
+    body = %{
+      system: [%{"cache_control" => nil}],
+      messages: [%{content: "first"}, %{content: [%{cache_control: false}]}]
+    }
+
+    opts = [anthropic_prompt_cache: true, anthropic_cache_messages: -2]
+    first = %{content: [%{type: "text", text: "first", cache_control: %{type: "ephemeral"}}]}
+
+    assert PromptCaching.maybe_apply_prompt_caching(body, opts) ==
+             %{body | messages: [first, List.last(body.messages)]}
+
+    for offset <- [true, -1, -3, 2] do
+      options = Keyword.put(opts, :anthropic_cache_messages, offset)
+      assert PromptCaching.maybe_apply_prompt_caching(body, options) == body
+    end
+  end
+
   describe "tool search tool" do
     test "the prompt-cache breakpoint lands on the last non-deferred tool" do
       [search, direct, deferred_a, deferred_b] =

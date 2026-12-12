@@ -16,25 +16,6 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
   alias ReqLLM.Providers.Google.InteractionsAPI
   alias ReqLLM.Providers.Google.ToolHistory
 
-  # Preserve the provider's original finishReason (and finishMessage, when
-  # present) alongside the normalized value. Normalization collapses every
-  # unrecognized reason (MALFORMED_FUNCTION_CALL, UNEXPECTED_TOOL_CALL,
-  # OTHER, ...) into "error", which makes provider failures undiagnosable
-  # downstream.
-  defp put_raw_finish_meta(meta, finish_reason, data) do
-    finish_message =
-      case data do
-        %{"candidates" => [%{"finishMessage" => message} | _]} when is_binary(message) -> message
-        _ -> nil
-      end
-
-    meta
-    |> Map.put(:finish_reason_raw, finish_reason)
-    |> then(fn m ->
-      if finish_message, do: Map.put(m, :finish_message, finish_message), else: m
-    end)
-  end
-
   def parse_stream_protocol(chunk, {:json_array, %{buffer: _buffer} = state}) do
     parse_json_array_protocol(chunk, state)
   end
@@ -43,16 +24,17 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
     parse_json_array_protocol(chunk, %{buffer: buffer, started?: true})
   end
 
-  def parse_stream_protocol(chunk, state) do
-    if json_array_protocol_start?(chunk, state) do
-      state
-      |> json_array_buffer()
-      |> Kernel.<>(chunk)
-      |> parse_json_array_protocol()
+  def parse_stream_protocol(chunk, state) when is_binary(state) or is_nil(state) do
+    data = (state || "") <> chunk
+
+    if String.starts_with?(String.trim_leading(data), "[") do
+      parse_json_array_protocol("", %{buffer: data, started?: false})
     else
       ReqLLM.Provider.parse_stream_protocol(chunk, state)
     end
   end
+
+  def parse_stream_protocol(chunk, state), do: ReqLLM.Provider.parse_stream_protocol(chunk, state)
 
   def init_stream_state(model) do
     if gemini_3_or_later?(model), do: []
@@ -73,34 +55,28 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
   def decode_stream_event(%{event: "done"}, _model, state), do: {[], state}
   def decode_stream_event(%{data: "[DONE]"}, _model, state), do: {[], state}
 
-  def decode_stream_event(event, model, nil) do
+  def decode_stream_event(event, model, state) when state in [nil, []] do
     if InteractionsAPI.stream_event?(event) do
       InteractionsAPI.decode_stream_event(event, model, InteractionsAPI.init_stream_state(model))
     else
-      {decode_stream_event(event, model), nil}
-    end
-  end
-
-  def decode_stream_event(event, model, []) do
-    if InteractionsAPI.stream_event?(event) do
-      InteractionsAPI.decode_stream_event(event, model, InteractionsAPI.init_stream_state(model))
-    else
-      decode_generate_content_stream_event(event, model, [])
+      {decode_content(event, model), remember_parts(event, state)}
     end
   end
 
   def decode_stream_event(event, model, reversed_parts) do
-    decode_generate_content_stream_event(event, model, reversed_parts)
+    {decode_stream_event(event, model), remember_parts(event, reversed_parts)}
   end
 
-  defp decode_generate_content_stream_event(event, model, reversed_parts) do
+  defp remember_parts(_, nil), do: nil
+
+  defp remember_parts(event, history) do
     data =
       case event do
         %{data: data} -> data
-        data -> data
+        _ -> event
       end
 
-    {decode_stream_event(event, model), Enum.reverse(first_candidate_parts(data), reversed_parts)}
+    Enum.reverse(first_candidate_parts(data), history)
   end
 
   def flush_stream_state(_model, nil), do: {[], nil}
@@ -120,13 +96,15 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
     if InteractionsAPI.stream_event?(event) do
       InteractionsAPI.decode_stateless_stream_event(event, model)
     else
-      case event do
-        %{data: data} when is_map(data) -> decode_google_event(data, model)
-        data when is_map(data) -> decode_google_event(data, model)
-        _ -> []
-      end
+      decode_content(event, model)
     end
   end
+
+  defp decode_content(%{data: data}, model) when is_map(data),
+    do: decode_google_event(data, model)
+
+  defp decode_content(data, model) when is_map(data), do: decode_google_event(data, model)
+  defp decode_content(_, _), do: []
 
   # Decode Google streaming events.
   #
@@ -135,145 +113,62 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
   # - SSE format: %{data: {...}}
   # - JSON array element: raw map from parsed JSON array
   defp decode_google_event(data, model) when is_map(data) do
-    # Extract grounding metadata if present (for Google Search grounding)
-    grounding_data = extract_grounding_metadata(data)
-    provider_meta = if grounding_data, do: %{"google" => grounding_data}
+    grounding = extract_grounding_metadata(data)
 
-    case data do
-      %{
-        "candidates" => [%{"content" => %{"parts" => parts}, "finishReason" => finish_reason} | _],
-        "usageMetadata" => usage
-      }
-      when finish_reason != nil ->
-        chunks = extract_chunks_from_parts(parts)
+    candidate =
+      case data do
+        %{"candidates" => [first | _]} when is_map(first) -> first
+        _ -> %{}
+      end
 
-        meta =
-          %{
-            usage: convert_google_usage_for_streaming(usage),
-            finish_reason: ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason),
-            model: model.id,
-            terminal?: true
-          }
-          |> put_raw_finish_meta(finish_reason, data)
+    {chunks, has_parts?} =
+      case candidate do
+        %{"content" => %{"parts" => parts}} -> {extract_chunks_from_parts(parts), true}
+        _ -> {[], false}
+      end
 
-        meta = if provider_meta, do: Map.put(meta, :provider_meta, provider_meta), else: meta
-        chunks ++ [ReqLLM.StreamChunk.meta(meta)]
+    meta = event_usage(data, model) |> event_finish(candidate, has_parts?)
 
-      %{
-        "candidates" => [%{"content" => %{"parts" => parts}, "finishReason" => finish_reason} | _]
-      }
-      when finish_reason != nil ->
-        chunks = extract_chunks_from_parts(parts)
+    meta =
+      if grounding && (has_parts? or meta != %{}),
+        do: Map.put(meta, :provider_meta, %{"google" => grounding}),
+        else: meta
 
-        meta =
-          %{
-            finish_reason: ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason),
-            terminal?: true
-          }
-          |> put_raw_finish_meta(finish_reason, data)
-
-        meta = if provider_meta, do: Map.put(meta, :provider_meta, provider_meta), else: meta
-        chunks ++ [ReqLLM.StreamChunk.meta(meta)]
-
-      %{"candidates" => [%{"content" => %{"parts" => parts}} | _], "usageMetadata" => usage} ->
-        chunks = extract_chunks_from_parts(parts)
-
-        meta = %{
-          usage: convert_google_usage_for_streaming(usage),
-          model: model.id
-        }
-
-        meta = if provider_meta, do: Map.put(meta, :provider_meta, provider_meta), else: meta
-        chunks ++ [ReqLLM.StreamChunk.meta(meta)]
-
-      %{"candidates" => [%{"content" => %{"parts" => parts}} | _]} ->
-        chunks = extract_chunks_from_parts(parts)
-
-        if provider_meta do
-          chunks ++ [ReqLLM.StreamChunk.meta(%{provider_meta: provider_meta})]
-        else
-          chunks
-        end
-
-      %{
-        "candidates" => [%{"finishReason" => finish_reason} | _],
-        "usageMetadata" => usage
-      }
-      when finish_reason != nil ->
-        meta =
-          %{
-            usage: convert_google_usage_for_streaming(usage),
-            finish_reason: ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason),
-            model: model.id,
-            terminal?: true
-          }
-          |> put_raw_finish_meta(finish_reason, data)
-
-        meta = if provider_meta, do: Map.put(meta, :provider_meta, provider_meta), else: meta
-        [ReqLLM.StreamChunk.meta(meta)]
-
-      %{"candidates" => [%{"finishReason" => finish_reason} | _]}
-      when finish_reason != nil ->
-        meta =
-          %{
-            finish_reason: ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason),
-            terminal?: true
-          }
-          |> put_raw_finish_meta(finish_reason, data)
-
-        meta = if provider_meta, do: Map.put(meta, :provider_meta, provider_meta), else: meta
-        [ReqLLM.StreamChunk.meta(meta)]
-
-      %{"usageMetadata" => usage} ->
-        meta = %{
-          usage: convert_google_usage_for_streaming(usage),
-          model: model.id,
-          terminal?: true
-        }
-
-        meta = if provider_meta, do: Map.put(meta, :provider_meta, provider_meta), else: meta
-        [ReqLLM.StreamChunk.meta(meta)]
-
-      _ ->
-        []
-    end
+    if meta == %{}, do: chunks, else: chunks ++ [ReqLLM.StreamChunk.meta(meta)]
   end
 
-  defp json_array_protocol_start?(chunk, state) when state in [nil, ""] do
-    chunk |> String.trim_leading() |> String.starts_with?("[")
+  defp event_usage(%{"usageMetadata" => usage}, model),
+    do: %{usage: convert_google_usage_for_streaming(usage), model: model.id}
+
+  defp event_usage(_, _), do: %{}
+
+  # Preserve the provider's original finishReason (and finishMessage, when
+  # present) alongside the normalized value. Normalization collapses every
+  # unrecognized reason (MALFORMED_FUNCTION_CALL, UNEXPECTED_TOOL_CALL,
+  # OTHER, ...) into "error", which makes provider failures undiagnosable
+  # downstream.
+  defp event_finish(meta, %{"finishReason" => reason} = candidate, _) when not is_nil(reason) do
+    message = candidate["finishMessage"]
+
+    meta
+    |> Map.put(:finish_reason, ReqLLM.Provider.FinishReason.normalize(:gemini, reason))
+    |> Map.put(:finish_reason_raw, reason)
+    |> Map.put(:terminal?, true)
+    |> ReqLLM.Provider.Utils.maybe_put(:finish_message, if(is_binary(message), do: message))
   end
 
-  defp json_array_protocol_start?(chunk, buffer) when is_binary(buffer) do
-    (buffer <> chunk) |> String.trim_leading() |> String.starts_with?("[")
-  end
-
-  defp json_array_protocol_start?(_chunk, _state), do: false
-
-  defp json_array_buffer(buffer) when is_binary(buffer), do: buffer
-  defp json_array_buffer(_state), do: ""
-
-  defp parse_json_array_protocol(data) do
-    parse_json_array_protocol("", json_array_state(data, false))
-  end
+  defp event_finish(%{usage: _} = meta, _, false), do: Map.put(meta, :terminal?, true)
+  defp event_finish(meta, _, _), do: meta
 
   defp parse_json_array_protocol(chunk, %{buffer: buffer} = state) do
-    state = normalize_json_array_state(state)
+    state = Map.put_new(state, :pending_events, [])
 
     case drain_json_array_protocol(%{state | buffer: buffer <> chunk}, []) do
-      {:ok, [], nil} -> {:ok, [], nil}
-      {:ok, [], next_state} -> {:incomplete, {:json_array, next_state}}
       {:ok, events, nil} -> {:ok, events, nil}
+      {:ok, [], next_state} -> {:incomplete, {:json_array, next_state}}
       {:ok, events, next_state} -> {:ok, events, {:json_array, next_state}}
       {:error, reason} -> {:error, reason}
     end
-  end
-
-  defp json_array_state(buffer, started?) do
-    %{buffer: buffer, started?: started?, pending_events: []}
-  end
-
-  defp normalize_json_array_state(state) do
-    Map.put_new(state, :pending_events, [])
   end
 
   defp drain_json_array_protocol(%{buffer: buffer, started?: false} = state, events) do
@@ -337,7 +232,7 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
   defp queue_json_array_event(event, rest, state, events) do
     wrapped_event = %{data: event}
 
-    if json_array_terminal_event?(event) or state.pending_events != [] do
+    if state.pending_events != [] or json_array_terminal_event?(event) do
       pending_events = [wrapped_event | state.pending_events]
       drain_json_array_protocol(%{state | buffer: rest, pending_events: pending_events}, events)
     else
@@ -346,7 +241,7 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
   end
 
   defp complete_json_array_events(state, events) do
-    Enum.reverse(events) ++ Enum.reverse(state.pending_events)
+    Enum.reverse(events, Enum.reverse(state.pending_events))
   end
 
   defp json_array_terminal_event?(%{
@@ -376,11 +271,7 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
   defp drop_json_array_comma(<<?,, rest::binary>>), do: rest
   defp drop_json_array_comma(buffer), do: buffer
 
-  defp take_complete_json_container(<<?{, _rest::binary>> = buffer) do
-    scan_json_container(buffer, buffer, 0, 0, false, false)
-  end
-
-  defp take_complete_json_container(<<?[, _rest::binary>> = buffer) do
+  defp take_complete_json_container(<<start, _rest::binary>> = buffer) when start in [?{, ?[] do
     scan_json_container(buffer, buffer, 0, 0, false, false)
   end
 
@@ -435,48 +326,42 @@ defmodule ReqLLM.Providers.Google.StreamDecoder do
   end
 
   defp extract_chunks_from_parts(parts) do
-    parts
-    |> Enum.flat_map(fn part ->
-      cond do
-        Map.has_key?(part, "text") ->
-          text = Map.get(part, "text")
-
-          signature = Map.get(part, "thoughtSignature")
-
-          cond do
-            Map.get(part, "thought", false) and text != "" ->
-              meta = if signature, do: %{signature: signature}, else: %{}
-              [ReqLLM.StreamChunk.thinking(text, meta)]
-
-            signed_text_part?(part) ->
-              [ReqLLM.StreamChunk.text(text, text_thought_signature_metadata(part))]
-
-            text != "" ->
-              [ReqLLM.StreamChunk.text(text)]
-
-            true ->
-              []
-          end
-
-        Map.has_key?(part, "functionCall") ->
-          call = part["functionCall"]
-          name = call["name"]
-          args = call["args"] || %{}
-          call_id = Map.get(call, "id", "call_#{System.unique_integer([:positive])}")
-          meta = %{id: call_id}
-          # Preserve thoughtSignature from Gemini response for consumers that
-          # need to cache and round-trip it (e.g., OpenAI-compatible proxies)
-          meta =
-            case Map.get(part, "thoughtSignature") do
-              nil -> meta
-              sig -> Map.put(meta, :thought_signature, sig)
-            end
-
-          [ReqLLM.StreamChunk.tool_call(name, args, meta)]
-
-        true ->
-          []
-      end
-    end)
+    Enum.flat_map(parts, &part_chunks/1)
   end
+
+  defp part_chunks(%{"text" => text} = part) do
+    signature = part["thoughtSignature"]
+
+    cond do
+      Map.get(part, "thought", false) and text != "" ->
+        [ReqLLM.StreamChunk.thinking(text, if(signature, do: %{signature: signature}, else: %{}))]
+
+      signed_text_part?(part) ->
+        [ReqLLM.StreamChunk.text(text, text_thought_signature_metadata(part))]
+
+      text != "" ->
+        [ReqLLM.StreamChunk.text(text)]
+
+      true ->
+        []
+    end
+  end
+
+  defp part_chunks(%{"functionCall" => call} = part) do
+    name = call["name"]
+    args = call["args"] || %{}
+    call_id = Map.get_lazy(call, "id", fn -> "call_#{System.unique_integer([:positive])}" end)
+
+    meta =
+      ReqLLM.Provider.Utils.maybe_put(
+        %{id: call_id},
+        :thought_signature,
+        part["thoughtSignature"]
+      )
+
+    [ReqLLM.StreamChunk.tool_call(name, args, meta)]
+  end
+
+  defp part_chunks(part) when is_map(part), do: []
+  defp part_chunks(part), do: raise(BadMapError, term: part)
 end

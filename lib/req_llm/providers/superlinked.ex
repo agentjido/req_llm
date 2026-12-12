@@ -26,54 +26,19 @@ defmodule ReqLLM.Providers.Superlinked do
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Provider.Defaults
-  alias ReqLLM.Provider.HTTPRequest
-  alias ReqLLM.Provider.Options
+  alias ReqLLM.Provider.Defaults.RequestPreparation
 
   @provider_schema []
 
   @impl ReqLLM.Provider
-  def prepare_request(
-        :rerank,
-        model_spec,
-        %{query: query, documents: documents} = input,
-        opts
-      ) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- HTTPRequest.validate_provider(__MODULE__, model),
-         opts_with_input =
-           opts
-           |> Keyword.put(:query, query)
-           |> Keyword.put(:documents, documents)
-           |> Keyword.put(:operation, :rerank),
-         {:ok, processed_opts} <- Options.process(__MODULE__, :rerank, model, opts_with_input) do
-      provider_model_id = model.provider_model_id || model.id
-      api_key = ReqLLM.Keys.get!(model, processed_opts)
-      body = build_body(:rerank, model, input, processed_opts)
-      ordered_body = ReqLLM.Schema.apply_property_ordering(body)
-
-      headers = [
-        {"content-type", "application/json"},
-        {"authorization", "Bearer " <> api_key}
-      ]
-
-      private =
-        HTTPRequest.base_private(__MODULE__, model, :rerank, processed_opts, %{
-          query: query,
-          documents: documents
-        })
-
-      {:ok,
-       HTTPRequest.build(
-         method: :post,
-         base_url: Keyword.get(processed_opts, :base_url, default_base_url()),
-         url: "/score/#{URI.encode(provider_model_id, &URI.char_unreserved?/1)}",
-         headers: headers,
-         opts: processed_opts,
-         default_timeout: 30_000,
-         request_options: %{json: ordered_body},
-         private: private
-       )}
-    end
+  def prepare_request(:rerank, model_spec, %{query: _, documents: _} = input, opts) do
+    RequestPreparation.prepare_rerank_request(__MODULE__, model_spec, input, opts, fn model,
+                                                                                      processed ->
+      model_id = model.provider_model_id || model.id
+      path = "/score/#{URI.encode(model_id, &URI.char_unreserved?/1)}"
+      body = build_body(:rerank, model, input, processed)
+      {path, ReqLLM.Schema.apply_property_ordering(body)}
+    end)
   end
 
   def prepare_request(operation, model_spec, input, opts) do
@@ -86,23 +51,14 @@ defmodule ReqLLM.Providers.Superlinked do
       query: %{id: "query", text: query},
       items:
         documents
-        |> Enum.with_index()
-        |> Enum.map(fn {document, index} ->
+        |> Enum.with_index(fn document, index ->
           %{id: Integer.to_string(index), text: document}
         end)
     }
   end
 
-  def build_body(:rerank, _model, _input, opts) do
-    %{
-      query: %{id: "query", text: opts[:query]},
-      items:
-        (opts[:documents] || [])
-        |> Enum.with_index()
-        |> Enum.map(fn {document, index} ->
-          %{id: Integer.to_string(index), text: document}
-        end)
-    }
+  def build_body(:rerank, model, _input, opts) do
+    build_body(:rerank, model, %{query: opts[:query], documents: opts[:documents] || []}, opts)
   end
 
   def build_body(operation, model, input, opts) do

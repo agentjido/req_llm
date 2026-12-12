@@ -244,29 +244,10 @@ defmodule ReqLLM.Providers.OpenAICodex do
     headers = websocket_headers(model, credential.token, account_id, opts)
     url = codex_websocket_url(base_url)
 
-    cleaned_opts =
-      opts
-      |> Keyword.delete(:finch_name)
-      |> Keyword.delete(:compiled_schema)
-      |> Keyword.put(:provider_options, Keyword.get(opts, :provider_options, []))
-      |> Keyword.put(:stream, nil)
-      |> Keyword.put(:responses_transport, :websocket)
-      |> Keyword.put(:model, model.id)
-      |> Keyword.put(:context, context)
-      |> Keyword.put(:base_url, base_url)
+    cleaned_opts = OpenAI.WebSocket.response_options(opts, model.id, context, base_url)
 
     body = build_codex_body(context, model, cleaned_opts, nil)
-    create_event = Map.put(body, "type", "response.create")
-
-    {:ok,
-     %{
-       url: url,
-       headers: headers,
-       initial_messages: [Jason.encode!(create_event)],
-       http_context: ReqLLM.Providers.OpenAI.WebSocket.http_context(url, headers),
-       canonical_json: body,
-       fallback_transport: :http
-     }}
+    OpenAI.WebSocket.response_stream(url, headers, body)
   rescue
     error ->
       {:error,

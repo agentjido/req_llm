@@ -164,34 +164,21 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
   # Split messages into system instruction and contents for Google Gemini
   @doc false
   def split_messages_for_gemini(messages, model, replay_function_history? \\ false) do
-    {system_msgs, chat_msgs} =
-      Enum.split_with(messages, fn message ->
-        case message do
-          %{role: :system} -> true
-          %{"role" => "system"} -> true
-          %{"role" => :system} -> true
-          %{role: "system"} -> true
-          _ -> false
-        end
-      end)
+    {system_msgs, chat_msgs} = Enum.split_with(messages, &system_message?/1)
 
     system_instruction =
-      case system_msgs do
-        [] ->
-          nil
-
-        system_messages ->
-          combined_text =
-            system_messages
-            |> Enum.map_join("\n\n", &extract_text_content/1)
-
-          %{parts: [%{text: combined_text}]}
+      if system_msgs != [] do
+        %{parts: [%{text: Enum.map_join(system_msgs, "\n\n", &extract_text_content/1)}]}
       end
 
     contents = convert_messages_to_gemini(chat_msgs, model, replay_function_history?)
 
     {system_instruction, contents}
   end
+
+  defp system_message?(%{role: role}) when role in [:system, "system"], do: true
+  defp system_message?(%{"role" => role}) when role in [:system, "system"], do: true
+  defp system_message?(_), do: false
 
   defp convert_messages_to_gemini(messages, model, replay_function_history?) do
     {contents, _call_ids} =
@@ -215,8 +202,8 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
             group
             |> List.last()
             |> message_tool_calls()
-            |> Enum.with_index(fn call, index -> {tool_call_id(call), index} end)
-            |> Map.new()
+            |> Stream.with_index()
+            |> Map.new(fn {call, index} -> {tool_call_id(call), index} end)
 
           {group, order}
         end
@@ -261,31 +248,16 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
   end
 
   defp convert_single_message_to_gemini(message, model, native_id \\ nil) do
-    role =
-      case message do
-        %{role: role} -> gemini_role(role)
-        %{"role" => role} -> gemini_role(role)
-        _ -> "user"
-      end
-
-    raw_content =
-      case message do
-        %{content: content} -> content
-        %{"content" => content} -> content
-        _ -> ""
-      end
+    role = gemini_role(message_field(message, :role, "user"))
+    raw_content = message_field(message, :content, "")
 
     thought_parts = encode_reasoning_details_for_gemini(message)
 
-    tool_result? = tool_result_message?(message)
-    media = if tool_result?, do: tool_media(raw_content), else: []
-    nested = if media != [] and gemini_3_or_later?(model), do: media
-
-    content_parts =
-      cond do
-        nested -> []
-        tool_result? -> media
-        true -> message_content_parts(role, raw_content, message)
+    {content_parts, result_parts} =
+      if tool_result_message?(message) do
+        tool_parts(message, raw_content, model, native_id)
+      else
+        {message_content_parts(role, raw_content, message), []}
       end
 
     calls =
@@ -296,17 +268,23 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
 
     tool_call_parts = Enum.map(calls, &convert_tool_call_to_function_call/1)
 
-    tool_result_parts =
-      if tool_result? do
-        [build_tool_result_part(message, raw_content, nested, native_id)]
-      else
-        []
-      end
-
-    parts = thought_parts ++ content_parts ++ tool_call_parts ++ tool_result_parts
-
-    %{role: role, parts: parts}
+    %{role: role, parts: thought_parts ++ content_parts ++ tool_call_parts ++ result_parts}
   end
+
+  defp tool_parts(message, content, model, native_id) do
+    media = tool_media(content)
+
+    {outer, nested} =
+      if media != [] and gemini_3_or_later?(model), do: {[], media}, else: {media, nil}
+
+    {outer, [build_tool_result_part(message, content, nested, native_id)]}
+  end
+
+  defp message_field(message, key, default) when is_map(message) do
+    Map.get_lazy(message, key, fn -> Map.get(message, Atom.to_string(key), default) end)
+  end
+
+  defp message_field(_, _, default), do: default
 
   defp gemini_role(role) when role in [:assistant, "assistant"], do: "model"
   defp gemini_role(role) when role in [:tool, "tool", :system, "system"], do: "user"
@@ -332,17 +310,11 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
 
   defp tool_media(_), do: []
 
+  @media_types ~w(file image image_url video_url)
   defp multimodal_part?(%{type: type})
-       when type in [:file, :image, :image_url, :video_url],
-       do: true
+       when type in [:file, :image, :image_url, :video_url] or type in @media_types, do: true
 
-  defp multimodal_part?(%{type: type})
-       when type in ["file", "image", "image_url", "video_url"],
-       do: true
-
-  defp multimodal_part?(%{"type" => type})
-       when type in ["file", "image", "image_url", "video_url"],
-       do: true
+  defp multimodal_part?(%{"type" => type}) when type in @media_types, do: true
 
   defp multimodal_part?(_), do: false
 
@@ -355,8 +327,6 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
   # a text user message immediately following a message with functionResponse
   # parts should not be merged together. functionResponse user messages should
   # contain only functionResponse parts.
-  defp merge_consecutive_roles([]), do: []
-
   defp merge_consecutive_roles(entries) do
     entries
     |> Enum.chunk_by(&{&1.role, has_function_response_parts?(&1)})
@@ -374,22 +344,20 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
   end
 
   defp encode_reasoning_details_for_gemini(message) do
-    reasoning_details =
-      case message do
-        %{reasoning_details: details} when is_list(details) and details != [] -> details
-        %{"reasoning_details" => details} when is_list(details) and details != [] -> details
-        _ -> nil
-      end
+    case message do
+      %{reasoning_details: [_ | _] = details} when is_list(details) ->
+        reasoning_parts(details)
 
-    case reasoning_details do
-      nil ->
+      %{"reasoning_details" => [_ | _] = details} when is_list(details) ->
+        reasoning_parts(details)
+
+      _ ->
         []
-
-      details ->
-        details
-        |> Enum.sort_by(& &1.index)
-        |> Enum.flat_map(&encode_single_google_reasoning_detail/1)
     end
+  end
+
+  defp reasoning_parts(details) do
+    details |> Enum.sort_by(& &1.index) |> Enum.flat_map(&encode_single_google_reasoning_detail/1)
   end
 
   defp encode_single_google_reasoning_detail(
@@ -552,24 +520,12 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
 
   defp convert_content_part(%{type: type} = part)
        when type in ["image_url", "video_url", :image_url, :video_url] do
-    case content_part_url(part) do
-      url when is_binary(url) ->
-        convert_url_content_part(part, url)
-
-      _ ->
-        %{text: inspect(part)}
-    end
+    convert_url_content_part(part)
   end
 
   defp convert_content_part(%{"type" => type} = part)
        when type in ["image_url", "video_url"] do
-    case content_part_url(part) do
-      url when is_binary(url) ->
-        convert_url_content_part(part, url)
-
-      _ ->
-        %{text: inspect(part)}
-    end
+    convert_url_content_part(part)
   end
 
   defp convert_content_part(%{
@@ -605,48 +561,44 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
 
   defp convert_legacy_file_content_part(%{data: data, media_type: media_type})
        when is_binary(data) do
-    encoded_data = Base.encode64(data)
-
-    %{
-      inline_data: %{
-        mime_type: media_type,
-        data: encoded_data
-      }
-    }
+    inline_data(media_type, Base.encode64(data))
   end
 
   defp convert_legacy_file_content_part(part), do: %{text: to_string(part)}
 
+  defp inline_data(type, data), do: %{inline_data: %{mime_type: type, data: data}}
+
+  defp convert_url_content_part(part) do
+    case content_part_url(part) do
+      url when is_binary(url) ->
+        convert_url_content_part(part, url)
+
+      _ ->
+        %{text: inspect(part)}
+    end
+  end
+
+  defp convert_url_content_part(_part, "data:" <> _ = url) do
+    case String.split(url, ",", parts: 2) do
+      [header, data] ->
+        type =
+          case Regex.run(~r/data:([^;]+)/, header) do
+            [_, type] -> type
+            _ -> "image/jpeg"
+          end
+
+        inline_data(type, data)
+
+      _ ->
+        %{text: "[Malformed data URI]"}
+    end
+  end
+
   defp convert_url_content_part(part, url) do
-    cond do
-      String.starts_with?(url, "data:") ->
-        case String.split(url, ",", parts: 2) do
-          [header, base64_data] ->
-            mime_type =
-              case Regex.run(~r/data:([^;]+)/, header) do
-                [_, type] -> type
-                _ -> "image/jpeg"
-              end
-
-            %{
-              inline_data: %{
-                mime_type: mime_type,
-                data: base64_data
-              }
-            }
-
-          _ ->
-            %{text: "[Malformed data URI]"}
-        end
-
-      String.starts_with?(url, "http://") or String.starts_with?(url, "https://") ->
-        build_file_data(part, url)
-
-      String.starts_with?(url, "gs://") ->
-        build_file_data(part, url)
-
-      true ->
-        %{text: "[Unsupported URL scheme: #{String.slice(url, 0, 20)}...]"}
+    if String.starts_with?(url, ["http://", "https://", "gs://"]) do
+      build_file_data(part, url)
+    else
+      %{text: "[Unsupported URL scheme: #{String.slice(url, 0, 20)}...]"}
     end
   end
 
@@ -655,16 +607,12 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
   defp build_file_data(part, url) do
     mime_type = get_mime_type_from_part(part, url)
 
-    file_data = %{fileUri: url}
-
-    file_data =
-      case mime_type do
-        nil -> file_data
-        "application/octet-stream" -> file_data
-        known -> Map.put(file_data, :mimeType, known)
-      end
-
-    %{fileData: file_data}
+    %{
+      fileData:
+        ReqLLM.Provider.Utils.maybe_put_skip(%{fileUri: url}, :mimeType, mime_type, [
+          "application/octet-stream"
+        ])
+    }
   end
 
   # Helper to extract mime type from part metadata or infer from URL extension

@@ -62,6 +62,8 @@ defmodule ReqLLM.Providers.OpenRouter do
   alias ReqLLM.Provider.Options
   alias ReqLLM.Provider.StructuredOutput
 
+  alias ReqLLM.Providers.OpenAI.AdapterHelpers
+
   require Logger
 
   @impl ReqLLM.Provider
@@ -324,42 +326,25 @@ defmodule ReqLLM.Providers.OpenRouter do
     end
   end
 
+  @legacy_mappings [
+    {:models, :openrouter_models},
+    {:route, :openrouter_route},
+    {:provider, :openrouter_provider},
+    {:transforms, :openrouter_transforms},
+    {:top_k, :openrouter_top_k},
+    {:repetition_penalty, :openrouter_repetition_penalty},
+    {:min_p, :openrouter_min_p},
+    {:top_a, :openrouter_top_a},
+    {:top_logprobs, :openrouter_top_logprobs}
+  ]
+
   @impl ReqLLM.Provider
   def translate_options(_operation, model, opts) do
-    warnings = []
-
-    {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-
-    opts =
-      case reasoning_effort do
-        :none -> Keyword.put(opts, :reasoning_effort, "none")
-        :minimal -> Keyword.put(opts, :reasoning_effort, "minimal")
-        :low -> Keyword.put(opts, :reasoning_effort, "low")
-        :medium -> Keyword.put(opts, :reasoning_effort, "medium")
-        :high -> Keyword.put(opts, :reasoning_effort, "high")
-        :xhigh -> Keyword.put(opts, :reasoning_effort, "xhigh")
-        :default -> opts
-        nil -> opts
-        other -> Keyword.put(opts, :reasoning_effort, other)
-      end
-
-    opts = Keyword.delete(opts, :reasoning_token_budget)
-
-    legacy_mappings = [
-      {:models, :openrouter_models},
-      {:route, :openrouter_route},
-      {:provider, :openrouter_provider},
-      {:transforms, :openrouter_transforms},
-      {:top_k, :openrouter_top_k},
-      {:repetition_penalty, :openrouter_repetition_penalty},
-      {:min_p, :openrouter_min_p},
-      {:top_a, :openrouter_top_a},
-      {:top_logprobs, :openrouter_top_logprobs}
-    ]
+    opts = OpenAICompatReasoning.translate_effort(opts)
 
     {opts, warnings} =
-      Enum.reduce(legacy_mappings, {opts, warnings}, fn {legacy_key, new_key},
-                                                        {acc_opts, acc_warnings} ->
+      Enum.reduce(@legacy_mappings, {opts, []}, fn {legacy_key, new_key},
+                                                   {acc_opts, acc_warnings} ->
         case Keyword.pop(acc_opts, legacy_key) do
           {nil, remaining_opts} ->
             {remaining_opts, acc_warnings}
@@ -372,18 +357,15 @@ defmodule ReqLLM.Providers.OpenRouter do
 
     {top_k, opts} = Keyword.pop(opts, :openrouter_top_k)
 
-    {opts, warnings} =
-      if top_k && String.starts_with?(model.id, "openai/") do
-        warning =
-          "openrouter_top_k is not available for OpenAI models on OpenRouter and will be ignored"
+    if top_k && String.starts_with?(model.id, "openai/") do
+      warning =
+        "openrouter_top_k is not available for OpenAI models on OpenRouter and will be ignored"
 
-        {opts, [warning | warnings]}
-      else
-        opts = if top_k, do: Keyword.put(opts, :openrouter_top_k, top_k), else: opts
-        {opts, warnings}
-      end
-
-    {opts, Enum.reverse(warnings)}
+      {opts, Enum.reverse([warning | warnings])}
+    else
+      {if(top_k, do: Keyword.put(opts, :openrouter_top_k, top_k), else: opts),
+       Enum.reverse(warnings)}
+    end
   end
 
   @doc """
@@ -414,15 +396,7 @@ defmodule ReqLLM.Providers.OpenRouter do
       original_context,
       &encode_single_reasoning_detail/1
     )
-    |> maybe_put(:models, opts[:openrouter_models])
-    |> maybe_put(:route, opts[:openrouter_route])
-    |> maybe_put(:provider, opts[:openrouter_provider])
-    |> maybe_put(:transforms, opts[:openrouter_transforms])
-    |> maybe_put(:top_k, opts[:openrouter_top_k])
-    |> maybe_put(:repetition_penalty, opts[:openrouter_repetition_penalty])
-    |> maybe_put(:min_p, opts[:openrouter_min_p])
-    |> maybe_put(:top_a, opts[:openrouter_top_a])
-    |> maybe_put(:top_logprobs, opts[:openrouter_top_logprobs])
+    |> put_routing_options(opts)
     |> maybe_put(:reasoning_effort, opts[:reasoning_effort])
     |> maybe_put(:usage, opts[:openrouter_usage])
     |> maybe_put(:plugins, opts[:openrouter_plugins])
@@ -430,52 +404,24 @@ defmodule ReqLLM.Providers.OpenRouter do
     |> maybe_put(:prompt_cache_key, opts[:openrouter_prompt_cache_key])
     |> maybe_put(:safety_settings, opts[:openrouter_safety_settings])
     |> add_openrouter_specific_options(opts)
-    |> add_stream_options(opts)
+    |> AdapterHelpers.add_stream_options(opts)
   end
 
-  defp encode_openrouter_content_parts(body, %ReqLLM.Context{} = context) do
-    replace_openrouter_content_messages(body, context)
-  end
-
-  defp encode_openrouter_content_parts(body, _context), do: body
-
-  defp replace_openrouter_content_messages(
-         %{messages: encoded_messages} = body,
-         context
-       )
-       when is_list(encoded_messages) do
-    Map.put(
-      body,
-      :messages,
-      encode_openrouter_content_messages(encoded_messages, context.messages)
-    )
-  end
-
-  defp replace_openrouter_content_messages(
-         %{"messages" => encoded_messages} = body,
-         context
-       )
-       when is_list(encoded_messages) do
-    Map.put(
-      body,
-      "messages",
-      encode_openrouter_content_messages(encoded_messages, context.messages)
-    )
-  end
-
-  defp replace_openrouter_content_messages(body, _context), do: body
-
-  defp encode_openrouter_content_messages(encoded_messages, context_messages)
-       when length(encoded_messages) == length(context_messages) do
-    encoded_messages
-    |> Enum.zip(context_messages)
-    |> Enum.map(fn {encoded_message, context_message} ->
-      encode_openrouter_content_message(encoded_message, context_message)
+  defp put_routing_options(body, opts) do
+    Enum.reduce(@legacy_mappings, body, fn {key, option}, acc ->
+      maybe_put(acc, key, opts[option])
     end)
   end
 
-  defp encode_openrouter_content_messages(encoded_messages, _context_messages),
-    do: encoded_messages
+  defp encode_openrouter_content_parts(body, %ReqLLM.Context{} = context) do
+    OpenAICompatReasoning.update_messages(
+      body,
+      context.messages,
+      &encode_openrouter_content_message/2
+    )
+  end
+
+  defp encode_openrouter_content_parts(body, _context), do: body
 
   defp encode_openrouter_content_message(
          encoded_message,
@@ -838,44 +784,24 @@ defmodule ReqLLM.Providers.OpenRouter do
     end)
   end
 
-  defp add_stream_options(body, request_options) do
-    if request_options[:stream] do
-      maybe_put(body, :stream_options, %{include_usage: true})
-    else
-      body
-    end
-  end
+  defp translate_tool_choice_format(%{tool_choice: choice} = body),
+    do: put_tool_choice(body, :tool_choice, choice)
 
-  defp translate_tool_choice_format(body) do
-    {tool_choice, body_key} =
-      cond do
-        Map.has_key?(body, :tool_choice) -> {Map.get(body, :tool_choice), :tool_choice}
-        Map.has_key?(body, "tool_choice") -> {Map.get(body, "tool_choice"), "tool_choice"}
-        true -> {nil, nil}
-      end
+  defp translate_tool_choice_format(%{"tool_choice" => choice} = body),
+    do: put_tool_choice(body, "tool_choice", choice)
 
-    case normalize_tool_choice(tool_choice) do
-      nil -> if body_key, do: Map.delete(body, body_key), else: body
-      normalized -> if body_key, do: Map.put(body, body_key, normalized), else: body
-    end
-  end
+  defp translate_tool_choice_format(body), do: body
 
-  defp normalize_tool_choice(nil), do: nil
-  defp normalize_tool_choice(:auto), do: nil
-  defp normalize_tool_choice("auto"), do: nil
-  defp normalize_tool_choice(:none), do: "none"
-  defp normalize_tool_choice(:required), do: "required"
+  defp put_tool_choice(body, key, choice) when choice in [nil, :auto, "auto"],
+    do: Map.delete(body, key)
 
-  defp normalize_tool_choice({:tool, name}) when is_binary(name),
-    do: %{type: "function", function: %{name: name}}
+  defp put_tool_choice(body, key, choice) when choice in [:none, :required],
+    do: Map.put(body, key, Atom.to_string(choice))
 
-  defp normalize_tool_choice(%{type: "tool", name: name}) when is_binary(name),
-    do: %{type: "function", function: %{name: name}}
+  defp put_tool_choice(body, key, {:tool, name}) when is_binary(name),
+    do: Map.put(body, key, %{type: "function", function: %{name: name}})
 
-  defp normalize_tool_choice(%{"type" => "tool", "name" => name}) when is_binary(name),
-    do: %{"type" => "function", "function" => %{"name" => name}}
-
-  defp normalize_tool_choice(choice), do: choice
+  defp put_tool_choice(body, _key, _choice), do: AdapterHelpers.translate_tool_choice_format(body)
 
   defp maybe_add_attribution_headers(request, opts) do
     referer = opts[:app_referer] || option_value(opts[:provider_options], :app_referer)

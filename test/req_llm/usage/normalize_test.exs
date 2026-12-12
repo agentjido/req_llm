@@ -3,6 +3,18 @@ defmodule ReqLLM.Usage.NormalizeTest do
 
   alias ReqLLM.Usage.Normalize
 
+  test "cache field presence excludes reads from the prompt unless token details include them" do
+    for key <-
+          ~w(cache_read_input_tokens cache_creation_input_tokens
+        cacheReadInputTokens cacheWriteInputTokens cacheReadInputTokenCount cacheWriteInputTokenCount)a,
+        field <- [key, Atom.to_string(key)] do
+      usage = Map.put(%{input: 4, output: 1}, field, nil)
+      refute Normalize.normalize(usage).input_includes_cached
+      mixed = Map.put(usage, :prompt_tokens_details, %{"cached_tokens" => 0})
+      assert Normalize.normalize(mixed).input_includes_cached
+    end
+  end
+
   test "two cache durations that normalize to the same key cannot be billed" do
     usage = %{input: 5, output: 2, cache_write_tokens: 1, cache_write_tokens_by_ttl: %{"5m" => 1}}
     assert Normalize.normalize(usage).billing_usage_complete

@@ -2,7 +2,6 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
   @moduledoc false
 
   import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1]
-  import ReqLLM.Providers.Azure, only: [provider_id: 0]
 
   import ReqLLM.Providers.Azure.Auth,
     only: [put_anthropic_headers: 3, put_auth_header: 4, resolve_api_key: 3]
@@ -41,9 +40,9 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
     ]
 
   alias ReqLLM.Error.Invalid.Parameter
-  alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
   alias ReqLLM.Evaluation.Codec
   alias ReqLLM.HTTP.Request
+  alias ReqLLM.Images.OpenAICompatible, as: Images
   alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.Azure
@@ -67,10 +66,17 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
   end
 
   def prepare_request(:image, model_spec, prompt, opts) do
-    if Keyword.get(opts, :stream, false) == true do
-      do_prepare_image_stream_request(model_spec, prompt, opts)
-    else
-      do_prepare_image_request(model_spec, prompt, opts)
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- ProviderRequest.validate_provider(Azure, model),
+         model_id = effective_model_id(model),
+         :ok <- validate_image_model(model_id) do
+      prepare_image_request(
+        model,
+        model_id,
+        prompt,
+        opts,
+        Keyword.get(opts, :stream, false) == true
+      )
     end
   end
 
@@ -80,7 +86,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
 
   def prepare_request(:compact, model_spec, context, opts) do
     with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
+         :ok <- ProviderRequest.validate_provider(Azure, model),
          :ok <- ensure_responses_model(model),
          {:ok, context} <- ReqLLM.Context.normalize(context, opts),
          opts_with_context = compact_request_opts(model, context, opts),
@@ -89,7 +95,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
       model_family = get_model_family(model_id)
       {api_version, deployment, base_url} = extract_azure_credentials(model, processed_opts)
       path = get_compact_endpoint_path(api_version, base_url)
-      {api_key, _extra_option_keys} = resolve_api_key(model_family, model, processed_opts)
+      target = request_target(model, model_id, model_family, base_url, processed_opts)
 
       body =
         model_id
@@ -100,28 +106,15 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
         |> maybe_add_model_for_foundry(deployment, base_url)
         |> ReqLLM.Schema.apply_property_ordering()
 
-      default_timeout = default_timeout_for_model(model_id, processed_opts)
+      default_timeout = default_timeout_for_model(model_id, model_family, processed_opts)
 
       {:ok,
-       build_azure_request(
-         %{
-           model: model,
-           model_id: model_id,
-           model_family: model_family,
-           base_url: base_url,
-           path: path,
-           api_key: api_key,
-           body_options: %{json: body},
-           default_timeout: default_timeout
-         },
-         processed_opts,
-         %{
-           operation: :compact,
-           context: context,
-           formatter: Azure.ResponsesAPI,
-           deployment: deployment
-         }
-       )}
+       build_azure_request(target, path, %{json: body}, default_timeout, %{
+         operation: :compact,
+         context: context,
+         formatter: Azure.ResponsesAPI,
+         deployment: deployment
+       })}
     end
   end
 
@@ -133,7 +126,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
     opts = Options.normalize_http_options!(opts)
 
     with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
+         :ok <- ProviderRequest.validate_provider(Azure, model),
          {:ok, opts} <- Options.normalize_flat_provider_options(Azure, opts),
          :ok <- validate_evaluation_options(opts),
          {:ok, endpoint} <-
@@ -156,33 +149,19 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
         questions: Codec.normalize_questions(questions)
       }
 
-      request_options =
-        opts
-        |> ProviderRequest.build_transport_options(http_options, timeout)
-        |> Map.put_new(:pool_timeout, timeout)
-        |> Map.put(:json, body)
-
-      private = %{
-        model: model,
-        req_llm_model: model,
-        operation: :evaluate,
-        deployment: deployment,
-        options: opts,
-        provider_mod: Azure,
-        telemetry_original_opts: Keyword.get(opts, :telemetry_original_opts),
-        req_llm_pricing_context: Keyword.get(opts, :pricing_context),
-        fixture: Keyword.get(opts, :fixture)
-      }
-
       request =
-        Request.new(
-          method: :post,
+        ProviderRequest.build(
           url: ReqLLM.Evaluation.Execution.url(base_url, endpoint.path),
           base_url: base_url,
-          options: request_options,
-          private: private
+          opts: opts,
+          http_options: http_options,
+          default_timeout: timeout,
+          default_pool_timeout: true,
+          request_options: %{json: body},
+          append_custom_headers: false,
+          private:
+            ProviderRequest.base_private(Azure, model, :evaluate, opts, %{deployment: deployment})
         )
-        |> ProviderRequest.with_hooks(opts, http_options)
         |> ReqLLM.Provider.Utils.maybe_put_json_content_type()
         |> put_auth_header(api_key, "microsoft-decision", base_url)
         |> Request.put_headers(extract_custom_headers(http_options))
@@ -245,7 +224,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
 
   defp prepare_generation(:object, model_spec, prompt, opts, plan) do
     with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
+         :ok <- ProviderRequest.validate_provider(Azure, model),
          {:ok, opts} <-
            Options.normalize_namespaced_provider_options(Azure, :object, model, opts),
          {:ok, opts} <- Options.normalize_flat_provider_options(Azure, opts) do
@@ -282,7 +261,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
 
   defp do_prepare_chat_request(model_spec, prompt, opts, plan) do
     with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
+         :ok <- ProviderRequest.validate_provider(Azure, model),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts) do
       model_id = effective_model_id(model)
       model_family = get_model_family(model_id)
@@ -321,7 +300,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
         {api_version, deployment, base_url} =
           extract_azure_credentials(model, processed_opts)
 
-        {api_key, _extra_option_keys} = resolve_api_key(model_family, model, processed_opts)
+        target = request_target(model, model_id, model_family, base_url, processed_opts)
         formatter = if plan, do: plan.stream_decoder, else: get_formatter(model_id, model)
         path = get_chat_endpoint_path(model_id, formatter, deployment, api_version, base_url)
 
@@ -339,36 +318,23 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
           |> maybe_add_model_for_foundry(deployment, base_url)
           |> ReqLLM.Schema.apply_property_ordering()
 
-        default_timeout = default_timeout_for_model(model_id, processed_opts)
+        default_timeout = default_timeout_for_model(model_id, model_family, processed_opts)
 
         {:ok,
-         build_azure_request(
-           %{
-             model: model,
-             model_id: model_id,
-             model_family: model_family,
-             base_url: base_url,
-             path: path,
-             api_key: api_key,
-             body_options: %{json: body},
-             default_timeout: default_timeout
-           },
-           processed_opts,
-           %{
-             operation: operation,
-             context: context,
-             formatter: formatter,
-             deployment: deployment,
-             stream: stream?
-           }
-         )}
+         build_azure_request(target, path, %{json: body}, default_timeout, %{
+           operation: operation,
+           context: context,
+           formatter: formatter,
+           deployment: deployment,
+           stream: stream?
+         })}
       end
     end
   end
 
   defp do_prepare_embedding_request(model_spec, text, opts) do
     with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
+         :ok <- ProviderRequest.validate_provider(Azure, model),
          model_id = effective_model_id(model),
          :ok <- validate_embedding_model(model_id) do
       model_family = get_model_family(model_id)
@@ -384,7 +350,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
         {api_version, deployment, base_url} =
           extract_azure_credentials(model, processed_opts)
 
-        {api_key, _extra_option_keys} = resolve_api_key(model_family, model, processed_opts)
+        target = request_target(model, model_id, model_family, base_url, processed_opts)
         formatter = get_formatter(model_id, model)
         path = get_embedding_endpoint_path(deployment, api_version, base_url)
 
@@ -394,232 +360,152 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
           |> ReqLLM.Schema.apply_property_ordering()
 
         {:ok,
+         build_azure_request(target, path, %{json: body}, 30_000, %{
+           operation: :embedding,
+           text: text,
+           formatter: formatter,
+           deployment: deployment
+         })}
+      end
+    end
+  end
+
+  defp prepare_image_request(model, model_id, input, opts, stream?) do
+    with {:ok, context, prompt} <- image_input(input, opts, stream?),
+         family = get_model_family(model_id),
+         base = resolve_base_url(family, opts),
+         options = image_options(opts, context, base, stream?),
+         {:ok, processed} <- Options.process(Azure, :image, model, options),
+         :ok <- validate_image_output_format(processed),
+         {version, deployment, base_url} = extract_azure_credentials(model, processed),
+         kind = if(not stream? and Images.image_edit?(processed), do: :edit, else: :generation),
+         {:ok, path} <- get_image_endpoint_path(kind, deployment, version, base_url) do
+      target = request_target(model, model_id, family, base_url, processed)
+      private = %{operation: :image, prompt: prompt, context: context, deployment: deployment}
+      timeout = Application.get_env(:req_llm, :image_receive_timeout, 120_000)
+      body = image_body(target, prompt, deployment, kind, stream?)
+
+      if stream? do
+        {:ok, build_azure_request(target, path, body, timeout, Map.put(private, :stream, true))}
+      else
+        pool_timeout = Keyword.get(processed, :receive_timeout, timeout)
+
+        {:ok,
          build_azure_request(
-           %{
-             model: model,
-             model_id: model_id,
-             model_family: model_family,
-             base_url: base_url,
-             path: path,
-             api_key: api_key,
-             body_options: %{json: body},
-             default_timeout: 30_000
-           },
-           processed_opts,
-           %{
-             operation: :embedding,
-             text: text,
-             formatter: formatter,
-             deployment: deployment
-           }
+           target,
+           path,
+           Map.put(body, :pool_timeout, pool_timeout),
+           timeout,
+           private
          )}
       end
     end
   end
 
-  defp do_prepare_image_request(model_spec, prompt_or_messages, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
-         model_id = effective_model_id(model),
-         :ok <- validate_image_model(model_id),
-         {:ok, context, prompt} <-
-           ReqLLM.Images.OpenAICompatible.image_context(prompt_or_messages, opts),
-         :ok <- ReqLLM.Images.OpenAICompatible.validate_options(opts) do
-      model_family = get_model_family(model_id)
-      resolved_base_url = resolve_base_url(model_family, opts)
-
-      opts_with_context =
-        opts
-        |> Keyword.put(:context, context)
-        |> Keyword.put(:base_url, resolved_base_url)
-        |> Keyword.put(:operation, :image)
-
-      with {:ok, processed_opts} <- Options.process(Azure, :image, model, opts_with_context),
-           :ok <- validate_image_output_format(processed_opts),
-           {api_version, deployment, base_url} = extract_azure_credentials(model, processed_opts),
-           image_edit? = ReqLLM.Images.OpenAICompatible.image_edit?(processed_opts),
-           kind = if(image_edit?, do: :edit, else: :generation),
-           {:ok, path} <- get_image_endpoint_path(kind, deployment, api_version, base_url) do
-        {api_key, _extra_option_keys} = resolve_api_key(model_family, model, processed_opts)
-
-        default_timeout =
-          Application.get_env(:req_llm, :image_receive_timeout, 120_000)
-
-        body_opts =
-          if image_edit? do
-            parts =
-              processed_opts
-              |> Keyword.merge(prompt: prompt, model: deployment)
-              |> ReqLLM.Images.OpenAICompatible.edit_image_form_multipart()
-
-            parts =
-              if uses_v1_ga_format?(base_url), do: parts, else: Keyword.delete(parts, :model)
-
-            %{form_multipart: parts}
-          else
-            body =
-              processed_opts
-              |> Keyword.merge(prompt: prompt, model: model_id)
-              |> ReqLLM.Images.OpenAICompatible.build_generation_body()
-              |> Map.delete("model")
-              |> maybe_add_model_for_foundry(deployment, base_url)
-
-            %{json: body}
-          end
-
-        pool_timeout = Keyword.get(processed_opts, :receive_timeout, default_timeout)
-
-        {:ok,
-         build_azure_request(
-           %{
-             model: model,
-             model_id: model_id,
-             model_family: model_family,
-             base_url: base_url,
-             path: path,
-             api_key: api_key,
-             body_options: Map.put(body_opts, :pool_timeout, pool_timeout),
-             default_timeout: default_timeout
-           },
-           processed_opts,
-           %{
-             operation: :image,
-             prompt: prompt,
-             context: context,
-             deployment: deployment
-           }
-         )}
-      end
+  defp image_input(input, opts, true) do
+    with :ok <- Images.validate_options(opts),
+         :ok <- Images.validate_stream_options(opts) do
+      resolve_image_stream_context(input, opts)
     end
   end
 
-  defp do_prepare_image_stream_request(model_spec, prompt_or_context, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
-         model_id = effective_model_id(model),
-         :ok <- validate_image_model(model_id),
-         :ok <- ReqLLM.Images.OpenAICompatible.validate_options(opts),
-         :ok <- ReqLLM.Images.OpenAICompatible.validate_stream_options(opts),
-         {:ok, context, prompt} <- resolve_image_stream_context(prompt_or_context, opts) do
-      model_family = get_model_family(model_id)
-      resolved_base_url = resolve_base_url(model_family, opts)
+  defp image_input(input, opts, false) do
+    with {:ok, _, _} = result <- Images.image_context(input, opts),
+         :ok <- Images.validate_options(opts),
+         do: result
+  end
 
-      opts_to_process =
-        opts
-        |> prepare_stream_opts(true)
-        |> Keyword.merge(
-          context: context,
-          operation: :image,
-          stream: true,
-          base_url: resolved_base_url
-        )
+  defp image_options(opts, context, base, true) do
+    opts
+    |> prepare_stream_opts(true)
+    |> Keyword.merge(context: context, operation: :image, stream: true, base_url: base)
+  end
 
-      with {:ok, processed_opts} <- Options.process(Azure, :image, model, opts_to_process),
-           :ok <- validate_image_output_format(processed_opts),
-           {api_version, deployment, base_url} = extract_azure_credentials(model, processed_opts),
-           {:ok, path} <-
-             get_image_endpoint_path(:generation, deployment, api_version, base_url) do
-        {api_key, _extra_option_keys} = resolve_api_key(model_family, model, processed_opts)
+  defp image_options(opts, context, base, false) do
+    opts
+    |> Keyword.put(:context, context)
+    |> Keyword.put(:base_url, base)
+    |> Keyword.put(:operation, :image)
+  end
 
-        body =
-          processed_opts
-          |> ReqLLM.Images.OpenAICompatible.stream_generation_body(prompt, model_id)
-          |> Map.delete("model")
-          |> maybe_add_model_for_foundry(deployment, base_url)
+  defp image_body(target, prompt, deployment, :edit, _) do
+    parts =
+      target.opts
+      |> Keyword.merge(prompt: prompt, model: deployment)
+      |> Images.edit_image_form_multipart()
 
-        default_timeout =
-          Application.get_env(:req_llm, :image_receive_timeout, 120_000)
+    %{
+      form_multipart:
+        if(uses_v1_ga_format?(target.base_url), do: parts, else: Keyword.delete(parts, :model))
+    }
+  end
 
-        {:ok,
-         build_azure_request(
-           %{
-             model: model,
-             model_id: model_id,
-             model_family: model_family,
-             base_url: base_url,
-             path: path,
-             api_key: api_key,
-             body_options: %{json: body},
-             default_timeout: default_timeout
-           },
-           processed_opts,
-           %{
-             operation: :image,
-             prompt: prompt,
-             context: context,
-             deployment: deployment,
-             stream: true
-           }
-         )}
+  defp image_body(target, prompt, deployment, :generation, stream?) do
+    body =
+      if stream? do
+        Images.stream_generation_body(target.opts, prompt, target.model_id)
+      else
+        target.opts
+        |> Keyword.merge(prompt: prompt, model: target.model_id)
+        |> Images.build_generation_body()
       end
-    end
+
+    %{
+      json:
+        body |> Map.delete("model") |> maybe_add_model_for_foundry(deployment, target.base_url)
+    }
   end
 
   defp resolve_image_stream_context(%ReqLLM.Context{} = context, _opts) do
-    with {:ok, prompt} <- ReqLLM.Images.OpenAICompatible.prompt_from_context(context) do
+    with {:ok, prompt} <- Images.prompt_from_context(context) do
       {:ok, context, prompt}
     end
   end
 
   defp resolve_image_stream_context(prompt_or_messages, opts) do
-    ReqLLM.Images.OpenAICompatible.image_context(prompt_or_messages, opts)
+    Images.image_context(prompt_or_messages, opts)
   end
 
-  defp build_azure_request(
-         %{
-           model: model,
-           model_id: model_id,
-           model_family: model_family,
-           base_url: base_url,
-           path: path,
-           api_key: api_key,
-           body_options: body_options,
-           default_timeout: default_timeout
-         },
-         opts,
-         extra_private
-       ) do
+  defp request_target(model, model_id, family, base_url, opts) do
+    {api_key, _extra_option_keys} = resolve_api_key(family, model, opts)
+
+    %{
+      model: model,
+      model_id: model_id,
+      family: family,
+      base_url: base_url,
+      api_key: api_key,
+      opts: opts
+    }
+  end
+
+  defp build_azure_request(target, path, body_options, default_timeout, extra_private) do
+    opts = target.opts
     stream? = Map.get(extra_private, :stream, false) == true
     http_options = ProviderRequest.extract_http_options(opts)
 
-    request_options =
-      opts
-      |> ProviderRequest.build_transport_options(http_options, default_timeout)
-      |> Map.merge(body_options)
-
-    private =
-      %{
-        model: model,
-        req_llm_model: model,
-        options: opts,
-        provider_mod: Azure,
-        telemetry_original_opts: Keyword.get(opts, :telemetry_original_opts),
-        req_llm_pricing_context: Keyword.get(opts, :pricing_context),
-        fixture: Keyword.get(opts, :fixture)
-      }
-      |> Map.merge(extra_private)
-
-    Request.new(
-      method: :post,
-      base_url: base_url,
+    ProviderRequest.build(
+      base_url: target.base_url,
       url: path,
-      options: request_options,
-      private: private
+      opts: opts,
+      http_options: http_options,
+      request_options: body_options,
+      default_timeout: default_timeout,
+      append_custom_headers: false,
+      private:
+        ProviderRequest.base_private(
+          Azure,
+          target.model,
+          extra_private.operation,
+          opts,
+          extra_private
+        )
     )
-    |> ProviderRequest.with_hooks(opts, http_options)
     |> ReqLLM.Provider.Utils.maybe_put_json_content_type()
-    |> put_auth_header(api_key, model_family, base_url)
-    |> put_anthropic_headers(model_id, opts)
+    |> put_auth_header(target.api_key, target.family, target.base_url)
+    |> put_anthropic_headers(target.model_id, opts)
     |> maybe_put_accept_sse(stream?)
     |> Request.put_headers(extract_custom_headers(http_options))
-  end
-
-  defp validate_provider_model(%LLMDB.Model{provider: provider}) do
-    if provider == provider_id() do
-      :ok
-    else
-      {:error, InvalidProvider.exception(provider: provider)}
-    end
   end
 
   defp prepare_stream_opts(opts, true) do
@@ -639,9 +525,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
 
   defp maybe_put_accept_sse(request, false), do: request
 
-  defp default_timeout_for_model(model_id, opts) do
-    model_family = get_model_family(model_id)
-
+  defp default_timeout_for_model(model_id, model_family, opts) do
     has_thinking =
       Keyword.has_key?(opts, :thinking) ||
         get_in(opts, [:provider_options, :thinking]) ||
@@ -653,8 +537,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
     cond do
       model_family == "claude" && (has_thinking || reasoning_effort) -> 180_000
       model_family in ["o1", "o3", "o4"] && reasoning_effort -> 180_000
-      model_family in ["o1", "o3", "o4"] -> 120_000
-      model_family in ["deepseek", "mai-ds"] -> 120_000
+      model_family in ["o1", "o3", "o4", "deepseek", "mai-ds"] -> 120_000
       AdapterHelpers.gpt5_model?(model_id) -> 120_000
       true -> 30_000
     end

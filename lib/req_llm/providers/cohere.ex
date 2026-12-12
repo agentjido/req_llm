@@ -7,7 +7,7 @@ defmodule ReqLLM.Providers.Cohere do
 
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.Provider.HTTPRequest
+  alias ReqLLM.Provider.Defaults.RequestPreparation
 
   use ReqLLM.Provider,
     id: :cohere,
@@ -24,46 +24,16 @@ defmodule ReqLLM.Providers.Cohere do
   ]
 
   @impl ReqLLM.Provider
-  def prepare_request(:rerank, model_spec, %{query: query, documents: documents} = input, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- HTTPRequest.validate_provider(__MODULE__, model),
-         opts_with_input =
-           opts
-           |> Keyword.put(:query, query)
-           |> Keyword.put(:documents, documents)
-           |> Keyword.put(:operation, :rerank),
-         {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(__MODULE__, :rerank, model, opts_with_input) do
-      api_key = ReqLLM.Keys.get!(model, processed_opts)
-      body = build_body(:rerank, model, input, processed_opts)
-
-      headers = [
-        {"content-type", "application/json"},
-        {"authorization", "Bearer " <> api_key}
-      ]
-
-      private =
-        HTTPRequest.base_private(__MODULE__, model, :rerank, processed_opts, %{
-          query: query,
-          documents: documents
-        })
-
-      {:ok,
-       HTTPRequest.build(
-         method: :post,
-         base_url: Keyword.get(processed_opts, :base_url, default_base_url()),
-         url: Keyword.get(processed_opts, :rerank_path, "/v2/rerank"),
-         headers: headers,
-         opts: processed_opts,
-         default_timeout: 30_000,
-         request_options: %{json: body},
-         private: private
-       )}
-    end
+  def prepare_request(:rerank, model_spec, %{query: _, documents: _} = input, opts) do
+    RequestPreparation.prepare_rerank_request(__MODULE__, model_spec, input, opts, fn model,
+                                                                                      processed ->
+      path = Keyword.get(processed, :rerank_path, "/v2/rerank")
+      {path, build_body(:rerank, model, input, processed)}
+    end)
   end
 
   def prepare_request(operation, _model_spec, _input, _opts) do
-    ReqLLM.Provider.Defaults.RequestPreparation.unsupported_operation(__MODULE__, operation, [
+    RequestPreparation.unsupported_operation(__MODULE__, operation, [
       :rerank
     ])
   end

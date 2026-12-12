@@ -13,30 +13,15 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.Transport do
     url = OpenAI.WebSocket.responses_url(model, opts)
     model_id = model.provider_model_id || model.id
 
+    base_url = Options.effective_base_url(OpenAI, model, opts)
+
     cleaned_opts =
       opts
-      |> Keyword.delete(:finch_name)
-      |> Keyword.delete(:compiled_schema)
-      |> Keyword.put(:provider_options, Keyword.get(opts, :provider_options, []))
-      |> Keyword.put(:stream, nil)
-      |> Keyword.put(:responses_transport, :websocket)
-      |> Keyword.put(:model, model_id)
-      |> Keyword.put(:context, context)
-      |> Keyword.put(:base_url, Options.effective_base_url(OpenAI, model, opts))
+      |> OpenAI.WebSocket.response_options(model_id, context, base_url)
       |> Keyword.put(:req_llm_model, model)
 
     body = build_request_body(context, model_id, cleaned_opts, nil)
-    create_event = Map.put(body, "type", "response.create")
-
-    {:ok,
-     %{
-       url: url,
-       headers: headers,
-       initial_messages: [Jason.encode!(create_event)],
-       http_context: OpenAI.WebSocket.http_context(url, headers),
-       canonical_json: body,
-       fallback_transport: :http
-     }}
+    OpenAI.WebSocket.response_stream(url, headers, body)
   rescue
     error ->
       {:error,

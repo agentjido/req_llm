@@ -443,26 +443,25 @@ defmodule ReqLLM.StreamServer.StreamingTest do
       server = start_server()
       _task = mock_http_task(server)
 
-      metadata_task = Task.async(fn -> StreamServer.await_metadata(server, 50) end)
+      timeout = 5_000
+      metadata_task = Task.async(fn -> StreamServer.await_metadata(server, timeout) end)
+      assert :ok = await_waiting_callers(server, [:metadata])
 
-      Process.sleep(30)
+      for text <- ["one", "two"] do
+        assert %{waiting_callers: [previous]} = :sys.get_state(server)
+        event = ~s(data: {"choices": [{"delta": {"content": "#{text}"}}]}\n\n)
+        assert :ok = StreamServer.http_event(server, {:data, event})
 
-      StreamServer.http_event(
-        server,
-        {:data, ~s(data: {"choices": [{"delta": {"content": "one"}}]}\n\n)}
-      )
+        send(server, {:caller_timeout, previous.token})
+        assert %{waiting_callers: [current]} = :sys.get_state(server)
+        assert current.token != previous.token
+        assert current.timer != previous.timer
+        assert current.timeout == timeout
+        assert Process.read_timer(current.timer) in 1..timeout
+      end
 
-      Process.sleep(30)
-
-      StreamServer.http_event(
-        server,
-        {:data, ~s(data: {"choices": [{"delta": {"content": "two"}}]}\n\n)}
-      )
-
-      Process.sleep(30)
-      StreamServer.http_event(server, :done)
-
-      assert {:ok, metadata} = Task.await(metadata_task, 150)
+      assert :ok = StreamServer.http_event(server, :done)
+      assert {:ok, metadata} = Task.await(metadata_task, timeout)
       assert metadata.finish_reason == :incomplete
 
       StreamServer.cancel(server)

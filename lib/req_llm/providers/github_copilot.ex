@@ -26,7 +26,6 @@ defmodule ReqLLM.Providers.GitHubCopilot do
       |> Enum.each(&IO.write/1)
   """
 
-  alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
   alias ReqLLM.HTTP.Request
 
   use ReqLLM.Provider,
@@ -59,7 +58,7 @@ defmodule ReqLLM.Providers.GitHubCopilot do
   def prepare_request(operation, model_spec, input, opts)
       when operation in @supported_default_operations do
     with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
+         :ok <- ReqLLM.Provider.HTTPRequest.validate_provider(__MODULE__, model),
          {:ok, normalized_opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              __MODULE__,
@@ -112,14 +111,6 @@ defmodule ReqLLM.Providers.GitHubCopilot do
       :token -> configured_token(opts)
       :gh -> gh_token()
       :auto -> configured_token(opts) |> fallback_to_gh_token()
-    end
-  end
-
-  defp validate_provider_model(%LLMDB.Model{provider: provider}) do
-    if provider == provider_id() do
-      :ok
-    else
-      {:error, InvalidProvider.exception(provider: provider)}
     end
   end
 

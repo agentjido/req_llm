@@ -2,7 +2,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
   @moduledoc false
 
   import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1]
-  import ReqLLM.Providers.AmazonBedrock, only: [provider_id: 0]
 
   import ReqLLM.Providers.AmazonBedrock.Auth,
     only: [
@@ -27,7 +26,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
   import ReqLLM.Providers.AmazonBedrock.Routing,
     only: [determine_use_converse: 2, put_service_tier: 3, route: 5, route_headers: 3]
 
-  alias ReqLLM.Error
   alias ReqLLM.Error.Invalid.Parameter, as: InvalidParameter
   alias ReqLLM.HTTP.Request
   alias ReqLLM.ModelHelpers
@@ -57,7 +55,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
 
   def prepare_request(:embedding, model_input, text, opts) do
     with {:ok, model} <- ReqLLM.model(model_input),
-         :ok <- validate_provider_model(model) do
+         :ok <- ProviderRequest.validate_provider(AmazonBedrock, model) do
       {aws_creds, other_opts} = extract_aws_credentials(opts, model, :embedding)
       validate_aws_credentials!(aws_creds)
       ensure_sigv4_if_iam!(aws_creds)
@@ -151,7 +149,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
 
   defp prepare_generation_request(operation, model_input, input, opts, selected \\ nil) do
     with {:ok, model} <- ReqLLM.model(model_input),
-         :ok <- validate_provider_model(model),
+         :ok <- ProviderRequest.validate_provider(AmazonBedrock, model),
          {:ok, context} <- ReqLLM.Context.normalize(input, opts) do
       stream? = Keyword.get(opts, :stream, false) == true
       {aws_creds, other_opts} = extract_aws_credentials(opts, model, operation)
@@ -284,14 +282,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
     opts
     |> Keyword.put(:context, context)
     |> Keyword.put(:operation, operation)
-  end
-
-  defp validate_provider_model(%LLMDB.Model{provider: provider}) do
-    if provider == provider_id() do
-      :ok
-    else
-      {:error, Error.Invalid.Provider.exception(provider: provider)}
-    end
   end
 
   defp ensure_sigv4_if_iam!(aws_creds) do

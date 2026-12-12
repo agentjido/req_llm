@@ -46,23 +46,21 @@ defmodule ReqLLM.Telemetry.Reasoning do
     %{
       supported?: supported?,
       requested?: mode == :enabled,
-      effective?: false,
       requested_mode: mode,
       requested_effort: effort,
-      requested_budget_tokens: budget_tokens,
-      effective_mode: :disabled,
-      effective_effort: nil,
-      effective_budget_tokens: nil
+      requested_budget_tokens: budget_tokens
     }
+    |> disable_effective_reasoning()
   end
 
   @doc false
   def disable_effective_reasoning(requested_reasoning) do
-    requested_reasoning
-    |> Map.put(:effective?, false)
-    |> Map.put(:effective_mode, :disabled)
-    |> Map.put(:effective_effort, nil)
-    |> Map.put(:effective_budget_tokens, nil)
+    Map.merge(requested_reasoning, %{
+      effective?: false,
+      effective_mode: :disabled,
+      effective_effort: nil,
+      effective_budget_tokens: nil
+    })
   end
 
   @doc false
@@ -224,18 +222,17 @@ defmodule ReqLLM.Telemetry.Reasoning do
     end
   end
 
-  defp normalize_effort_requested(opts) do
-    effort =
-      normalize_reasoning_effort(
-        opts[:reasoning_effort] ||
-          fetch_value(opts[:provider_options], :reasoning_effort)
-      )
-
-    disable? = effort == :none
-    enable? = effort in @canonical_reasoning_efforts
-
-    reasoning_shape(mode_from_signals(enable?, disable?), effort, nil, enable? or disable?)
+  defp requested_effort(opts) do
+    normalize_reasoning_effort(
+      opts[:reasoning_effort] || fetch_value(opts[:provider_options], :reasoning_effort)
+    )
   end
+
+  defp effort_shape(effort, budget \\ nil) do
+    signal_shape(effort in @canonical_reasoning_efforts, effort == :none, effort, budget)
+  end
+
+  defp normalize_effort_requested(opts), do: effort_shape(requested_effort(opts))
 
   defp normalize_openai_or_thinking_requested(opts) do
     shape = normalize_effort_requested(opts)
@@ -252,33 +249,18 @@ defmodule ReqLLM.Telemetry.Reasoning do
       opts[:thinking] ||
         fetch_value(opts[:provider_options], :thinking)
 
-    effort =
-      normalize_reasoning_effort(
-        opts[:reasoning_effort] ||
-          fetch_value(opts[:provider_options], :reasoning_effort)
-      )
+    type = fetch_value(thinking, :type)
+    effort = requested_effort(opts)
 
     budget_tokens =
       opts[:reasoning_token_budget] ||
         fetch_value(thinking, :budget_tokens) ||
         fetch_value(opts[:provider_options], :reasoning_token_budget)
 
-    disable? =
-      effort == :none or
-        fetch_value(thinking, :type) in @anthropic_thinking_off_types or
-        budget_tokens == 0
+    disable? = effort == :none or type in @anthropic_thinking_off_types
+    enable? = effort in @canonical_reasoning_efforts or type in @anthropic_thinking_on_types
 
-    enable? =
-      effort in @canonical_reasoning_efforts or
-        fetch_value(thinking, :type) in @anthropic_thinking_on_types or
-        enabled_budget?(budget_tokens)
-
-    reasoning_shape(
-      mode_from_signals(enable?, disable?),
-      effort,
-      normalize_budget(budget_tokens),
-      enable? or disable?
-    )
+    signal_shape(enable?, disable?, effort, budget_tokens)
   end
 
   defp normalize_platform_anthropic_requested(opts) do
@@ -290,25 +272,7 @@ defmodule ReqLLM.Telemetry.Reasoning do
       additional_thinking =
         fetch_value(opts[:provider_options], :additional_model_request_fields, :thinking)
 
-      budget_tokens = fetch_value(additional_thinking, :budget_tokens)
-
-      disable? =
-        fetch_value(additional_thinking, :type) in @anthropic_thinking_off_types or
-          budget_tokens == 0
-
-      enable? =
-        fetch_value(additional_thinking, :type) in @anthropic_thinking_on_types or
-          enabled_budget?(budget_tokens)
-
-      merge_reasoning_shapes(
-        shape,
-        reasoning_shape(
-          mode_from_signals(enable?, disable?),
-          nil,
-          normalize_budget(budget_tokens),
-          enable? or disable?
-        )
-      )
+      merge_reasoning_shapes(shape, thinking_shape(additional_thinking, nil))
     end
   end
 
@@ -325,39 +289,25 @@ defmodule ReqLLM.Telemetry.Reasoning do
     effort =
       case google_thinking_level do
         nil ->
-          normalize_reasoning_effort(
-            opts[:reasoning_effort] ||
-              fetch_value(opts[:provider_options], :reasoning_effort)
-          )
+          requested_effort(opts)
 
         level ->
           thinking_level_to_effort(level)
       end
 
-    disable? = budget_tokens == 0 or effort == :none
-    enable? = enabled_budget?(budget_tokens) or effort in @canonical_reasoning_efforts
-
-    reasoning_shape(
-      mode_from_signals(enable?, disable?),
-      effort,
-      normalize_budget(budget_tokens),
-      enable? or disable?
-    )
+    effort_shape(effort, budget_tokens)
   end
+
+  defp alibaba_shape(enabled, budget),
+    do: signal_shape(enabled == true, enabled == false, nil, budget)
+
+  defp toggle_shape(type), do: signal_shape(type == "enabled", type == "disabled", nil, nil)
 
   defp normalize_alibaba_requested(opts) do
     provider_opts = opts[:provider_options] || []
     budget_tokens = first_present(opts, :thinking_budget, provider_opts, :thinking_budget)
     enabled? = first_present(opts, :enable_thinking, provider_opts, :enable_thinking)
-    disable? = enabled? == false or budget_tokens == 0
-    enable? = enabled? == true or enabled_budget?(budget_tokens)
-
-    reasoning_shape(
-      mode_from_signals(enable?, disable?),
-      nil,
-      normalize_budget(budget_tokens),
-      enable? or disable?
-    )
+    alibaba_shape(enabled?, budget_tokens)
   end
 
   defp normalize_thinking_toggle_requested(opts) do
@@ -365,43 +315,13 @@ defmodule ReqLLM.Telemetry.Reasoning do
       opts[:thinking] ||
         fetch_value(opts[:provider_options], :thinking)
 
-    disable? = fetch_value(thinking, :type) == "disabled"
-    enable? = fetch_value(thinking, :type) == "enabled"
-
-    reasoning_shape(mode_from_signals(enable?, disable?), nil, nil, enable? or disable?)
+    toggle_shape(fetch_value(thinking, :type))
   end
 
   defp normalize_zenmux_requested(opts) do
     provider_opts = opts[:provider_options] || []
     reasoning = opts[:reasoning] || fetch_value(provider_opts, :reasoning)
-
-    effort =
-      normalize_reasoning_effort(
-        opts[:reasoning_effort] || fetch_value(provider_opts, :reasoning_effort)
-      )
-
-    depth_effort =
-      normalize_reasoning_effort(fetch_value(reasoning, :depth))
-
-    disable? =
-      fetch_value(reasoning, :enable) == false or
-        effort == :none
-
-    enable? =
-      fetch_value(reasoning, :enable) == true or
-        depth_effort in @canonical_reasoning_efforts or
-        effort in @canonical_reasoning_efforts
-
-    effective_effort =
-      depth_effort ||
-        effort
-
-    reasoning_shape(
-      mode_from_signals(enable?, disable?),
-      effective_effort,
-      nil,
-      enable? or disable?
-    )
+    zenmux_shape(reasoning, requested_effort(opts))
   end
 
   defp normalize_effort_effective(body) when is_map(body) do
@@ -411,10 +331,7 @@ defmodule ReqLLM.Telemetry.Reasoning do
           fetch_value(body, :reasoning_effort)
       )
 
-    disable? = effort == :none
-    enable? = effort in @canonical_reasoning_efforts
-
-    reasoning_shape(mode_from_signals(enable?, disable?), effort, nil, enable? or disable?)
+    effort_shape(effort)
   end
 
   defp normalize_effort_effective(_body), do: disabled_reasoning_shape()
@@ -430,33 +347,25 @@ defmodule ReqLLM.Telemetry.Reasoning do
   end
 
   defp normalize_thinking_effective(body) when is_map(body) do
-    thinking = fetch_value(body, :thinking)
-    budget_tokens = fetch_value(thinking, :budget_tokens)
-
-    disable? =
-      fetch_value(thinking, :type) in @anthropic_thinking_off_types or
-        budget_tokens == 0
-
-    enable? =
-      fetch_value(thinking, :type) in @anthropic_thinking_on_types or
-        enabled_budget?(budget_tokens)
-
-    reasoning_shape(
-      mode_from_signals(enable?, disable?),
-      adaptive_thinking_effort(thinking, body),
-      normalize_budget(budget_tokens),
-      enable? or disable?
-    )
+    thinking_shape(fetch_value(body, :thinking), body)
   end
 
   defp normalize_thinking_effective(_body), do: disabled_reasoning_shape()
 
-  defp adaptive_thinking_effort(thinking, container) do
-    if fetch_value(thinking, :type) == "adaptive" do
-      container
-      |> fetch_value(:output_config, :effort)
-      |> normalize_reasoning_effort()
-    end
+  defp thinking_shape(thinking, container) do
+    type = fetch_value(thinking, :type)
+
+    effort =
+      if type == "adaptive" do
+        container |> fetch_value(:output_config, :effort) |> normalize_reasoning_effort()
+      end
+
+    signal_shape(
+      type in @anthropic_thinking_on_types,
+      type in @anthropic_thinking_off_types,
+      effort,
+      fetch_value(thinking, :budget_tokens)
+    )
   end
 
   defp normalize_platform_anthropic_effective(body) do
@@ -469,26 +378,7 @@ defmodule ReqLLM.Telemetry.Reasoning do
         fetch_value(body, :additionalModelRequestFields) ||
           fetch_value(body, :additional_model_request_fields)
 
-      thinking = fetch_value(fields, :thinking)
-      budget_tokens = fetch_value(thinking, :budget_tokens)
-
-      disable? =
-        fetch_value(thinking, :type) in @anthropic_thinking_off_types or
-          budget_tokens == 0
-
-      enable? =
-        fetch_value(thinking, :type) in @anthropic_thinking_on_types or
-          enabled_budget?(budget_tokens)
-
-      merge_reasoning_shapes(
-        shape,
-        reasoning_shape(
-          mode_from_signals(enable?, disable?),
-          adaptive_thinking_effort(thinking, fields),
-          normalize_budget(budget_tokens),
-          enable? or disable?
-        )
-      )
+      merge_reasoning_shapes(shape, thinking_shape(fetch_value(fields, :thinking), fields))
     end
   end
 
@@ -505,42 +395,23 @@ defmodule ReqLLM.Telemetry.Reasoning do
       effort = thinking_level_to_effort(thinking_level)
       reasoning_shape(:enabled, effort, nil, true)
     else
-      disable? = budget_tokens == 0
-      enable? = enabled_budget?(budget_tokens)
-
-      reasoning_shape(
-        mode_from_signals(enable?, disable?),
-        nil,
-        normalize_budget(budget_tokens),
-        enable? or disable?
-      )
+      signal_shape(false, false, nil, budget_tokens)
     end
   end
 
   defp normalize_google_effective(_body), do: disabled_reasoning_shape()
 
-  defp thinking_level_to_effort("minimal"), do: :minimal
-  defp thinking_level_to_effort("low"), do: :low
-  defp thinking_level_to_effort("medium"), do: :medium
-  defp thinking_level_to_effort("high"), do: :high
-  defp thinking_level_to_effort(:minimal), do: :minimal
-  defp thinking_level_to_effort(:low), do: :low
-  defp thinking_level_to_effort(:medium), do: :medium
-  defp thinking_level_to_effort(:high), do: :high
+  defp thinking_level_to_effort(level) when level in [:minimal, :low, :medium, :high], do: level
+
+  defp thinking_level_to_effort(level) when level in ["minimal", "low", "medium", "high"],
+    do: String.to_existing_atom(level)
+
   defp thinking_level_to_effort(_), do: nil
 
   defp normalize_alibaba_effective(body) when is_map(body) do
     enabled? = fetch_value(body, :enable_thinking)
     budget_tokens = fetch_value(body, :thinking_budget)
-    disable? = enabled? == false or budget_tokens == 0
-    enable? = enabled? == true or enabled_budget?(budget_tokens)
-
-    reasoning_shape(
-      mode_from_signals(enable?, disable?),
-      nil,
-      normalize_budget(budget_tokens),
-      enable? or disable?
-    )
+    alibaba_shape(enabled?, budget_tokens)
   end
 
   defp normalize_alibaba_effective(_body), do: disabled_reasoning_shape()
@@ -548,43 +419,31 @@ defmodule ReqLLM.Telemetry.Reasoning do
   defp normalize_thinking_toggle_effective(body) when is_map(body) do
     thinking = fetch_value(body, :thinking)
 
-    disable? = fetch_value(thinking, :type) == "disabled"
-    enable? = fetch_value(thinking, :type) == "enabled"
-
-    reasoning_shape(mode_from_signals(enable?, disable?), nil, nil, enable? or disable?)
+    toggle_shape(fetch_value(thinking, :type))
   end
 
   defp normalize_thinking_toggle_effective(_body), do: disabled_reasoning_shape()
 
   defp normalize_zenmux_effective(body) when is_map(body) do
-    reasoning = fetch_value(body, :reasoning)
-
-    direct_effort =
-      fetch_value(body, :reasoning_effort)
-      |> normalize_reasoning_effort()
-
-    depth_effort =
-      fetch_value(reasoning, :depth)
-      |> normalize_reasoning_effort()
-
-    disable? =
-      fetch_value(reasoning, :enable) == false or
-        direct_effort == :none
-
-    enable? =
-      fetch_value(reasoning, :enable) == true or
-        depth_effort in @canonical_reasoning_efforts or
-        direct_effort in @canonical_reasoning_efforts
-
-    reasoning_shape(
-      mode_from_signals(enable?, disable?),
-      depth_effort || direct_effort,
-      nil,
-      enable? or disable?
+    zenmux_shape(
+      fetch_value(body, :reasoning),
+      normalize_reasoning_effort(fetch_value(body, :reasoning_effort))
     )
   end
 
   defp normalize_zenmux_effective(_body), do: disabled_reasoning_shape()
+
+  defp zenmux_shape(reasoning, effort) do
+    depth = normalize_reasoning_effort(fetch_value(reasoning, :depth))
+    enabled = fetch_value(reasoning, :enable)
+    disable? = enabled == false or effort == :none
+
+    enable? =
+      enabled == true or depth in @canonical_reasoning_efforts or
+        effort in @canonical_reasoning_efforts
+
+    signal_shape(enable?, disable?, depth || effort, nil)
+  end
 
   defp reasoning_shape(mode, effort, budget_tokens, explicit?) do
     %{
@@ -596,27 +455,25 @@ defmodule ReqLLM.Telemetry.Reasoning do
   end
 
   defp disabled_reasoning_shape do
-    %{mode: :disabled, effort: nil, budget_tokens: nil, explicit?: false}
+    reasoning_shape(:disabled, nil, nil, false)
   end
 
   defp merge_reasoning_shapes(primary, secondary) do
     cond do
       primary.explicit? and primary.mode == :disabled -> primary
       secondary.explicit? and secondary.mode == :disabled -> secondary
-      primary.explicit? and primary.mode == :enabled -> primary
-      secondary.explicit? and secondary.mode == :enabled -> secondary
       primary.explicit? -> primary
       secondary.explicit? -> secondary
       true -> primary
     end
   end
 
-  defp mode_from_signals(enable?, disable?) do
-    cond do
-      disable? -> :disabled
-      enable? -> :enabled
-      true -> :disabled
-    end
+  defp signal_shape(enable?, disable?, effort, budget) do
+    disable? = disable? or budget == 0
+    budget = normalize_budget(budget)
+    enable? = enable? or not is_nil(budget)
+    mode = if enable? and not disable?, do: :enabled, else: :disabled
+    reasoning_shape(mode, effort, budget, enable? or disable?)
   end
 
   defp normalize_reasoning_effort(nil), do: nil
@@ -651,9 +508,6 @@ defmodule ReqLLM.Telemetry.Reasoning do
     do: budget_tokens
 
   defp normalize_budget(_budget_tokens), do: nil
-
-  defp enabled_budget?(budget) when is_integer(budget), do: budget > 0
-  defp enabled_budget?(_budget), do: false
 
   defp reasoning_supported?(model, operation) do
     operation in @reasoning_operations and ModelHelpers.reasoning_enabled?(model)

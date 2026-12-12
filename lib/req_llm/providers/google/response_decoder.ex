@@ -1,7 +1,7 @@
 defmodule ReqLLM.Providers.Google.ResponseDecoder do
   @moduledoc false
 
-  import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
+  import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1, maybe_put: 3]
   import ReqLLM.Providers.Google.ImageDecoder, only: [decode_image_response: 3]
   import ReqLLM.Providers.Google.ModelSupport, only: [gemini_3_or_later?: 1]
   import ReqLLM.Providers.Google.Options, only: [interactions_request?: 1]
@@ -192,7 +192,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
       if object_response_has_function_call?(body) do
         {:object_function_call, convert_google_to_openai_format(body)}
       else
-        {:object_json, convert_google_json_mode_to_openai_format(body)}
+        {:object_json, convert_google_to_openai_format(body, :json)}
       end
 
     {chunks, metadata} = OpenAIDecoder.buffered_output(openai_format, model)
@@ -207,109 +207,26 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
   end
 
   @doc false
-  def extract_grounding_metadata(%{"candidates" => [candidate | _]}) do
-    case candidate do
-      %{"groundingMetadata" => metadata} when is_map(metadata) ->
-        sources =
-          case metadata["groundingChunks"] do
-            chunks when is_list(chunks) ->
-              Enum.map(chunks, fn chunk ->
-                case chunk do
-                  %{"web" => %{"uri" => uri, "title" => title}} ->
-                    %{"uri" => uri, "title" => title}
+  def extract_grounding_metadata(%{"candidates" => [%{"groundingMetadata" => metadata} | _]})
+      when is_map(metadata) do
+    sources =
+      case metadata["groundingChunks"] do
+        chunks when is_list(chunks) ->
+          for %{"web" => %{"uri" => _} = web} <- chunks, do: Map.take(web, ["uri", "title"])
 
-                  %{"web" => %{"uri" => uri}} ->
-                    %{"uri" => uri}
+        _ ->
+          []
+      end
 
-                  _ ->
-                    nil
-                end
-              end)
-              |> Enum.reject(&is_nil/1)
-
-            _ ->
-              []
-          end
-
-        %{
-          "grounding_metadata" => metadata,
-          "sources" => sources
-        }
-
-      _ ->
-        nil
-    end
+    %{"grounding_metadata" => metadata, "sources" => sources}
   end
 
   def extract_grounding_metadata(_), do: nil
 
-  defp convert_google_to_openai_format(%{"candidates" => candidates} = body) do
-    choice =
-      case List.first(candidates) do
-        %{"content" => %{"parts" => parts}} = candidate ->
-          {content_parts, has_thinking?} = convert_google_parts_to_content(parts)
-          tool_calls = extract_tool_calls(parts)
-          reasoning_details = extract_reasoning_details_from_parts(parts)
+  defp convert_google_to_openai_format(body, mode \\ :chat)
 
-          message =
-            if has_thinking? or tool_calls != [] do
-              %{
-                "role" => "assistant",
-                "content" => content_parts
-              }
-            else
-              text_content =
-                content_parts
-                |> Enum.filter(&(&1["type"] == "text"))
-                |> Enum.map_join("", & &1["text"])
-
-              %{
-                "role" => "assistant",
-                "content" => text_content
-              }
-            end
-
-          message =
-            case tool_calls do
-              [] -> message
-              _ -> Map.put(message, "tool_calls", tool_calls)
-            end
-
-          message =
-            case reasoning_details do
-              [] -> message
-              details -> Map.put(message, "reasoning_details", details)
-            end
-
-          finish_reason =
-            case {tool_calls, candidate["finishReason"]} do
-              {[_ | _], "STOP"} -> "tool_calls"
-              {_, reason} -> ReqLLM.Provider.FinishReason.normalize(:gemini, reason)
-            end
-
-          %{
-            "message" => message,
-            "finish_reason" => finish_reason
-          }
-
-        %{"content" => content, "finishReason" => finish_reason} when is_map(content) ->
-          %{
-            "message" => %{"role" => "assistant", "content" => ""},
-            "finish_reason" => ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason)
-          }
-
-        %{"finishReason" => finish_reason} when is_binary(finish_reason) ->
-          %{
-            "message" => %{"role" => "assistant", "content" => ""},
-            "finish_reason" => ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason)
-          }
-
-        _ ->
-          %{
-            "message" => %{"role" => "assistant", "content" => ""},
-            "finish_reason" => "stop"
-          }
-      end
+  defp convert_google_to_openai_format(%{"candidates" => candidates} = body, mode) do
+    choice = google_choice(List.first(candidates), mode)
 
     %{
       "id" => body["id"] || "google-#{System.unique_integer([:positive])}",
@@ -318,75 +235,82 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
     }
   end
 
-  defp convert_google_to_openai_format(body) when is_map(body), do: body
-  defp convert_google_to_openai_format(_body), do: %{}
+  defp convert_google_to_openai_format(body, _) when is_map(body), do: body
+  defp convert_google_to_openai_format(_body, _), do: %{}
 
-  # Non-streaming counterpart of put_raw_finish_meta/3. Normalization collapses
-  # the abort reasons into "error" (or, before the clause above, into "stop"),
-  # so without this the caller cannot tell UNEXPECTED_TOOL_CALL from any other
-  # failure on this path — the streaming path has carried the raw value since
-  # the finish-reason-preservation commit.
-  def put_raw_finish_provider_meta(%ReqLLM.Response{} = response, body) when is_map(body) do
-    case body do
-      %{"candidates" => [%{"finishReason" => raw} | _]} when is_binary(raw) ->
-        meta = Map.put(response.provider_meta, "finish_reason_raw", raw)
+  defp google_choice(%{"content" => %{"parts" => parts}} = candidate, :chat) do
+    {content_parts, has_thinking?} = convert_google_parts_to_content(parts)
+    tool_calls = extract_tool_calls(parts)
+    reasoning_details = extract_reasoning_details_from_parts(parts)
 
-        meta =
-          case body do
-            %{"candidates" => [%{"finishMessage" => message} | _]} when is_binary(message) ->
-              Map.put(meta, "finish_message", message)
+    content =
+      if has_thinking? or tool_calls != [],
+        do: content_parts,
+        else: Enum.map_join(content_parts, "", & &1["text"])
 
-            _ ->
-              meta
-          end
+    message =
+      %{"role" => "assistant", "content" => content}
+      |> maybe_put("tool_calls", if(tool_calls != [], do: tool_calls))
+      |> maybe_put("reasoning_details", if(reasoning_details != [], do: reasoning_details))
 
-        %{response | provider_meta: meta}
-
-      _ ->
-        response
-    end
-  end
-
-  defp convert_google_json_mode_to_openai_format(%{"candidates" => candidates} = body) do
-    choice =
-      case List.first(candidates) do
-        %{"content" => %{"parts" => parts}} = candidate ->
-          json_text =
-            parts
-            |> Enum.filter(&Map.has_key?(&1, "text"))
-            |> Enum.map_join("", & &1["text"])
-
-          %{
-            "message" => %{
-              "role" => "assistant",
-              "content" => json_text
-            },
-            "finish_reason" =>
-              ReqLLM.Provider.FinishReason.normalize(:gemini, candidate["finishReason"])
-          }
-
-        %{"finishReason" => finish_reason} when is_binary(finish_reason) ->
-          %{
-            "message" => %{"role" => "assistant", "content" => ""},
-            "finish_reason" => ReqLLM.Provider.FinishReason.normalize(:gemini, finish_reason)
-          }
-
-        _ ->
-          %{
-            "message" => %{"role" => "assistant", "content" => ""},
-            "finish_reason" => "stop"
-          }
+    finish_reason =
+      case {tool_calls, candidate["finishReason"]} do
+        {[_ | _], "STOP"} -> "tool_calls"
+        {_, reason} -> ReqLLM.Provider.FinishReason.normalize(:gemini, reason)
       end
 
     %{
-      "id" => body["id"] || "google-#{System.unique_integer([:positive])}",
-      "choices" => [choice],
-      "usage" => convert_google_usage(body["usageMetadata"])
+      "message" => message,
+      "finish_reason" => finish_reason
     }
   end
 
-  defp convert_google_json_mode_to_openai_format(body) when is_map(body), do: body
-  defp convert_google_json_mode_to_openai_format(_body), do: %{}
+  defp google_choice(%{"content" => %{"parts" => parts}} = candidate, :json) do
+    json_text =
+      parts
+      |> Enum.filter(&Map.has_key?(&1, "text"))
+      |> Enum.map_join("", & &1["text"])
+
+    %{
+      "message" => %{
+        "role" => "assistant",
+        "content" => json_text
+      },
+      "finish_reason" =>
+        ReqLLM.Provider.FinishReason.normalize(:gemini, candidate["finishReason"])
+    }
+  end
+
+  defp google_choice(%{"content" => content, "finishReason" => reason}, :chat)
+       when is_map(content),
+       do: empty_choice(ReqLLM.Provider.FinishReason.normalize(:gemini, reason))
+
+  defp google_choice(%{"finishReason" => reason}, _) when is_binary(reason),
+    do: empty_choice(ReqLLM.Provider.FinishReason.normalize(:gemini, reason))
+
+  defp google_choice(_, _), do: empty_choice("stop")
+
+  defp empty_choice(reason) do
+    %{"message" => %{"role" => "assistant", "content" => ""}, "finish_reason" => reason}
+  end
+
+  # Normalization can map several provider failures to the same finish reason.
+  def put_raw_finish_provider_meta(%ReqLLM.Response{} = response, %{
+        "candidates" => [%{"finishReason" => raw} = candidate | _]
+      })
+      when is_binary(raw) do
+    message = candidate["finishMessage"]
+
+    meta =
+      response.provider_meta
+      |> Map.put("finish_reason_raw", raw)
+      |> maybe_put("finish_message", if(is_binary(message), do: message))
+
+    %{response | provider_meta: meta}
+  end
+
+  def put_raw_finish_provider_meta(%ReqLLM.Response{} = response, body) when is_map(body),
+    do: response
 
   defp object_response_has_function_call?(body) do
     body
@@ -450,10 +374,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
         }
       }
 
-      case Map.get(part, "thoughtSignature") do
-        nil -> tc
-        sig -> Map.put(tc, "thought_signature", sig)
-      end
+      maybe_put(tc, "thought_signature", Map.get(part, "thoughtSignature"))
     end
   end
 
@@ -474,12 +395,10 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
     end)
   end
 
-  defp extract_reasoning_details_from_openai_format(%{"choices" => [first_choice | _]}) do
-    case first_choice do
-      %{"message" => %{"reasoning_details" => details}} when is_list(details) -> details
-      _ -> nil
-    end
-  end
+  defp extract_reasoning_details_from_openai_format(%{
+         "choices" => [%{"message" => %{"reasoning_details" => details}} | _]
+       })
+       when is_list(details), do: details
 
   defp extract_reasoning_details_from_openai_format(_), do: nil
 end

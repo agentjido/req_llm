@@ -25,16 +25,9 @@ defmodule ReqLLM.Providers.OpenAI.ChatAPI.Request do
       _ ->
         body
         |> add_token_limits(model_name, request_options)
-        |> add_stream_options(request_options)
-        |> add_reasoning_effort(request_options)
-        |> add_service_tier(request_options)
-        |> add_prompt_cache_options(request_options)
-        |> add_verbosity(request_options)
-        |> add_response_format(request_options)
-        |> add_parallel_tool_calls(request_options)
-        |> add_logprobs(request_options)
-        |> add_audio_output(request_options)
-        |> add_web_search_options(request_options)
+        |> AdapterHelpers.add_stream_options(request_options)
+        |> maybe_put(:reasoning_effort, request_options[:reasoning_effort])
+        |> add_provider_options(request_options)
         |> AdapterHelpers.translate_tool_choice_format()
         |> AdapterHelpers.add_strict_to_tools()
     end
@@ -76,43 +69,28 @@ defmodule ReqLLM.Providers.OpenAI.ChatAPI.Request do
   defp completion_token_limit_model?(<<"o4", _::binary>>), do: true
   defp completion_token_limit_model?(_model_name), do: false
 
-  defp add_stream_options(body, request_options) do
-    if request_options[:stream] do
-      maybe_put(body, :stream_options, %{include_usage: true})
-    else
-      body
-    end
-  end
-
-  defp add_reasoning_effort(body, request_options) do
-    maybe_put(body, :reasoning_effort, request_options[:reasoning_effort])
-  end
-
-  defp add_service_tier(body, request_options) do
-    provider_options = provider_options(request_options)
-    service_tier = request_options[:service_tier] || provider_options[:service_tier]
-    maybe_put(body, :service_tier, service_tier)
-  end
-
-  defp add_prompt_cache_options(body, request_options) do
-    provider_options = provider_options(request_options)
+  defp add_provider_options(body, opts) do
+    provider = provider_options(opts)
 
     body
-    |> maybe_put(:prompt_cache_key, provider_options[:prompt_cache_key])
-    |> maybe_put(:prompt_cache_options, provider_options[:prompt_cache_options])
-  end
-
-  defp add_verbosity(body, request_options) do
-    provider_options = provider_options(request_options)
-    maybe_put(body, :verbosity, normalize_verbosity(provider_options[:verbosity]))
+    |> maybe_put(:service_tier, opts[:service_tier] || provider[:service_tier])
+    |> maybe_put(:prompt_cache_key, provider[:prompt_cache_key])
+    |> maybe_put(:prompt_cache_options, provider[:prompt_cache_options])
+    |> maybe_put(:verbosity, normalize_verbosity(provider[:verbosity]))
+    |> add_response_format(provider)
+    |> AdapterHelpers.add_parallel_tool_calls(opts, provider)
+    |> maybe_put(:logprobs, provider[:openai_logprobs])
+    |> maybe_put(:top_logprobs, provider[:openai_top_logprobs])
+    |> maybe_put(:modalities, opts[:modalities] || provider[:modalities])
+    |> maybe_put(:audio, opts[:audio] || provider[:audio])
+    |> add_web_search_options(opts, provider)
   end
 
   defp normalize_verbosity(nil), do: nil
   defp normalize_verbosity(verbosity) when is_atom(verbosity), do: Atom.to_string(verbosity)
   defp normalize_verbosity(verbosity) when is_binary(verbosity), do: verbosity
 
-  defp add_response_format(body, request_options) do
-    provider_options = provider_options(request_options)
+  defp add_response_format(body, provider_options) do
     response_format = provider_options[:response_format]
 
     normalized =
@@ -134,34 +112,8 @@ defmodule ReqLLM.Providers.OpenAI.ChatAPI.Request do
     |> maybe_put(:response_format, normalized)
   end
 
-  defp add_parallel_tool_calls(body, request_options) do
-    provider_options = provider_options(request_options)
-    AdapterHelpers.add_parallel_tool_calls(body, request_options, provider_options)
-  end
-
-  defp add_logprobs(body, request_options) do
-    provider_options = provider_options(request_options)
-
-    body
-    |> maybe_put(:logprobs, provider_options[:openai_logprobs])
-    |> maybe_put(:top_logprobs, provider_options[:openai_top_logprobs])
-  end
-
-  defp add_audio_output(body, request_options) do
-    provider_options = provider_options(request_options)
-
-    body
-    |> maybe_put(:modalities, request_options[:modalities] || provider_options[:modalities])
-    |> maybe_put(:audio, request_options[:audio] || provider_options[:audio])
-  end
-
-  # `web_search_options` is how Chat Completions enables web search (the Responses
-  # API takes a tool instead). An empty map is meaningful — it selects OpenAI's
-  # defaults — so normalize to a map rather than relying on `maybe_put/3`, which
-  # would keep `%{}` but drop a `[]` keyword list.
-  defp add_web_search_options(body, request_options) do
-    provider_options = provider_options(request_options)
-
+  # An empty map selects the default Chat Completions web search settings.
+  defp add_web_search_options(body, request_options, provider_options) do
     case request_options[:web_search_options] || provider_options[:web_search_options] do
       nil -> body
       options when is_map(options) -> Map.put(body, :web_search_options, options)

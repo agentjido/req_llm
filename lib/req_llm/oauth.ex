@@ -93,6 +93,71 @@ defmodule ReqLLM.OAuth do
     end
   end
 
+  @doc false
+  @spec refresh_token(String.t(), keyword(), keyword() | map()) ::
+          {:ok, map()} | {:error, String.t()}
+  def refresh_token(provider, request_opts, opts) do
+    case post_token(request_opts, opts) do
+      {:ok, %Response{status: status, body: body}} when status in 200..299 ->
+        decode_refresh_body(provider, body)
+
+      {:ok, %Response{status: status, body: body}} ->
+        {:error, refresh_error(provider, status, body)}
+
+      {:error, exception} ->
+        {:error, "#{provider} OAuth refresh failed: #{Exception.message(exception)}"}
+    end
+  end
+
+  defp decode_refresh_body(provider, body) do
+    payload = refresh_payload(body)
+    access_token = payload["access_token"]
+    refresh_token = payload["refresh_token"]
+    expires_in = payload["expires_in"]
+
+    cond do
+      blank?(access_token) ->
+        {:error, "#{provider} OAuth refresh response did not include access_token"}
+
+      blank?(refresh_token) ->
+        {:error, "#{provider} OAuth refresh response did not include refresh_token"}
+
+      not is_number(expires_in) ->
+        {:error, "#{provider} OAuth refresh response did not include expires_in"}
+
+      true ->
+        {:ok,
+         %{
+           "type" => "oauth",
+           "access" => access_token,
+           "refresh" => refresh_token,
+           "expires" => System.system_time(:millisecond) + round(expires_in * 1000)
+         }}
+    end
+  end
+
+  defp refresh_payload(body) when is_map(body), do: body
+
+  defp refresh_payload(body) when is_binary(body) do
+    case Jason.decode(body) do
+      {:ok, payload} -> payload
+      {:error, _error} -> %{}
+    end
+  end
+
+  defp refresh_payload(_body), do: %{}
+
+  defp refresh_error(provider, status, body) do
+    reason = "#{provider} OAuth refresh failed with status #{status}"
+
+    case refresh_payload(body) do
+      %{"error" => %{"message" => message}} when is_binary(message) -> "#{reason}: #{message}"
+      %{"error" => message} when is_binary(message) -> "#{reason}: #{message}"
+      %{"message" => message} when is_binary(message) -> "#{reason}: #{message}"
+      _ -> reason
+    end
+  end
+
   defp validate_http_options(opts) when is_list(opts) do
     if Keyword.keyword?(opts) do
       check_allowed_http_options(opts)

@@ -4,6 +4,31 @@ defmodule ReqLLM.TelemetryProviderTest do
   alias ReqLLM.HTTP.Request
   alias ReqLLM.Telemetry
 
+  test "zero budgets and explicit disable take priority over positive reasoning signals" do
+    model = %LLMDB.Model{
+      provider: :openai,
+      id: "gpt-5",
+      capabilities: %{reasoning: %{enabled: true}}
+    }
+
+    for {contract, opts} <- [
+          {:google_budget, [google_thinking_budget: 0, reasoning_effort: :high]},
+          {:alibaba_thinking, [enable_thinking: true, thinking_budget: 0]},
+          {:platform_anthropic, [thinking: %{type: "disabled"}, reasoning_token_budget: 100]},
+          {:zenmux_reasoning, [reasoning: %{enable: false, depth: "high"}]}
+        ] do
+      requested = Telemetry.Reasoning.requested_reasoning(model, :chat, opts, contract)
+      assert requested.requested_mode == :disabled, inspect(contract)
+      refute requested.requested?
+    end
+
+    fields = %{"thinking" => %{"type" => "adaptive"}, "output_config" => %{"effort" => "high"}}
+    body = %{"additionalModelRequestFields" => fields}
+    effective = Telemetry.Reasoning.effective_reasoning(model, :chat, body, :platform_anthropic)
+    assert effective.effective?
+    assert effective.effective_effort == :high
+  end
+
   @reasoning_cases [
     %{
       name: "OpenAI Responses",

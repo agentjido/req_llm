@@ -120,10 +120,7 @@ defmodule ReqLLM.Compaction do
   end
 
   def compact_context(_model_spec, _messages, other) do
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter: "opts: expected a keyword list, got: #{inspect(other)}"
-     )}
+    Operation.invalid_options(other)
   end
 
   @doc """

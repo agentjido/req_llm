@@ -126,10 +126,7 @@ defmodule ReqLLM.Rerank do
   end
 
   def rerank(_model_spec, other) do
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter: "opts: expected a keyword list, got: #{inspect(other)}"
-     )}
+    Operation.invalid_options(other)
   end
 
   @doc """

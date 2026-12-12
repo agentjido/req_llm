@@ -190,11 +190,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
   Arguments can be maps (encoded to JSON) or JSON strings (passed through).
   """
   @spec normalize_tool_calls([map() | ToolCall.t()]) :: [ToolCall.t()]
-  def normalize_tool_calls(tool_calls) when is_list(tool_calls) do
-    normalize_tool_calls(tool_calls, :stream)
-  end
-
-  def normalize_tool_calls(_), do: []
+  def normalize_tool_calls(tool_calls), do: normalize_tool_calls(tool_calls, :stream)
 
   defp normalize_tool_calls(tool_calls, source) when is_list(tool_calls) do
     Enum.map(tool_calls, &normalize_tool_call(&1, source))
@@ -204,28 +200,19 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
 
   defp normalize_tool_call(%ToolCall{} = call, _source), do: call
 
-  defp normalize_tool_call(%{id: id, name: name, arguments: args} = m, source) do
+  defp normalize_tool_call(raw, source) when is_map(raw) do
+    {id, name, args} =
+      case raw do
+        %{id: id, name: name, arguments: args} -> {id, name, args}
+        %{"id" => id, "name" => name, "arguments" => args} -> {id, name, args}
+        _ -> {raw[:id], raw[:name], raw[:arguments]}
+      end
+
     constructor =
-      if ToolCall.flagged_builtin?(m), do: &ToolCall.new_builtin/3, else: &ToolCall.new/3
+      if ToolCall.flagged_builtin?(raw), do: &ToolCall.new_builtin/3, else: &ToolCall.new/3
 
     constructor.(id, name, encode_tool_args(args))
-    |> put_tool_call_metadata(m, source)
-  end
-
-  defp normalize_tool_call(%{"id" => id, "name" => name, "arguments" => args} = m, source) do
-    constructor =
-      if ToolCall.flagged_builtin?(m), do: &ToolCall.new_builtin/3, else: &ToolCall.new/3
-
-    constructor.(id, name, encode_tool_args(args))
-    |> put_tool_call_metadata(m, source)
-  end
-
-  defp normalize_tool_call(other, source) when is_map(other) do
-    constructor =
-      if ToolCall.flagged_builtin?(other), do: &ToolCall.new_builtin/3, else: &ToolCall.new/3
-
-    constructor.(other[:id], other[:name], encode_tool_args(other[:arguments]))
-    |> put_tool_call_metadata(other, source)
+    |> put_tool_call_metadata(raw, source)
   end
 
   # Buffered responses keep only the markers the caller acts on: the

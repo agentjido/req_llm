@@ -11,8 +11,7 @@ defmodule ReqLLM.Providers.Google.ModelSupport do
       :low -> 4_096
       :medium -> 8_192
       :high -> 16_384
-      :xhigh -> 32_768
-      :max -> 32_768
+      top when top in [:xhigh, :max] -> 32_768
       budget when is_integer(budget) -> budget
       _ -> 8_192
     end
@@ -27,30 +26,22 @@ defmodule ReqLLM.Providers.Google.ModelSupport do
     |> ReqLLM.Provider.Reasoning.normalize_effort()
     |> case do
       :none -> :minimal
-      :minimal -> :minimal
-      :low -> :low
-      :medium -> :medium
-      :high -> :high
-      :xhigh -> xhigh_target
-      :max -> xhigh_target
+      same when same in [:minimal, :low, :medium, :high] -> same
+      top when top in [:xhigh, :max] -> xhigh_target
       _ -> :medium
     end
-    |> closest_supported_thinking_level(model)
+    |> closest_supported_thinking_level(supported)
   end
 
-  defp closest_supported_thinking_level(level, model) do
-    case supported_thinking_levels(model) do
-      [] ->
-        level
+  defp closest_supported_thinking_level(level, []), do: level
 
-      supported_levels ->
-        requested_rank = Map.fetch!(@thinking_level_ranks, level)
+  defp closest_supported_thinking_level(level, supported) do
+    requested_rank = Map.fetch!(@thinking_level_ranks, level)
 
-        Enum.min_by(supported_levels, fn supported_level ->
-          supported_rank = Map.fetch!(@thinking_level_ranks, supported_level)
-          {abs(supported_rank - requested_rank), supported_rank}
-        end)
-    end
+    Enum.min_by(supported, fn choice ->
+      rank = Map.fetch!(@thinking_level_ranks, choice)
+      {abs(rank - requested_rank), rank}
+    end)
   end
 
   @doc false
@@ -93,6 +84,8 @@ defmodule ReqLLM.Providers.Google.ModelSupport do
     |> Enum.uniq()
   end
 
+  @three_levels ~w(gemini-4-carbon gemini-4-argon gemini-3.8-flash gemini-3.7-flash gemini-3.1-pro gemini-2.5-pro)
+
   defp known_thinking_levels(%LLMDB.Model{} = model) do
     [model.provider_model_id, model.model, model.id]
     |> Enum.find_value([], &known_thinking_levels/1)
@@ -103,12 +96,7 @@ defmodule ReqLLM.Providers.Google.ModelSupport do
 
     cond do
       model_name_matches?(model_name, "gemini-4-hydrogen") -> [:low, :medium, :high, :xhigh]
-      model_name_matches?(model_name, "gemini-4-carbon") -> [:low, :medium, :high]
-      model_name_matches?(model_name, "gemini-4-argon") -> [:low, :medium, :high]
-      model_name_matches?(model_name, "gemini-3.8-flash") -> [:low, :medium, :high]
-      model_name_matches?(model_name, "gemini-3.7-flash") -> [:low, :medium, :high]
-      model_name_matches?(model_name, "gemini-3.1-pro") -> [:low, :medium, :high]
-      model_name_matches?(model_name, "gemini-2.5-pro") -> [:low, :medium, :high]
+      Enum.any?(@three_levels, &model_name_matches?(model_name, &1)) -> [:low, :medium, :high]
       true -> nil
     end
   end
@@ -130,17 +118,7 @@ defmodule ReqLLM.Providers.Google.ModelSupport do
   end
 
   @doc false
-  def get_nested(value, []), do: value
-
-  def get_nested(value, [key | rest]) when is_map(value) do
-    cond do
-      Map.has_key?(value, key) -> get_nested(Map.get(value, key), rest)
-      Map.has_key?(value, to_string(key)) -> get_nested(Map.get(value, to_string(key)), rest)
-      true -> nil
-    end
-  end
-
-  def get_nested(_value, _path), do: nil
+  defdelegate get_nested(value, path), to: ReqLLM.MapAccess
 
   def supports_xhigh_thinking?(%LLMDB.Model{} = model) do
     case supported_thinking_levels(model) do
@@ -158,49 +136,32 @@ defmodule ReqLLM.Providers.Google.ModelSupport do
 
   def supports_xhigh_thinking?(_), do: false
 
-  defp known_pre_gemini_4?(%LLMDB.Model{} = model) do
-    [model.provider_model_id, model.model, model.id, model.family]
-    |> Enum.any?(&known_pre_gemini_4?/1)
-  end
-
-  defp known_pre_gemini_4?(id) when is_binary(id) do
-    case Regex.run(~r/^gemini-(\d+)/, google_model_name(id)) do
-      [_, major] -> String.to_integer(major) < 4
-      _ -> false
-    end
-  end
-
-  defp known_pre_gemini_4?(_), do: false
+  defp known_pre_gemini_4?(model), do: matches_version?(model, &(&1 < 4))
 
   @doc false
-  def legacy_gemini_version?(%LLMDB.Model{} = model) do
-    [model.provider_model_id, model.model, model.id, model.family]
-    |> Enum.any?(&legacy_gemini_version?/1)
-  end
-
-  def legacy_gemini_version?(id) when is_binary(id) do
-    case Regex.run(~r/^gemini-(\d+)/, google_model_name(id)) do
-      [_, major] -> String.to_integer(major) < 3
-      _ -> false
-    end
-  end
-
-  def legacy_gemini_version?(_), do: false
+  def legacy_gemini_version?(model), do: matches_version?(model, &(&1 < 3))
 
   @doc false
-  def gemini_3_family?(%LLMDB.Model{} = model) do
-    [model.provider_model_id, model.model, model.id, model.family]
-    |> Enum.any?(&gemini_3_family?/1)
+  def gemini_3_family?(model), do: matches_version?(model, &(&1 == 3))
+
+  @doc false
+  def gemini_3_or_later?(model), do: matches_version?(model, &(&1 >= 3))
+
+  defp matches_version?(%LLMDB.Model{} = model, predicate) do
+    Enum.any?(
+      [model.provider_model_id, model.model, model.id, model.family],
+      &matches_version?(&1, predicate)
+    )
   end
 
-  def gemini_3_family?(id) when is_binary(id) do
+  defp matches_version?(id, predicate) when is_binary(id) do
     case Regex.run(~r/^gemini-(\d+)/, google_model_name(id)) do
-      [_, major] -> String.to_integer(major) == 3
+      [_, major] -> predicate.(String.to_integer(major))
       _ -> false
     end
   end
 
-  def gemini_3_family?(_), do: false
+  defp matches_version?(_, _), do: false
 
   @doc false
   def modern_gemini_parameters?(%LLMDB.Model{} = model) do
@@ -226,21 +187,6 @@ defmodule ReqLLM.Providers.Google.ModelSupport do
   end
 
   def modern_gemini_parameters?(_), do: false
-
-  @doc false
-  def gemini_3_or_later?(%LLMDB.Model{} = model) do
-    [model.provider_model_id, model.model, model.id, model.family]
-    |> Enum.any?(&gemini_3_or_later?/1)
-  end
-
-  def gemini_3_or_later?(id) when is_binary(id) do
-    case Regex.run(~r/^gemini-(\d+)/, google_model_name(id)) do
-      [_, major] -> String.to_integer(major) >= 3
-      _ -> false
-    end
-  end
-
-  def gemini_3_or_later?(_), do: false
 
   @doc false
   def imagen_model_id?(id) when is_binary(id), do: String.contains?(id, "imagen")

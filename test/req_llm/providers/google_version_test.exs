@@ -5,6 +5,31 @@ defmodule ReqLLM.Providers.GoogleVersionTest do
 
   use ExUnit.Case, async: true
 
+  alias ReqLLM.Providers.Google.ModelSupport
+
+  test "family hints affect the major version but do not select modern parameters" do
+    model = %LLMDB.Model{provider: :google, id: "custom", family: "gemini-3.8-flash"}
+    assert ModelSupport.gemini_3_family?(model)
+    assert ModelSupport.gemini_3_or_later?(model)
+    refute ModelSupport.legacy_gemini_version?(model)
+    refute ModelSupport.modern_gemini_parameters?(model)
+
+    assert ModelSupport.modern_gemini_parameters?(%{
+             model
+             | provider_model_id: "models/gemini-3.8-flash"
+           })
+  end
+
+  test "an explicit capability key wins even if its value is nil or false" do
+    for value <- [nil, false] do
+      caps = %{"reasoning" => true, reasoning: value}
+      assert ModelSupport.get_nested(caps, [:reasoning]) == value
+    end
+
+    assert ModelSupport.get_nested(%{reasoning: %{"effort" => :low}}, [:reasoning, :effort]) ==
+             :low
+  end
+
   describe "API version validation" do
     test "rejects v1 with grounding enabled" do
       result =

@@ -309,7 +309,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
         final_opts
         |> ProviderRequest.build_transport_options(Map.delete(http_options_map, :params), timeout)
         |> Map.merge(metadata_options)
-        |> maybe_put_json_option(body_map)
+        |> Utils.maybe_put(:json, body_map)
 
       private =
         %{
@@ -326,7 +326,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
           req_llm_pricing_context: Keyword.get(final_opts, :pricing_context),
           fixture: Keyword.get(final_opts, :fixture)
         }
-        |> maybe_put_canonical_json(body_map)
+        |> Utils.maybe_put(:llm_canonical_json, body_map)
 
       request =
         HTTPRequest.new(
@@ -440,47 +440,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   def get(interaction_id, opts) when is_binary(interaction_id) and is_list(opts) do
-    with {:ok, normalized_opts} <- normalize_http_opts(opts),
-         :ok <- validate_non_empty_interaction_id(interaction_id),
-         {:ok, model} <- resolve_lifecycle_model(normalized_opts),
-         path = "/interactions/#{Helpers.encode_path_segment(interaction_id)}",
-         {:ok, %HTTPResponse{status: status, body: body}} when status in 200..299 <-
-           execute_lifecycle_request(
-             :get,
-             path,
-             model,
-             normalized_opts,
-             interaction_id,
-             :interactions_get
-           ) do
-      case Utils.ensure_parsed_body(body) do
-        %{} = parsed ->
-          context = Keyword.get(normalized_opts, :context) || %Context{messages: []}
-          effective_model = resolve_lifecycle_model_from_body(normalized_opts, parsed, model)
-          Decoder.decode_interaction_body(parsed, effective_model, context, normalized_opts)
-
-        other ->
-          {:error,
-           ResponseError.exception(
-             reason: "Unexpected non-JSON-object response from Google Interactions API",
-             status: status,
-             response_body: other
-           )}
-      end
-    else
-      {:ok, %HTTPResponse{status: status, body: body}} ->
-        parsed = Utils.ensure_parsed_body(body)
-
-        {:error,
-         ResponseError.exception(
-           reason: Decoder.extract_http_error_reason(parsed, "Failed to retrieve interaction"),
-           status: status,
-           response_body: parsed
-         )}
-
-      {:error, reason} ->
-        {:error, sanitize_lifecycle_error("Failed to retrieve interaction", reason)}
-    end
+    lifecycle_request(:interactions_get, interaction_id, opts)
   end
 
   @doc """
@@ -495,47 +455,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   def cancel(interaction_id, opts) when is_binary(interaction_id) and is_list(opts) do
-    with {:ok, normalized_opts} <- normalize_http_opts(opts),
-         :ok <- validate_non_empty_interaction_id(interaction_id),
-         {:ok, model} <- resolve_lifecycle_model(normalized_opts),
-         path = "/interactions/#{Helpers.encode_path_segment(interaction_id)}/cancel",
-         {:ok, %HTTPResponse{status: status, body: body}} when status in 200..299 <-
-           execute_lifecycle_request(
-             :post,
-             path,
-             model,
-             normalized_opts,
-             interaction_id,
-             :interactions_cancel
-           ) do
-      case Utils.ensure_parsed_body(body) do
-        %{} = parsed ->
-          context = Keyword.get(normalized_opts, :context) || %Context{messages: []}
-          effective_model = resolve_lifecycle_model_from_body(normalized_opts, parsed, model)
-          Decoder.decode_interaction_body(parsed, effective_model, context, normalized_opts)
-
-        other ->
-          {:error,
-           ResponseError.exception(
-             reason: "Unexpected non-JSON-object response from Google Interactions API",
-             status: status,
-             response_body: other
-           )}
-      end
-    else
-      {:ok, %HTTPResponse{status: status, body: body}} ->
-        parsed = Utils.ensure_parsed_body(body)
-
-        {:error,
-         ResponseError.exception(
-           reason: Decoder.extract_http_error_reason(parsed, "Failed to cancel interaction"),
-           status: status,
-           response_body: parsed
-         )}
-
-      {:error, reason} ->
-        {:error, sanitize_lifecycle_error("Failed to cancel interaction", reason)}
-    end
+    lifecycle_request(:interactions_cancel, interaction_id, opts)
   end
 
   @doc """
@@ -549,34 +469,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   def delete(interaction_id, opts) when is_binary(interaction_id) and is_list(opts) do
-    with {:ok, normalized_opts} <- normalize_http_opts(opts),
-         :ok <- validate_non_empty_interaction_id(interaction_id),
-         {:ok, model} <- resolve_lifecycle_model(normalized_opts),
-         path = "/interactions/#{Helpers.encode_path_segment(interaction_id)}",
-         {:ok, %HTTPResponse{status: status}} when status in 200..299 <-
-           execute_lifecycle_request(
-             :delete,
-             path,
-             model,
-             normalized_opts,
-             interaction_id,
-             :interactions_delete
-           ) do
-      :ok
-    else
-      {:ok, %HTTPResponse{status: status, body: body}} ->
-        parsed = Utils.ensure_parsed_body(body)
-
-        {:error,
-         ResponseError.exception(
-           reason: Decoder.extract_http_error_reason(parsed, "Failed to delete interaction"),
-           status: status,
-           response_body: parsed
-         )}
-
-      {:error, reason} ->
-        {:error, sanitize_lifecycle_error("Failed to delete interaction", reason)}
-    end
+    lifecycle_request(:interactions_delete, interaction_id, opts)
   end
 
   @doc """
@@ -996,16 +889,51 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     end
   end
 
-  defp execute_lifecycle_request(
-         method,
-         path,
-         model,
-         opts,
-         interaction_id,
-         lifecycle_operation
-       ) do
-    request_opts = Keyword.put_new(opts, :interaction_id, interaction_id)
+  defp lifecycle_request(operation, id, opts) do
+    {method, suffix, message} =
+      case operation do
+        :interactions_get -> {:get, "", "Failed to retrieve interaction"}
+        :interactions_cancel -> {:post, "/cancel", "Failed to cancel interaction"}
+        :interactions_delete -> {:delete, "", "Failed to delete interaction"}
+      end
 
+    with {:ok, opts} <- normalize_http_opts(opts),
+         :ok <- validate_non_empty_interaction_id(id),
+         {:ok, model} <- resolve_lifecycle_model(opts),
+         path = "/interactions/#{Helpers.encode_path_segment(id)}#{suffix}",
+         request_opts = Keyword.put_new(opts, :interaction_id, id),
+         {:ok, %HTTPResponse{status: status, body: body}} when status in 200..299 <-
+           execute_lifecycle_request(method, path, model, request_opts, operation) do
+      if method == :delete, do: :ok, else: decode_lifecycle_response(status, body, model, opts)
+    else
+      {:ok, %HTTPResponse{status: status, body: body}} ->
+        parsed = Utils.ensure_parsed_body(body)
+
+        {:error,
+         ResponseError.exception(
+           reason: Decoder.extract_http_error_reason(parsed, message),
+           status: status,
+           response_body: parsed
+         )}
+
+      {:error, reason} ->
+        {:error, sanitize_lifecycle_error(message, reason)}
+    end
+  end
+
+  defp decode_lifecycle_response(status, body, model, opts) do
+    case Utils.ensure_parsed_body(body) do
+      %{} = parsed ->
+        context = Keyword.get(opts, :context) || %Context{messages: []}
+        effective_model = resolve_lifecycle_model_from_body(opts, parsed, model)
+        Decoder.decode_interaction_body(parsed, effective_model, context, opts)
+
+      other ->
+        unexpected_response(status, other)
+    end
+  end
+
+  defp execute_lifecycle_request(method, path, model, request_opts, lifecycle_operation) do
     with {:ok, request} <-
            build_lifecycle_request(method, path, model, request_opts, lifecycle_operation),
          {:ok, %HTTPResponse{status: 404}} = resp <- run_lifecycle_http(request) do
@@ -1210,6 +1138,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     end
   end
 
+  defp unexpected_response(status, body) do
+    {:error,
+     ResponseError.exception(
+       reason: "Unexpected non-JSON-object response from Google Interactions API",
+       status: status,
+       response_body: body
+     )}
+  end
+
   defp decode_success_interaction(req, resp, status) do
     case Utils.ensure_parsed_body(resp.body) do
       %{} = body ->
@@ -1241,12 +1178,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
         end
 
       other ->
-        {:error,
-         ResponseError.exception(
-           reason: "Unexpected non-JSON-object response from Google Interactions API",
-           status: status,
-           response_body: other
-         )}
+        unexpected_response(status, other)
     end
   end
 
@@ -1299,14 +1231,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
 
   defp maybe_append_header(headers, false, _name, _value), do: headers
   defp maybe_append_header(headers, true, name, value), do: headers ++ [{name, value}]
-
-  defp maybe_put_json_option(options, nil), do: options
-  defp maybe_put_json_option(options, body_map), do: Map.put(options, :json, body_map)
-
-  defp maybe_put_canonical_json(private, nil), do: private
-
-  defp maybe_put_canonical_json(private, body_map),
-    do: Map.put(private, :llm_canonical_json, body_map)
 
   defp maybe_strip_stream_opts(opts) do
     if Keyword.get(opts, :stream) == true do

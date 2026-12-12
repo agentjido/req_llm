@@ -6,6 +6,14 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpers do
   across providers hosting OpenAI models.
   """
 
+  import ReqLLM.Provider.Utils, only: [maybe_put: 3]
+
+  @doc false
+  @spec add_stream_options(map(), keyword() | map()) :: map()
+  def add_stream_options(body, opts) do
+    if opts[:stream], do: Map.put(body, :stream_options, %{include_usage: true}), else: body
+  end
+
   @doc false
   def format_chat_request(model, context, opts) do
     operation = opts[:operation] || :chat
@@ -409,7 +417,4 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpers do
     |> Map.drop(["response_format", :response_format])
     |> maybe_put(:response_format, normalized)
   end
-
-  defp maybe_put(map, _key, nil), do: map
-  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 end

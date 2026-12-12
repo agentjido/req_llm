@@ -65,6 +65,49 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
     needs_system? or needs_tools?
   end
 
+  @doc false
+  def prepare_rerank_request(
+        provider,
+        model_spec,
+        %{query: query, documents: documents},
+        opts,
+        build
+      ) do
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- HTTPRequest.validate_provider(provider, model),
+         opts_with_input =
+           opts
+           |> Keyword.put(:query, query)
+           |> Keyword.put(:documents, documents)
+           |> Keyword.put(:operation, :rerank),
+         {:ok, processed_opts} <-
+           Options.process(provider, :rerank, model, opts_with_input) do
+      api_key = ReqLLM.Keys.get!(model, processed_opts)
+      {path, body} = build.(model, processed_opts)
+
+      headers = [
+        {"content-type", "application/json"},
+        {"authorization", "Bearer " <> api_key}
+      ]
+
+      private =
+        HTTPRequest.base_private(provider, model, :rerank, processed_opts, %{
+          query: query,
+          documents: documents
+        })
+
+      {:ok,
+       HTTPRequest.build(
+         base_url: Keyword.get(processed_opts, :base_url, provider.default_base_url()),
+         url: path,
+         headers: headers,
+         opts: processed_opts,
+         request_options: %{json: body},
+         private: private
+       )}
+    end
+  end
+
   @spec prepare_chat_request(module(), term(), term(), keyword(), keyword()) ::
           {:ok, Request.t()} | {:error, Exception.t()}
   def prepare_chat_request(provider_mod, model_spec, prompt, opts, config \\ []) do

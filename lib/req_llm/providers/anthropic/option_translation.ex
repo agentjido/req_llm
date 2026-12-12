@@ -336,22 +336,10 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
   end
 
   defp model_capability(%LLMDB.Model{capabilities: capabilities}, path),
-    do: get_nested(capabilities, path)
+    do: ReqLLM.MapAccess.get_nested(capabilities, path)
 
-  defp model_extra(%LLMDB.Model{extra: extra}, path), do: get_nested(extra, path)
+  defp model_extra(%LLMDB.Model{extra: extra}, path), do: ReqLLM.MapAccess.get_nested(extra, path)
   defp model_extra(_, _path), do: nil
-
-  defp get_nested(value, []), do: value
-
-  defp get_nested(value, [key | rest]) when is_map(value) do
-    cond do
-      Map.has_key?(value, key) -> get_nested(Map.get(value, key), rest)
-      Map.has_key?(value, to_string(key)) -> get_nested(Map.get(value, to_string(key)), rest)
-      true -> nil
-    end
-  end
-
-  defp get_nested(_value, _path), do: nil
 
   defp adjust_max_tokens_for_thinking(opts, budget_tokens) do
     max_tokens = Keyword.get(opts, :max_tokens)

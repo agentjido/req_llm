@@ -462,7 +462,8 @@ defmodule ReqLLM.Video do
     )
   end
 
-  defp validate_content(content) when is_list(content) do
+  @doc false
+  def validate_content(content) do
     if Keyword.keyword?(content) do
       {:ok, content}
     else
@@ -471,13 +472,6 @@ defmodule ReqLLM.Video do
          parameter: "video content must be a keyword list with a :prompt"
        )}
     end
-  end
-
-  defp validate_content(_content) do
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter: "video content must be a keyword list with a :prompt"
-     )}
   end
 
   defp validate_file_binary(file_binary) when is_binary(file_binary), do: :ok

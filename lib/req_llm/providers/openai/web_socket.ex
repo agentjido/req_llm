@@ -36,6 +36,34 @@ defmodule ReqLLM.Providers.OpenAI.WebSocket do
     websocket_url(base_url, "/realtime", model: model.provider_model_id || model.id)
   end
 
+  @doc false
+  def response_options(opts, model_id, context, base_url) do
+    opts
+    |> Keyword.delete(:finch_name)
+    |> Keyword.delete(:compiled_schema)
+    |> Keyword.put(:provider_options, Keyword.get(opts, :provider_options, []))
+    |> Keyword.put(:stream, nil)
+    |> Keyword.put(:responses_transport, :websocket)
+    |> Keyword.put(:model, model_id)
+    |> Keyword.put(:context, context)
+    |> Keyword.put(:base_url, base_url)
+  end
+
+  @doc false
+  def response_stream(url, headers, body) do
+    create_event = Map.put(body, "type", "response.create")
+
+    {:ok,
+     %{
+       url: url,
+       headers: headers,
+       initial_messages: [Jason.encode!(create_event)],
+       http_context: http_context(url, headers),
+       canonical_json: body,
+       fallback_transport: :http
+     }}
+  end
+
   @spec http_context(String.t(), [{String.t(), String.t()}]) :: HTTPContext.t()
   def http_context(url, headers) do
     HTTPContext.new(url, :get, Map.new(headers))

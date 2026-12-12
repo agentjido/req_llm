@@ -17,6 +17,28 @@ defmodule ReqLLM.Providers.OpenRouterTest do
   @gpt4 "openrouter:openai/gpt-4"
   @file_parser %{id: "file-parser", pdf: %{engine: "mistral-ocr"}}
 
+  test "legacy routing warnings keep their order before the model-specific warning" do
+    model = %LLMDB.Model{provider: :openrouter, id: "openai/gpt-4"}
+
+    {opts, warnings} =
+      OpenRouter.translate_options(:chat, model,
+        top_k: 3,
+        route: "fallback",
+        openrouter_route: "direct",
+        reasoning_effort: :max
+      )
+
+    assert opts[:openrouter_route] == "fallback"
+    assert opts[:reasoning_effort] == :max
+    refute Keyword.has_key?(opts, :openrouter_top_k)
+
+    assert warnings == [
+             "route is deprecated, use openrouter_route instead",
+             "top_k is deprecated, use openrouter_top_k instead",
+             "openrouter_top_k is not available for OpenAI models on OpenRouter and will be ignored"
+           ]
+  end
+
   describe "request preparation & pipeline wiring" do
     test "prepare_request uses JSON payload for transcription" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4o-mini-transcribe")

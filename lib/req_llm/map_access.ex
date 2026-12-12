@@ -60,4 +60,15 @@ defmodule ReqLLM.MapAccess do
   rescue
     ArgumentError -> nil
   end
+
+  def get_nested(value, []), do: value
+
+  def get_nested(value, [key | rest]) when is_map(value) do
+    case Map.fetch(value, key) do
+      {:ok, item} -> get_nested(item, rest)
+      :error -> get_nested(Map.get(value, to_string(key)), rest)
+    end
+  end
+
+  def get_nested(_, _), do: nil
 end

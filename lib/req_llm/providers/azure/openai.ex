@@ -187,7 +187,7 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
       |> maybe_put(:logprobs, provider_opts[:openai_logprobs])
       |> maybe_put(:top_logprobs, provider_opts[:openai_top_logprobs])
       |> add_verbosity(provider_opts)
-      |> add_stream_options(opts)
+      |> AdapterHelpers.add_stream_options(opts)
       |> add_deepseek_thinking(model_id, provider_opts)
       |> add_parallel_tool_calls(opts, provider_opts)
       |> AdapterHelpers.translate_tool_choice_format()
@@ -233,14 +233,6 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
     case Keyword.fetch(source, key) do
       {:ok, value} -> value
       :error -> first_present(rest)
-    end
-  end
-
-  defp add_stream_options(body, opts) do
-    if opts[:stream] do
-      maybe_put(body, :stream_options, %{include_usage: true})
-    else
-      body
     end
   end
 

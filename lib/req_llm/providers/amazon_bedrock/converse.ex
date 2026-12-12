@@ -527,49 +527,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
           {:ok, nil}
         end
 
-      %{"contentBlockDelta" => delta_data} ->
-        # Handle text, reasoning, and tool use deltas
-        cond do
-          delta = get_in(delta_data, ["delta", "text"]) ->
-            {:ok, ReqLLM.StreamChunk.text(delta)}
-
-          reasoning_delta = get_in(delta_data, ["delta", "reasoningContent"]) ->
-            # Claude extended thinking reasoning delta
-            # reasoningContent is a map with "text" key, extract it
-            case reasoning_delta["text"] do
-              text when is_binary(text) and text != "" ->
-                {:ok, ReqLLM.StreamChunk.thinking(text)}
-
-              _ ->
-                # Empty or missing text, skip this chunk
-                {:ok, nil}
-            end
-
-          tool_use_delta = get_in(delta_data, ["delta", "toolUse"]) ->
-            # Tool use delta for object generation
-            # The input field contains the streaming JSON fragment
-            if input = tool_use_delta["input"] do
-              content_block_index = delta_data["contentBlockIndex"]
-              # Emit metadata chunk with JSON fragment to be accumulated
-              {:ok,
-               ReqLLM.StreamChunk.meta(%{
-                 tool_call_args: %{index: content_block_index, fragment: input}
-               })}
-            else
-              {:ok, nil}
-            end
-
-          citation = get_in(delta_data, ["delta", "citation"]) ->
-            {:ok,
-             ReqLLM.StreamChunk.meta(%{
-               annotations: [
-                 Map.put(citation, "content_block_index", delta_data["contentBlockIndex"])
-               ]
-             })}
-
-          true ->
-            {:ok, nil}
-        end
+      %{"contentBlockDelta" => block} ->
+        {:ok, delta_chunk(block["delta"], block["contentBlockIndex"])}
 
       %{"contentBlockStop" => _data} ->
         # End of content block
@@ -589,15 +548,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
          })}
 
       %{"metadata" => metadata} ->
-        provider_meta =
-          provider_meta(metadata["trace"], get_in(metadata, ["usage", "cacheDetails"]))
-
         meta =
           %{}
           |> maybe_put_usage(metadata["usage"])
-          |> maybe_put_meta(
+          |> ReqLLM.Provider.Utils.maybe_put_skip(
             :provider_meta,
-            if(provider_meta == %{}, do: nil, else: provider_meta)
+            response_provider_meta(metadata),
+            [%{}]
           )
 
         if meta == %{}, do: {:ok, nil}, else: {:ok, ReqLLM.StreamChunk.meta(meta)}
@@ -609,18 +566,39 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
 
   # Private functions
 
+  defp delta_chunk(delta, index) do
+    cond do
+      text = delta["text"] ->
+        ReqLLM.StreamChunk.text(text)
+
+      reasoning = delta["reasoningContent"] ->
+        case reasoning["text"] do
+          text when is_binary(text) and text != "" -> ReqLLM.StreamChunk.thinking(text)
+          _ -> nil
+        end
+
+      tool = delta["toolUse"] ->
+        if input = tool["input"] do
+          ReqLLM.StreamChunk.meta(%{tool_call_args: %{index: index, fragment: input}})
+        end
+
+      citation = delta["citation"] ->
+        ReqLLM.StreamChunk.meta(%{annotations: [Map.put(citation, "content_block_index", index)]})
+
+      true ->
+        nil
+    end
+  end
+
   defp response_provider_meta(response_body) do
     provider_meta(response_body["trace"], get_in(response_body, ["usage", "cacheDetails"]))
   end
 
   defp provider_meta(trace, cache_details) do
     %{}
-    |> maybe_put_meta(:trace, trace)
-    |> maybe_put_meta(:cache_details, cache_details)
+    |> ReqLLM.Provider.Utils.maybe_put(:trace, trace)
+    |> ReqLLM.Provider.Utils.maybe_put(:cache_details, cache_details)
   end
-
-  defp maybe_put_meta(meta, _key, nil), do: meta
-  defp maybe_put_meta(meta, key, value), do: Map.put(meta, key, value)
 
   defp citations(%{"content" => blocks}) when is_list(blocks) do
     {annotations, _offset} =
@@ -1195,35 +1173,17 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
   defp invalid_part(parameter), do: raise(ReqLLM.Error.Invalid.Parameter, parameter: parameter)
 
   # Helper to encode ToolCall struct to Converse API toolUse format
-  defp encode_tool_call_to_tool_use(%ToolCall{id: id, function: %{name: name, arguments: args}}) do
-    %{
-      "toolUse" => %{
-        "toolUseId" => id,
-        "name" => name,
-        "input" => Jason.decode!(args)
-      }
-    }
-  end
+  defp encode_tool_call_to_tool_use(%ToolCall{id: id, function: %{name: name, arguments: args}}),
+    do: tool_use(id, name, Jason.decode!(args))
 
-  defp encode_tool_call_to_tool_use(%{id: id, name: name, arguments: args}) do
-    %{
-      "toolUse" => %{
-        "toolUseId" => id,
-        "name" => name,
-        "input" => decode_tool_arguments(args)
-      }
-    }
-  end
+  defp encode_tool_call_to_tool_use(%{id: id, name: name, arguments: args}),
+    do: tool_use(id, name, decode_tool_arguments(args))
 
-  defp encode_tool_call_to_tool_use(%{"id" => id, "name" => name, "arguments" => args}) do
-    %{
-      "toolUse" => %{
-        "toolUseId" => id,
-        "name" => name,
-        "input" => decode_tool_arguments(args)
-      }
-    }
-  end
+  defp encode_tool_call_to_tool_use(%{"id" => id, "name" => name, "arguments" => args}),
+    do: tool_use(id, name, decode_tool_arguments(args))
+
+  defp tool_use(id, name, input),
+    do: %{"toolUse" => %{"toolUseId" => id, "name" => name, "input" => input}}
 
   defp decode_tool_arguments(args) when is_binary(args), do: Jason.decode!(args)
   defp decode_tool_arguments(args) when is_map(args), do: args

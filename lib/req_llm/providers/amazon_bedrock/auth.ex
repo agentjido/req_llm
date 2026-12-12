@@ -80,20 +80,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Auth do
 
   @doc false
 
-  def validate_aws_credentials!(nil) do
-    raise ArgumentError, """
-    AWS credentials required for Bedrock. Please provide either:
-
-    1. API Key (simplest):
-       AWS_BEARER_TOKEN_BEDROCK=... (environment variable)
-       or api_key: "..." (option)
-
-    2. IAM Credentials:
-       AWS_ACCESS_KEY_ID=...
-       AWS_SECRET_ACCESS_KEY=...
-       or access_key_id: "...", secret_access_key: "..."
-    """
-  end
+  def validate_aws_credentials!(nil), do: raise_missing_aws_credentials!()
 
   def validate_aws_credentials!(%{api_key: api_key}) when is_binary(api_key), do: :ok
 
@@ -102,16 +89,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.Auth do
   end
 
   def validate_aws_credentials!(aws_creds) do
-    cond do
-      AWSAuthAdapter.credentials?(aws_creds) and is_nil(Map.get(aws_creds, :access_key_id)) ->
-        raise_missing_aws_credentials!()
-
-      AWSAuthAdapter.credentials?(aws_creds) and is_nil(Map.get(aws_creds, :secret_access_key)) ->
-        raise_missing_aws_credentials!()
-
-      true ->
-        :ok
+    if AWSAuthAdapter.credentials?(aws_creds) and
+         (is_nil(Map.get(aws_creds, :access_key_id)) or
+            is_nil(Map.get(aws_creds, :secret_access_key))) do
+      raise_missing_aws_credentials!()
     end
+
+    :ok
   end
 
   defp raise_missing_aws_credentials! do

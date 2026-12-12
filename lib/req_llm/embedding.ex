@@ -222,14 +222,26 @@ defmodule ReqLLM.Embedding do
     end
   end
 
-  defp extract_embeddings(body, :single), do: extract_single_embedding(body)
-  defp extract_embeddings(body, :batch), do: extract_multiple_embeddings(body)
+  defp extract_embeddings(%{"data" => [%{"embedding" => embedding}]}, :single) do
+    {:ok, embedding}
+  end
 
-  defp validate_dimensions(embedding, expected, :single),
-    do: validate_single_embedding_dimensions(embedding, expected)
+  defp extract_embeddings(%{"data" => data}, :batch) when is_list(data) do
+    embeddings =
+      data
+      |> Enum.sort_by(& &1["index"])
+      |> Enum.map(& &1["embedding"])
 
-  defp validate_dimensions(embeddings, expected, :batch),
-    do: validate_multiple_embedding_dimensions(embeddings, expected)
+    {:ok, embeddings}
+  end
+
+  defp extract_embeddings(response, mode) when mode in [:single, :batch] do
+    {:error,
+     ReqLLM.Error.API.Response.exception(
+       reason: "Invalid embedding response format",
+       response_body: response
+     )}
+  end
 
   defp validate_input("") do
     {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: "text: cannot be empty")}
@@ -322,35 +334,6 @@ defmodule ReqLLM.Embedding do
       provider_module.multimodal_embedding?(model)
   end
 
-  defp extract_single_embedding(%{"data" => [%{"embedding" => embedding}]}) do
-    {:ok, embedding}
-  end
-
-  defp extract_single_embedding(response) do
-    {:error,
-     ReqLLM.Error.API.Response.exception(
-       reason: "Invalid embedding response format",
-       response_body: response
-     )}
-  end
-
-  defp extract_multiple_embeddings(%{"data" => data}) when is_list(data) do
-    embeddings =
-      data
-      |> Enum.sort_by(& &1["index"])
-      |> Enum.map(& &1["embedding"])
-
-    {:ok, embeddings}
-  end
-
-  defp extract_multiple_embeddings(response) do
-    {:error,
-     ReqLLM.Error.API.Response.exception(
-       reason: "Invalid embedding response format",
-       response_body: response
-     )}
-  end
-
   defp requested_dimensions(%Request{} = request) do
     private_opts = Request.get_private(request, :options) || []
 
@@ -371,25 +354,21 @@ defmodule ReqLLM.Embedding do
 
   defp opt_value(_opts, _key), do: nil
 
-  defp validate_single_embedding_dimensions(_embedding, nil), do: :ok
+  defp validate_dimensions(_, nil, _mode), do: :ok
 
-  defp validate_single_embedding_dimensions(embedding, expected) when is_list(embedding) do
-    validate_embedding_dimensions(length(embedding), expected)
-  end
+  defp validate_dimensions(embedding, expected, :single) when is_list(embedding),
+    do: validate_embedding_dimensions(length(embedding), expected)
 
-  defp validate_single_embedding_dimensions(_embedding, _expected), do: :ok
+  defp validate_dimensions(_, _, :single), do: :ok
 
-  defp validate_multiple_embedding_dimensions(_embeddings, nil), do: :ok
+  defp validate_dimensions(embeddings, expected, :batch) do
+    Enum.reduce_while(embeddings, :ok, fn embedding, :ok ->
+      size = if is_list(embedding), do: length(embedding), else: expected
 
-  defp validate_multiple_embedding_dimensions(embeddings, expected) do
-    embeddings
-    |> Enum.find_value(fn embedding ->
-      if is_list(embedding) and length(embedding) != expected, do: length(embedding)
+      if size == expected,
+        do: {:cont, :ok},
+        else: {:halt, validate_embedding_dimensions(size, expected)}
     end)
-    |> case do
-      nil -> :ok
-      actual -> validate_embedding_dimensions(actual, expected)
-    end
   end
 
   defp validate_embedding_dimensions(expected, expected), do: :ok

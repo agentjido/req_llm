@@ -342,14 +342,12 @@ defmodule ReqLLM.Providers.Anthropic.Response do
 
   defp decode_content_block_delta(%{"type" => "thinking_delta", "thinking" => text}, index, state)
        when is_binary(text) do
-    chunks = if text == "", do: [], else: [ReqLLM.StreamChunk.thinking(text, thinking_metadata())]
-    {chunks, append_thinking_text(state, index, text)}
+    thinking_delta(text, index, state)
   end
 
   defp decode_content_block_delta(%{"type" => "thinking_delta", "text" => text}, index, state)
        when is_binary(text) do
-    chunks = if text == "", do: [], else: [ReqLLM.StreamChunk.thinking(text, thinking_metadata())]
-    {chunks, append_thinking_text(state, index, text)}
+    thinking_delta(text, index, state)
   end
 
   defp decode_content_block_delta(
@@ -375,6 +373,11 @@ defmodule ReqLLM.Providers.Anthropic.Response do
 
   defp decode_content_block_delta(delta, index, state) do
     {decode_content_block_delta(delta, index), state}
+  end
+
+  defp thinking_delta(text, index, state) do
+    chunks = if text == "", do: [], else: [ReqLLM.StreamChunk.thinking(text, thinking_metadata())]
+    {chunks, append_thinking_text(state, index, text)}
   end
 
   defp decode_content_block_start(%{"type" => "text", "text" => text}, _index) do

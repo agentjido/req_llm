@@ -9,6 +9,23 @@ defmodule ReqLLM.Provider.OpenAICompatReasoning do
   @deepseek_tool_calls_block_regex ~r/<｜tool▁calls▁begin｜>.*<｜tool▁calls▁end｜>/s
   @deepseek_tool_call_block_regex ~r/<｜tool▁call▁begin｜>.*?<｜tool▁call▁end｜>/s
 
+  @spec translate_effort(keyword()) :: keyword()
+  def translate_effort(opts) do
+    {effort, opts} = Keyword.pop(opts, :reasoning_effort)
+    opts = Keyword.delete(opts, :reasoning_token_budget)
+
+    case effort do
+      value when value in [nil, :default] ->
+        opts
+
+      value when value in [:none, :minimal, :low, :medium, :high, :xhigh] ->
+        Keyword.put(opts, :reasoning_effort, Atom.to_string(value))
+
+      other ->
+        Keyword.put(opts, :reasoning_effort, other)
+    end
+  end
+
   @spec extract_deepseek_tool_calls(term()) :: {:ok, map()} | :no_tool_calls
   def extract_deepseek_tool_calls(%{"choices" => [first_choice | rest]} = body) do
     case first_choice do
@@ -98,20 +115,7 @@ defmodule ReqLLM.Provider.OpenAICompatReasoning do
   @spec encode_in_messages(map(), term(), (term() -> term())) :: map()
   def encode_in_messages(body, %Context{} = context, encode_detail_fn)
       when is_map(body) and is_function(encode_detail_fn, 1) do
-    context_messages = Context.to_list(context)
-
-    cond do
-      is_list(Map.get(body, :messages)) ->
-        updated = encode_messages(body.messages, context_messages, encode_detail_fn)
-        Map.put(body, :messages, updated)
-
-      is_list(Map.get(body, "messages")) ->
-        updated = encode_messages(body["messages"], context_messages, encode_detail_fn)
-        Map.put(body, "messages", updated)
-
-      true ->
-        body
-    end
+    update_messages(body, Context.to_list(context), &encode_message(&1, &2, encode_detail_fn))
   end
 
   def encode_in_messages(body, _context, _encode_detail_fn), do: body
@@ -186,18 +190,24 @@ defmodule ReqLLM.Provider.OpenAICompatReasoning do
     |> String.trim()
   end
 
-  defp encode_messages(encoded_messages, context_messages, encode_detail_fn)
-       when length(encoded_messages) == length(context_messages) do
-    encoded_messages
-    |> Enum.zip(context_messages)
-    |> Enum.map(fn {encoded_message, context_message} ->
-      encode_message(encoded_message, context_message, encode_detail_fn)
-    end)
+  @spec update_messages(map(), list(), (term(), term() -> term())) :: map()
+  def update_messages(body, context, fun) do
+    case body do
+      %{messages: messages} when is_list(messages) ->
+        %{body | messages: aligned_messages(messages, context, fun)}
+
+      %{"messages" => messages} when is_list(messages) ->
+        %{body | "messages" => aligned_messages(messages, context, fun)}
+
+      _ ->
+        body
+    end
   end
 
-  defp encode_messages(encoded_messages, _context_messages, _encode_detail_fn) do
-    encoded_messages
-  end
+  defp aligned_messages(messages, context, fun) when length(messages) == length(context),
+    do: Enum.zip_with(messages, context, fun)
+
+  defp aligned_messages(messages, _, _), do: messages
 
   defp encode_message(encoded_message, %Message{reasoning_details: details}, encode_detail_fn)
        when is_list(details) and details != [] do

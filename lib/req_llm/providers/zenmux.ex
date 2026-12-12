@@ -53,6 +53,8 @@ defmodule ReqLLM.Providers.Zenmux do
   alias ReqLLM.Provider.OpenAICompatReasoning
   alias ReqLLM.Provider.StructuredOutput
 
+  alias ReqLLM.Providers.OpenAI.AdapterHelpers
+
   @provider_schema [
     provider: [
       type: :map,
@@ -93,14 +95,10 @@ defmodule ReqLLM.Providers.Zenmux do
   end
 
   def prepare_request(:embedding, _model_spec, _input, _opts) do
-    supported_operations = [:chat, :object]
-
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter:
-         "operation: :embedding not supported by #{inspect(__MODULE__)}. " <>
-           "Supported operations: #{inspect(supported_operations)}"
-     )}
+    ReqLLM.Provider.Defaults.RequestPreparation.unsupported_operation(__MODULE__, :embedding, [
+      :chat,
+      :object
+    ])
   end
 
   def prepare_request(operation, model_spec, input, opts) do
@@ -109,8 +107,6 @@ defmodule ReqLLM.Providers.Zenmux do
 
   @impl ReqLLM.Provider
   def translate_options(_operation, _model, opts) do
-    warnings = []
-
     {max_tokens, opts} = Keyword.pop(opts, :max_tokens)
 
     opts =
@@ -120,24 +116,7 @@ defmodule ReqLLM.Providers.Zenmux do
         opts
       end
 
-    {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-
-    opts =
-      case reasoning_effort do
-        :none -> Keyword.put(opts, :reasoning_effort, "none")
-        :minimal -> Keyword.put(opts, :reasoning_effort, "minimal")
-        :low -> Keyword.put(opts, :reasoning_effort, "low")
-        :medium -> Keyword.put(opts, :reasoning_effort, "medium")
-        :high -> Keyword.put(opts, :reasoning_effort, "high")
-        :xhigh -> Keyword.put(opts, :reasoning_effort, "xhigh")
-        :default -> opts
-        nil -> opts
-        other -> Keyword.put(opts, :reasoning_effort, other)
-      end
-
-    opts = Keyword.delete(opts, :reasoning_token_budget)
-
-    {opts, Enum.reverse(warnings)}
+    {OpenAICompatReasoning.translate_effort(opts), []}
   end
 
   @doc """
@@ -166,32 +145,25 @@ defmodule ReqLLM.Providers.Zenmux do
       end
 
     body
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
-    |> maybe_put(
-      :max_completion_tokens,
-      opts[:max_completion_tokens] || provider_opts[:max_completion_tokens]
-    )
-    |> maybe_put(:provider, opts[:provider] || provider_opts[:provider])
-    |> maybe_put(
-      :model_routing_config,
-      opts[:model_routing_config] || provider_opts[:model_routing_config]
-    )
-    |> maybe_put(:reasoning, opts[:reasoning] || provider_opts[:reasoning])
-    |> maybe_put(
-      :web_search_options,
-      opts[:web_search_options] || provider_opts[:web_search_options]
-    )
-    |> maybe_put(:verbosity, opts[:verbosity] || provider_opts[:verbosity])
+    |> AdapterHelpers.translate_tool_choice_format()
+    |> put_provider_options(opts, provider_opts)
     |> maybe_put(:reasoning_effort, opts[:reasoning_effort])
-    |> add_stream_options(opts)
+    |> AdapterHelpers.add_stream_options(opts)
   end
 
-  defp add_stream_options(body, request_options) do
-    if request_options[:stream] do
-      maybe_put(body, :stream_options, %{include_usage: true})
-    else
-      body
-    end
+  defp put_provider_options(body, opts, provider_opts) do
+    keys = [
+      :max_completion_tokens,
+      :provider,
+      :model_routing_config,
+      :reasoning,
+      :web_search_options,
+      :verbosity
+    ]
+
+    Enum.reduce(keys, body, fn key, acc ->
+      maybe_put(acc, key, opts[key] || provider_opts[key])
+    end)
   end
 
   @impl ReqLLM.Provider

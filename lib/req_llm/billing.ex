@@ -1,6 +1,8 @@
 defmodule ReqLLM.Billing do
   @moduledoc false
 
+  import ReqLLM.Usage.Normalize, only: [valid_cache_groups?: 2, valid_token_count?: 1]
+
   alias ReqLLM.Billing.Component
   alias ReqLLM.MapAccess
   alias ReqLLM.Pricing
@@ -189,7 +191,6 @@ defmodule ReqLLM.Billing do
   defp valid_image_output?(_, _), do: false
 
   defp valid_count?(value), do: is_number(value) and value >= 0
-  defp valid_token_count?(value), do: is_integer(value) and value >= 0
 
   defp reported_or_optional?(true, _components, _keys), do: true
 
@@ -209,10 +210,7 @@ defmodule ReqLLM.Billing do
             {if(is_atom(ttl) or is_binary(ttl), do: to_string(ttl), else: nil), count}
           end)
 
-        if map_size(normalized) == map_size(groups) and
-             Enum.all?(normalized, fn {ttl, count} ->
-               is_binary(ttl) and valid_token_count?(count)
-             end) and
+        if valid_cache_groups?(normalized, groups) and
              Enum.sum(Map.values(normalized)) == meters.cache_write do
           {:ok, Map.reject(normalized, fn {_ttl, count} -> count == 0 end)}
         else

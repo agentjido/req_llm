@@ -5,32 +5,23 @@ defmodule ReqLLM.Providers.Google.Usage do
 
   def extract_usage(%ReqLLM.Response{usage: usage}, _model) when is_map(usage), do: {:ok, usage}
 
-  def extract_usage(body, model) when is_map(body) do
-    case body do
-      %{"usageMetadata" => usage_metadata} ->
-        usage = normalize_google_usage(usage_metadata)
-        tool_usage = google_tool_usage(body, model)
-        image_usage = google_image_usage(body)
+  def extract_usage(%{"usageMetadata" => metadata} = body, model) do
+    usage =
+      metadata
+      |> normalize_google_usage()
+      |> Map.put(:tool_usage, google_tool_usage(body, model))
+      |> maybe_put_image_usage(google_image_usage(body))
 
-        usage =
-          usage
-          |> Map.put(:tool_usage, tool_usage)
-          |> maybe_put_image_usage(image_usage)
-
-        {:ok, usage}
-
-      %{"usage" => _} ->
-        if InteractionsAPI.interactions_usage_body?(body) do
-          InteractionsAPI.extract_usage(body, model)
-        else
-          extract_fallback_image_usage(body)
-        end
-
-      _ ->
-        extract_fallback_image_usage(body)
-    end
+    {:ok, usage}
   end
 
+  def extract_usage(%{"usage" => _} = body, model) do
+    if InteractionsAPI.interactions_usage_body?(body),
+      do: InteractionsAPI.extract_usage(body, model),
+      else: extract_fallback_image_usage(body)
+  end
+
+  def extract_usage(body, _) when is_map(body), do: extract_fallback_image_usage(body)
   def extract_usage(_, _), do: {:error, :invalid_body}
 
   defp extract_fallback_image_usage(body) do
@@ -44,22 +35,23 @@ defmodule ReqLLM.Providers.Google.Usage do
   end
 
   @doc false
-  def normalize_google_usage(usage_metadata) do
-    google_usage_from_metadata(usage_metadata)
-  end
-
-  defp google_usage_from_metadata(usage_metadata) when is_map(usage_metadata) do
+  def normalize_google_usage(usage_metadata) when is_map(usage_metadata) do
     input =
       google_metadata_count(usage_metadata, "promptTokenCount") ||
-        google_token_details_count(usage_metadata["promptTokensDetails"]) ||
-        0
+        google_token_details_count(usage_metadata["promptTokensDetails"])
 
     total = google_metadata_count(usage_metadata, "totalTokenCount")
     reasoning = google_metadata_count(usage_metadata, "thoughtsTokenCount") || 0
     tool_use_input = google_metadata_count(usage_metadata, "toolUsePromptTokenCount") || 0
     cached = google_metadata_count(usage_metadata, "cachedContentTokenCount") || 0
     candidates = google_metadata_count(usage_metadata, "candidatesTokenCount")
-    output = google_output_tokens(candidates, reasoning, total, input, tool_use_input)
+
+    output =
+      cond do
+        is_integer(candidates) -> candidates + reasoning
+        is_integer(total) -> max(0, total - input - tool_use_input)
+        true -> reasoning
+      end
 
     %{
       input_tokens: input,
@@ -71,50 +63,7 @@ defmodule ReqLLM.Providers.Google.Usage do
     }
   end
 
-  defp google_usage_from_metadata(_usage_metadata), do: google_zero_usage()
-
-  defp google_metadata_count(usage_metadata, key) do
-    case Map.get(usage_metadata, key) do
-      count when is_integer(count) and count >= 0 -> count
-      _ -> nil
-    end
-  end
-
-  defp google_token_details_count(details) when is_list(details) do
-    Enum.reduce(details, nil, fn detail, total ->
-      case detail do
-        %{"tokenCount" => count} when is_integer(count) and count >= 0 ->
-          add_google_token_count(total, count)
-
-        _ ->
-          total
-      end
-    end)
-  end
-
-  defp google_token_details_count(_details), do: nil
-
-  defp add_google_token_count(nil, count), do: count
-  defp add_google_token_count(total, count), do: total + count
-
-  defp google_output_tokens(candidates, reasoning, _total, _input, _tool_use_input)
-       when is_integer(candidates) do
-    candidates + reasoning
-  end
-
-  defp google_output_tokens(_candidates, _reasoning, total, input, tool_use_input)
-       when is_integer(total) do
-    max(0, total - input - tool_use_input)
-  end
-
-  defp google_output_tokens(_candidates, reasoning, _total, _input, _tool_use_input)
-       when reasoning > 0 do
-    reasoning
-  end
-
-  defp google_output_tokens(_candidates, _reasoning, _total, _input, _tool_use_input), do: 0
-
-  defp google_zero_usage do
+  def normalize_google_usage(_) do
     %{
       input_tokens: 0,
       output_tokens: 0,
@@ -125,31 +74,42 @@ defmodule ReqLLM.Providers.Google.Usage do
     }
   end
 
+  defp google_metadata_count(usage_metadata, key) do
+    case Map.get(usage_metadata, key) do
+      count when is_integer(count) and count >= 0 -> count
+      _ -> nil
+    end
+  end
+
+  defp google_token_details_count(details) when is_list(details) do
+    Enum.reduce(details, 0, fn
+      %{"tokenCount" => count}, total when is_integer(count) and count >= 0 -> total + count
+      _, total -> total
+    end)
+  end
+
+  defp google_token_details_count(_), do: 0
+
   @doc false
   def google_tool_usage(body, model) do
-    queries =
-      body
-      |> Map.get("candidates", [])
-      |> Enum.flat_map(fn candidate ->
+    count =
+      Enum.reduce(Map.get(body, "candidates", []), 0, fn candidate, acc ->
         case get_in(candidate, ["groundingMetadata", "webSearchQueries"]) do
-          queries when is_list(queries) -> queries
-          _ -> []
+          queries when is_list(queries) -> acc + length(queries)
+          _ -> acc
         end
       end)
 
-    if queries == [] do
-      %{}
-    else
+    if count > 0 do
       unit = ReqLLM.Pricing.tool_unit(model, :web_search)
 
-      count =
-        case unit do
-          :query -> length(queries)
-          "query" -> length(queries)
-          _ -> 1
-        end
-
-      ReqLLM.Usage.Tool.build(:web_search, count, unit)
+      ReqLLM.Usage.Tool.build(
+        :web_search,
+        if(unit in [:query, "query"], do: count, else: 1),
+        unit
+      )
+    else
+      %{}
     end
   end
 
@@ -206,16 +166,6 @@ defmodule ReqLLM.Providers.Google.Usage do
     do: %{"prompt_tokens" => 0, "completion_tokens" => 0, "total_tokens" => 0}
 
   @doc false
-  def convert_google_usage_for_streaming(nil),
-    do: %{
-      input_tokens: 0,
-      output_tokens: 0,
-      total_tokens: 0,
-      cached_tokens: 0,
-      reasoning_tokens: 0,
-      tool_use_input_tokens: 0
-    }
-
   def convert_google_usage_for_streaming(usage_metadata) do
     normalize_google_usage(usage_metadata)
   end
