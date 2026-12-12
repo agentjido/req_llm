@@ -18,6 +18,34 @@ defmodule ReqLLM.Output do
   `ReqLLM.StreamChunk` values. Content and structured tool-call chunks are
   partial transport values and are not claimed to satisfy the final schema.
 
+  ## Tool loops
+
+  Pass the same `:tools` and `:output` on every turn of `ReqLLM.generate_text/3`
+  or `ReqLLM.stream_text/3`. For Anthropic and OpenAI models that support JSON
+  Schema, ReqLLM sends the schema alongside the tools by default. The model can
+  request a tool before it returns the final value. Other providers and models
+  can force a `structured_output` tool call or reject the combination.
+
+  This example handles one streamed turn with local tools and an Anthropic model.
+
+      output = ReqLLM.Output.object(count: [type: :pos_integer, required: true])
+      opts = [tools: tools, output: output, output_validation: :strict]
+      {:ok, stream} = ReqLLM.stream_text(model, context, opts)
+      {:ok, response} = ReqLLM.StreamResponse.to_response(stream)
+
+      case ReqLLM.Response.tool_calls(response) do
+        [] ->
+          {:done, ReqLLM.Response.output(response, output)}
+
+        calls ->
+          next_context = ReqLLM.Context.execute_and_append_tools(response.context, calls, tools)
+          {:continue, next_context}
+      end
+
+  On `{:continue, next_context}`, repeat the call with `next_context` and the
+  same `opts`. Validation and repair wait for the final value. On `{:done, value}`,
+  use the value directly. No separate `ReqLLM.generate_object/4` call is necessary.
+
   ## Examples
 
       output = ReqLLM.Output.object(

@@ -1148,18 +1148,21 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @doc false
   def determine_output_mode(model, opts) do
-    explicit_mode = Keyword.get(opts, :openai_structured_output_mode, :auto)
+    explicit_mode =
+      opts[:openai_structured_output_mode] ||
+        opts[:provider_options][:openai_structured_output_mode] || :auto
 
     case explicit_mode do
-      :auto ->
-        cond do
-          supports_json_schema?(model) and not has_other_tools?(opts) -> :json_schema
-          supports_strict_tools?(model) -> :tool_strict
-          true -> :tool_strict
-        end
-
-      mode ->
+      mode when mode in [:json_schema, :tool_strict] ->
         mode
+
+      _ ->
+        if supports_json_schema?(model) and
+             (opts[:compiled_schema][:allow_tool_calls] || not has_other_tools?(opts)) do
+          :json_schema
+        else
+          :tool_strict
+        end
     end
   end
 

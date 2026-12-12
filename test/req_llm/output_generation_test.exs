@@ -100,6 +100,36 @@ defmodule ReqLLM.OutputGenerationTest do
       refute Map.has_key?(body, "tools")
     end
 
+    test "keeps function tools alongside the Responses API schema" do
+      output = Output.object([name: [type: :string, required: true]], name: "person")
+      stub = stub_native_object_response(%{"name" => "Ada"}, self())
+
+      tool =
+        ReqLLM.Tool.new!(
+          name: "lookup",
+          description: "Find a person",
+          parameter_schema: [],
+          callback: fn _ -> {:ok, "Ada"} end
+        )
+
+      assert {:ok, response} =
+               ReqLLM.generate_text(
+                 ReqLLM.Test.ModelFixtures.openai_4o("gpt-4o-2024-08-06"),
+                 "Find a person",
+                 output: output,
+                 tools: [tool],
+                 tool_choice: :auto,
+                 http_options: [adapter: {ReqLLM.HTTP.Test, stub}]
+               )
+
+      assert_receive {:request_body, body}
+      assert [%{"name" => "lookup"}] = body["tools"]
+      assert body["tool_choice"] == "auto"
+      assert body["text"]["format"]["name"] == "person"
+      assert body["text"]["format"]["schema"]["additionalProperties"] == false
+      assert Response.output(response, output) == %{"name" => "Ada"}
+    end
+
     test "preserves existing native response validation for compiled schemas" do
       output =
         Output.object(

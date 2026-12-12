@@ -328,6 +328,17 @@ Passed via `:provider_options` keyword:
 - **`:tool_strict`**: Force strict: true on function tools
 - **Example**: `provider_options: [openai_structured_output_mode: :json_schema]`
 
+On models that support JSON Schema, pass `tools: tools` and
+`output: ReqLLM.Output.object(schema)` on each call to `ReqLLM.generate_text/3`
+or `ReqLLM.stream_text/3`. In `:auto` mode, ReqLLM sends the schema in
+`text.format` for Responses or `response_format` for Chat Completions.
+Your tools remain available until the model returns the final value.
+See the tool loop example in `ReqLLM.Output`.
+
+Models without JSON Schema support still use the forced `structured_output`
+tool. With other tools present, `generate_object/4` and `stream_object/4` also
+use the forced tool by default.
+
 ### `response_format`
 
 - **Type**: Map
