@@ -93,61 +93,57 @@ defmodule ReqLLM.Generation do
           keyword()
         ) :: {:ok, Response.t()} | {:error, term()}
   def generate_text(model_spec, messages, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :chat, opts)
+    text(:buffered, model_spec, messages, opts)
+  end
+
+  defp text(mode, model, messages, opts) do
+    opts = ReqLLM.ModelInput.merge_tuple_defaults(model, :chat, opts)
 
     if output_options_present?(opts) do
-      generate_text_with_output(model_spec, messages, opts)
+      with {:ok, contract, config, opts} <- prepare_output(opts) do
+        case contract.operation do
+          :chat ->
+            model
+            |> text_response(messages, opts, mode)
+            |> finish_output(mode, contract, config)
+
+          :object ->
+            object_response(mode, model, messages, opts, {:output, contract}, config)
+        end
+      end
     else
-      generate_text_response(model_spec, messages, opts)
+      text_response(model, messages, opts, mode)
     end
   end
 
-  defp generate_text_with_output(model_spec, messages, opts) do
-    {output, opts} = Keyword.pop(opts, :output)
+  defp finish_output(result, :stream, contract, config),
+    do: ReqLLM.Output.Validation.attach_stream_result(result, contract, config)
 
-    with {:ok, runtime_config, opts} <- ReqLLM.Output.Validation.take_runtime_options(opts),
-         {:ok, descriptor} <- ReqLLM.Output.normalize(output),
-         {:ok, contract} <- ReqLLM.Output.compile(descriptor),
-         :ok <- ReqLLM.Output.Validation.validate_runtime_config(contract, runtime_config) do
-      case contract.operation do
-        :chat ->
-          model_spec
-          |> generate_text_response(messages, opts)
-          |> ReqLLM.Output.Validation.finalize_result(contract, runtime_config)
+  defp finish_output(result, :buffered, contract, config),
+    do: ReqLLM.Output.Validation.finalize_result(result, contract, config)
 
-        :object ->
-          generate_output_response(model_spec, messages, contract, opts, runtime_config)
+  defp text_response(model_input, messages, opts, mode) do
+    with {:ok, %{input: context} = input, provider} <-
+           prepare_generation_input(model_input, :chat, messages, opts, mode) do
+      case ReqLLM.Cache.fetch(input.model, :chat, context, input.options) do
+        {:hit, response, _ref} when mode == :stream ->
+          {:ok, ReqLLM.Cache.stream_response(response, input.model, context)}
+
+        {:hit, response, _ref} ->
+          {:ok, response}
+
+        {:miss, _ref} when mode == :stream ->
+          execute_planned_stream(
+            %{input | options: ReqLLM.Cache.request_opts(input.options)},
+            provider
+          )
+
+        {:miss, ref} ->
+          execute_planned_generation(input, provider, fn response ->
+            {:ok, ReqLLM.Cache.store(ref, response, input.options)}
+          end)
       end
     end
-  end
-
-  defp generate_text_response(model_input, messages, opts) do
-    case prepare_generation_input(model_input, :chat, messages, opts) do
-      {:ok, %{model: model, input: context, options: opts} = planning_input, provider_module} ->
-        case ReqLLM.Cache.fetch(model, :chat, context, opts) do
-          {:hit, response, _cache_ref} ->
-            {:ok, response}
-
-          {:miss, cache_ref} ->
-            execute_planned_generation(planning_input, provider_module, fn response ->
-              {:ok, ReqLLM.Cache.store(cache_ref, response, opts)}
-            end)
-        end
-
-      {:error, _reason} = error ->
-        error
-    end
-  end
-
-  defp generate_output_response(model_spec, messages, contract, opts, runtime_config) do
-    generate_object_response(
-      model_spec,
-      messages,
-      {:output, contract.compiled_schema},
-      opts,
-      contract.descriptor,
-      runtime_config
-    )
   end
 
   @doc """
@@ -213,62 +209,7 @@ defmodule ReqLLM.Generation do
           keyword()
         ) :: {:ok, ReqLLM.StreamResponse.t()} | {:error, term()}
   def stream_text(model_spec, messages, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :chat, opts)
-
-    if output_options_present?(opts) do
-      stream_text_with_output(model_spec, messages, opts)
-    else
-      stream_text_response(model_spec, messages, opts)
-    end
-  end
-
-  defp stream_text_with_output(model_spec, messages, opts) do
-    {output, opts} = Keyword.pop(opts, :output)
-
-    with {:ok, runtime_config, opts} <- ReqLLM.Output.Validation.take_runtime_options(opts),
-         {:ok, descriptor} <- ReqLLM.Output.normalize(output),
-         {:ok, contract} <- ReqLLM.Output.compile(descriptor),
-         :ok <- ReqLLM.Output.Validation.validate_runtime_config(contract, runtime_config) do
-      case contract.operation do
-        :chat ->
-          model_spec
-          |> stream_text_response(messages, opts)
-          |> ReqLLM.Output.Validation.attach_stream_result(contract, runtime_config)
-
-        :object ->
-          stream_output_response(model_spec, messages, contract, opts, runtime_config)
-      end
-    end
-  end
-
-  defp stream_text_response(model_input, messages, opts) do
-    case prepare_generation_input(model_input, :chat, messages, opts, stream: true) do
-      {:ok, %{model: model, input: context, options: opts} = planning_input, provider_module} ->
-        case ReqLLM.Cache.fetch(model, :chat, context, opts) do
-          {:hit, response, _cache_ref} ->
-            {:ok, ReqLLM.Cache.stream_response(response, model, context)}
-
-          {:miss, _cache_ref} ->
-            execute_planned_stream(
-              %{planning_input | options: ReqLLM.Cache.request_opts(opts)},
-              provider_module
-            )
-        end
-
-      {:error, _reason} = error ->
-        error
-    end
-  end
-
-  defp stream_output_response(model_spec, messages, contract, opts, runtime_config) do
-    stream_object_response(
-      model_spec,
-      messages,
-      {:output, contract.compiled_schema},
-      opts,
-      contract.descriptor,
-      runtime_config
-    )
+    text(:stream, model_spec, messages, opts)
   end
 
   @doc """
@@ -322,67 +263,81 @@ defmodule ReqLLM.Generation do
           keyword()
         ) :: {:ok, Response.t()} | {:error, term()}
   def generate_object(model_spec, messages, object_schema, opts \\ []) do
+    object(:buffered, model_spec, messages, object_schema, opts)
+  end
+
+  defp object(mode, model_spec, messages, schema, opts) do
     opts =
       model_spec
       |> ReqLLM.ModelInput.merge_tuple_defaults(:object, opts)
       |> Keyword.delete(:output)
 
-    with {:ok, runtime_config, opts} <-
-           ReqLLM.Output.Validation.take_runtime_options(opts) do
-      generate_object_response(
-        model_spec,
-        messages,
-        {:schema, object_schema},
-        opts,
-        ReqLLM.Output.object(object_schema),
-        runtime_config
-      )
+    with {:ok, config, opts} <- ReqLLM.Output.Validation.take_runtime_options(opts) do
+      object_response(mode, model_spec, messages, opts, {:schema, schema}, config)
     end
   end
 
-  defp generate_object_response(
-         model_input,
-         messages,
-         schema_source,
-         opts,
-         descriptor,
-         runtime_config
-       ) do
-    with {:ok, %{model: model, input: context, options: opts} = planning_input, provider_module} <-
-           prepare_generation_input(model_input, :object, messages, opts),
-         {:ok, compiled_schema} <- compile_schema_source(schema_source, opts) do
-      compiled_opts = Keyword.put(opts, :compiled_schema, compiled_schema)
-      contract = ReqLLM.Output.Validation.validation_contract(descriptor, compiled_schema)
-
-      result =
-        case ReqLLM.Cache.fetch(model, :object, context, opts, compiled_schema.schema) do
-          {:hit, response, _cache_ref} ->
-            {:ok, response}
-
-          {:miss, cache_ref} ->
-            %{planning_input | options: compiled_opts}
-            |> execute_planned_generation(
-              provider_module,
-              fn decoded_response ->
-                response =
-                  if ReqLLM.ModelHelpers.json_strict?(model) do
-                    decoded_response
-                  else
-                    coerce_object_types(decoded_response, compiled_schema.schema)
-                  end
-
-                {:ok, ReqLLM.Cache.store(cache_ref, response, compiled_opts)}
-              end
-            )
+  defp object_response(mode, model, messages, opts, source, config) do
+    with {:ok, input, provider} <-
+           prepare_generation_input(model, :object, messages, opts, mode),
+         {:ok, schema} <- compile_schema_source(source, input.options) do
+      descriptor =
+        case source do
+          {:schema, raw} -> ReqLLM.Output.object(raw)
+          {:output, output} -> output.descriptor
         end
 
-      ReqLLM.Output.Validation.finalize_result(result, contract, runtime_config)
+      contract = ReqLLM.Output.Validation.validation_contract(descriptor, schema)
+
+      input
+      |> execute_object(mode, provider, schema)
+      |> finish_output(mode, contract, config)
+    end
+  end
+
+  defp execute_object(input, :stream, provider, schema) do
+    opts =
+      input.options
+      |> Keyword.put(:stream, true)
+      |> Keyword.put_new(:operation, :object)
+      |> Keyword.put(:compiled_schema, schema)
+
+    execute_planned_stream(%{input | options: opts}, provider)
+  end
+
+  defp execute_object(
+         %{model: model, input: context, options: opts} = input,
+         :buffered,
+         provider,
+         schema
+       ) do
+    compiled_opts = Keyword.put(opts, :compiled_schema, schema)
+
+    case ReqLLM.Cache.fetch(model, :object, context, opts, schema.schema) do
+      {:hit, response, _cache_ref} ->
+        {:ok, response}
+
+      {:miss, cache_ref} ->
+        %{input | options: compiled_opts}
+        |> execute_planned_generation(
+          provider,
+          fn decoded_response ->
+            response =
+              if ReqLLM.ModelHelpers.json_strict?(model) do
+                decoded_response
+              else
+                coerce_object_types(decoded_response, schema.schema)
+              end
+
+            {:ok, ReqLLM.Cache.store(cache_ref, response, compiled_opts)}
+          end
+        )
     end
   end
 
   defp compile_schema_source({:schema, schema}, _opts), do: ReqLLM.Schema.compile(schema)
 
-  defp compile_schema_source({:output, compiled_schema}, opts) do
+  defp compile_schema_source({:output, %{compiled_schema: compiled_schema}}, opts) do
     if opts[:tools] in [nil, []] do
       {:ok, compiled_schema}
     else
@@ -454,21 +409,39 @@ defmodule ReqLLM.Generation do
     end
   end
 
+  defp prepare_output(opts) do
+    {output, opts} = Keyword.pop(opts, :output)
+
+    with {:ok, runtime_config, opts} <- ReqLLM.Output.Validation.take_runtime_options(opts),
+         {:ok, descriptor} <- ReqLLM.Output.normalize(output),
+         {:ok, contract} <- ReqLLM.Output.compile(descriptor),
+         :ok <- ReqLLM.Output.Validation.validate_runtime_config(contract, runtime_config) do
+      {:ok, contract, runtime_config, opts}
+    end
+  end
+
   defp output_options_present?(opts) do
     Keyword.has_key?(opts, :output) or
       Keyword.has_key?(opts, :output_validation) or
       Keyword.has_key?(opts, :output_repair)
   end
 
-  defp prepare_generation_input(model_input, operation, messages, opts, dispatch_opts \\ []) do
+  defp prepare_generation_input(model_input, operation, messages, opts, mode) do
+    dispatch_opts = if mode == :stream, do: [stream: true], else: []
+
     with {:ok, planning_input, provider_module} <-
            Operation.resolve(operation, model_input, messages, opts, dispatch_opts: dispatch_opts),
-         {:ok, context} <- Context.normalize(planning_input.input, planning_input.options),
+         {:ok, context} <- generation_context(planning_input),
          :ok <-
            ReqLLM.ProviderFileReference.validate_context(context, planning_input.model.provider) do
       {:ok, %{planning_input | input: context}, provider_module}
     end
   end
+
+  defp generation_context(%RequestPlan.Input{router: nil, input: input, options: opts}),
+    do: Context.normalize(input, opts)
+
+  defp generation_context(%RequestPlan.Input{input: %Context{} = context}), do: {:ok, context}
 
   defp coerce_with_schema(data, schema) do
     json_schema = ReqLLM.Schema.to_json(schema)
@@ -605,47 +578,7 @@ defmodule ReqLLM.Generation do
           keyword()
         ) :: {:ok, ReqLLM.StreamResponse.t()} | {:error, term()}
   def stream_object(model_spec, messages, object_schema, opts \\ []) do
-    opts =
-      model_spec
-      |> ReqLLM.ModelInput.merge_tuple_defaults(:object, opts)
-      |> Keyword.delete(:output)
-
-    with {:ok, runtime_config, opts} <-
-           ReqLLM.Output.Validation.take_runtime_options(opts) do
-      stream_object_response(
-        model_spec,
-        messages,
-        {:schema, object_schema},
-        opts,
-        ReqLLM.Output.object(object_schema),
-        runtime_config
-      )
-    end
-  end
-
-  defp stream_object_response(
-         model_input,
-         messages,
-         schema_source,
-         opts,
-         descriptor,
-         runtime_config
-       ) do
-    with {:ok, %{options: opts} = planning_input, provider_module} <-
-           prepare_generation_input(model_input, :object, messages, opts, stream: true),
-         {:ok, compiled_schema} <- compile_schema_source(schema_source, opts) do
-      stream_opts =
-        opts
-        |> Keyword.put(:stream, true)
-        |> Keyword.put_new(:operation, :object)
-        |> Keyword.put(:compiled_schema, compiled_schema)
-
-      contract = ReqLLM.Output.Validation.validation_contract(descriptor, compiled_schema)
-
-      %{planning_input | options: stream_opts}
-      |> execute_planned_stream(provider_module)
-      |> ReqLLM.Output.Validation.attach_stream_result(contract, runtime_config)
-    end
+    object(:stream, model_spec, messages, object_schema, opts)
   end
 
   defp execute_planned_stream(%RequestPlan.Input{} = planning_input, provider_module) do

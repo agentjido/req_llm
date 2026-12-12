@@ -109,43 +109,11 @@ defmodule ReqLLM.Provider.Defaults.ResponseDecoder do
     provider_opts = opts[:provider_options] || []
     response_format = provider_opts[:response_format]
 
-    extracted_object =
-      case response_format do
-        %{type: "json_schema"} ->
-          extract_from_json_schema_content(response, opts)
-
-        %{"type" => "json_schema"} ->
-          extract_from_json_schema_content(response, opts)
-
-        _other ->
-          ReqLLM.Provider.ObjectExtraction.tool_call_object(response, opts)
-      end
-
-    %{response | object: extracted_object}
+    ReqLLM.Provider.ObjectExtraction.put_formatted_object(response, opts, response_format, :named)
   end
 
-  defp extract_from_json_schema_content(response, opts) do
-    %ReqLLM.Message{content: content_parts} = response.message
-
-    text_content =
-      Enum.find_value(content_parts, fn
-        %ReqLLM.Message.ContentPart{type: :text, text: text} when is_binary(text) -> text
-        _other -> nil
-      end)
-
-    case text_content do
-      nil ->
-        nil
-
-      json_string ->
-        case ReqLLM.JSON.decode(json_string, opts) do
-          {:ok, parsed_object} -> parsed_object
-          {:error, _reason} -> nil
-        end
-    end
-  end
-
-  defp merge_response_with_context(req, response) do
+  @doc false
+  def merge_response_with_context(req, response) do
     context =
       Request.get_private(req, :context) ||
         Request.get_option(req, :context) ||

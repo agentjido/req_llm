@@ -28,28 +28,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   leverage tool calling for structured JSON output.
   """
   def format_request(model_id, context, opts) do
-    operation = opts[:operation]
-
-    {context, opts} =
-      if operation == :object do
-        prepare_structured_output_context(context, opts)
-      else
-        {context, opts}
-      end
-
-    tools = opts[:tools] || Map.get(context, :tools, [])
     model = LLMDB.Model.new!(%{id: model_id, provider: :amazon_bedrock})
-
-    build_opts =
-      opts
-      |> Keyword.drop([:model, :tools, :operation])
-      |> Keyword.merge(operation: operation || :chat, tools: tools)
-
-    body =
-      (operation || :chat)
-      |> Defaults.default_build_body(model, context, build_opts)
-      |> AdapterHelpers.translate_tool_choice_format()
-
+    body = AdapterHelpers.format_chat_request(model, context, opts)
     messages = body[:messages]
 
     if is_list(messages) do
@@ -75,31 +55,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
         message
       end
     end)
-  end
-
-  defp prepare_structured_output_context(context, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
-    existing_tools = Map.get(context, :tools, [])
-    updated_context = Map.put(context, :tools, [structured_output_tool | existing_tools])
-
-    updated_opts =
-      opts
-      |> Keyword.put(:tools, [structured_output_tool | Keyword.get(opts, :tools, [])])
-      |> Keyword.put(
-        :tool_choice,
-        %{type: "function", function: %{name: "structured_output"}}
-      )
-
-    {updated_context, updated_opts}
   end
 
   @doc """

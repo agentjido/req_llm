@@ -590,6 +590,13 @@ defmodule ReqLLM.Provider.OptionsTest do
       refute Keyword.has_key?(processed, :http_options)
     end
 
+    test "the direct OpenAI HTTP compatibility check accepts omitted options" do
+      assert :ok = OpenAI.validate_http_options(nil)
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               OpenAI.validate_http_options(req_http_options: [])
+    end
+
     test "rejects removed req_http_options with actionable error" do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}
 

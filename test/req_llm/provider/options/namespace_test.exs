@@ -178,6 +178,22 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
   end
 
   describe "precedence and warning policy" do
+    test "explicit namespace overrides model defaults and retains unspecified values" do
+      model = %{
+        model(:mock_namespace)
+        | extra: %{provider_options: [custom_option: "default", another_option: 7]}
+      }
+
+      opts = [provider_options: %{"mock_namespace" => %{"custom_option" => "request"}}]
+      assert {:ok, normalized, []} = Namespace.normalize(MockProvider, :chat, model, opts)
+      assert {:ok, processed} = Options.process(MockProvider, :chat, model, normalized)
+
+      assert Map.new(processed[:provider_options]) == %{
+               custom_option: "request",
+               another_option: 7
+             }
+    end
+
     test "namespaced provider values win collisions with mixed legacy values" do
       model = model(:mock_namespace)
 

@@ -439,6 +439,17 @@ defmodule ReqLLM.Provider.Options do
     do: process(provider_mod, operation, model, opts, nil)
 
   @doc false
+  def prepare_input(opts, context, operation, true) do
+    opts
+    |> strip_stream_request_options()
+    |> Keyword.merge(context: context, operation: operation, stream: true)
+  end
+
+  def prepare_input(opts, context, _operation, false) do
+    Keyword.put(opts, :context, context)
+  end
+
+  @doc false
   def process_plan(plan, operation, opts),
     do: process(plan.provider_module, operation, plan.model, opts, plan)
 
@@ -543,15 +554,26 @@ defmodule ReqLLM.Provider.Options do
   end
 
   @doc false
+  def validate_http_options(opts) when is_list(opts) do
+    if Keyword.has_key?(opts, :req_http_options) do
+      {:error,
+       ReqLLM.Error.Invalid.Parameter.exception(
+         parameter: ":req_http_options was removed in ReqLLM 2.0; pass :http_options instead"
+       )}
+    else
+      :ok
+    end
+  end
+
+  def validate_http_options(_opts), do: :ok
+
+  @doc false
   @spec normalize_http_options!(keyword()) :: keyword()
   def normalize_http_options!(opts) when is_list(opts) do
-    if Keyword.has_key?(opts, :req_http_options) do
-      raise ReqLLM.Error.Invalid.Parameter.exception(
-              parameter: ":req_http_options was removed in ReqLLM 2.0; pass :http_options instead"
-            )
+    case validate_http_options(opts) do
+      :ok -> normalize_http_options_entry(opts)
+      {:error, error} -> raise error
     end
-
-    normalize_http_options_entry(opts)
   end
 
   @doc false

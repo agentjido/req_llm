@@ -505,22 +505,9 @@ defmodule ReqLLM.Providers.XAI do
   @spec prepare_tool_strict_request(term(), term(), map(), keyword()) ::
           {:ok, Request.t()} | {:error, ReqLLM.Error.t()}
   defp prepare_tool_strict_request(model_spec, prompt, compiled_schema, opts) do
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        strict: true,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
     opts_with_tool =
       opts
-      |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-      |> Keyword.put(:tool_choice, %{
-        type: "function",
-        function: %{name: "structured_output"}
-      })
+      |> ReqLLM.Provider.StructuredOutput.put_function_tool(compiled_schema, strict: true)
       |> Keyword.update(
         :provider_options,
         [parallel_tool_calls: false],
@@ -1203,7 +1190,8 @@ defmodule ReqLLM.Providers.XAI do
               response
           end
 
-        {:ok, merge_response_with_context(req, final_response)}
+        {:ok,
+         ReqLLM.Provider.Defaults.ResponseDecoder.merge_response_with_context(req, final_response)}
 
       _ ->
         {:error,
@@ -1212,15 +1200,6 @@ defmodule ReqLLM.Providers.XAI do
            response_body: body
          )}
     end
-  end
-
-  defp merge_response_with_context(req, response) do
-    context =
-      Request.get_private(req, :context) ||
-        Request.get_option(req, :context) ||
-        %ReqLLM.Context{messages: []}
-
-    ReqLLM.Context.merge_response(context, response)
   end
 
   @spec sanitize_schema_for_xai(map()) ::

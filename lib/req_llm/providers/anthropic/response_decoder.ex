@@ -50,7 +50,8 @@ defmodule ReqLLM.Providers.Anthropic.ResponseDecoder do
               response
           end
 
-        {:ok, merge_response_with_context(req, final_response)}
+        {:ok,
+         ReqLLM.Provider.Defaults.ResponseDecoder.merge_response_with_context(req, final_response)}
 
       {:error, reason} ->
         {:error, reason}
@@ -70,14 +71,5 @@ defmodule ReqLLM.Providers.Anthropic.ResponseDecoder do
 
   defp response_extract_opts(req) do
     Request.get_private(req, :options) || Map.to_list(req.options)
-  end
-
-  defp merge_response_with_context(req, response) do
-    context =
-      Request.get_private(req, :context) ||
-        Request.get_option(req, :context) ||
-        %ReqLLM.Context{messages: []}
-
-    ReqLLM.Context.merge_response(context, response)
   end
 end

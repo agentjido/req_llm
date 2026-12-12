@@ -4,34 +4,43 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
   alias ReqLLM.Provider.ObjectExtraction
 
   @doc false
-  def object_options(model, schema, opts) do
-    case determine_output_mode(model, opts) do
-      :json_schema -> json_schema_options(model, schema, opts)
-      :tool_strict -> strict_tool_options(model, schema, opts)
+  def object_options(model, compiled_schema, opts) do
+    mode = determine_output_mode(model, opts)
+
+    schema =
+      compiled_schema.schema
+      |> ReqLLM.Schema.to_json()
+      |> strip_constraints_recursive()
+      |> ReqLLM.Provider.StructuredOutput.require_all_properties()
+
+    with {:ok, output_opts} <- output_options(mode, schema, opts) do
+      options =
+        output_opts
+        |> ReqLLM.Provider.Options.put_model_max_tokens_default(model, fallback: 4096)
+        |> Keyword.put(:operation, :object)
+
+      {:ok, options}
     end
   end
 
-  defp json_schema_options(model_spec, compiled_schema, opts) do
-    json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
-
-    json_schema =
-      json_schema
-      |> strip_constraints_recursive()
-      |> enforce_strict_schema_requirements()
-
+  defp output_options(:json_schema, json_schema, opts) do
     output_format = %{type: "json_schema", schema: json_schema}
 
-    opts_with_format =
-      opts
-      |> Keyword.update(
-        :provider_options,
-        [output_format: output_format],
-        &Keyword.put(&1, :output_format, output_format)
-      )
-      |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
-      |> Keyword.put(:operation, :object)
+    {:ok,
+     Keyword.update(opts, :provider_options, [output_format: output_format], fn provider_opts ->
+       Keyword.put(provider_opts, :output_format, output_format)
+     end)}
+  end
 
-    {:ok, opts_with_format}
+  defp output_options(:tool_strict, schema, opts) do
+    tool_opts = ReqLLM.Provider.StructuredOutput.tool_options(schema, strict: true)
+
+    with {:ok, tool} <- ReqLLM.Tool.new(tool_opts) do
+      {:ok,
+       opts
+       |> Keyword.update(:tools, [tool], &[tool | &1])
+       |> Keyword.put(:tool_choice, %{type: "tool", name: tool.name})}
+    end
   end
 
   @doc false
@@ -59,35 +68,6 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
     messages
     |> Enum.reject(&(&1.role == :system))
     |> List.last()
-  end
-
-  defp strict_tool_options(model_spec, compiled_schema, opts) do
-    schema =
-      compiled_schema.schema
-      |> ReqLLM.Schema.to_json()
-      |> strip_constraints_recursive()
-      |> enforce_strict_schema_requirements()
-
-    case ReqLLM.Tool.new(
-           name: "structured_output",
-           description: "Generate structured output matching the provided schema",
-           parameter_schema: schema,
-           strict: true,
-           callback: fn _args -> {:ok, "structured output generated"} end
-         ) do
-      {:ok, structured_output_tool} ->
-        opts_with_tool =
-          opts
-          |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-          |> Keyword.put(:tool_choice, %{type: "tool", name: "structured_output"})
-          |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
-          |> Keyword.put(:operation, :object)
-
-        {:ok, opts_with_tool}
-
-      {:error, _} = error ->
-        error
-    end
   end
 
   @doc false
@@ -147,18 +127,6 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
     tools = Keyword.get(opts, :tools, [])
     Enum.any?(tools, fn tool -> tool.name != "structured_output" end)
   end
-
-  defp enforce_strict_schema_requirements(
-         %{"type" => "object", "properties" => properties} = schema
-       ) do
-    all_property_names = Map.keys(properties)
-
-    schema
-    |> Map.put("required", all_property_names)
-    |> Map.put("additionalProperties", false)
-  end
-
-  defp enforce_strict_schema_requirements(schema), do: schema
 
   defp strip_constraints_recursive(schema) when is_map(schema) do
     schema

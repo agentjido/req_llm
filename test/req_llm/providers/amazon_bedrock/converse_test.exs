@@ -9,6 +9,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
     Converse.format_request("test-model", %ReqLLM.Context{messages: messages}, options)
   end
 
+  test "object requests with an explicit nil tool list still select the schema tool" do
+    {:ok, schema} = ReqLLM.Schema.compile(city: [type: :string])
+    opts = [operation: :object, compiled_schema: schema]
+    messages = [ReqLLM.Context.user("Name a city")]
+    request = format_messages(messages, Keyword.put(opts, :tools, nil))
+
+    assert request == format_messages(messages, opts)
+    assert [%{"toolSpec" => %{"name" => "structured_output"}}] = request["toolConfig"]["tools"]
+  end
+
   defp addition_turn do
     call = ReqLLM.ToolCall.new("call_123", "add", Jason.encode!(%{a: 2, b: 3}))
 

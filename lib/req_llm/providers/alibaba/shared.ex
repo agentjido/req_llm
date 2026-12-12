@@ -118,7 +118,7 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   defp prepare_object_request(provider_mod, model_spec, prompt, opts) do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
     json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
-    final_schema = enforce_strict_schema_requirements(json_schema)
+    final_schema = ReqLLM.Provider.StructuredOutput.require_all_properties(json_schema)
     schema_name = Map.get(compiled_schema, :name, "output_schema")
 
     response_format = %{
@@ -175,16 +175,4 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   defp encode_map_param(params) when is_map(params) do
     Map.new(params, fn {k, v} -> {to_string(k), v} end)
   end
-
-  defp enforce_strict_schema_requirements(
-         %{"type" => "object", "properties" => properties} = schema
-       ) do
-    all_property_names = Map.keys(properties)
-
-    schema
-    |> Map.put("required", all_property_names)
-    |> Map.put("additionalProperties", false)
-  end
-
-  defp enforce_strict_schema_requirements(schema), do: schema
 end

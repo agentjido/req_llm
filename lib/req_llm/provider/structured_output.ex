@@ -6,24 +6,57 @@ defmodule ReqLLM.Provider.StructuredOutput do
   @default_tool_name "structured_output"
   @default_tool_description "Generate structured output matching the provided schema"
 
+  @doc false
+  def require_all_properties(%{"type" => "object", "properties" => properties} = schema) do
+    schema
+    |> Map.put("required", Map.keys(properties))
+    |> Map.put("additionalProperties", false)
+  end
+
+  def require_all_properties(schema), do: schema
+
   @spec build_tool(map(), keyword()) :: ReqLLM.Tool.t()
   def build_tool(compiled_schema, opts \\ []) when is_map(compiled_schema) and is_list(opts) do
-    tool_opts =
-      [
-        name: Keyword.get(opts, :name, @default_tool_name),
-        description: Keyword.get(opts, :description, @default_tool_description),
-        parameter_schema: compiled_schema.schema,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      ]
-      |> maybe_put_strict(Keyword.get(opts, :strict))
+    compiled_schema.schema
+    |> tool_options(opts)
+    |> ReqLLM.Tool.new!()
+  end
 
-    ReqLLM.Tool.new!(tool_opts)
+  @doc false
+  def tool_options(schema, opts) do
+    [
+      name: Keyword.get(opts, :name, @default_tool_name),
+      description: Keyword.get(opts, :description, @default_tool_description),
+      parameter_schema: schema,
+      callback: fn _args -> {:ok, "structured output generated"} end
+    ]
+    |> maybe_put_strict(Keyword.get(opts, :strict))
+  end
+
+  @doc false
+  def with_context_tool(context, opts, kind) do
+    tool = build_tool(Keyword.fetch!(opts, :compiled_schema))
+
+    choice =
+      case kind do
+        :function -> function_choice(tool.name)
+        :tool -> %{type: "tool", name: tool.name}
+      end
+
+    context = Map.put(context, :tools, [tool | Map.get(context, :tools, [])])
+
+    opts =
+      opts
+      |> Keyword.put(:tools, [tool | Keyword.get(opts, :tools, [])])
+      |> Keyword.put(:tool_choice, choice)
+
+    {context, opts}
   end
 
   @spec tool_choice_for_model(term(), keyword()) :: map() | String.t()
   def tool_choice_for_model(model_spec, opts \\ []) when is_list(opts) do
     name = Keyword.get(opts, :name, @default_tool_name)
-    forced = %{type: "function", function: %{name: name}}
+    forced = function_choice(name)
 
     case resolve_model(model_spec) do
       {:ok, model} ->
@@ -38,29 +71,31 @@ defmodule ReqLLM.Provider.StructuredOutput do
     end
   end
 
-  @spec inject_tool(keyword(), term(), keyword()) :: keyword()
-  def inject_tool(opts, model_spec, config \\ []) when is_list(opts) and is_list(config) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-    tool_name = Keyword.get(config, :name, @default_tool_name)
-
-    tool =
-      build_tool(
-        compiled_schema,
-        name: tool_name,
-        description: Keyword.get(config, :description, @default_tool_description),
-        strict: Keyword.get(config, :strict)
-      )
-
-    tool_choice =
-      case Keyword.get(config, :tool_choice, :forced) do
-        :for_model -> tool_choice_for_model(model_spec, name: tool_name)
-        :forced -> %{type: "function", function: %{name: tool_name}}
-        custom -> custom
-      end
+  @doc false
+  def put_function_tool(opts, compiled_schema, config) do
+    tool = build_tool(compiled_schema, config)
+    choice = Keyword.get_lazy(config, :tool_choice, fn -> function_choice(tool.name) end)
 
     opts
     |> Keyword.update(:tools, [tool], &[tool | &1])
-    |> Keyword.put(:tool_choice, tool_choice)
+    |> Keyword.put(:tool_choice, choice)
+  end
+
+  defp function_choice(name), do: %{type: "function", function: %{name: name}}
+
+  @spec inject_tool(keyword(), term(), keyword()) :: keyword()
+  def inject_tool(opts, model_spec, config \\ []) when is_list(opts) and is_list(config) do
+    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
+
+    config =
+      case Keyword.get(config, :tool_choice, :forced) do
+        :for_model -> Keyword.put(config, :tool_choice, tool_choice_for_model(model_spec, config))
+        :forced -> Keyword.delete(config, :tool_choice)
+        _ -> config
+      end
+
+    opts
+    |> put_function_tool(compiled_schema, config)
     |> maybe_put_parallel_tool_calls(Keyword.get(config, :parallel_tool_calls))
     |> maybe_delete_response_format(Keyword.get(config, :delete_response_format, false))
     |> maybe_put_max_tokens_default(model_spec, config)

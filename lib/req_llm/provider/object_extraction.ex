@@ -31,6 +31,36 @@ defmodule ReqLLM.Provider.ObjectExtraction do
 
   @type rule :: [pick: :first] | [text: :first_text_part | :without_tool_calls]
 
+  @doc false
+  def put_formatted_object(response, opts, format, pick) do
+    case format do
+      %{type: "json_schema"} -> put_schema_object(response, opts)
+      %{"type" => "json_schema"} -> put_schema_object(response, opts)
+      _ when pick == :first -> put_tool_call_object(response, opts, pick: :first)
+      _ -> put_tool_call_object(response, opts)
+    end
+  end
+
+  defp put_schema_object(response, opts) do
+    %Message{content: parts} = response.message
+
+    text =
+      Enum.find_value(parts, fn
+        %ContentPart{type: :text, text: text} when is_binary(text) -> text
+        _ -> nil
+      end)
+
+    object =
+      with true <- is_binary(text),
+           {:ok, value} <- ReqLLM.JSON.decode(text, opts) do
+        value
+      else
+        _ -> nil
+      end
+
+    %{response | object: object}
+  end
+
   @spec put_tool_call_object(Response.t(), keyword() | map()) :: Response.t()
   def put_tool_call_object(response, opts) do
     %{response | object: tool_call_object(response, opts)}

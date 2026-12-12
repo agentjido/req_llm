@@ -204,40 +204,7 @@ defmodule ReqLLM.Providers.Zai.Shared do
     provider_opts = opts[:provider_options] || []
     response_format = opts[:response_format] || provider_opts[:response_format]
 
-    extracted_object =
-      case response_format do
-        %{type: "json_schema"} ->
-          extract_from_json_schema_content(response, opts)
-
-        %{"type" => "json_schema"} ->
-          extract_from_json_schema_content(response, opts)
-
-        _other ->
-          ObjectExtraction.tool_call_object(response, opts, pick: :first)
-      end
-
-    %{response | object: extracted_object}
-  end
-
-  defp extract_from_json_schema_content(response, opts) do
-    %ReqLLM.Message{content: content_parts} = response.message
-
-    text_content =
-      Enum.find_value(content_parts, fn
-        %ReqLLM.Message.ContentPart{type: :text, text: text} when is_binary(text) -> text
-        _other -> nil
-      end)
-
-    case text_content do
-      nil ->
-        nil
-
-      json_string ->
-        case ReqLLM.JSON.decode(json_string, opts) do
-          {:ok, parsed_object} -> parsed_object
-          {:error, _reason} -> nil
-        end
-    end
+    ObjectExtraction.put_formatted_object(response, opts, response_format, :first)
   end
 
   defp encode_zai_chat_body(%LLMDB.Model{} = model, input, opts) do

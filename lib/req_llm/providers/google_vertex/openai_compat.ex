@@ -25,31 +25,13 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
   Uses the standard OpenAI-compatible body builder from Provider.Defaults.
   """
   def format_request(model_id, context, opts) do
-    operation = opts[:operation]
-
-    {context, opts} =
-      if operation == :object do
-        prepare_structured_output_context(context, opts)
-      else
-        {context, opts}
-      end
-
-    tools = opts[:tools] || Map.get(context, :tools, [])
-
     model =
       case Keyword.get(opts, :provider_model) do
         %LLMDB.Model{} = provider_model -> %{provider_model | id: model_id}
         _other -> LLMDB.Model.new!(%{id: model_id, provider: :google_vertex})
       end
 
-    build_opts =
-      opts
-      |> Keyword.drop([:model, :tools, :operation])
-      |> Keyword.merge(operation: operation || :chat, tools: tools)
-
-    (operation || :chat)
-    |> Defaults.default_build_body(model, context, build_opts)
-    |> AdapterHelpers.translate_tool_choice_format()
+    AdapterHelpers.format_chat_request(model, context, opts)
   end
 
   @doc """
@@ -106,31 +88,6 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
   """
   def decode_stream_event(event, model) do
     Defaults.default_decode_stream_event(event, model)
-  end
-
-  defp prepare_structured_output_context(context, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
-    existing_tools = Map.get(context, :tools, [])
-    updated_context = Map.put(context, :tools, [structured_output_tool | existing_tools])
-
-    updated_opts =
-      opts
-      |> Keyword.put(:tools, [structured_output_tool | Keyword.get(opts, :tools, [])])
-      |> Keyword.put(
-        :tool_choice,
-        %{type: "function", function: %{name: "structured_output"}}
-      )
-
-    {updated_context, updated_opts}
   end
 
   defp extract_api_error(%{"error" => %{"message" => message, "code" => code}})

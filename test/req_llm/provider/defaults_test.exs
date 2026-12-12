@@ -22,6 +22,25 @@ defmodule ReqLLM.Provider.DefaultsTest do
     }
   }
 
+  test "schema tools preserve explicit choices, callbacks and non-object schemas" do
+    alias ReqLLM.Provider.StructuredOutput
+
+    schema = %{"type" => "array", "items" => %{"type" => "string"}}
+    assert StructuredOutput.require_all_properties(schema) == schema
+
+    {:ok, compiled} = ReqLLM.Schema.compile(city: [type: :string])
+
+    opts =
+      StructuredOutput.inject_tool([compiled_schema: compiled], "unused",
+        tool_choice: "auto",
+        max_tokens_default: false
+      )
+
+    assert opts[:tool_choice] == "auto"
+    assert [tool] = opts[:tools]
+    assert {:ok, "structured output generated"} = tool.callback.(%{city: "Chicago"})
+  end
+
   describe "Finch options" do
     test "resolves application pool and timeout defaults" do
       {finch_name, finch_opts, build_opts} =

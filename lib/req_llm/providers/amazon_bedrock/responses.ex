@@ -34,18 +34,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Responses do
     if opts[:operation] == :object do
       compiled_schema = Keyword.fetch!(opts, :compiled_schema)
 
-      tool =
-        ReqLLM.Tool.new!(
-          name: "structured_output",
-          description: "Generate structured output matching the provided schema",
-          parameter_schema: compiled_schema.schema,
-          strict: true,
-          callback: fn _args -> {:ok, "structured output generated"} end
-        )
-
       opts
-      |> Keyword.update(:tools, [tool], &[tool | &1])
-      |> Keyword.put(:tool_choice, %{type: "function", function: %{name: "structured_output"}})
+      |> ReqLLM.Provider.StructuredOutput.put_function_tool(compiled_schema, strict: true)
       |> Keyword.put(:parallel_tool_calls, false)
     else
       opts

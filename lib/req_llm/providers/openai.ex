@@ -143,6 +143,7 @@ defmodule ReqLLM.Providers.OpenAI do
     default_base_url: "https://api.openai.com/v1",
     default_env_key: "OPENAI_API_KEY"
 
+  import ReqLLM.Provider.Defaults.RequestPreparation, only: [normalize_context: 2]
   import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1]
 
   alias ReqLLM.Error.Invalid.Parameter
@@ -577,7 +578,7 @@ defmodule ReqLLM.Providers.OpenAI do
          {:ok, context, prompt} <-
            OpenAICompatible.image_context(prompt_or_messages, opts),
          :ok <- OpenAICompatible.validate_options(opts),
-         process_input = prepare_options_input(opts, context, :image, stream?),
+         process_input = Options.prepare_input(opts, context, :image, stream?),
          {:ok, processed_opts} <-
            Options.process(__MODULE__, :image, model, process_input) do
       {:ok, build_image_http_request(model, context, prompt, stream?, opts, processed_opts)}
@@ -666,7 +667,7 @@ defmodule ReqLLM.Providers.OpenAI do
 
     with {:ok, context} <- normalize_context(prompt, opts),
          :ok <- validate_attachments(context, plan),
-         process_input = prepare_options_input(opts, context, :chat, stream?),
+         process_input = Options.prepare_input(opts, context, :chat, stream?),
          {:ok, processed_opts} <- Options.process_plan(plan, :chat, process_input) do
       {:ok,
        build_chat_http_request(model, operation, context, stream?, plan, opts, processed_opts)}
@@ -736,21 +737,8 @@ defmodule ReqLLM.Providers.OpenAI do
         opts,
         max_tokens_opts \\ [fallback: 4096]
       ) do
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        strict: true,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
     opts
-    |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-    |> Keyword.put(:tool_choice, %{
-      type: "function",
-      function: %{name: "structured_output"}
-    })
+    |> ReqLLM.Provider.StructuredOutput.put_function_tool(compiled_schema, strict: true)
     |> Keyword.update(
       :provider_options,
       [],
@@ -923,27 +911,6 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   defp resolve_model(model_spec), do: ReqLLM.model(model_spec)
-
-  defp normalize_context(%ReqLLM.Context{} = context, opts) do
-    if context_needs_normalization?(context, opts) do
-      ReqLLM.Context.normalize(context, opts)
-    else
-      {:ok, context}
-    end
-  end
-
-  defp normalize_context(prompt, opts), do: ReqLLM.Context.normalize(prompt, opts)
-
-  defp context_needs_normalization?(%ReqLLM.Context{} = context, opts) do
-    needs_system? =
-      is_binary(Keyword.get(opts, :system_prompt)) and
-        not Enum.any?(context.messages, &(&1.role == :system))
-
-    opts_tools = Keyword.get(opts, :tools)
-    needs_tools? = is_list(opts_tools) and opts_tools != [] and context.tools != opts_tools
-
-    needs_system? or needs_tools?
-  end
 
   defp websocket_surface_error(model, api_module) do
     {:error,
@@ -1473,29 +1440,8 @@ defmodule ReqLLM.Providers.OpenAI do
     |> ProviderRequest.with_hooks(opts, http_options)
   end
 
-  defp prepare_options_input(opts, context, operation, true) do
-    opts
-    |> Options.strip_stream_request_options()
-    |> Keyword.merge(context: context, operation: operation, stream: true)
-  end
-
-  defp prepare_options_input(opts, context, _operation, false) do
-    Keyword.put(opts, :context, context)
-  end
-
   @doc false
-  def validate_http_options(opts) when is_list(opts) do
-    if Keyword.has_key?(opts, :req_http_options) do
-      {:error,
-       Parameter.exception(
-         parameter: ":req_http_options was removed in ReqLLM 2.0; pass :http_options instead"
-       )}
-    else
-      :ok
-    end
-  end
-
-  def validate_http_options(_opts), do: :ok
+  defdelegate validate_http_options(opts), to: Options
 
   defp validate_provider(%LLMDB.Model{provider: :openai}), do: :ok
 

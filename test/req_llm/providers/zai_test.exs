@@ -16,6 +16,36 @@ defmodule ReqLLM.Providers.ZaiTest do
   alias ReqLLM.Providers.Zai
   alias ReqLLM.Providers.ZaiCoder
 
+  test "object decoding uses the first tool unless the response format selects JSON text" do
+    calls =
+      for name <- ["other", "structured_output"] do
+        %{
+          "type" => "function",
+          "id" => name,
+          "function" => %{"name" => name, "arguments" => Jason.encode!(%{source: name})}
+        }
+      end
+
+    message = %{"role" => "assistant", "content" => ~s({"source":"text"}), "tool_calls" => calls}
+
+    body = %{
+      "id" => "r1",
+      "model" => "glm-4.5",
+      "usage" => %{},
+      "choices" => [%{"index" => 0, "message" => message, "finish_reason" => "tool_calls"}]
+    }
+
+    response = ReqLLM.HTTP.Response.new(body: body)
+
+    for {opts, expected} <- [
+          {[], "other"},
+          {[provider_options: [response_format: %{"type" => "json_schema"}]], "text"}
+        ] do
+      request = ReqLLM.HTTP.Request.new(private: %{operation: :object, options: opts})
+      assert {:ok, %{object: %{"source" => ^expected}}} = Zai.decode_response(request, response)
+    end
+  end
+
   describe "request preparation" do
     test "zai_coder uses the coding endpoint instead of registry metadata" do
       {:ok, request} =

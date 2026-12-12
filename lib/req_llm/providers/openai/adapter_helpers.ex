@@ -6,6 +6,29 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpers do
   across providers hosting OpenAI models.
   """
 
+  @doc false
+  def format_chat_request(model, context, opts) do
+    operation = opts[:operation] || :chat
+
+    {context, opts} =
+      if operation == :object do
+        ReqLLM.Provider.StructuredOutput.with_context_tool(context, opts, :function)
+      else
+        {context, opts}
+      end
+
+    tools = opts[:tools] || Map.get(context, :tools, [])
+
+    build_opts =
+      opts
+      |> Keyword.drop([:model, :tools, :operation])
+      |> Keyword.merge(operation: operation, tools: tools)
+
+    operation
+    |> ReqLLM.Provider.Defaults.default_build_body(model, context, build_opts)
+    |> translate_tool_choice_format()
+  end
+
   @doc """
   Translates ReqLLM's tool_choice format to OpenAI's function format.
 

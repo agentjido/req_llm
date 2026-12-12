@@ -328,17 +328,10 @@ defmodule ReqLLM.RequestPlan do
     do: {:ok, :provider, provider_module, []}
 
   defp validate_options(opts) do
-    cond do
-      not Keyword.keyword?(opts) ->
-        invalid_parameter("options must be a keyword list, got: #{inspect(opts)}")
-
-      Keyword.has_key?(opts, :req_http_options) ->
-        invalid_parameter(
-          ":req_http_options was removed in ReqLLM 2.0; pass :http_options instead"
-        )
-
-      true ->
-        :ok
+    if Keyword.keyword?(opts) do
+      Options.validate_http_options(opts)
+    else
+      invalid_parameter("options must be a keyword list, got: #{inspect(opts)}")
     end
   end
 

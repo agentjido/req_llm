@@ -128,7 +128,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
     # For :object operation, inject the structured_output tool
     {context, opts} =
       if opts[:operation] == :object and not json_schema_output?(opts) do
-        prepare_structured_output_context(context, opts)
+        AdapterHelpers.prepare_structured_output_context(
+          context,
+          Keyword.update(opts, :tools, [], &(&1 || []))
+        )
       else
         {context, opts}
       end
@@ -248,35 +251,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
         "structure" => %{"jsonSchema" => %{"schema" => schema}}
       }
     }
-  end
-
-  # Create the synthetic structured_output tool for :object operations
-  defp prepare_structured_output_context(context, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-    # Create the structured_output tool (same as native Anthropic provider)
-    structured_output_tool =
-      ReqLLM.Tool.new!(
-        name: "structured_output",
-        description: "Generate structured output matching the provided schema",
-        parameter_schema: compiled_schema.schema,
-        callback: fn _args -> {:ok, "structured output generated"} end
-      )
-
-    # Add tool to context - Context may or may not have a tools field
-    existing_tools = Map.get(context, :tools, [])
-    updated_context = Map.put(context, :tools, [structured_output_tool | existing_tools])
-
-    # Update opts to force tool choice
-    # Handle case where opts[:tools] is explicitly nil (Keyword.get returns nil, not default)
-    existing_tools = Keyword.get(opts, :tools) || []
-
-    updated_opts =
-      opts
-      |> Keyword.put(:tools, [structured_output_tool | existing_tools])
-      |> Keyword.put(:tool_choice, %{type: "tool", name: "structured_output"})
-
-    {updated_context, updated_opts}
   end
 
   @doc """

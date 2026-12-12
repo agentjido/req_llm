@@ -386,6 +386,26 @@ defmodule ReqLLM.WrapperPlatformContractTest do
     :ok
   end
 
+  test "the hosted OpenAI object adapters preserve caller tools after the schema tool" do
+    caller =
+      ReqLLM.Tool.new!(
+        name: "count",
+        description: "Count",
+        parameter_schema: [],
+        callback: fn _ -> {:ok, 3} end
+      )
+
+    {:ok, schema} = ReqLLM.Schema.compile(city: [type: :string, required: true])
+    opts = [operation: :object, compiled_schema: schema, tools: [caller]]
+
+    for adapter <- [AmazonBedrock.OpenAI, GoogleVertex.OpenAICompat] do
+      body = adapter.format_request("gpt-oss-120b", context(), opts)
+      assert Enum.map(body.tools, & &1["function"]["name"]) == ["structured_output", "count"]
+      assert body.tool_choice == %{type: "function", function: %{name: "structured_output"}}
+      assert get_in(hd(body.tools), ["function", "parameters", "required"]) == ["city"]
+    end
+  end
+
   describe "wrapper platform selection" do
     for row <- @rows do
       @row Map.merge(%{stream_absent_keys: [], first_message_content: nil}, row)

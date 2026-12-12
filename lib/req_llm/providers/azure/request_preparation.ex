@@ -267,26 +267,12 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
           strict_tool? =
             get_provider_option(opts, :openai_structured_output_mode, nil) == :tool_strict
 
-          structured_output_tool =
-            ReqLLM.Tool.new!(
-              name: "structured_output",
-              description: "Generate structured output matching the provided schema",
-              parameter_schema: compiled_schema.schema,
-              strict: strict_tool?,
-              callback: fn _args -> {:ok, "structured output generated"} end
-            )
-
-          tool_choice =
-            if get_in(model.capabilities, [:tools, :forced_choice]) == false do
-              "required"
-            else
-              %{type: "function", function: %{name: "structured_output"}}
-            end
-
           opts_with_tool =
             opts_for_object
-            |> Keyword.update(:tools, [structured_output_tool], &[structured_output_tool | &1])
-            |> Keyword.put(:tool_choice, tool_choice)
+            |> ReqLLM.Provider.StructuredOutput.put_function_tool(compiled_schema,
+              strict: strict_tool?,
+              tool_choice: ReqLLM.Provider.StructuredOutput.tool_choice_for_model(model)
+            )
             |> disable_parallel_tool_calls(strict_tool?)
 
           do_prepare_chat_request(model_spec, prompt, opts_with_tool, plan)

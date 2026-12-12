@@ -40,6 +40,28 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
     end
   end
 
+  @doc false
+  def normalize_context(%ReqLLM.Context{} = context, opts) do
+    if context_needs_normalization?(context, opts) do
+      ReqLLM.Context.normalize(context, opts)
+    else
+      {:ok, context}
+    end
+  end
+
+  def normalize_context(prompt, opts), do: ReqLLM.Context.normalize(prompt, opts)
+
+  defp context_needs_normalization?(%ReqLLM.Context{} = context, opts) do
+    needs_system? =
+      is_binary(Keyword.get(opts, :system_prompt)) and
+        not Enum.any?(context.messages, &(&1.role == :system))
+
+    opts_tools = Keyword.get(opts, :tools)
+    needs_tools? = is_list(opts_tools) and opts_tools != [] and context.tools != opts_tools
+
+    needs_system? or needs_tools?
+  end
+
   @spec prepare_chat_request(module(), term(), term(), keyword(), keyword()) ::
           {:ok, Request.t()} | {:error, Exception.t()}
   def prepare_chat_request(provider_mod, model_spec, prompt, opts, config \\ []) do
