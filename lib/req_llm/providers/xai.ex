@@ -297,11 +297,7 @@ defmodule ReqLLM.Providers.XAI do
 
       default_timeout =
         if stream? do
-          Application.get_env(
-            :req_llm,
-            :stream_receive_timeout,
-            Application.get_env(:req_llm, :receive_timeout, 30_000)
-          )
+          ProviderRequest.stream_receive_timeout()
         else
           30_000
         end

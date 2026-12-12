@@ -49,7 +49,6 @@ defmodule ReqLLM.Providers.Ollama do
     default_base_url: "http://localhost:11434/v1",
     auth: :none
 
-  alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Evaluation.{Execution, Protocol}
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
@@ -139,14 +138,12 @@ defmodule ReqLLM.Providers.Ollama do
   end
 
   def prepare_request(operation, _model_spec, _input, _opts) do
-    supported = [:chat, :object, :embedding, :evaluate]
-
-    {:error,
-     Parameter.exception(
-       parameter:
-         "operation: #{inspect(operation)} not supported by #{inspect(__MODULE__)}. " <>
-           "Supported operations: #{inspect(supported)}"
-     )}
+    ReqLLM.Provider.Defaults.RequestPreparation.unsupported_operation(__MODULE__, operation, [
+      :chat,
+      :object,
+      :embedding,
+      :evaluate
+    ])
   end
 
   @doc """

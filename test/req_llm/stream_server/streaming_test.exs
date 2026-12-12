@@ -361,22 +361,27 @@ defmodule ReqLLM.StreamServer.StreamingTest do
     end
 
     test "semantic progress resets the stream idle budget" do
-      server = start_server(stream_idle_timeout: 60)
+      server = start_server(stream_idle_timeout: 200)
       _task = mock_http_task(server)
       :ok = StreamServer.set_telemetry_context(server, nil)
 
-      Process.sleep(35)
+      original = :sys.get_state(server).stream_idle_timeout_token
+      assert is_reference(original)
 
       StreamServer.http_event(
         server,
         {:data, ~s(data: {"choices": [{"delta": {"content": "progress"}}]}\n\n)}
       )
 
+      current = :sys.get_state(server).stream_idle_timeout_token
+      assert is_reference(current) and current != original
+      send(server, {:timeout_budget, :stream_idle, original})
+
       assert {:error, :timeout} = StreamServer.await_metadata(server, 20)
       assert {:ok, chunk} = StreamServer.next(server, 80)
       assert chunk.text == "progress"
 
-      assert {:ok, metadata} = StreamServer.await_metadata(server, 90)
+      assert {:ok, metadata} = StreamServer.await_metadata(server, 1_000)
       assert %ReqLLM.Error.API.Timeout{kind: :stream_idle} = metadata.error
     end
 

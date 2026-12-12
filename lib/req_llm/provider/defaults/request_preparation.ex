@@ -31,13 +31,16 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
       _other ->
         supported = [:chat, :object, :embedding, :transcription, :speech]
 
-        {:error,
-         Parameter.exception(
-           parameter:
-             "operation: #{inspect(operation)} not supported by #{inspect(provider_mod)}. " <>
-               "Supported operations: #{inspect(supported)}"
-         )}
+        unsupported_operation(provider_mod, operation, supported)
     end
+  end
+
+  def unsupported_operation(provider, operation, supported) do
+    {:error,
+     Parameter.exception(
+       parameter:
+         "operation: #{inspect(operation)} not supported by #{inspect(provider)}. Supported operations: #{inspect(supported)}"
+     )}
   end
 
   @doc false

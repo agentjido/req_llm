@@ -3,6 +3,27 @@ defmodule ReqLLM.BillingTest do
 
   alias ReqLLM.Billing
 
+  test "legacy cache rates price only cached input and unresolved rates give no price" do
+    counts = %{input_tokens: 4, output_tokens: 0, cache_read_tokens: 4}
+
+    for id <- ["token.cache", "token.cache.one", "token.cache_read"] do
+      rate = %{id: id, kind: "token", rate: 1.0, per: 1}
+      model = %LLMDB.Model{provider: :test, id: "m", pricing: %{components: [rate]}}
+      assert {:ok, %{total: 4.0}} = Billing.calculate(counts, model)
+    end
+
+    unknown = %{
+      kind: "future",
+      id: "new.meter",
+      rate: 1.0,
+      per: 1,
+      applies_when: %{service_tier: "priority"}
+    }
+
+    model = %LLMDB.Model{provider: :test, id: "m", pricing: %{components: [unknown]}}
+    assert {:ok, nil} = Billing.calculate_with_diagnostics(counts, model)
+  end
+
   test "direct billing and normalized usage preserve their different input precedence" do
     model = %LLMDB.Model{
       provider: :test,

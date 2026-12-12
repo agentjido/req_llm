@@ -43,6 +43,8 @@ defmodule ReqLLM.Images.OpenAICompatible do
   events into `ReqLLM.StreamChunk`s.
   """
 
+  import ReqLLM.Provider.Media, only: [maybe_put_integer: 3, maybe_put_string: 3]
+
   alias ReqLLM.Context
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
@@ -839,12 +841,7 @@ defmodule ReqLLM.Images.OpenAICompatible do
         echoed_option(body, "output_format") || request_option(req, :output_format)
       )
 
-    parts =
-      data
-      |> Enum.map(&decode_image_item(&1, media_type))
-      |> Enum.reject(&is_nil/1)
-
-    message = %Message{role: :assistant, content: parts}
+    parts = decode_image_parts(data, media_type)
 
     size_class =
       image_size_class(
@@ -855,21 +852,13 @@ defmodule ReqLLM.Images.OpenAICompatible do
     image_usage = ReqLLM.Usage.Image.build_generated(length(parts), size_class)
     usage = image_response_usage(body, image_usage)
 
-    base_response = %Response{
-      id: image_response_id(),
-      model: request_model_id(req),
-      context: request_context(req),
-      message: message,
-      object: nil,
-      stream?: false,
-      stream: nil,
-      usage: usage,
-      finish_reason: :stop,
-      provider_meta: %{provider_meta_key(req) => Map.delete(body, "data")},
-      error: nil
-    }
-
-    Context.merge_response(base_response.context, base_response)
+    ReqLLM.Images.ResponseBuilder.build(
+      request_context(req),
+      request_model_id(req),
+      parts,
+      usage,
+      %{provider_meta_key(req) => Map.delete(body, "data")}
+    )
   end
 
   defp request_option(req, key) do
@@ -934,34 +923,35 @@ defmodule ReqLLM.Images.OpenAICompatible do
 
   defp image_token_usage(_), do: %{}
 
-  defp decode_image_item(%{"b64_json" => b64} = item, media_type) when is_binary(b64) do
-    revised_prompt = Map.get(item, "revised_prompt")
-    metadata = if is_binary(revised_prompt), do: %{revised_prompt: revised_prompt}, else: %{}
+  @doc false
+  def decode_image_parts(data, media_type) do
+    data
+    |> Enum.map(&decode_image_item(&1, media_type))
+    |> Enum.reject(&is_nil/1)
+  end
 
-    %ContentPart{
-      type: :image,
-      data: Base.decode64!(b64),
-      media_type: media_type,
-      metadata: metadata
-    }
+  defp decode_image_item(%{"b64_json" => b64} = item, media_type) when is_binary(b64) do
+    ContentPart.image(Base.decode64!(b64), media_type, image_metadata(item))
   end
 
   defp decode_image_item(%{"url" => url} = item, _media_type) when is_binary(url) do
-    revised_prompt = Map.get(item, "revised_prompt")
-    metadata = if is_binary(revised_prompt), do: %{revised_prompt: revised_prompt}, else: %{}
-    %ContentPart{type: :image_url, url: url, metadata: metadata}
+    %ContentPart{type: :image_url, url: url, metadata: image_metadata(item)}
   end
 
   defp decode_image_item(_, _media_type), do: nil
 
-  defp response_format_value(:url), do: "url"
-  defp response_format_value(:binary), do: "b64_json"
-  defp response_format_value(other) when is_binary(other), do: other
-  defp response_format_value(_), do: "b64_json"
+  defp image_metadata(%{"revised_prompt" => prompt}) when is_binary(prompt),
+    do: %{revised_prompt: prompt}
+
+  defp image_metadata(_), do: %{}
 
   defp maybe_put_response_format(body, model, response_format) do
     if supports_response_format?(model) do
-      Map.put(body, "response_format", response_format_value(response_format || :binary))
+      Map.put(
+        body,
+        "response_format",
+        ReqLLM.Provider.Media.image_format(response_format, "b64_json")
+      )
     else
       body
     end
@@ -984,21 +974,6 @@ defmodule ReqLLM.Images.OpenAICompatible do
   end
 
   defp maybe_put_size(body, _), do: body
-
-  defp maybe_put_string(body, _key, nil), do: body
-
-  defp maybe_put_string(body, key, value) when is_atom(value) do
-    Map.put(body, key, Atom.to_string(value))
-  end
-
-  defp maybe_put_string(body, key, value) when is_binary(value) do
-    Map.put(body, key, value)
-  end
-
-  defp maybe_put_string(body, _key, _), do: body
-
-  defp maybe_put_integer(body, key, value) when is_integer(value), do: Map.put(body, key, value)
-  defp maybe_put_integer(body, _key, _), do: body
 
   @doc """
   MIME type for an image `output_format` given as an atom or wire string.
@@ -1109,8 +1084,4 @@ defmodule ReqLLM.Images.OpenAICompatible do
   end
 
   defp normalize_image_quality(_), do: "medium"
-
-  defp image_response_id do
-    "img_" <> (:crypto.strong_rand_bytes(12) |> Base.url_encode64(padding: false))
-  end
 end

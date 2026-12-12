@@ -23,6 +23,46 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
     )
   end
 
+  test "unnamed tool results use the first matching call from the latest assistant message" do
+    call = fn name -> ToolCall.new("shared", name, "{}") end
+
+    context =
+      Context.new([
+        Context.user("Start"),
+        Context.assistant("", tool_calls: [call.("old")]),
+        Context.assistant("", tool_calls: [call.("first"), call.("second")]),
+        Context.tool_result("shared", "OK"),
+        Context.tool_result("shared", "explicit", "OK")
+      ])
+
+    body = InteractionsAPI.build_request_body(@model_id, context, google_api: :interactions)
+    results = for %{"type" => "function_result", "name" => name} <- body["input"], do: name
+    assert results == ["first", "explicit"]
+  end
+
+  test "a raw provider builtin cannot replace a function name in tool history" do
+    call = ToolCall.new("shared", "lookup", "{}")
+    builtin = %{id: "shared", builtin?: true, function: %{name: "internal"}}
+
+    context =
+      Context.new([
+        Context.user("Start"),
+        Context.assistant("", tool_calls: [call]),
+        %Message{role: :assistant, content: [], tool_calls: [builtin]},
+        Context.tool_result("shared", "OK")
+      ])
+
+    body = InteractionsAPI.build_request_body(@model_id, context, google_api: :interactions)
+    assert %{"type" => "function_result", "name" => "lookup"} = List.last(body["input"])
+  end
+
+  test "merges named MCP servers once and keeps distinct unnamed declarations" do
+    explicit = %{"type" => "mcp_server", "name" => "primary"}
+    servers = [%{name: "primary"}, %{url: "u1"}, %{url: "u2"}, %{name: "other"}, %{name: "other"}]
+    body = user_request("test", tools: [explicit], google_mcp_servers: servers)
+    assert [^explicit, %{"url" => "u1"}, %{"url" => "u2"}, %{"name" => "other"}] = body["tools"]
+  end
+
   describe "basic and multimodal encoding" do
     test "encodes file URLs and inline data with their media types and resolution" do
       body =

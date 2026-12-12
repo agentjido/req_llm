@@ -21,6 +21,35 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
       {:ok, model: model}
     end
 
+    test "keeps the output index for complete arguments without prior fragments", %{model: model} do
+      event = %{
+        event: "response.function_call_arguments.done",
+        data: %{"index" => 2, "arguments" => "{}"}
+      }
+
+      assert {[%{metadata: %{tool_call_args: %{index: 2, fragment: "{}"}}}], _} =
+               ResponsesAPI.decode_stream_event(event, model, nil)
+
+      blank = %{
+        event: "response.output_item.done",
+        data: %{"item" => %{"type" => "function_call"}}
+      }
+
+      assert {[], _} = ResponsesAPI.decode_stream_event(blank, model, nil)
+      assert [] = ResponsesAPI.decode_stream_event(%{}, model)
+    end
+
+    test "tracks atom-keyed built-in items and attributes each ID once", %{model: model} do
+      event = %{
+        event: "response.output_item.added",
+        data: %{item: %{type: "web_search_call", id: "abc"}}
+      }
+
+      {_, state} = ResponsesAPI.decode_stream_event(event, model, nil)
+      {_, state} = ResponsesAPI.decode_stream_event(event, model, state)
+      assert state.tool_call_ids == %{web_search: MapSet.new(["abc"])}
+    end
+
     test "decodes output_text delta", %{model: model} do
       event = %{data: %{"event" => "response.output_text.delta", "delta" => "Hello"}}
 

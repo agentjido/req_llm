@@ -293,13 +293,7 @@ defmodule ReqLLM.Providers.Google.Options do
           opts
       end
 
-    case Keyword.pop(opts, :stream?) do
-      {nil, rest} ->
-        {rest, []}
-
-      {stream_value, rest} ->
-        {Keyword.put(rest, :stream, stream_value), []}
-    end
+    {ReqLLM.Provider.Options.normalize_stream_alias(opts), []}
   end
 
   defp use_thinking_level?(nil, _model, _opts), do: false

@@ -780,22 +780,24 @@ defmodule ReqLLM.HTTP.Client do
   end
 
   defp finalize_stream_result({:ok, %{mode: :error_buffer} = state}) do
-    body = state.body_chunks |> Enum.reverse() |> IO.iodata_to_binary()
-    {:http_error, state.status, state.headers, body}
+    buffered_http_error(state)
   end
 
   defp finalize_stream_result({:ok, state}), do: {:ok, state.user_acc}
 
-  defp finalize_stream_result({:error, _reason, %{mode: :error_buffer} = state}) do
-    body = state.body_chunks |> Enum.reverse() |> IO.iodata_to_binary()
-    {:http_error, state.status, state.headers, body}
-  end
+  defp finalize_stream_result({:error, _reason, %{mode: :error_buffer} = state}),
+    do: buffered_http_error(state)
 
   defp finalize_stream_result({:error, reason, %{data_received?: received?, status: status}}) do
     {:transport_error, reason, received?, status}
   end
 
   defp finalize_stream_result({:error, reason}), do: {:transport_error, reason, false, nil}
+
+  defp buffered_http_error(state) do
+    body = state.body_chunks |> Enum.reverse() |> IO.iodata_to_binary()
+    {:http_error, state.status, state.headers, body}
+  end
 
   defp prepare_prebuilt_finch_request(
          %Finch.Request{} = finch_req,

@@ -55,7 +55,7 @@ defmodule ReqLLM.Streaming.FinchClient do
       if stream_adapter_configured?(opts) do
         :no_fixture
       else
-        maybe_replay_fixture(model, opts)
+        Fixtures.replay_path(model, opts)
       end
 
     case fixture_decision do
@@ -78,7 +78,7 @@ defmodule ReqLLM.Streaming.FinchClient do
                  prepared,
                  stream_server_pid,
                  http_context,
-                 maybe_capture_fixture(model, opts)
+                 Fixtures.capture_path(model, opts)
                ) do
           {:ok, task_pid, http_context, canonical_json}
         end
@@ -224,7 +224,7 @@ defmodule ReqLLM.Streaming.FinchClient do
 
       event, acc ->
         observer.(event)
-        safe_http_event(stream_server_pid, event)
+        StreamServer.safe_http_event(stream_server_pid, event)
         acc
     end
 
@@ -274,34 +274,11 @@ defmodule ReqLLM.Streaming.FinchClient do
 
   defp forward_stream_failure(stream_server_pid, reason) do
     case Failure.log(reason) do
-      :cancelled -> safe_http_event(stream_server_pid, {:cancelled, reason})
-      _classification -> safe_http_event(stream_server_pid, {:error, reason})
+      :cancelled -> StreamServer.safe_http_event(stream_server_pid, {:cancelled, reason})
+      _classification -> StreamServer.safe_http_event(stream_server_pid, {:error, reason})
     end
 
     {:error, reason}
-  end
-
-  defp maybe_replay_fixture(model, opts) do
-    case Code.ensure_loaded(ReqLLM.Test.Fixtures) do
-      {:module, mod} -> mod.replay_path(model, opts)
-      {:error, _} -> :no_fixture
-    end
-  end
-
-  defp maybe_capture_fixture(model, opts) do
-    case Code.ensure_loaded(ReqLLM.Test.Fixtures) do
-      {:module, mod} -> mod.capture_path(model, opts)
-      {:error, _} -> nil
-    end
-  end
-
-  defp safe_http_event(server, event) do
-    StreamServer.http_event(server, event)
-  catch
-    :exit, {:noproc, _} -> :ok
-    :exit, {:normal, _} -> :ok
-    :exit, {:shutdown, _} -> :ok
-    :exit, {{:shutdown, _}, _} -> :ok
   end
 
   defp maybe_put_option(opts, _key, nil), do: opts

@@ -21,6 +21,7 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
 
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Providers.Minimax.Shared
   alias ReqLLM.Providers.Minimax.VideoShared
   alias ReqLLM.Video.Task
 
@@ -67,7 +68,6 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
           map() | nil
   def build_body(:video, model, content, opts) do
     opts_map = VideoShared.to_options_map(opts)
-    provider_opts = provider_options(opts_map)
     content = content || opts_map[:content] || []
 
     %{"model" => VideoShared.model_id(model) || opts_map[:model]}
@@ -76,11 +76,11 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
     |> VideoShared.maybe_put_string("last_frame_image", Keyword.get(content, :last_frame_image))
     |> VideoShared.maybe_put_boolean(
       "prompt_optimizer",
-      option_lookup(opts_map, provider_opts, :prompt_optimizer)
+      Shared.option(opts_map, :prompt_optimizer)
     )
     |> VideoShared.maybe_put_boolean(
       "fast_pretreatment",
-      option_lookup(opts_map, provider_opts, :fast_pretreatment)
+      Shared.option(opts_map, :fast_pretreatment)
     )
     |> VideoShared.maybe_put_integer("duration", opts_map[:duration])
     |> VideoShared.maybe_put_string("resolution", opts_map[:resolution])
@@ -111,60 +111,45 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
     body = ensure_parsed_body(resp.body)
 
     case VideoShared.request_operation(req) do
-      :video ->
-        with :ok <- VideoShared.minimax_error?(body) do
-          VideoShared.decode_create_response(req, resp, body)
-        end
-
       :video_query ->
         decode_query_response(req, resp, body)
 
-      :video_retrieve ->
+      operation when operation in [:video, :video_retrieve, :video_upload] ->
         with :ok <- VideoShared.minimax_error?(body) do
-          decode_retrieve_response(req, resp, body)
-        end
-
-      :video_upload ->
-        with :ok <- VideoShared.minimax_error?(body) do
-          decode_upload_response(req, resp, body)
+          case operation do
+            :video -> VideoShared.decode_create_response(req, resp, body)
+            :video_retrieve -> decode_retrieve_response(req, resp, body)
+            :video_upload -> decode_upload_response(req, resp, body)
+          end
         end
     end
   end
 
   defp decode_query_response(req, _resp, %{"status" => status} = body)
        when is_binary(status) do
-    case get_in(body, ["base_resp", "status_code"]) do
-      code when is_integer(code) and code != 0 and status != "Fail" ->
-        status_msg =
-          get_in(body, ["base_resp", "status_msg"]) || "MiniMax video query failed"
-
-        {:error,
-         ReqLLM.Error.API.Response.exception(
-           reason: "MiniMax error #{code}: #{status_msg}",
-           status: code,
-           response_body: body
-         )}
-
-      _ ->
-        task = %Task{
-          task_id: Map.get(body, "task_id", VideoShared.request_task_id(req)),
-          status: VideoShared.decode_status(Map.get(body, "status"), @status_map),
-          file_id: Map.get(body, "file_id"),
-          error: decode_error(body),
-          model: VideoShared.request_model_id(req),
-          provider: :minimax,
-          provider_meta: %{
-            "minimax" => Map.take(body, ["video_width", "video_height", "base_resp"])
-          }
+    with :ok <- query_status(status, body) do
+      task = %Task{
+        task_id: Map.get(body, "task_id", VideoShared.request_task_id(req)),
+        status: VideoShared.decode_status(Map.get(body, "status"), @status_map),
+        file_id: Map.get(body, "file_id"),
+        error: decode_error(body),
+        model: VideoShared.request_model_id(req),
+        provider: :minimax,
+        provider_meta: %{
+          "minimax" => Map.take(body, ["video_width", "video_height", "base_resp"])
         }
+      }
 
-        {:ok, task}
+      {:ok, task}
     end
   end
 
   defp decode_query_response(_req, resp, body) do
     VideoShared.malformed_response(resp, body, "missing status in query response")
   end
+
+  defp query_status("Fail", _body), do: :ok
+  defp query_status(_status, body), do: Shared.status_error(body, "MiniMax video query failed")
 
   defp decode_upload_response(
          _req,
@@ -223,32 +208,9 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
   defp decode_error(_body), do: nil
 
   defp http_error_reason(body) do
-    case get_in(body, ["base_resp", "status_code"]) do
-      code when is_integer(code) and code != 0 ->
-        status_msg = get_in(body, ["base_resp", "status_msg"]) || "request failed"
-        "MiniMax error #{code}: #{status_msg}"
-
-      _ ->
-        "MiniMax Video API error"
+    case Shared.status(body, "request failed") do
+      {_code, reason} -> reason
+      nil -> "MiniMax Video API error"
     end
   end
-
-  defp provider_options(opts_map) do
-    case Map.get(opts_map, :provider_options, []) do
-      list when is_list(list) -> list
-      map when is_map(map) -> map
-      _other -> []
-    end
-  end
-
-  defp option_lookup(opts_map, provider_opts, key) do
-    case Map.fetch(opts_map, key) do
-      {:ok, value} when not is_nil(value) -> value
-      _other -> provider_opt_get(provider_opts, key)
-    end
-  end
-
-  defp provider_opt_get(opts, key) when is_list(opts), do: Keyword.get(opts, key)
-  defp provider_opt_get(opts, key) when is_map(opts), do: Map.get(opts, key)
-  defp provider_opt_get(_opts, _key), do: nil
 end

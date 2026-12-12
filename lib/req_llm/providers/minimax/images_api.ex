@@ -8,13 +8,21 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
   shape and the request uses `response_format: "url" | "base64"`.
   """
 
+  import ReqLLM.Provider.Media,
+    only: [
+      maybe_put_boolean: 3,
+      maybe_put_integer: 3,
+      maybe_put_string: 3,
+      model_id: 1,
+      to_options_map: 1
+    ]
+
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
 
-  alias ReqLLM.Context
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
+  alias ReqLLM.Providers.Minimax.Shared
   alias ReqLLM.Response
 
   @known_size_to_aspect_ratio %{
@@ -35,7 +43,6 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
           map()
   def build_body(:image, model, prompt, opts) do
     opts_map = to_options_map(opts)
-    provider_opts = provider_options(opts_map)
     {aspect_ratio, width, height} = resolve_dimensions(opts_map[:aspect_ratio], opts_map[:size])
 
     %{
@@ -47,12 +54,15 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
     |> maybe_put_integer("width", width)
     |> maybe_put_integer("height", height)
     |> maybe_put_integer("seed", opts_map[:seed])
-    |> maybe_put_string("response_format", minimax_response_format(opts_map[:response_format]))
+    |> maybe_put_string(
+      "response_format",
+      ReqLLM.Provider.Media.image_format(opts_map[:response_format], "base64")
+    )
     |> maybe_put_boolean(
       "prompt_optimizer",
-      option_lookup(opts_map, provider_opts, :prompt_optimizer)
+      Shared.option(opts_map, :prompt_optimizer)
     )
-    |> maybe_put_subject_reference(option_lookup(opts_map, provider_opts, :subject_reference))
+    |> maybe_put_subject_reference(Shared.option(opts_map, :subject_reference))
   end
 
   @spec decode_response(Request.t(), HTTPResponse.t()) ::
@@ -60,108 +70,33 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
   def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
     body = ensure_parsed_body(resp.body)
 
-    case minimax_error?(body) do
-      {:error, error} ->
-        {:error, error}
-
-      :ok ->
-        case resp.status do
-          200 ->
-            {:ok, decode_images_response(req, body)}
-
-          status ->
-            {:error,
-             ReqLLM.Error.API.Response.exception(
-               reason: "MiniMax Images API error",
-               status: status,
-               headers: HTTPResponse.take_headers(resp, ["retry-after"]),
-               response_body: resp.body
-             )}
-        end
+    with :ok <- Shared.status_error(body, "MiniMax image generation failed"),
+         :ok <- Shared.check_http_status(resp, "MiniMax Images API error") do
+      {:ok, decode_images_response(req, body)}
     end
   end
 
   defp decode_images_response(req, %{} = body) do
     data = Map.get(body, "data") || %{}
 
-    url_parts =
-      data
-      |> Map.get("image_urls")
-      |> Kernel.||([])
-      |> Enum.map(&decode_url_item/1)
+    urls =
+      for url <- Map.get(data, "image_urls") || [],
+          is_binary(url),
+          do: %ContentPart{type: :image_url, url: url}
 
-    b64_parts =
-      data
-      |> Map.get("image_base64")
-      |> Kernel.||([])
-      |> Enum.map(&decode_b64_item/1)
+    images =
+      for b64 <- Map.get(data, "image_base64") || [], is_binary(b64), do: decode_b64_item(b64)
 
-    parts = Enum.reject(url_parts ++ b64_parts, &is_nil/1)
+    parts = urls ++ images
 
-    message = %Message{role: :assistant, content: parts}
-    image_usage = ReqLLM.Usage.Image.build_generated(length(parts))
-
-    usage =
-      if map_size(image_usage) > 0 do
-        %{image_usage: image_usage}
-      end
-
-    base_response = %Response{
-      id: Map.get(body, "id") || image_response_id(),
-      model: request_model_id(req),
-      context:
-        Request.get_private(req, :context) || Request.get_option(req, :context) ||
-          %Context{messages: []},
-      message: message,
-      object: nil,
-      stream?: false,
-      stream: nil,
-      usage: usage,
-      finish_reason: :stop,
-      provider_meta: %{"minimax" => Map.delete(body, "data")},
-      error: nil
-    }
-
-    Context.merge_response(base_response.context, base_response)
+    ReqLLM.Images.ResponseBuilder.generated(req, body, "minimax", parts, Map.get(body, "id"))
   end
 
-  defp decode_b64_item(b64) when is_binary(b64) do
+  defp decode_b64_item(b64) do
     data = Base.decode64!(b64)
 
-    %ContentPart{
-      type: :image,
-      data: data,
-      media_type: image_media_type(data)
-    }
+    ContentPart.image(data, image_media_type(data))
   end
-
-  defp decode_b64_item(_b64), do: nil
-
-  defp decode_url_item(url) when is_binary(url) do
-    %ContentPart{type: :image_url, url: url}
-  end
-
-  defp decode_url_item(_url), do: nil
-
-  defp minimax_error?(body) when is_map(body) do
-    case get_in(body, ["base_resp", "status_code"]) do
-      code when is_integer(code) and code != 0 ->
-        status_msg =
-          get_in(body, ["base_resp", "status_msg"]) || "MiniMax image generation failed"
-
-        {:error,
-         ReqLLM.Error.API.Response.exception(
-           reason: "MiniMax error #{code}: #{status_msg}",
-           status: code,
-           response_body: body
-         )}
-
-      _ ->
-        :ok
-    end
-  end
-
-  defp minimax_error?(_body), do: :ok
 
   defp resolve_dimensions(nil, size) when is_binary(size) do
     case Map.fetch(@known_size_to_aspect_ratio, size) do
@@ -187,11 +122,6 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
     end
   end
 
-  defp minimax_response_format(:url), do: "url"
-  defp minimax_response_format(:binary), do: "base64"
-  defp minimax_response_format(other) when is_binary(other), do: other
-  defp minimax_response_format(_), do: "base64"
-
   defp image_media_type(<<0xFF, 0xD8, 0xFF, _::binary>>), do: "image/jpeg"
 
   defp image_media_type(<<0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, _::binary>>),
@@ -201,26 +131,6 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
   defp image_media_type(<<"GIF87a", _::binary>>), do: "image/gif"
   defp image_media_type(<<"GIF89a", _::binary>>), do: "image/gif"
   defp image_media_type(_data), do: "application/octet-stream"
-
-  defp maybe_put_string(body, _key, nil), do: body
-
-  defp maybe_put_string(body, key, value) when is_atom(value) do
-    Map.put(body, key, Atom.to_string(value))
-  end
-
-  defp maybe_put_string(body, key, value) when is_binary(value) do
-    Map.put(body, key, value)
-  end
-
-  defp maybe_put_string(body, _key, _), do: body
-
-  defp maybe_put_integer(body, _key, nil), do: body
-  defp maybe_put_integer(body, key, value) when is_integer(value), do: Map.put(body, key, value)
-  defp maybe_put_integer(body, _key, _), do: body
-
-  defp maybe_put_boolean(body, _key, nil), do: body
-  defp maybe_put_boolean(body, key, value) when is_boolean(value), do: Map.put(body, key, value)
-  defp maybe_put_boolean(body, _key, _), do: body
 
   defp maybe_put_subject_reference(body, nil), do: body
 
@@ -253,42 +163,5 @@ defmodule ReqLLM.Providers.Minimax.ImagesAPI do
       "type" => Map.get(ref, "type", Map.get(ref, :type, "character")),
       "image_file" => Map.get(ref, "image_file", Map.get(ref, :image_file))
     }
-  end
-
-  defp request_model_id(req) do
-    model_id(Request.get_private(req, :model) || Request.get_private(req, :req_llm_model)) ||
-      Request.get_option(req, :model) ||
-      "unknown"
-  end
-
-  defp model_id(%LLMDB.Model{} = model), do: model.provider_model_id || model.id
-  defp model_id(id) when is_binary(id), do: id
-  defp model_id(_other), do: nil
-
-  defp to_options_map(opts) when is_map(opts), do: opts
-  defp to_options_map(opts) when is_list(opts), do: Map.new(opts)
-  defp to_options_map(_other), do: %{}
-
-  defp provider_options(opts_map) do
-    case Map.get(opts_map, :provider_options, []) do
-      list when is_list(list) -> list
-      map when is_map(map) -> map
-      _other -> []
-    end
-  end
-
-  defp option_lookup(opts_map, provider_opts, key) do
-    case Map.fetch(opts_map, key) do
-      {:ok, value} when not is_nil(value) -> value
-      _other -> provider_opt_get(provider_opts, key)
-    end
-  end
-
-  defp provider_opt_get(opts, key) when is_list(opts), do: Keyword.get(opts, key)
-  defp provider_opt_get(opts, key) when is_map(opts), do: Map.get(opts, key)
-  defp provider_opt_get(_opts, _key), do: nil
-
-  defp image_response_id do
-    "img_" <> (:crypto.strong_rand_bytes(12) |> Base.url_encode64(padding: false))
   end
 end

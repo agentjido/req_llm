@@ -243,7 +243,7 @@ defmodule ReqLLM.OpenTelemetry.OTelAdapter do
       ctx,
       instrument,
       record.value,
-      atomize_keys(record.attributes)
+      ReqLLM.OpenTelemetry.Translator.atomize(record.attributes)
     ])
 
     :ok
@@ -295,16 +295,6 @@ defmodule ReqLLM.OpenTelemetry.OTelAdapter do
 
   defp otel_instrument_name(name) when is_atom(name), do: name
   defp otel_instrument_name(name), do: String.to_atom(name)
-
-  # Keys come from the closed `gen_ai.*` / `server.*` / `error.*` set defined in
-  # `ReqLLM.OpenTelemetry.{Attributes,Content,Metrics}` — not from caller-supplied
-  # input — so `String.to_atom/1` is safe here. Do not pass user-supplied keys through.
-  defp atomize_keys(map) when is_map(map) do
-    Map.new(map, fn
-      {key, value} when is_atom(key) -> {key, value}
-      {key, value} when is_binary(key) -> {String.to_atom(key), value}
-    end)
-  end
 
   defp meter do
     call(

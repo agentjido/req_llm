@@ -307,7 +307,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.InputItems do
          _type
        )
        when is_binary(legacy_file_id) and legacy_file_id != "" do
-    file_id = provider_file_id(part, :openai, legacy_file_id)
+    file_id = ReqLLM.ProviderFileReference.reference_id_or(part, :openai, legacy_file_id)
 
     file =
       %{"type" => "input_file", "file_id" => file_id}
@@ -360,13 +360,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.InputItems do
     do: Map.put(block, "detail", to_string(detail))
 
   defp maybe_put_image_detail(block, _metadata), do: block
-
-  defp provider_file_id(part, provider, legacy_file_id) do
-    case ReqLLM.ProviderFileReference.reference_id(part, provider) do
-      {:ok, reference_id} -> reference_id
-      :error -> legacy_file_id
-    end
-  end
 
   defp encode_reasoning_details_from_message(
          %ReqLLM.Message{reasoning_details: nil},

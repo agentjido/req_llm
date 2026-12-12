@@ -480,7 +480,7 @@ defmodule ReqLLM.Provider.Options do
       ReqLLM.Provider.Options.Namespace.normalize!(provider_mod, operation, model, user_opts)
 
     user_opts = normalize_flat_provider_options!(provider_mod, user_opts)
-    user_opts = handle_stream_alias(user_opts)
+    user_opts = normalize_stream_alias(user_opts)
     user_opts = normalize_legacy_options(user_opts)
     user_opts = maybe_extract_model_options(provider_mod, operation, model, user_opts)
 
@@ -952,7 +952,8 @@ defmodule ReqLLM.Provider.Options do
     end
   end
 
-  defp handle_stream_alias(opts) do
+  @doc false
+  def normalize_stream_alias(opts) do
     case Keyword.pop(opts, :stream?) do
       {nil, rest} -> rest
       {value, rest} -> Keyword.put(rest, :stream, value)

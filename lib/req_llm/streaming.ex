@@ -165,14 +165,13 @@ defmodule ReqLLM.Streaming do
 
     case start_transport_streaming(plan, context, server_pid, transport, telemetry_fun) do
       {:ok, _http_task_pid, _http_context, _canonical_json} ->
-        default_timeout =
-          Application.get_env(
-            :req_llm,
-            :stream_receive_timeout,
-            Application.get_env(:req_llm, :receive_timeout, 30_000)
+        receive_timeout =
+          Keyword.get_lazy(
+            opts,
+            :receive_timeout,
+            &ReqLLM.Provider.HTTPRequest.stream_receive_timeout/0
           )
 
-        receive_timeout = Keyword.get(opts, :receive_timeout, default_timeout)
         next_timeout = stream_next_timeout(stream_idle_timeout, receive_timeout)
         metadata_handle = start_metadata_handle(server_pid, opts, plan.response_builder)
         cancel_fn = fn -> cancel_stream(server_pid, metadata_handle) end
@@ -231,7 +230,7 @@ defmodule ReqLLM.Streaming do
       protocol_parser:
         protocol_parser_for_transport(transport) || plan.protocol_parser ||
           Adapter.stream_protocol_parser(provider_mod, plan.model, opts),
-      fixture_path: maybe_capture_fixture(plan.model, opts),
+      fixture_path: ReqLLM.Streaming.Fixtures.capture_path(plan.model, opts),
       total_timeout: total_timeout,
       total_timeout_deadline: total_timeout_deadline,
       stream_idle_timeout: configured_stream_idle_timeout(stream_idle_timeout),
@@ -330,13 +329,6 @@ defmodule ReqLLM.Streaming do
     See the ReqLLM README section "HTTP/2 Configuration (Advanced)" for more details:
     https://github.com/agentjido/req_llm#http2-configuration-advanced
     """
-  end
-
-  defp maybe_capture_fixture(model, opts) do
-    case Code.ensure_loaded(ReqLLM.Test.Fixtures) do
-      {:module, mod} -> mod.capture_path(model, opts)
-      {:error, _} -> nil
-    end
   end
 
   defp create_lazy_stream(server_pid, timeout, cancel, cancel_on_timeout?) do

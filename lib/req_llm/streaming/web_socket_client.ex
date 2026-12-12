@@ -2,6 +2,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
   @moduledoc false
 
   alias ReqLLM.Provider.Adapter
+  alias ReqLLM.Streaming.Fixtures
   alias ReqLLM.Streaming.Fixtures.HTTPContext
   alias ReqLLM.Streaming.WebSocketProtocol
   alias ReqLLM.Streaming.WebSocketSession
@@ -29,7 +30,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
   end
 
   defp start_request(source, model, context, opts, stream_server_pid) do
-    case maybe_replay_fixture(model, opts) do
+    case Fixtures.replay_path(model, opts) do
       {:fixture, fixture_path} ->
         Debug.dbug(
           fn ->
@@ -186,7 +187,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
         result
 
       {:error, reason} ->
-        safe_http_event(stream_server_pid, {:error, reason})
+        StreamServer.safe_http_event(stream_server_pid, {:error, reason})
         {:error, reason}
     end
   end
@@ -194,8 +195,8 @@ defmodule ReqLLM.Streaming.WebSocketClient do
   defp await_connect_and_stream(session_pid, stream_server_pid, opts, session_opts) do
     case WebSocketSession.await_connected(session_pid, connect_timeout(opts)) do
       :ok ->
-        safe_http_event(stream_server_pid, {:status, 101})
-        safe_http_event(stream_server_pid, {:headers, [{"upgrade", "websocket"}]})
+        StreamServer.safe_http_event(stream_server_pid, {:status, 101})
+        StreamServer.safe_http_event(stream_server_pid, {:headers, [{"upgrade", "websocket"}]})
 
         case send_initial_messages(session_pid, Keyword.get(session_opts, :initial_messages, [])) do
           :ok ->
@@ -208,12 +209,12 @@ defmodule ReqLLM.Streaming.WebSocketClient do
             )
 
           {:error, reason} ->
-            safe_http_event(stream_server_pid, {:error, reason})
+            StreamServer.safe_http_event(stream_server_pid, {:error, reason})
             {:error, reason}
         end
 
       {:error, reason} ->
-        safe_http_event(stream_server_pid, {:error, reason})
+        StreamServer.safe_http_event(stream_server_pid, {:error, reason})
         {:error, reason}
     end
   end
@@ -224,10 +225,14 @@ defmodule ReqLLM.Streaming.WebSocketClient do
         case WebSocketProtocol.decode_message(message) do
           {:ok, decoded} ->
             if WebSocketProtocol.error_event?(%{data: decoded}) do
-              safe_http_event(stream_server_pid, {:error, {:websocket_error_event, decoded}})
+              StreamServer.safe_http_event(
+                stream_server_pid,
+                {:error, {:websocket_error_event, decoded}}
+              )
+
               {:error, decoded}
             else
-              safe_http_event(stream_server_pid, {:data, message})
+              StreamServer.safe_http_event(stream_server_pid, {:data, message})
 
               if WebSocketProtocol.terminal_event?(%{data: decoded}) do
                 maybe_close_session(
@@ -240,7 +245,11 @@ defmodule ReqLLM.Streaming.WebSocketClient do
             end
 
           {:error, reason} ->
-            safe_http_event(stream_server_pid, {:error, {:invalid_websocket_message, reason}})
+            StreamServer.safe_http_event(
+              stream_server_pid,
+              {:error, {:invalid_websocket_message, reason}}
+            )
+
             {:error, reason}
         end
 
@@ -254,7 +263,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
         if message_too_big?(reason) do
           {:websocket_error, reason, output_observed?}
         else
-          safe_http_event(stream_server_pid, {:error, reason})
+          StreamServer.safe_http_event(stream_server_pid, {:error, reason})
           {:error, reason}
         end
     end
@@ -291,7 +300,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
            finch_name
          ) do
       {:ok, finch_request, http_context, canonical_json} ->
-        safe_http_event(
+        StreamServer.safe_http_event(
           stream_server_pid,
           {:transport_fallback, :http, reason, http_context, canonical_json}
         )
@@ -299,7 +308,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
         ReqLLM.Streaming.FinchClient.run_stream(finch_request, stream_server_pid)
 
       {:error, fallback_reason} ->
-        safe_http_event(stream_server_pid, {:error, fallback_reason})
+        StreamServer.safe_http_event(stream_server_pid, {:error, fallback_reason})
         {:error, fallback_reason}
     end
   end
@@ -314,7 +323,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
          _opts,
          _session
        ) do
-    safe_http_event(stream_server_pid, {:error, reason})
+    StreamServer.safe_http_event(stream_server_pid, {:error, reason})
     {:error, reason}
   end
 
@@ -370,28 +379,10 @@ defmodule ReqLLM.Streaming.WebSocketClient do
   end
 
   defp receive_timeout(opts) do
-    Keyword.get_lazy(opts, :receive_timeout, fn ->
-      Application.get_env(
-        :req_llm,
-        :stream_receive_timeout,
-        Application.get_env(:req_llm, :receive_timeout, 30_000)
-      )
-    end)
-  end
-
-  defp maybe_replay_fixture(model, opts) do
-    case Code.ensure_loaded(ReqLLM.Test.Fixtures) do
-      {:module, mod} -> mod.replay_path(model, opts)
-      {:error, _} -> :no_fixture
-    end
-  end
-
-  defp safe_http_event(server, event) do
-    StreamServer.http_event(server, event)
-  catch
-    :exit, {:noproc, _} -> :ok
-    :exit, {:normal, _} -> :ok
-    :exit, {:shutdown, _} -> :ok
-    :exit, {{:shutdown, _}, _} -> :ok
+    Keyword.get_lazy(
+      opts,
+      :receive_timeout,
+      &ReqLLM.Provider.HTTPRequest.stream_receive_timeout/0
+    )
   end
 end

@@ -10,6 +10,14 @@ defmodule ReqLLM.Providers.OllamaTest do
 
   @nimble_fixture Path.join(__DIR__, "fixtures/ollama/nimble-systemone.json")
 
+  test "unsupported requests report local evaluation alongside generation and embedding" do
+    assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+             Ollama.prepare_request(:speech, "unused", "unused", [])
+
+    assert message ==
+             "operation: :speech not supported by #{inspect(Ollama)}. Supported operations: [:chat, :object, :embedding, :evaluate]"
+  end
+
   test "evaluates a local decision model without sending an authorization header" do
     model = %{
       provider: :ollama,

@@ -46,6 +46,16 @@ defmodule ReqLLM.Streaming.Fixtures do
     defp normalize_method(_), do: :unknown
   end
 
+  def replay_path(model, opts), do: with_fixtures(:no_fixture, & &1.replay_path(model, opts))
+  def capture_path(model, opts), do: with_fixtures(nil, & &1.capture_path(model, opts))
+
+  defp with_fixtures(default, fun) do
+    case Code.ensure_loaded(ReqLLM.Test.Fixtures) do
+      {:module, mod} -> fun.(mod)
+      {:error, _} -> default
+    end
+  end
+
   @spec canonical_json_from_finch_request(Finch.Request.t()) :: map()
   def canonical_json_from_finch_request(%Finch.Request{body: body}) do
     case body do

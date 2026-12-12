@@ -5,7 +5,6 @@ defmodule ReqLLM.Providers.Cohere do
 
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
 
-  alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Provider.HTTPRequest
@@ -64,12 +63,9 @@ defmodule ReqLLM.Providers.Cohere do
   end
 
   def prepare_request(operation, _model_spec, _input, _opts) do
-    {:error,
-     Parameter.exception(
-       parameter:
-         "operation: #{inspect(operation)} not supported by #{inspect(__MODULE__)}. " <>
-           "Supported operations: [:rerank]"
-     )}
+    ReqLLM.Provider.Defaults.RequestPreparation.unsupported_operation(__MODULE__, operation, [
+      :rerank
+    ])
   end
 
   @impl ReqLLM.Provider

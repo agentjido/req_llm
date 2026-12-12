@@ -1,6 +1,8 @@
 defmodule ReqLLM.Providers.Google.ImageDecoder do
   @moduledoc false
 
+  alias ReqLLM.Images.ResponseBuilder
+
   import ReqLLM.Providers.Google.Usage,
     only: [google_image_usage: 1, maybe_put_image_usage: 2, normalize_google_usage: 1]
 
@@ -21,8 +23,6 @@ defmodule ReqLLM.Providers.Google.ImageDecoder do
       |> Enum.map(&decode_image_part/1)
       |> Enum.reject(&is_nil/1)
 
-    message = %ReqLLM.Message{role: :assistant, content: content_parts}
-
     usage =
       case Map.get(body, "usageMetadata") do
         usage_metadata when is_map(usage_metadata) -> normalize_google_usage(usage_metadata)
@@ -33,21 +33,9 @@ defmodule ReqLLM.Providers.Google.ImageDecoder do
     usage = maybe_put_image_usage(usage, image_usage)
     usage = if usage != %{}, do: usage
 
-    base_response = %ReqLLM.Response{
-      id: image_response_id(),
-      model: model_name,
-      context: request_context(req),
-      message: message,
-      object: nil,
-      stream?: false,
-      stream: nil,
-      usage: usage,
-      finish_reason: :stop,
-      provider_meta: %{"google" => Map.delete(body, "candidates")},
-      error: nil
-    }
-
-    ReqLLM.Context.merge_response(base_response.context, base_response)
+    ResponseBuilder.build(request_context(req), model_name, content_parts, usage, %{
+      "google" => Map.delete(body, "candidates")
+    })
   end
 
   defp decode_imagen_response(req, model_name, %{} = body) do
@@ -57,21 +45,9 @@ defmodule ReqLLM.Providers.Google.ImageDecoder do
       |> Enum.map(&decode_imagen_prediction/1)
       |> Enum.reject(&is_nil/1)
 
-    base_response = %ReqLLM.Response{
-      id: image_response_id(),
-      model: model_name,
-      context: request_context(req),
-      message: %ReqLLM.Message{role: :assistant, content: content_parts},
-      object: nil,
-      stream?: false,
-      stream: nil,
-      usage: nil,
-      finish_reason: :stop,
-      provider_meta: %{"google" => Map.delete(body, "predictions")},
-      error: nil
-    }
-
-    ReqLLM.Context.merge_response(base_response.context, base_response)
+    ResponseBuilder.build(request_context(req), model_name, content_parts, nil, %{
+      "google" => Map.delete(body, "predictions")
+    })
   end
 
   defp extract_candidate_parts(%{"candidates" => candidates}) when is_list(candidates) do
@@ -99,7 +75,7 @@ defmodule ReqLLM.Providers.Google.ImageDecoder do
 
   defp decode_imagen_prediction(%{"bytesBase64Encoded" => b64, "mimeType" => mime_type})
        when is_binary(b64) and is_binary(mime_type) do
-    %ReqLLM.Message.ContentPart{type: :image, data: Base.decode64!(b64), media_type: mime_type}
+    ReqLLM.Message.ContentPart.image(Base.decode64!(b64), mime_type)
   end
 
   defp decode_imagen_prediction(%{"gcsUri" => uri, "mimeType" => mime_type})
@@ -111,12 +87,12 @@ defmodule ReqLLM.Providers.Google.ImageDecoder do
 
   defp decode_inline_data(%{"data" => b64, "mimeType" => mime_type})
        when is_binary(b64) and is_binary(mime_type) do
-    %ReqLLM.Message.ContentPart{type: :image, data: Base.decode64!(b64), media_type: mime_type}
+    ReqLLM.Message.ContentPart.image(Base.decode64!(b64), mime_type)
   end
 
   defp decode_inline_data(%{"data" => b64, "mime_type" => mime_type})
        when is_binary(b64) and is_binary(mime_type) do
-    %ReqLLM.Message.ContentPart{type: :image, data: Base.decode64!(b64), media_type: mime_type}
+    ReqLLM.Message.ContentPart.image(Base.decode64!(b64), mime_type)
   end
 
   defp decode_inline_data(_), do: nil
@@ -132,8 +108,4 @@ defmodule ReqLLM.Providers.Google.ImageDecoder do
   end
 
   defp request_context(_req), do: %ReqLLM.Context{messages: []}
-
-  defp image_response_id do
-    "img_" <> (:crypto.strong_rand_bytes(12) |> Base.url_encode64(padding: false))
-  end
 end

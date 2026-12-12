@@ -109,6 +109,15 @@ defmodule ReqLLM.Provider.HTTPRequest do
   def maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
   def maybe_append_accept_sse(headers, _stream?), do: headers
 
+  @doc false
+  def stream_receive_timeout(fallback \\ 30_000) do
+    Application.get_env(
+      :req_llm,
+      :stream_receive_timeout,
+      Application.get_env(:req_llm, :receive_timeout, fallback)
+    )
+  end
+
   @spec default_chat_receive_timeout(term(), boolean()) :: pos_integer()
   def default_chat_receive_timeout(_body, false), do: 30_000
 
@@ -116,11 +125,7 @@ defmodule ReqLLM.Provider.HTTPRequest do
     if thinking_enabled?(body) do
       Application.get_env(:req_llm, :thinking_timeout, 300_000)
     else
-      Application.get_env(
-        :req_llm,
-        :stream_receive_timeout,
-        Application.get_env(:req_llm, :receive_timeout, 30_000)
-      )
+      stream_receive_timeout()
     end
   end
 

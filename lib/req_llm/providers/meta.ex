@@ -94,7 +94,10 @@ defmodule ReqLLM.Providers.Meta do
   end
 
   def prepare_request(operation, _model_spec, _input, _opts) do
-    unsupported_operation(operation)
+    ReqLLM.Provider.Defaults.RequestPreparation.unsupported_operation(__MODULE__, operation, [
+      :chat,
+      :object
+    ])
   end
 
   @impl ReqLLM.Provider
@@ -269,16 +272,6 @@ defmodule ReqLLM.Providers.Meta do
       end
 
     Keyword.put(opts, :provider_options, provider_opts)
-  end
-
-  defp unsupported_operation(operation) do
-    supported_operations = [:chat, :object]
-
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter:
-         "operation: #{inspect(operation)} not supported by #{inspect(__MODULE__)}. Supported operations: #{inspect(supported_operations)}"
-     )}
   end
 
   defp translate_max_tokens(nil, opts, warnings), do: {opts, warnings}

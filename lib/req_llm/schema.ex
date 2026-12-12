@@ -211,28 +211,10 @@ defmodule ReqLLM.Schema do
 
   def to_json([]), do: %{"type" => "object", "properties" => %{}}
 
-  def to_json(schema) when is_list(schema) do
-    property_ordering = Enum.map(schema, fn {key, _opts} -> to_string(key) end)
-
-    properties =
-      Map.new(schema, fn {key, opts} ->
-        property_name = to_string(key)
-        json_prop = nimble_type_to_json_schema(opts[:type] || :string, opts)
-        {property_name, json_prop}
-      end)
-
-    required =
-      for {key, opts} <- schema, opts[:required] do
-        to_string(key)
-      end
-
-    build_object_schema(properties, required, property_ordering)
-  end
+  def to_json(schema) when is_list(schema), do: object_fields(schema, :root)
 
   def to_json(%_{} = schema) when is_struct(schema) do
-    schema
-    |> zoi_to_json_with_metadata()
-    |> normalize_json_schema()
+    inject_zoi_metadata(schema, Zoi.to_json_schema(schema))
   end
 
   # Private helper functions
@@ -278,20 +260,16 @@ defmodule ReqLLM.Schema do
 
   defp normalize_json_schema(value), do: value
 
-  defp zoi_to_json_with_metadata(schema) do
-    base = Zoi.to_json_schema(schema)
-    inject_zoi_metadata(schema, base)
-  end
-
   defp inject_zoi_metadata(%Zoi.Types.Map{meta: meta, fields: fields}, json)
        when is_list(fields) do
-    properties = Map.get(json, :properties) || %{}
-    property_ordering = Enum.map(fields, fn {key, _field_schema} -> to_string(key) end)
+    {properties, json} = Map.pop(json, :properties)
+    properties = properties || %{}
 
-    updated_props =
-      Enum.reduce(fields, %{}, fn {key, field_schema}, acc ->
-        field_json = Map.get(properties, key) || %{}
-        Map.put(acc, to_string(key), inject_zoi_metadata(field_schema, field_json))
+    {property_ordering, updated_props} =
+      Enum.map_reduce(fields, %{}, fn {key, field_schema}, acc ->
+        name = to_string(key)
+        field = inject_zoi_metadata(field_schema, Map.get(properties, key) || %{})
+        {name, Map.put(acc, name, field)}
       end)
 
     json
@@ -302,38 +280,32 @@ defmodule ReqLLM.Schema do
   end
 
   defp inject_zoi_metadata(%Zoi.Types.Array{meta: meta, inner: inner}, json) do
-    items = Map.get(json, :items) || %{}
+    {items, json} = Map.pop(json, :items)
 
     json
     |> maybe_put_description(meta)
-    |> Map.put("items", inject_zoi_metadata(inner, items))
+    |> Map.put("items", inject_zoi_metadata(inner, items || %{}))
   end
 
-  defp inject_zoi_metadata(%Zoi.Types.Enum{meta: meta}, json) do
-    json |> maybe_put_description(meta)
-  end
-
-  defp inject_zoi_metadata(%Zoi.Types.String{meta: meta}, json),
-    do: maybe_put_description(json, meta)
-
-  defp inject_zoi_metadata(%Zoi.Types.Number{meta: meta}, json),
-    do: maybe_put_description(json, meta)
-
-  defp inject_zoi_metadata(%Zoi.Types.Boolean{meta: meta}, json),
-    do: maybe_put_description(json, meta)
-
-  defp inject_zoi_metadata(%Zoi.Types.Map{meta: meta}, json),
-    do: maybe_put_description(json, meta)
-
-  defp inject_zoi_metadata(%Zoi.Types.Any{meta: meta}, json),
-    do: maybe_put_description(json, meta)
+  defp inject_zoi_metadata(%{__struct__: type, meta: meta}, json)
+       when type in [
+              Zoi.Types.Enum,
+              Zoi.Types.String,
+              Zoi.Types.Number,
+              Zoi.Types.Boolean,
+              Zoi.Types.Map,
+              Zoi.Types.Any
+            ],
+       do: maybe_put_description(json, meta)
 
   defp inject_zoi_metadata(_schema, json), do: normalize_json_schema(json)
 
   defp maybe_put_description(json, %Zoi.Types.Meta{} = meta) do
+    normalized = normalize_json_schema(json)
+
     case meta_description(meta) do
-      nil -> json |> normalize_json_schema()
-      desc -> json |> normalize_json_schema() |> Map.put("description", desc)
+      nil -> normalized
+      desc -> Map.put(normalized, "description", desc)
     end
   end
 
@@ -384,9 +356,6 @@ defmodule ReqLLM.Schema do
   def nimble_type_to_json_schema(type, opts) do
     base_schema =
       case type do
-        :string ->
-          %{"type" => "string"}
-
         :integer ->
           %{"type" => "integer"}
 
@@ -396,62 +365,26 @@ defmodule ReqLLM.Schema do
         :non_neg_integer ->
           %{"type" => "integer", "minimum" => 0}
 
-        :float ->
-          %{"type" => "number"}
-
-        :number ->
+        number when number in [:number, :float] ->
           %{"type" => "number"}
 
         :boolean ->
           %{"type" => "boolean"}
 
-        :map ->
+        map when map in [:map, :keyword_list] ->
           %{"type" => "object"}
-
-        :keyword_list ->
-          %{"type" => "object"}
-
-        :atom ->
-          %{"type" => "string"}
 
         {:list, item_type} ->
           %{"type" => "array", "items" => nimble_type_to_json_schema(item_type, [])}
 
-        {:map, opts} when is_list(opts) and opts != [] ->
-          property_ordering = Enum.map(opts, fn {key, _prop_opts} -> to_string(key) end)
-
-          required_keys =
-            for {key, prop_opts} <- opts, Keyword.get(prop_opts, :required, false) == true do
-              to_string(key)
-            end
-
-          properties =
-            Map.new(opts, fn {prop_name, prop_opts} ->
-              prop_type = Keyword.fetch!(prop_opts, :type)
-              {to_string(prop_name), nimble_type_to_json_schema(prop_type, prop_opts)}
-            end)
-
-          build_object_schema(properties, required_keys, property_ordering)
+        {:map, fields} when is_list(fields) and fields != [] ->
+          object_fields(fields, :nested)
 
         {:map, _} ->
           %{"type" => "object"}
 
-        # Handle :in type for enums and ranges
-        {:in, choices} when is_list(choices) ->
-          %{"type" => "string", "enum" => choices}
-
-        {:in, first..last//_step} ->
-          %{"type" => "integer", "minimum" => first, "maximum" => last}
-
-        {:in, %MapSet{} = choices} ->
-          %{"type" => "string", "enum" => MapSet.to_list(choices)}
-
-        {:in, choices} when is_struct(choices) ->
-          try do
-            %{"type" => "string", "enum" => Enum.to_list(choices)}
-          rescue
-            _ -> %{"type" => "string"}
-          end
+        {:in, choices} ->
+          enum_schema(choices)
 
         {:or, subtypes} ->
           build_or_schema(subtypes)
@@ -468,11 +401,41 @@ defmodule ReqLLM.Schema do
     end
   end
 
-  defp build_or_schema(subtypes) do
-    nullable? = Enum.any?(subtypes, &is_nil/1)
-    non_nil = Enum.reject(subtypes, &is_nil/1)
+  defp object_fields(fields, level) do
+    {order, {properties, required}} =
+      Enum.map_reduce(fields, {%{}, []}, fn {key, opts}, {properties, required} ->
+        name = to_string(key)
+        {type, required?} = field_options(level, opts)
+        property = nimble_type_to_json_schema(type, opts)
+        required = if required?, do: [name | required], else: required
+        {name, {Map.put(properties, name, property), required}}
+      end)
 
-    case {non_nil, nullable?} do
+    build_object_schema(properties, Enum.reverse(required), order)
+  end
+
+  defp field_options(:root, opts), do: {opts[:type] || :string, opts[:required]}
+
+  defp field_options(:nested, opts),
+    do: {Keyword.fetch!(opts, :type), Keyword.get(opts, :required, false) == true}
+
+  defp enum_schema(first..last//_step),
+    do: %{"type" => "integer", "minimum" => first, "maximum" => last}
+
+  defp enum_schema(choices) when is_list(choices), do: %{"type" => "string", "enum" => choices}
+
+  defp enum_schema(choices) when is_struct(choices) do
+    enum_schema(Enum.to_list(choices))
+  rescue
+    _ -> %{"type" => "string"}
+  end
+
+  defp enum_schema(_choices), do: %{"type" => "string"}
+
+  defp build_or_schema(subtypes) do
+    {nulls, non_nil} = Enum.split_with(subtypes, &is_nil/1)
+
+    case {non_nil, nulls != []} do
       {[single], true} ->
         base = nimble_type_to_json_schema(single, [])
 
@@ -490,12 +453,9 @@ defmodule ReqLLM.Schema do
       {[single], false} ->
         nimble_type_to_json_schema(single, [])
 
-      {many, true} ->
+      {many, nullable?} ->
         variants = Enum.map(many, &nimble_type_to_json_schema(&1, []))
-        %{"anyOf" => variants ++ [%{"type" => "null"}]}
-
-      {many, false} ->
-        %{"anyOf" => Enum.map(many, &nimble_type_to_json_schema(&1, []))}
+        %{"anyOf" => if(nullable?, do: variants ++ [%{"type" => "null"}], else: variants)}
     end
   end
 
@@ -542,18 +502,7 @@ defmodule ReqLLM.Schema do
   """
   @spec to_anthropic_format(ReqLLM.Tool.t()) :: map()
   def to_anthropic_format(%ReqLLM.Tool{} = tool) do
-    base = %{
-      "name" => tool.name,
-      "description" => tool.description,
-      "input_schema" => to_json(tool.parameter_schema)
-    }
-
-    base =
-      if tool.strict do
-        Map.put(base, "strict", true)
-      else
-        base
-      end
+    base = tool_definition(tool, "input_schema", to_json(tool.parameter_schema))
 
     anthropic_options =
       tool
@@ -613,23 +562,15 @@ defmodule ReqLLM.Schema do
   """
   @spec to_openai_format(ReqLLM.Tool.t()) :: map()
   def to_openai_format(%ReqLLM.Tool{} = tool) do
-    function_def = %{
-      "name" => tool.name,
-      "description" => tool.description,
-      "parameters" => to_json(tool.parameter_schema)
-    }
-
-    function_def =
-      if tool.strict do
-        Map.put(function_def, "strict", true)
-      else
-        function_def
-      end
-
     %{
       "type" => "function",
-      "function" => function_def
+      "function" => tool_definition(tool, "parameters", to_json(tool.parameter_schema))
     }
+  end
+
+  defp tool_definition(tool, key, schema) do
+    definition = %{"name" => tool.name, "description" => tool.description, key => schema}
+    if tool.strict, do: Map.put(definition, "strict", true), else: definition
   end
 
   @doc """
@@ -722,21 +663,7 @@ defmodule ReqLLM.Schema do
   """
   @spec to_bedrock_converse_format(ReqLLM.Tool.t()) :: map()
   def to_bedrock_converse_format(%ReqLLM.Tool{} = tool) do
-    base = %{
-      "name" => tool.name,
-      "description" => tool.description,
-      "inputSchema" => %{
-        "json" => to_json(tool.parameter_schema)
-      }
-    }
-
-    tool_spec =
-      if tool.strict do
-        Map.put(base, "strict", true)
-      else
-        base
-      end
-
+    tool_spec = tool_definition(tool, "inputSchema", %{"json" => to_json(tool.parameter_schema)})
     %{"toolSpec" => tool_spec}
   end
 
@@ -994,7 +921,7 @@ defmodule ReqLLM.Schema do
 
   @doc false
   @spec format_zoi_errors([Zoi.Error.t()]) :: String.t()
-  defp format_zoi_errors(errors) do
+  def format_zoi_errors(errors) do
     Enum.map_join(errors, ", ", fn %Zoi.Error{path: path, message: message} ->
       case path do
         [] -> message

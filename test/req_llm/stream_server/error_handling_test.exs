@@ -20,6 +20,26 @@ defmodule ReqLLM.StreamServer.ErrorHandlingTest do
   end
 
   describe "error handling and cleanup" do
+    test "transport delivery tolerates a stopped server and propagates unexpected exits" do
+      for reason <- [:normal, :shutdown, {:shutdown, :cancelled}, :unexpected] do
+        pid =
+          spawn(fn ->
+            receive do
+              {:"$gen_call", _, {:http_event, :done}} -> exit(reason)
+            end
+          end)
+
+        if reason == :unexpected do
+          assert {:unexpected, _} = catch_exit(StreamServer.safe_http_event(pid, :done))
+        else
+          assert :ok = StreamServer.safe_http_event(pid, :done)
+        end
+
+        assert :ok = StreamServer.safe_http_event(pid, :done)
+        assert {:noproc, _} = catch_exit(StreamServer.http_event(pid, :done))
+      end
+    end
+
     test "handles HTTP task crash gracefully" do
       server = start_server()
       task = mock_http_task(server)

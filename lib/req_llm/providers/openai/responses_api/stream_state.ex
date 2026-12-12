@@ -19,29 +19,24 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamState do
   @assistant_phases ["commentary", "final_answer"]
   @text_delta_events ["response.output_text.delta", "response.refusal.delta"]
 
-  def init_stream_state do
-    %{
-      tool_call_ids: %{},
-      usage_emitted?: false,
-      emitted_tool_call_indexes: MapSet.new(),
-      argument_fragment_indexes: MapSet.new(),
-      text_delta_indexes: MapSet.new(),
-      message_phases: %{}
-    }
-  end
+  @initial_state %{
+    tool_call_ids: %{},
+    usage_emitted?: false,
+    emitted_tool_call_indexes: MapSet.new(),
+    argument_fragment_indexes: MapSet.new(),
+    text_delta_indexes: MapSet.new(),
+    message_phases: %{}
+  }
+
+  @doc false
+  def builtin_call?(type), do: Map.has_key?(@tool_call_atom_keys, type)
+
+  def init_stream_state, do: @initial_state
 
   @doc false
   def ensure_stream_state(nil), do: init_stream_state()
 
-  def ensure_stream_state(state) when is_map(state) do
-    state
-    |> Map.put_new(:tool_call_ids, %{})
-    |> Map.put_new(:usage_emitted?, false)
-    |> Map.put_new(:emitted_tool_call_indexes, MapSet.new())
-    |> Map.put_new(:argument_fragment_indexes, MapSet.new())
-    |> Map.put_new(:text_delta_indexes, MapSet.new())
-    |> Map.put_new(:message_phases, %{})
-  end
+  def ensure_stream_state(state) when is_map(state), do: Map.merge(init_stream_state(), state)
 
   @doc false
   def track_emitted_tool_call_chunks(state, chunks, event_type, data) do
@@ -85,22 +80,13 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamState do
   def stream_event_type(_event), do: {nil, nil}
 
   @doc false
-  def track_tool_call(state, "response.output_item.added", %{"item" => item})
-      when is_map(item) do
-    maybe_add_tool_call_from_item(state, item)
-  end
+  def track_tool_call(state, type, %{"item" => item})
+      when type in ["response.output_item.added", "response.output_item.done"] and is_map(item),
+      do: maybe_add_tool_call_from_item(state, item)
 
-  def track_tool_call(state, "response.output_item.added", %{item: item}) when is_map(item) do
-    maybe_add_tool_call_from_item(state, item)
-  end
-
-  def track_tool_call(state, "response.output_item.done", %{"item" => item}) when is_map(item) do
-    maybe_add_tool_call_from_item(state, item)
-  end
-
-  def track_tool_call(state, "response.output_item.done", %{item: item}) when is_map(item) do
-    maybe_add_tool_call_from_item(state, item)
-  end
+  def track_tool_call(state, type, %{item: item})
+      when type in ["response.output_item.added", "response.output_item.done"] and is_map(item),
+      do: maybe_add_tool_call_from_item(state, item)
 
   def track_tool_call(state, event_type, data) when is_binary(event_type) and is_map(data) do
     case tool_call_type_from_event(event_type) do

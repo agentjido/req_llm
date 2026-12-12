@@ -340,7 +340,7 @@ defmodule ReqLLM.Providers.Anthropic.Context do
          } = part
        )
        when is_binary(legacy_file_id) and legacy_file_id != "" do
-    file_id = provider_file_id(part, :anthropic, legacy_file_id)
+    file_id = ReqLLM.ProviderFileReference.reference_id_or(part, :anthropic, legacy_file_id)
 
     %{
       type: file_block_type(media_type),
@@ -386,13 +386,6 @@ defmodule ReqLLM.Providers.Anthropic.Context do
   defp do_encode_content_part(%ReqLLM.Message.ContentPart{type: :provider_block}), do: nil
 
   defp do_encode_content_part(_), do: nil
-
-  defp provider_file_id(part, provider, legacy_file_id) do
-    case ReqLLM.ProviderFileReference.reference_id(part, provider) do
-      {:ok, reference_id} -> reference_id
-      :error -> legacy_file_id
-    end
-  end
 
   # Honors an explicit cache breakpoint declared in ContentPart metadata as
   # `%{cache_control: %{type: "ephemeral"}}` (or with `"ttl" => "1h"`). Accepts

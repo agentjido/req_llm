@@ -103,7 +103,8 @@ defmodule ReqLLM.OpenTelemetry.Translator do
   # `req_llm.*` / `openai.*` / `langfuse.*` set defined in `Attributes`,
   # `Content`, `Metrics`, and `Shared` — not caller-supplied — so
   # `String.to_atom/1` is safe. Do not feed user input here.
-  defp atomize(map) when is_map(map) do
+  @doc false
+  def atomize(map) when is_map(map) do
     Map.new(map, fn
       {key, value} when is_atom(key) -> {key, value}
       {key, value} when is_binary(key) -> {String.to_atom(key), value}

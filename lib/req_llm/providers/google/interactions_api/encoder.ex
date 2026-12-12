@@ -32,15 +32,10 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
   )
 
   @tool_choice_modes %{
-    :auto => "auto",
     "auto" => "auto",
-    :any => "any",
     "any" => "any",
-    :required => "any",
     "required" => "any",
-    :none => "none",
     "none" => "none",
-    :validated => "validated",
     "validated" => "validated"
   }
 
@@ -51,8 +46,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     end
 
     agent = Helpers.get_opt(opts, :agent)
-    {system_instruction, chat_messages} = split_system_messages(Context.to_list(context), opts)
-    input = compile_input!(chat_messages, Context.to_list(context), opts)
+    messages = Context.to_list(context)
+    {system_instruction, chat_messages} = split_system_messages(messages, opts)
+    input = compile_input!(chat_messages, messages, opts)
 
     base =
       if Helpers.non_empty_binary?(agent) do
@@ -93,11 +89,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
   def split_system_messages(messages, opts) do
     {system_msgs, chat_msgs} = Enum.split_with(messages, &(&1.role == :system))
 
-    system_instruction =
-      system_msgs
-      |> Enum.map(&extract_message_text/1)
-      |> Enum.reject(&(&1 == ""))
-      |> Enum.join("\n\n")
+    text_parts = for msg <- system_msgs, text = extract_message_text(msg), text != "", do: text
+    system_instruction = Enum.join(text_parts, "\n\n")
 
     resolved_system =
       case system_instruction do
@@ -175,14 +168,34 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
   end
 
   defp encode_step_list!(messages, all_messages) do
-    Enum.flat_map(messages, &encode_message_steps!(&1, all_messages))
+    names = if Enum.any?(messages, &unnamed_result?/1), do: tool_names(all_messages), else: %{}
+    Enum.flat_map(messages, &encode_message_steps!(&1, names))
   end
 
-  defp encode_message_steps!(%Message{role: :user} = msg, _all_messages) do
+  defp unnamed_result?(%Message{role: :tool, name: name}), do: not is_binary(name) or name == ""
+  defp unnamed_result?(_), do: false
+
+  defp tool_names(messages) do
+    Enum.reduce(messages, %{}, fn
+      %Message{role: :assistant, tool_calls: calls}, names when is_list(calls) ->
+        List.foldr(calls, names, fn
+          %ToolCall{id: id, function: %{name: name}}, acc when name not in [nil, false] ->
+            Map.put(acc, id, name)
+
+          _, acc ->
+            acc
+        end)
+
+      _, names ->
+        names
+    end)
+  end
+
+  defp encode_message_steps!(%Message{role: :user} = msg, _names) do
     [%{"type" => "user_input", "content" => encode_user_message_content!(msg)}]
   end
 
-  defp encode_message_steps!(%Message{role: :assistant} = msg, _all_messages) do
+  defp encode_message_steps!(%Message{role: :assistant} = msg, _names) do
     case StepHistory.verified_interactions_steps(msg) do
       [_ | _] = steps ->
         steps
@@ -192,11 +205,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     end
   end
 
-  defp encode_message_steps!(%Message{role: :tool} = msg, all_messages) do
-    [encode_function_result_step!(msg, all_messages)]
+  defp encode_message_steps!(%Message{role: :tool} = msg, names) do
+    [encode_function_result_step!(msg, names)]
   end
 
-  defp encode_message_steps!(%Message{role: role}, _all_messages) do
+  defp encode_message_steps!(%Message{role: role}, _names) do
     raise Parameter, parameter: "Unsupported message role for Interactions API: #{inspect(role)}"
   end
 
@@ -207,15 +220,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     {leading_details, trailing_details} =
       split_remaining_thoughts(remaining_details, matched_step_indices)
 
-    leading_thoughts =
-      leading_details
-      |> Enum.map(&encode_reasoning_detail_step/1)
-      |> Enum.reject(&is_nil/1)
-
-    trailing_thoughts =
-      trailing_details
-      |> Enum.map(&encode_reasoning_detail_step/1)
-      |> Enum.reject(&is_nil/1)
+    leading_thoughts = thought_steps(leading_details)
+    trailing_thoughts = thought_steps(trailing_details)
 
     call_steps = encode_assistant_function_call_steps(msg.tool_calls)
 
@@ -223,6 +229,10 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
       [] -> [%{"type" => "model_output", "content" => [%{"type" => "text", "text" => ""}]}]
       steps -> steps
     end
+  end
+
+  defp thought_steps(details) do
+    for detail <- details, step = encode_reasoning_detail_step(detail), not is_nil(step), do: step
   end
 
   defp split_remaining_thoughts(remaining_details, []), do: {remaining_details, []}
@@ -591,7 +601,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
 
   defp normalize_safety_enum(value, _prefix), do: value
 
-  defp encode_function_result_step!(%Message{} = msg, all_messages) do
+  defp encode_function_result_step!(%Message{} = msg, names) do
     call_id = msg.tool_call_id
 
     if not Helpers.non_empty_binary?(call_id) do
@@ -599,7 +609,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
         parameter: "tool result message requires :tool_call_id for Interactions API"
     end
 
-    name = resolve_tool_result_name(msg, call_id, all_messages)
+    name = if unnamed_result?(msg), do: Map.get(names, call_id), else: msg.name
     result = encode_tool_result_payload!(msg)
     meta = msg.metadata || %{}
     is_error? = Map.get(meta, :is_error) == true or Map.get(meta, "is_error") == true
@@ -607,25 +617,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     %{"type" => "function_result", "call_id" => call_id, "result" => result}
     |> Helpers.maybe_put_string("name", name)
     |> Helpers.maybe_put_true("is_error", is_error?)
-  end
-
-  defp resolve_tool_result_name(%Message{name: name}, _call_id, _all_messages)
-       when is_binary(name) and name != "",
-       do: name
-
-  defp resolve_tool_result_name(_msg, call_id, all_messages) do
-    all_messages
-    |> Enum.reverse()
-    |> Enum.find_value(fn
-      %Message{role: :assistant, tool_calls: calls} when is_list(calls) ->
-        Enum.find_value(calls, fn
-          %ToolCall{id: ^call_id} = tc -> ToolCall.name(tc)
-          _ -> nil
-        end)
-
-      _ ->
-        nil
-    end)
   end
 
   defp encode_tool_result_payload!(%Message{} = msg) do
@@ -931,7 +922,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
   defp maybe_put_tool_choice(config, nil), do: config
 
   defp maybe_put_tool_choice(config, choice) when is_atom(choice) or is_binary(choice) do
-    case Map.fetch(@tool_choice_modes, choice) do
+    case Map.fetch(@tool_choice_modes, to_string(choice)) do
       {:ok, mode} ->
         Map.put(config, "tool_choice", mode)
 
@@ -959,27 +950,14 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
         _ -> nil
       end
 
-    top_name = non_empty_name(normalized["name"])
+    name = fn_name || non_empty_name(normalized["name"])
 
     cond do
       Map.has_key?(normalized, "allowed_tools") ->
         Map.put(config, "tool_choice", normalized)
 
-      fn_name != nil ->
-        Map.put(config, "tool_choice", %{
-          "allowed_tools" => %{
-            "mode" => "any",
-            "tools" => [fn_name]
-          }
-        })
-
-      top_name != nil ->
-        Map.put(config, "tool_choice", %{
-          "allowed_tools" => %{
-            "mode" => "any",
-            "tools" => [top_name]
-          }
-        })
+      name != nil ->
+        Map.put(config, "tool_choice", %{"allowed_tools" => %{"mode" => "any", "tools" => [name]}})
 
       true ->
         raise Parameter,
@@ -1126,21 +1104,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
   end
 
   defp encode_tool!(%Tool{} = tool) do
-    if tool.parameter_schema in [nil, []] do
+    base =
       %{"type" => "function", "name" => tool.name}
       |> Helpers.maybe_put_string("description", tool.description)
+
+    if tool.parameter_schema in [nil, []] do
+      base
     else
-      schema = Tool.to_schema(tool, :openai)
-      fn_def = schema["function"]
-
-      base =
-        %{"type" => "function", "name" => fn_def["name"]}
-        |> Helpers.maybe_put_string("description", fn_def["description"])
-
-      case Helpers.strip_schema_meta(fn_def["parameters"]) do
-        nil -> base
-        params -> Map.put(base, "parameters", params)
-      end
+      params = tool.parameter_schema |> ReqLLM.Schema.to_json() |> Helpers.strip_schema_meta()
+      if is_nil(params), do: base, else: Map.put(base, "parameters", params)
     end
   end
 
@@ -1207,26 +1179,24 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
 
     cond do
       is_list(search_types) and search_types != [] ->
-        tools ++
-          [%{"type" => "google_search", "search_types" => Enum.map(search_types, &to_string/1)}]
+        tools ++ [search_tool(search_types)]
 
-      is_map(grounding) and map_size(grounding) > 0 and Map.get(grounding, :enable) != false and
-          Map.get(grounding, "enable") != false ->
-        tool =
-          case grounding[:search_types] || grounding["search_types"] do
-            types when is_list(types) and types != [] ->
-              %{"type" => "google_search", "search_types" => Enum.map(types, &to_string/1)}
-
-            _ ->
-              %{"type" => "google_search"}
-          end
-
-        tools ++ [tool]
+      is_map(grounding) and map_size(grounding) > 0 and enabled?(grounding) ->
+        tools ++ [search_tool(grounding[:search_types] || grounding["search_types"])]
 
       true ->
         tools
     end
   end
+
+  defp search_tool(types) when is_list(types) and types != [] do
+    %{"type" => "google_search", "search_types" => Enum.map(types, &to_string/1)}
+  end
+
+  defp search_tool(_), do: %{"type" => "google_search"}
+
+  defp enabled?(config),
+    do: Map.get(config, :enable) != false and Map.get(config, "enable") != false
 
   defp maybe_append_simple_builtin(tools, opts, opt_key, tool_type) do
     case Helpers.get_opt(opts, opt_key) do
@@ -1234,9 +1204,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
         tools ++ [%{"type" => tool_type}]
 
       %{} = config ->
-        if Map.get(config, :enable) == false or Map.get(config, "enable") == false do
-          tools
-        else
+        if enabled?(config) do
           tool =
             config
             |> Map.drop([:enable, "enable"])
@@ -1244,6 +1212,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
             |> Map.put("type", tool_type)
 
           tools ++ [tool]
+        else
+          tools
         end
 
       _ ->
@@ -1278,53 +1248,28 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
   end
 
   defp merge_tool_declarations(explicit_tools, option_tools) do
-    existing_singletons =
-      explicit_tools
-      |> Enum.map(& &1["type"])
-      |> Enum.filter(&(&1 in @singleton_builtin_tool_types))
-      |> MapSet.new()
+    seen = MapSet.new(explicit_tools, &declaration_key/1)
 
-    existing_mcp_names =
-      explicit_tools
-      |> Enum.filter(&(&1["type"] == "mcp_server" and is_binary(&1["name"])))
-      |> MapSet.new(& &1["name"])
-
-    filtered_options =
-      Enum.reject(option_tools, fn tool ->
-        (tool["type"] in @singleton_builtin_tool_types and
-           MapSet.member?(existing_singletons, tool["type"])) or
-          (tool["type"] == "mcp_server" and is_binary(tool["name"]) and
-             MapSet.member?(existing_mcp_names, tool["name"]))
-      end)
-
-    dedup_option_tools =
-      filtered_options
-      |> Enum.reduce({[], MapSet.new(), MapSet.new()}, fn tool, {acc, seen_types, seen_mcp} ->
-        type = tool["type"]
-        mcp_name = if(type == "mcp_server", do: tool["name"], else: nil)
+    {extra, _seen} =
+      Enum.reduce(option_tools, {[], seen}, fn tool, {extra, seen} ->
+        key = declaration_key(tool)
 
         cond do
-          type in @singleton_builtin_tool_types and MapSet.member?(seen_types, type) ->
-            {acc, seen_types, seen_mcp}
-
-          type in @singleton_builtin_tool_types ->
-            {[tool | acc], MapSet.put(seen_types, type), seen_mcp}
-
-          is_binary(mcp_name) and MapSet.member?(seen_mcp, mcp_name) ->
-            {acc, seen_types, seen_mcp}
-
-          is_binary(mcp_name) ->
-            {[tool | acc], seen_types, MapSet.put(seen_mcp, mcp_name)}
-
-          true ->
-            {[tool | acc], seen_types, seen_mcp}
+          is_nil(key) -> {[tool | extra], seen}
+          MapSet.member?(seen, key) -> {extra, seen}
+          true -> {[tool | extra], MapSet.put(seen, key)}
         end
       end)
-      |> elem(0)
-      |> Enum.reverse()
 
-    explicit_tools ++ dedup_option_tools
+    explicit_tools ++ Enum.reverse(extra)
   end
+
+  defp declaration_key(%{"type" => type}) when type in @singleton_builtin_tool_types, do: type
+
+  defp declaration_key(%{"type" => "mcp_server", "name" => name}) when is_binary(name),
+    do: {:mcp, name}
+
+  defp declaration_key(_), do: nil
 
   defp maybe_put_environment(map, val) when is_binary(val) and val != "",
     do: Map.put(map, "environment", val)

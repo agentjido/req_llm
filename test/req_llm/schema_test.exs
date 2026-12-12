@@ -4,6 +4,13 @@ defmodule ReqLLM.SchemaTest do
   alias ReqLLM.Schema
   alias ReqLLM.Tool
 
+  test "unsupported enum inputs keep the string fallback and field description" do
+    for choices <- [:unknown, ~D[2026-01-01]] do
+      assert Schema.nimble_type_to_json_schema({:in, choices}, doc: "field") ==
+               %{"type" => "string", "description" => "field"}
+    end
+  end
+
   describe "compile/1" do
     test "compiles valid keyword schemas" do
       schema = [name: [type: :string, required: true], age: [type: :pos_integer, default: 0]]

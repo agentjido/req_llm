@@ -356,18 +356,9 @@ defmodule ReqLLM.Evaluation do
       true ->
         case Zoi.parse(@options_schema, opts) do
           {:ok, valid_opts} -> {:ok, valid_opts}
-          {:error, errors} -> {:error, invalid_parameter(format_zoi_errors(errors))}
+          {:error, errors} -> {:error, invalid_parameter(ReqLLM.Schema.format_zoi_errors(errors))}
         end
     end
-  end
-
-  defp format_zoi_errors(errors) do
-    Enum.map_join(errors, ", ", fn %Zoi.Error{path: path, message: message} ->
-      case path do
-        [] -> message
-        _ -> "#{Enum.map_join(path, ".", &to_string/1)}: #{message}"
-      end
-    end)
   end
 
   defp result(%HTTPResponse{status: status, body: %Response{} = body})

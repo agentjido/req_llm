@@ -69,6 +69,7 @@ defmodule ReqLLM.Bedrock.BidiStreamWaitersTest do
     wait_for_waiters(pid, 1)
     send(pid, {:http2_duplex, self(), {:error, :transport_failed}})
     assert Task.await(task) == {:error, :transport_failed}
+    assert BidiStream.next_event(conn, 0) == {:error, :transport_failed}
   end
 
   defp wait_for_waiters(pid, count, attempts \\ 100)

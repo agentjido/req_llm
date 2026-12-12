@@ -112,16 +112,16 @@ defmodule ReqLLM.Billing do
     complete = MapAccess.get_raw(usage, :billing_usage_complete) in [nil, true]
     add_reasoning = MapAccess.get_raw(usage, :add_reasoning_to_cost, false)
 
-    if is_map(reported) and is_boolean(input_reported) and is_boolean(output_reported) and
-         valid_token_count?(input) and valid_token_count?(output) and
-         valid_token_count?(cache_read) and valid_token_count?(cache_write) and
-         valid_token_count?(reasoning) and is_boolean(includes_cached) and
+    if is_map(reported) and
+         Enum.all?([input, output, cache_read, cache_write, reasoning], &valid_token_count?/1) and
+         is_boolean(includes_cached) and
          is_boolean(add_reasoning) and
-         (input_reported or not input_component?(components)) and
-         (output_reported or
-            not token_component?(components, :output)) and complete do
-      uncached = if includes_cached, do: input - cache_read - cache_write, else: input
-      prompt = if includes_cached, do: input, else: input + cache_read + cache_write
+         reported_or_optional?(input_reported, components, [:input, :cache_read, :cache_write]) and
+         reported_or_optional?(output_reported, components, [:output]) and complete do
+      cached = cache_read + cache_write
+
+      {uncached, prompt} =
+        if includes_cached, do: {input - cached, input}, else: {input, input + cached}
 
       if uncached >= 0 do
         {:ok,
@@ -145,57 +145,58 @@ defmodule ReqLLM.Billing do
   end
 
   defp modality_counts(usage, model, components, meters) do
-    if Enum.any?(components, &(&1.meter in @modality_meters)) do
-      input_details = MapAccess.get(usage, :input_tokens_details, %{})
-      output_details = MapAccess.get(usage, :output_tokens_details)
-      text = MapAccess.get(input_details, :text_tokens)
-      image = MapAccess.get(input_details, :image_tokens)
-
-      output =
-        if is_map(output_details),
-          do: MapAccess.get(output_details, :image_tokens),
-          else: meters.output
-
-      output_text =
-        if is_map(output_details), do: MapAccess.get(output_details, :text_tokens), else: 0
-
-      total = MapAccess.first_present(usage, [:total_tokens])
-
-      if model.modalities[:output] == [:image] and meters.input_reported and
-           meters.output_reported and
-           (is_nil(total) or total == meters.prompt + meters.output) and
-           (is_nil(output_details) or is_map(output_details)) and
-           not Enum.any?(components, &(meter_key(&1) in @token_meters)) and
-           valid_token_count?(text) and valid_token_count?(image) and
-           text + image == meters.input and valid_token_count?(output) and
-           output == meters.output and output_text == 0 and
-           meters.cache_read == 0 and meters.cache_write == 0 and meters.reasoning == 0 do
-        {:ok,
-         %{
-           "text_input_tokens" => text,
-           "image_input_tokens" => image,
-           "image_output_tokens" => output,
-           "text_cache_read_tokens" => 0,
-           "image_cache_read_tokens" => 0
-         }}
-      else
-        :error
-      end
-    else
-      {:ok, nil}
+    cond do
+      not Enum.any?(components, &(&1.meter in @modality_meters)) -> {:ok, nil}
+      model.modalities[:output] != [:image] -> :error
+      not meters.input_reported or not meters.output_reported -> :error
+      Enum.any?(components, &(meter_key(&1) in @token_meters)) -> :error
+      true -> image_token_counts(usage, meters)
     end
   end
+
+  defp image_token_counts(usage, meters) do
+    input_details = MapAccess.get(usage, :input_tokens_details, %{})
+    output_details = MapAccess.get(usage, :output_tokens_details)
+    text = MapAccess.get(input_details, :text_tokens)
+    image = MapAccess.get(input_details, :image_tokens)
+
+    total = MapAccess.get_raw(usage, :total_tokens)
+
+    if (is_nil(total) or total == meters.prompt + meters.output) and
+         valid_image_output?(output_details, meters.output) and
+         valid_token_count?(text) and valid_token_count?(image) and
+         text + image == meters.input and
+         meters.cache_read == 0 and meters.cache_write == 0 and meters.reasoning == 0 do
+      {:ok,
+       %{
+         "text_input_tokens" => text,
+         "image_input_tokens" => image,
+         "image_output_tokens" => meters.output,
+         "text_cache_read_tokens" => 0,
+         "image_cache_read_tokens" => 0
+       }}
+    else
+      :error
+    end
+  end
+
+  defp valid_image_output?(nil, _count), do: true
+
+  defp valid_image_output?(details, count) when is_map(details) do
+    MapAccess.get(details, :image_tokens) === count and MapAccess.get(details, :text_tokens) == 0
+  end
+
+  defp valid_image_output?(_, _), do: false
 
   defp valid_count?(value), do: is_number(value) and value >= 0
   defp valid_token_count?(value), do: is_integer(value) and value >= 0
 
-  defp token_component?(components, key) do
-    Enum.any?(components, &(meter_key(&1) == key))
-  end
+  defp reported_or_optional?(true, _components, _keys), do: true
 
-  defp input_component?(components) do
-    Enum.any?(components, &(meter_key(&1) in [:input, :cache_read, :cache_write]))
-  end
+  defp reported_or_optional?(false, components, keys),
+    do: not Enum.any?(components, &(meter_key(&1) in keys))
+
+  defp reported_or_optional?(_, _components, _keys), do: false
 
   defp cache_write_groups(usage, meters) do
     case MapAccess.get(usage, :cache_write_tokens_by_ttl) do
@@ -269,17 +270,12 @@ defmodule ReqLLM.Billing do
   defp selected_components(selection, meters, usage) do
     selected = Enum.map(selection.components, &Component.from/1)
     unresolved = Enum.map(selection.unresolved, &Component.from/1)
-    rates = Enum.reject(selected, &modifier?/1)
-    modifiers = Enum.filter(selected, &modifier?/1)
+    {modifiers, rates} = Enum.split_with(selected, &modifier?/1)
 
-    billable =
-      Enum.any?(selected ++ unresolved, fn component ->
-        not modifier?(component) and relevant?(component, meters, usage)
-      end)
+    {pending_modifiers, pending_rates} = Enum.split_with(unresolved, &modifier?/1)
 
-    if Enum.any?(unresolved, fn component ->
-         if modifier?(component), do: billable, else: relevant?(component, meters, usage)
-       end) or
+    if Enum.any?(pending_rates, &relevant?(&1, meters, usage)) or
+         (pending_modifiers != [] and Enum.any?(rates, &relevant?(&1, meters, usage))) or
          Enum.any?(modifiers, &unsupported_modifier?/1) or
          Enum.any?(rates, &unsupported_rate?/1) do
       :error
@@ -321,8 +317,11 @@ defmodule ReqLLM.Billing do
 
   defp unsupported_rate?(_), do: false
 
-  defp relevant?(%Component{} = component, meters, usage) do
-    case meter_key(component) do
+  defp relevant?(component, meters, usage),
+    do: relevant?(component, meter_key(component), meters, usage)
+
+  defp relevant?(component, meter, meters, usage) do
+    case meter do
       key when key in @token_meters ->
         Map.fetch!(meters, key) > 0
 
@@ -335,7 +334,13 @@ defmodule ReqLLM.Billing do
   end
 
   defp validate_coverage(rates, unresolved, meters, usage) do
-    selected_keys = Enum.map(rates, &meter_key/1)
+    {selected_keys, active_keys} =
+      Enum.map_reduce(rates, [], fn component, active ->
+        key = meter_key(component)
+        updated = if relevant?(component, key, meters, usage), do: [key | active], else: active
+        {key, updated}
+      end)
+
     candidate_keys = selected_keys ++ Enum.map(unresolved, &meter_key/1)
 
     required_keys =
@@ -351,17 +356,15 @@ defmodule ReqLLM.Billing do
         required_keys
       end
 
-    active_keys =
-      rates
-      |> Enum.filter(&relevant?(&1, meters, usage))
-      |> Enum.map(&meter_key/1)
-
-    missing_keys = Enum.reject(required_keys, &(&1 in selected_keys))
-
     cond do
-      missing_keys != [] -> {:error, {:missing_component, hd(missing_keys)}}
-      length(active_keys) != length(Enum.uniq(active_keys)) -> :error
-      true -> :ok
+      missing = Enum.find(required_keys, &(&1 not in selected_keys)) ->
+        {:error, {:missing_component, missing}}
+
+      length(active_keys) != length(Enum.uniq(active_keys)) ->
+        :error
+
+      true ->
+        :ok
     end
   end
 
@@ -623,27 +626,15 @@ defmodule ReqLLM.Billing do
   defp component_count(_, _, _), do: :error
 
   defp meter_key(%Component{kind: :tokens} = component) do
-    id = Component.id_string(component) || ""
-
-    cond do
-      String.starts_with?(id, "token.cache_read") or id == "token.cache" or
-          String.starts_with?(id, "token.cache.") ->
-        :cache_read
-
-      String.starts_with?(id, "token.cache_write") ->
-        :cache_write
-
-      String.starts_with?(id, "token.input") ->
-        :input
-
-      String.starts_with?(id, "token.output") ->
-        :output
-
-      String.starts_with?(id, "token.reasoning") ->
-        :reasoning
-
-      true ->
-        component.meter
+    case Component.id_string(component) do
+      "token.cache_read" <> _ -> :cache_read
+      "token.cache" -> :cache_read
+      "token.cache." <> _ -> :cache_read
+      "token.cache_write" <> _ -> :cache_write
+      "token.input" <> _ -> :input
+      "token.output" <> _ -> :output
+      "token.reasoning" <> _ -> :reasoning
+      _ -> component.meter
     end
   end
 

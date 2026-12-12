@@ -570,11 +570,7 @@ defmodule ReqLLM.Provider do
 
   defmacro __before_compile__(env) do
     provider_id = Module.get_attribute(env.module, :req_llm_provider_id)
-    wire_protocol = Module.get_attribute(env.module, :req_llm_wire_protocol)
-
-    define_wire_protocol? =
-      is_atom(wire_protocol) and not is_nil(wire_protocol) and wire_protocol != false and
-        not Module.defines?(env.module, {:resolved_wire_protocol, 3})
+    wire_callback = wire_protocol_callback(env.module)
 
     quote do
       ReqLLM.Provider.Options.validate_provider_schema_keys!(
@@ -597,19 +593,24 @@ defmodule ReqLLM.Provider do
 
       def provider_extended_generation_schema, do: @compiled_extended_generation_schema
 
-      unquote(
-        if define_wire_protocol? do
-          quote do
-            @doc false
-            @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) :: atom()
-            def resolved_wire_protocol(_model, operation, _opts)
-                when operation in [:chat, :object],
-                do: unquote(wire_protocol)
+      unquote(wire_callback)
+    end
+  end
 
-            def resolved_wire_protocol(_model, _operation, _opts), do: :provider
-          end
-        end
-      )
+  defp wire_protocol_callback(module) do
+    protocol = Module.get_attribute(module, :req_llm_wire_protocol)
+
+    if is_atom(protocol) and protocol not in [nil, false] and
+         not Module.defines?(module, {:resolved_wire_protocol, 3}) do
+      quote do
+        @doc false
+        @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) :: atom()
+        def resolved_wire_protocol(_model, operation, _opts)
+            when operation in [:chat, :object],
+            do: unquote(protocol)
+
+        def resolved_wire_protocol(_model, _operation, _opts), do: :provider
+      end
     end
   end
 
@@ -625,38 +626,8 @@ defmodule ReqLLM.Provider do
     wire_protocol =
       Keyword.get(opts, :wire_protocol, if(first_party?, do: :openai_chat, else: nil))
 
-    if !is_atom(provider_id) do
-      raise ArgumentError, "Provider :id must be an atom, got: #{inspect(provider_id)}"
-    end
-
-    if !is_binary(default_base_url) do
-      raise ArgumentError,
-            "Provider :default_base_url must be a string, got: #{inspect(default_base_url)}"
-    end
-
-    if default_env_key && !is_binary(default_env_key) do
-      raise ArgumentError,
-            "Provider :default_env_key must be a string, got: #{inspect(default_env_key)}"
-    end
-
-    if supported_operations &&
-         !(is_list(supported_operations) and Enum.all?(supported_operations, &is_atom/1)) do
-      raise ArgumentError,
-            "Provider :supported_operations must be a list of atoms, got: " <>
-              inspect(supported_operations)
-    end
-
-    if wire_protocol && !(is_atom(wire_protocol) and not is_boolean(wire_protocol)) do
-      raise ArgumentError,
-            "Provider :wire_protocol must be an atom or false/nil, got: " <>
-              inspect(wire_protocol)
-    end
-
-    if auth && auth not in [:bearer, :optional_bearer, :none] do
-      raise ArgumentError,
-            "Provider :auth must be one of :bearer, :optional_bearer, or :none, got: " <>
-              inspect(auth)
-    end
+    validate_identity!(provider_id, default_base_url, default_env_key)
+    validate_capabilities!(supported_operations, wire_protocol, auth)
 
     quote do
       @behaviour ReqLLM.Provider
@@ -690,39 +661,70 @@ defmodule ReqLLM.Provider do
         end
       )
 
-      unquote(
-        if supported_operations do
-          quote do
-            @impl ReqLLM.Provider
-            def prepare_request(operation, model_spec, input, opts)
-                when operation in unquote(supported_operations) do
-              ReqLLM.Provider.Defaults.prepare_request(
-                __MODULE__,
-                operation,
-                model_spec,
-                input,
-                opts
-              )
-            end
-
-            def prepare_request(operation, _model_spec, _input, _opts) do
-              {:error,
-               ReqLLM.Error.Invalid.Parameter.exception(
-                 parameter:
-                   "operation: #{inspect(operation)} not supported by " <>
-                     "#{inspect(__MODULE__)}. Supported operations: " <>
-                     inspect(unquote(supported_operations))
-               )}
-            end
-
-            defoverridable prepare_request: 4
-          end
-        end
-      )
+      unquote(request_callbacks(supported_operations))
 
       defoverridable default_base_url: 0
 
       @before_compile ReqLLM.Provider
+    end
+  end
+
+  defp request_callbacks(operations) when operations in [nil, false], do: nil
+
+  defp request_callbacks(operations) do
+    quote do
+      @impl ReqLLM.Provider
+      def prepare_request(operation, model_spec, input, opts)
+          when operation in unquote(operations) do
+        ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
+      end
+
+      def prepare_request(operation, _model_spec, _input, _opts) do
+        ReqLLM.Provider.Defaults.RequestPreparation.unsupported_operation(
+          __MODULE__,
+          operation,
+          unquote(operations)
+        )
+      end
+
+      defoverridable prepare_request: 4
+    end
+  end
+
+  defp validate_identity!(provider_id, default_base_url, default_env_key) do
+    if !is_atom(provider_id) do
+      raise ArgumentError, "Provider :id must be an atom, got: #{inspect(provider_id)}"
+    end
+
+    if !is_binary(default_base_url) do
+      raise ArgumentError,
+            "Provider :default_base_url must be a string, got: #{inspect(default_base_url)}"
+    end
+
+    if default_env_key && !is_binary(default_env_key) do
+      raise ArgumentError,
+            "Provider :default_env_key must be a string, got: #{inspect(default_env_key)}"
+    end
+  end
+
+  defp validate_capabilities!(supported_operations, wire_protocol, auth) do
+    if supported_operations &&
+         !(is_list(supported_operations) and Enum.all?(supported_operations, &is_atom/1)) do
+      raise ArgumentError,
+            "Provider :supported_operations must be a list of atoms, got: " <>
+              inspect(supported_operations)
+    end
+
+    if wire_protocol && (not is_atom(wire_protocol) or wire_protocol == true) do
+      raise ArgumentError,
+            "Provider :wire_protocol must be an atom or false/nil, got: " <>
+              inspect(wire_protocol)
+    end
+
+    if auth && auth not in [:bearer, :optional_bearer, :none] do
+      raise ArgumentError,
+            "Provider :auth must be one of :bearer, :optional_bearer, or :none, got: " <>
+              inspect(auth)
     end
   end
 

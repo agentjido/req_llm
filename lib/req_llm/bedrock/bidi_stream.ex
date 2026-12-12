@@ -26,6 +26,7 @@ defmodule ReqLLM.Bedrock.BidiStream do
   alias ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter
   alias ReqLLM.Providers.AmazonBedrock.AWSEventStream
   alias ReqLLM.Streaming.HTTP2DuplexSession, as: Session
+  alias ReqLLM.Streaming.Waiter
 
   defstruct [
     :session,
@@ -140,9 +141,14 @@ defmodule ReqLLM.Bedrock.BidiStream do
 
       {:empty, _} ->
         case state.status do
-          :closed -> {:reply, :halt, state}
-          {:error, reason} -> {:reply, {:error, reason}, state}
-          :open -> {:noreply, %{state | waiting: state.waiting ++ [new_waiter(from, timeout)]}}
+          :closed ->
+            {:reply, :halt, state}
+
+          {:error, reason} ->
+            {:reply, {:error, reason}, state}
+
+          :open ->
+            {:noreply, %{state | waiting: state.waiting ++ [Waiter.new(from, :bedrock, timeout)]}}
         end
     end
   end
@@ -171,65 +177,25 @@ defmodule ReqLLM.Bedrock.BidiStream do
     do: {:noreply, finish(state, {:error, reason})}
 
   def handle_info({:waiter_timeout, monitor, timeout}, state) do
-    {expired, remaining} = Enum.split_with(state.waiting, &(&1.monitor == monitor))
-
-    Enum.each(expired, fn waiter ->
-      reply_waiter(
-        waiter,
-        {:error, ReqLLM.Error.API.Timeout.exception(kind: :receive, timeout: timeout)}
-      )
-    end)
-
-    {:noreply, %{state | waiting: remaining}}
+    {:noreply, %{state | waiting: Waiter.expire(state.waiting, monitor, :receive, timeout)}}
   end
 
   def handle_info({:DOWN, monitor, :process, _pid, _reason}, state) do
-    {removed, remaining} = Enum.split_with(state.waiting, &(&1.monitor == monitor))
-    Enum.each(removed, &cancel_waiter/1)
-    {:noreply, %{state | waiting: remaining}}
+    {:noreply, %{state | waiting: Waiter.remove(state.waiting, monitor)}}
   end
 
   def handle_info(_msg, state), do: {:noreply, state}
 
   # Hand a decoded event to a parked next_event caller, else queue it.
-  defp dispatch(%{waiting: [waiter | rest]} = state, event) do
-    cancel_waiter(waiter)
-    state = %{state | waiting: rest}
-
-    if Process.alive?(elem(waiter.from, 0)) do
-      GenServer.reply(waiter.from, {:ok, event})
-      state
-    else
-      dispatch(state, event)
-    end
+  defp dispatch(state, event) do
+    {waiting, queue} = Waiter.dispatch(state.waiting, state.queue, event)
+    %{state | waiting: waiting, queue: queue}
   end
-
-  defp dispatch(state, event), do: %{state | queue: :queue.in(event, state.queue)}
 
   defp finish(state, status) do
     reply = if status == :closed, do: :halt, else: status
-    Enum.each(state.waiting, &reply_waiter(&1, reply))
+    Enum.each(state.waiting, &Waiter.reply(&1, reply))
     %{state | waiting: [], status: status}
-  end
-
-  defp new_waiter(from, timeout) do
-    monitor = Process.monitor(elem(from, 0))
-    %{from: from, monitor: monitor, timer: waiter_timer(timeout, monitor)}
-  end
-
-  defp waiter_timer(:infinity, _monitor), do: nil
-
-  defp waiter_timer(timeout, monitor),
-    do: Process.send_after(self(), {:waiter_timeout, monitor, timeout}, timeout)
-
-  defp cancel_waiter(waiter) do
-    if waiter.timer, do: Process.cancel_timer(waiter.timer, async: true, info: false)
-    Process.demonitor(waiter.monitor, [:flush])
-  end
-
-  defp reply_waiter(waiter, reply) do
-    cancel_waiter(waiter)
-    GenServer.reply(waiter.from, reply)
   end
 
   # --- AWS event-stream encoding (request side) ---

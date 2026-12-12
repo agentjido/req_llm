@@ -9,6 +9,21 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
   alias ReqLLM.Providers.Google
   alias ReqLLM.Response
 
+  test "inline data uses a valid snake case MIME type if the other key is invalid" do
+    part = %{
+      "inline_data" => %{
+        "data" => Base.encode64("image"),
+        "mimeType" => nil,
+        "mime_type" => "image/webp"
+      }
+    }
+
+    body = %{"candidates" => [%{"content" => %{"parts" => [part]}}]}
+    response = Google.ImageDecoder.decode_image_response(Request.new(), "model", body)
+    assert [%{type: :image, data: "image", media_type: "image/webp"}] = response.message.content
+    assert response.provider_meta == %{"google" => %{}}
+  end
+
   test "build_body/4 builds generateContent image request JSON" do
     context = %Context{
       messages: [

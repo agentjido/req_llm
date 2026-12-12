@@ -85,16 +85,12 @@ defmodule ReqLLM.Providers.Minimax do
   ]
 
   @impl ReqLLM.Provider
-  def prepare_request(:embedding, _model_spec, _input, _opts) do
-    unsupported_operation(:embedding)
-  end
-
-  def prepare_request(:transcription, _model_spec, _input, _opts) do
-    unsupported_operation(:transcription)
-  end
-
-  def prepare_request(:speech, _model_spec, _input, _opts) do
-    unsupported_operation(:speech)
+  def prepare_request(operation, _model_spec, _input, _opts)
+      when operation in [:embedding, :transcription, :speech] do
+    ReqLLM.Provider.Defaults.RequestPreparation.unsupported_operation(__MODULE__, operation, [
+      :chat,
+      :object
+    ])
   end
 
   def prepare_request(:image, model_spec, prompt_or_messages, opts) do
@@ -488,16 +484,6 @@ defmodule ReqLLM.Providers.Minimax do
     else
       {:ok, prompt}
     end
-  end
-
-  defp unsupported_operation(operation) do
-    supported_operations = [:chat, :object]
-
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter:
-         "operation: #{inspect(operation)} not supported by #{inspect(__MODULE__)}. Supported operations: #{inspect(supported_operations)}"
-     )}
   end
 
   defp drop_ignored_option(opts, warnings, key) do

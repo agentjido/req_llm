@@ -17,6 +17,31 @@ defmodule ReqLLM.Providers.XAITest do
     age: [type: :integer, required: true]
   ]
 
+  test "image results keep PNG bytes, revised prompts and URLs in source order" do
+    req = Request.new(options: [model: "wire"])
+    item = %{"b64_json" => Base.encode64("bytes"), "url" => "ignored", "revised_prompt" => "p"}
+    body = %{"id" => "upstream", "data" => [item, nil, %{"url" => "url"}]}
+
+    assert {:ok, response} =
+             XAI.ImagesAPI.decode_response(req, ReqLLM.HTTP.Response.new(body: body))
+
+    assert <<"img_", _::binary-size(16)>> = response.id
+    assert response.model == "wire"
+    assert response.provider_meta == %{"xai" => %{"id" => "upstream"}}
+    assert response.usage == %{image_usage: %{generated: %{count: 2}}}
+    assert [response.message] == response.context.messages
+
+    assert [
+             %{
+               type: :image,
+               media_type: "image/png",
+               data: "bytes",
+               metadata: %{revised_prompt: "p"}
+             },
+             %{type: :image_url, url: "url"}
+           ] = response.message.content
+  end
+
   setup_all do
     compiled_schema = %{schema: @test_schema, name: "test_output"}
     {:ok, compiled_schema: compiled_schema}

@@ -203,7 +203,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
 
     with {:ok, raw_opts} <- normalize_http_opts(raw_opts),
          {:ok, processed_opts} <- normalize_http_opts(processed_opts),
-         :ok <- validate_google_model(model),
+         :ok <- ProviderRequest.validate_provider(Google, model),
          :ok <- validate_options(processed_opts),
          :ok <-
            if(resuming?,
@@ -1274,14 +1274,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   rescue
     error in [Parameter] ->
       {:error, error}
-  end
-
-  defp validate_google_model(%LLMDB.Model{provider: provider}) do
-    if provider == Google.provider_id() do
-      :ok
-    else
-      {:error, InvalidProvider.exception(provider: provider)}
-    end
   end
 
   defp build_interactions_query_params(

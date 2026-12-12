@@ -4,7 +4,6 @@ defmodule ReqLLM.Providers.Anthropic.Request do
   import ReqLLM.Provider.Defaults.RequestPreparation, only: [normalize_context: 2]
   import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1]
 
-  alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
   alias ReqLLM.HTTP.Request
   alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
@@ -29,14 +28,10 @@ defmodule ReqLLM.Providers.Anthropic.Request do
   end
 
   def prepare_request(operation, _model_spec, _input, _opts) do
-    supported = [:chat, :object]
-
-    {:error,
-     Parameter.exception(
-       parameter:
-         "operation: #{inspect(operation)} not supported by #{inspect(Anthropic)}. " <>
-           "Supported operations: #{inspect(supported)}"
-     )}
+    ReqLLM.Provider.Defaults.RequestPreparation.unsupported_operation(Anthropic, operation, [
+      :chat,
+      :object
+    ])
   end
 
   @doc false
@@ -168,11 +163,7 @@ defmodule ReqLLM.Providers.Anthropic.Request do
       Application.get_env(:req_llm, :thinking_timeout, 300_000)
     else
       if stream? do
-        Application.get_env(
-          :req_llm,
-          :stream_receive_timeout,
-          Application.get_env(:req_llm, :receive_timeout, 120_000)
-        )
+        ProviderRequest.stream_receive_timeout(120_000)
       else
         Application.get_env(:req_llm, :receive_timeout, 120_000)
       end

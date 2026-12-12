@@ -18,6 +18,7 @@ defmodule ReqLLM.Providers.Minimax.VideoAPI do
 
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Providers.Minimax.Shared
   alias ReqLLM.Providers.Minimax.VideoShared
   alias ReqLLM.Video.Task
 
@@ -68,27 +69,12 @@ defmodule ReqLLM.Providers.Minimax.VideoAPI do
   def decode_response(%Request{} = req, %HTTPResponse{} = resp) do
     body = ensure_parsed_body(resp.body)
 
-    case VideoShared.minimax_error?(body, check_type_error: true) do
-      {:error, error} ->
-        {:error, error}
-
-      :ok ->
-        case resp.status do
-          200 ->
-            case VideoShared.request_operation(req) do
-              :video -> VideoShared.decode_create_response(req, resp, body)
-              :video_query -> decode_query_response(req, resp, body)
-            end
-
-          status ->
-            {:error,
-             ReqLLM.Error.API.Response.exception(
-               reason: "MiniMax Video API error",
-               status: status,
-               headers: HTTPResponse.take_headers(resp, ["retry-after"]),
-               response_body: resp.body
-             )}
-        end
+    with :ok <- VideoShared.minimax_error?(body, check_type_error: true),
+         :ok <- Shared.check_http_status(resp, "MiniMax Video API error") do
+      case VideoShared.request_operation(req) do
+        :video -> VideoShared.decode_create_response(req, resp, body)
+        :video_query -> decode_query_response(req, resp, body)
+      end
     end
   end
 

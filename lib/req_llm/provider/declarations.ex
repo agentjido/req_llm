@@ -46,21 +46,14 @@ defmodule ReqLLM.Provider.Declarations do
   @doc false
   @spec app_modules(atom()) :: [module()]
   def app_modules(app \\ :req_llm) when is_atom(app) do
-    case :application.get_key(app, :modules) do
-      {:ok, modules} when is_list(modules) ->
-        modules
+    Application.spec(app, :modules) || load_modules!(app)
+  end
 
-      :undefined ->
-        _ = Application.load(app)
+  defp load_modules!(app) do
+    _ = Application.load(app)
 
-        case :application.get_key(app, :modules) do
-          {:ok, modules} when is_list(modules) ->
-            modules
-
-          :undefined ->
-            raise "unable to load #{inspect(app)} application modules for provider declaration indexing"
-        end
-    end
+    Application.spec(app, :modules) ||
+      raise "unable to load #{inspect(app)} application modules for provider declaration indexing"
   end
 
   defp index(name, arity) do

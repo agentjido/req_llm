@@ -11,6 +11,55 @@ defmodule ReqLLM.Providers.MinimaxTest do
   alias ReqLLM.StreamChunk
   alias ReqLLM.ToolCall
 
+  test "media body options preserve false and read nested flags only when needed" do
+    opts = %{
+      prompt_optimizer: false,
+      provider_options: %{prompt_optimizer: true, fast_pretreatment: false},
+      response_format: "custom",
+      aspect_ratio: 42
+    }
+
+    image = ImagesAPI.build_body(:image, "model", "prompt", opts)
+    assert image["prompt_optimizer"] == false
+    assert image["response_format"] == "custom"
+    refute Map.has_key?(image, "aspect_ratio")
+    video = Minimax.VideoAPIV1.build_body(:video, "model", [], opts)
+    assert video["fast_pretreatment"] == false
+    assert video["prompt_optimizer"] == false
+  end
+
+  test "MiniMax media HTTP failures preserve retry hints and operation error precedence" do
+    req = Request.new(private: %{operation: :video})
+
+    resp =
+      ReqLLM.HTTP.Response.new(
+        status: 429,
+        headers: [{"retry-after", "5"}, {"private", "x"}],
+        body: %{}
+      )
+
+    for {api, label} <- [
+          {ImagesAPI, "Images"},
+          {Minimax.VideoAPI, "Video"},
+          {Minimax.VideoAPIV1, "Video"}
+        ] do
+      assert {:error, error} = api.decode_response(req, resp)
+      assert error.status == 429
+      assert error.headers == [{"retry-after", "5"}]
+      assert error.reason == "MiniMax #{label} API error"
+
+      failed = %{
+        resp
+        | body: %{"base_resp" => %{"status_code" => 9, "status_msg" => "bad input"}}
+      }
+
+      assert {:error, error} = api.decode_response(req, failed)
+      assert error.reason == "MiniMax error 9: bad input"
+      expected = if api == Minimax.VideoAPIV1, do: 429, else: 9
+      assert error.status == expected
+    end
+  end
+
   defp minimax_model(model_id \\ "MiniMax-M2.7") do
     %LLMDB.Model{
       id: model_id,

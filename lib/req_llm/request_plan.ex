@@ -113,7 +113,7 @@ defmodule ReqLLM.RequestPlan do
          :ok <- validate_operation(operation),
          {:ok, flat_opts, namespace_warnings} <-
            Options.routing_options(provider_module, operation, input.model, input.options),
-         opts = normalize_options(flat_opts),
+         opts = Options.normalize_stream_alias(flat_opts),
          {:ok, surface, api, warnings} <- resolve_surface(input.model, provider_module),
          {:ok, transport, stream?, transport_warnings} <- resolve_transport(surface, opts) do
       warnings =
@@ -443,13 +443,6 @@ defmodule ReqLLM.RequestPlan do
 
   defp surface_name(:openai_chat_completions), do: "OpenAI Chat Completions"
   defp surface_name(:anthropic_messages), do: "Anthropic Messages"
-
-  defp normalize_options(opts) do
-    case Keyword.pop(opts, :stream?) do
-      {nil, rest} -> rest
-      {value, rest} -> Keyword.put(rest, :stream, value)
-    end
-  end
 
   defp canonicalize(value) when is_list(value) do
     if Keyword.keyword?(value) do

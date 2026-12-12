@@ -125,6 +125,14 @@ defmodule ReqLLM.ProviderFileReference do
   end
 
   @doc false
+  def reference_id_or(part, provider, legacy_file_id) do
+    case reference_id(part, provider) do
+      {:ok, reference_id} -> reference_id
+      :error -> legacy_file_id
+    end
+  end
+
+  @doc false
   @spec validate(ContentPart.t() | map(), atom() | String.t(), keyword()) ::
           :ok | {:error, ReqLLM.Error.Invalid.ProviderFileReference.t()}
   def validate(part, provider, opts \\ []) do

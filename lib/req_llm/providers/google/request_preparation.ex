@@ -16,7 +16,6 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     ]
 
   alias ReqLLM.Error.Invalid.Parameter
-  alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
   alias ReqLLM.HTTP.Request
   alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
@@ -47,7 +46,7 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
 
     with :ok <- reject_interactions_for_operation(:embedding, opts_normalized),
          {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
+         :ok <- ProviderRequest.validate_provider(Google, model),
          opts_with_text = Keyword.merge(opts_normalized, text: text, operation: :embedding),
          {:ok, processed_opts0} <-
            Options.process(Google, :embedding, model, opts_with_text),
@@ -74,7 +73,7 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
   def prepare_request(:image, model_spec, prompt, opts) do
     with :ok <- reject_interactions_for_operation(:image, opts),
          {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
+         :ok <- ProviderRequest.validate_provider(Google, model),
          :ok <- validate_image_n(model, opts),
          {:ok, context} <- image_context(prompt, opts),
          opts_with_context = Keyword.put(opts, :context, context),
@@ -106,7 +105,7 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
 
   def prepare_request(:evaluate, model_spec, input, opts) do
     with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider_model(model),
+         :ok <- ProviderRequest.validate_provider(Google, model),
          {:ok, opts} <- Options.normalize_flat_provider_options(Google, opts),
          {:ok, endpoint} <-
            ReqLLM.Evaluation.Execution.endpoint(model, Google.base_url(), opts),
@@ -158,7 +157,7 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
   end
 
   defp prepare_generation(operation, model, prompt, opts, mode) do
-    with :ok <- validate_provider_model(model),
+    with :ok <- ProviderRequest.validate_provider(Google, model),
          :ok <- validate_tools(operation, model, opts, mode),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts) do
       case mode do
@@ -291,14 +290,6 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     end
   end
 
-  defp validate_provider_model(%LLMDB.Model{provider: provider}) do
-    if provider == Google.provider_id() do
-      :ok
-    else
-      {:error, InvalidProvider.exception(provider: provider)}
-    end
-  end
-
   defp validate_decisions_protocol(model, opts) do
     if model.execution.evaluate.wire_protocol == "google_decisions" and
          resolve_api_version(opts) in [nil, "v1beta"] do
@@ -348,11 +339,7 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     if thinking_enabled?(body) do
       Application.get_env(:req_llm, :thinking_timeout, 300_000)
     else
-      Application.get_env(
-        :req_llm,
-        :stream_receive_timeout,
-        Application.get_env(:req_llm, :receive_timeout, 30_000)
-      )
+      ProviderRequest.stream_receive_timeout()
     end
   end
 

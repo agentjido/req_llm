@@ -89,7 +89,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Cohere do
         {:error,
          Error.Validation.Error.exception(
            tag: :invalid_embedding_request,
-           reason: format_zoi_errors(errors),
+           reason: ReqLLM.Schema.format_zoi_errors(errors),
            context: [request: request_data]
          )}
     end
@@ -146,7 +146,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Cohere do
       {:error, errors} ->
         {:error,
          Error.API.Response.exception(
-           reason: "Invalid Cohere embedding response: #{format_zoi_errors(errors)}",
+           reason:
+             "Invalid Cohere embedding response: #{ReqLLM.Schema.format_zoi_errors(errors)}",
            response_body: response
          )}
     end
@@ -229,13 +230,4 @@ defmodule ReqLLM.Providers.AmazonBedrock.Cohere do
 
   defp maybe_put(map, _key, nil), do: map
   defp maybe_put(map, key, value), do: Map.put(map, key, value)
-
-  defp format_zoi_errors(errors) do
-    Enum.map_join(errors, ", ", fn %Zoi.Error{path: path, message: message} ->
-      case path do
-        [] -> message
-        _ -> "#{Enum.map_join(path, ".", &to_string/1)}: #{message}"
-      end
-    end)
-  end
 end

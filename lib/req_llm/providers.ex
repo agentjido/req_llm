@@ -18,14 +18,12 @@ defmodule ReqLLM.Providers do
   @registry_key :req_llm_providers
 
   def initialize do
-    providers = discover_providers()
-
     registry =
-      for module <- providers,
+      for module <- ReqLLM.Provider.Declarations.app_modules(),
+          discoverable?(module),
           {:ok, provider_id} <- [get_provider_id(module)],
-          into: %{} do
-        {provider_id, module}
-      end
+          into: %{},
+          do: {provider_id, module}
 
     configured =
       :req_llm
@@ -93,17 +91,14 @@ defmodule ReqLLM.Providers do
     end
   end
 
-  defp discover_providers do
-    {:ok, modules} = :application.get_key(:req_llm, :modules)
+  defp discoverable?(module) do
+    module != ReqLLM.Providers.CatalogGateway and provider_module?(module)
+  rescue
+    _ -> false
+  end
 
-    Enum.filter(modules, fn module ->
-      try do
-        behaviours = module.__info__(:attributes)[:behaviour] || []
-        ReqLLM.Provider in behaviours and module != ReqLLM.Providers.CatalogGateway
-      rescue
-        _ -> false
-      end
-    end)
+  defp provider_module?(module) do
+    ReqLLM.Provider in (module.__info__(:attributes)[:behaviour] || [])
   end
 
   defp get_provider_id(module) do
@@ -131,9 +126,7 @@ defmodule ReqLLM.Providers do
   end
 
   defp validate_provider_module(module) do
-    behaviours = module.__info__(:attributes)[:behaviour] || []
-
-    if ReqLLM.Provider in behaviours do
+    if provider_module?(module) do
       get_provider_id(module)
     else
       {:error,

@@ -317,9 +317,20 @@ defmodule ReqLLM.StreamServer do
   end
 
   @doc false
+  @spec safe_http_event(server(), term()) :: :ok
+  def safe_http_event(server, event) do
+    http_event(server, event)
+  catch
+    :exit, {:noproc, _} -> :ok
+    :exit, {:normal, _} -> :ok
+    :exit, {:shutdown, _} -> :ok
+    :exit, {{:shutdown, _}, _} -> :ok
+  end
+
+  @doc false
   @spec in_process_event(server(), term()) :: :ok
   def in_process_event(server, event) do
-    GenServer.call(server, {:http_event, normalize_in_process_event(event)}, :infinity)
+    http_event(server, normalize_in_process_event(event))
   end
 
   @doc """
@@ -857,17 +868,7 @@ defmodule ReqLLM.StreamServer do
   end
 
   defp process_http_event({:canonical_chunk, %StreamChunk{} = chunk}, state) do
-    chunks = [chunk]
-
-    new_state =
-      state
-      |> then(&enqueue_chunks(chunks, &1))
-      |> reset_metadata_waiter_timeouts(chunks)
-      |> reset_stream_idle_timeout(chunks)
-      |> maybe_finalize_terminated(Decoder.terminal_chunk?(chunk))
-      |> reply_to_waiting_callers()
-
-    {:reply, :ok, new_state}
+    deliver_chunks(state, [chunk], Decoder.terminal_chunk?(chunk))
   end
 
   defp process_http_event({:canonical_chunk, value}, state) do
@@ -930,10 +931,13 @@ defmodule ReqLLM.StreamServer do
     state = %{state | raw_iodata: raw_iodata, raw_bytes: raw_bytes}
     {stream_chunks, terminated?, decoder} = Processor.decode(chunk, state.decoder)
 
+    deliver_chunks(%{state | decoder: decoder}, stream_chunks, terminated?)
+  end
+
+  defp deliver_chunks(state, chunks, terminated?) do
     new_state =
-      enqueue_chunks(stream_chunks, %{state | decoder: decoder})
-      |> reset_metadata_waiter_timeouts(stream_chunks)
-      |> reset_stream_idle_timeout(stream_chunks)
+      enqueue_chunks(chunks, state)
+      |> reset_progress_timeouts(chunks)
       |> maybe_finalize_terminated(terminated?)
       |> reply_to_waiting_callers()
 
@@ -1132,10 +1136,13 @@ defmodule ReqLLM.StreamServer do
     %{state | waiting_callers: state.waiting_callers ++ [caller]}
   end
 
-  defp reset_metadata_waiter_timeouts(state, chunks) do
+  defp reset_progress_timeouts(state, chunks) do
     if Enum.any?(chunks, &semantic_progress_chunk?/1) do
       waiting_callers = Enum.map(state.waiting_callers, &reset_metadata_waiter_timeout/1)
+
       %{state | waiting_callers: waiting_callers}
+      |> cancel_timer(:stream_idle_timeout_timer, :stream_idle_timeout_token)
+      |> start_stream_idle_timeout()
     else
       state
     end
@@ -1249,16 +1256,6 @@ defmodule ReqLLM.StreamServer do
   end
 
   defp start_stream_idle_timeout(state), do: state
-
-  defp reset_stream_idle_timeout(state, chunks) do
-    if Enum.any?(chunks, &semantic_progress_chunk?/1) do
-      state
-      |> cancel_timer(:stream_idle_timeout_timer, :stream_idle_timeout_token)
-      |> start_stream_idle_timeout()
-    else
-      state
-    end
-  end
 
   defp cancel_timeout_budgets(state) do
     state
