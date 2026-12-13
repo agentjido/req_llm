@@ -1,16 +1,12 @@
 # ReqLLM Compatibility Policy
 
-ReqLLM evolves without requiring applications to rewrite high-level
-integrations. Internal architecture may change across releases, while stable
-observable behavior follows semantic versioning.
+## Upgrading to V2
 
-In **ReqLLM 2.0**, the public facade functions (`generate_text/3`,
-`stream_text/3`, `generate_object/4`, and operation modules) and canonical data
-structures remain stable, while all HTTP transport moves onto Finch via
-`ReqLLM.HTTP.Request`, `ReqLLM.HTTP.Response`, and `ReqLLM.HTTP.Client`
-(`:http_options` accepts Finch settings, and `ReqLLM.Provider` unifies
-buffered and streaming calls on `prepare_request/4`, `build_body/4`, and
-`decode_response/2`).
+Keep existing calls to `generate_text/3`, `stream_text/3` and
+`generate_object/4`. V2 uses Finch for HTTP. Custom providers use
+`ReqLLM.HTTP.Request` and `ReqLLM.HTTP.Response`. Both buffered and streamed
+requests use `prepare_request/4`, with `build_body/4` and `decode_response/2`
+for encoding and decoding.
 
 The V1 `:req_http_options` key is a warning alias for `:http_options`.
 Both names use the same validation. Supply one name per call. Replace plug
@@ -20,7 +16,13 @@ file `test/contracts/v1_transport.txt` in the repository
 records the permitted differences. See the
 [provider guide](guides/adding_a_provider.md#migrate-a-v1-provider).
 
-This policy describes the stable contract guarantees across the release line.
+### Removed tools
+
+Add ReqLLM to `mix.exs` and run `mix deps.get`. V2 removes the Igniter
+installer and the migration audit. Remove calls to `mix req_llm.install`,
+`mix req_llm.migration_audit` and the source scanner in `ReqLLM.Migration`.
+Use the [migration checklist](guides/v2-migration-audit.md) to review V1 code.
+The V1 deprecation ledger remains available.
 
 ## Contract classifications
 

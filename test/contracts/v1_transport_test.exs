@@ -4,7 +4,7 @@ defmodule ReqLLM.V1TransportTest do
   alias ReqLLM.TestSupport.V1API
   @moduletag contract: :public_api
 
-  test "all V1 declarations outside the two exact migration lists remain available" do
+  test "all V1 declarations outside the reviewed migration lists remain available" do
     baseline = V1API.baseline()
     changes = V1API.transport_changes()
     protected = MapSet.new(V1API.applications())
@@ -12,7 +12,9 @@ defmodule ReqLLM.V1TransportTest do
     assert Enum.frequencies_by(changes, &elem(&1, 0)) == %{missing: 194, required: 3}
     assert length(Enum.uniq(changes)) == 197
 
-    for {issue, {module, _, _} = key} <- changes do
+    assert length(Enum.uniq(V1API.tooling_removals())) == 8
+
+    for {issue, {module, _, _} = key} <- changes ++ V1API.tooling_removals() do
       refute module == "ReqLLM"
       refute MapSet.member?(protected, key)
       if issue == :missing, do: assert(baseline[key] in [:public, :required, :optional])
@@ -26,7 +28,7 @@ defmodule ReqLLM.V1TransportTest do
   end
 
   test "a change to an arity, visibility or the required callback set fails review" do
-    [first | rest] = V1API.transport_changes()
+    [first | rest] = V1API.transport_changes() ++ V1API.tooling_removals()
 
     for extra <- [
           {:missing, {"ReqLLM.Providers.OpenAI", :function, "attach/4"}},

@@ -241,8 +241,8 @@ return the same output twice.
 - V2 accepts the V1 FIFO, LRU and custom schema eviction strategies for
   the byte limit. The separate entry limit still resets the cache at the
   next insertion. See [cache settings](../../guides/configuration.md#json-schema-validator-cache).
-- Run [the migration audit](../../guides/v2-migration-audit.md) on either
-  version. It uses the V1.32.0 ledger. Test transport changes separately.
+- Use the [migration checklist](../../guides/v2-migration-audit.md).
+  Remove the Igniter installer and migration audit commands from scripts.
   V2 includes the compatibility modules and Mix tasks. Billing and some
   other tasks still require repository files or test support.
 - Applications can implement `ReqLLM.Telemetry.RequestSource` for their own

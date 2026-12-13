@@ -51,7 +51,7 @@ position of the option. The transport can still use a keyword list.
 Preserve custom adapter options. Replace plug mocks and middleware steps. Test old unary adapters
 with the new request and response types. Matching arity alone is insufficient.
 Use `ReqLLM.plan/3` for diagnostics and [offline adapters](../../lib/req_llm/test.ex)
-to check the resulting requests. The V1 migration audit still reads the V1 ledger.
+to check the resulting requests.
 
 The provider macro rejects obsolete overrides. Manual and configured providers
 must pass validation before registration. An explicit `attach_stream/4` controls

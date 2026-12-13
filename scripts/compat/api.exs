@@ -38,7 +38,7 @@ defmodule V1ReleaseAPITest do
     assert Enum.sort(protected) == Enum.sort(expected)
   end
 
-  test "the package has exactly the reviewed provider and transport changes", ctx do
+  test "the package has exactly the reviewed provider, transport and tooling changes", ctx do
     differences = V1API.differences(ctx.v1, ctx.v2, ctx.exceptions)
 
     lines =

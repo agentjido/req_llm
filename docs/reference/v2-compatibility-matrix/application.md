@@ -45,7 +45,7 @@ The next changes restored the 13 listed below and one provider helper.
 
 The local package restores the telemetry protocol, streaming request
 builders, Finch retry helper, cache strategies, experimental Clairic
-extraction, migration audit and compatibility tools. A production consumer
+extraction, deprecation ledger and compatibility tools. A production consumer
 now implements `ReqLLM.Telemetry.RequestSource` for a custom struct and
 dispatches to the implementation after protocol consolidation.
 

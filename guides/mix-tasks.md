@@ -13,7 +13,6 @@ ReqLLM includes these main Mix tasks:
 | `mix req_llm.model_compat` | `mix mc` | Maintainer | Validate model coverage with fixtures |
 | `mix req_llm.model_support` | — | Maintainer | Inspect and verify evidence-derived support tiers |
 | `mix req_llm.provider_drift` | — | Maintainer | Run bounded, read-only live anchor verification |
-| `mix req_llm.migration_audit` | — | Library | [Check V1 application source](v2-migration-audit.md) |
 
 The package includes the V1 maintainer tasks and the shared
 `ReqLLM.Compatibility` modules. A task can still need repository files.

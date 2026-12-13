@@ -47,8 +47,20 @@ defmodule ReqLLM.TestSupport.V1API do
         do: {String.to_existing_atom(change), {module, String.to_existing_atom(kind), name}}
   end
 
+  def tooling_removals do
+    [
+      {:missing, {"Mix.Tasks.ReqLlm.Install", :task, "run/1"}},
+      {:missing, {"Mix.Tasks.ReqLlm.MigrationAudit", :task, "run/1"}},
+      {:missing, {"ReqLLM.Migration", :type, "report/0"}}
+      | for(
+          name <- ~w(audit/0 audit/1 audit/2 exit_status/1 format_human/1),
+          do: {:missing, {"ReqLLM.Migration", :function, name}}
+        )
+    ]
+  end
+
   def release_errors(differences) do
-    expected = transport_changes()
+    expected = transport_changes() ++ tooling_removals()
 
     Enum.map(differences -- expected, &{:unexpected, &1}) ++
       Enum.map(expected -- differences, &{:stale, &1})

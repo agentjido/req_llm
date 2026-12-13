@@ -1,17 +1,8 @@
-# V2 migration audit
+# V2 migration checklist
 
-Run `mix req_llm.migration_audit lib test` before you change a V1 application.
-Use `--format json` for a machine-readable report. Use `--exclude PATH` to
-omit a directory. The audit reads Elixir source without running it. It
-returns status 0 for a clean report or advice, 1 for actions and 2 for errors.
-
-## Machine-readable ledger
-
-`ReqLLM.Migration.ledger/0` gives the V1.32.0 records from
-`priv/deprecations.json`. These records preserve the original severity of
-each finding. They do not define the V2 release exceptions. A clean report
-does not prove compatibility with Finch. Check the calls below and test
-your HTTP adapters separately.
+Use this checklist to review V1 applications before you upgrade.
+`ReqLLM.Migration.ledger/0` returns the historical V1.32.0 deprecation
+records. Test your application with its own configuration and HTTP adapters.
 
 ## Check transport changes separately
 
@@ -37,7 +28,7 @@ identity of the calls. Preserve the text if the old helper received text.
 ## Key lookup aliases
 
 Use `ReqLLM.Keys.get/1,2` or `get!/1,2`. Check the key source and handle a
-missing key. Keep credentials out of the report.
+missing key. Keep credentials out of logs.
 
 ## Tool-call flag helper
 
@@ -70,9 +61,3 @@ uses a Req pipeline needs a separate release decision. See the
 
 Set the intended `:output_validation` policy explicitly. Test a valid
 object, a malformed object and a schema error.
-
-## Limitations and false positives
-
-The audit checks literal patterns. Dynamic options and indirect calls can
-hide a problem. A provider declaration alone produces advice. Review each
-match and run consumer tests with your own configuration.

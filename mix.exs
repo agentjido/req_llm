@@ -263,8 +263,7 @@ defmodule ReqLLM.MixProject do
       {:plug, "~> 1.20", only: [:dev, :test], runtime: false},
       {:websock_adapter, "~> 0.7.0", only: [:dev, :test], runtime: false},
       {:git_ops, "~> 2.12", only: :dev, runtime: false},
-      {:git_hooks, "~> 0.9", only: :dev, runtime: false},
-      {:igniter, "~> 0.8", optional: true}
+      {:git_hooks, "~> 0.9", only: :dev, runtime: false}
     ]
   end
 

@@ -96,19 +96,23 @@ The [application check](application.md) protects the 399 signatures.
 The [release test](../../../scripts/compat/api.exs) checks all 1,975
 V1.32.0 declarations against the extracted V2 package. The current review
 permits 194 missing transport declarations and three required callbacks.
+The [tooling list](../../../test/support/v1_api.ex) separately permits eight
+removals. These are the installer and migration audit tasks, the migration
+report type, `audit/0,1,2`, `exit_status/1` and `format_human/1`.
 
 | Candidate | Missing | Hidden | New mandatory callbacks | Total differences |
 | --- | ---: | ---: | ---: | ---: |
 | Initial V2 at `f015a267` | 341 | 39 | 3 | 383 |
 | Round 20 | 280 | 0 | 3 | 283 |
 | Rounds 40 and 60 | 194 | 0 | 3 | 197 |
+| After tooling removal | 202 | 0 | 3 | 205 |
 
 Keep the [dependency check](../../../test/contracts/no_req_dependency_contract_test.exs).
 The [provider migration](../../plans/v2-provider-migration.md) explains each group.
 The [fast test](../../../test/contracts/v1_transport_test.exs) runs in the default
 suite. Use `bash scripts/compat/run.sh api` for the package check. Set
-`REQ_LLM_STRICT_V1=1` to require zero transport differences. This stricter
-comparison still fails on the 197 reviewed changes.
+`REQ_LLM_STRICT_V1=1` to require zero differences. This stricter
+comparison still fails on the 205 reviewed changes.
 
 A matching declaration can still have incompatible behavior. For example,
 `Provider.prepare_request/4` returns a `ReqLLM.HTTP.Request` in V2 where

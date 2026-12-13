@@ -18,7 +18,7 @@ defmodule PackagedApplicationTest do
            }
   end
 
-  test "the packaged audit, scenario catalog and Mix entry points are available" do
+  test "the packaged deprecation ledger, scenario catalog and Mix entry points are available" do
     assert :ok = ReqLLM.Migration.validate_ledger()
 
     assert Enum.any?(
@@ -28,7 +28,8 @@ defmodule PackagedApplicationTest do
 
     for task <- [
           Mix.Tasks.ReqLlm.Billing,
-          Mix.Tasks.ReqLlm.MigrationAudit,
+          Mix.Tasks.ReqLlm.Doctor,
+          Mix.Tasks.ReqLlm.Gen,
           Mix.Tasks.ReqLlm.ModelCompat,
           Mix.Tasks.ReqLlm.ModelSupport,
           Mix.Tasks.ReqLlm.ProviderDrift,

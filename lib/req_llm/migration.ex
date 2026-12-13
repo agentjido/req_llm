@@ -5,12 +5,6 @@ defmodule ReqLLM.Migration do
   The ledger records the guidance shipped with V1.32.0. A finding does not
   authorize an API removal or establish that a V2 application is compatible.
 
-  `ledger/0` exposes the versioned, JSON-compatible deprecation ledger shipped
-  with ReqLLM. `audit/2` scans Elixir source without evaluating it and reports
-  only the precise patterns represented in that ledger.
-
-  The audit never rewrites source, starts ReqLLM, resolves credentials, or makes
-  provider requests. Its result is safe to encode directly as JSON.
   """
 
   @ledger_path Path.expand("../../priv/deprecations.json", __DIR__)
@@ -20,8 +14,6 @@ defmodule ReqLLM.Migration do
   @deprecation_keys ~w(id owner contract replacement introduced_version target_major v2_scope minimum_window guide detector)
   @migration_check_keys ~w(id owner contract replacement target_major v2_scope actionable guide detector)
   @migration_detector_types ~w(implicit_output_validation legacy_provider_options provider_behavior stream_response_field)
-
-  @type report :: %{required(String.t()) => term()}
 
   @doc "Returns the complete machine-readable deprecation and migration ledger."
   @spec ledger() :: map()
@@ -34,32 +26,6 @@ defmodule ReqLLM.Migration do
   @doc "Returns the precise V2-readiness checks in ledger order."
   @spec migration_checks() :: [map()]
   def migration_checks, do: @ledger["migration_checks"]
-
-  @doc """
-  Audits Elixir source paths for mechanical V2 migration work.
-
-  A path may be a file or directory. Directories are scanned recursively for
-  `.ex` and `.exs` files. Dependency, build, VCS, coverage, and generated-doc
-  directories are ignored by default.
-
-  ## Options
-
-    * `:exclude` - a path or list of paths to omit
-  """
-  @spec audit(Path.t() | [Path.t()], keyword()) :: report()
-  def audit(paths \\ ["."], opts \\ []) do
-    ReqLLM.Migration.Audit.run(paths, opts)
-  end
-
-  @doc "Returns `0` for clean or advisory-only reports, `1` for migration work, and `2` for errors."
-  @spec exit_status(report()) :: 0 | 1 | 2
-  def exit_status(%{"status" => "error"}), do: 2
-  def exit_status(%{"status" => "findings"}), do: 1
-  def exit_status(_report), do: 0
-
-  @doc "Formats an audit report for terminal output."
-  @spec format_human(report()) :: String.t()
-  def format_human(report), do: ReqLLM.Migration.Audit.format_human(report)
 
   @doc false
   @spec validate_ledger() :: :ok | {:error, [String.t()]}

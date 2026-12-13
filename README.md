@@ -122,16 +122,6 @@ user's server, so the models do not need LLMDB catalog entries.
 > WebSocket sessions. Users of OpenAI Responses WebSocket, Realtime, or Codex
 > WebSocket sessions should upgrade. HTTP streaming is not affected.
 
-### Igniter Installation (Recommended)
-
-The fastest way to get started is with [Igniter](https://hex.pm/packages/igniter):
-
-```bash
-mix igniter.install req_llm
-```
-
-### Manual Installation
-
 Add `req_llm` to your list of dependencies in `mix.exs`:
 
 ```elixir
