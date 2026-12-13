@@ -336,6 +336,8 @@ On models that support JSON Schema, pass `tools: tools` and
 or `ReqLLM.stream_text/3`. In `:auto` mode, ReqLLM sends the schema in
 `text.format` for Responses or `response_format` for Chat Completions.
 Your tools remain available until the model returns the final value.
+The Responses API can include a completed built-in tool call with the final
+answer. Skip calls for which `ReqLLM.ToolCall.builtin?/1` returns `true`.
 See the tool loop example in `ReqLLM.Output`.
 
 Models without JSON Schema support still use the forced `structured_output`

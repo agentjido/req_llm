@@ -253,10 +253,9 @@ defmodule ReqLLM.Providers.Anthropic do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
     {:ok, model} = ReqLLM.model(model_spec)
 
-    with :ok <- validate_object_context(prompt) do
-      mode = determine_output_mode(model, opts)
-
-      case mode do
+    with :ok <- validate_object_context(prompt),
+         {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts) do
+      case determine_output_mode(model, opts) do
         :json_schema ->
           prepare_json_schema_request(model_spec, prompt, compiled_schema, opts)
 
@@ -2065,7 +2064,7 @@ defmodule ReqLLM.Providers.Anthropic do
   @doc false
   def has_other_tools?(opts) do
     tools = Keyword.get(opts, :tools, [])
-    Enum.any?(tools, fn tool -> tool.name != "structured_output" end)
+    Enum.any?(tools, &(ReqLLM.MapAccess.get(&1, :name) != "structured_output"))
   end
 
   defp enforce_strict_schema_requirements(

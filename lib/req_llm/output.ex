@@ -33,7 +33,9 @@ defmodule ReqLLM.Output do
       {:ok, stream} = ReqLLM.stream_text(model, context, opts)
       {:ok, response} = ReqLLM.StreamResponse.to_response(stream)
 
-      case ReqLLM.Response.tool_calls(response) do
+      calls = Enum.reject(ReqLLM.Response.tool_calls(response), &ReqLLM.ToolCall.builtin?/1)
+
+      case calls do
         [] ->
           {:done, ReqLLM.Response.output(response, output)}
 
@@ -43,8 +45,11 @@ defmodule ReqLLM.Output do
       end
 
   On `{:continue, next_context}`, repeat the call with `next_context` and the
-  same `opts`. Validation and repair wait for the final value. On `{:done, value}`,
-  use the value directly. No separate `ReqLLM.generate_object/4` call is necessary.
+  same `opts`. Validation and repair wait for the final value when the model
+  requests a local tool. A truncated call still fails strict validation.
+  The provider has already run built-in tools, so skip them in the loop.
+  On `{:done, value}`, use the value directly. No separate
+  `ReqLLM.generate_object/4` call is necessary.
 
   ## Examples
 

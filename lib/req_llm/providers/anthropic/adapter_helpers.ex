@@ -1,9 +1,8 @@
 defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   @moduledoc """
-  Shared helper functions for Anthropic model adapters (Bedrock, Vertex).
-
-  These functions are NOT used by the native Anthropic provider - they are
-  specific to adapters that wrap Anthropic's API in other platforms.
+  Shared helper functions for the Anthropic adapters on Bedrock and Vertex.
+  The native Anthropic provider also uses `structured_output_mode/1` to read
+  the caller's output mode.
   """
 
   @doc """
