@@ -715,7 +715,13 @@ defmodule ReqLLM.Provider.DefaultsTest do
                     output_tokens: 5,
                     total_tokens: 15,
                     reasoning_tokens: 0,
-                    cached_tokens: 0
+                    cached_tokens: 0,
+                    usage_reported: %{
+                      input: true,
+                      output: true,
+                      cache_read: false,
+                      cache_write: false
+                    }
                   }
 
            assert result.message.content == [%ContentPart{type: :text, text: "Hello there!"}]
@@ -820,7 +826,42 @@ defmodule ReqLLM.Provider.DefaultsTest do
       end
     end
 
+    test "reports whether the usage held the cache counts", %{model: model} do
+      counts = %{"prompt_tokens" => 100, "completion_tokens" => 10}
+
+      for {details, read, write} <- [
+            {%{"cached_tokens" => 40, "cache_write_tokens" => 20}, true, true},
+            {%{"cached_tokens" => 0, "cache_write_tokens" => 0}, true, true},
+            {%{"cached_tokens" => 0}, true, false},
+            {nil, false, false}
+          ] do
+        usage = if details, do: Map.put(counts, "prompt_tokens_details", details), else: counts
+
+        {:ok, response} =
+          Defaults.decode_response_body_openai_format(%{"usage" => usage}, model)
+
+        [chunk] =
+          Defaults.default_decode_stream_event(
+            %{data: %{"choices" => [], "usage" => usage}},
+            model
+          )
+
+        expected = %{input: true, output: true, cache_read: read, cache_write: write}
+        assert response.usage.usage_reported == expected
+        assert chunk.metadata.usage.usage_reported == expected
+        assert ReqLLM.Usage.normalize(response.usage).usage_reported == expected
+      end
+
+      # A response with no usage object leaves the cache facts out.
+      {:ok, response} =
+        Defaults.decode_response_body_openai_format(%{"choices" => []}, model)
+
+      assert response.usage.usage_reported == %{input: false, output: false}
+    end
+
     test "keeps partial token usage in buffered and streamed responses", %{model: model} do
+      no_cache = %{cache_read: false, cache_write: false}
+
       for {usage, input, output, reported} <- [
             {%{"prompt_tokens" => 7}, 7, 0, %{input: true, output: false}},
             {%{"completion_tokens" => 3}, 0, 3, %{input: false, output: true}},
@@ -829,6 +870,8 @@ defmodule ReqLLM.Provider.DefaultsTest do
             {%{"prompt_tokens" => "7", "completion_tokens" => "3"}, 7, 3,
              %{input: true, output: true}}
           ] do
+        reported = Map.merge(reported, no_cache)
+
         {:ok, response} =
           Defaults.decode_response_body_openai_format(%{"usage" => usage}, model)
 

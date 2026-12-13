@@ -658,4 +658,89 @@ defmodule ReqLLM.Providers.Google.ResponseDecodingTest do
       assert {:error, :no_usage_found} = Google.extract_usage(resp_without_usage, model)
     end
   end
+
+  describe "cache read presence" do
+    setup do
+      {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
+      {:ok, model: model}
+    end
+
+    # Google omits a zero count from its JSON, so a left-out cachedContentTokenCount
+    # beside a usage object is reported as false, and a response with no usage
+    # object leaves the fact out. Google reports no cache write count.
+    @usage_cases [
+      {%{"cachedContentTokenCount" => 1200}, 1200, %{cache_read: true}},
+      {%{"cachedContentTokenCount" => 0}, 0, %{cache_read: true}},
+      {%{}, 0, %{cache_read: false}},
+      {%{"cachedContentTokenCount" => -1}, 0, %{}}
+    ]
+
+    test "whole responses carry the fact from Google's own usage", %{model: model} do
+      for {cached, count, facts} <- @usage_cases do
+        usage =
+          Map.merge(
+            %{
+              "promptTokenCount" => 1500,
+              "candidatesTokenCount" => 50,
+              "totalTokenCount" => 1550
+            },
+            cached
+          )
+
+        response = decode_google(model, %{"usageMetadata" => usage})
+
+        assert response.usage.cached_tokens == count
+        assert response.usage.usage_reported == Map.merge(%{input: true, output: true}, facts)
+        refute Map.has_key?(response.usage.usage_reported, :cache_write)
+      end
+
+      response = decode_google(model, %{})
+      assert response.usage.usage_reported == %{input: true, output: true}
+    end
+
+    test "streamed usage carries the fact, and a chunk without usage has none", %{model: model} do
+      for {cached, count, facts} <- @usage_cases do
+        usage = Map.merge(%{"promptTokenCount" => 10, "candidatesTokenCount" => 5}, cached)
+
+        event = %{
+          data: %{
+            "candidates" => [%{"finishReason" => "STOP", "index" => 0}],
+            "usageMetadata" => usage
+          }
+        }
+
+        [meta_chunk] = Google.decode_stream_event(event, model)
+        assert meta_chunk.metadata.usage.cached_tokens == count
+        assert Map.get(meta_chunk.metadata.usage, :usage_reported, %{}) == facts
+
+        normalized = ReqLLM.Usage.normalize(meta_chunk.metadata.usage)
+        assert normalized.usage_reported == Map.merge(%{input: true, output: true}, facts)
+
+        {:ok, extracted} = Google.extract_usage(%{"usageMetadata" => usage}, model)
+        assert Map.get(extracted, :usage_reported, %{}) == facts
+      end
+    end
+  end
+
+  defp decode_google(model, extra) do
+    body =
+      Map.merge(
+        %{
+          "candidates" => [
+            %{
+              "content" => %{"parts" => [%{"text" => "Answer"}], "role" => "model"},
+              "finishReason" => "STOP"
+            }
+          ]
+        },
+        extra
+      )
+
+    request = %Req.Request{
+      options: [context: context_fixture(), stream: false, model: model.model]
+    }
+
+    {_req, resp} = Google.decode_response({request, %Req.Response{status: 200, body: body}})
+    resp.body
+  end
 end

@@ -57,6 +57,32 @@ defmodule ReqLLM.Usage.NormalizeTest do
     end
   end
 
+  test "cache count presence facts survive normalization only when a parser set them" do
+    base = %{input_tokens: 10, output_tokens: 2, cached_tokens: 0}
+
+    for {reported, expected} <- [
+          {%{input: true, output: true, cache_read: true, cache_write: false},
+           %{input: true, output: true, cache_read: true, cache_write: false}},
+          {%{"input" => true, "output" => true, "cache_read" => false},
+           %{input: true, output: true, cache_read: false}},
+          {%{cache_read: true}, %{input: true, output: true, cache_read: true}},
+          {%{input: true, output: true}, %{input: true, output: true}}
+        ] do
+      normalized = ReqLLM.Usage.normalize(Map.put(base, :usage_reported, reported))
+      assert normalized.usage_reported == expected
+      assert normalized.billing_usage_complete
+      assert ReqLLM.Usage.normalize(normalized).usage_reported == expected
+    end
+
+    assert ReqLLM.Usage.normalize(base).usage_reported == %{input: true, output: true}
+
+    for invalid <- [%{cache_read: "true"}, %{cache_write: 1}, %{cache_read: nil}] do
+      normalized = ReqLLM.Usage.normalize(Map.put(base, :usage_reported, invalid))
+      assert normalized.usage_reported == %{input: false, output: false}
+      refute normalized.billing_usage_complete
+    end
+  end
+
   test "false token counts stay malformed through repeated normalization" do
     for key <- [:input_tokens, :output_tokens, :reasoning_tokens] do
       usage = %{input_tokens: 10, output_tokens: 2} |> Map.put(key, false)
