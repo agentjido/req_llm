@@ -14,7 +14,7 @@ defmodule ReqLLM.Providers.Azure.ResponseDecoder do
     operation =
       Request.get_private(request, :operation) || Request.get_option(request, :operation)
 
-    model = Request.get_private(request, :model) || Request.get_private(request, :req_llm_model)
+    model = Request.model(request)
 
     cond do
       operation == :evaluate or evaluation_only_model?(model) ->

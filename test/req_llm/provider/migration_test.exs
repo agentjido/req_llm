@@ -29,6 +29,7 @@ defmodule ReqLLM.Provider.MigrationTest do
     @impl true
     def attach_stream(model, ctx, opts, pool) do
       send(self(), {:attached, pool})
+      if opts[:action] == :inspect, do: send(self(), {:received, opts[:http_options]})
 
       case opts[:action] do
         :error ->
@@ -68,6 +69,63 @@ defmodule ReqLLM.Provider.MigrationTest do
     on_exit(fn -> :persistent_term.put(:req_llm_providers, previous) end)
     Providers.register!(Native)
     %{context: context}
+  end
+
+  test "custom stream callbacks receive keyword options for map input" do
+    opts = [action: :inspect, http_options: %{retry: false}] ++ @opts
+
+    assert {:ok, _, _, _} =
+             FinchClient.prepare_stream_request(
+               Native,
+               @model,
+               Context.new([]),
+               opts,
+               ReqLLM.Finch
+             )
+
+    assert_received {:received, [retry: false]}
+  end
+
+  test "shared construction keeps signing first and gives nested options precedence" do
+    sign = fn req -> ReqLLM.HTTP.Request.put_private(req, :signed, true) end
+
+    check = fn req ->
+      assert req.private.signed
+      req
+    end
+
+    http = [
+      before_attempt: check,
+      headers: [{"x-custom", "1"}],
+      retry: false,
+      receive_timeout: 123
+    ]
+
+    req =
+      ReqLLM.Provider.HTTPRequest.build(
+        headers: [{"x-base", "1"}],
+        opts: [http_options: http],
+        transport_opts: [receive_timeout: 456, max_retries: 2],
+        default_options: %{retry: :codex},
+        default_timeout: 789,
+        default_pool_timeout: true,
+        stream: true,
+        before_attempt: [sign],
+        body: "signed payload"
+      )
+
+    assert req.headers == [{"x-base", "1"}, {"accept", "text/event-stream"}, {"x-custom", "1"}]
+    assert req.options == %{retry: false, max_retries: 2, receive_timeout: 123, pool_timeout: 789}
+
+    assert {:ok, %{body: "signed payload", private: %{signed: true}}} =
+             ReqLLM.HTTP.Request.run_before_attempt(req)
+  end
+
+  test "decoders prefer the current model and accept the old key" do
+    req = ReqLLM.HTTP.Request.new(private: %{req_llm_model: @model})
+    assert ReqLLM.HTTP.Request.model(req) == @model
+    other = %{@model | id: "new"}
+    assert ReqLLM.HTTP.Request.model(ReqLLM.HTTP.Request.put_private(req, :model, other)) == other
   end
 
   test "old overrides fail compilation with the replacement signature" do
@@ -175,6 +233,52 @@ defmodule ReqLLM.Provider.MigrationTest do
     assert_received :on_finch_request
     refute_received :before_attempt
     refute_received :on_finch_request
+  end
+
+  test "explicit transport options override provider defaults without replacing its query" do
+    request =
+      ReqLLM.HTTP.Request.new(
+        url: "https://offline.invalid",
+        receive_timeout: 800,
+        params: [owner: "provider"],
+        retry: false
+      )
+
+    http = %{receive_timeout: 900, params: [owner: "caller"], retry: :stream}
+
+    assert %ReqLLM.HTTP.Request{} =
+             updated =
+             ReqLLM.Provider.HTTPRequest.stream_request(request,
+               receive_timeout: 850,
+               http_options: http
+             )
+
+    assert updated.options.receive_timeout == 900
+    assert updated.params == request.params
+    assert updated.options.retry == :stream
+    refute Map.has_key?(updated.options, :params)
+    assert ReqLLM.Provider.HTTPRequest.stream_request(updated, http_options: http) == updated
+  end
+
+  test "a changed attempt uses the updated request and preserves Finch metadata", %{context: ctx} do
+    hook = fn request ->
+      request
+      |> ReqLLM.HTTP.Request.put_header("x-tenant", "new")
+      |> ReqLLM.HTTP.Request.put_option(:receive_timeout, 5678)
+    end
+
+    opts =
+      [http_options: [before_attempt: hook, retry: false, params: [extra: "ignored"]]] ++ @opts
+
+    assert {:ok, prepared, _, _} =
+             FinchClient.prepare_stream_request(Native, @model, ctx, opts, ReqLLM.Finch)
+
+    assert prepared.finch_request.query == "trace=a&trace=b"
+    assert prepared.finch_request.pool_tag == :migration
+    assert prepared.finch_request.private == %{tag: 1}
+    assert {"x-tenant", "new"} in prepared.finch_request.headers
+    assert prepared.finch_options[:receive_timeout] == 5678
+    assert prepared.request.options.retry == false
   end
 
   @tag capture_log: true

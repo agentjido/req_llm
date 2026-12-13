@@ -475,7 +475,7 @@ defmodule ReqLLM.Provider.Options do
     do: process!(provider_mod, operation, model, opts, nil)
 
   defp process!(provider_mod, operation, model, opts, plan) do
-    opts = normalize_http_options!(opts)
+    opts = prepare_http_options!(opts, :keyword, plan)
     {internal_opts, user_opts} = Keyword.split(opts, @internal_keys)
 
     {user_opts, namespace_warnings} =
@@ -549,7 +549,6 @@ defmodule ReqLLM.Provider.Options do
           keyword()
   def process_stream!(provider_mod, operation, model, context, opts) do
     opts
-    |> normalize_http_options!()
     |> strip_stream_request_options()
     |> Keyword.merge(stream: true, context: context, operation: operation)
     |> then(&process!(provider_mod, operation, model, &1))
@@ -557,51 +556,63 @@ defmodule ReqLLM.Provider.Options do
 
   @doc false
   def validate_http_options(opts) when is_list(opts) do
-    opts |> rename_http_options!() |> normalize_http_options_entry()
-    :ok
-  rescue
-    error in ReqLLM.Error.Invalid.Parameter -> {:error, error}
+    with {:ok, _} <- normalize_http_options(opts, :validate), do: :ok
   end
 
   def validate_http_options(_opts), do: :ok
 
   @doc false
-  @spec normalize_http_options(keyword(), :keyword | :preserve) ::
+  @spec normalize_http_options(keyword(), :keyword | :preserve | :validate, term()) ::
           {:ok, keyword()} | {:error, Exception.t()}
-  def normalize_http_options(opts, format \\ :keyword) do
-    {:ok, normalize_http_options!(opts, format)}
+  def normalize_http_options(opts, format \\ :keyword, source \\ nil) do
+    {:ok, prepare_http_options!(opts, format, source)}
   rescue
     error in ReqLLM.Error.Invalid.Parameter -> {:error, error}
   end
 
   @doc false
   @spec normalize_http_options!(keyword()) :: keyword()
-  def normalize_http_options!(opts), do: normalize_http_options!(opts, :keyword)
+  def normalize_http_options!(opts), do: prepare_http_options!(opts, :keyword, nil)
 
-  defp normalize_http_options!(opts, format) when is_list(opts) do
-    renamed = rename_http_options!(opts)
-    normalized = normalize_http_options_entry(renamed)
+  defp prepare_http_options!(opts, format, source) do
+    case Keyword.take(opts, [:req_http_options, :http_options]) do
+      [] ->
+        opts
 
-    if Keyword.has_key?(opts, :req_http_options) do
-      Logger.warning(":req_http_options is deprecated. Use :http_options instead.")
-    end
+      [{key, value}] ->
+        entries = http_entries!(value, source)
 
-    case format do
-      :preserve -> renamed
-      :keyword -> normalized
+        if key == :req_http_options and format != :validate do
+          Logger.warning(":req_http_options is deprecated. Use :http_options instead.")
+        end
+
+        case {format, value} do
+          {:keyword, nil} ->
+            Keyword.delete(opts, key)
+
+          {:keyword, map} when is_map(map) ->
+            Keyword.put(Keyword.delete(opts, key), :http_options, entries)
+
+          _ when key == :req_http_options ->
+            List.keyreplace(opts, key, 0, {:http_options, value})
+
+          _ ->
+            opts
+        end
+
+      _ ->
+        invalid_http_options!("pass only one of :req_http_options and :http_options")
     end
   end
 
-  defp rename_http_options!(opts) do
-    case Keyword.take(opts, [:req_http_options, :http_options]) do
-      [req_http_options: value] ->
-        List.keyreplace(opts, :req_http_options, 0, {:http_options, value})
+  defp http_entries!(nil, _), do: []
 
-      [_, _ | _] ->
-        invalid_http_options!("pass only one of :req_http_options and :http_options")
+  defp http_entries!(value, source) do
+    entries = if is_map(value) and not is_struct(value), do: Map.to_list(value), else: value
 
-      _ ->
-        opts
+    case source do
+      %ReqLLM.RequestPlan{validated_http_options: {:ok, ^value}} -> entries
+      _ -> validate_http_entries!(entries)
     end
   end
 
@@ -975,23 +986,6 @@ defmodule ReqLLM.Provider.Options do
     case Keyword.pop(opts, :stop_sequences) do
       {nil, rest} -> rest
       {sequences, rest} -> Keyword.put(rest, :stop, sequences)
-    end
-  end
-
-  defp normalize_http_options_entry(opts) do
-    case Keyword.fetch(opts, :http_options) do
-      :error ->
-        opts
-
-      {:ok, nil} ->
-        Keyword.delete(opts, :http_options)
-
-      {:ok, map} when is_map(map) and not is_struct(map) ->
-        Keyword.put(opts, :http_options, validate_http_entries!(Map.to_list(map)))
-
-      {:ok, entries} ->
-        validate_http_entries!(entries)
-        opts
     end
   end
 

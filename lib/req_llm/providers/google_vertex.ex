@@ -107,7 +107,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
     default_base_url: "https://{region}-aiplatform.googleapis.com",
     default_env_key: "GOOGLE_APPLICATION_CREDENTIALS"
 
-  import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1, presence: 1, present_env: 1]
+  import ReqLLM.Provider.Utils, only: [presence: 1, present_env: 1]
 
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
@@ -405,50 +405,22 @@ defmodule ReqLLM.Providers.GoogleVertex do
   end
 
   defp build_vertex_request(url, body, model, gcp_creds, opts, default_timeout, extra_private) do
-    stream? = Map.get(extra_private, :stream, false) == true
-    http_options = ProviderRequest.extract_http_options(opts)
+    extra = Map.put(extra_private, :gcp_credentials, gcp_creds)
 
-    headers =
-      [{"content-type", "application/json"}]
-      |> maybe_append_accept_sse(stream?)
-      |> Kernel.++(extract_custom_headers(http_options))
-
-    before_attempt =
-      [Auth.gcp_oauth_before_attempt(gcp_creds)]
-
-    request_options =
-      ProviderRequest.build_transport_options(opts, http_options, default_timeout)
-      |> Map.put(:json, body)
-
-    private =
-      %{
-        gcp_credentials: gcp_creds,
-        model: model,
-        req_llm_model: model,
-        options: opts,
-        provider_mod: __MODULE__,
-        telemetry_original_opts: Keyword.get(opts, :telemetry_original_opts),
-        req_llm_pricing_context: Keyword.get(opts, :pricing_context),
-        fixture: Keyword.get(opts, :fixture)
-      }
-      |> Map.merge(extra_private)
-
-    Request.new(
-      method: :post,
+    ProviderRequest.build(
+      opts: opts,
       url: url,
-      headers: headers,
-      before_attempt: before_attempt,
-      options: request_options,
-      private: private
+      headers: [{"content-type", "application/json"}],
+      stream: extra[:stream],
+      before_attempt: [Auth.gcp_oauth_before_attempt(gcp_creds)],
+      default_timeout: default_timeout,
+      request_options: %{json: body},
+      private: ProviderRequest.base_private(__MODULE__, model, extra.operation, opts, extra)
     )
-    |> ProviderRequest.with_hooks(opts, http_options)
   end
 
   defp maybe_put_stream_opt(opts, true), do: Keyword.put(opts, :stream, true)
   defp maybe_put_stream_opt(opts, false), do: opts
-
-  defp maybe_append_accept_sse(headers, false), do: headers
-  defp maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
 
   defp validate_no_prefill(model, context) do
     case get_model_family(model) do
@@ -1120,7 +1092,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
   end
 
   defp decode_generation_response(request, response) do
-    model = Request.get_private(request, :model) || Request.get_private(request, :req_llm_model)
+    model = Request.model(request)
     formatter = Request.get_private(request, :formatter) || get_formatter(model)
     opts = extract_decode_options(request)
 

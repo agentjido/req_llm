@@ -116,7 +116,6 @@ defmodule ReqLLM.Providers.XAI do
   import ReqLLM.Provider.Utils,
     only: [
       ensure_parsed_body: 1,
-      extract_custom_headers: 1,
       maybe_put: 3,
       maybe_put_skip: 4,
       stringify_keys: 1
@@ -324,54 +323,24 @@ defmodule ReqLLM.Providers.XAI do
          put_pool_timeout?
        ) do
     api_key = ReqLLM.Keys.get!(model, processed_opts)
-    http_options = ProviderRequest.extract_http_options(processed_opts)
+    extra = Map.put(extra_private, :stream, stream?)
 
-    headers =
-      [
+    ProviderRequest.build(
+      opts: processed_opts,
+      base_url: Options.effective_base_url(__MODULE__, model, processed_opts),
+      url: path,
+      headers: [
         {"content-type", "application/json"},
         {"authorization", "Bearer " <> api_key}
-      ]
-      |> maybe_append_accept_sse(stream?)
-      |> Kernel.++(extract_custom_headers(http_options))
-
-    base_url = Options.effective_base_url(__MODULE__, model, processed_opts)
-
-    request_options =
-      ProviderRequest.build_transport_options(processed_opts, http_options, default_timeout)
-      |> maybe_put_pool_timeout(put_pool_timeout?, default_timeout)
-      |> Map.put(:json, body)
-
-    private =
-      %{
-        model: model,
-        req_llm_model: model,
-        stream: stream?,
-        options: processed_opts,
-        provider_mod: __MODULE__,
-        telemetry_original_opts: Keyword.get(processed_opts, :telemetry_original_opts),
-        req_llm_pricing_context: Keyword.get(processed_opts, :pricing_context),
-        fixture: Keyword.get(processed_opts, :fixture)
-      }
-      |> Map.merge(extra_private)
-
-    Request.new(
-      method: :post,
-      base_url: base_url,
-      url: path,
-      headers: headers,
-      options: request_options,
-      private: private
+      ],
+      stream: stream?,
+      default_timeout: default_timeout,
+      default_pool_timeout: put_pool_timeout?,
+      request_options: %{json: body},
+      private:
+        ProviderRequest.base_private(__MODULE__, model, extra.operation, processed_opts, extra)
     )
-    |> ProviderRequest.with_hooks(processed_opts, http_options)
   end
-
-  defp maybe_append_accept_sse(headers, false), do: headers
-  defp maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
-
-  defp maybe_put_pool_timeout(options, true, timeout),
-    do: Map.put_new(options, :pool_timeout, timeout)
-
-  defp maybe_put_pool_timeout(options, false, _timeout), do: options
 
   @doc false
   @spec resolved_wire_protocol(LLMDB.Model.t(), atom(), keyword()) ::
@@ -1111,7 +1080,7 @@ defmodule ReqLLM.Providers.XAI do
   end
 
   defp resolve_request_model(req) do
-    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+    case Request.model(req) do
       %LLMDB.Model{} = model ->
         model
 

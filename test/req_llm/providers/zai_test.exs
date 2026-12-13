@@ -37,11 +37,16 @@ defmodule ReqLLM.Providers.ZaiTest do
 
     response = ReqLLM.HTTP.Response.new(body: body)
 
+    model = %LLMDB.Model{provider: :zai, id: "glm-4.5"}
+
     for {opts, expected} <- [
           {[], "other"},
           {[provider_options: [response_format: %{"type" => "json_schema"}]], "text"}
-        ] do
-      request = ReqLLM.HTTP.Request.new(private: %{operation: :object, options: opts})
+        ],
+        private <- [%{}, %{req_llm_model: model}] do
+      request =
+        ReqLLM.HTTP.Request.new(private: Map.merge(private, %{operation: :object, options: opts}))
+
       assert {:ok, %{object: %{"source" => ^expected}}} = Zai.decode_response(request, response)
     end
   end

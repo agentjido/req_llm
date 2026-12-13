@@ -108,6 +108,27 @@ cost, and tool arguments. Each V1 request must contain one test header.
 Requests with default settings must omit it. The check fails on a provider
 error or a difference among the three builds.
 
+## Count work on each HTTP attempt
+
+Run this V2 check from the repository root after compiling the test build.
+Use a separate VM. The trace counters apply to the entire VM.
+
+```sh
+MIX_ENV=test HEX_OFFLINE=1 LIVE=false mix compile
+env -i HOME="$HOME" PATH="$PATH" MIX_ENV=test LIVE=false \
+  REQ_LLM_FIXTURES_MODE=replay REQ_LLM_BILLING_MODE=replay \
+  elixir -pa '_build/test/lib/*/ebin' scripts/compat/loopback.exs --work
+```
+
+The 128 local requests use the same four providers or protocols and four
+scenarios as the comparison. They include defaults, the V1 name, a V2
+keyword list and a V2 map. Each attempt must extract and merge HTTP options,
+resolve Finch settings, build the Finch request and run each hook stage
+once. Validation must run once for supplied options and zero times for
+defaults. The check reports full URI builds separately. A provider can
+need the URL again for pricing. The [HTTP review](../../docs/plans/v2-http-core.md)
+lists the limits of the measurement.
+
 ## Check a packaged consumer
 
 Run the consumer tests separately with the same locked dependencies.

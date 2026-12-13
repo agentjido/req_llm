@@ -305,40 +305,30 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
           context: context
         })
 
-      request_options =
-        final_opts
-        |> ProviderRequest.build_transport_options(Map.delete(http_options_map, :params), timeout)
-        |> Map.merge(metadata_options)
-        |> Utils.maybe_put(:json, body_map)
-
       private =
-        %{
-          model: model,
-          req_llm_model: model,
-          operation: operation,
+        ProviderRequest.base_private(Google, model, operation, final_opts, %{
           context: context,
           stream: stream?,
-          options: final_opts,
-          provider_mod: Google,
           google_api_type: :interactions,
-          interactions_resume_id: resume_id,
-          telemetry_original_opts: Keyword.get(final_opts, :telemetry_original_opts),
-          req_llm_pricing_context: Keyword.get(final_opts, :pricing_context),
-          fixture: Keyword.get(final_opts, :fixture)
-        }
+          interactions_resume_id: resume_id
+        })
         |> Utils.maybe_put(:llm_canonical_json, body_map)
 
       request =
-        HTTPRequest.new(
+        ProviderRequest.build(
+          opts: Keyword.merge(raw_opts, final_opts),
+          transport_opts: final_opts,
+          http_options: Map.delete(http_options_map, :params),
           method: method,
           base_url: effective_url,
           url: path,
           params: params,
           headers: base_headers,
-          options: request_options,
+          append_custom_headers: false,
+          default_timeout: timeout,
+          request_options: Utils.maybe_put(metadata_options, :json, body_map),
           private: private
         )
-        |> ProviderRequest.with_hooks(Keyword.merge(raw_opts, final_opts), http_options_map)
         |> HTTPRequest.put_headers(custom_headers)
         |> Telemetry.attach_request(
           model,

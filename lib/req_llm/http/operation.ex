@@ -51,23 +51,14 @@ defmodule ReqLLM.HTTP.Operation do
   @spec execute(Request.t(), keyword(), decoder()) :: {:ok, term()} | :ok | {:error, term()}
   def execute(%Request{} = req, opts \\ [], decode_fun)
       when is_list(opts) and (is_function(decode_fun, 1) or is_function(decode_fun, 2)) do
-    {tracked_req, telemetry_ctx} = start_telemetry(req)
-    deadline = resolve_deadline(opts)
-    http_opts = Keyword.get(opts, :http_options, [])
-    fixture_opts = Keyword.get(opts, :fixture_opts)
-    on_transport_error = Keyword.get(opts, :on_transport_error, & &1)
-    on_decode_error = Keyword.get(opts, :on_decode_error, & &1)
+    on_error = Keyword.get(opts, :on_decode_error, & &1)
 
-    case run_or_replay(tracked_req, fixture_opts, http_opts, deadline) do
-      {:ok, %HTTPResponse{} = response, live_request, record?} ->
-        if record?, do: FixtureCapture.maybe_record_buffered(live_request, response)
-        finish_response(live_request, response, decode_fun, telemetry_ctx, on_decode_error)
-
-      {:error, error} ->
-        normalized = on_transport_error.(error)
-        if telemetry_ctx, do: Telemetry.exception_request(telemetry_ctx, normalized)
-        {:error, normalized}
-    end
+    dispatch(
+      req,
+      Telemetry.request_context(req),
+      opts,
+      &finish_response(&1, &2, decode_fun, &3, on_error)
+    )
   end
 
   defp do_request_rescued(req, opts) do
@@ -77,85 +68,101 @@ defmodule ReqLLM.HTTP.Operation do
   end
 
   defp do_request(req, opts) do
-    {tracked_req, telemetry_ctx} = start_telemetry(req)
-    deadline = resolve_deadline(opts)
-    http_opts = Keyword.get(opts, :http_options, [])
-
-    case run_http(tracked_req, http_opts, deadline) do
-      {:ok, %HTTPResponse{status: status} = resp} when status in 200..299 ->
-        if telemetry_ctx, do: Telemetry.stop_request(telemetry_ctx, resp)
-        {:ok, resp}
-
-      {:ok, %HTTPResponse{} = resp} ->
-        if telemetry_ctx do
-          err = HTTPErrorMapping.from_http_response(tracked_req, resp)
-          Telemetry.exception_request(telemetry_ctx, err)
-        end
-
-        {:ok, resp}
-
-      {:error, error} ->
-        if telemetry_ctx, do: Telemetry.exception_request(telemetry_ctx, error)
-        {:error, error}
-    end
+    dispatch(
+      req,
+      Telemetry.request_context(req),
+      Keyword.take(opts, [:deadline, :opts, :http_options]),
+      &raw_response/3
+    )
   end
 
-  defp start_telemetry(%Request{} = req) do
-    telemetry_ctx =
-      case Telemetry.request_context(req) do
-        nil -> nil
-        context -> Telemetry.start_request(context, req)
+  defp raw_response(_request, response, nil), do: {:ok, response}
+
+  defp raw_response(request, response, context) do
+    if response.status in 200..299 do
+      Telemetry.stop_request(context, response)
+    else
+      Telemetry.exception_request(context, HTTPErrorMapping.from_http_response(request, response))
+    end
+
+    {:ok, response}
+  end
+
+  @doc false
+  def dispatch(req, context, opts, finish) do
+    {tracked, started} = start_telemetry(req, context)
+
+    deadline =
+      Keyword.get_lazy(opts, :deadline, fn ->
+        TimeoutBudget.deadline(Keyword.get(opts, :opts, []))
+      end)
+
+    result =
+      case fixture_state(tracked, opts[:fixture_opts]) do
+        {:replay, request, response} -> {:ok, request, response}
+        {:live, request} -> send_request(request, deadline, opts, true)
+        :no_fixture -> send_request(tracked, deadline, opts, false)
       end
 
-    tracked_req =
-      if telemetry_ctx do
-        req
-        |> Telemetry.put_request_context(telemetry_ctx)
-        |> Request.put_option(:telemetry_context, telemetry_ctx)
-      else
-        req
-      end
-
-    {tracked_req, telemetry_ctx}
-  end
-
-  defp resolve_deadline(opts) do
-    case Keyword.fetch(opts, :deadline) do
-      {:ok, deadline} -> deadline
-      :error -> TimeoutBudget.deadline(Keyword.get(opts, :opts, []))
+    case result do
+      {:ok, request, response} -> finish.(request, response, started)
+      {:error, error} -> fail(error, started, Keyword.get(opts, :on_transport_error, & &1))
     end
   end
 
-  defp run_or_replay(request, nil, http_opts, deadline) do
-    case run_http(request, http_opts, deadline) do
-      {:ok, %HTTPResponse{} = response} -> {:ok, response, request, false}
-      {:error, error} -> {:error, error}
-    end
+  defp fail(reason, context, normalize) do
+    error = normalize.(reason)
+    if context, do: Telemetry.exception_request(context, error)
+    {:error, error}
   end
 
-  defp run_or_replay(request, fixture_opts, http_opts, deadline) do
-    case FixtureCapture.maybe_replay_buffered(request, fixture_opts) do
-      {:replay, replayed_request, %HTTPResponse{} = response} ->
-        {:ok, response, replayed_request, false}
+  defp start_telemetry(req, nil), do: {req, nil}
 
-      {:live, live_request} ->
-        case run_http(live_request, http_opts, deadline) do
-          {:ok, %HTTPResponse{} = response} -> {:ok, response, live_request, true}
-          {:error, error} -> {:error, error}
+  defp start_telemetry(req, context) do
+    started = Telemetry.start_request(context, req)
+
+    tracked =
+      req
+      |> Telemetry.put_request_context(started)
+      |> Request.put_option(:telemetry_context, started)
+
+    {tracked, started}
+  end
+
+  defp fixture_state(_, nil), do: :no_fixture
+
+  defp fixture_state(req, :generation) do
+    if is_nil(Request.get_option(req, :adapter)),
+      do: FixtureCapture.maybe_replay_buffered(req),
+      else: :no_fixture
+  end
+
+  defp fixture_state(req, opts), do: FixtureCapture.maybe_replay_buffered(req, opts)
+
+  defp send_request(req, deadline, opts, record?) do
+    generation? = opts[:fixture_opts] == :generation
+    transport = if generation?, do: %{req | post_decode: nil}, else: req
+    http = Keyword.get(opts, :http_options, [])
+
+    case TimeoutBudget.run(deadline, fn active ->
+           HTTPClient.request(transport, Keyword.put(http, :deadline, active))
+         end) do
+      {:ok, response} ->
+        if record?, do: FixtureCapture.maybe_record_buffered(req, response)
+        {:ok, req, response}
+
+      {:error, reason} = error when generation? and record? ->
+        case FixtureCapture.maybe_fallback_credential_error(req, reason) do
+          {:replay, response} ->
+            {:ok, Request.put_private(req, :llm_fixture_replay, true), response}
+
+          :no_fallback ->
+            error
         end
 
-      :no_fixture ->
-        case run_http(request, http_opts, deadline) do
-          {:ok, %HTTPResponse{} = response} -> {:ok, response, request, false}
-          {:error, error} -> {:error, error}
-        end
+      {:error, _} = error ->
+        error
     end
-  end
-
-  defp run_http(request, http_opts, deadline) do
-    TimeoutBudget.run(deadline, fn budget_deadline ->
-      HTTPClient.request(request, Keyword.put(http_opts, :deadline, budget_deadline))
-    end)
   end
 
   defp finish_response(request, response, decode_fun, telemetry_ctx, on_decode_error) do
@@ -169,9 +176,7 @@ defmodule ReqLLM.HTTP.Operation do
         :ok
 
       {:error, error} ->
-        normalized = on_decode_error.(error)
-        if telemetry_ctx, do: Telemetry.exception_request(telemetry_ctx, normalized)
-        {:error, normalized}
+        fail(error, telemetry_ctx, on_decode_error)
     end
   end
 

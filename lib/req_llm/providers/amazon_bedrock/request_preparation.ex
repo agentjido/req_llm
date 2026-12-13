@@ -1,8 +1,6 @@
 defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
   @moduledoc false
 
-  import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1]
-
   import ReqLLM.Providers.AmazonBedrock.Auth,
     only: [
       extract_aws_credentials: 3,
@@ -78,53 +76,30 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
           {:ok, model_body} ->
             ordered_body = ReqLLM.Schema.apply_property_ordering(model_body)
             encoded_body = Jason.encode!(ordered_body)
-            http_options = ProviderRequest.extract_http_options(processed_opts)
-            default_timeout = Application.get_env(:req_llm, :receive_timeout, 30_000)
 
-            headers =
-              [{"content-type", "application/json"}] ++ extract_custom_headers(http_options)
-
-            before_attempt =
-              [
-                sigv4_before_attempt(aws_creds,
-                  endpoint: :runtime,
-                  region: region,
-                  model_family: model_family
-                )
-              ]
-
-            request_options =
-              ProviderRequest.build_transport_options(
-                processed_opts,
-                http_options,
-                default_timeout
-              )
-
-            private = %{
-              model: model,
-              req_llm_model: model,
-              model_id: model_id,
-              operation: :embedding,
-              text: text,
-              model_family: model_family,
-              options: processed_opts,
-              provider_mod: AmazonBedrock,
-              telemetry_original_opts: Keyword.get(processed_opts, :telemetry_original_opts),
-              req_llm_pricing_context: Keyword.get(processed_opts, :pricing_context),
-              fixture: Keyword.get(processed_opts, :fixture)
-            }
+            private =
+              ProviderRequest.base_private(AmazonBedrock, model, :embedding, processed_opts, %{
+                model_id: model_id,
+                text: text,
+                model_family: model_family
+              })
 
             {:ok,
-             Request.new(
-               method: :post,
+             ProviderRequest.build(
+               opts: processed_opts,
                url: resolved_base_url <> "/model/#{path_id}/invoke",
-               headers: headers,
+               headers: [{"content-type", "application/json"}],
                body: encoded_body,
-               before_attempt: before_attempt,
-               options: request_options,
+               before_attempt: [
+                 sigv4_before_attempt(aws_creds,
+                   endpoint: :runtime,
+                   region: region,
+                   model_family: model_family
+                 )
+               ],
+               default_timeout: Application.get_env(:req_llm, :receive_timeout, 30_000),
                private: private
-             )
-             |> ProviderRequest.with_hooks(processed_opts, http_options)}
+             )}
 
           {:error, error} ->
             {:error, error}
@@ -206,13 +181,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
           |> ReqLLM.Schema.apply_property_ordering()
           |> Jason.encode!()
 
-        http_options = ProviderRequest.extract_http_options(processed_opts)
-
         headers =
           [{"content-type", "application/json"}]
           |> maybe_append_stream_accept(stream?, processed_opts)
           |> Kernel.++(route_headers(resolved_endpoint, model_family, processed_opts))
-          |> Kernel.++(extract_custom_headers(http_options))
 
         before_attempt =
           [
@@ -223,58 +195,39 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
             )
           ]
 
-        default_timeout =
-          if ModelHelpers.reasoning_enabled?(model) do
-            180_000
-          else
-            60_000
-          end
-
-        request_options =
-          ProviderRequest.build_transport_options(processed_opts, http_options, default_timeout)
-
-        private = %{
-          model: model,
-          req_llm_model: model,
-          model_id: model_id,
-          operation: operation,
-          context: context,
-          model_family: model_family,
-          use_converse: use_converse,
-          endpoint: resolved_endpoint,
-          response_formatter: formatter,
-          formatter: formatter,
-          inference_profile_arn: inference_profile_arn(processed_opts),
-          compiled_schema: processed_opts[:compiled_schema],
-          tools: processed_opts[:tools],
-          anthropic_structured_output_mode: processed_opts[:anthropic_structured_output_mode],
-          stream: stream?,
-          options: processed_opts,
-          provider_mod: AmazonBedrock,
-          telemetry_original_opts: Keyword.get(processed_opts, :telemetry_original_opts),
-          req_llm_pricing_context: Keyword.get(processed_opts, :pricing_context),
-          fixture: Keyword.get(processed_opts, :fixture)
-        }
+        private =
+          ProviderRequest.base_private(AmazonBedrock, model, operation, processed_opts, %{
+            model_id: model_id,
+            context: context,
+            model_family: model_family,
+            use_converse: use_converse,
+            endpoint: resolved_endpoint,
+            response_formatter: formatter,
+            formatter: formatter,
+            inference_profile_arn: inference_profile_arn(processed_opts),
+            compiled_schema: processed_opts[:compiled_schema],
+            tools: processed_opts[:tools],
+            anthropic_structured_output_mode: processed_opts[:anthropic_structured_output_mode],
+            stream: stream?
+          })
 
         {:ok,
-         Request.new(
-           method: :post,
+         ProviderRequest.build(
+           opts: processed_opts,
            url: resolved_base_url <> endpoint_path,
            headers: headers,
            body: encoded_body,
            before_attempt: before_attempt,
-           options: request_options,
+           default_timeout: if(ModelHelpers.reasoning_enabled?(model), do: 180_000, else: 60_000),
            private: private
-         )
-         |> ProviderRequest.with_hooks(processed_opts, http_options)}
+         )}
       end
     end
   end
 
   defp prepare_process_opts(opts, context, operation, true) do
     opts
-    |> Options.strip_stream_request_options()
-    |> Keyword.delete(:finch_name)
+    |> ProviderRequest.strip_stream_request_options()
     |> Keyword.merge(stream: true, context: context, operation: operation)
   end
 

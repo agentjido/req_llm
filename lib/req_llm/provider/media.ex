@@ -41,7 +41,7 @@ defmodule ReqLLM.Provider.Media do
 
   @spec request_model_id(Request.t()) :: String.t() | nil
   def request_model_id(req) do
-    model_id(Request.get_private(req, :model) || Request.get_private(req, :req_llm_model)) ||
+    model_id(Request.model(req)) ||
       Request.get_option(req, :model)
   end
 

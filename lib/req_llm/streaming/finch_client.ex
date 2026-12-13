@@ -51,7 +51,7 @@ defmodule ReqLLM.Streaming.FinchClient do
   end
 
   defp start_request(source, model, context, opts, stream_server_pid, finch_name) do
-    with {:ok, normalized} <- Options.normalize_http_options(opts) do
+    with {:ok, normalized} <- Options.normalize_http_options(opts, :keyword, source) do
       dispatch_stream(source, model, context, normalized, stream_server_pid, finch_name)
     end
   end
@@ -78,7 +78,7 @@ defmodule ReqLLM.Streaming.FinchClient do
 
       :no_fixture ->
         with {:ok, prepared, http_context, canonical_json} <-
-               prepare_stream_request(source, model, context, opts, finch_name),
+               prepare_normalized_stream(source, model, context, opts, finch_name),
              {:ok, task_pid} <-
                start_streaming_task(
                  prepared,
@@ -117,13 +117,20 @@ defmodule ReqLLM.Streaming.FinchClient do
         ) ::
           {:ok, Client.prepared_stream(), HTTPContext.t(), any()} | {:error, term()}
   def prepare_stream_request(source, model, context, opts, finch_name) do
-    normalized_opts = Options.normalize_http_options!(opts)
+    case Options.normalize_http_options(opts, :keyword, source) do
+      {:ok, normalized} ->
+        prepare_normalized_stream(source, model, context, normalized, finch_name)
+
+      {:error, error} ->
+        {:error, {:build_request_failed, error}}
+    end
+  end
+
+  defp prepare_normalized_stream(source, model, context, normalized_opts, finch_name) do
     stream_opts = Keyword.put(normalized_opts, :stream, true)
 
-    with {:ok, %Request{} = http_request} <-
-           stream_request(source, model, context, stream_opts, finch_name),
-         merged_request = attach_stream_opts(http_request, normalized_opts, finch_name),
-         {:ok, prepared} <- Client.prepare_stream(merged_request) do
+    with {:ok, request} <- stream_request(source, model, context, stream_opts, finch_name),
+         {:ok, prepared} <- prepare_attempt(request, normalized_opts, finch_name) do
       http_context = HTTPContext.from_finch_request(prepared.finch_request)
       canonical_json = Fixtures.canonical_json_from_finch_request(prepared.finch_request)
       {:ok, prepared, http_context, canonical_json}
@@ -148,7 +155,7 @@ defmodule ReqLLM.Streaming.FinchClient do
          provider.__info__(:attributes)[:req_llm_default_stream] != [true] do
       case provider.attach_stream(model, context, opts, finch_name) do
         {:ok, %Finch.Request{} = request} ->
-          {:ok, from_finch(request, opts)}
+          {:ok, request}
 
         {:error, _} = error ->
           error
@@ -165,7 +172,11 @@ defmodule ReqLLM.Streaming.FinchClient do
     end
   end
 
-  defp from_finch(request, opts) do
+  defp prepare_attempt(%Request{} = request, opts, pool) do
+    request |> attach_stream_opts(opts, pool) |> Client.prepare_stream()
+  end
+
+  defp prepare_attempt(%Finch.Request{} = request, opts, pool) do
     uri = %URI{
       scheme: to_string(request.scheme),
       host: request.host,
@@ -184,10 +195,20 @@ defmodule ReqLLM.Streaming.FinchClient do
       private: %{finch_metadata: metadata}
     )
     |> ProviderRequest.with_hooks(opts, ProviderRequest.extract_http_options(opts))
+    |> attach_stream_opts(opts, pool)
+    |> Client.prepare_stream(request)
   end
 
-  defp prepare_request(%ReqLLM.RequestPlan{} = plan, _model, context, opts),
-    do: Adapter.prepare_request(%{plan | transport: :finch, options: opts}, context)
+  defp prepare_request(%ReqLLM.RequestPlan{} = plan, _model, context, opts) do
+    normalized = %{
+      plan
+      | transport: :finch,
+        options: opts,
+        validated_http_options: Keyword.fetch(opts, :http_options)
+    }
+
+    Adapter.prepare_request(normalized, context)
+  end
 
   defp prepare_request(host, model, context, opts),
     do: Adapter.prepare_request(host, Keyword.get(opts, :operation, :chat), model, context, opts)
@@ -201,38 +222,34 @@ defmodule ReqLLM.Streaming.FinchClient do
   @doc false
   @spec stream_options(map(), keyword()) :: keyword()
   def stream_options(canonical, opts) do
-    receive_timeout =
-      Keyword.get(
-        opts,
-        :receive_timeout,
+    effective = opts |> Enum.reverse() |> Map.new() |> stream_defaults(canonical)
+    {_, settings, _} = Pool.resolve_finch_options(Map.delete(effective, :finch), [])
+    Keyword.put(settings, :max_retries, effective.max_retries)
+  end
+
+  defp stream_defaults(options, canonical) do
+    options =
+      Map.put_new_lazy(options, :receive_timeout, fn ->
         ProviderRequest.default_chat_receive_timeout(canonical, true)
+      end)
+
+    options
+    |> Map.put_new_lazy(:pool_timeout, fn ->
+      Application.get_env(
+        :req_llm,
+        :stream_pool_timeout,
+        Pool.default_pool_timeout(options.receive_timeout)
       )
+    end)
+    |> Map.put_new_lazy(:max_retries, &RetryPolicy.default_max_retries/0)
+    |> put_pool_strategy()
+  end
 
-    pool_timeout_override =
-      case Keyword.fetch(opts, :pool_timeout) do
-        {:ok, timeout} ->
-          [pool_timeout: timeout]
-
-        :error ->
-          case Application.fetch_env(:req_llm, :stream_pool_timeout) do
-            {:ok, timeout} -> [pool_timeout: timeout]
-            :error -> []
-          end
-      end
-
-    extra_opts =
-      [receive_timeout: receive_timeout]
-      |> Kernel.++(pool_timeout_override)
-      |> maybe_put_option(:request_timeout, Keyword.get(opts, :request_timeout))
-      |> maybe_put_option(:pool_strategy, pool_strategy(opts))
-
-    {_finch_name, resolved_finch_opts, _build_opts} = Pool.resolve_finch_options(%{}, extra_opts)
-
-    Keyword.put(
-      resolved_finch_opts,
-      :max_retries,
-      Keyword.get(opts, :max_retries, RetryPolicy.default_max_retries())
-    )
+  defp put_pool_strategy(options) do
+    case Application.fetch_env(:req_llm, :stream_pool_strategy) do
+      {:ok, strategy} when not is_nil(strategy) -> Map.put_new(options, :pool_strategy, strategy)
+      _ -> options
+    end
   end
 
   defp start_fixture_replay(fixture_path, stream_server_pid) do
@@ -312,11 +329,10 @@ defmodule ReqLLM.Streaming.FinchClient do
     request = ProviderRequest.stream_request(request, opts)
     effective = request.options
     deadline = opts[:deadline] || opts[:total_timeout_deadline]
-    pool = stream_options(effective[:json], Map.to_list(effective))
 
     options =
       effective
-      |> Map.merge(Map.new(pool))
+      |> stream_defaults(effective[:json])
       |> put_finch_name(finch_name)
       |> then(fn options ->
         if deadline, do: Map.put(options, :deadline, deadline), else: options
@@ -329,7 +345,7 @@ defmodule ReqLLM.Streaming.FinchClient do
   defp put_finch_name(options, finch_name), do: Map.put(options, :finch, finch_name)
 
   defp stream_adapter_configured?(opts) do
-    not is_nil(opts[:adapter] || ProviderRequest.extract_http_options(opts)[:adapter])
+    not is_nil(opts[:adapter] || opts[:http_options][:adapter])
   end
 
   defp forward_stream_failure(stream_server_pid, reason) do
@@ -339,12 +355,5 @@ defmodule ReqLLM.Streaming.FinchClient do
     end
 
     {:error, reason}
-  end
-
-  defp maybe_put_option(opts, _key, nil), do: opts
-  defp maybe_put_option(opts, key, value), do: Keyword.put(opts, key, value)
-
-  defp pool_strategy(opts) do
-    Keyword.get(opts, :pool_strategy, Application.get_env(:req_llm, :stream_pool_strategy))
   end
 end

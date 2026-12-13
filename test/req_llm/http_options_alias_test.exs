@@ -39,6 +39,65 @@ defmodule ReqLLM.HTTPOptionsAliasTest do
     end
   end
 
+  test "a change to validated options must pass validation again" do
+    model = ReqLLM.model!(@model)
+
+    input = %ReqLLM.RequestPlan.Input{
+      model: model,
+      operation: :chat,
+      input: "hi",
+      options: @opts ++ [http_options: [retry: false]]
+    }
+
+    assert {:ok, plan} = ReqLLM.RequestPlan.from_input(input, ReqLLM.Providers.OpenAI, :finch)
+
+    for invalid <- [
+          [http_options: [plug: :private]],
+          [http_options: [retry: false], http_options: []]
+        ] do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               Options.process_plan(plan, :chat, invalid)
+
+      assert {:error, {:build_request_failed, %ReqLLM.Error.Invalid.Parameter{}}} =
+               ReqLLM.Streaming.FinchClient.prepare_stream_request(
+                 plan,
+                 model,
+                 ReqLLM.Context.new([]),
+                 invalid,
+                 ReqLLM.Finch
+               )
+    end
+  end
+
+  test "direct provider calls warn once and check invalid options before dispatch" do
+    for {mod, spec} <- [
+          {ReqLLM.Providers.OpenAI, @model},
+          {ReqLLM.Providers.Anthropic, "anthropic:claude-sonnet-4-5"}
+        ] do
+      model = ReqLLM.model!(spec)
+
+      assert_warning(fn ->
+        assert {:ok, request} =
+                 mod.prepare_request(
+                   :chat,
+                   model,
+                   "hi",
+                   @opts ++ [req_http_options: %{headers: [{"x-test", "one"}]}]
+                 )
+
+        assert {"x-test", "one"} in request.headers
+      end)
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               mod.prepare_request(
+                 :chat,
+                 model,
+                 "hi",
+                 @opts ++ [req_http_options: [plug: :private]]
+               )
+    end
+  end
+
   test "plan diagnostics keep transport values private and name invalid options" do
     http = %{headers: [{"x-test", "private"}], retry: false}
     assert {:ok, plan} = ReqLLM.plan(@model, :chat, http_options: http)

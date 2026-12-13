@@ -821,7 +821,7 @@ defmodule ReqLLM.Images.OpenAICompatible do
   end
 
   defp provider_meta_key(req) do
-    provider_key(Request.get_private(req, :model) || Request.get_private(req, :req_llm_model))
+    provider_key(Request.model(req))
   end
 
   # This codec is shared with providers that reuse the OpenAI Images wire
@@ -878,7 +878,7 @@ defmodule ReqLLM.Images.OpenAICompatible do
         model_id
 
       _ ->
-        case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+        case Request.model(req) do
           %LLMDB.Model{} = model -> model.provider_model_id || model.id || "unknown"
           _ -> "unknown"
         end

@@ -113,8 +113,7 @@ defmodule ReqLLM.Providers.Zai.Shared do
 
   defp decode_chat_response(req, resp, operation, provider_id) do
     model =
-      Request.get_private(req, :model) ||
-        Request.get_private(req, :req_llm_model) ||
+      Request.model(req) ||
         %LLMDB.Model{id: Request.get_option(req, :model) || "unknown", provider: provider_id}
 
     body = parsed_body_map(resp.body)

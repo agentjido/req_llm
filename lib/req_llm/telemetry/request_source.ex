@@ -27,7 +27,7 @@ defimpl ReqLLM.Telemetry.RequestSource, for: ReqLLM.HTTP.Request do
   def server(%Request{url: nil, base_url: nil}), do: %{}
 
   def server(request),
-    do: request |> Request.build_uri() |> ReqLLM.Telemetry.RequestSource.server()
+    do: request |> Request.endpoint_uri() |> ReqLLM.Telemetry.RequestSource.server()
 end
 
 defimpl ReqLLM.Telemetry.RequestSource, for: ReqLLM.Streaming.Fixtures.HTTPContext do

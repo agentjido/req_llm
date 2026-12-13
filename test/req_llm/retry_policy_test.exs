@@ -31,6 +31,19 @@ defmodule ReqLLM.RetryPolicyTest do
     assert {:retry, 1000} = RetryPolicy.decide(:stream, 0, nil, nil, status: 429)
   end
 
+  test "both call forms respect the lower retry limit and preserve defaults" do
+    for mode <- [:buffered, :operation, :stream, :codex] do
+      assert :halt = RetryPolicy.decide(mode, 1, 1, :closed, max_retries: 2)
+      assert :halt = RetryPolicy.decide(mode, 1, 2, :closed, max_retries: 1)
+      assert :halt = RetryPolicy.decide(mode, 1, :closed, nil, max_retries: nil)
+      assert {:retry, _} = RetryPolicy.decide(mode, 1, 2, :closed, max_retries: 2)
+    end
+
+    last = RetryPolicy.default_max_retries()
+    assert :halt = RetryPolicy.decide(:stream, last, :closed, nil)
+    assert {:retry, 0} = RetryPolicy.decide(:buffered, last, :closed, nil)
+  end
+
   test "wrapped transport errors and pool waits use different delays" do
     wrapped =
       {:shutdown,

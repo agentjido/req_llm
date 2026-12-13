@@ -31,16 +31,23 @@ defmodule ReqLLM.RetryPolicy do
   def decide(source, attempt, max_retries, target, opts)
       when is_integer(max_retries) and max_retries >= 0 and not is_list(target) and
              not is_nil(target) do
-    if within_budget?(attempt, max_retries) do
-      merged_opts = Keyword.put_new(opts, :max_retries, max_retries)
-      do_decide(source, attempt, target, extract_headers(target), merged_opts)
+    limit = Keyword.get(opts, :max_retries, max_retries)
+
+    if is_integer(limit) and within_budget?(attempt, min(limit, max_retries)) do
+      do_decide(source, attempt, target, extract_headers(target), opts)
     else
       :halt
     end
   end
 
   def decide(source, attempt, target, headers, opts) do
-    do_decide(source, attempt, target, headers, opts)
+    allowed? =
+      case Keyword.fetch(opts, :max_retries) do
+        {:ok, limit} -> within_budget?(attempt, limit)
+        :error -> source != :stream or within_budget?(attempt, @default_max_retries)
+      end
+
+    if allowed?, do: do_decide(source, attempt, target, headers, opts), else: :halt
   end
 
   @doc """
@@ -132,27 +139,11 @@ defmodule ReqLLM.RetryPolicy do
 
   def extract_transport_reason(_other), do: nil
 
-  defp do_decide(:operation, attempt, target, headers, opts) do
-    do_decide(:buffered, attempt, target, headers, opts)
-  end
-
-  defp do_decide(:buffered, attempt, error, headers, opts) do
-    if budget_exhausted?(attempt, opts) do
-      :halt
-    else
-      decide_buffered_target(attempt, error, headers, opts)
-    end
-  end
-
-  defp do_decide(:stream, attempt, target, headers, opts) do
-    max_retries = Keyword.get(opts, :max_retries, @default_max_retries)
+  defp do_decide(:stream, _attempt, target, headers, opts) do
     status = Keyword.get(opts, :status) || extract_status(target)
     effective_headers = headers || extract_headers(target)
 
     cond do
-      not within_budget?(attempt, max_retries) ->
-        :halt
-
       status == 429 ->
         {:retry, stream_retry_after(effective_headers)}
 
@@ -165,20 +156,12 @@ defmodule ReqLLM.RetryPolicy do
   end
 
   defp do_decide(:codex, attempt, error, _headers, opts) do
-    case {budget_exhausted?(attempt, opts), codex_retryable?(error)} do
-      {false, true} -> {:retry, codex_delay(attempt, Keyword.get(opts, :request))}
-      _other -> :halt
-    end
+    if codex_retryable?(error),
+      do: {:retry, codex_delay(attempt, Keyword.get(opts, :request))},
+      else: :halt
   end
 
-  defp budget_exhausted?(attempt, opts) do
-    case Keyword.fetch(opts, :max_retries) do
-      {:ok, max_retries} -> not within_budget?(attempt, max_retries)
-      :error -> false
-    end
-  end
-
-  defp decide_buffered_target(attempt, error, headers, opts) do
+  defp do_decide(source, attempt, error, headers, opts) when source in [:operation, :buffered] do
     case buffered_failure(error) do
       {:transport, reason} when reason in @buffered_transport_reasons ->
         {:retry, 0}

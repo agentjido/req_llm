@@ -151,7 +151,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ResponseDecoder do
 
   defp resolve_model_id(req, stored_opts) do
     Request.get_private(req, :model_id) ||
-      case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+      case Request.model(req) do
         %LLMDB.Model{} = model -> model.provider_model_id || model.id
         _other -> Request.get_option(req, :model) || Map.get(stored_opts, :model)
       end

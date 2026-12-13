@@ -50,15 +50,11 @@ defmodule ReqLLM.HTTP.Client do
   def request(req, extra_opts) when is_list(extra_opts) or is_map(extra_opts) do
     prepared = req |> Request.new() |> merge_extra_opts(extra_opts)
 
-    case prepare_static_request(prepared, :buffered) do
-      {:ok, prepared_req} ->
-        run_buffered_with_budget(prepared_req, fn deadline ->
-          ctx = build_ctx(:buffered, prepared_req, deadline)
-          execute_buffered_with_redirects(prepared_req, ctx, 0)
-        end)
-
-      {:error, reason} ->
-        {:error, reason}
+    with {:ok, request} <- prepare_static_request(prepared, :buffered) do
+      run_buffered_with_budget(request, fn deadline ->
+        ctx = build_ctx(:buffered, request, deadline)
+        execute_buffered_with_redirects(request, ctx, 0)
+      end)
     end
   end
 
@@ -81,7 +77,7 @@ defmodule ReqLLM.HTTP.Client do
     prepared = req |> Request.new() |> merge_extra_opts(extra_opts)
 
     with {:ok, prepared_req} <- prepare_static_request(prepared, :stream),
-         {:ok, deadline} <- resolve_stream_deadline(prepared_req.options) do
+         {:ok, deadline} <- resolve_deadline(prepared_req.options) do
       execute_stream_retry_loop(
         prepared_req,
         acc,
@@ -96,20 +92,32 @@ defmodule ReqLLM.HTTP.Client do
           request: Request.t(),
           first_attempt: Request.t(),
           finch_request: Finch.Request.t(),
+          finch_name: atom(),
+          finch_options: keyword(),
           pool_options: keyword() | nil
         }
 
   @doc false
-  @spec prepare_stream(Request.t()) :: {:ok, prepared_stream()} | {:error, term()}
-  def prepare_stream(%Request{} = request) do
+  @spec prepare_stream(Request.t(), Finch.Request.t() | nil) ::
+          {:ok, prepared_stream()} | {:error, term()}
+  def prepare_stream(%Request{} = request, template \\ nil) do
     with {:ok, base} <- prepare_static_request(request, :stream),
          {:ok, attempt} <- Request.run_before_attempt(base),
-         {:ok, _, _, finch, pool} <-
+         {:ok, name, options, finch, pool} <-
            build_and_prepare_finch_request(attempt, :infinity,
+             template: if(template && request === attempt, do: template),
              skip_pool?: not is_nil(attempt.options[:adapter]),
              raw_http2_error?: true
            ) do
-      {:ok, %{request: base, first_attempt: attempt, finch_request: finch, pool_options: pool}}
+      {:ok,
+       %{
+         request: base,
+         first_attempt: attempt,
+         finch_request: finch,
+         finch_name: name,
+         finch_options: options,
+         pool_options: pool
+       }}
     end
   end
 
@@ -117,7 +125,7 @@ defmodule ReqLLM.HTTP.Client do
   @spec stream_prepared(prepared_stream(), term(), stream_callback(), function()) ::
           {:ok, term()} | {:error, term()}
   def stream_prepared(%{request: request} = prepared, acc, fun, on_retry) do
-    with {:ok, deadline} <- resolve_stream_deadline(request.options) do
+    with {:ok, deadline} <- resolve_deadline(request.options) do
       ctx = build_ctx(:stream, request, deadline, prepared)
 
       notify = fn event ->
@@ -285,53 +293,32 @@ defmodule ReqLLM.HTTP.Client do
   defp maybe_put_content_length(request, _other), do: request
 
   defp run_buffered_with_budget(%Request{options: options}, fun) do
-    case Map.get(options, :deadline) do
-      nil -> run_with_total_timeout(options, fun)
-      deadline -> run_against_deadline(deadline, fun)
-    end
-  end
+    with {:ok, deadline} <- resolve_deadline(options) do
+      cond do
+        deadline == :infinity ->
+          fun.(:infinity)
 
-  defp run_against_deadline(:infinity, fun), do: fun.(:infinity)
-
-  defp run_against_deadline(deadline, fun) do
-    case TimeoutBudget.remaining(deadline) do
-      0 -> {:error, TimeoutBudget.error(:total, Map.get(deadline, :timeout, 0))}
-      _remaining -> fun.(deadline)
-    end
-  end
-
-  defp run_with_total_timeout(options, fun) do
-    case resolve_total_timeout_deadline(options) do
-      {:ok, :infinity} ->
-        fun.(:infinity)
-
-      {:ok, deadline} ->
-        on_timeout =
-          case Map.get(options, :telemetry_context) do
-            nil -> nil
-            telemetry_ctx -> fn err -> Telemetry.exception_request(telemetry_ctx, err) end
+        not is_nil(options[:deadline]) ->
+          with :ok <- check_deadline(deadline, Map.get(deadline, :timeout, 0)) do
+            fun.(deadline)
           end
 
-        TimeoutBudget.run(deadline, fun, on_timeout: on_timeout)
+        true ->
+          on_timeout =
+            if context = options[:telemetry_context] do
+              fn err -> Telemetry.exception_request(context, err) end
+            end
 
-      {:error, reason} ->
-        {:error, reason}
+          TimeoutBudget.run(deadline, fun, on_timeout: on_timeout)
+      end
     end
   end
 
-  defp resolve_stream_deadline(options) do
-    case Map.get(options, :deadline) do
-      nil -> resolve_total_timeout_deadline(options)
-      deadline -> {:ok, deadline}
-    end
-  end
+  defp resolve_deadline(%{deadline: deadline}) when not is_nil(deadline), do: {:ok, deadline}
 
-  defp resolve_total_timeout_deadline(options) do
+  defp resolve_deadline(options) do
     case Map.get(options, :total_timeout) do
-      nil ->
-        {:ok, :infinity}
-
-      :infinity ->
+      timeout when timeout in [nil, :infinity] ->
         {:ok, :infinity}
 
       timeout when is_integer(timeout) and timeout <= 0 ->
@@ -346,12 +333,9 @@ defmodule ReqLLM.HTTP.Client do
   end
 
   defp build_ctx(mode, %Request{options: options}, deadline, prebuilt_first_attempt \\ nil) do
-    default_policy = if mode == :stream, do: :stream, else: :buffered
-    policy = Map.get(options, :retry, default_policy)
-
     %{
       mode: mode,
-      policy: policy,
+      policy: Map.get(options, :retry, mode),
       max_retries: Map.get(options, :max_retries, RetryPolicy.default_max_retries()),
       retry_statuses: Map.get(options, :retry_statuses),
       retry_delay: Map.get(options, :retry_delay),
@@ -367,12 +351,8 @@ defmodule ReqLLM.HTTP.Client do
   defp deadline_timeout(_other), do: nil
 
   defp execute_buffered_with_redirects(request, ctx, redirect_count) do
-    case execute_buffered_retry_loop(request, ctx, 0) do
-      {:ok, %Response{} = response} ->
-        maybe_follow_redirect(request, response, ctx, redirect_count)
-
-      {:error, reason} ->
-        {:error, reason}
+    with {:ok, %Response{} = response} <- execute_buffered_retry_loop(request, ctx, 0) do
+      maybe_follow_redirect(request, response, ctx, redirect_count)
     end
   end
 
@@ -446,8 +426,7 @@ defmodule ReqLLM.HTTP.Client do
     status = response && response.status
 
     case maybe_schedule_retry(ctx, attempt_req, response, error, attempt, duration, status) do
-      {:retry, delay} ->
-        if delay > 0, do: Process.sleep(delay)
+      :retry ->
         execute_buffered_retry_loop(base_req, ctx, attempt + 1)
 
       :halt ->
@@ -462,32 +441,28 @@ defmodule ReqLLM.HTTP.Client do
   end
 
   defp dispatch_buffered(%Request{options: options} = request, ctx) do
-    case check_deadline_before_dispatch(ctx) do
-      :ok ->
-        case Map.get(options, :adapter) do
-          nil ->
-            execute_finch_buffered(request)
+    with :ok <- check_deadline(ctx.deadline, ctx.total_timeout) do
+      case Map.get(options, :adapter) do
+        nil ->
+          execute_finch_buffered(request)
 
-          {module, arg} when is_atom(module) ->
-            if Code.ensure_loaded?(module) and function_exported?(module, :request, 2) do
-              normalize_buffered_adapter_result(module.request(request, arg), request.body)
-            else
-              {:error, Parameter.exception(parameter: ":adapter module must implement request/2")}
-            end
+        {module, arg} when is_atom(module) ->
+          if Code.ensure_loaded?(module) and function_exported?(module, :request, 2) do
+            normalize_buffered_adapter_result(module.request(request, arg), request.body)
+          else
+            {:error, Parameter.exception(parameter: ":adapter module must implement request/2")}
+          end
 
-          fun when is_function(fun, 1) ->
-            normalize_buffered_adapter_result(fun.(request), request.body)
+        fun when is_function(fun, 1) ->
+          normalize_buffered_adapter_result(fun.(request), request.body)
 
-          _other ->
-            {:error,
-             Parameter.exception(
-               parameter:
-                 "Invalid :adapter option. Expected a function of arity 1 or a {module, argument} pair"
-             )}
-        end
-
-      {:error, reason} ->
-        {:error, reason}
+        _other ->
+          {:error,
+           Parameter.exception(
+             parameter:
+               "Invalid :adapter option. Expected a function of arity 1 or a {module, argument} pair"
+           )}
+      end
     end
   end
 
@@ -514,14 +489,11 @@ defmodule ReqLLM.HTTP.Client do
   end
 
   defp execute_finch_buffered(request) do
-    case build_and_prepare_finch_request(request, :infinity) do
-      {:ok, finch_name, finch_request_opts, finch_req, pool_opts} ->
-        Pool.with_nimble_pool_rescue(request.body, fn ->
-          do_finch_buffered(finch_name, finch_req, finch_request_opts, pool_opts, request.body)
-        end)
-
-      {:error, reason} ->
-        {:error, reason}
+    with {:ok, name, options, finch_req, pool} <-
+           build_and_prepare_finch_request(request, :infinity) do
+      Pool.with_nimble_pool_rescue(request.body, fn ->
+        do_finch_buffered(name, finch_req, options, pool, request.body)
+      end)
     end
   end
 
@@ -589,17 +561,10 @@ defmodule ReqLLM.HTTP.Client do
 
   defp resolve_stream_attempt(
          _request,
-         %{
-           prebuilt_first_attempt: %{
-             first_attempt: attempt,
-             finch_request: finch,
-             pool_options: pool
-           }
-         },
+         %{prebuilt_first_attempt: %{first_attempt: attempt} = prepared},
          0
-       ) do
-    {:ok, attempt, {finch, pool}}
-  end
+       ),
+       do: {:ok, attempt, prepared}
 
   defp resolve_stream_attempt(request, _ctx, _attempt) do
     case Request.run_before_attempt(request) do
@@ -625,8 +590,7 @@ defmodule ReqLLM.HTTP.Client do
     synthetic_resp = %Response{status: status, headers: headers, body: body}
 
     case maybe_schedule_retry(ctx, attempt_req, synthetic_resp, nil, attempt, duration, status) do
-      {:retry, delay} ->
-        if delay > 0, do: Process.sleep(delay)
+      :retry ->
         execute_stream_retry_loop(base_req, acc, fun, ctx, attempt + 1)
 
       :halt ->
@@ -660,22 +624,16 @@ defmodule ReqLLM.HTTP.Client do
          attempt,
          duration
        ) do
-    if data_received? do
-      {:error, wrap_request_error(normalize_deadline_timeout(reason, ctx), attempt_req.body)}
+    if not data_received? and
+         maybe_schedule_retry(ctx, attempt_req, nil, reason, attempt, duration, status) == :retry do
+      execute_stream_retry_loop(base_req, acc, fun, ctx, attempt + 1)
     else
-      case maybe_schedule_retry(ctx, attempt_req, nil, reason, attempt, duration, status) do
-        {:retry, delay} ->
-          if delay > 0, do: Process.sleep(delay)
-          execute_stream_retry_loop(base_req, acc, fun, ctx, attempt + 1)
-
-        :halt ->
-          {:error, wrap_request_error(normalize_deadline_timeout(reason, ctx), attempt_req.body)}
-      end
+      {:error, wrap_request_error(normalize_deadline_timeout(reason, ctx), attempt_req.body)}
     end
   end
 
   defp dispatch_stream(%Request{options: options} = request, prebuilt_finch_req, acc, fun, ctx) do
-    case check_deadline_before_dispatch(ctx) do
+    case check_deadline(ctx.deadline, ctx.total_timeout) do
       :ok ->
         state = %{
           mode: :pending,
@@ -721,8 +679,10 @@ defmodule ReqLLM.HTTP.Client do
   defp execute_finch_stream(request, prebuilt_finch_req, init_state, deadline) do
     prepared =
       case prebuilt_finch_req do
-        {%Finch.Request{} = finch_req, pool_opts} ->
-          prepare_prebuilt_finch_request(finch_req, pool_opts, request, deadline)
+        %{finch_name: name, finch_options: opts, finch_request: finch, pool_options: pool} ->
+          with {:ok, clamped} <- clamp_finch_timeouts(opts, request.options, deadline) do
+            {:ok, name, clamped, finch, pool}
+          end
 
         nil ->
           build_and_prepare_finch_request(request, deadline)
@@ -829,26 +789,12 @@ defmodule ReqLLM.HTTP.Client do
     {:http_error, state.status, state.headers, body}
   end
 
-  defp prepare_prebuilt_finch_request(
-         %Finch.Request{} = finch_req,
-         pool_opts,
-         %Request{} = request,
-         deadline
-       ) do
-    {finch_name, base_finch_opts, _build_opts} = Pool.resolve_finch_options(request.options, [])
-
-    with {:ok, finch_request_opts} <-
-           clamp_finch_timeouts(base_finch_opts, request.options, deadline) do
-      {:ok, finch_name, finch_request_opts, finch_req, pool_opts}
-    end
-  end
-
   defp build_and_prepare_finch_request(%Request{} = request, deadline, opts \\ []) do
     {finch_name, base_finch_opts, build_opts} = Pool.resolve_finch_options(request.options, [])
 
     with {:ok, finch_request_opts} <-
            clamp_finch_timeouts(base_finch_opts, request.options, deadline),
-         finch_req = build_finch_request(request, build_opts),
+         finch_req = opts[:template] || build_finch_request(request, build_opts),
          {:ok, hooked_finch_req} <- apply_finch_request_hooks(finch_req, request) do
       finalize_finch_pool_request(hooked_finch_req, request, finch_name, finch_request_opts, opts)
     end
@@ -858,8 +804,7 @@ defmodule ReqLLM.HTTP.Client do
   @spec stream_template(Request.t()) :: {:ok, Finch.Request.t()} | {:error, term()}
   def stream_template(request) do
     with {:ok, base} <- prepare_static_request(request, :stream) do
-      {_, _, build_opts} = Pool.resolve_finch_options(base.options, [])
-      {:ok, build_finch_request(base, build_opts)}
+      {:ok, build_finch_request(base, Pool.build_options(base.options))}
     end
   end
 
@@ -945,12 +890,12 @@ defmodule ReqLLM.HTTP.Client do
   defp normalize_finch_body({:stream, _} = stream_tuple), do: stream_tuple
   defp normalize_finch_body(stream), do: {:stream, stream}
 
-  defp check_deadline_before_dispatch(%{deadline: :infinity}), do: :ok
+  defp check_deadline(:infinity, _timeout), do: :ok
 
-  defp check_deadline_before_dispatch(%{deadline: deadline, total_timeout: total_timeout}) do
+  defp check_deadline(deadline, timeout) do
     case TimeoutBudget.remaining(deadline) do
-      remaining when remaining > 0 -> :ok
-      0 -> {:error, TimeoutBudget.error(:total, total_timeout)}
+      0 -> {:error, TimeoutBudget.error(:total, timeout)}
+      _ -> :ok
     end
   end
 
@@ -993,25 +938,15 @@ defmodule ReqLLM.HTTP.Client do
   end
 
   defp maybe_schedule_retry(ctx, request, response, error, attempt, duration, http_status) do
-    if is_integer(ctx.max_retries) and RetryPolicy.within_budget?(attempt, ctx.max_retries) do
-      case evaluate_retry_decision(ctx, request, response, error, attempt) do
-        {:retry, delay} ->
-          if deadline_allows_delay?(ctx.deadline, delay) do
-            retry_event =
-              Telemetry.retry_event(attempt, ctx.max_retries, delay, duration, http_status)
-
-            Telemetry.retry_request(ctx.telemetry_context, retry_event)
-            if is_function(ctx.on_retry, 1), do: ctx.on_retry.(retry_event)
-            {:retry, delay}
-          else
-            :halt
-          end
-
-        :halt ->
-          :halt
-      end
+    with {:retry, delay} <- evaluate_retry_decision(ctx, request, response, error, attempt),
+         true <- deadline_allows_delay?(ctx.deadline, delay) do
+      event = Telemetry.retry_event(attempt, ctx.max_retries, delay, duration, http_status)
+      Telemetry.retry_request(ctx.telemetry_context, event)
+      if is_function(ctx.on_retry, 1), do: ctx.on_retry.(event)
+      if delay > 0, do: Process.sleep(delay)
+      :retry
     else
-      :halt
+      _ -> :halt
     end
   end
 
@@ -1022,19 +957,19 @@ defmodule ReqLLM.HTTP.Client do
     remaining > 0 and delay < remaining
   end
 
+  defp evaluate_retry_decision(%{policy: fun} = ctx, request, response, error, attempt)
+       when is_function(fun, 1) or is_function(fun, 2) do
+    if RetryPolicy.within_budget?(attempt, ctx.max_retries) do
+      target = response || error
+      result = if is_function(fun, 1), do: fun.(target), else: fun.(request, target)
+      resolve_custom_retry(result, ctx, response, error, attempt)
+    else
+      :halt
+    end
+  end
+
   defp evaluate_retry_decision(ctx, request, response, error, attempt) do
-    target = response || error
-
     case ctx.policy do
-      false ->
-        :halt
-
-      fun when is_function(fun, 2) ->
-        resolve_custom_retry(fun.(request, target), ctx, response, error, attempt)
-
-      fun when is_function(fun, 1) ->
-        resolve_custom_retry(fun.(target), ctx, response, error, attempt)
-
       :safe_transient ->
         if safe_http_method?(request.method) do
           delegate_retry_policy(:buffered, ctx, request, response, error, attempt)
@@ -1052,14 +987,11 @@ defmodule ReqLLM.HTTP.Client do
   end
 
   defp delegate_retry_policy(source, ctx, request, response, error, attempt) do
-    target = response || error
-    headers = if response, do: response, else: nil
-
     decide_opts =
       [max_retries: ctx.max_retries, request: request]
       |> maybe_put_kw(:retry_statuses, ctx.retry_statuses)
 
-    case RetryPolicy.decide(source, attempt, target, headers, decide_opts) do
+    case RetryPolicy.decide(source, attempt, response || error, response, decide_opts) do
       {:retry, policy_delay} ->
         {:retry, override_retry_delay(ctx.retry_delay, attempt, policy_delay)}
 

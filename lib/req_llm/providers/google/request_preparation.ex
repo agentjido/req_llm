@@ -1,7 +1,6 @@
 defmodule ReqLLM.Providers.Google.RequestPreparation do
   @moduledoc false
 
-  import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1]
   import ReqLLM.Providers.Google.ModelSupport, only: [imagen_model_id?: 1]
 
   import ReqLLM.Providers.Google.Options,
@@ -28,7 +27,7 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
   def prepare_request(operation, model_spec, prompt, opts) when operation in [:chat, :object] do
     with {:ok, mode} <- InteractionsAPI.validated_mode(opts),
          {:ok, model} <- ReqLLM.model(model_spec) do
-      prepare_generation(operation, model, prompt, opts, mode)
+      prepare_generation(operation, model, prompt, opts, mode, nil)
     end
   end
 
@@ -152,17 +151,17 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
       end
 
     with :ok <- InteractionsAPI.validate_options(plan.options, mode) do
-      prepare_generation(plan.operation, plan.model, prompt, plan.options, mode)
+      prepare_generation(plan.operation, plan.model, prompt, plan.options, mode, plan)
     end
   end
 
-  defp prepare_generation(operation, model, prompt, opts, mode) do
+  defp prepare_generation(operation, model, prompt, opts, mode, plan) do
     with :ok <- ProviderRequest.validate_provider(Google, model),
          :ok <- validate_tools(operation, model, opts, mode),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts) do
       case mode do
-        :interactions -> prepare_interactions_request(operation, model, context, opts)
-        :generate_content -> prepare_generate_content(operation, model, context, opts)
+        :interactions -> prepare_interactions_request(operation, model, context, opts, plan)
+        :generate_content -> prepare_generate_content(operation, model, context, opts, plan)
       end
     end
   end
@@ -172,24 +171,30 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
   defp validate_tools(:object, model, opts, mode),
     do: reject_object_tools_before_gemini_3(model, opts, mode == :interactions)
 
-  defp prepare_interactions_request(operation, model, context, opts) do
+  defp prepare_interactions_request(operation, model, context, opts, plan) do
     opts_with_context = prepare_process_opts(opts, context, operation)
 
-    with {:ok, processed_opts} <- Options.process(Google, operation, model, opts_with_context) do
+    with {:ok, processed_opts} <- process_generation(plan, operation, model, opts_with_context) do
       InteractionsAPI.prepare_request(operation, model, context, opts, processed_opts)
     end
   end
 
-  defp prepare_generate_content(operation, model, context, opts) do
+  defp prepare_generate_content(operation, model, context, opts, plan) do
     with :ok <- validate_no_prefill(model, context),
          opts = generation_tokens(operation, model, opts),
          input = prepare_process_opts(opts, context, operation),
-         {:ok, processed} <- Options.process(Google, operation, model, input),
+         {:ok, processed} <- process_generation(plan, operation, model, input),
          :ok <- validate_version_feature_compat(processed) do
       request_opts = Keyword.put(processed, :base_url, effective_base_url(processed))
       build_generation_request(operation, model, context, request_opts)
     end
   end
+
+  defp process_generation(nil, operation, model, opts),
+    do: Options.process(Google, operation, model, opts)
+
+  defp process_generation(plan, operation, _model, opts),
+    do: Options.process_plan(plan, operation, opts)
 
   defp generation_tokens(:chat, _model, opts), do: opts
 
@@ -229,7 +234,6 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     stream? = Keyword.get(processed_opts, :stream, false) == true
     api_key = ReqLLM.Keys.get!(model, processed_opts)
     header_auth? = use_header_auth?(processed_opts)
-    http_options = ProviderRequest.extract_http_options(processed_opts)
 
     auth_params = if header_auth?, do: [], else: [key: api_key]
     params = if stream?, do: [alt: "sse"] ++ auth_params, else: auth_params
@@ -237,43 +241,26 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     headers =
       [{"content-type", "application/json"}]
       |> maybe_put_auth_header(header_auth?, api_key)
-      |> maybe_append_accept_sse(stream?)
-      |> Kernel.++(extract_custom_headers(http_options))
 
-    request_options =
-      ProviderRequest.build_transport_options(processed_opts, http_options, default_timeout)
-      |> Map.put(:json, body)
+    extra = Map.put_new(extra_private, :google_api_type, :generate_content)
 
-    private =
-      %{
-        model: model,
-        req_llm_model: model,
-        operation: operation,
-        options: processed_opts,
-        provider_mod: Google,
-        google_api_type: :generate_content,
-        telemetry_original_opts: Keyword.get(processed_opts, :telemetry_original_opts),
-        req_llm_pricing_context: Keyword.get(processed_opts, :pricing_context),
-        fixture: Keyword.get(processed_opts, :fixture)
-      }
-      |> Map.merge(extra_private)
-
-    Request.new(
-      method: :post,
+    ProviderRequest.build(
+      opts: processed_opts,
       base_url: processed_opts[:base_url],
       url: "/models/#{model.id}#{endpoint}",
       params: params,
       headers: headers,
-      options: request_options,
-      private: private
+      stream: stream?,
+      default_timeout: default_timeout,
+      request_options: %{json: body},
+      private: ProviderRequest.base_private(Google, model, operation, processed_opts, extra)
     )
-    |> ProviderRequest.with_hooks(processed_opts, http_options)
   end
 
   defp prepare_process_opts(opts, context, operation) do
     base =
       if Keyword.get(opts, :stream) == true do
-        opts |> Options.strip_stream_request_options() |> Keyword.delete(:finch_name)
+        ProviderRequest.strip_stream_request_options(opts)
       else
         opts
       end
@@ -351,7 +338,4 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     do: headers ++ [{"x-goog-api-key", api_key}]
 
   defp maybe_put_auth_header(headers, false, _api_key), do: headers
-
-  defp maybe_append_accept_sse(headers, false), do: headers
-  defp maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
 end

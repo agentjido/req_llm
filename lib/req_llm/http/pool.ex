@@ -126,8 +126,7 @@ defmodule ReqLLM.HTTP.Pool do
       |> fetch_finch_opt(request_options, nested, :receive_timeout, @default_receive_timeout)
       |> validate_timeout!(:receive_timeout)
 
-    default_pool_timeout =
-      if receive_timeout == :infinity, do: @default_infinite_pool_timeout, else: receive_timeout
+    default_pool_timeout = default_pool_timeout(receive_timeout)
 
     pool_timeout =
       fetch_finch_opt(extra_opts, request_options, nested, :pool_timeout, default_pool_timeout)
@@ -144,14 +143,19 @@ defmodule ReqLLM.HTTP.Pool do
       |> maybe_put_kw(:request_timeout, request_timeout)
       |> maybe_put_kw(:pool_strategy, pool_strategy)
 
-    build_opts =
-      [
-        pool_tag: Keyword.get(nested, :pool_tag),
-        unix_socket: Map.get(request_options, :unix_socket, Keyword.get(nested, :unix_socket))
-      ]
-      |> Enum.reject(&is_nil(elem(&1, 1)))
+    {finch_name, finch_request_opts, build_options(request_options, nested)}
+  end
 
-    {finch_name, finch_request_opts, build_opts}
+  @doc false
+  def build_options(request_options) do
+    {_, nested} = split_finch_option(request_options[:finch])
+    build_options(request_options, nested)
+  end
+
+  defp build_options(request_options, nested) do
+    []
+    |> maybe_put_kw(:unix_socket, Map.get(request_options, :unix_socket, nested[:unix_socket]))
+    |> maybe_put_kw(:pool_tag, nested[:pool_tag])
   end
 
   @doc """
@@ -474,6 +478,10 @@ defmodule ReqLLM.HTTP.Pool do
   defp request_body_size({:stream, _stream}), do: 0
   defp request_body_size(body) when is_binary(body) or is_list(body), do: IO.iodata_length(body)
   defp request_body_size(_other), do: 0
+
+  @doc false
+  def default_pool_timeout(:infinity), do: @default_infinite_pool_timeout
+  def default_pool_timeout(timeout), do: timeout
 
   defp validate_optional_timeout!(nil, _key), do: nil
   defp validate_optional_timeout!(timeout, key), do: validate_timeout!(timeout, key)

@@ -144,7 +144,6 @@ defmodule ReqLLM.Providers.OpenAI do
     default_env_key: "OPENAI_API_KEY"
 
   import ReqLLM.Provider.Defaults.RequestPreparation, only: [normalize_context: 2]
-  import ReqLLM.Provider.Utils, only: [extract_custom_headers: 1]
 
   alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Error.Invalid.Provider, as: InvalidProvider
@@ -588,7 +587,6 @@ defmodule ReqLLM.Providers.OpenAI do
   def prepare_request(kind, model_spec, prompt, opts) when kind in [:chat, :object] do
     with {:ok, model} <- resolve_model(model_spec),
          :ok <- validate_provider(model),
-         :ok <- validate_http_options(opts),
          operation = Keyword.get(opts, :operation, kind),
          {:ok, plan} <- ReqLLM.RequestPlan.declared(model, operation, __MODULE__, prompt, opts) do
       prepare_generation(plan, prompt, kind)
@@ -655,8 +653,7 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @doc false
   def prepare_planned_request(plan, prompt) do
-    with :ok <- validate_provider(plan.model),
-         :ok <- validate_http_options(plan.options) do
+    with :ok <- validate_provider(plan.model) do
       prepare_generation(plan, prompt, plan.operation)
     end
   end
@@ -1272,8 +1269,12 @@ defmodule ReqLLM.Providers.OpenAI do
         model: execution.provider_model_id,
         api_mod: api_mod
       },
-      extra_private: extra_private,
-      telemetry_original_opts: Keyword.get(opts, :telemetry_original_opts, opts)
+      extra_private:
+        Map.put_new(
+          extra_private,
+          :telemetry_original_opts,
+          Keyword.get(opts, :telemetry_original_opts, opts)
+        )
     )
   end
 
@@ -1331,52 +1332,21 @@ defmodule ReqLLM.Providers.OpenAI do
     model = Keyword.fetch!(spec, :model)
     operation = Keyword.fetch!(spec, :operation)
     opts = Keyword.fetch!(spec, :opts)
-    transport_opts = Keyword.get(spec, :transport_opts, opts)
-    timeout = Keyword.fetch!(spec, :timeout)
-    stream? = Keyword.get(spec, :stream?, false)
-    content_headers = Keyword.get(spec, :content_headers, [])
-    http_options = ProviderRequest.extract_http_options(opts)
     credential = resolve_request_credential!(model, opts)
-    effective_base_url = Keyword.get(spec, :base_url) || Keyword.get(opts, :base_url, base_url())
+    extra = Keyword.get(spec, :extra_private, %{})
+    private = ProviderRequest.base_private(__MODULE__, model, operation, opts, extra)
 
-    headers =
-      content_headers
-      |> Kernel.++(auth_header_list(credential))
-      |> maybe_append_accept_sse(stream?)
-      |> Kernel.++(extract_custom_headers(http_options))
-
-    request_options =
-      transport_opts
-      |> ProviderRequest.build_transport_options(http_options, timeout)
-      |> Map.merge(Keyword.get(spec, :extra_options, %{}))
-
-    telemetry_original_opts =
-      Keyword.get_lazy(spec, :telemetry_original_opts, fn ->
-        Keyword.get(opts, :telemetry_original_opts)
-      end)
-
-    private =
-      %{
-        model: model,
-        req_llm_model: model,
-        operation: operation,
-        options: opts,
-        provider_mod: __MODULE__,
-        telemetry_original_opts: telemetry_original_opts,
-        req_llm_pricing_context: Keyword.get(opts, :pricing_context),
-        fixture: Keyword.get(opts, :fixture)
-      }
-      |> Map.merge(Keyword.get(spec, :extra_private, %{}))
-
-    Request.new(
-      method: :post,
-      base_url: effective_base_url,
+    ProviderRequest.build(
+      opts: opts,
+      transport_opts: Keyword.get(spec, :transport_opts, opts),
+      base_url: spec[:base_url] || Keyword.get(opts, :base_url, base_url()),
       url: Keyword.fetch!(spec, :url),
-      headers: headers,
-      options: request_options,
+      default_timeout: Keyword.fetch!(spec, :timeout),
+      stream: spec[:stream?],
+      headers: Keyword.get(spec, :content_headers, []) ++ auth_header_list(credential),
+      request_options: Keyword.get(spec, :extra_options, %{}),
       private: private
     )
-    |> ProviderRequest.with_hooks(opts, http_options)
   end
 
   @doc false
@@ -1400,9 +1370,6 @@ defmodule ReqLLM.Providers.OpenAI do
       :ok
     end
   end
-
-  defp maybe_append_accept_sse(headers, false), do: headers
-  defp maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
 
   defp maybe_put_image_field(map, _key, nil), do: map
   defp maybe_put_image_field(map, key, value), do: Map.put(map, key, value)

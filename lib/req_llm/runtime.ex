@@ -2,7 +2,7 @@ defmodule ReqLLM.Runtime do
   @moduledoc false
 
   alias ReqLLM.FixtureCapture
-  alias ReqLLM.HTTP.Client
+  alias ReqLLM.HTTP.Operation
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.HTTPErrorMapping
@@ -27,9 +27,8 @@ defmodule ReqLLM.Runtime do
           {:ok, term()} | {:error, term()}
   def execute(%RequestPlan{transport: :finch} = plan, input, deadline, result_policy \\ nil)
       when is_nil(result_policy) or is_function(result_policy, 1) do
-    case prepare(plan, input) do
-      {:ok, request} -> execute_prepared(request, deadline, result_policy)
-      {:error, _reason} = error -> error
+    with {:ok, request} <- prepare(plan, input) do
+      execute_prepared(request, deadline, result_policy)
     end
   end
 
@@ -38,27 +37,23 @@ defmodule ReqLLM.Runtime do
   """
   @spec prepare(RequestPlan.t(), term()) :: {:ok, Request.t()} | {:error, term()}
   def prepare(%RequestPlan{transport: :finch} = plan, input) do
-    case Adapter.prepare_request(plan, input) do
-      {:ok, %Request{} = request} ->
-        telemetry_opts = telemetry_opts(request, plan, input)
+    with {:ok, %Request{} = request} <- Adapter.prepare_request(plan, input) do
+      telemetry_opts = telemetry_opts(request, plan, input)
 
-        prepared =
-          request
-          |> ensure_plan_private(plan)
-          |> Telemetry.attach_request(
-            plan.model,
-            telemetry_opts,
-            operation: plan.operation,
-            mode: :sync,
-            transport: :finch
-          )
-          |> attach_input_summary(plan.operation, input)
-          |> FixtureCapture.attach_fixture(plan.model, plan.options)
+      prepared =
+        request
+        |> ensure_plan_private(plan)
+        |> Telemetry.attach_request(
+          plan.model,
+          telemetry_opts,
+          operation: plan.operation,
+          mode: :sync,
+          transport: :finch
+        )
+        |> attach_input_summary(plan.operation, input)
+        |> FixtureCapture.attach_fixture(plan.model, plan.options)
 
-        {:ok, prepared}
-
-      {:error, _reason} = error ->
-        error
+      {:ok, prepared}
     end
   end
 
@@ -79,23 +74,18 @@ defmodule ReqLLM.Runtime do
           {:ok, term()} | {:error, term()}
   def execute_prepared(%Request{} = request, deadline, result_policy \\ nil)
       when is_nil(result_policy) or is_function(result_policy, 1) do
-    tracked_request = ensure_telemetry_started(request)
-    telemetry_ctx = Telemetry.request_context(tracked_request)
+    opts = [
+      deadline: deadline,
+      fixture_opts: :generation,
+      on_transport_error: &map_runtime_exception(&1, request)
+    ]
 
-    case execute_or_replay(tracked_request, deadline) do
-      {:ok, active_request, %HTTPResponse{} = http_response, _replayed?} ->
-        handle_http_response(
-          active_request,
-          http_response,
-          telemetry_ctx,
-          result_policy
-        )
-
-      {:error, error} ->
-        mapped = map_runtime_exception(error, tracked_request)
-        if telemetry_ctx, do: Telemetry.exception_request(telemetry_ctx, mapped)
-        {:error, mapped}
-    end
+    Operation.dispatch(
+      request,
+      existing_or_new_telemetry_context(request),
+      opts,
+      &handle_http_response(&1, &2, &3, result_policy)
+    )
   end
 
   defp ensure_plan_private(%Request{} = request, %RequestPlan{} = plan) do
@@ -135,96 +125,28 @@ defmodule ReqLLM.Runtime do
 
   defp attach_input_summary(request, _operation, _input), do: request
 
-  defp ensure_telemetry_started(request) do
-    context = existing_or_new_telemetry_context(request)
-
-    if context do
-      started_ctx = Telemetry.start_request(context, request)
-
-      request
-      |> Telemetry.put_request_context(started_ctx)
-      |> Request.put_option(:telemetry_context, started_ctx)
-    else
-      request
-    end
-  end
-
   defp existing_or_new_telemetry_context(request) do
-    case Telemetry.request_context(request) do
-      nil ->
-        model =
-          Request.get_private(request, :model) || Request.get_private(request, :req_llm_model)
-
-        if match?(%LLMDB.Model{}, model) do
-          opts = Request.get_private(request, :options) || []
-          original_opts = Request.get_private(request, :telemetry_original_opts) || opts
-
-          operation =
-            Request.get_private(request, :operation) ||
-              Request.get_option(request, :operation, :chat)
-
-          attached =
-            Telemetry.attach_request(
-              request,
-              model,
-              original_opts,
-              operation: operation,
-              mode: :sync,
-              transport: :finch
-            )
-
-          Telemetry.request_context(attached)
-        else
-          nil
-        end
-
-      context ->
-        context
-    end
+    Telemetry.request_context(request) || new_telemetry_context(request)
   end
 
-  defp execute_or_replay(request, deadline) do
-    fixture_state =
-      if is_nil(Request.get_option(request, :adapter)) do
-        FixtureCapture.maybe_replay_buffered(request)
-      else
-        :no_fixture
-      end
+  defp new_telemetry_context(request) do
+    model = Request.model(request)
 
-    case fixture_state do
-      {:replay, replayed_request, %HTTPResponse{} = replayed_response} ->
-        {:ok, replayed_request, replayed_response, true}
+    if match?(%LLMDB.Model{}, model) do
+      opts =
+        Request.get_private(request, :telemetry_original_opts) ||
+          Request.get_private(request, :options) || []
 
-      {:live, live_request} ->
-        run_live_request(live_request, deadline, true)
+      operation =
+        Request.get_private(request, :operation) || Request.get_option(request, :operation, :chat)
 
-      :no_fixture ->
-        run_live_request(request, deadline, false)
-    end
-  end
-
-  defp run_live_request(request, deadline, live_fixture?) do
-    transport_request = %{request | post_decode: nil}
-
-    case TimeoutBudget.run(deadline, fn active_deadline ->
-           Client.request(transport_request, deadline: active_deadline)
-         end) do
-      {:ok, %HTTPResponse{} = response} ->
-        if live_fixture?, do: FixtureCapture.maybe_record_buffered(request, response)
-        {:ok, request, response, false}
-
-      {:error, exception} when live_fixture? ->
-        case FixtureCapture.maybe_fallback_credential_error(request, exception) do
-          {:replay, %HTTPResponse{} = fallback_response} ->
-            replayed = Request.put_private(request, :llm_fixture_replay, true)
-            {:ok, replayed, fallback_response, true}
-
-          :no_fallback ->
-            {:error, exception}
-        end
-
-      {:error, reason} ->
-        {:error, reason}
+      request
+      |> Telemetry.attach_request(model, opts,
+        operation: operation,
+        mode: :sync,
+        transport: :finch
+      )
+      |> Telemetry.request_context()
     end
   end
 
@@ -383,17 +305,8 @@ defmodule ReqLLM.Runtime do
     end
   end
 
-  defp run_post_decode_hooks(%Request{post_decode: nil}, decoded), do: {:ok, decoded}
-
-  defp run_post_decode_hooks(%Request{post_decode: hooks}, decoded) do
-    hooks
-    |> List.wrap()
-    |> Enum.reduce_while({:ok, decoded}, fn hook, {:ok, current} ->
-      case invoke_post_decode_hook(hook, current) do
-        {:ok, updated} -> {:cont, {:ok, updated}}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
-    end)
+  defp run_post_decode_hooks(request, decoded) do
+    Request.run_hooks(request.post_decode, decoded, &invoke_post_decode_hook/2)
   end
 
   defp invoke_post_decode_hook(hook, current) when is_function(hook, 1) do
@@ -406,7 +319,7 @@ defmodule ReqLLM.Runtime do
   end
 
   defp apply_usage_pipeline(request, http_response, decoded) do
-    model = Request.get_private(request, :model) || Request.get_private(request, :req_llm_model)
+    model = Request.model(request)
     operation = Request.get_private(request, :operation) || :chat
     raw_body = http_response.body
     pricing_body = if match?(%ReqLLM.Response{}, decoded), do: decoded, else: raw_body

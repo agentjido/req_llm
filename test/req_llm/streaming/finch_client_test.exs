@@ -92,6 +92,19 @@ defmodule ReqLLM.Streaming.FinchClientTest do
   end
 
   describe "stream_options/2" do
+    test "keeps the first value of a repeated keyword" do
+      opts =
+        FinchClient.stream_options(%{},
+          receive_timeout: 42,
+          receive_timeout: 73,
+          max_retries: 0,
+          max_retries: 1
+        )
+
+      assert opts[:receive_timeout] == 42
+      assert opts[:max_retries] == 0
+    end
+
     test "defaults pool_timeout to receive_timeout when no global pool timeout is configured" do
       Application.delete_env(:req_llm, :stream_pool_timeout)
 

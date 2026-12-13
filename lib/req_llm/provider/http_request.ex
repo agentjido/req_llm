@@ -22,6 +22,8 @@ defmodule ReqLLM.Provider.HTTPRequest do
   ]
 
   @hook_keys [:before_attempt, :on_finch_request, :post_decode]
+  @stream_keys @transport_option_keys ++ [:connect_options, :inet6, :pool_max_idle_time, :adapter]
+  @stream_excluded [:headers, :params | @hook_keys]
 
   @spec valid_execution_base_url?(term()) :: boolean()
   def valid_execution_base_url?(url) when is_binary(url) do
@@ -44,35 +46,37 @@ defmodule ReqLLM.Provider.HTTPRequest do
 
   def valid_execution_path?(_), do: false
 
-  @spec transport_option_keys() :: [atom()]
-  def transport_option_keys, do: @transport_option_keys
-
-  @spec hook_keys() :: [atom()]
-  def hook_keys, do: @hook_keys
-
   @spec extract_http_options(keyword()) :: map()
   def extract_http_options(opts) when is_list(opts) do
     Map.new(Keyword.get(opts, :http_options) || [])
   end
 
-  @spec build_transport_options(keyword(), map(), pos_integer()) :: map()
-  def build_transport_options(opts, http_options, default_timeout)
-      when is_list(opts) and is_map(http_options) do
-    transport_options(
-      %{receive_timeout: default_timeout},
-      opts,
-      http_options,
-      @transport_option_keys
-    )
-  end
-
   @doc "Merge caller overrides with the prepared provider request. Keep hooks out of pool options."
   def stream_request(%Request{} = request, opts) do
-    http = extract_http_options(opts)
-    keys = @transport_option_keys ++ [:connect_options, :inet6, :pool_max_idle_time, :adapter]
-    options = transport_options(request.options, opts, Map.delete(http, :params), keys)
-    hook = request.on_finch_request || options[:on_finch_request] || finch_hook(opts, http)
+    supplied = opts[:http_options] || []
+
+    options =
+      if overrides?(request.options, opts, supplied) do
+        http = extract_http_options(opts)
+        transport_options(request.options, opts, Map.delete(http, :params), @stream_keys)
+      else
+        request.options
+      end
+
+    hook =
+      request.on_finch_request || options[:on_finch_request] || opts[:on_finch_request] ||
+        supplied[:on_finch_request]
+
     %{request | options: Map.delete(options, :on_finch_request), on_finch_request: hook}
+  end
+
+  defp overrides?(current, opts, supplied) do
+    Enum.any?(opts, fn {key, value} ->
+      key in @stream_keys and Map.fetch(current, key) !== {:ok, value}
+    end) or
+      Enum.any?(supplied, fn {key, value} ->
+        key not in @stream_excluded and Map.fetch(current, key) !== {:ok, value}
+      end)
   end
 
   defp transport_options(defaults, opts, http, keys) do
@@ -127,8 +131,8 @@ defmodule ReqLLM.Provider.HTTPRequest do
   end
 
   @spec maybe_append_accept_sse(Request.headers(), boolean()) :: Request.headers()
-  def maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
-  def maybe_append_accept_sse(headers, _stream?), do: headers
+  defp maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
+  defp maybe_append_accept_sse(headers, _stream?), do: headers
 
   @doc false
   def stream_receive_timeout(fallback \\ 30_000) do
@@ -166,31 +170,10 @@ defmodule ReqLLM.Provider.HTTPRequest do
     |> Map.merge(extra)
   end
 
-  @spec new(
-          Request.method(),
-          Request.base_url(),
-          String.t() | URI.t() | nil,
-          Request.headers(),
-          map(),
-          map(),
-          keyword(),
-          map()
-        ) :: Request.t()
-  def new(method, base_url, url, headers, request_options, private, opts, http_options) do
-    Request.new(
-      method: method,
-      base_url: base_url,
-      url: url,
-      headers: headers,
-      options: request_options,
-      private: private
-    )
-    |> with_hooks(opts, http_options)
-  end
-
   @spec build(keyword()) :: Request.t()
   def build(config) when is_list(config) do
     opts = Keyword.get(config, :opts, [])
+    transport = Keyword.get(config, :transport_opts, opts)
     http_options = Keyword.get_lazy(config, :http_options, fn -> extract_http_options(opts) end)
     default_timeout = Keyword.get(config, :default_timeout, 30_000)
     stream? = Keyword.get(config, :stream, false) == true
@@ -209,25 +192,26 @@ defmodule ReqLLM.Provider.HTTPRequest do
 
     request_options =
       default_options
-      |> Map.merge(build_transport_options(opts, http_options, default_timeout))
+      |> Map.put(:receive_timeout, default_timeout)
+      |> transport_options(transport, http_options, @transport_option_keys)
       |> maybe_put_default_pool_timeout(
         default_timeout,
         Keyword.get(config, :default_pool_timeout, false)
       )
       |> Map.merge(extra_request_options)
 
-    attrs =
-      [
-        method: Keyword.get(config, :method, :post),
-        url: Keyword.get(config, :url),
-        headers: headers,
-        options: request_options,
-        private: Keyword.get(config, :private, %{})
-      ]
-      |> maybe_put_attr(:base_url, Keyword.get(config, :base_url))
-      |> maybe_put_attr(:params, Keyword.get(config, :params))
-
-    Request.new(attrs) |> with_hooks(opts, http_options)
+    Request.new(%{
+      method: Keyword.get(config, :method, :post),
+      base_url: config[:base_url],
+      url: config[:url],
+      params: config[:params],
+      body: config[:body],
+      before_attempt: config[:before_attempt],
+      headers: headers,
+      options: request_options,
+      private: Keyword.get(config, :private, %{})
+    })
+    |> with_hooks(opts, http_options)
   end
 
   defp maybe_append_custom_headers(headers, http_options, true) do
@@ -243,9 +227,6 @@ defmodule ReqLLM.Provider.HTTPRequest do
   defp maybe_put_default_pool_timeout(request_options, _default_timeout, false) do
     request_options
   end
-
-  defp maybe_put_attr(attrs, _key, nil), do: attrs
-  defp maybe_put_attr(attrs, key, value), do: Keyword.put(attrs, key, value)
 
   defp thinking_enabled?(%{"thinking" => %{"type" => "enabled"}}), do: true
   defp thinking_enabled?(%{thinking: %{type: "enabled"}}), do: true

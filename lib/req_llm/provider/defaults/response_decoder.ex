@@ -51,7 +51,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseDecoder do
   end
 
   defp resolve_provider_name(req) do
-    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+    case Request.model(req) do
       %LLMDB.Model{provider: provider_id} -> get_provider_display_name(provider_id)
       _other -> "OpenAI"
     end
@@ -77,7 +77,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseDecoder do
   end
 
   defp resolve_model(req) do
-    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+    case Request.model(req) do
       %LLMDB.Model{} = stored_model ->
         stored_model
 

@@ -20,7 +20,6 @@ defmodule ReqLLM.Providers.Anthropic.Request do
   def prepare_request(kind, model_spec, prompt, opts) when kind in [:chat, :object] do
     with {:ok, model} <- resolve_model(model_spec),
          :ok <- validate_provider(model),
-         :ok <- Options.validate_http_options(opts),
          operation = Keyword.get(opts, :operation, kind),
          {:ok, plan} <- ReqLLM.RequestPlan.declared(model, operation, Anthropic, prompt, opts) do
       prepare_generation(plan, prompt, kind)
@@ -36,8 +35,7 @@ defmodule ReqLLM.Providers.Anthropic.Request do
 
   @doc false
   def prepare_planned_request(plan, prompt) do
-    with :ok <- validate_provider(plan.model),
-         :ok <- Options.validate_http_options(plan.options) do
+    with :ok <- validate_provider(plan.model) do
       prepare_generation(plan, prompt, plan.operation)
     end
   end
@@ -92,22 +90,6 @@ defmodule ReqLLM.Providers.Anthropic.Request do
     effective_base_url = Options.effective_base_url(Anthropic, model, processed_opts)
     default_timeout = default_receive_timeout(processed_opts, stream?)
 
-    request_options =
-      raw_opts
-      |> Keyword.merge(processed_opts)
-      |> ProviderRequest.build_transport_options(http_options, default_timeout)
-      |> Map.put(:json, body)
-      |> Map.put(:model, Shared.get_api_model_id(model))
-      |> Map.put(:operation, operation)
-      |> Map.put(:stream, stream?)
-
-    base_headers =
-      [
-        {"content-type", "application/json"},
-        {"anthropic-version", Headers.get_anthropic_version(processed_opts)}
-      ]
-      |> maybe_append_accept_sse(stream?)
-
     beta_opts =
       processed_opts
       |> Keyword.put(:context, applied_context)
@@ -115,30 +97,36 @@ defmodule ReqLLM.Providers.Anthropic.Request do
 
     custom_headers = extract_custom_headers(http_options)
 
-    private = %{
-      model: model,
-      req_llm_model: model,
-      operation: operation,
-      context: applied_context,
-      stream: stream?,
-      options: processed_opts,
-      provider_mod: Anthropic,
-      req_llm_request_plan: ReqLLM.RequestPlan.metadata(plan),
-      req_llm_claude_subscription?: Subscription.claude_subscription?(credential, processed_opts),
-      telemetry_original_opts: Keyword.get(processed_opts, :telemetry_original_opts),
-      req_llm_pricing_context: Keyword.get(processed_opts, :pricing_context),
-      fixture: Keyword.get(processed_opts, :fixture)
-    }
+    private =
+      ProviderRequest.base_private(Anthropic, model, operation, processed_opts, %{
+        context: applied_context,
+        stream: stream?,
+        req_llm_request_plan: ReqLLM.RequestPlan.metadata(plan),
+        req_llm_claude_subscription?:
+          Subscription.claude_subscription?(credential, processed_opts)
+      })
 
-    Request.new(
-      method: :post,
+    ProviderRequest.build(
+      opts: processed_opts,
+      transport_opts: Keyword.merge(raw_opts, processed_opts),
+      http_options: http_options,
       base_url: effective_base_url,
       url: request_path(plan),
-      headers: base_headers,
-      options: request_options,
+      default_timeout: default_timeout,
+      stream: stream?,
+      headers: [
+        {"content-type", "application/json"},
+        {"anthropic-version", Headers.get_anthropic_version(processed_opts)}
+      ],
+      append_custom_headers: false,
+      request_options: %{
+        json: body,
+        model: Shared.get_api_model_id(model),
+        operation: operation,
+        stream: stream?
+      },
       private: private
     )
-    |> ProviderRequest.with_hooks(processed_opts, http_options)
     |> Headers.put_auth_headers(credential)
     |> Subscription.put_subscription_headers(credential, processed_opts)
     |> Subscription.put_subscription_beta_param(credential, processed_opts)
@@ -169,9 +157,6 @@ defmodule ReqLLM.Providers.Anthropic.Request do
       end
     end
   end
-
-  defp maybe_append_accept_sse(headers, false), do: headers
-  defp maybe_append_accept_sse(headers, true), do: headers ++ [{"accept", "text/event-stream"}]
 
   defp resolve_model(%LLMDB.Model{provider: provider, id: id} = model)
        when is_atom(provider) and not is_nil(provider) and is_binary(id) and id != "" do

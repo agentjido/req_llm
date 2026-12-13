@@ -139,16 +139,20 @@ defmodule ReqLLM.HTTP.Request do
   """
   @spec build_uri(t()) :: URI.t()
   def build_uri(%__MODULE__{} = request) do
-    url_uri = parse_uri(request.url)
+    merge_uri_params(endpoint_uri(request), request.params)
+  end
 
-    merged_uri =
-      if url_uri.scheme != nil do
-        url_uri
-      else
-        merge_with_base_url(resolve_base_url(request.base_url), url_uri)
-      end
+  @doc false
+  def endpoint_uri(%__MODULE__{} = request) do
+    case parse_uri(request.url) do
+      %URI{scheme: nil} = uri -> merge_with_base_url(resolve_base_url(request.base_url), uri)
+      absolute -> absolute
+    end
+  end
 
-    merge_uri_params(merged_uri, request.params)
+  @doc false
+  def model(%__MODULE__{} = request) do
+    get_private(request, :model) || get_private(request, :req_llm_model)
   end
 
   @doc false
@@ -349,45 +353,27 @@ defmodule ReqLLM.HTTP.Request do
   Runs all `before_attempt` hooks on `request` in order.
   """
   @spec run_before_attempt(t()) :: {:ok, t()} | {:error, term()}
-  def run_before_attempt(%__MODULE__{before_attempt: nil} = request), do: {:ok, request}
-  def run_before_attempt(%__MODULE__{before_attempt: []} = request), do: {:ok, request}
-
-  def run_before_attempt(%__MODULE__{before_attempt: hook} = request) when is_function(hook, 1) do
-    invoke_before_attempt(hook, request)
-  end
-
-  def run_before_attempt(%__MODULE__{before_attempt: hooks} = request) when is_list(hooks) do
-    Enum.reduce_while(hooks, {:ok, request}, fn hook, {:ok, acc_req} ->
-      case invoke_before_attempt(hook, acc_req) do
-        {:ok, next_req} -> {:cont, {:ok, next_req}}
-        {:error, _reason} = error -> {:halt, error}
-      end
-    end)
+  def run_before_attempt(%__MODULE__{before_attempt: hooks} = request) do
+    run_hooks(hooks, request, &invoke_before_attempt/2)
   end
 
   @doc """
   Runs all `post_decode` hooks for `request` against `response` in order.
   """
   @spec run_post_decode(t(), Response.t()) :: {:ok, Response.t()} | {:error, term()}
-  def run_post_decode(%__MODULE__{post_decode: nil}, %Response{} = response),
-    do: {:ok, response}
-
-  def run_post_decode(%__MODULE__{post_decode: []}, %Response{} = response),
-    do: {:ok, response}
-
-  def run_post_decode(%__MODULE__{post_decode: hook}, %Response{} = response)
-      when is_function(hook, 1) do
-    invoke_post_decode(hook, response)
+  def run_post_decode(%__MODULE__{post_decode: hooks}, %Response{} = response) do
+    run_hooks(hooks, response, &invoke_post_decode/2)
   end
 
-  def run_post_decode(%__MODULE__{post_decode: hooks}, %Response{} = response)
-      when is_list(hooks) do
-    Enum.reduce_while(hooks, {:ok, response}, fn hook, {:ok, acc_resp} ->
-      case invoke_post_decode(hook, acc_resp) do
-        {:ok, next_resp} -> {:cont, {:ok, next_resp}}
-        {:error, _reason} = error -> {:halt, error}
-      end
-    end)
+  @doc false
+  def run_hooks(nil, value, _invoke), do: {:ok, value}
+  def run_hooks([], value, _invoke), do: {:ok, value}
+  def run_hooks(hook, value, invoke) when is_function(hook, 1), do: invoke.(hook, value)
+
+  def run_hooks([hook | rest], value, invoke) do
+    with {:ok, updated} <- invoke.(hook, value) do
+      run_hooks(rest, updated, invoke)
+    end
   end
 
   defp invoke_before_attempt(hook, %__MODULE__{} = request) when is_function(hook, 1) do

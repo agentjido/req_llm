@@ -664,13 +664,23 @@ defmodule ReqLLM.HTTP.ClientTest do
     test "returns Timeout error on slow request and reraises task exceptions" do
       base_url = start_test_server()
 
+      model = %LLMDB.Model{provider: :test, id: "client-timeout"}
+      context = ReqLLM.Telemetry.lifecycle_context(model, [], [operation: :chat], nil)
+      event = [:req_llm, :request, :exception]
+      ReqLLM.Test.TelemetryEvents.attach([event], model.id)
+
       assert {:error, %TimeoutError{kind: :total, timeout: 40}} =
                Client.request(
                  method: :get,
                  url: base_url <> "/slow",
+                 telemetry_context: context,
                  total_timeout: 40,
                  max_retries: 0
                )
+
+      assert_received {:telemetry_event, ^event, _, %{request_id: id}}
+      assert id == context.request_id
+      refute_received {:telemetry_event, ^event, _, _}
 
       assert_raise RuntimeError, "boom", fn ->
         Client.request(
@@ -719,7 +729,10 @@ defmodule ReqLLM.HTTP.ClientTest do
           retry_delay: 0,
           before_attempt: fn req ->
             index = :atomics.add_get(attempts, 1, 1)
-            Request.put_header(req, "x-attempt", Integer.to_string(index))
+
+            req
+            |> Request.put_header("x-attempt", Integer.to_string(index))
+            |> Request.put_option(:pool_timeout, 5000 + index)
           end,
           on_finch_request: fn req ->
             send(owner, {:hook, :outer, req.headers})
@@ -735,6 +748,7 @@ defmodule ReqLLM.HTTP.ClientTest do
 
       assert {:ok, prepared} = Client.prepare_stream(request)
       assert {"x-attempt", "1"} in prepared.finch_request.headers
+      assert prepared.finch_options[:pool_timeout] == 5001
       assert Agent.get(counter, & &1) == 0
 
       assert {:ok, events} =

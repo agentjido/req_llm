@@ -569,7 +569,6 @@ defmodule ReqLLM.Providers.OpenAICodex do
 
     credential = ReqLLM.Auth.resolve!(model, processed_opts)
     account_id = resolve_account_id!(credential, processed_opts)
-    http_options = ProviderRequest.extract_http_options(processed_opts)
     base_url = Options.effective_base_url(__MODULE__, model, processed_opts)
 
     body_opts =
@@ -578,17 +577,6 @@ defmodule ReqLLM.Providers.OpenAICodex do
       |> Keyword.put(:model, effective_model_id(model))
 
     body = build_body(operation, model, context, body_opts)
-
-    request_options =
-      raw_opts
-      |> Keyword.merge(processed_opts)
-      |> ProviderRequest.build_transport_options(http_options, get_timeout(processed_opts))
-      |> Map.put_new(:retry, :codex)
-      |> Map.put(:json, body)
-      |> Map.put(:model, effective_model_id(model))
-      |> Map.put(:operation, operation)
-      |> Map.put(:stream, stream?)
-      |> Map.put(@codex_model_option, model)
 
     headers =
       [
@@ -599,29 +587,29 @@ defmodule ReqLLM.Providers.OpenAICodex do
       ]
       |> maybe_append_stream_headers(stream?)
       |> Kernel.++(identity_headers(processed_opts))
-      |> Kernel.++(extract_custom_headers(http_options))
 
-    private = %{
-      model: model,
-      req_llm_model: model,
-      operation: operation,
-      context: context,
-      stream: stream?,
-      options: processed_opts,
-      provider_mod: __MODULE__,
-      telemetry_original_opts: Keyword.get(processed_opts, :telemetry_original_opts),
-      req_llm_pricing_context: Keyword.get(processed_opts, :pricing_context),
-      fixture: Keyword.get(processed_opts, :fixture)
-    }
+    private =
+      ProviderRequest.base_private(__MODULE__, model, operation, processed_opts, %{
+        context: context,
+        stream: stream?
+      })
 
-    Request.new(
-      method: :post,
+    ProviderRequest.build(
+      opts: processed_opts,
+      transport_opts: Keyword.merge(raw_opts, processed_opts),
       url: codex_url(base_url),
       headers: headers,
-      options: request_options,
+      default_timeout: get_timeout(processed_opts),
+      default_options: %{retry: :codex},
+      request_options: %{
+        @codex_model_option => model,
+        json: body,
+        model: effective_model_id(model),
+        operation: operation,
+        stream: stream?
+      },
       private: private
     )
-    |> ProviderRequest.with_hooks(processed_opts, http_options)
     |> ResponsesLite.put_req_header(model)
   end
 
@@ -725,7 +713,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
   end
 
   defp resolve_codex_model(req) do
-    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+    case Request.model(req) do
       %LLMDB.Model{} = model ->
         model
 

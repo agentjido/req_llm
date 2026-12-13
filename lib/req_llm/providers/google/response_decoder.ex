@@ -123,7 +123,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
   defp normalize_request_options(_opts), do: %{}
 
   defp resolve_model(req) do
-    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+    case Request.model(req) do
       %LLMDB.Model{} = model ->
         model
 
@@ -134,7 +134,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
   end
 
   defp resolve_model_name(req) do
-    case Request.get_private(req, :model) || Request.get_private(req, :req_llm_model) do
+    case Request.model(req) do
       %LLMDB.Model{id: id} -> id
       _other -> ReqLLM.ModelId.normalize(Request.get_option(req, :model), "google")
     end

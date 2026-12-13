@@ -38,6 +38,47 @@ defmodule ReqLLM.FixtureCaptureTest do
     {:ok, path: Path.join(tmp_dir, "fixture.json")}
   end
 
+  defmodule BufferedFixtures do
+    def maybe_replay_buffered(request, []) do
+      adapter = fn _ ->
+        case request.private.scenario do
+          :ok -> {:ok, Response.new(status: 200, body: "from adapter")}
+          _ -> {:error, :missing_credentials}
+        end
+      end
+
+      {:live, Request.put_option(request, :adapter, adapter)}
+    end
+
+    def maybe_record_buffered(_request, response), do: send(self(), {:recorded, response.body})
+
+    def maybe_fallback_credential_error(request, %{cause: :missing_credentials}) do
+      if request.private.scenario == :recover,
+        do: {:replay, Response.new(status: 200, body: "from fixture")},
+        else: :no_fallback
+    end
+  end
+
+  test "buffered execution records once and only recovers with a matching fixture" do
+    ReqLLM.TestSupport.ApplicationConfig.put_env(fixture_capture_backend: BufferedFixtures)
+
+    run = fn scenario ->
+      Request.new(
+        url: "https://offline.invalid",
+        retry: false,
+        private: %{scenario: scenario, req_llm_model: @model, telemetry_original_opts: []},
+        post_decode: fn body -> body <> " decoded" end
+      )
+      |> ReqLLM.Runtime.execute_prepared(:infinity)
+    end
+
+    assert {:ok, "from adapter decoded"} = run.(:ok)
+    assert_received {:recorded, "from adapter"}
+    assert {:ok, "from fixture decoded"} = run.(:recover)
+    assert {:error, %{cause: :missing_credentials}} = run.(:missing)
+    refute_received {:recorded, _}
+  end
+
   describe "buffered billing redaction" do
     test "redacts all sensitive headers in request_meta and written fixtures", %{path: path} do
       request = buffered_request(@model, @sensitive_headers, path, %{"model" => "m"})

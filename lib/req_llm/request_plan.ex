@@ -21,6 +21,7 @@ defmodule ReqLLM.RequestPlan do
   ]
   defstruct @enforce_keys ++
               [
+                validated_http_options: :error,
                 warnings: [],
                 router: nil,
                 mode: :buffered,
@@ -88,6 +89,7 @@ defmodule ReqLLM.RequestPlan do
           surface: surface(),
           transport: transport(),
           options: keyword(),
+          validated_http_options: {:ok, term()} | :error,
           provider_module: module(),
           api_module: module(),
           warnings: [binary()],
@@ -121,7 +123,7 @@ defmodule ReqLLM.RequestPlan do
           namespace_warnings ++ warnings ++ transport_warnings
 
       build(
-        %{input | options: canonicalize(opts)},
+        if(plan_opts[:preserve_options], do: input, else: %{input | options: canonicalize(opts)}),
         provider_module,
         transport,
         stream?,
@@ -219,6 +221,7 @@ defmodule ReqLLM.RequestPlan do
        provider: input.model.provider,
        operation: input.operation,
        options: input.options,
+       validated_http_options: Keyword.fetch(input.options, :http_options),
        router: input.router,
        warnings: warnings,
        provider_module: host,
@@ -282,9 +285,7 @@ defmodule ReqLLM.RequestPlan do
   def declared(model, operation, provider, context, opts) do
     input = %Input{model: model, operation: operation, input: context, options: opts}
 
-    with {:ok, plan} <- from_input(input, provider, :declared) do
-      {:ok, %{plan | options: opts}}
-    end
+    from_input(input, provider, :declared, preserve_options: true)
   end
 
   @doc false

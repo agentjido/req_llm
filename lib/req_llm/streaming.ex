@@ -124,18 +124,12 @@ defmodule ReqLLM.Streaming do
           {:ok, StreamResponse.t()} | {:error, term()}
   def start_planned_stream(%RequestPlan{} = plan, %Context{} = context) do
     opts = plan.options
-    total_timeout = ReqLLM.TimeoutBudget.total_timeout(opts)
     total_timeout_deadline = ReqLLM.TimeoutBudget.deadline(opts)
     stream_idle_timeout = ReqLLM.TimeoutBudget.stream_idle_timeout(opts)
 
     with :ok <- ReqLLM.ProviderFileReference.validate_context(context, plan.model.provider),
          {:ok, server_pid} <-
-           start_stream_server(
-             plan,
-             total_timeout,
-             total_timeout_deadline,
-             stream_idle_timeout
-           ) do
+           start_stream_server(plan, total_timeout_deadline, stream_idle_timeout) do
       build_stream_response(plan, context, server_pid, stream_idle_timeout)
     else
       {:error, reason} ->
@@ -212,12 +206,7 @@ defmodule ReqLLM.Streaming do
     _kind, _reason -> :ok
   end
 
-  defp start_stream_server(
-         plan,
-         total_timeout,
-         total_timeout_deadline,
-         stream_idle_timeout
-       ) do
+  defp start_stream_server(plan, total_timeout_deadline, stream_idle_timeout) do
     opts = plan.options
     transport = plan.transport
     provider_mod = plan.provider_module
@@ -231,7 +220,11 @@ defmodule ReqLLM.Streaming do
         protocol_parser_for_transport(transport) || plan.protocol_parser ||
           Adapter.stream_protocol_parser(provider_mod, plan.model, opts),
       fixture_path: ReqLLM.Streaming.Fixtures.capture_path(plan.model, opts),
-      total_timeout: total_timeout,
+      total_timeout:
+        if(total_timeout_deadline == :infinity,
+          do: :infinity,
+          else: total_timeout_deadline.timeout
+        ),
       total_timeout_deadline: total_timeout_deadline,
       stream_idle_timeout: configured_stream_idle_timeout(stream_idle_timeout),
       canonical_stream?: transport == :in_process,
