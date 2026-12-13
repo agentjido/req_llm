@@ -1,5 +1,5 @@
 defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias ReqLLM.{Context, Error}
   alias ReqLLM.OpenAI.Responses
@@ -52,7 +52,15 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
   end
 
   test "catalog mode works across HTTP, SSE and WebSocket while preserving other settings" do
-    model = catalog_model(@mode)
+    %{snapshot: snapshot, opts: original_opts} = LLMDB.Store.get()
+    on_exit(fn -> LLMDB.Store.put!(snapshot, original_opts) end)
+
+    custom = %{openai: [models: %{@astra.id => %{extra: catalog_extra(@mode)}}]}
+    assert {:ok, _} = LLMDB.load(custom: custom)
+    assert {:ok, _} = LLMDB.model("openai:gpt-6.3-astra")
+    model = ReqLLM.model!("openai:gpt-6.3-astra")
+    assert get_in(model.extra, ["experimental", "modes", "persistent"]) == @mode
+
     context = Context.new([Context.user("Review the schedule")])
 
     opts = [
@@ -329,11 +337,13 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
   end
 
   defp catalog_model(mode) do
-    ReqLLM.model!(
-      Map.put(@astra, :extra, %{
-        "wire" => %{"protocol" => "openai_responses"},
-        "experimental" => %{"modes" => %{"persistent" => mode}}
-      })
-    )
+    ReqLLM.model!(Map.put(@astra, :extra, catalog_extra(mode)))
+  end
+
+  defp catalog_extra(mode) do
+    %{
+      "wire" => %{"protocol" => "openai_responses"},
+      "experimental" => %{"modes" => %{"persistent" => mode}}
+    }
   end
 end
