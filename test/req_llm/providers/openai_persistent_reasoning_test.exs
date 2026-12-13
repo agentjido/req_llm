@@ -1,11 +1,12 @@
 defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias ReqLLM.{Context, Error}
   alias ReqLLM.OpenAI.Responses
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
+  @model_spec "openai:gpt-6.3-astra"
   @astra %{provider: :openai, id: "gpt-6.3-astra"}
   @clock %{"type" => "clock"}
   @reasoning %{"experimental" => %{"persistent" => %{"deadline" => "24h"}}}
@@ -39,9 +40,20 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     end
   end
 
-  test "the public model name uses Responses with or without a catalog entry" do
-    {model, _warnings} =
-      ExUnit.CaptureIO.with_io(:stderr, fn -> ReqLLM.model!("openai:gpt-6.3-astra") end)
+  test "the public model name resolves pricing and persistent reasoning from LLMDB" do
+    assert {:ok, catalog} = LLMDB.model(@model_spec)
+    model = ReqLLM.model!(@model_spec)
+    assert model.pricing == catalog.pricing
+    assert @mode = get_in(model.extra, ["experimental", "modes", "persistent"])
+
+    usage = %{input_tokens: 1_000, output_tokens: 100}
+    context = %{api: "responses", service_tier: "default", regional_processing: false}
+
+    assert {:ok, %{input_cost: input, output_cost: output}} =
+             ReqLLM.Billing.calculate(usage, model, context)
+
+    assert is_number(input) and input > 0
+    assert is_number(output) and output > 0
 
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, "Hello", @opts)
     assert request.url.path == "/responses"
@@ -52,15 +64,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
   end
 
   test "catalog mode works across HTTP, SSE and WebSocket while preserving other settings" do
-    %{snapshot: snapshot, opts: original_opts} = LLMDB.Store.get()
-    on_exit(fn -> LLMDB.Store.put!(snapshot, original_opts) end)
-
-    custom = %{openai: [models: %{@astra.id => %{extra: catalog_extra(@mode)}}]}
-    assert {:ok, _} = LLMDB.load(custom: custom)
-    assert {:ok, _} = LLMDB.model("openai:gpt-6.3-astra")
-    model = ReqLLM.model!("openai:gpt-6.3-astra")
-    assert get_in(model.extra, ["experimental", "modes", "persistent"]) == @mode
-
+    model = ReqLLM.model!(@model_spec)
     context = Context.new([Context.user("Review the schedule")])
 
     opts = [
@@ -111,7 +115,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
       provider_options: [persistent_reasoning: true, previous_response_id: "resp_prior"]
     ]
 
-    assert {:ok, %{id: "resp_next"}} = Responses.Background.submit(@astra, "Continue", opts)
+    assert {:ok, %{id: "resp_next"}} = Responses.Background.submit(@model_spec, "Continue", opts)
   end
 
   test "rejects unsupported models, operations and conflicting effort before sending" do
@@ -337,13 +341,11 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
   end
 
   defp catalog_model(mode) do
-    ReqLLM.model!(Map.put(@astra, :extra, catalog_extra(mode)))
-  end
-
-  defp catalog_extra(mode) do
-    %{
-      "wire" => %{"protocol" => "openai_responses"},
-      "experimental" => %{"modes" => %{"persistent" => mode}}
-    }
+    ReqLLM.model!(
+      Map.put(@astra, :extra, %{
+        "wire" => %{"protocol" => "openai_responses"},
+        "experimental" => %{"modes" => %{"persistent" => mode}}
+      })
+    )
   end
 end
