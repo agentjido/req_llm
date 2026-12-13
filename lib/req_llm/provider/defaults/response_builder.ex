@@ -253,7 +253,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
   defp extract_object_from_message(%Message{content: content, tool_calls: tool_calls}) do
     with nil <- extract_from_tool_calls(tool_calls),
          nil <- extract_from_content(content) do
-      extract_from_text(content, tool_calls)
+      if Enum.all?(tool_calls || [], &ToolCall.builtin?/1), do: extract_from_text(content)
     end
   end
 
@@ -283,7 +283,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
     end)
   end
 
-  defp extract_from_text(content, tool_calls) when tool_calls in [nil, []] do
+  defp extract_from_text(content) do
     text =
       content
       |> Enum.filter(&(&1.type == :text))
@@ -296,8 +296,6 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
       end
     end
   end
-
-  defp extract_from_text(_content, _tool_calls), do: nil
 
   defp looks_like_json?(text) do
     trimmed = String.trim(text)
