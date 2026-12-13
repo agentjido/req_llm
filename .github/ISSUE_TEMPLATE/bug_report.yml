@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug or issue
+description: Report a problem with ReqLLM
 title: "[Bug]: "
 labels: ["bug"]
 
@@ -16,7 +16,7 @@ body:
     id: model
     attributes:
       label: Model (if applicable)
-      placeholder: "claude-3-5-sonnet-20241022"
+      placeholder: "gpt-4o-mini"
     validations:
       required: false
 
@@ -31,11 +31,10 @@ body:
   - type: textarea
     id: reproduction
     attributes:
-      label: Reproduction Code
+      label: Reproduction code
+      description: Remove API keys, personal data and private prompts.
       placeholder: |
-        ```elixir
         {:ok, response} = ReqLLM.generate_text("provider:model", "prompt")
-        ```
       render: elixir
     validations:
       required: true
@@ -59,8 +58,8 @@ body:
     attributes:
       label: Environment
       placeholder: |
-        - ReqLLM: 1.0.0-rc.5
-        - Elixir: 1.17.0
+        - ReqLLM: 2.0.0
+        - Elixir: 1.18.0
         - OTP: 27
     validations:
       required: true

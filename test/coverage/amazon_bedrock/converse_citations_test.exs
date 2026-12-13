@@ -17,7 +17,7 @@ defmodule ReqLLM.Coverage.AmazonBedrock.ConverseCitationsTest do
   @opts [max_tokens: 256, provider_options: [use_converse: true]]
 
   defp context do
-    pdf = File.read!("priv/examples/test.pdf")
+    pdf = File.read!("test/support/documents/test.pdf")
 
     Context.new([
       Context.user([

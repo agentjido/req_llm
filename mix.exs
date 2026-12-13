@@ -296,8 +296,7 @@ defmodule ReqLLM.MixProject do
       q: ["quality"],
       docs: ["docs --formatter html --formatter markdown"],
       mc: ["req_llm.model_compat"],
-      llm: ["req_llm.gen"],
-      "test.livebooks": ["test.livebooks"]
+      llm: ["req_llm.gen"]
     ]
   end
 end

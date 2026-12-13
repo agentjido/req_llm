@@ -192,6 +192,6 @@ if config_env() == :dev do
     ]
 end
 
-if config_env() in [:dev, :test] do
-  import_config "#{config_env()}.exs"
+if config_env() == :test do
+  import_config "test.exs"
 end

@@ -1,54 +1,17 @@
-# AGENTS.md - ReqLLM Development Guide
+# ReqLLM development guide
 
-**IMPORTANT: DO NOT WRITE COMMENTS INTO THE BODY OF ANY FUNCTIONS.**
+ReqLLM is an Elixir client for LLM providers. It uses Finch for HTTP.
+Keep the application API stable. See [the compatibility policy](COMPATIBILITY.md).
 
-## Project Overview
-ReqLLM is a composable Elixir library for AI interactions built on Finch, providing a unified interface to AI providers through a modular adapter architecture. The library uses OpenAI Chat Completions as the baseline API standard, with providers implementing translation layers for non-compatible APIs.
+## Local checks
 
-## Common Commands
-
-### Build & Test
-- `mix test` - Run all tests using cached fixtures
-- `mix test test/req_llm_test.exs` - Run specific test file
-- `mix test --only describe:"model/1 top-level API"` - Run specific describe block
-- `LIVE=true mix test` - Run against real APIs and (re)generate fixtures
-- `REQ_LLM_DEBUG=1 mix test` - Run tests with verbose fixture debugging output
-- `mix compile` - Compile the project
-- `mix quality` or `mix q` - Run quality checks (format, compile --warnings-as-errors, dialyzer, credo)
-
-### Coverage Validation
-- `mix mc` or `mix req_llm.model_compat` - Show models with passing fixtures
-- `mix mc "*:*"` - Validate all models (parallel, fixture-based)
-- `mix mc --sample` - Validate sample model subset (config/config.exs)
-- `mix mc anthropic` - Validate all Anthropic models
-- `mix mc "openai:gpt-4o"` - Validate specific model
-- `mix mc "xai:*" --record` - Re-record fixtures for xAI models
-- `mix mc --available` - List all models from registry (priv/models_dev/)
-
-**Coverage System Architecture:**
-- **Model Registry**: provided by the `llm_db` dependency (no manual sync needed)
-- **Fixture State**: `priv/supported_models.json` (auto-generated artifact)
-- **Parallel Execution**: Tests run concurrently for speed
-- **State Tracking**: Skips models with passing fixtures unless `--record` or `--record-all`
-
-#### Test Filtering with Semantic Tags
-ReqLLM uses structured key/value tags for precise test filtering:
-
-**Tag Dimensions:**
-- `category` - Test type (`:core`, `:streaming`, `:tools`, `:embedding`)
-- `provider` - LLM provider (`:anthropic`, `:openai`, `:google`, `:groq`, `:openrouter`, `:xai`)
-
-**Examples:**
-- `mix test --only "category:core"` - Run all core tests
-- `mix test --only "provider:anthropic"` - Run Anthropic tests only
-- `mix test --only "category:core" --only "provider:openrouter"` - Run OpenRouter core tests
-- `LIVE=true mix test --only "category:core" --only "provider:anthropic"` - Regenerate Anthropic core fixtures
-
-### Code Quality
-- `mix format` - Format Elixir code
-- `mix format --check-formatted` - Check if code is properly formatted
-- `mix dialyzer` - Run Dialyzer type analysis
-- `mix credo --strict` - Run Credo linting (includes custom rule to enforce no comments in function bodies)
+- Run `mix test` with recorded fixtures. See [the test guide](test/AGENTS.md)
+  for focused runs, tags and integration tests.
+- Run `mix quality` for formatting, compilation, Credo and Dialyzer.
+- Run `mix mc anthropic` to check one provider or `mix mc "*:*"` for all.
+  The task records fixture status in `priv/supported_models.json`.
+- Use [the V1 comparison scripts](scripts/compat/README.md) to check upgrades.
+- Get explicit approval before live calls, fixture recording or publication.
 
 ## Architecture & Structure
 
@@ -72,25 +35,6 @@ ReqLLM uses structured key/value tags for precise test filtering:
   - Where the buffered and streamed paths differ, the owner keeps one explicit clause for each source (`:buffered` or `:stream`); each difference is public behavior
 - `lib/req_llm/http/` - Finch-native HTTP client layer (`ReqLLM.HTTP.{Request, Response, Multipart, Pool, Client}`)
 - `maintainer/lib/` - Compatibility tooling (`ReqLLM.Compatibility.*`) and Mix tasks (`req_llm.model_compat`, `req_llm.model_support`, `req_llm.provider_drift`, `req_llm.billing`, `test.livebooks`), included in the package for V1 callers. Tasks that read repository fixtures or use test support still require the checkout
-- `test/` - Canonical 2.0 test layout (see `test/AGENTS.md` for the detailed testing guide):
-  - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
-  - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.
-  - `test/coverage/`: offline replay and opt-in live cases. Only the `:integration` tag is excluded by default.
-  - `test/contracts/`: public API, provider extension and compatibility tests.
-  - `test/mix/`: Mix command tests.
-  - `test/support/`: shared test code and fixtures.
-
-Run `mix test` to include existing top-level tests and Mix task tests in `test/mix/`.
-
-### Core Data Structures
-- `ReqLLM.Context` - Conversation history as a collection of messages
-- `ReqLLM.Message` - Single conversation message with multi-modal content support
-- `ReqLLM.Message.ContentPart` - Individual content piece (text, image, tool call, etc.)
-- `ReqLLM.Tool` - Function calling definition with schema and callback
-- `ReqLLM.StreamChunk` - Unified streaming response format across providers
-- `LLMDB.Model` - Canonical model metadata struct used by ReqLLM
-- `ReqLLM.Response` - High-level LLM response with context and metadata
-
 ### Model Specs
 - ReqLLM supports full explicit model specs for models that are not in LLMDB yet
 - Keep this path backwards compatible: public APIs may still receive a plain map as `model_spec`
@@ -115,11 +59,6 @@ Run `mix test` to include existing top-level tests and Mix task tests in `test/m
 - **Buffered requests** use `Provider.Adapter.prepare_request/2`. First-party encoders can use the plan. Custom providers keep `prepare_request/4`. `Runtime` applies the result callback before the final telemetry event.
 - **Streaming requests** use `Provider.HTTPRequest` for transport options and hooks. `HTTP.Client.prepare_stream/1` prepares the first Finch attempt. `stream_prepared/4` sends it and prepares fresh attempts for retries. The host handles the transport protocol. The planned decoder handles each event.
 - **Options Translation**: Providers can implement `translate_options/3` to handle model-specific parameter requirements (e.g., OpenAI o1 models require `max_completion_tokens` instead of `max_tokens`)
-
-### Encoding/Decoding System
-- Provider callbacks handle encoding/decoding requests and responses
-- Built-in defaults provide OpenAI-style wire format handling
-- Providers can override `build_body/4` and `decode_response/2` for custom formats
 
 ## Code Style & Conventions
 
@@ -157,28 +96,15 @@ Run `mix test` to include existing top-level tests and Mix task tests in `test/m
 - Group tests by capability. Follow [the test guide](test/AGENTS.md) for model selection and fixture replay.
 - Keep tests that change global application or environment values synchronous. Restore the original values on exit.
 
-## GitHub Review Labels
+## GitHub review labels
 
-Use GitHub PR labels to track review state after triage:
+After each substantive review, set one review label and remove the other
+in the same step. Use `ready_to_merge` only if the PR has no conflicts,
+CI passes and no changes are necessary. Use `needs_work` for failures,
+unresolved comments, missing tests or other risks. Check the label again
+after a push. Remove a stale approval while validation is pending.
 
-- `ready_to_merge` - No blocking review findings remain, the PR is merge-clean, and GitHub CI is green
-- `needs_work` - Blocking findings, missing coverage, merge conflicts, or failing CI still need follow-up before merge
+## Release hygiene
 
-### Review Label Rules
-
-1. After every substantive PR review, apply exactly one of `ready_to_merge` or `needs_work`
-2. When setting one review-state label, remove the other one in the same step
-3. Only mark `ready_to_merge` when the reviewer believes the PR can merge without further code changes
-4. Use `needs_work` when there are correctness risks, behavior regressions, missing critical tests, unresolved review comments, merge conflicts, or red GitHub checks
-5. If you push follow-up commits to a PR branch, re-check the label state before finishing; do not leave stale `ready_to_merge` labels on a PR that still needs validation
-
-### Common Commands
-
-```bash
-gh pr edit <number> --add-label ready_to_merge --remove-label needs_work
-gh pr edit <number> --add-label needs_work --remove-label ready_to_merge
-```
-
-## Release Hygiene
-
-- Do not modify `CHANGELOG.md`; release notes are generated from Git history during release, so keep changes focused on proper Conventional Commits.
+Use conventional commits. Do not edit `CHANGELOG.md`. The release workflow
+generates it from Git history.

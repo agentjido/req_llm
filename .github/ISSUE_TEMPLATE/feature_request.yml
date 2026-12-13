@@ -36,11 +36,10 @@ body:
   - type: textarea
     id: example
     attributes:
-      label: Example Usage
+      label: Example usage
+      render: elixir
       placeholder: |
-        ```elixir
         {:ok, response} = ReqLLM.your_feature(...)
-        ```
     validations:
       required: false
 

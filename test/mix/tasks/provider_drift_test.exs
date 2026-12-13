@@ -70,15 +70,10 @@ defmodule Mix.Tasks.ReqLlm.ProviderDriftTest do
     assert Helpers.fixture_opts("basic", max_tokens: 50)[:max_tokens] == 50
   end
 
-  test "workflow is scheduled and manual without pull-request secrets or write permissions" do
-    workflow = File.read!(".github/workflows/provider-drift.yml")
-
-    assert workflow =~ "workflow_dispatch:"
-    assert workflow =~ "schedule:"
-    assert workflow =~ "contents: read"
-    assert workflow =~ "timeout-minutes: 15"
-    refute workflow =~ "pull_request:"
-    refute workflow =~ "contents: write"
+  test "provider drift stays out of CI" do
+    for path <- Path.wildcard(".github/workflows/*.{yaml,yml}") do
+      refute File.read!(path) =~ "req_llm.provider_drift", "Live provider drift in #{path}"
+    end
   end
 
   defp restore_env(name, nil), do: System.delete_env(name)

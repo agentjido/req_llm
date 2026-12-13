@@ -240,10 +240,8 @@ models independently of this evidence.
 
 ### Sparse Live Provider Drift Verification
 
-Normal pull-request CI runs `mix test`, which excludes the provider coverage
-suites, and requires no provider credentials. The `Provider Drift` workflow
-adds a separate live lane that runs
-manually or every Tuesday at 09:17 UTC. Its checked-in matrix lives in
+CI runs offline. Maintainers can run `mix req_llm.provider_drift` locally
+to check live provider behavior. The task reads its test cases from
 `priv/provider_drift_anchors.json`:
 
 | Provider | Model | Expected surface | Scenario |
@@ -253,11 +251,11 @@ manually or every Tuesday at 09:17 UTC. Its checked-in matrix lives in
 | OpenAI | `gpt-4o-mini` | `openai.responses` | `basic` |
 | OpenAI | `chat-latest` | `openai.chat_completions` | `basic` |
 
-The lane is bounded to four anchors, one concurrent request, 180 seconds and 64
+The task is limited to four anchors, one concurrent request, 180 seconds and 64
 output tokens per anchor, and an estimated maximum provider cost of $0.03 per
 complete run. Missing credentials skip only their anchors. Failures report the
 provider, model, expected or observed surface, scenario, classified failure
-layer, remediation, and GitHub run correlation. Prompt and response bodies,
+layer, and remediation. Prompt and response bodies,
 credential values, and staged fixtures are never included in its artifacts.
 
 Validate the matrix without making provider requests:

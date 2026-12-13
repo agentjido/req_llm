@@ -24,7 +24,7 @@ defmodule ReqLLM.Coverage.Google.MultimodalToolResultTest do
   @tag ReqLLM.Test.CompatibilityScenario.tag!(:multimodal_tool_result)
   @tag model: "gemini-3.1-pro-preview"
   test "tool result with PDF and accompanying text reaches the model" do
-    pdf_bytes = File.read!(Path.join(File.cwd!(), "priv/examples/test.pdf"))
+    pdf_bytes = File.read!(Path.join(File.cwd!(), "test/support/documents/test.pdf"))
 
     tools = [
       ReqLLM.tool(

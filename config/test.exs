@@ -355,8 +355,4 @@ config :req_llm,
   fixture_capture_backend: ReqLLM.Test.FixtureCaptureBackend,
   receive_timeout: 300_000,
   stream_receive_timeout: 300_000,
-  stream_pool_timeout: 300_000,
-  stream_pool_protocols: [:http1],
-  stream_pool_size: 8,
-  stream_pool_count: 1,
-  stream_pool_strategy: nil
+  stream_pool_timeout: 300_000

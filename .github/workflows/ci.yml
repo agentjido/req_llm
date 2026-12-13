@@ -23,3 +23,13 @@ jobs:
     with:
       docs_command: mix docs -f html -f markdown
       test_command: mix test
+
+  review:
+    name: Jido Review
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: agentjido/github-actions/.github/workflows/jido-review.yml@v5

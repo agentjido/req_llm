@@ -11,7 +11,3 @@ updates:
     commit-message:
       prefix: "deps"
       include: "scope"
-  - package-ecosystem: "mix"
-    directory: "/examples"
-    schedule:
-      interval: "weekly"
