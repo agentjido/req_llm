@@ -581,14 +581,14 @@ defmodule ReqLLM.Providers.OpenAI do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
     {:ok, model} = ReqLLM.model(model_spec)
 
-    mode = determine_output_mode(model, opts)
+    with {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts) do
+      case determine_output_mode(model, opts) do
+        :json_schema ->
+          prepare_json_schema_request(model_spec, prompt, compiled_schema, opts)
 
-    case mode do
-      :json_schema ->
-        prepare_json_schema_request(model_spec, prompt, compiled_schema, opts)
-
-      :tool_strict ->
-        prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts)
+        :tool_strict ->
+          prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts)
+      end
     end
   end
 
@@ -972,10 +972,9 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @impl ReqLLM.Provider
   def stream_transport(_model, opts) do
-    provider_opts = Keyword.get(opts, :provider_options, [])
-    session = Keyword.get(provider_opts, :openai_websocket_session)
+    session = provider_option_value(opts, :openai_websocket_session)
 
-    case Keyword.get(provider_opts, :openai_stream_transport, :sse) do
+    case provider_option_value(opts, :openai_stream_transport) do
       transport when transport in [:websocket, "websocket"] ->
         if websocket_session_fell_back?(session), do: :http, else: :websocket
 
@@ -1135,23 +1134,26 @@ defmodule ReqLLM.Providers.OpenAI do
   @doc false
   def has_other_tools?(opts) do
     tools = Keyword.get(opts, :tools, [])
-    Enum.any?(tools, fn tool -> tool.name != "structured_output" end)
+    Enum.any?(tools, &(ReqLLM.MapAccess.get(&1, :name) != "structured_output"))
   end
 
   @doc false
   def determine_output_mode(model, opts) do
-    explicit_mode = Keyword.get(opts, :openai_structured_output_mode, :auto)
+    explicit_mode =
+      opts[:openai_structured_output_mode] ||
+        provider_option_value(opts, :openai_structured_output_mode) || :auto
 
     case explicit_mode do
-      :auto ->
-        cond do
-          supports_json_schema?(model) and not has_other_tools?(opts) -> :json_schema
-          supports_strict_tools?(model) -> :tool_strict
-          true -> :tool_strict
-        end
-
-      mode ->
+      mode when mode in [:json_schema, :tool_strict] ->
         mode
+
+      _ ->
+        if supports_json_schema?(model) and
+             (opts[:compiled_schema][:allow_tool_calls] || not has_other_tools?(opts)) do
+          :json_schema
+        else
+          :tool_strict
+        end
     end
   end
 

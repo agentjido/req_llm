@@ -140,7 +140,7 @@ defmodule ReqLLM.Generation do
     generate_object_response(
       model_spec,
       messages,
-      {:compiled, contract.compiled_schema},
+      {:output, contract.compiled_schema},
       opts,
       contract.descriptor,
       runtime_config
@@ -263,7 +263,7 @@ defmodule ReqLLM.Generation do
     stream_object_response(
       model_spec,
       messages,
-      {:compiled, contract.compiled_schema},
+      {:output, contract.compiled_schema},
       opts,
       contract.descriptor,
       runtime_config
@@ -398,7 +398,7 @@ defmodule ReqLLM.Generation do
            ),
          {:ok, context} <- ReqLLM.Context.normalize(messages, opts),
          :ok <- ReqLLM.ProviderFileReference.validate_context(context, model.provider),
-         {:ok, compiled_schema} <- compile_schema_source(schema_source) do
+         {:ok, compiled_schema} <- compile_schema_source(schema_source, opts) do
       compiled_opts = Keyword.put(opts, :compiled_schema, compiled_schema)
       contract = ReqLLM.Output.Validation.validation_contract(descriptor, compiled_schema)
 
@@ -445,8 +445,15 @@ defmodule ReqLLM.Generation do
     end
   end
 
-  defp compile_schema_source({:schema, schema}), do: ReqLLM.Schema.compile(schema)
-  defp compile_schema_source({:compiled, compiled_schema}), do: {:ok, compiled_schema}
+  defp compile_schema_source({:schema, schema}, _opts), do: ReqLLM.Schema.compile(schema)
+
+  defp compile_schema_source({:output, compiled_schema}, opts) do
+    if opts[:tools] in [nil, []] do
+      {:ok, compiled_schema}
+    else
+      {:ok, Map.put(compiled_schema, :allow_tool_calls, true)}
+    end
+  end
 
   @doc """
   Generates structured data using an AI model, returning only the object content.
@@ -701,7 +708,7 @@ defmodule ReqLLM.Generation do
            ),
          {:ok, context} <- ReqLLM.Context.normalize(messages, opts),
          :ok <- ReqLLM.ProviderFileReference.validate_context(context, model.provider),
-         {:ok, compiled_schema} <- compile_schema_source(schema_source),
+         {:ok, compiled_schema} <- compile_schema_source(schema_source, opts),
          preparation_opts = Keyword.put(opts, :compiled_schema, compiled_schema),
          {:ok, preparation_plan} <-
            RequestPlan.from_stream(model, :object, provider_module, preparation_opts),
