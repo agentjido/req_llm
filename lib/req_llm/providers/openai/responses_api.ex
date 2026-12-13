@@ -80,10 +80,12 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   """
   @behaviour ReqLLM.Providers.OpenAI.API
 
+  alias ReqLLM.Providers.OpenAI.PersistentReasoning
+
   require Logger
   require ReqLLM.Debug, as: Debug
 
-  @builtin_tool_types ~w(web_search web_search_preview file_search mcp x_search code_interpreter image_generation tool_search)
+  @builtin_tool_types ~w(web_search web_search_preview file_search mcp x_search code_interpreter image_generation tool_search clock)
   @tool_usage_type_atoms %{
     "web_search" => :web_search,
     "web_search_preview" => :web_search_preview,
@@ -106,7 +108,9 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   @reasoning_encrypted_content_include ["reasoning.encrypted_content"]
   @responses_item_providers [:openai, :openai_codex, :azure, :meta]
   @tool_search_item_types ["tool_search_call", "tool_search_output"]
-  @replayed_item_types ["compaction" | @tool_search_item_types]
+  @timing_item_types ~w(reasoning_deadline current_time_reminder clock_call clock_call_output)
+  @full_replay_item_types ["compaction" | @timing_item_types]
+  @replayed_item_types @full_replay_item_types ++ @tool_search_item_types
   @summary_part_separator "\n\n"
 
   @impl true
@@ -187,17 +191,17 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   @impl true
   def decode_stream_event(event, model) do
     event
-    |> decode_single_stream_event(model)
+    |> decode_single_stream_event(model, nil)
     |> ReqLLM.Providers.OpenAI.MultiAgent.stamp_chunks(
       if(is_map(event), do: Map.get(event, :data), else: nil)
     )
   end
 
-  defp decode_single_stream_event(%{data: "[DONE]"}, _model) do
+  defp decode_single_stream_event(%{data: "[DONE]"}, _model, _state) do
     [ReqLLM.StreamChunk.meta(%{terminal?: true})]
   end
 
-  defp decode_single_stream_event(%{data: data} = event, model) when is_map(data) do
+  defp decode_single_stream_event(%{data: data} = event, model, state) when is_map(data) do
     event_type =
       Map.get(event, :event) || data["event"] || data["type"]
 
@@ -263,11 +267,11 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
         end
 
       _ ->
-        decode_output_or_terminal_event(event_type, data, model)
+        decode_output_or_terminal_event(event_type, data, model, state)
     end
   end
 
-  defp decode_single_stream_event(_event, _model), do: []
+  defp decode_single_stream_event(_event, _model, _state), do: []
 
   def decode_stream_event(event, model, state) do
     state = ensure_stream_state(state)
@@ -280,7 +284,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
 
     chunks =
       event
-      |> decode_stream_event_with_state(model, event_type, data, state)
+      |> decode_single_stream_event(model, state)
       |> stamp_text_phase(event_type, data, state)
       |> ReqLLM.Providers.OpenAI.MultiAgent.stamp_chunks(data)
 
@@ -300,32 +304,15 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     }
   end
 
-  defp decode_stream_event_with_state(_event, model, "response.output_item.done", data, state) do
-    handle_output_item_done(data, state, model.provider)
-  end
-
-  defp decode_stream_event_with_state(
-         _event,
-         _model,
-         "response.function_call_arguments.done",
-         data,
-         state
-       ) do
-    handle_function_call_arguments_done(data, state)
-  end
-
-  defp decode_stream_event_with_state(event, model, _event_type, _data, _state) do
-    decode_stream_event(event, model)
-  end
-
-  defp decode_output_or_terminal_event("response.function_call.delta", data, _model) do
+  defp decode_output_or_terminal_event("response.function_call.delta", data, _model, _state) do
     handle_function_call_delta(data)
   end
 
   defp decode_output_or_terminal_event(
          "response.function_call_arguments.delta",
          data,
-         _model
+         _model,
+         _state
        ) do
     handle_function_call_arguments_delta(data)
   end
@@ -333,32 +320,34 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   defp decode_output_or_terminal_event(
          "response.function_call_arguments.done",
          data,
-         _model
+         _model,
+         state
        ) do
-    handle_function_call_arguments_done(data)
+    handle_function_call_arguments_done(data, state)
   end
 
-  defp decode_output_or_terminal_event("response.function_call.name.delta", data, _model) do
+  defp decode_output_or_terminal_event("response.function_call.name.delta", data, _model, _state) do
     handle_function_call_name_delta(data)
   end
 
-  defp decode_output_or_terminal_event("response.output_item.added", data, _model) do
+  defp decode_output_or_terminal_event("response.output_item.added", data, _model, _state) do
     handle_output_item_added(data)
   end
 
-  defp decode_output_or_terminal_event("response.output_item.done", data, model) do
-    handle_output_item_done(data, nil, model.provider)
+  defp decode_output_or_terminal_event("response.output_item.done", data, model, state) do
+    handle_output_item_done(data, state, model.provider)
   end
 
-  defp decode_output_or_terminal_event("response.completed", data, model) do
+  defp decode_output_or_terminal_event("response.completed", data, model, state) do
     capture_completion_metadata(
       data,
       %{terminal?: true, finish_reason: :stop},
-      model.provider
+      model.provider,
+      state
     )
   end
 
-  defp decode_output_or_terminal_event("response.incomplete", data, model) do
+  defp decode_output_or_terminal_event("response.incomplete", data, model, state) do
     response = terminal_response(data)
     details = response["incomplete_details"]
     details = if is_map(details), do: details, else: %{}
@@ -374,29 +363,26 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
         terminal?: true,
         finish_reason: normalize_finish_reason(reason)
       },
-      model.provider
+      model.provider,
+      state
     )
   end
 
-  defp decode_output_or_terminal_event("response.failed", data, model) do
+  defp decode_output_or_terminal_event("response.failed", data, model, state) do
     details = error_details(terminal_response(data))
     code = details["code"]
     message = details["message"] || code || "response failed"
     meta = %{terminal?: true, finish_reason: :error, error: message}
     meta = if code, do: Map.put(meta, :error_code, code), else: meta
 
-    capture_completion_metadata(
-      data,
-      meta,
-      model.provider
-    )
+    capture_completion_metadata(data, meta, model.provider, state)
   end
 
   # The Responses API nests the details under "error"
   # (`{"type":"error","error":{"code":...,"message":...}}`); older payloads put
   # them at the top level. Read both so a context overflow or rate limit is not
   # reported as a bare "stream error".
-  defp decode_output_or_terminal_event("error", data, _model) do
+  defp decode_output_or_terminal_event("error", data, _model, _state) do
     details = error_details(data)
     code = data["code"] || details["code"]
     message = data["message"] || details["message"] || code || "stream error"
@@ -407,12 +393,12 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     [ReqLLM.StreamChunk.meta(meta)]
   end
 
-  defp decode_output_or_terminal_event(_event_type, _data, _model), do: []
+  defp decode_output_or_terminal_event(_event_type, _data, _model, _state), do: []
 
   defp error_details(%{"error" => %{} = details}), do: details
   defp error_details(_data), do: %{}
 
-  defp capture_completion_metadata(data, meta, provider) do
+  defp capture_completion_metadata(data, meta, provider, state) do
     response_data = terminal_response(data)
     usage_data = response_usage(response_data)
     response_id = response_data["id"]
@@ -438,7 +424,11 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     meta =
       meta
       |> Map.merge(extract_assistant_phase_metadata(response_output))
-      |> put_compaction_replay(response_output, provider)
+      |> put_output_replay(
+        response_output,
+        provider,
+        PersistentReasoning.replay?(response_data, state)
+      )
 
     meta =
       maybe_put_reasoning_details(
@@ -889,7 +879,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   @doc false
   def build_request_body(context, model_name, opts, request, target_provider) do
     opts_map = if is_map(opts), do: opts, else: Map.new(opts)
-    ReqLLM.Providers.OpenAI.Astra.validate_options!(%{id: model_name}, Map.to_list(opts_map))
+    model = request_model(request) || opts_map[:req_llm_model] || %{id: model_name}
+    ReqLLM.Providers.OpenAI.Astra.validate_options!(model, Map.to_list(opts_map))
     provider_opts = opts_map[:provider_options] || []
 
     store = Keyword.get(provider_opts, :store, default_store(model_name))
@@ -923,7 +914,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     tool_choice = encode_tool_choice(opts_map[:tool_choice])
     reasoning = encode_reasoning(reasoning_input(opts_map, provider_opts))
     service_tier = opts_map[:service_tier] || provider_opts[:service_tier]
-    include = response_include(provider_opts, model_name)
+    persistent = PersistentReasoning.enabled?(opts_map)
+    include = response_include(provider_opts, model_name, persistent)
 
     text_format = encode_text_format(provider_opts[:response_format], provider_opts[:verbosity])
 
@@ -936,6 +928,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
       |> maybe_put_string("reasoning", reasoning)
       |> put_nonreasoning_sampling(model_name, opts_map)
       |> maybe_put_string("tools", tools)
+      |> PersistentReasoning.put_mode(persistent)
       |> maybe_put_string("tool_choice", tool_choice)
       |> maybe_put_string("parallel_tool_calls", opts_map[:parallel_tool_calls])
       |> maybe_put_string("service_tier", service_tier)
@@ -1084,9 +1077,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     provider == target_provider and block_type in @replayed_item_types
   end
 
-  # Output items the API expects back unchanged and in place: compaction
-  # items, and the `tool_search_call` / `tool_search_output` pair a hosted
-  # tool search produces.
   defp replayed_item_part?(%ReqLLM.Message.ContentPart{type: :provider_block, metadata: metadata}) do
     block_type = Map.get(metadata, :block_type) || Map.get(metadata, "block_type")
     block_type in @replayed_item_types
@@ -1118,7 +1108,11 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     !ReqLLM.Providers.OpenAI.AdapterHelpers.codex_model?(model_name)
   end
 
-  defp response_include(provider_opts, model_name) do
+  defp response_include(provider_opts, _model_name, true) do
+    Enum.uniq(Keyword.get(provider_opts, :include, []) ++ @reasoning_encrypted_content_include)
+  end
+
+  defp response_include(provider_opts, model_name, _persistent) do
     cond do
       Keyword.has_key?(provider_opts, :include) ->
         provider_opts[:include]
@@ -1584,9 +1578,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
 
   defp handle_function_call_arguments_delta(_), do: []
 
-  defp handle_function_call_arguments_done(data, state \\ nil)
-
-  defp handle_function_call_arguments_done(%{} = data, state) do
+  defp handle_function_call_arguments_done(data, state) do
     index = stream_output_index(data)
 
     if argument_fragment_emitted?(state, index) do
@@ -1605,8 +1597,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
       end
     end
   end
-
-  defp handle_function_call_arguments_done(_, _), do: []
 
   defp handle_function_call_name_delta(%{"delta" => name} = data)
        when is_binary(name) and name != "" do
@@ -1728,8 +1718,10 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     )
   end
 
-  defp put_compaction_replay(metadata, segments, provider) do
-    if Enum.any?(segments, &(&1["type"] == "compaction")) or
+  defp put_output_replay(metadata, [], _provider, _persistent), do: metadata
+
+  defp put_output_replay(metadata, segments, provider, persistent) do
+    if persistent or Enum.any?(segments, &(&1["type"] in @full_replay_item_types)) or
          ReqLLM.Providers.OpenAI.MultiAgent.attributed?(segments) do
       Map.put(metadata, :responses_replay, %{provider: provider, items: segments})
     else
@@ -2428,7 +2420,11 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     message_metadata =
       body["id"]
       |> build_message_metadata(output_segments)
-      |> put_compaction_replay(output_segments, model.provider)
+      |> put_output_replay(
+        output_segments,
+        model.provider,
+        PersistentReasoning.replay?(body, req.options)
+      )
 
     {object, object_meta} = maybe_extract_object(req, text, tool_calls, refusals) || {nil, %{}}
 

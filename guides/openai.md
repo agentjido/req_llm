@@ -673,6 +673,48 @@ usage = ReqLLM.StreamResponse.usage(stream_response)
 
 Use this when you want a call-scoped WebSocket transport while keeping the existing `StreamResponse` API. SSE remains the safer default for broad provider parity and existing fixture coverage.
 
+## GPT-6.3 Astra and persistent reasoning
+
+Use `openai:gpt-6.3-astra` with a version of `llm_db` that includes
+[GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
+The catalog in `llm_db` 2026.12.0 predates this model. With that catalog,
+use the explicit model below. It supports routing and reasoning. Pricing
+requires a catalog entry or explicit cost data.
+For a fixed effort, set `reasoning_effort` to `:low`, `:medium`, `:high`,
+`:xhigh`, or `:max`.
+
+To let Astra work toward a goal across tool calls, enable
+[`persistent_reasoning`](https://developers.openai.com/api/docs/guides/persistent-reasoning)
+and omit `reasoning_effort`. This Responses API beta can run for up to 24 hours
+and may use more tokens. Use [background responses](#background-responses) for
+long tasks so the HTTP connection can close while the model works.
+
+```elixir
+alias ReqLLM.OpenAI.Responses.Background
+
+model = ReqLLM.model!(%{provider: :openai, id: "gpt-6.3-astra"})
+
+{:ok, submitted} =
+  Background.submit(model, "Schedule 12 teams over 11 weeks and check every pairing.",
+    provider_options: [persistent_reasoning: true, store: true]
+  )
+
+{:ok, current} = Background.retrieve(submitted.id)
+current.provider_meta["status"]
+```
+
+ReqLLM sets the `"24h"` deadline and includes one hosted `clock` alongside your
+tools. OpenAI handles the clock calls. On each continuation, repeat
+`persistent_reasoning: true` and your tools. For stored responses, pass
+`previous_response_id` with only the new input. With `store: false`, keep
+the returned context so ReqLLM can replay timing items and encrypted reasoning
+in order. For stateless background requests, pass
+`include: ["reasoning.encrypted_content"]` to `Background.retrieve/2`.
+Do not combine persistent reasoning with conversations, truncation, or
+multi-agent mode. Queue time and time spent waiting for tools count toward the deadline.
+If it expires, check `provider_meta["incomplete_details"]["reason"]` for
+`"reasoning_deadline_exceeded"`.
+
 ## GPT-6 Astra (experimental)
 
 The standard text scenarios and focused Astra features have live JSON fixtures

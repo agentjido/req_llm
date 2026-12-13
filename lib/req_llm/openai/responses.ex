@@ -81,6 +81,7 @@ defmodule ReqLLM.OpenAI.Responses do
   def response_create(%Session{} = session, payload) when is_map(payload) do
     model_name = session.model.provider_model_id || session.model.id
     validate_create!(payload, model_name)
+    Astra.validate_body!(payload, session.model)
 
     event = payload |> Map.put("model", model_name) |> Map.put("type", "response.create")
     WebSocketSession.send_json(session.pid, event)
@@ -145,8 +146,6 @@ defmodule ReqLLM.OpenAI.Responses do
     if Map.has_key?(payload, "model") and payload["model"] != model_name do
       Astra.invalid!("The response model must match the session model")
     end
-
-    Astra.validate_body!(payload, model_name)
   end
 
   defp valid_steer_input?(input) when is_binary(input), do: String.trim(input) != ""

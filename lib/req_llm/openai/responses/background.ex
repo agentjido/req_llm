@@ -164,7 +164,14 @@ defmodule ReqLLM.OpenAI.Responses.Background do
 
   defp submit_body(model, context, opts, background_opts) do
     provider_opts = Keyword.put_new(opts[:provider_options] || [], :store, false)
-    opts = Keyword.merge(opts, provider_options: provider_opts, responses_transport: :background)
+
+    opts =
+      Keyword.merge(opts,
+        provider_options: provider_opts,
+        responses_transport: :background,
+        req_llm_model: model
+      )
+
     window = background_opts[:completion_window]
 
     body =

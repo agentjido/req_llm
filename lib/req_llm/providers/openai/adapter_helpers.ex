@@ -249,7 +249,13 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpers do
   @spec gpt6_astra_model?(term()) :: boolean()
   def gpt6_astra_model?("gpt-6-astra"), do: true
   def gpt6_astra_model?(<<"gpt-6-astra-", _::binary>>), do: true
-  def gpt6_astra_model?(_), do: false
+  def gpt6_astra_model?(model_id), do: gpt63_astra_model?(model_id)
+
+  @doc "Checks for GPT-6.3 Astra and its snapshots."
+  @spec gpt63_astra_model?(term()) :: boolean()
+  def gpt63_astra_model?("gpt-6.3-astra"), do: true
+  def gpt63_astra_model?("gpt-6.3-astra-" <> _), do: true
+  def gpt63_astra_model?(_), do: false
 
   @doc "Checks if a model is in the GPT-6 reasoning family."
   @spec gpt6_model?(term()) :: boolean()
