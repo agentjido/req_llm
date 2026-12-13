@@ -35,6 +35,8 @@ remain under `../guides/` because the package and HexDocs use those paths.
   each protected contract to its test in `test/contracts/`. See the
   [V1.32 application results](reference/v2-compatibility-matrix/application.md)
   and the [public API rule](reference/v2-compatibility-matrix/public-api-invariant.md).
+  [Compare recorded requests](../scripts/compat/README.md#compare-the-same-recordings)
+  with the same model catalog on V1 main and V2.
 - [V2 application migration](reference/v2-application-migration.md) gives a coding
   agent prompt, before and after examples, and remaining migration work.
 

@@ -15,7 +15,8 @@ each change by kind and signature. It cannot excuse an application removal.
 
 ## Define the baseline once
 
-Use the published V1.32.0 source (`d1acc6d2`). Use V1 main (`cfae953f`)
+Use the published V1.32.0 source (`d1acc6d2`). Use V1 main (`1d53dd83`)
+with the [same catalog as V2](../../../scripts/compat/README.md#compare-the-same-recordings)
 to locate a change. A change on main cannot replace the release baseline.
 Use V1 documentation, guides, types and code to identify public contracts.
 Include documented provider callbacks and defaults, protocols, options,

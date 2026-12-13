@@ -17,6 +17,7 @@ The inbox contains one unprocessed item:
 
 | Source | Destination | Intake date | Status | Notes |
 | --- | --- | --- | --- | --- |
+| Astra rebase and catalog update in `1d53dd83` | [Public API rule](../reference/v2-compatibility-matrix/public-api-invariant.md) | 2026-12-13 | placed | Keep the V1.32.0 baseline. Compare usage with the same catalog on V1 main and V2. |
 | Provider option review after `838d0693` | [Provider options](../plans/v2-provider-options.md) | 2026-12-13 | placed | Check precedence, direct calls, repeated work and coverage. |
 | HTTP core review of local V2 changes after `b9a41974` | [HTTP core](../plans/v2-http-core.md) | 2026-12-13 | placed | Check repeated work per attempt, application behavior and unit coverage. |
 | Application compatibility and provider migration | [Provider migration](../plans/v2-provider-migration.md) and [application guide](../reference/v2-application-migration.md) | 2026-12-13 | placed | Preserve the application API. Track the 197 transport changes separately. Warn on the HTTP alias. |

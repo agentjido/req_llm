@@ -70,12 +70,18 @@ behavior checks below as well.
 bash scripts/compat/run.sh
 ```
 
-The script needs the Git objects for V1.32.0 and V1 main at `cfae953f`,
+The script needs the Git objects for V1.32.0 and V1 main at `1d53dd83`,
 the locked dependencies in the local Hex cache and a working V2 test
 checkout. It uses Git archives in `tmp/v1-compat/`. Each build has its own
 dependency directory. The script runs the same probe in three separate VMs.
 It uses V1.32.0 recordings for all three. The public probe checks that it
 selected the correct recording before dispatch.
+
+This V1 main commit uses the same `llm_db` 2026.12.0 catalog as V2.
+The previous reference (`cfae953f`) used 2026.11.6. The new catalog changed
+costs in 11 Inference and OpenRouter streams. The same 11 results matched
+when we ran the previous V1 code with the new catalog. Keep all usage
+fields in the comparison.
 
 The tag identifies changes already present on V1 main. The pass criterion
 compares the candidate to V1 main. The comparison requires the same input
