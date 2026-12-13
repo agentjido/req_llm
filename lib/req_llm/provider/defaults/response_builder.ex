@@ -279,30 +279,11 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
   # ============================================================================
 
   defp extract_object_from_message(%Message{content: content, tool_calls: tool_calls}) do
-    with nil <- extract_from_tool_calls(tool_calls),
+    with nil <- ReqLLM.Provider.ObjectExtraction.structured_arguments(tool_calls),
          nil <- extract_from_content(content) do
       if Enum.all?(tool_calls || [], &ToolCall.builtin?/1), do: extract_from_text(content)
     end
   end
-
-  defp extract_from_tool_calls(tool_calls) when is_list(tool_calls) do
-    Enum.find_value(tool_calls, &extract_structured_output_args/1)
-  end
-
-  defp extract_from_tool_calls(_), do: nil
-
-  defp extract_structured_output_args(%ToolCall{} = tc) do
-    if ToolCall.matches_name?(tc, "structured_output") do
-      ToolCall.args_map(tc)
-    end
-  end
-
-  defp extract_structured_output_args(%{name: "structured_output", arguments: args})
-       when is_map(args) do
-    args
-  end
-
-  defp extract_structured_output_args(_), do: nil
 
   defp extract_from_content(content) when is_list(content) do
     Enum.find_value(content, fn

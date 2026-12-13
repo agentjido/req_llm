@@ -778,7 +778,7 @@ defmodule ReqLLM.Providers.OpenAI do
 
   defp translate_options(op, model, opts, responses?) do
     steps = ReqLLM.Providers.OpenAI.ParamProfiles.steps_for(op, model, opts)
-    {opts1, warns} = apply_param_steps(opts, steps)
+    {opts1, warns} = ReqLLM.ParamTransform.apply(opts, steps)
 
     if responses? do
       mct = Keyword.get(opts1, :max_completion_tokens)
@@ -793,67 +793,6 @@ defmodule ReqLLM.Providers.OpenAI do
       {opts1, warns}
     end
   end
-
-  defp apply_param_steps(opts, steps) do
-    Enum.reduce(steps, {opts, []}, fn step, acc -> apply_param_step(acc, step) end)
-  end
-
-  defp apply_param_step({opts, warns}, {:drop, key, msg}) do
-    if Keyword.has_key?(opts, key) do
-      {Keyword.delete(opts, key), maybe_param_warn(warns, msg)}
-    else
-      {opts, warns}
-    end
-  end
-
-  defp apply_param_step({opts, warns}, {:rename, from, to, msg}) do
-    case Keyword.pop(opts, from) do
-      {nil, _opts} -> {opts, warns}
-      {val, rest} -> {Keyword.put_new(rest, to, val), maybe_param_warn(warns, msg)}
-    end
-  end
-
-  defp apply_param_step({opts, warns}, {:set_default, key, val, msg}) do
-    if Keyword.has_key?(opts, key) do
-      {opts, warns}
-    else
-      {Keyword.put(opts, key, val), maybe_param_warn(warns, msg)}
-    end
-  end
-
-  defp apply_param_step({opts, warns}, {:enforce_constant, key, val, on_mismatch, msg}) do
-    case Keyword.fetch(opts, key) do
-      :error ->
-        {opts, warns}
-
-      {:ok, ^val} ->
-        {opts, warns}
-
-      {:ok, _other} ->
-        case on_mismatch do
-          :drop -> {Keyword.delete(opts, key), maybe_param_warn(warns, msg)}
-          :fix -> {Keyword.put(opts, key, val), maybe_param_warn(warns, msg)}
-          :error -> {opts, [msg | warns]}
-        end
-    end
-  end
-
-  defp apply_param_step({opts, warns}, {:validate, key, fun, msg}) do
-    case Keyword.fetch(opts, key) do
-      :error -> {opts, warns}
-      {:ok, val} -> if(fun.(val), do: {opts, warns}, else: {opts, [msg | warns]})
-    end
-  end
-
-  defp apply_param_step({opts, warns}, {:transform, key, fun, msg}) do
-    case Keyword.fetch(opts, key) do
-      :error -> {opts, warns}
-      {:ok, val} -> {Keyword.put(opts, key, fun.(val)), maybe_param_warn(warns, msg)}
-    end
-  end
-
-  defp maybe_param_warn(warns, nil), do: warns
-  defp maybe_param_warn(warns, msg), do: [msg | warns]
 
   @impl ReqLLM.Provider
   def oauth_provider_id, do: "openai-codex"

@@ -137,11 +137,11 @@ defmodule ReqLLM.Provider.ChunkAccumulator do
   def new, do: %__MODULE__{}
 
   @doc """
-  Folds a list of chunks through `push/2`. Convenience wrapper for the
+  Folds an enumerable of chunks through `push/2`. Convenience wrapper for the
   batch path (`ResponseBuilder`).
   """
-  @spec reduce(t(), [StreamChunk.t()]) :: t()
-  def reduce(%__MODULE__{} = acc, chunks) when is_list(chunks) do
+  @spec reduce(t(), Enumerable.t()) :: t()
+  def reduce(%__MODULE__{} = acc, chunks) do
     Enum.reduce(chunks, acc, &push(&2, &1))
   end
 

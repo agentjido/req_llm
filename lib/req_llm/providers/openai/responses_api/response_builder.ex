@@ -35,7 +35,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
   @impl ReqLLM.Provider.ResponseBuilder
   def build_response(chunks, metadata, opts) do
     rendered_chunks = render_summary_boundaries(MultiAgent.rendered_chunks(chunks))
-    normalized_metadata = normalize_metadata(chunks, metadata)
+    normalized_metadata = normalize_metadata(chunks, metadata, opts[:model])
 
     with {:ok, rendered} <-
            DefaultBuilder.reduce_output(rendered_chunks, normalized_metadata, opts, :stream),
@@ -60,7 +60,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
   def to_response(%Reduction{source: :stream} = reduction, opts) do
     chunks = Reduction.chunks(reduction)
     rendered_chunks = render_summary_boundaries(MultiAgent.rendered_chunks(chunks))
-    normalized_metadata = normalize_metadata(chunks, reduction.metadata)
+    normalized_metadata = normalize_metadata(chunks, reduction.metadata, reduction.model)
 
     with {:ok, rendered} <-
            maybe_rereduce_stream(reduction, chunks, rendered_chunks, normalized_metadata),
@@ -135,8 +135,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
     end
   end
 
-  defp normalize_metadata(chunks, metadata) do
-    has_actionable_tool_calls? = Enum.any?(chunks, &actionable_tool_call_chunk?/1)
+  defp normalize_metadata(chunks, metadata, model) do
+    has_actionable_tool_calls? = Enum.any?(chunks, &actionable_tool_call_chunk?(&1, model))
 
     if has_actionable_tool_calls? and finish_reason_is_stop?(metadata[:finish_reason]) do
       Map.put(metadata, :finish_reason, :tool_calls)
@@ -149,9 +149,14 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseBuilder do
   defp finish_reason_is_stop?("stop"), do: true
   defp finish_reason_is_stop?(_), do: false
 
-  defp actionable_tool_call_chunk?(%StreamChunk{type: :tool_call, metadata: meta}) do
+  defp actionable_tool_call_chunk?(%StreamChunk{type: :tool_call, name: "structured_output"}, %{
+         provider: :azure
+       }),
+       do: false
+
+  defp actionable_tool_call_chunk?(%StreamChunk{type: :tool_call, metadata: meta}, _model) do
     not ToolCall.flagged_builtin?(meta)
   end
 
-  defp actionable_tool_call_chunk?(_), do: false
+  defp actionable_tool_call_chunk?(_, _), do: false
 end

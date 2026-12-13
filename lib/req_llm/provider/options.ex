@@ -555,25 +555,61 @@ defmodule ReqLLM.Provider.Options do
 
   @doc false
   def validate_http_options(opts) when is_list(opts) do
-    if Keyword.has_key?(opts, :req_http_options) do
-      {:error,
-       ReqLLM.Error.Invalid.Parameter.exception(
-         parameter: ":req_http_options was removed in ReqLLM 2.0; pass :http_options instead"
-       )}
-    else
-      :ok
-    end
+    with {:ok, _opts} <- normalize_http_options(opts), do: :ok
   end
 
   def validate_http_options(_opts), do: :ok
 
   @doc false
+  @spec normalize_http_options(keyword()) :: {:ok, keyword()} | {:error, Exception.t()}
+  def normalize_http_options(opts) do
+    {:ok, normalize_http_options!(opts)}
+  rescue
+    error in ReqLLM.Error.Invalid.Parameter -> {:error, error}
+  end
+
+  @doc false
   @spec normalize_http_options!(keyword()) :: keyword()
   def normalize_http_options!(opts) when is_list(opts) do
-    case validate_http_options(opts) do
-      :ok -> normalize_http_options_entry(opts)
-      {:error, error} -> raise error
+    case Keyword.pop(opts, :req_http_options) do
+      {nil, opts} -> normalize_http_options_entry(opts)
+      {legacy, opts} -> normalize_v1_http_options(opts, legacy)
     end
+  end
+
+  defp normalize_v1_http_options(opts, legacy) do
+    if Keyword.has_key?(opts, :http_options) do
+      invalid_http_options!("pass only one of :req_http_options and :http_options")
+    end
+
+    normalized = normalize_http_options_entry(Keyword.put(opts, :http_options, legacy))
+
+    allowed = [
+      :headers,
+      :connect_options,
+      :inet6,
+      :pool_max_idle_time,
+      :finch,
+      :receive_timeout,
+      :pool_timeout,
+      :max_retries,
+      :request_timeout,
+      :total_timeout
+    ]
+
+    case Keyword.keys(normalized[:http_options]) -- allowed do
+      [] ->
+        normalized
+
+      [option | _] ->
+        invalid_http_options!(
+          "unsupported :req_http_options key #{inspect(option)}. Use :http_options with a Finch adapter"
+        )
+    end
+  end
+
+  defp invalid_http_options!(message) do
+    raise ReqLLM.Error.Invalid.Parameter.exception(parameter: message)
   end
 
   @doc false
@@ -658,6 +694,38 @@ defmodule ReqLLM.Provider.Options do
     :ok
   end
 
+  @doc "Splits generation options and provider options, including the V1 HTTP option name."
+  @spec extract_provider_options(keyword()) :: {keyword(), keyword()}
+  def extract_provider_options(opts) do
+    keys = [:req_http_options | List.delete(all_generation_keys(), :provider_options)]
+    Keyword.split(normalize_stream_alias(opts), keys)
+  end
+
+  @doc "Returns only the generation options."
+  @spec extract_generation_opts(keyword()) :: keyword()
+  def extract_generation_opts(opts), do: elem(extract_provider_options(opts), 0)
+
+  @doc "Returns the generation schema for the selected keys."
+  @spec generation_subset_schema([atom()]) :: NimbleOptions.t()
+  def generation_subset_schema(keys) when is_list(keys) do
+    schema = @generation_options_schema.schema
+
+    schema =
+      if :req_http_options in keys,
+        do: Keyword.put(schema, :req_http_options, schema[:http_options]),
+        else: schema
+
+    schema |> Keyword.take(keys) |> NimbleOptions.new!()
+  end
+
+  @doc "Selects only the named options."
+  @spec filter_generation_options(keyword(), [atom()]) :: keyword()
+  defdelegate filter_generation_options(opts, keys), to: Keyword, as: :take
+
+  @doc "Uses defaults for options the caller omitted."
+  @spec merge_with_defaults(keyword(), keyword()) :: keyword()
+  def merge_with_defaults(opts, defaults), do: Keyword.merge(defaults, opts)
+
   @doc """
   Validates generation options against a subset of supported keys.
 
@@ -670,8 +738,7 @@ defmodule ReqLLM.Provider.Options do
       {:ok, [temperature: 0.7, max_tokens: 100]}
   """
   def validate_generation_options(opts, only: keys) when is_list(keys) do
-    schema = @generation_options_schema.schema |> Keyword.take(keys) |> NimbleOptions.new!()
-    NimbleOptions.validate(opts, schema)
+    NimbleOptions.validate(opts, generation_subset_schema(keys))
   end
 
   @doc """
@@ -787,7 +854,6 @@ defmodule ReqLLM.Provider.Options do
     opts
     |> normalize_stop_sequences()
     |> ReqLLM.Provider.Reasoning.normalize_options()
-    |> normalize_http_options_entry()
     |> normalize_tools()
   end
 
@@ -924,22 +990,26 @@ defmodule ReqLLM.Provider.Options do
         Keyword.delete(opts, :http_options)
 
       {:ok, map} when is_map(map) and not is_struct(map) ->
-        Keyword.put(opts, :http_options, Map.to_list(map))
+        Keyword.put(opts, :http_options, validate_http_entries!(Map.to_list(map)))
 
-      {:ok, list} when is_list(list) ->
-        if Keyword.keyword?(list) do
-          opts
-        else
-          raise ReqLLM.Error.Invalid.Parameter.exception(
-                  parameter: ":http_options must be a keyword list or map, got: #{inspect(list)}"
-                )
-        end
-
-      {:ok, other} ->
-        raise ReqLLM.Error.Invalid.Parameter.exception(
-                parameter: ":http_options must be a keyword list or map, got: #{inspect(other)}"
-              )
+      {:ok, entries} ->
+        validate_http_entries!(entries)
+        opts
     end
+  end
+
+  defp validate_http_entries!(entries) do
+    unless Keyword.keyword?(entries) do
+      invalid_http_options!(":http_options must be a keyword list or map with atom keys")
+    end
+
+    if Keyword.has_key?(entries, :plug) do
+      invalid_http_options!(
+        ":plug cannot intercept Finch requests. Use :http_options with an :adapter"
+      )
+    end
+
+    entries
   end
 
   defp normalize_tools(opts) do

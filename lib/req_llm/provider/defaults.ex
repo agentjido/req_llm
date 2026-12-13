@@ -245,4 +245,14 @@ defmodule ReqLLM.Provider.Defaults do
   def build_openai_chat_body(%LLMDB.Model{} = model, input, opts \\ []) do
     OpenAIEncoder.build_openai_chat_body(model, input, opts)
   end
+
+  @doc "Derives a provider label from its ID or module name."
+  @spec default_display_name(module()) :: String.t()
+  def default_display_name(provider) do
+    if Code.ensure_loaded?(provider) and function_exported?(provider, :provider_id, 0) do
+      provider.provider_id() |> Atom.to_string() |> String.capitalize()
+    else
+      provider |> Module.split() |> List.last() |> String.replace("Provider", "")
+    end
+  end
 end

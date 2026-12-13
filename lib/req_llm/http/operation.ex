@@ -1,7 +1,6 @@
 defmodule ReqLLM.HTTP.Operation do
   @moduledoc false
 
-  alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.FixtureCapture
   alias ReqLLM.HTTP.Client, as: HTTPClient
   alias ReqLLM.HTTP.Request
@@ -16,11 +15,7 @@ defmodule ReqLLM.HTTP.Operation do
           | (Request.t(), HTTPResponse.t() -> {:ok, term()} | :ok | {:error, term()})
 
   @spec normalize_http_options(keyword()) :: {:ok, keyword()} | {:error, Exception.t()}
-  def normalize_http_options(opts) when is_list(opts) do
-    {:ok, Options.normalize_http_options!(opts)}
-  rescue
-    error in Parameter -> {:error, error}
-  end
+  defdelegate normalize_http_options(opts), to: Options
 
   @spec fetch_http_options(keyword()) :: {:ok, keyword()} | {:error, Exception.t()}
   def fetch_http_options(opts) when is_list(opts) do

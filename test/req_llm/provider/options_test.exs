@@ -593,11 +593,10 @@ defmodule ReqLLM.Provider.OptionsTest do
     test "the direct OpenAI HTTP compatibility check accepts omitted options" do
       assert :ok = OpenAI.validate_http_options(nil)
 
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
-               OpenAI.validate_http_options(req_http_options: [])
+      assert :ok = OpenAI.validate_http_options(req_http_options: [])
     end
 
-    test "rejects removed req_http_options with actionable error" do
+    test "rejects unsupported V1 HTTP options with actionable error" do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: msg}} =
@@ -606,7 +605,7 @@ defmodule ReqLLM.Provider.OptionsTest do
                  req_http_options: [timeout: 60_000]
                )
 
-      assert msg =~ ":req_http_options was removed"
+      assert msg =~ "unsupported :req_http_options key :timeout"
       assert msg =~ ":http_options"
     end
   end

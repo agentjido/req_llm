@@ -8,9 +8,13 @@ In **ReqLLM 2.0**, the public facade functions (`generate_text/3`,
 `stream_text/3`, `generate_object/4`, and operation modules) and canonical data
 structures remain stable, while all HTTP transport moves onto Finch via
 `ReqLLM.HTTP.Request`, `ReqLLM.HTTP.Response`, and `ReqLLM.HTTP.Client`
-(`:http_options` replaces `:req_http_options`, and `ReqLLM.Provider` unifies
+(`:http_options` accepts Finch settings, and `ReqLLM.Provider` unifies
 buffered and streaming calls on `prepare_request/4`, `build_body/4`, and
 `decode_response/2`).
+
+The V1 `:req_http_options` key remains an alias for supported headers, connection
+and timeout settings. Supply only one HTTP option key. Replace Req plug mocks
+with Finch adapters. See the [HTTP configuration guide](guides/configuration.md).
 
 This policy describes the stable contract guarantees across the release line.
 

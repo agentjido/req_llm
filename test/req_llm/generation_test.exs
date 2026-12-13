@@ -943,13 +943,14 @@ defmodule ReqLLM.GenerationTest do
                )
     end
 
-    test "rejects removed req_http_options key" do
+    test "rejects conflicting HTTP options before dispatch" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
                Generation.generate_text(@chat_model, "Hello",
-                 req_http_options: [receive_timeout: 5_000]
+                 req_http_options: [receive_timeout: 5_000],
+                 http_options: [receive_timeout: 1_000]
                )
 
-      assert message =~ ":http_options"
+      assert message =~ ":req_http_options and :http_options"
     end
   end
 

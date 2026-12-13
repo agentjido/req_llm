@@ -269,6 +269,14 @@ the default. A non-streaming connection wait timeout returns
 exception. A finite `total_timeout` can end the call before the connection wait
 timeout expires.
 
+V1 applications can keep `req_http_options` for headers, timeouts,
+`connect_options`, `inet6`, `pool_max_idle_time`, `finch` and `max_retries`.
+Use either `req_http_options` or `http_options` on each call. For a test
+mock, use `http_options: [adapter: adapter]`. Generation rejects `:plug`
+before dispatch. A buffered adapter receives the request and returns
+`{:ok, response}`. A streaming adapter receives the request, accumulator
+and event callback and returns `{:ok, accumulator}`.
+
 ReqLLM disables HTTP redirects by default to avoid forwarding provider credentials to another origin; set `http_options: [redirect: true]` to enable them explicitly.
 
 ### `stream_pool_protocols` (default: `[:http1]`)

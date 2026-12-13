@@ -650,6 +650,17 @@ defmodule ReqLLM.Context do
     end
   end
 
+  @doc "Applies the provider's optional context wrapper, or returns the original context."
+  @spec wrap(t(), LLMDB.Model.t()) :: term()
+  def wrap(%__MODULE__{} = context, %LLMDB.Model{provider: provider}) do
+    with {:ok, module} <- ReqLLM.provider(provider),
+         true <- Code.ensure_loaded?(module) and function_exported?(module, :wrap_context, 1) do
+      module.wrap_context(context)
+    else
+      _ -> context
+    end
+  end
+
   # Enumerable/Collectable implementations
 
   defimpl Enumerable do

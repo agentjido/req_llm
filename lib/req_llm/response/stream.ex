@@ -49,8 +49,7 @@ defmodule ReqLLM.Response.Stream do
   """
   @spec summarize(Enumerable.t()) :: summary()
   def summarize(chunks) do
-    chunks_list = if is_list(chunks), do: chunks, else: Enum.to_list(chunks)
-    acc = ChunkAccumulator.reduce(ChunkAccumulator.new(), chunks_list)
+    acc = accumulate(chunks)
 
     %{
       text: ChunkAccumulator.finalize_text(acc),
@@ -62,4 +61,35 @@ defmodule ReqLLM.Response.Stream do
       usage: ChunkAccumulator.finalize_usage(acc)
     }
   end
+
+  @doc "Consumes a response stream once and merges its content and usage into the response."
+  @spec join(Enumerable.t(), ReqLLM.Response.t()) :: {:ok, ReqLLM.Response.t()} | {:error, term()}
+  def join(stream, %ReqLLM.Response{} = response) do
+    acc = accumulate(stream)
+
+    content =
+      if ChunkAccumulator.ordered_content?(acc) do
+        ChunkAccumulator.finalize_ordered_content(acc, include_thinking?: false)
+      else
+        [%{type: :text, text: ChunkAccumulator.finalize_text(acc)}]
+      end
+
+    usage =
+      case ChunkAccumulator.finalize_usage(acc) do
+        nil -> response.usage
+        usage -> ReqLLM.Usage.merge(response.usage || %{}, usage)
+      end
+
+    message = %ReqLLM.Message{role: :assistant, content: content, metadata: %{}}
+    {:ok, %{response | message: message, usage: usage, stream?: false, stream: nil}}
+  rescue
+    error ->
+      {:error,
+       %ReqLLM.Error.API.Stream{
+         reason: "Stream processing failed: #{Exception.message(error)}",
+         cause: error
+       }}
+  end
+
+  defp accumulate(chunks), do: ChunkAccumulator.reduce(ChunkAccumulator.new(), chunks)
 end

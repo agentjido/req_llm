@@ -31,6 +31,26 @@ defmodule ReqLLM.Provider.ObjectExtraction do
 
   @type rule :: [pick: :first] | [text: :first_text_part | :without_tool_calls]
 
+  @spec structured_arguments(list() | nil) :: term()
+  def structured_arguments(tool_calls) when is_list(tool_calls) do
+    Enum.find_value(tool_calls, &extract_structured_output_args/1)
+  end
+
+  def structured_arguments(_), do: nil
+
+  defp extract_structured_output_args(%ToolCall{} = tc) do
+    if ToolCall.matches_name?(tc, @structured_output_tool) do
+      ToolCall.args_map(tc)
+    end
+  end
+
+  defp extract_structured_output_args(%{name: @structured_output_tool, arguments: args})
+       when is_map(args) do
+    args
+  end
+
+  defp extract_structured_output_args(_), do: nil
+
   @doc false
   def put_formatted_object(response, opts, format, pick) do
     case format do

@@ -109,7 +109,7 @@ defmodule ReqLLM.RequestPlan do
   def from_input(input, provider_module, transport, plan_opts \\ [])
 
   def from_input(%Input{operation: operation} = input, provider_module, :declared, plan_opts) do
-    with :ok <- validate_options(input.options),
+    with {:ok, input} <- normalize_options(input),
          :ok <- validate_operation(operation),
          {:ok, flat_opts, namespace_warnings} <-
            Options.routing_options(provider_module, operation, input.model, input.options),
@@ -134,7 +134,7 @@ defmodule ReqLLM.RequestPlan do
 
   def from_input(%Input{} = input, provider_module, transport, plan_opts) do
     with :ok <- validate_resolved_operation(input.operation),
-         :ok <- validate_options(input.options) do
+         {:ok, input} <- normalize_options(input) do
       stream? =
         transport in [:stream, :websocket, :in_process] or
           Keyword.get(plan_opts, :stream?, Keyword.get(input.options, :stream) == true)
@@ -152,7 +152,7 @@ defmodule ReqLLM.RequestPlan do
           {:ok, t()} | {:error, term()}
   def from_stream_input(%Input{} = input, provider_module, transport)
       when transport != :declared do
-    with :ok <- validate_options(input.options) do
+    with {:ok, input} <- normalize_options(input) do
       input = if stream_operation?(input.operation), do: input, else: %{input | router: nil}
       plan_input(input, provider_module, transport, true)
     end
@@ -327,9 +327,13 @@ defmodule ReqLLM.RequestPlan do
   defp resolve_operation_surface(_model, _operation, provider_module),
     do: {:ok, :provider, provider_module, []}
 
-  defp validate_options(opts) do
+  defp normalize_options(%Input{options: opts} = input) do
     if Keyword.keyword?(opts) do
-      Options.validate_http_options(opts)
+      with {:ok, normalized} <- Options.normalize_http_options(opts) do
+        if Keyword.has_key?(opts, :req_http_options),
+          do: {:ok, %{input | options: normalized}},
+          else: {:ok, input}
+      end
     else
       invalid_parameter("options must be a keyword list, got: #{inspect(opts)}")
     end

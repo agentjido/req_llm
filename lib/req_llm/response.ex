@@ -477,11 +477,87 @@ defmodule ReqLLM.Response do
   def ok?(%__MODULE__{error: nil}), do: true
   def ok?(%__MODULE__{error: _error}), do: false
 
+  @doc "Returns the lazy text chunks of a streaming response."
+  @spec text_stream(t()) :: Enumerable.t()
+  def text_stream(%__MODULE__{stream?: true, stream: stream}) when not is_nil(stream) do
+    Stream.flat_map(stream, fn
+      %{type: :content, text: text} -> [text]
+      _ -> []
+    end)
+  end
+
+  def text_stream(%__MODULE__{}), do: []
+
+  @doc "Returns the arguments of each structured output call in the stream."
+  @spec object_stream(t()) :: Enumerable.t()
+  def object_stream(%__MODULE__{stream?: true, stream: stream}) when not is_nil(stream) do
+    Stream.flat_map(stream, fn
+      %{type: :tool_call, name: "structured_output", arguments: args} -> [args]
+      _ -> []
+    end)
+  end
+
+  def object_stream(%__MODULE__{}), do: []
+
+  @doc "Joins a streaming response. A buffered response passes through unchanged."
+  @spec join_stream(t()) :: {:ok, t()} | {:error, term()}
+  def join_stream(%__MODULE__{stream?: true, stream: stream} = response) when not is_nil(stream),
+    do: ReqLLM.Response.Stream.join(stream, response)
+
+  def join_stream(%__MODULE__{} = response), do: {:ok, response}
+
+  @doc "Decodes a provider response and validates its structured output tool arguments."
+  @spec decode_object(term(), ReqLLM.model_input(), term()) :: {:ok, t()} | {:error, term()}
+  def decode_object(raw_data, model_spec, schema) do
+    with {:ok, response} <- decode_response(raw_data, model_spec),
+         {:ok, object} <- structured_arguments(response),
+         :ok <- validate_object(object, schema) do
+      {:ok, %{response | object: object}}
+    end
+  end
+
+  @doc "Decodes the raw response. As in V1, this function ignores the stream schema."
+  @spec decode_object_stream(term(), ReqLLM.model_input(), term()) ::
+          {:ok, t()} | {:error, term()}
+  def decode_object_stream(raw_data, model_spec, _schema),
+    do: decode_response(raw_data, model_spec)
+
+  defp structured_arguments(response) do
+    case tool_calls(response) do
+      [] ->
+        {:error, %ReqLLM.Error.API.Response{reason: "No structured output found in response"}}
+
+      calls ->
+        case ReqLLM.Provider.ObjectExtraction.structured_arguments(calls) do
+          nil ->
+            {:error, %ReqLLM.Error.API.Response{reason: "No structured_output tool call found"}}
+
+          object ->
+            {:ok, object}
+        end
+    end
+  end
+
+  defp validate_object(object, schema) do
+    case ReqLLM.Schema.validate(object, schema) do
+      {:ok, _} ->
+        :ok
+
+      {:error, error} ->
+        {:error,
+         %ReqLLM.Error.API.Response{
+           reason: "Structured output failed schema validation: #{Exception.message(error)}",
+           status: 422,
+           response_body: object
+         }}
+    end
+  end
+
   @doc """
   Decode provider response data into a canonical ReqLLM.Response.
 
   This is a façade function that accepts raw provider data and a model specification,
-  and directly calls the provider's decode_response/1 callback for zero-ceremony decoding.
+  and directly calls the provider's decode_response/2 callback for zero-ceremony decoding.
 
   Supports inline model maps, `%LLMDB.Model{}` structs, strings, and tuples, automatically resolving model
   specifications using ReqLLM.model/1.

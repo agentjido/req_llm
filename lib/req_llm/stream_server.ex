@@ -875,6 +875,8 @@ defmodule ReqLLM.StreamServer do
     fail_http_event(state, {:invalid_in_process_stream_item, value})
   end
 
+  defp process_http_event(:done, %{status: :done} = state), do: {:reply, :ok, state}
+
   defp process_http_event(:done, %{http_status: status} = state)
        when is_integer(status) and status >= 400 do
     fail_http_event(state, Failure.api_error(status, nil, state.headers))
