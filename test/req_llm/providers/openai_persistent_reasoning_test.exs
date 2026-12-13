@@ -78,10 +78,17 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     ]
 
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
-    assert {:ok, stream} = OpenAI.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
+    assert {:ok, stream} =
+             OpenAI.prepare_request(:chat, model, context, Keyword.put(opts, :stream, true))
+
     assert {:ok, socket} = OpenAI.attach_websocket_stream(model, context, opts)
 
-    for body <- [Helpers.decoded_request_body(request), Helpers.decoded_request_body(stream), Jason.decode!(hd(socket.initial_messages))] do
+    for body <- [
+          Helpers.decoded_request_body(request),
+          Helpers.decoded_request_body(stream),
+          Jason.decode!(hd(socket.initial_messages))
+        ] do
       assert body["model"] == "gpt-6.3-astra"
       assert body["reasoning"] == Map.put(@reasoning, "summary", "auto")
       assert body["include"] == ["web_search_call.action.sources", "reasoning.encrypted_content"]
@@ -230,11 +237,12 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
 
     assert {:ok, buffered} =
-      ResponsesAPI.decode_response(request, %HTTPResponse{status: 200, body: body})
+             ResponsesAPI.decode_response(request, %HTTPResponse{status: 200, body: body})
 
     streamed = stream_response(model, context, opts, body)
+    planned = planned_stream_response(model, context, opts, body)
 
-    for response <- [buffered, streamed] do
+    for response <- [buffered, streamed, planned] do
       follow_up = Context.append(response.context, Context.tool_result("call_1", "OK"))
       assert {:ok, next} = OpenAI.prepare_request(:chat, model, follow_up, opts)
 
@@ -255,7 +263,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
 
     assert {:ok, buffered} =
-      ResponsesAPI.decode_response(request, %HTTPResponse{status: 200, body: body})
+             ResponsesAPI.decode_response(request, %HTTPResponse{status: 200, body: body})
 
     for response <- [buffered, stream_response(model, context, opts, body)] do
       refute Map.has_key?(response.message.metadata, :responses_replay)
@@ -278,7 +286,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, @opts)
 
     assert {:ok, buffered} =
-      ResponsesAPI.decode_response(request, %HTTPResponse{status: 200, body: body})
+             ResponsesAPI.decode_response(request, %HTTPResponse{status: 200, body: body})
 
     streamed = stream_response(model, context, @opts, body)
 
@@ -319,13 +327,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     decoder =
       ReqLLM.Streaming.Decoder.new(provider_mod: OpenAI, model: model, provider_opts: opts)
 
-    events =
-      Enum.with_index(body["output"], fn item, index ->
-        %{"type" => "response.output_item.done", "item" => item, "output_index" => index}
-      end)
-
-    terminal = %{"type" => "response.completed", "response" => body}
-    data = Enum.map_join(events ++ [terminal], &"data: #{Jason.encode!(&1)}\n\n")
+    data = stream_data(body)
     assert {:ok, chunks, true, _decoder} = ReqLLM.Streaming.Decoder.decode(data, decoder)
 
     assert {:ok, response} =
@@ -335,6 +337,24 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
              )
 
     response
+  end
+
+  defp planned_stream_response(model, context, opts, body) do
+    adapter = ReqLLM.Test.stream([stream_data(body)])
+    opts = Keyword.put(opts, :http_options, adapter: adapter)
+    assert {:ok, stream} = ReqLLM.stream_text(model, context, opts)
+    assert {:ok, response} = ReqLLM.StreamResponse.to_response(stream)
+    response
+  end
+
+  defp stream_data(body) do
+    events =
+      Enum.with_index(body["output"], fn item, index ->
+        %{"type" => "response.output_item.done", "item" => item, "output_index" => index}
+      end)
+
+    terminal = %{"type" => "response.completed", "response" => body}
+    Enum.map_join(events ++ [terminal], &"data: #{Jason.encode!(&1)}\n\n")
   end
 
   defp catalog_model(mode) do

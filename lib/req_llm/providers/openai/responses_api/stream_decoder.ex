@@ -61,7 +61,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
     [ReqLLM.StreamChunk.meta(%{terminal?: true})]
   end
 
-  defp decode_single_stream_event(%{data: data} = event, model, event_type, state) when is_map(data) do
+  defp decode_single_stream_event(%{data: data} = event, model, event_type, state)
+       when is_map(data) do
     Debug.dbug(
       fn ->
         "ResponsesAPI decode_stream_event: event=#{inspect(Map.keys(event))}, event_type=#{inspect(event_type)}"
@@ -138,14 +139,18 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
   defp decode_event(
          "response.function_call_arguments.delta",
          data,
-         _model, _state) do
+         _model,
+         _state
+       ) do
     handle_function_call_arguments_delta(data)
   end
 
   defp decode_event(
          "response.function_call_arguments.done",
          data,
-         _model, state) do
+         _model,
+         state
+       ) do
     handle_function_call_arguments_done(data, state)
   end
 

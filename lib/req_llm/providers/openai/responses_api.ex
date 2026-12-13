@@ -176,6 +176,13 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   def init_stream_state, do: StreamState.init_stream_state()
 
   @doc false
+  def init_stream_state(model, opts) do
+    model
+    |> ReqLLM.Providers.OpenAI.init_stream_state(opts)
+    |> StreamState.ensure_stream_state()
+  end
+
+  @doc false
   def build_request_body(context, model_name, opts, request),
     do: RequestEncoder.build_request_body(context, model_name, opts, request)
 
