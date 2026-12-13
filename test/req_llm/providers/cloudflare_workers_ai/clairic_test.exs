@@ -144,12 +144,12 @@ defmodule ReqLLM.Providers.CloudflareWorkersAI.ClairicTest do
     end
   end
 
-  test "an old adapter cannot send a request through the legacy options" do
+  test "an invalid adapter fails before dispatch through the alias" do
     opts = [
       account_id: @account_id,
       api_key: "offline",
       base_url: "http://127.0.0.1:1",
-      req_http_options: [adapter: fn _ -> flunk("unexpected dispatch") end]
+      req_http_options: [adapter: fn _, _ -> flunk("unexpected dispatch") end]
     ]
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =

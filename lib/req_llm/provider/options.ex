@@ -1,4 +1,6 @@
 defmodule ReqLLM.Provider.Options do
+  require Logger
+
   @moduledoc """
   Runtime generation options processing for ReqLLM providers.
 
@@ -555,56 +557,51 @@ defmodule ReqLLM.Provider.Options do
 
   @doc false
   def validate_http_options(opts) when is_list(opts) do
-    with {:ok, _opts} <- normalize_http_options(opts), do: :ok
+    opts |> rename_http_options!() |> normalize_http_options_entry()
+    :ok
+  rescue
+    error in ReqLLM.Error.Invalid.Parameter -> {:error, error}
   end
 
   def validate_http_options(_opts), do: :ok
 
   @doc false
-  @spec normalize_http_options(keyword()) :: {:ok, keyword()} | {:error, Exception.t()}
-  def normalize_http_options(opts) do
-    {:ok, normalize_http_options!(opts)}
+  @spec normalize_http_options(keyword(), :keyword | :preserve) ::
+          {:ok, keyword()} | {:error, Exception.t()}
+  def normalize_http_options(opts, format \\ :keyword) do
+    {:ok, normalize_http_options!(opts, format)}
   rescue
     error in ReqLLM.Error.Invalid.Parameter -> {:error, error}
   end
 
   @doc false
   @spec normalize_http_options!(keyword()) :: keyword()
-  def normalize_http_options!(opts) when is_list(opts) do
-    case Keyword.pop(opts, :req_http_options) do
-      {nil, opts} -> normalize_http_options_entry(opts)
-      {legacy, opts} -> normalize_v1_http_options(opts, legacy)
+  def normalize_http_options!(opts), do: normalize_http_options!(opts, :keyword)
+
+  defp normalize_http_options!(opts, format) when is_list(opts) do
+    renamed = rename_http_options!(opts)
+    normalized = normalize_http_options_entry(renamed)
+
+    if Keyword.has_key?(opts, :req_http_options) do
+      Logger.warning(":req_http_options is deprecated. Use :http_options instead.")
+    end
+
+    case format do
+      :preserve -> renamed
+      :keyword -> normalized
     end
   end
 
-  defp normalize_v1_http_options(opts, legacy) do
-    if Keyword.has_key?(opts, :http_options) do
-      invalid_http_options!("pass only one of :req_http_options and :http_options")
-    end
+  defp rename_http_options!(opts) do
+    case Keyword.take(opts, [:req_http_options, :http_options]) do
+      [req_http_options: value] ->
+        List.keyreplace(opts, :req_http_options, 0, {:http_options, value})
 
-    normalized = normalize_http_options_entry(Keyword.put(opts, :http_options, legacy))
+      [_, _ | _] ->
+        invalid_http_options!("pass only one of :req_http_options and :http_options")
 
-    allowed = [
-      :headers,
-      :connect_options,
-      :inet6,
-      :pool_max_idle_time,
-      :finch,
-      :receive_timeout,
-      :pool_timeout,
-      :max_retries,
-      :request_timeout,
-      :total_timeout
-    ]
-
-    case Keyword.keys(normalized[:http_options]) -- allowed do
-      [] ->
-        normalized
-
-      [option | _] ->
-        invalid_http_options!(
-          "unsupported :req_http_options key #{inspect(option)}. Use :http_options with a Finch adapter"
-        )
+      _ ->
+        opts
     end
   end
 
@@ -1003,14 +1000,45 @@ defmodule ReqLLM.Provider.Options do
       invalid_http_options!(":http_options must be a keyword list or map with atom keys")
     end
 
-    if Keyword.has_key?(entries, :plug) do
-      invalid_http_options!(
-        ":plug cannot intercept Finch requests. Use :http_options with an :adapter"
-      )
-    end
-
+    Enum.each(entries, &validate_http_option!/1)
     entries
   end
+
+  @unsupported_http_keys ~w(timeout request_steps response_steps error_steps steps
+                             finch_request run_finch private into raw decode_body decode_json
+                             retry_log_level retry_log redirect_trusted cache cache_dir)a
+
+  defp validate_http_option!({:adapter, {module, _}}) when is_atom(module), do: :ok
+
+  defp validate_http_option!({:adapter, fun}) when is_function(fun, 1) or is_function(fun, 3),
+    do: :ok
+
+  defp validate_http_option!({:retry, policy})
+       when policy in [false, :safe_transient, :transient, :buffered, :stream, :codex] or
+              is_function(policy, 1) or is_function(policy, 2),
+       do: :ok
+
+  defp validate_http_option!({:plug, _}) do
+    invalid_http_options!(
+      ":plug cannot intercept Finch requests. Use :http_options with an :adapter"
+    )
+  end
+
+  defp validate_http_option!({:adapter, _}) do
+    invalid_http_options!(
+      ":adapter requires a function of arity 1 or 3, or a {module, argument} pair"
+    )
+  end
+
+  defp validate_http_option!({:retry, _}) do
+    invalid_http_options!("invalid :retry policy in :http_options")
+  end
+
+  defp validate_http_option!({key, _}) when key in @unsupported_http_keys do
+    invalid_http_options!("unsupported :http_options key #{inspect(key)}")
+  end
+
+  defp validate_http_option!(_entry), do: :ok
 
   defp normalize_tools(opts) do
     case Keyword.get(opts, :tools) do
@@ -1209,8 +1237,6 @@ defmodule ReqLLM.Provider.Options do
 
   defp log_warnings(warnings) do
     Enum.each(warnings, fn warning ->
-      require Logger
-
       Logger.warning(warning)
     end)
   end

@@ -39,8 +39,18 @@ replacement. A mapping identifies the replacement function. Check the
 [migration guide](../../docs/reference/v2-application-migration.md) before
 changing arguments or activating a stream.
 
-The command exits with a failure for each unresolved comparison. Open
-`tmp/v1-compat/api-differences.tsv` to see all affected declarations.
+The [baseline](../../test/contracts/v1_extensions.txt) completes the application
+and deprecated lists. The command checks this combined inventory against
+the tag. It compares the production package with the
+[exact transport changes](../../test/contracts/v1_transport.txt). A new or
+stale difference fails. The default checkout test uses the same lists.
+Open `tmp/v1-compat/api-differences.tsv` to see all raw differences.
+To fail on the 197 transport changes as well, run
+`REQ_LLM_STRICT_V1=1 bash scripts/compat/run.sh api`.
+
+The production consumer builds a provider, delegates to the default stream
+builder and checks its own path, body and headers. It tests both HTTP option
+names and uses only the shipped `ReqLLM.Test` adapters for these cases.
 
 | Change | Meaning |
 | --- | --- |

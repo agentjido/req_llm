@@ -1,5 +1,39 @@
 # Adding a New Provider
 
+## Migrate a V1 provider
+
+Keep ordinary application calls. Replace `attach/3` with `prepare_request/4`
+for request setup. Replace `encode_body/1` and `build_body/1` with
+`build_body/4`. Replace `decode_response/1` with `decode_response/2`.
+The default implementation uses the OpenAI chat format.
+
+```elixir
+defmodule MyApp.Provider do
+  use ReqLLM.Provider, id: :my_app, default_base_url: "https://provider.example"
+
+  @impl true
+  def build_body(operation, model, input, opts) do
+    Map.put(super(operation, model, input, opts), "client", "my_app")
+  end
+
+  @impl true
+  def attach_stream(model, context, opts, pool) do
+    with {:ok, request} <- super(model, context, opts, pool) do
+      {:ok, %{request | path: "/custom/stream"}}
+    end
+  end
+end
+```
+
+Use `ReqLLM.Providers.register!(MyApp.Provider)` at startup. The macro
+checks obsolete callbacks at compile time. Registration also checks
+manually defined providers. Invalid configuration stops initialization.
+
+Override `attach_stream/4` only for a different Finch stream request.
+It must return `{:ok, %Finch.Request{}}` or `{:error, reason}`. A failure
+stops the stream. Use `ReqLLM.Test.capture/1` with test credentials to
+verify the URL, headers and body. Test the buffered path separately.
+
 ## TL;DR
 
 - Implement a provider module under `lib/req_llm/providers/`, use `ReqLLM.Provider` + `ReqLLM.Provider.Defaults`, and only override what the API actually deviates on.

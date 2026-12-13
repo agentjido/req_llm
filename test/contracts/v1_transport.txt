@@ -1,0 +1,57 @@
+behaviour missing callback ReqLLM.Provider attach/3 build_body/1 decode_response/1 encode_body/1
+behaviour missing callback ReqLLM.Providers.OpenAI.API decode_response/1 encode_body/1
+defaults missing function ReqLLM.Provider.Defaults build_openai_chat_body/1 default_attach/4 default_build_body/1 default_decode_response/1 default_encode_body/1 encode_body_from_map/2
+provider missing function ReqLLM.Providers.Alibaba attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.AlibabaCN attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.AmazonBedrock attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Anthropic attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.AtlasCloud attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Azure attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.CatalogGateway attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Cerebras attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.CheaperInference attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Cohere attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Deepseek attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.ElevenLabs attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.FireworksAI attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.GitHubCopilot attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Google attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.GoogleVertex attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Groq attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Inference attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.LMStudio attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Meta attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Minimax attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Mistral attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.MoonshotAI attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.NearAI attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Ollama attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.OpenAI attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.OpenAICodex attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.OpenRouter attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Reflection attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.StepFun attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.StepFunAI attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Superlinked attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.TypeSafe attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.UberLLM attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.VLLM attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Venice attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.XAI attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Zai attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.ZaiCoder attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.ZaiCodingPlan attach/3 build_body/1 decode_response/1 encode_body/1
+provider missing function ReqLLM.Providers.Zenmux attach/3 build_body/1 decode_response/1 encode_body/1
+driver required callback ReqLLM.Provider decode_response/2
+driver required callback ReqLLM.Providers.OpenAI.API build_body/4 decode_response/2
+specialized missing function ReqLLM.Images.OpenAICompatible decode_response/1
+specialized missing function ReqLLM.Providers.Alibaba.Shared build_body/1 encode_body/1
+specialized missing function ReqLLM.Providers.AmazonBedrock attach_embedding/3
+specialized missing function ReqLLM.Providers.OpenAI.ResponsesAPI build_body/1
+specialized missing function ReqLLM.Providers.OpenAICodex should_retry?/2
+step missing function ReqLLM.Step.Error attach/1
+step missing function ReqLLM.Step.Fixture maybe_attach/3
+step missing function ReqLLM.Step.Retry attach/1 attach/2 should_retry?/2
+step missing function ReqLLM.Step.Telemetry attach/2 attach/3 attach/4
+step missing function ReqLLM.Step.Usage attach/1 attach/2 attach/3
+step missing type ReqLLM.Step.Error api_error/0

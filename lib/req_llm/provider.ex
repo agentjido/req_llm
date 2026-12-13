@@ -574,6 +574,7 @@ defmodule ReqLLM.Provider do
   ]
 
   defmacro __before_compile__(env) do
+    ReqLLM.Provider.Contract.validate_compiled!(env)
     provider_id = Module.get_attribute(env.module, :req_llm_provider_id)
     wire_callback = wire_protocol_callback(env.module)
 

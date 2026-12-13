@@ -1,7 +1,7 @@
 ---
 title: ReqLLM project documentation
 status: current
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-13
 ---
 
 # ReqLLM project documentation
@@ -19,7 +19,9 @@ remain under `../guides/` because the package and HexDocs use those paths.
 - [V2 test consolidation](plans/v2-test-consolidation.md) compares the starting and final
   offline suites and records why work stopped after 105 rounds.
 - [V1.32 compatibility work](plans/v2-api-compatibility.md) records the
-  60 rounds, verification results and unresolved release decisions.
+  first 60 rounds and the original release questions.
+- [V2 provider migration](plans/v2-provider-migration.md) records the next
+  60 rounds, the exact transport changes and the offline checks.
 - [V2 library coverage](plans/v2-unit-coverage.md) shows how to verify 90%
   coverage with unit and mocked tests. It records the source changes and checks.
 - [V2 provider simplification](plans/v2-provider-architecture.md) records the

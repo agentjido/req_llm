@@ -17,6 +17,43 @@ defmodule ReqLLM.TestSupport.V1API do
     end)
   end
 
+  def baseline do
+    extensions =
+      for line <- lines("v1_extensions.txt"),
+          [status, kind, module | names] = String.split(line),
+          name <- names,
+          do: {{module, String.to_existing_atom(kind), name}, String.to_existing_atom(status)}
+
+    Map.new(extensions)
+    |> Map.merge(Map.new(applications(), &{&1, :public}))
+    |> Map.merge(Map.new(exceptions(), fn {key, _} -> {key, :deprecated} end))
+  end
+
+  def facade(inventory) do
+    for {{"ReqLLM", :function, _} = key, status} <- inventory,
+        status != :hidden,
+        into: MapSet.new(),
+        do: key
+  end
+
+  def application_facade do
+    applications() |> Enum.filter(&(elem(&1, 0) == "ReqLLM")) |> MapSet.new()
+  end
+
+  def transport_changes do
+    for line <- lines("v1_transport.txt"),
+        [_group, change, kind, module | names] = String.split(line),
+        name <- names,
+        do: {String.to_existing_atom(change), {module, String.to_existing_atom(kind), name}}
+  end
+
+  def release_errors(differences) do
+    expected = transport_changes()
+
+    Enum.map(differences -- expected, &{:unexpected, &1}) ++
+      Enum.map(expected -- differences, &{:stale, &1})
+  end
+
   defp lines(file) do
     @contracts |> Path.join(file) |> File.read!() |> String.split("\n", trim: true)
   end
@@ -28,6 +65,13 @@ defmodule ReqLLM.TestSupport.V1API do
 
   def inventory(root),
     do: inventory(Path.join(root, "_build/test/lib/req_llm/ebin"), root, ["lib/"])
+
+  def checkout_inventory do
+    inventory(Application.app_dir(:req_llm, "ebin"), Path.expand("../..", __DIR__), [
+      "lib/",
+      "maintainer/lib/"
+    ])
+  end
 
   def packaged_inventory(app) do
     inventory(Path.join(app, "_build/prod/lib/req_llm/ebin"), Path.join(app, "pkg"), [

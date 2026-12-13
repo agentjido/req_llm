@@ -1,0 +1,257 @@
+public task Mix.Tasks.ReqLlm.Billing run/1
+public task Mix.Tasks.ReqLlm.Doctor run/1
+public task Mix.Tasks.ReqLlm.Gen run/1
+public task Mix.Tasks.ReqLlm.Install run/1
+public task Mix.Tasks.ReqLlm.MigrationAudit run/1
+public task Mix.Tasks.ReqLlm.ModelCompat run/1
+public task Mix.Tasks.ReqLlm.ModelSupport run/1
+public task Mix.Tasks.ReqLlm.ProviderDrift run/1
+public task Mix.Tasks.Test.Livebooks run/1
+public type ReqLLM generation_model_input/0 model_input/0 plan_diagnostic/0 static_model_input/0
+public type ReqLLM.Batch record_entry/0 result/0
+optional callback ReqLLM.Batch.Adapter cancel/2 decode_jsonl/2 encode_jsonl/3
+required callback ReqLLM.Batch.Adapter status/2 submit/3
+public type ReqLLM.Batch.Job t/0
+public function ReqLLM.Bedrock.BidiStream child_spec/1 close/1 connect/1 connect/2 done_sending/1 info/1 next_event/1 next_event/2 send_event/2
+public type ReqLLM.Bedrock.BidiStream.Conn t/0
+public function ReqLLM.Bedrock.NovaSonic audio_turn/2 audio_turn/3 close/1 end_audio/1 finish/1 next/1 next/2 send_audio/2 send_audio/3 start/0 start/1 start/2 start_audio/1 start_audio/2
+public type ReqLLM.Bedrock.NovaSonic.Session t/0
+required callback ReqLLM.Cache delete/2 generate_key/3 get/2 put/4
+public function ReqLLM.Cache cache_opts/1 fetch/4 fetch/5 request_opts/1 store/3 stream_response/3
+public type ReqLLM.Cache request/0
+public function ReqLLM.Compatibility.Evidence annotate_declarations/1 annotate_declarations/2 canonical_json/1 classify_failure/1 default_path/0 failure_layers/0 fixture_surface/4 freshness_days/0 load!/0 load!/1 load!/2 load/0 load/1 load/2 migrate/1 migrate/2 model_surface_statuses/2 model_surface_statuses/3 record/4 record/5 resolve_surfaces/2 schema_version/0 support_status/3 support_status/4 write!/2
+public type ReqLLM.Compatibility.Evidence tier/0
+public function ReqLLM.Compatibility.ProviderDrift default_config_path/0 evidence/2 failures?/1 load_config!/0 load_config!/1 load_config!/2 markdown/1 plan/1 plan/2 report/2 report/3 run/2 run/3 validate_config!/2 write_report!/3
+public function ReqLLM.Compatibility.ScenarioCatalog baseline_scenarios/1 capabilities/0 fetch_scenario!/1 fetch_scenario/1 fixture!/1 fixture!/2 fixtures/1 model_compat_scenarios_for_capability/2 operation_defaults/2 operation_routes/0 operation_test_file/2 operations/0 routes/0 scenario_test_file/2 scenarios/0 scenarios_for_capability/1 test_file/2 test_file/3
+public type ReqLLM.Compatibility.ScenarioCatalog capability/0 operation/0 route/0 scenario/0
+public function ReqLLM.Compatibility.SupportReference render/1 render/2 rows/1 rows/2
+public type ReqLLM.Context prompt/0 t/0
+public function ReqLLM.Debug enabled?/0 info/1 info/2 log/1 log/2
+public macro ReqLLM.Debug dbug/1 dbug/2
+public function ReqLLM.Doctor exit_status/1 run/0 run/1
+public type ReqLLM.Doctor check/0 result/0 status/0
+public function ReqLLM.Error splode_error?/2 traverse_errors/2 unwrap!/1 unwrap!/2 validation_error/2 validation_error/3
+public type ReqLLM.Error class/0 class_module/0 error_class/0 t/0
+public function ReqLLM.Error.API exception/0 exception/1 message/1
+public function ReqLLM.Error.API.JSONDecode exception/0 exception/1
+public function ReqLLM.Error.API.Request exception/0 exception/1
+public function ReqLLM.Error.API.Response exception/0 exception/1
+public function ReqLLM.Error.API.SchemaValidation exception/0 exception/1
+public function ReqLLM.Error.API.Stream exception/0 exception/1
+public function ReqLLM.Error.API.Timeout exception/0 exception/1
+public type ReqLLM.Error.API.Timeout kind/0 t/0
+public function ReqLLM.Error.Invalid exception/0 exception/1 message/1
+public function ReqLLM.Error.Invalid.Capability exception/0 exception/1
+public function ReqLLM.Error.Invalid.Content exception/0 exception/1
+public function ReqLLM.Error.Invalid.Message exception/0 exception/1
+public function ReqLLM.Error.Invalid.MessageList exception/0 exception/1
+public function ReqLLM.Error.Invalid.NotImplemented exception/0 exception/1
+public function ReqLLM.Error.Invalid.Parameter exception/0 exception/1
+public function ReqLLM.Error.Invalid.Provider exception/0 exception/1
+public type ReqLLM.Error.Invalid.Provider t/0
+public function ReqLLM.Error.Invalid.Provider.NotImplemented exception/0 exception/1
+public type ReqLLM.Error.Invalid.Provider.NotImplemented t/0
+public function ReqLLM.Error.Invalid.ProviderFileReference exception/0 exception/1
+public type ReqLLM.Error.Invalid.ProviderFileReference t/0
+public function ReqLLM.Error.Invalid.Role exception/0 exception/1
+public function ReqLLM.Error.Invalid.Schema exception/0 exception/1
+public function ReqLLM.Error.Unknown exception/0 exception/1 message/1
+public function ReqLLM.Error.Unknown.Unknown exception/0 exception/1
+public function ReqLLM.Error.Validation exception/0 exception/1 message/1
+public function ReqLLM.Error.Validation.Error exception/0 exception/1
+public type ReqLLM.Error.Validation.Error t/0
+public type ReqLLM.Evaluation state/0
+required callback ReqLLM.FinchRequestAdapter call/1
+public function ReqLLM.Images.OpenAICompatible build_generation_body/1 decode_response/1 decode_stream_event/2 edit_image_form_multipart/1 gpt_image_model?/1 image_context/2 image_edit?/1 media_type_for_output_format/1 path/1 request_option_keys/0 stream_generation_body/3 stream_request_headers/2 translate_options/2 validate_options/1 validate_stream_options/1
+public type ReqLLM.Keys key_source/0
+public function ReqLLM.Kino result/1 view/1
+public type ReqLLM.Kino form/0
+public function ReqLLM.Kino.Comparison new/1 new/2
+public type ReqLLM.Kino.Comparison row/0
+public function ReqLLM.Kino.Image new/1 new/2
+public function ReqLLM.Kino.ModelPicker new/1 new/2 provider_input/0 provider_input/1 read/1 request_options/1 view/1
+public type ReqLLM.Kino.ModelPicker operation/0 provider/0 t/0
+public function ReqLLM.Kino.Prompt new/1 new/2
+public type ReqLLM.Message t/0
+public type ReqLLM.Message.ContentPart t/0
+public type ReqLLM.Message.ReasoningDetails t/0
+public function ReqLLM.Migration audit/0 audit/1 audit/2 deprecations/0 exit_status/1 format_human/1 ledger/0 migration_checks/0
+public type ReqLLM.Migration report/0
+public function ReqLLM.ModelHelpers adaptive_thinking_required?/1 anthropic_thinking_off?/1 anthropic_thinking_off_type/1 anthropic_thinking_types/1 chat?/1 json_native?/1 json_schema?/1 json_strict?/1 list_helpers/0 reasoning_enabled?/1 streaming_text?/1 streaming_tool_calls?/1 tools_enabled?/1 tools_parallel?/1 tools_streaming?/1 tools_strict?/1 with_anthropic_effort_metadata/1
+public type ReqLLM.OCR ocr_result/0
+public function ReqLLM.OpenAI.Realtime close/1 connect/0 connect/1 connect/2 next_event/1 next_event/2 next_projected_event/1 next_projected_event/2 next_projected_event/3 project_event/1 project_event/2 response_create/1 response_create/2 send_event/2 session_update/2
+public function ReqLLM.OpenAI.Realtime.Event portable?/1 terminal?/1
+public type ReqLLM.OpenAI.Realtime.Event t/0
+public type ReqLLM.OpenAI.Realtime.Session t/0
+public function ReqLLM.OpenAI.Responses close/1 connect/1 connect/2 next_event/1 next_event/2 response_create/2 steer/3 with_reasoning_effort/2
+public function ReqLLM.OpenAI.Responses.Background cancel/1 cancel/2 retrieve/1 retrieve/2 submit/2 submit/3
+public type ReqLLM.OpenAI.Responses.Session t/0
+public function ReqLLM.OpenTelemetry attach/0 attach/1 attach/2 available?/0 available?/1 detach/0 detach/1 events/0 prune_stale_spans/1 prune_stale_spans/2 span_name/1
+public type ReqLLM.OpenTelemetry attach_opt/0 content_mode/0
+optional callback ReqLLM.OpenTelemetry.Adapter end_span_at/3 metrics_available?/0 record_histogram/2 start_child_span/5
+required callback ReqLLM.OpenTelemetry.Adapter add_event/4 available?/0 end_span/2 set_attributes/3 set_status/4 start_span/3
+public function ReqLLM.OpenTelemetry.Attributes cost_breakdown/1 error_status/1 error_type/1 exception/1 exception_event/1 input_tokens/1 present/1 provider_name/1 request_model/1 start/1 streaming_ttfc_seconds/1 terminal/1
+public function ReqLLM.OpenTelemetry.Content input_messages/1 output_messages/1 request_attributes/1 request_event_attributes/1 response_attributes/1 response_event_attributes/1 system_instructions/1 tool_definitions/1
+public function ReqLLM.OpenTelemetry.Metrics duration_boundaries/0 exception/2 stop/2 token_boundaries/0
+public type ReqLLM.OpenTelemetry.Metrics histogram_record/0
+public function ReqLLM.OpenTelemetry.SemConv operation_name/1 output_type/1 provider_name/1 span_name/2
+public function ReqLLM.OpenTelemetry.Shared content_mode/1 error_message/1 merge_langfuse/3
+public type ReqLLM.OpenTelemetry.Shared content_mode/0
+public type ReqLLM.Output contract/0 output_type/0 repair_callback/0 runtime_config/0 t/0 validation_policy/0
+public type ReqLLM.Output.Result repair/0 source/0 t/0 validation_error/0
+public type ReqLLM.ParamTransform key/0 step/0 value/0
+public function ReqLLM.PricingContext from_anthropic/2 from_anthropic/3 from_anthropic/4 from_openai/2 from_openai/3
+optional callback ReqLLM.Provider attach_in_process_stream/3 attach_stream/4 batch_adapter/0 build_body/1 credential_missing?/1 decode_stream_event/2 decode_stream_event/3 default_env_key/0 evaluation_protocols/0 extract_usage/2 flush_stream_state/2 init_stream_state/1 normalize_max_tokens_default/3 normalize_model_id/1 oauth_provider_id/0 parse_stream_protocol/2 refresh_oauth_credentials/2 stream_protocol_parser/2 stream_transport/2 thinking_constraints/0 tool_call_id_policy/3 translate_options/3
+required callback ReqLLM.Provider attach/3 decode_response/1 encode_body/1 prepare_request/4
+public function ReqLLM.Provider get!/1 parse_stream_protocol/2
+public type ReqLLM.Provider operation/0
+public function ReqLLM.Provider.ChunkAccumulator finalize_annotations/1 finalize_content_parts/1 finalize_finish_reason/1 finalize_logprobs/1 finalize_message/1 finalize_ordered_content/1 finalize_ordered_content/2 finalize_reasoning_details/1 finalize_text/1 finalize_thinking/1 finalize_tool_calls_for_response/1 finalize_usage/1 new/0 ordered_content?/1 push/2 reduce/2
+public type ReqLLM.Provider.ChunkAccumulator content_event/0 t/0 text_boundary/0 tool_call_record/0
+public function ReqLLM.Provider.Defaults build_openai_chat_body/1 decode_response_body_openai_format/2 default_attach/4 default_attach_stream/5 default_build_body/1 default_decode_response/1 default_decode_stream_event/2 default_display_name/1 default_encode_body/1 default_extract_usage/2 default_translate_options/3 encode_body_from_map/2 encode_context_to_openai_format/2 encode_context_to_openai_format/3 extra_option_keys/1 fetch_api_key_and_extra_options/3 filter_req_opts/1 finch_option/1 finch_option/2 media_type_to_extension/1 merge_finch_options/1 merge_finch_options/2 normalize_openai_annotations/1 prepare_chat_request/4 prepare_embedding_request/4 prepare_json_schema_object_request/4 prepare_json_schema_object_request/5 prepare_object_request/4 prepare_request/5 prepare_speech_request/4 prepare_transcription_request/4 validate_image_only_attachments/1
+public macro ReqLLM.Provider.Defaults __using__/1
+public function ReqLLM.Provider.Defaults.ResponseBuilder build_content_parts/3 normalize_tool_calls/1
+public function ReqLLM.Provider.InProcessStream new/1 new/2
+public type ReqLLM.Provider.InProcessStream t/0
+required callback ReqLLM.Provider.ResponseBuilder build_response/3
+public function ReqLLM.Provider.ResponseBuilder for_model/1
+public type ReqLLM.Provider.ResponseBuilder chunks/0 metadata/0 opts/0
+public function ReqLLM.Provider.Utils ensure_parsed_body/1 extract_custom_headers/1 maybe_put/3 maybe_put_json_content_type/1 maybe_put_skip/4 presence/1 present_env/1 sanitize_url/1 stringify_keys/1 stringify_keys_deep/1
+public function ReqLLM.ProviderFileReference fetch/1 metadata_path/0 owned?/1 redacted/1
+public type ReqLLM.ProviderFileReference t/0
+public function ReqLLM.Providers get!/1 get/1 get_env_key/1 initialize/0 list/0 register!/1 register/1 unregister/1
+public function ReqLLM.Providers.Alibaba attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Alibaba.Shared attach_stream/5 build_body/1 dashscope_keys/0 encode_body/1 prepare_request/5 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.AlibabaCN attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.AmazonBedrock attach/3 attach_embedding/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 pre_validate_options/3 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3 wrap_response/1
+public function ReqLLM.Providers.AmazonBedrock.AWSEventStream create_stream/0 create_stream/1 parse_binary/1
+public function ReqLLM.Providers.AmazonBedrock.Anthropic extract_usage/2 format_request/3 mantle_headers/1 parse_response/2 parse_stream_chunk/2 preserve_inference_profile?/1 supports_converse_tool_choice?/0
+public function ReqLLM.Providers.AmazonBedrock.Batch cancel/2 status/2 submit/3
+public function ReqLLM.Providers.AmazonBedrock.Cohere embedding_request_schema/0 embedding_response_schema/0 format_embedding_request/3 parse_embedding_response/1
+public function ReqLLM.Providers.AmazonBedrock.Converse decode_stream_event/2 flush_stream_state/1 format_request/3 init_stream_state/0 parse_response/2 parse_stream_chunk/2
+public function ReqLLM.Providers.AmazonBedrock.Meta extract_usage/2 format_llama_prompt/1 format_request/3 normalize_tool_schema/1 parse_response/2 parse_stream_chunk/2 supports_converse_tool_choice?/0
+public function ReqLLM.Providers.AmazonBedrock.OpenAI extract_usage/2 format_request/3 parse_response/2 parse_stream_chunk/2 supports_converse_tool_choice?/0
+public function ReqLLM.Providers.AmazonBedrock.PromptCache apply_converse/3 checkpoint/1 checkpoint?/1 explicit_checkpoint/1 resolve/1 to_anthropic_opts/1
+public type ReqLLM.Providers.AmazonBedrock.PromptCache config/0
+public function ReqLLM.Providers.AmazonBedrock.Response unwrap_stream_chunk/1
+public type ReqLLM.Providers.AmazonBedrock.Response t/0
+public function ReqLLM.Providers.AmazonBedrock.Responses decode_stream_event/3 extract_usage/2 format_request/3 parse_response/2
+public function ReqLLM.Providers.AmazonBedrock.STS assume_role/1 parse_credentials/1
+public function ReqLLM.Providers.Anthropic attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 map_reasoning_effort_to_budget/1 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 tool_to_anthropic_format/1 translate_options/3
+public function ReqLLM.Providers.Anthropic.AdapterHelpers enforce_strict_schema_requirements/1 extract_and_set_object/1 extract_object_from_text/2 extract_stub_tools_from_messages/1 maybe_add_output_config/2 maybe_add_output_format/4 maybe_add_param/3 maybe_add_thinking/2 prepare_structured_output_context/2 strict_json_schema/1 strip_constraints_recursive/1 structured_output_mode/1
+public function ReqLLM.Providers.Anthropic.Context encode_request/2
+public function ReqLLM.Providers.Anthropic.PlatformReasoning add_reasoning_to_additional_fields/2 add_reasoning_to_additional_fields/3 maybe_add_effort_to_additional_fields/3 maybe_clean_thinking_after_translation/2 move_fields/1 prepare_adaptive_options/3
+public function ReqLLM.Providers.Anthropic.Response decode_response/2 decode_stream_event/2
+public function ReqLLM.Providers.AtlasCloud attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Azure attach/3 attach_stream/4 base_url/0 build_body/1 credential_missing?/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 init_stream_state/1 pre_validate_options/3 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 thinking_constraints/0 translate_options/3
+public function ReqLLM.Providers.Azure.Anthropic decode_stream_event/2 decode_stream_event/3 extract_usage/2 flush_stream_state/1 format_embedding_request/3 format_request/3 init_stream_state/0 maybe_clean_thinking_after_translation/2 parse_response/3 pre_validate_options/3
+public function ReqLLM.Providers.Azure.OpenAI decode_stream_event/2 extract_usage/2 format_embedding_request/3 format_request/3 parse_response/3 pre_validate_options/3
+public function ReqLLM.Providers.Azure.ResponsesAPI decode_stream_event/2 decode_stream_event/3 extract_usage/2 format_compact_request/3 format_embedding_request/3 format_request/3 parse_response/3
+public function ReqLLM.Providers.CatalogGateway attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 streaming_http/3 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Cerebras attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.CheaperInference attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.CloudflareWorkersAI.Clairic extract/3 extract/4
+public function ReqLLM.Providers.Cohere attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Deepseek attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.ElevenLabs attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.FireworksAI attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 pre_validate_options/3 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.GitHubCopilot attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Google attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 pre_validate_options/3 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Google.CachedContent create/1 delete/1 get/1 list/1 update/1
+public function ReqLLM.Providers.Google.InteractionsAPI cancel/1 cancel/2 delete/1 delete/2 get/1 get/2 stream/1 stream/2 wait/1 wait/2
+public function ReqLLM.Providers.GoogleVertex attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 pre_validate_options/3 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.GoogleVertex.Anthropic decode_stream_event/2 decode_stream_event/3 extract_usage/2 flush_stream_state/2 format_request/3 init_stream_state/0 maybe_clean_thinking_after_translation/2 parse_response/3 pre_validate_options/3
+public function ReqLLM.Providers.GoogleVertex.Auth fetch_access_token/1 fetch_access_token/2 get_access_token/1
+public function ReqLLM.Providers.GoogleVertex.Gemini decode_stream_event/2 extract_usage/2 format_request/3 parse_response/3
+public function ReqLLM.Providers.GoogleVertex.OpenAICompat decode_stream_event/2 extract_usage/2 format_request/3 parse_response/3
+public function ReqLLM.Providers.GoogleVertex.TokenCache child_spec/1 clear_all/0 get_or_refresh/1 get_or_refresh/2 invalidate/1 start_link/1
+public function ReqLLM.Providers.Groq attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 decode_stream_event/3 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 flush_stream_state/2 init_stream_state/1 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Inference attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.LMStudio attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 display_name/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Meta attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 pre_validate_options/3 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Meta.Llama extract_usage/1 format_llama_prompt/1 format_request/1 format_request/2 parse_response/2 parse_stop_reason/1
+public function ReqLLM.Providers.Minimax attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 pre_validate_options/3 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3 video_api_mod/1
+public function ReqLLM.Providers.Minimax.VideoAPI base_url/0 query_path/1
+public function ReqLLM.Providers.Minimax.VideoAPIV1 base_url/0 query_path/1 retrieve_path/1 upload_path/0
+public function ReqLLM.Providers.Mistral attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.MoonshotAI attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.NearAI attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Ollama attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.OpenAI attach/3 attach_stream/4 attach_websocket_stream/3 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 start_responses_session/1 start_responses_session/2 supported_provider_options/0 translate_options/3
+optional callback ReqLLM.Providers.OpenAI.API attach_websocket_stream/3 path/1
+required callback ReqLLM.Providers.OpenAI.API attach_stream/4 decode_response/1 decode_stream_event/2 encode_body/1 path/0
+public function ReqLLM.Providers.OpenAI.AdapterHelpers add_parallel_tool_calls/3 add_response_format/2 add_strict_to_tools/1 add_token_limits/3 codex_model?/1 deepseek_model?/1 ensure_all_properties_required/1 gpt41_model?/1 gpt4o_model?/1 gpt5_model?/1 gpt5_pro_model?/1 gpt6_astra_model?/1 gpt6_model?/1 o_series_model?/1 reasoning_model?/1 required_reasoning_model?/1 responses_model?/1 search_preview_model?/1 translate_tool_choice_format/1
+public function ReqLLM.Providers.OpenAI.Files delete!/1 delete!/2 delete/1 delete/2 list!/0 list!/1 list/0 list/1 retrieve!/1 retrieve!/2 retrieve/1 retrieve/2 upload!/1 upload!/2 upload/1 upload/2
+public type ReqLLM.Providers.OpenAI.Files source/0
+public type ReqLLM.Providers.OpenAI.Files.Page t/0
+public function ReqLLM.Providers.OpenAI.ImagesAPI attach_stream/4 edit_image_form_multipart/1
+public function ReqLLM.Providers.OpenAI.ParamProfiles steps_for/2 steps_for/3
+public type ReqLLM.Providers.OpenAI.ParamProfiles profile_name/0
+public function ReqLLM.Providers.OpenAI.ResponsesAPI build_body/1 build_compact_body/3 build_compact_body/4 compact_path/0 decode_stream_event/3 init_stream_state/0
+public function ReqLLM.Providers.OpenAICodex account_id_from_token/1 attach/3 attach_stream/4 attach_websocket_stream/3 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 should_retry?/2 start_responses_session/1 start_responses_session/2 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.OpenRouter attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Reflection attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 display_name/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.StepFun attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.StepFunAI attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Superlinked attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.TypeSafe attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.UberLLM attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.VLLM attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Venice attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 translate_options/3
+public function ReqLLM.Providers.XAI attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 determine_output_mode/2 encode_body/1 extract_usage/2 pre_validate_options/3 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 supports_native_structured_outputs?/1 supports_strict_tools?/1 translate_options/3
+public function ReqLLM.Providers.Zai attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.ZaiCoder attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.ZaiCodingPlan attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public function ReqLLM.Providers.Zenmux attach/3 attach_stream/4 base_url/0 build_body/1 decode_response/1 decode_stream_event/2 default_base_url/0 default_env_key/0 encode_body/1 extract_usage/2 prepare_request/4 provider_extended_generation_schema/0 provider_id/0 provider_schema/0 supported_provider_options/0 translate_options/3
+public type ReqLLM.RerankResponse result_item/0 t/0
+public type ReqLLM.Response call_metadata/0 classify_result/0 t/0
+public type ReqLLM.Response.OutputItem channel/0 t/0
+public type ReqLLM.Response.Stream summary/0
+required callback ReqLLM.Router resolve/2
+public type ReqLLM.Router t/0
+public type ReqLLM.Router.Request routing_context/0 t/0
+required callback ReqLLM.Schema.EvictionStrategy select_victim/1
+public type ReqLLM.Schema.EvictionStrategy entry/0
+public type ReqLLM.Speech.DetailedResult call_metadata/0 t/0
+public type ReqLLM.Speech.Result t/0
+public function ReqLLM.Step.Error attach/1
+public type ReqLLM.Step.Error api_error/0
+public function ReqLLM.Step.Fixture maybe_attach/3
+public function ReqLLM.Step.Retry attach/1 attach/2 should_retry?/2
+public function ReqLLM.Step.Telemetry attach/2 attach/3 attach/4
+public function ReqLLM.Step.Usage attach/1 attach/2 attach/3
+public type ReqLLM.StreamChunk chunk_type/0 t/0
+public function ReqLLM.StreamEvent new/1 new/2 new/3 output?/1 schema/0 terminal?/1 types/0
+public type ReqLLM.StreamEvent event_type/0 t/0
+public type ReqLLM.StreamResponse classify_result/0 t/0
+public function ReqLLM.StreamResponse.MetadataHandle await/1 await/2 child_spec/1 start_link/1 stop/1
+public type ReqLLM.StreamResponse.MetadataHandle t/0
+public function ReqLLM.StreamServer attach_http_task/2 await_metadata/1 await_metadata/2 cancel/1 child_spec/1 http_event/2 next/1 next/2 set_fixture_context/3 set_telemetry_context/2 start_link/1
+public type ReqLLM.StreamServer server/0 status/0
+public function ReqLLM.Streaming start_stream/3 start_stream/4
+public function ReqLLM.Streaming.FinchClient start_stream/5 start_stream/6
+public function ReqLLM.Streaming.Fixtures.HTTPContext from_finch_request/1 new/3 update_response/3
+public type ReqLLM.Streaming.Fixtures.HTTPContext t/0
+public function ReqLLM.Streaming.Retry stream/5 stream/6
+public type ReqLLM.Streaming.Retry callback/0 callback_acc/0 stream_fun/0
+public function ReqLLM.Streaming.SSE accumulate_and_parse/2 flush/1 parse_sse_binary/1 parse_sse_stream/1 process_sse_event/1
+public type ReqLLM.Streaming.SSE parser_state/0
+public function ReqLLM.Telemetry emit_token_usage/2 emit_token_usage/3 events/0 exception_request/2 exception_request/3 experimental_events/0 new_context/2 new_context/3 observe_response/2 observe_stream_chunk/2 put_request_context/2 put_response_context/2 put_server_from_source/2 reasoning_metadata/1 reasoning_metadata/2 request_context/1 request_context_key/0 request_metadata/2 stable_events/0 start_request/2 stop_request/2 stop_request/3 usage_from_response/1
+public type ReqLLM.Telemetry context/0 lifecycle_mode/0 payload_mode/0 reasoning_contract/0 transport/0
+public function ReqLLM.Telemetry.OpenTelemetry request_exception/1 request_exception/2 request_start/1 request_start/2 request_stop/1 request_stop/2 tool_spans/1 tool_spans/2
+public type ReqLLM.Telemetry.OpenTelemetry content_mode/0 metric_record/0 otel_event/0 request_start_stub/0 request_terminal_stub/0 span_status/0 tool_span_stub/0
+public function ReqLLM.Telemetry.RequestOptions extract/2
+required callback ReqLLM.Telemetry.RequestSource server/1
+public function ReqLLM.Telemetry.RequestSource server/1
+public type ReqLLM.Telemetry.RequestSource t/0
+public type ReqLLM.Tool callback/0 callback_fun/0 callback_mfa/0 t/0 tool_opts/0
+public type ReqLLM.ToolCall resolution/0 resolution_state/0 t/0
+public function ReqLLM.ToolCallIdCompat apply_body/5 apply_body_with_policy/2 apply_body_with_policy/3 apply_context/5 apply_context_with_policy/2 apply_context_with_policy/3
+public type ReqLLM.ToolCallIdCompat mode/0 policy/0
+public function ReqLLM.ToolResult explicit_content?/1 metadata_key/0 output_from_message/1 put_message_metadata/2 put_output_metadata/2 schema/0
+public type ReqLLM.ToolResult t/0
+public type ReqLLM.Transcription.DetailedResult call_metadata/0 t/0
+public type ReqLLM.Transcription.Result segment/0 t/0
+public type ReqLLM.Usage.ProviderCost t/0
+public type ReqLLM.Video file_id/0
+public type ReqLLM.Video.File t/0
+public type ReqLLM.Video.Task t/0

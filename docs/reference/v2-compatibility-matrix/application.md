@@ -1,7 +1,7 @@
 ---
 title: V1 application compatibility check
 status: candidate
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-13
 ---
 
 # V1 application compatibility check
@@ -14,7 +14,7 @@ a consumer before an upgrade.
 ## Scope
 
 This check used V1.32.0 (`d1acc6d2`), V1 main (`cfae953f`) and the local
-V2 changes on top of `f015a267`. Each build used Elixir 1.20.5, OTP 29 and
+V2 changes on top of `9cc44baf`. Each build used Elixir 1.20.5, OTP 29 and
 its own locked dependencies. The comparison runs offline.
 
 ### Application functions
@@ -50,8 +50,8 @@ now implements `ReqLLM.Telemetry.RequestSource` for a custom struct and
 dispatches to the implementation after protocol consolidation.
 
 The [release check](public-api-invariant.md) includes functions, callbacks,
-types and tasks. The [review by contract](../../plans/v2-api-compatibility.md)
-identifies the 197 remaining differences. None have an approved exception.
+types and tasks. The [provider migration](../../plans/v2-provider-migration.md)
+records the 197 changes separately from deprecated application calls.
 
 Also check optional Dotenvy and WebSockex dependencies, telemetry transport
 matches, cache settings and direct use of Req. A clean consumer without
@@ -65,9 +65,9 @@ WebSocket success branch. The application checks exercise HTTP and SSE.
 | Decoding | 2,656 comparable responses matched V1 main. The 2,704 inputs also included 28 error results and 20 exceptions. |
 | Public streaming | 449 responses matched V1 main exactly in the selected fields. Six Google responses returned one copy of the same tool payload. Two errors and one process exit also occurred on both V1 builds. |
 | Local HTTP | All 64 calls per build matched across all three builds. The 32 requests per build with a V1 custom header sent that header exactly once. |
-| Packaged application | 31 tests passed with the local Hex archive and no repository HTTP test adapter. |
-| Public API | 31 shared tests passed on each version. The V1 self-check passed. The V2 release check failed on 194 missing declarations and three new mandatory callbacks. |
-| V2 suites | 7,055 default tests passed with 68 excluded. The replay run passed 206 cases and skipped 19. The unit run passed 6,311 tests and covered 23,139 of 25,679 executable lines in 342 files under `lib/` (90.11%). |
+| Packaged application | 44 tests passed with the extracted archive, an external provider and no repository HTTP test adapter. |
+| Public API | 31 shared tests passed on each version. The V1 self-check passed. The package check matched exactly 194 missing transport declarations and three new mandatory callbacks. |
+| V2 suites | 7,075 default tests passed with 68 excluded. The replay run passed 206 cases and skipped 19. The unit run passed 6,329 tests and covered 23,235 of 25,767 executable lines in 344 files under `lib/` (90.17%). |
 
 The decoder and public stream checks overlap. A matching failure remains an
 unverified success path. The comparison does not establish complete error,

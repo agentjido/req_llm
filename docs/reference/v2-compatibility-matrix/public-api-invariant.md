@@ -1,15 +1,17 @@
 ---
 title: V1 to V2 public API invariant
-status: proposed
-last-reviewed: 2026-12-12
+status: current
+last-reviewed: 2026-12-13
 ---
 
 # V1 to V2 public API invariant
 
-**Change only the ReqLLM version. Every application and extension that uses
-the protected V1.32.0 API must still compile and run without edits. For the
-same inputs, configuration and provider events, it must observe the same
-contract. Only the 25 listed deprecated signatures may disappear.**
+**Keep the application API.** Preserve all 399 non-deprecated application
+signatures, including the 83 on `ReqLLM`. No new public function belongs on
+`ReqLLM` in this migration. The 25 deprecated signatures have exact
+replacements. The provider interface can change. The
+[transport list](../../../test/contracts/v1_transport.txt) identifies
+each change by kind and signature. It cannot excuse an application removal.
 
 ## Define the baseline once
 
@@ -25,14 +27,15 @@ Identify each declaration by **module, kind, name and arity**. Expand default
 arguments. Keep functions, macros, callbacks and types separate. A function
 cannot satisfy a callback. A new arity cannot satisfy an old one.
 
-Let `P1` be the V1 public declarations, `P2` the candidate declarations and
-`E` the approved exceptions. Require all three conditions.
+Use three separate checks.
 
-1. Every entry in `E` has a V1 deprecation and a named replacement.
-2. `P1 − P2 ⊆ E`. An unlisted removal fails the check. An addition must leave
-   existing calls and extensions valid, including imports and optional callbacks.
-3. Every retained V1 contract passes the same consumer and behavior tests
-   on both builds. A new required dependency, callback or option is a break.
+1. Check the [application signatures](../../../test/contracts/v1_application_api.txt)
+   and all replacements. Each must remain public.
+2. Check the [deprecated signatures](../../../test/contracts/v1_deprecated.txt)
+   against the V1 tag. Only V1 deprecations belong in this list.
+3. Compare all other declarations. Require exactly the reviewed missing
+   members and newly required callbacks. A new, hidden or stale difference
+   fails. Do not exclude a whole module. Test behavior separately.
 
 ## Exact exceptions for deprecated functions
 
@@ -73,7 +76,8 @@ run on both versions in the release check.
 
 ## Verify behavior
 
-Compile unchanged V1 application and extension examples against both packages.
+Run shared application examples on both versions. Compile a migrated provider
+in a separate V2 application. Check that obsolete providers fail clearly.
 Compare offline recordings and local HTTP calls. Check valid and invalid
 inputs, option defaults and precedence, struct fields and encoding, return
 and error values, exceptions, stream order and completion, tool identity,
@@ -87,11 +91,10 @@ the V1 contract for any correction to erroneous V1 behavior.
 
 ## Current decision
 
-**V2 fails the release check.** The [application check](application.md)
-passes for 399 non-deprecated signatures in 31 modules. The
-[release test](../../../scripts/compat/api.exs) compares 1,975 declarations
-from V1.32.0 with 1,956 from the extracted V2 package. It verifies the 25
-exceptions and all replacement functions.
+The [application check](application.md) protects the 399 signatures.
+The [release test](../../../scripts/compat/api.exs) checks all 1,975
+V1.32.0 declarations against the extracted V2 package. The current review
+permits 194 missing transport declarations and three required callbacks.
 
 | Candidate | Missing | Hidden | New mandatory callbacks | Total differences |
 | --- | ---: | ---: | ---: | ---: |
@@ -99,12 +102,12 @@ exceptions and all replacement functions.
 | Round 20 | 280 | 0 | 3 | 283 |
 | Rounds 40 and 60 | 194 | 0 | 3 | 197 |
 
-Keep [the dependency check](../../../test/contracts/no_req_dependency_contract_test.exs)
-unchanged. The owner directed that V1 contracts which conflict with this
-check stay open. [The review](../../plans/v2-api-compatibility.md) accounts
-for every open row. It does not permit any additional exception.
-Run `bash scripts/compat/run.sh api` to generate the exact list. Enable
-this command in CI only after it passes.
+Keep the [dependency check](../../../test/contracts/no_req_dependency_contract_test.exs).
+The [provider migration](../../plans/v2-provider-migration.md) explains each group.
+The [fast test](../../../test/contracts/v1_transport_test.exs) runs in the default
+suite. Use `bash scripts/compat/run.sh api` for the package check. Set
+`REQ_LLM_STRICT_V1=1` to require zero transport differences. This stricter
+comparison still fails on the 197 reviewed changes.
 
 A matching declaration can still have incompatible behavior. For example,
 `Provider.prepare_request/4` returns a `ReqLLM.HTTP.Request` in V2 where

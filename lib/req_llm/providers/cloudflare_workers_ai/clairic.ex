@@ -62,7 +62,7 @@ defmodule ReqLLM.Providers.CloudflareWorkersAI.Clairic do
   API token as `:api_key`, or let `ReqLLM.Keys` resolve the token for
   `:cloudflare_workers_ai`. The HTTP controls are `:base_url`,
   `:receive_timeout`, `:total_timeout`, `:max_retries`, and
-  `:http_options`. The legacy name `:req_http_options` accepts only the supported V1 subset.
+  `:http_options`. The alias `:req_http_options` accepts the same options and emits a warning.
   """
   @spec extract(String.t(), String.t(), map(), keyword()) ::
           {:ok, Response.t()} | {:error, Exception.t()}

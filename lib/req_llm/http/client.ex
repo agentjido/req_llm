@@ -469,13 +469,21 @@ defmodule ReqLLM.HTTP.Client do
             execute_finch_buffered(request)
 
           {module, arg} when is_atom(module) ->
-            normalize_buffered_adapter_result(module.request(request, arg), request.body)
+            if Code.ensure_loaded?(module) and function_exported?(module, :request, 2) do
+              normalize_buffered_adapter_result(module.request(request, arg), request.body)
+            else
+              {:error, Parameter.exception(parameter: ":adapter module must implement request/2")}
+            end
 
           fun when is_function(fun, 1) ->
             normalize_buffered_adapter_result(fun.(request), request.body)
 
-          other ->
-            {:error, Parameter.exception(parameter: "Invalid :adapter option: #{inspect(other)}")}
+          _other ->
+            {:error,
+             Parameter.exception(
+               parameter:
+                 "Invalid :adapter option. Expected a function of arity 1 or a {module, argument} pair"
+             )}
         end
 
       {:error, reason} ->
@@ -496,6 +504,13 @@ defmodule ReqLLM.HTTP.Client do
 
   defp normalize_buffered_adapter_result({:error, reason}, body) do
     {:error, wrap_request_error(reason, body)}
+  end
+
+  defp normalize_buffered_adapter_result(_, _) do
+    {:error,
+     Parameter.exception(
+       parameter: "Invalid :adapter result. Return {:ok, response} or {:error, reason}"
+     )}
   end
 
   defp execute_finch_buffered(request) do
@@ -677,17 +692,25 @@ defmodule ReqLLM.HTTP.Client do
             execute_finch_stream(request, prebuilt_finch_req, state, ctx.deadline)
 
           {module, arg} when is_atom(module) ->
-            module.stream(request, arg, state, &stream_event_reducer/2)
-            |> finalize_stream_result()
+            if Code.ensure_loaded?(module) and function_exported?(module, :stream, 4) do
+              module.stream(request, arg, state, &stream_event_reducer/2)
+              |> finalize_stream_result()
+            else
+              {:transport_error,
+               Parameter.exception(parameter: ":adapter module must implement stream/4"), false,
+               nil}
+            end
 
           fun when is_function(fun, 3) ->
             fun.(request, state, &stream_event_reducer/2)
             |> finalize_stream_result()
 
-          other ->
+          _other ->
             {:transport_error,
-             Parameter.exception(parameter: "Invalid :adapter option: #{inspect(other)}"), false,
-             nil}
+             Parameter.exception(
+               parameter:
+                 "Invalid :adapter option. Expected a function of arity 3 or a {module, argument} pair"
+             ), false, nil}
         end
 
       {:error, reason} ->
@@ -783,7 +806,7 @@ defmodule ReqLLM.HTTP.Client do
     buffered_http_error(state)
   end
 
-  defp finalize_stream_result({:ok, state}), do: {:ok, state.user_acc}
+  defp finalize_stream_result({:ok, %{user_acc: acc}}), do: {:ok, acc}
 
   defp finalize_stream_result({:error, _reason, %{mode: :error_buffer} = state}),
     do: buffered_http_error(state)
@@ -793,6 +816,13 @@ defmodule ReqLLM.HTTP.Client do
   end
 
   defp finalize_stream_result({:error, reason}), do: {:transport_error, reason, false, nil}
+
+  defp finalize_stream_result(_) do
+    {:transport_error,
+     Parameter.exception(
+       parameter: "Invalid :adapter result. Return {:ok, state} or {:error, reason, state}"
+     ), false, nil}
+  end
 
   defp buffered_http_error(state) do
     body = state.body_chunks |> Enum.reverse() |> IO.iodata_to_binary()
@@ -818,14 +848,33 @@ defmodule ReqLLM.HTTP.Client do
 
     with {:ok, finch_request_opts} <-
            clamp_finch_timeouts(base_finch_opts, request.options, deadline),
-         uri = Request.build_uri(request),
-         body = normalize_finch_body(request.body),
-         finch_req =
-           Finch.build(request.method, URI.to_string(uri), request.headers, body, build_opts),
+         finch_req = build_finch_request(request, build_opts),
          {:ok, hooked_finch_req} <- apply_finch_request_hooks(finch_req, request) do
       finalize_finch_pool_request(hooked_finch_req, request, finch_name, finch_request_opts, opts)
     end
   end
+
+  @doc false
+  @spec stream_template(Request.t()) :: {:ok, Finch.Request.t()} | {:error, term()}
+  def stream_template(request) do
+    with {:ok, base} <- prepare_static_request(request, :stream) do
+      {_, _, build_opts} = Pool.resolve_finch_options(base.options, [])
+      {:ok, build_finch_request(base, build_opts)}
+    end
+  end
+
+  defp build_finch_request(request, build_opts) do
+    uri = Request.build_uri(request)
+    body = normalize_finch_body(request.body)
+
+    Finch.build(request.method, URI.to_string(uri), request.headers, body, build_opts)
+    |> restore_finch_metadata(request.private)
+  end
+
+  defp restore_finch_metadata(finch, %{finch_metadata: metadata}),
+    do: Map.merge(finch, Map.take(metadata, [:private, :unix_socket, :pool_tag]))
+
+  defp restore_finch_metadata(finch, _), do: finch
 
   defp finalize_finch_pool_request(finch_req, request, finch_name, finch_request_opts, opts) do
     if Keyword.get(opts, :skip_pool?, false) do

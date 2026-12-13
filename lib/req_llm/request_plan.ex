@@ -329,10 +329,8 @@ defmodule ReqLLM.RequestPlan do
 
   defp normalize_options(%Input{options: opts} = input) do
     if Keyword.keyword?(opts) do
-      with {:ok, normalized} <- Options.normalize_http_options(opts) do
-        if Keyword.has_key?(opts, :req_http_options),
-          do: {:ok, %{input | options: normalized}},
-          else: {:ok, input}
+      with {:ok, normalized} <- Options.normalize_http_options(opts, :preserve) do
+        {:ok, %{input | options: normalized}}
       end
     else
       invalid_parameter("options must be a keyword list, got: #{inspect(opts)}")

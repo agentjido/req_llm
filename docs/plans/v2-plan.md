@@ -1,7 +1,7 @@
 ---
 title: ReqLLM V2 scope and execution plan
 status: active
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-13
 ---
 
 # ReqLLM V2 scope and execution plan
@@ -11,8 +11,8 @@ last-reviewed: 2026-12-12
 - **Branch and base:** `release/v2` includes `origin/main` through `cfae953f` (catalog gateway transcription).
 - **Package metadata:** `mix.exs` version `2.0.0`, Elixir `~> 1.15`, `telemetry ~> 1.0`, `llm_db >= 2026.11.4 and < 2028.0.0` (locked `2026.11.6`), `zoi ~> 0.19.0 or ~> 0.20.0`.
 - **Current state:** Core consolidation steps (`V2-00` through `V2-19C`), the `roadmap/llmdb-calver-2027` merge (`0f492d4b`), Stage 2 pre-RC fixes (`B1`, `SD1`, `H13`, `H1`–`H3`, `1.33.0`, `SD6` and retired-model coverage quarantine), Wave 2 hardening (`N1`–`N5`, `RequestPlan` consolidation and plan-time `execution`, V2-18 finish-reason and error centralization, V2-13D stream/WebSocket capture and `H13` live billing capture redaction, 0 ExDoc warnings, LLMDB 2027 test compatibility), `B2` fix (`eac38279`), the full offline **G6** gate, and independent full-diff plus compiled parity verification (**APPROVED**, 0 blocking, 0 non-blocking) are complete on `release/v2`. Owner decisions **O1–O6** are resolved for that baseline.
-- **2.0.0 candidate** — [Draft PR #1337](https://github.com/agentjido/req_llm/pull/1337) contains the Finch changes. The [application checks](../reference/v2-compatibility-matrix/application.md) cover 399 V1 signatures. The [full API check](../reference/v2-compatibility-matrix/public-api-invariant.md) still fails. The earlier offline approval applies only to its original baseline.
-- The [local compatibility review](v2-api-compatibility.md) resolves 186 of 383 differences. The other 197 remain open. Keep the Finch dependency check and the 25 deprecated exceptions unchanged.
+- **2.0.0 candidate** — [Draft PR #1337](https://github.com/agentjido/req_llm/pull/1337) contains the Finch changes. The [application checks](../reference/v2-compatibility-matrix/application.md) cover 399 V1 signatures. The [release check](../reference/v2-compatibility-matrix/public-api-invariant.md) compares the exact provider and transport changes. The earlier offline approval applies only to its original baseline.
+- The [local compatibility review](v2-api-compatibility.md) resolves 186 of 383 differences. The [provider migration](v2-provider-migration.md) accounts for the other 197. Keep the Finch dependency check and the 25 deprecated exceptions unchanged.
 
 ## 2. Authority, grants, and product boundary
 
@@ -58,7 +58,9 @@ V2 must preserve the following [protected contracts](../../COMPATIBILITY.md), ex
 - public struct shapes, defaults, equality, `Inspect`, JSON encoding, errors, telemetry contracts, and streaming chunk order, projections (`events/1`, `tokens/1`, etc.), cancellation, and terminal behavior; and
 - `ReqLLM.Provider` and `ReqLLM.Provider.Defaults` callbacks, helpers, macro, registration, and option precedence.
 
-No public contract leaves this compatibility shell without a separate accepted owner decision.
+The owner permits a new provider interface. Only the [listed provider and transport changes](../../test/contracts/v1_transport.txt)
+can differ from the V1 declarations outside the deprecation list. The application API stays protected.
+Any further removal requires a separate decision.
 
 ### Includes
 

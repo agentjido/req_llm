@@ -81,6 +81,13 @@ defmodule ReqLLM.Provider.Defaults do
         )
       end
 
+      unless Module.has_attribute?(__MODULE__, :req_llm_default_stream) do
+        Module.register_attribute(__MODULE__, :req_llm_default_stream, persist: true)
+        @on_definition {ReqLLM.Provider.Defaults, :track_stream_override}
+      end
+
+      @req_llm_default_stream true
+
       defoverridable attach_stream: 4,
                      prepare_request: 4,
                      build_body: 4,
@@ -91,12 +98,35 @@ defmodule ReqLLM.Provider.Defaults do
     end
   end
 
+  @doc false
+  def track_stream_override(env, :def, :attach_stream, [_, _, _, _], _, _),
+    do: Module.put_attribute(env.module, :req_llm_default_stream, false)
+
+  def track_stream_override(_, _, _, _, _, _), do: :ok
+
   @doc "Returns the prepared Finch request for callers that manage the streaming connection."
   @spec default_attach_stream(module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
           {:ok, Finch.Request.t()} | {:error, term()}
   def default_attach_stream(provider, model, context, opts, finch_name) do
+    if provider.__info__(:attributes)[:req_llm_default_stream] == [false] do
+      with {:ok, request} <-
+             ReqLLM.Provider.Adapter.prepare_request(
+               provider,
+               Keyword.get(opts, :operation, :chat),
+               model,
+               context,
+               Keyword.put(opts, :stream, true)
+             ) do
+        ReqLLM.HTTP.Client.stream_template(request)
+      end
+    else
+      prepared_stream(provider, model, context, opts, finch_name)
+    end
+  end
+
+  defp prepared_stream(provider, model, context, opts, finch_name) do
     case ReqLLM.Streaming.FinchClient.build_stream_request(
-           provider,
+           {:default, provider},
            model,
            context,
            opts,

@@ -115,7 +115,7 @@ defmodule ReqLLM.V1CompatibilityTest do
   end
 
   test "V1 adapters and Req callbacks cannot be mistaken for Finch options" do
-    for key <- [:adapter, :request_steps, :response_steps, :retry, :unknown] do
+    for key <- [:adapter, :request_steps, :response_steps, :retry, :error_steps] do
       assert {:error, %Parameter{parameter: reason}} =
                Options.normalize_http_options(req_http_options: [{key, "private"}])
 

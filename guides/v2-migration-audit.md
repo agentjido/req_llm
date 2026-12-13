@@ -13,6 +13,15 @@ each finding. They do not define the V2 release exceptions. A clean report
 does not prove compatibility with Finch. Check the calls below and test
 your HTTP adapters separately.
 
+## Check transport changes separately
+
+Rename `req_http_options` to `http_options` to stop the warning. Both names
+use the same validation. Replace plug mocks with `ReqLLM.Test` adapters
+before running tests. Check `attach/3`, `encode_body/1`, `build_body/1` and
+`decode_response/1` in custom providers. The [provider guide](adding_a_provider.md#migrate-a-v1-provider)
+shows the replacements. Compile the application and test each transport
+with offline responses. The ledger does not inspect callback behavior.
+
 ## Bang streaming APIs
 
 Check the caller's intent before you change `stream_text!` or

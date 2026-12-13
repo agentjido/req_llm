@@ -1,15 +1,17 @@
 ---
 title: V1.32.0 compatibility work on release/v2
-status: release decision open
-last-reviewed: 2026-12-12
+status: historical
+last-reviewed: 2026-12-13
 ---
 
 # V1.32.0 compatibility work on release/v2
 
-**The local candidate resolves 186 of 383 differences. The remaining 197
-block a drop-in release.** Keep the [dependency ban](../../test/contracts/no_req_dependency_contract_test.exs).
-Leave conflicting contracts open for a release decision. Do not add them to
-the [25 exact deprecated exceptions](../../test/contracts/v1_deprecated.txt).
+This page records the first review. The [next review](v2-provider-migration.md)
+records the decision to change the provider interface. It supersedes the
+open questions and the instruction to keep the release check failing below.
+The initial work resolved 186 of 383 differences. It left 197 transport
+changes for the next review. The [25 deprecated exceptions](../../test/contracts/v1_deprecated.txt)
+did not change.
 
 The review starts at `f015a267` on `release/v2`. The reference is
 [V1.32.0](https://github.com/agentjido/req_llm/tree/v1.32.0) at `d1acc6d2`.

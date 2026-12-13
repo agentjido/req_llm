@@ -1,7 +1,7 @@
 ---
 title: Migrate an application from ReqLLM 1.x to 2.0
 status: candidate
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-13
 ---
 
 # Migrate an application from ReqLLM 1.x to 2.0
@@ -57,7 +57,7 @@ output validation policy. Do not add `output_validation: :strict` during migrati
 
 ### Ordinary HTTP options
 
-Both calls are valid. Keep the existing V1 key to minimize changes.
+Both calls are valid. The V1 name emits a warning.
 
 ```elixir
 opts = [headers: [{"x-team", "search"}], receive_timeout: 60_000]
@@ -70,11 +70,12 @@ For new code, use the V2 name.
 ReqLLM.generate_text(model, prompt, http_options: opts)
 ```
 
-Pass one key per call. The V1 alias accepts a keyword list or an atom-keyed
-map. It supports `:headers`, `:connect_options`, `:inet6`, `:pool_max_idle_time`,
-`:finch`, `:receive_timeout`, `:pool_timeout`, `:request_timeout`, `:total_timeout`
-and `:max_retries`. Check Req middleware, adapter functions and retry
-callbacks individually. The V1 alias rejects unsupported keys.
+Pass one key per call. Both names accept the same keyword list or map with
+atom keys. Both use the same headers, timeout settings, retry policies, hooks
+and adapters. Rename the outer key to stop the warning. Do not use the alias
+to run V1 middleware. Replace `:plug`, request steps, response steps and
+error steps before dispatch. Use `:receive_timeout` or `:total_timeout` for
+the applicable limit.
 
 ### Buffered tests
 
@@ -89,37 +90,40 @@ opts = [req_http_options: [plug: {Req.Test, MyApp.LLMStub}]]
 Here, `fixture` is the decoded provider response map.
 
 ```elixir
-owner = self()
+adapter =
+  ReqLLM.Test.response(
+    status: 200,
+    headers: [{"content-type", "application/json"}],
+    body: Jason.encode!(fixture)
+  )
+  |> ReqLLM.Test.capture()
 
-adapter = fn request ->
-  send(owner, {:mock_called, request.method})
-
-  {:ok,
-   ReqLLM.HTTP.Response.new(
-     status: 200,
-     headers: [{"content-type", "application/json"}],
-     body: Jason.encode!(fixture)
-   )}
-end
-
-opts = [http_options: [adapter: adapter]]
+opts = [api_key: "offline", http_options: [adapter: adapter]]
+{:ok, response} = ReqLLM.generate_text(model, prompt, opts)
+assert_receive {:req_llm_request, %ReqLLM.HTTP.Request{method: :post}}
 ```
 
-Use `opts` in the original buffered call. Keep any other options. In ExUnit,
-add `assert_receive {:mock_called, :post}` after a POST call. Retain the existing
-response assertions. Port request checks from the Plug connection to
-`ReqLLM.HTTP.Request`. Use a dummy credential and block external network access
-during the test.
+Keep the original response and request checks. Use dummy credentials.
+Captured requests include headers and prompts. V2 rejects `:plug` under
+either option name. The package includes `ReqLLM.Test`. The repository
+also has a private `ReqLLM.HTTP.Test` module for its own suite.
 
-V2 rejects `:plug` before generation dispatch under either key. Use an
-adapter even when the old test used only a single Plug function.
-`ReqLLM.HTTP.Test` is repository test support. The Hex package excludes it.
+### Streaming and retries
 
-Streaming adapters have a different interface. A function receives
-`request, state, emit`. A module implements `stream(request, arg, state, emit)`.
-Preserve the original status, headers, ordered chunks and terminal errors.
-If the test uses a streaming Plug or a stateful Req.Test expectation, review it
-separately before running it. A buffered response cannot test stream behavior.
+```elixir
+adapter = ReqLLM.Test.stream(raw_sse_chunks) |> ReqLLM.Test.capture()
+opts = [api_key: "offline", http_options: [adapter: adapter]]
+{:ok, stream} = ReqLLM.stream_text(model, prompt, opts)
+assert ReqLLM.StreamResponse.text(stream) == expected_text
+assert_receive {:req_llm_request, request}
+assert Jason.decode!(request.body)["stream"]
+```
+
+Use raw binary chunks in wire order. Add `{:error, :closed}` after a chunk
+to check a partial stream. Use `ReqLLM.Test.error(reason)` for a buffered
+failure. Use `ReqLLM.Test.sequence([first, second])` for retries with the
+same adapter type. Each attempt consumes one entry. An extra attempt raises.
+Keep the adapter local to the test. Check the number of attempts.
 
 ## Replace deprecated functions
 
@@ -257,11 +261,16 @@ from `use ReqLLM.Provider` before adding overrides.
 | `decode_response({req, resp})` returns `{req, resp}` on success | `decode_response(req, resp)` returns `{:ok, decoded}` or `{:error, exception}` |
 | `Defaults.default_decode_response({req, resp})` | `Defaults.default_decode_response(req, resp)` with the new HTTP structs |
 
-The direct streaming builder `attach_stream/4` returns a Finch request.
-V2 uses `prepare_request/4` to run its own streams. A custom override of
-the old builder alone does not change that path. Verify authentication,
-headers and paths on a real application boundary. Check direct calls to
-`ReqLLM.Step.*` against the [open release decisions](../plans/v2-api-compatibility.md).
+The compiler rejects obsolete overrides when you use `ReqLLM.Provider`.
+Registration checks manually defined providers. An invalid configured
+provider stops initialization. Correct the reported signature.
+
+An explicit `attach_stream/4` controls the Finch stream. Return
+`{:ok, %Finch.Request{}}` or `{:error, reason}`. You can use `super`
+to get the default request. Check the final URL, headers and body with
+an adapter. Replace direct calls to `ReqLLM.Step.*` with the V2 mechanisms
+in the [provider migration plan](../plans/v2-provider-migration.md).
+See the [extension example](../../guides/adding_a_provider.md#migrate-a-v1-provider).
 The Finch retry helper and experimental `CloudflareWorkersAI.Clairic.extract/3,4`
 are available. For Clairic tests, use `:http_options` with a Finch adapter.
 

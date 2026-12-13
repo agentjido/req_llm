@@ -605,7 +605,7 @@ defmodule ReqLLM.Provider.OptionsTest do
                  req_http_options: [timeout: 60_000]
                )
 
-      assert msg =~ "unsupported :req_http_options key :timeout"
+      assert msg =~ "unsupported :http_options key :timeout"
       assert msg =~ ":http_options"
     end
   end

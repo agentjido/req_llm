@@ -12,9 +12,13 @@ structures remain stable, while all HTTP transport moves onto Finch via
 buffered and streaming calls on `prepare_request/4`, `build_body/4`, and
 `decode_response/2`).
 
-The V1 `:req_http_options` key remains an alias for supported headers, connection
-and timeout settings. Supply only one HTTP option key. Replace Req plug mocks
-with Finch adapters. See the [HTTP configuration guide](guides/configuration.md).
+The V1 `:req_http_options` key is a warning alias for `:http_options`.
+Both names use the same validation. Supply one name per call. Replace plug
+mocks with [offline adapters](guides/configuration.md). The V2 provider
+interface changes separately from the application API. The
+file `test/contracts/v1_transport.txt` in the repository
+records the permitted differences. See the
+[provider guide](guides/adding_a_provider.md#migrate-a-v1-provider).
 
 This policy describes the stable contract guarantees across the release line.
 

@@ -15,6 +15,7 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
     :context,
     :fixture,
     :http_options,
+    :req_http_options,
     :oauth_file,
     :oauth_http_options,
     :on_finch_request,
@@ -195,7 +196,12 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
     {"WebSocket transport is not supported", :original},
     {"provider_options namespace", :original},
     {"provider option", "provider option is invalid; verify option names and types"},
-    {":req_http_options", :original}
+    {"pass only one of :req_http_options and :http_options", :match},
+    {":http_options must be a keyword list or map with atom keys", :match},
+    {":plug cannot intercept Finch requests. Use :http_options with an :adapter", :match},
+    {":adapter requires a function of arity 1 or 3, or a {module, argument} pair", :match},
+    {"invalid :retry policy in :http_options", :match},
+    {"unsupported :http_options key", :original}
   ]
 
   defp sanitize_error(%Parameter{parameter: parameter}) when is_binary(parameter) do

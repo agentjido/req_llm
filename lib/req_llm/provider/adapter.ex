@@ -36,12 +36,25 @@ defmodule ReqLLM.Provider.Adapter do
   end
 
   @doc """
-  Calls the provider's `prepare_request/4` callback without altering its result.
+  Checks the provider request before it reaches HTTP dispatch.
   """
   @spec prepare_request(module(), atom(), term(), term(), keyword()) ::
           {:ok, ReqLLM.HTTP.Request.t()} | {:error, term()}
   def prepare_request(provider_module, operation, model, input, opts) do
-    provider_module.prepare_request(operation, model, input, opts)
+    case provider_module.prepare_request(operation, model, input, opts) do
+      {:ok, %ReqLLM.HTTP.Request{}} = result ->
+        result
+
+      {:error, _} = result ->
+        result
+
+      _ ->
+        {:error,
+         ReqLLM.Error.Invalid.Provider.exception(
+           message:
+             "#{inspect(provider_module)}.prepare_request/4 must return {:ok, %ReqLLM.HTTP.Request{}} or {:error, reason}"
+         )}
+    end
   end
 
   @doc """

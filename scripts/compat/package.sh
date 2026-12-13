@@ -29,6 +29,22 @@ end
 defimpl ReqLLM.Telemetry.RequestSource, for: Consumer.Source do
   def server(source), do: %{address: source.host}
 end
+
+defmodule Consumer.Provider do
+  use ReqLLM.Provider, id: :consumer, default_base_url: "http://127.0.0.1:1"
+
+  @impl true
+  def build_body(operation, model, input, opts) do
+    Map.put(super(operation, model, input, opts), "client", "consumer")
+  end
+
+  @impl true
+  def attach_stream(model, context, opts, pool) do
+    with {:ok, request} <- super(model, context, opts, pool) do
+      {:ok, %{request | path: "/consumer", headers: [{"x-owner", "app"} | request.headers]}}
+    end
+  end
+end
 ELIXIR
 
 # The locked dependency sources are already available in the checkout.

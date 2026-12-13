@@ -51,6 +51,12 @@ defmodule ReqLLM.Streaming.FinchClient do
   end
 
   defp start_request(source, model, context, opts, stream_server_pid, finch_name) do
+    with {:ok, normalized} <- Options.normalize_http_options(opts) do
+      dispatch_stream(source, model, context, normalized, stream_server_pid, finch_name)
+    end
+  end
+
+  defp dispatch_stream(source, model, context, opts, stream_server_pid, finch_name) do
     fixture_decision =
       if stream_adapter_configured?(opts) do
         :no_fixture
@@ -86,7 +92,13 @@ defmodule ReqLLM.Streaming.FinchClient do
   end
 
   @doc false
-  @spec build_stream_request(module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+  @spec build_stream_request(
+          module() | {:default, module()},
+          LLMDB.Model.t(),
+          ReqLLM.Context.t(),
+          keyword(),
+          atom()
+        ) ::
           {:ok, Finch.Request.t(), HTTPContext.t(), any()} | {:error, term()}
   def build_stream_request(provider_mod, model, context, opts, finch_name) do
     with {:ok, prepared, http_context, canonical_json} <-
@@ -97,7 +109,7 @@ defmodule ReqLLM.Streaming.FinchClient do
 
   @doc false
   @spec prepare_stream_request(
-          module() | ReqLLM.RequestPlan.t(),
+          module() | ReqLLM.RequestPlan.t() | {:default, module()},
           LLMDB.Model.t(),
           ReqLLM.Context.t(),
           keyword(),
@@ -109,7 +121,7 @@ defmodule ReqLLM.Streaming.FinchClient do
     stream_opts = Keyword.put(normalized_opts, :stream, true)
 
     with {:ok, %Request{} = http_request} <-
-           prepare_request(source, model, context, stream_opts),
+           stream_request(source, model, context, stream_opts, finch_name),
          merged_request = attach_stream_opts(http_request, normalized_opts, finch_name),
          {:ok, prepared} <- Client.prepare_stream(merged_request) do
       http_context = HTTPContext.from_finch_request(prepared.finch_request)
@@ -124,6 +136,54 @@ defmodule ReqLLM.Streaming.FinchClient do
     error ->
       Logger.error("Failed to build streaming request: #{inspect(error)}")
       {:error, {:build_request_failed, error}}
+  end
+
+  defp stream_request({:default, provider}, model, context, opts, _finch_name),
+    do: prepare_request(provider, model, context, opts)
+
+  defp stream_request(source, model, context, opts, finch_name) do
+    provider = if is_atom(source), do: source, else: source.provider_module
+
+    if Code.ensure_loaded?(provider) and function_exported?(provider, :attach_stream, 4) and
+         provider.__info__(:attributes)[:req_llm_default_stream] != [true] do
+      case provider.attach_stream(model, context, opts, finch_name) do
+        {:ok, %Finch.Request{} = request} ->
+          {:ok, from_finch(request, opts)}
+
+        {:error, _} = error ->
+          error
+
+        _ ->
+          {:error,
+           ReqLLM.Error.Invalid.Provider.exception(
+             message:
+               "#{inspect(provider)}.attach_stream/4 must return {:ok, %Finch.Request{}} or {:error, reason}"
+           )}
+      end
+    else
+      prepare_request(source, model, context, opts)
+    end
+  end
+
+  defp from_finch(request, opts) do
+    uri = %URI{
+      scheme: to_string(request.scheme),
+      host: request.host,
+      port: request.port,
+      path: request.path,
+      query: request.query
+    }
+
+    metadata = Map.take(request, [:private, :unix_socket, :pool_tag])
+
+    Request.new(
+      method: request.method,
+      url: uri,
+      headers: request.headers,
+      body: request.body,
+      private: %{finch_metadata: metadata}
+    )
+    |> ProviderRequest.with_hooks(opts, ProviderRequest.extract_http_options(opts))
   end
 
   defp prepare_request(%ReqLLM.RequestPlan{} = plan, _model, context, opts),

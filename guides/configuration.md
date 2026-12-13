@@ -274,13 +274,17 @@ the default. A non-streaming connection wait timeout returns
 exception. A finite `total_timeout` can end the call before the connection wait
 timeout expires.
 
-V1 applications can keep `req_http_options` for headers, timeouts,
-`connect_options`, `inet6`, `pool_max_idle_time`, `finch` and `max_retries`.
-Use either `req_http_options` or `http_options` on each call. For a test
-mock, use `http_options: [adapter: adapter]`. Generation rejects `:plug`
-before dispatch. A buffered adapter receives the request and returns
-`{:ok, response}`. A streaming adapter receives the request, accumulator
-and event callback and returns `{:ok, accumulator}`.
+`req_http_options` is a deprecated alias for `http_options`. It emits a
+warning. Rename the key and keep the value. Use only one name per call.
+Both accept a keyword list or a map with atom keys. Both reject `:plug`
+and obsolete middleware steps before dispatch.
+
+For offline tests, use `http_options: [adapter: adapter]`. Use
+`ReqLLM.Test.response/1` for a buffered response or `ReqLLM.Test.stream/2`
+for raw stream chunks. Use `ReqLLM.Test.capture/1` to inspect the request.
+Use test credentials. A custom buffered adapter receives the request and
+returns `{:ok, response}`. A stream adapter receives the request, state
+and event callback and returns `{:ok, state}` on success.
 
 ReqLLM disables HTTP redirects by default to avoid forwarding provider credentials to another origin; set `http_options: [redirect: true]` to enable them explicitly.
 

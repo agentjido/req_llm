@@ -28,13 +28,12 @@ defmodule ReqLLM.Providers do
     configured =
       :req_llm
       |> Application.get_env(:custom_providers, [])
-      |> Enum.flat_map(fn module ->
+      |> Map.new(fn module ->
         case validate_provider_module(module) do
-          {:ok, id} -> [{id, module}]
-          {:error, _error} -> []
+          {:ok, id} -> {id, module}
+          {:error, error} -> raise error
         end
       end)
-      |> Map.new()
 
     mutate_registry(fn current ->
       registry |> Map.merge(current) |> Map.merge(configured)
@@ -127,7 +126,9 @@ defmodule ReqLLM.Providers do
 
   defp validate_provider_module(module) do
     if provider_module?(module) do
-      get_provider_id(module)
+      with :ok <- ReqLLM.Provider.Contract.validate(module, module.__info__(:functions)) do
+        get_provider_id(module)
+      end
     else
       {:error,
        ReqLLM.Error.Invalid.Provider.exception(
