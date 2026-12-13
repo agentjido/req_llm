@@ -22,7 +22,8 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
       )
     end
 
-    def prepare_request(_operation, _model, _input, _opts), do: {:error, :not_implemented}
+    def prepare_request(_operation, _model, _input, opts), do: {:error, {:captured, opts}}
+    def prepare_planned_request(_, _), do: raise("custom provider called through a private API")
     def decode_response(_request, _response), do: {:error, :not_implemented}
   end
 
@@ -38,6 +39,16 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
   end
 
   describe "namespace normalization" do
+    test "keeps undeclared atom keys in legacy maps and rejects a malformed option list" do
+      model = model(:mock_namespace)
+
+      assert {:ok, [provider_options: [legacy: 1]], []} =
+               Options.routing_options(MockProvider, :chat, model, provider_options: %{legacy: 1})
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               Namespace.normalize(MockProvider, :chat, model, %{})
+    end
+
     test "preserves unambiguous legacy keyword and map containers" do
       model = model(:mock_namespace)
 
@@ -177,6 +188,102 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
     end
   end
 
+  describe "application, model and caller options" do
+    setup do
+      old = Application.fetch_env(:req_llm, :mock_namespace)
+
+      on_exit(fn ->
+        case old do
+          {:ok, config} -> Application.put_env(:req_llm, :mock_namespace, config)
+          :error -> Application.delete_env(:req_llm, :mock_namespace)
+        end
+      end)
+
+      Application.put_env(:req_llm, :mock_namespace, %{
+        "provider_options" => %{
+          "custom_option" => "app",
+          "another_option" => 1,
+          "payload" => %{foo: 7}
+        }
+      })
+
+      :ok
+    end
+
+    test "applies each layer in order and keeps explicit top-level values" do
+      model = %{
+        model(:mock_namespace)
+        | extra: %{
+            "provider_options" => %{
+              "mock_namespace" => %{
+                "another_option" => 2,
+                "custom_option" => "model",
+                "dimensions" => 512
+              }
+            }
+          }
+      }
+
+      opts = [dimensions: 128, provider_options: %{"custom_option" => "caller"}]
+
+      assert {:ok, values, [warning]} =
+               Options.routing_options(MockProvider, :embedding, model, opts)
+
+      assert values[:dimensions] == 128
+
+      assert Map.new(values[:provider_options]) == %{
+               payload: %{foo: 7},
+               another_option: 2,
+               custom_option: "caller"
+             }
+
+      assert warning =~ ":dimensions"
+
+      assert {:ok, _, []} =
+               Namespace.normalize(
+                 MockProvider,
+                 :embedding,
+                 model,
+                 [on_unsupported: :ignore] ++ opts
+               )
+
+      assert {:error, %ReqLLM.Error.Validation.Error{}} =
+               Namespace.normalize(
+                 MockProvider,
+                 :embedding,
+                 model,
+                 [on_unsupported: :error] ++ opts
+               )
+    end
+
+    test "keeps the direct defaults and explicit normalization entry points independent" do
+      model = model(:mock_namespace)
+      opts = [provider_options: %{"mock_namespace" => %{"custom_option" => "request"}}]
+      assert {:ok, explicit, []} = Namespace.normalize_explicit(MockProvider, :chat, model, opts)
+      assert explicit == [provider_options: [custom_option: "request"]]
+      assert {:ok, merged, []} = Options.Defaults.merge(MockProvider, :chat, model, explicit)
+
+      assert Map.new(merged[:provider_options]) == %{
+               custom_option: "request",
+               another_option: 1,
+               payload: %{foo: 7}
+             }
+
+      assert {^merged, []} = Namespace.normalize!(MockProvider, :chat, model, opts)
+    end
+
+    test "rejects invalid defaults and reports an invalid explicit namespace first" do
+      model = %{model(:mock_namespace) | extra: %{provider_options: :bad}}
+      assert {:error, invalid} = Namespace.normalize(MockProvider, :chat, model, [])
+      assert Exception.message(invalid) =~ "keyword lists or maps"
+
+      assert {:error, foreign} =
+               Namespace.normalize(MockProvider, :chat, model, provider_options: [openai: []])
+
+      assert Exception.message(foreign) =~ "namespace :openai"
+    end
+  end
+
   describe "precedence and warning policy" do
     test "explicit namespace overrides model defaults and retains unspecified values" do
       model = %{
@@ -264,6 +371,167 @@ defmodule ReqLLM.Provider.Options.NamespaceTest do
         end)
 
       assert log == ""
+    end
+  end
+
+  describe "request plan reuse" do
+    alias ReqLLM.Operation
+    alias ReqLLM.Providers.OpenAI
+    alias ReqLLM.RequestPlan
+
+    test "routing and preparation share the same defaults and report a conflict once" do
+      model = %{
+        model(:openai, "gpt-4o-mini")
+        | extra: %{
+            provider_options: [
+              openai_stream_transport: :websocket,
+              openai: [openai_stream_transport: :sse]
+            ]
+          }
+      }
+
+      log =
+        capture_log(fn ->
+          assert {:ok, input, OpenAI} = Operation.resolve(:chat, model, "hello", [])
+          assert {:ok, plan} = RequestPlan.from_input(input, OpenAI, :stream)
+          assert plan.transport == :finch
+          assert {:ok, values} = Options.process_plan(plan, :chat, plan.options)
+          assert values[:openai_stream_transport] == :sse
+          refute Keyword.has_key?(values, :resolved_provider_options)
+          refute Map.has_key?(RequestPlan.metadata(plan), :resolved_provider_options)
+        end)
+
+      assert length(Regex.scan(~r/namespaced values took precedence/, log)) == 1
+
+      assert {:error, %ReqLLM.Error.Validation.Error{}} =
+               Operation.resolve(:chat, model, "hello", on_unsupported: :error)
+    end
+
+    test "does not reuse options after the provider, model, operation or values change" do
+      opts = [provider_options: %{"openai_stream_transport" => :sse}]
+      assert {:ok, input, OpenAI} = Operation.resolve(:chat, "openai:gpt-4o-mini", "hello", opts)
+      assert {:ok, plan} = RequestPlan.from_input(input, OpenAI, :finch)
+
+      assert {:ok, normalized} = Options.process_plan(plan, :chat, plan.options)
+      assert normalized[:openai_stream_transport] == :sse
+
+      changed = %{plan.model | extra: %{provider_options: [openai_json_schema_strict: false]}}
+      assert {:ok, updated} = Options.process_plan(%{plan | model: changed}, :chat, plan.options)
+      assert updated[:openai_json_schema_strict] == false
+
+      for invalid <- [
+            [provider_options: [anthropic: []]],
+            plan.options ++ [provider_options: []],
+            [provider_options: %{"unknown_private_option" => "secret"}]
+          ] do
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+                 Options.process_plan(plan, :chat, invalid)
+
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+                 RequestPlan.from_input(%{input | options: invalid}, OpenAI, :stream)
+      end
+
+      refute Namespace.resolved?(plan, MockProvider, :chat, plan.model, plan.options)
+      refute Namespace.resolved?(plan, OpenAI, :object, plan.model, plan.options)
+    end
+
+    test "planned namespaces match direct flat options for chat and object requests" do
+      assert {:ok, schema} = ReqLLM.Schema.compile(value: [type: :integer])
+
+      providers =
+        ~w(atlascloud cerebras cheaperinference deepseek groq mistral moonshotai nearai uberllm venice vllm)a
+
+      cases =
+        Enum.map(providers, &{&1, "offline", []}) ++
+          [
+            {:openrouter, "openai/gpt-4o-mini",
+             [app_title: "example", openrouter_structured_output_mode: :json_schema]},
+            {:openrouter, "openai/gpt-4o-mini", [app_referer: "https://example.org"]},
+            {:xai, "grok-3", [xai_api: :chat, xai_structured_output_mode: :tool_strict]},
+            {:xai, "grok-3", [xai_api: :responses, xai_structured_output_mode: :json_schema]},
+            {:github_copilot, "gpt-4o",
+             [github_copilot_auth: :token, github_copilot_integration_id: "example"]}
+          ]
+
+      for {provider, id, values} <- cases, operation <- [:chat, :object] do
+        model = %{model(provider, id) | capabilities: %{json: %{schema: true}}}
+        module = ReqLLM.Providers.get!(provider)
+
+        opts = [
+          api_key: "offline",
+          base_url: "http://127.0.0.1:1",
+          max_tokens: 80,
+          on_unsupported: :ignore
+        ]
+
+        opts =
+          if operation == :object, do: Keyword.put(opts, :compiled_schema, schema), else: opts
+
+        direct = Keyword.put(opts, :provider_options, values)
+        scoped = Keyword.put(opts, :provider_options, [{provider, values}])
+
+        assert {:ok, raw} = module.prepare_request(operation, model, "hello", direct)
+        assert {:ok, planned, _input} = Operation.prepare(operation, model, "hello", scoped)
+        assert %{json: body} = planned.options
+        assert raw.options.json == body, "different #{operation} request for #{provider}"
+        assert raw.headers == planned.headers
+        assert raw.url == planned.url
+      end
+    end
+
+    test "direct object callbacks still select their output mode before model defaults" do
+      assert {:ok, schema} = ReqLLM.Schema.compile(value: [type: :integer])
+
+      model = %{
+        model(:openai, "gpt-4o-mini")
+        | extra: %{provider_options: [openai_structured_output_mode: :json_schema]}
+      }
+
+      opts = [api_key: "offline", compiled_schema: schema]
+      assert {:ok, plan} = RequestPlan.declared(model, :object, OpenAI, "hello", opts)
+      assert plan.options == opts
+      assert {:ok, request} = OpenAI.prepare_request(:object, model, "hello", opts)
+      assert %{"tool_choice" => _, "tools" => [_]} = request.options.json
+    end
+
+    test "a direct provider call reports each namespace conflict once and preserves strict handling" do
+      opts = [
+        api_key: "offline",
+        provider_options: [
+          openai_stream_transport: :websocket,
+          openai: [openai_stream_transport: :sse]
+        ]
+      ]
+
+      log =
+        capture_log(fn ->
+          assert {:ok, _} = OpenAI.prepare_request(:chat, "openai:gpt-4o-mini", "hello", opts)
+        end)
+
+      assert length(Regex.scan(~r/namespaced values took precedence/, log)) == 1
+
+      assert {:error, %ReqLLM.Error.Validation.Error{}} =
+               OpenAI.prepare_request(
+                 :chat,
+                 "openai:gpt-4o-mini",
+                 "hello",
+                 Keyword.put(opts, :on_unsupported, :error)
+               )
+    end
+
+    test "custom callbacks still receive the caller's flat map" do
+      opts = [provider_options: %{"custom_option" => "value"}]
+
+      ReqLLM.Test.ProviderRegistration.register_provider(MockProvider)
+
+      assert {:ok, input, MockProvider} =
+               Operation.resolve(:chat, model(:mock_namespace), "hello", opts)
+
+      assert is_nil(input.resolved_provider_options)
+      assert {:error, {:captured, ^opts}} = Operation.prepare_plan(input, MockProvider)
+
+      assert {:ok, processed} = Options.process(MockProvider, :chat, input.model, opts)
+      assert processed[:custom_option] == "value"
     end
   end
 

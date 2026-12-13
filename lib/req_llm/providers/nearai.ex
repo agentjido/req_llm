@@ -136,4 +136,8 @@ defmodule ReqLLM.Providers.NearAI do
   end
 
   defp strip_tool_strict(tool), do: tool
+
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt),
+    to: ReqLLM.Provider.Defaults.RequestPreparation
 end

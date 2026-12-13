@@ -35,6 +35,7 @@ defmodule ReqLLM.Providers.Groq do
 
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.Provider.Defaults.RequestPreparation
   alias ReqLLM.Provider.StructuredOutput
 
   @provider_schema [
@@ -64,13 +65,28 @@ defmodule ReqLLM.Providers.Groq do
   """
   @impl ReqLLM.Provider
   def prepare_request(:object, model_spec, prompt, opts) do
-    opts_with_tool = StructuredOutput.inject_tool(opts, model_spec, min_max_tokens: 200)
-    prepare_request(:chat, model_spec, prompt, opts_with_tool)
+    prepare_request(:chat, model_spec, prompt, object_opts(opts, model_spec))
   end
 
   def prepare_request(operation, model_spec, input, opts) do
     ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
   end
+
+  @doc false
+  def prepare_planned_request(%{operation: :object} = plan, prompt) do
+    opts = object_opts(plan.options, plan.model)
+
+    RequestPreparation.prepare_planned_chat(
+      ReqLLM.Provider.Options.object_plan(plan, opts),
+      prompt
+    )
+  end
+
+  def prepare_planned_request(plan, prompt),
+    do: RequestPreparation.prepare_planned_chat(plan, prompt)
+
+  defp object_opts(opts, model),
+    do: StructuredOutput.inject_tool(opts, model, min_max_tokens: 200)
 
   @impl ReqLLM.Provider
   def translate_options(_operation, model, opts) do

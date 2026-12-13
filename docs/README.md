@@ -20,6 +20,8 @@ remain under `../guides/` because the package and HexDocs use those paths.
   offline suites and records why work stopped after 105 rounds.
 - [V1.32 compatibility work](plans/v2-api-compatibility.md) records the
   first 60 rounds and the original release questions.
+- [V2 provider options](plans/v2-provider-options.md) shows how request planning
+  and execution reuse the same settings. It includes the offline call counts.
 - [V2 HTTP core](plans/v2-http-core.md) records the 100 rounds, HTTP call
   counts, compatibility checks and unit coverage.
 - [V2 provider migration](plans/v2-provider-migration.md) records the next

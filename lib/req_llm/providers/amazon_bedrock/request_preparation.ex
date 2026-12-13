@@ -4,6 +4,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
   import ReqLLM.Providers.AmazonBedrock.Auth,
     only: [
       extract_aws_credentials: 3,
+      extract_aws_credentials: 4,
       extract_region: 1,
       sigv4_before_attempt: 2,
       validate_aws_credentials!: 1
@@ -119,22 +120,22 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
   @doc false
   def prepare_planned_request(plan, input) do
     opts = Keyword.put(plan.options, :operation, plan.operation)
-    prepare_generation_request(plan.operation, plan.model, input, opts, plan.provider_route)
+    prepare_generation_request(plan.operation, plan.model, input, opts, plan)
   end
 
-  defp prepare_generation_request(operation, model_input, input, opts, selected \\ nil) do
+  defp prepare_generation_request(operation, model_input, input, opts, plan \\ nil) do
     with {:ok, model} <- ReqLLM.model(model_input),
          :ok <- ProviderRequest.validate_provider(AmazonBedrock, model),
          {:ok, context} <- ReqLLM.Context.normalize(input, opts) do
       stream? = Keyword.get(opts, :stream, false) == true
-      {aws_creds, other_opts} = extract_aws_credentials(opts, model, operation)
+      {aws_creds, other_opts} = extract_aws_credentials(opts, model, operation, plan)
       validate_aws_credentials!(aws_creds)
       ensure_sigv4_if_iam!(aws_creds)
 
       opts_to_process = prepare_process_opts(other_opts, context, operation, stream?)
 
       with {:ok, processed_opts} <-
-             Options.process(AmazonBedrock, operation, model, opts_to_process) do
+             Options.process(AmazonBedrock, operation, model, opts_to_process, plan) do
         model_id = model.provider_model_id || model.id
         model_family_base = get_model_family(model_id)
 
@@ -148,7 +149,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestPreparation do
         resolved_base_url = base_url(model, opts, resolved_endpoint, region)
 
         {endpoint_path, formatter, model_family} =
-          selected ||
+          (plan && plan.provider_route) ||
             route(
               resolved_endpoint,
               model,

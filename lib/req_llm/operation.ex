@@ -24,14 +24,8 @@ defmodule ReqLLM.Operation do
            resolve_input(model_spec, operation, input, opts, direct_model?),
          :ok <- maybe_validate_model(model, validate_model_op),
          {:ok, provider_module} <- Adapter.resolve(model, operation, dispatch_opts),
-         {:ok, normalized_opts} <-
-           Options.normalize_namespaced_provider_options(
-             provider_module,
-             operation,
-             model,
-             planning_input.options
-           ) do
-      {:ok, %{planning_input | options: normalized_opts}, provider_module}
+         {:ok, input} <- Options.resolve_input(planning_input, provider_module) do
+      {:ok, input, provider_module}
     end
   end
 

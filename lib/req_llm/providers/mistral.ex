@@ -256,4 +256,8 @@ defmodule ReqLLM.Providers.Mistral do
        })}
     end
   end
+
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt),
+    to: ReqLLM.Provider.Defaults.RequestPreparation
 end

@@ -225,9 +225,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
   defp prepare_generation(:object, model_spec, prompt, opts, plan) do
     with {:ok, model} <- ReqLLM.model(model_spec),
          :ok <- ProviderRequest.validate_provider(Azure, model),
-         {:ok, opts} <-
-           Options.normalize_namespaced_provider_options(Azure, :object, model, opts),
-         {:ok, opts} <- Options.normalize_flat_provider_options(Azure, opts) do
+         {:ok, opts} <- object_options(plan, model, opts) do
       model_id = effective_model_id(model)
       model_family = get_model_family(model_id)
 
@@ -254,7 +252,19 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
             )
             |> disable_parallel_tool_calls(strict_tool?)
 
+          plan = Options.object_plan(plan, opts_with_tool, :object)
           do_prepare_chat_request(model_spec, prompt, opts_with_tool, plan)
+      end
+    end
+  end
+
+  defp object_options(plan, model, opts) do
+    if Options.Namespace.resolved?(plan, Azure, :object, model, opts) do
+      {:ok, opts}
+    else
+      with {:ok, opts} <-
+             Options.normalize_namespaced_provider_options(Azure, :object, model, opts) do
+        Options.normalize_flat_provider_options(Azure, opts)
       end
     end
   end
@@ -275,12 +285,8 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
         |> Keyword.put(:context, context)
         |> Keyword.put(:base_url, resolved_base_url)
 
-      processed =
-        if plan,
-          do: Options.process_plan(plan, operation, opts_to_process),
-          else: Options.process(Azure, operation, model, opts_to_process)
-
-      with {:ok, processed_opts} <- processed do
+      with {:ok, processed_opts} <-
+             Options.process(Azure, operation, model, opts_to_process, plan) do
         processed_opts =
           processed_opts
           |> maybe_clean_thinking_after_translation(model_family, operation)

@@ -376,12 +376,14 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   end
 
   @doc false
-  def resolved_protocol(model, operation, opts) when operation in [:chat, :object] do
+  def resolved_protocol(model, operation, opts, source \\ nil)
+
+  def resolved_protocol(model, operation, opts, source) when operation in [:chat, :object] do
     model_id = request_model_id(model)
 
     with true <- routable_model_id?(model_id),
          {:ok, normalized, _warnings} <-
-           ReqLLM.Provider.Options.routing_options(__MODULE__, operation, model, opts),
+           ReqLLM.Provider.Options.routing_options(__MODULE__, operation, model, opts, source),
          true <- Keyword.keyword?(Keyword.get(normalized, :provider_options, [])),
          opts = flatten_provider_options(normalized),
          endpoint when endpoint in [:runtime, :mantle] <- endpoint(opts),
@@ -406,7 +408,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     end
   end
 
-  def resolved_protocol(_model, _operation, _opts),
+  def resolved_protocol(_model, _operation, _opts, _source),
     do: %{wire_protocol: :provider, stream_decoder: __MODULE__}
 
   @doc false

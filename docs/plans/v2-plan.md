@@ -13,6 +13,8 @@ last-reviewed: 2026-12-13
 - **Current state:** Core consolidation steps (`V2-00` through `V2-19C`), the `roadmap/llmdb-calver-2027` merge (`0f492d4b`), Stage 2 pre-RC fixes (`B1`, `SD1`, `H13`, `H1`–`H3`, `1.33.0`, `SD6` and retired-model coverage quarantine), Wave 2 hardening (`N1`–`N5`, `RequestPlan` consolidation and plan-time `execution`, V2-18 finish-reason and error centralization, V2-13D stream/WebSocket capture and `H13` live billing capture redaction, 0 ExDoc warnings, LLMDB 2027 test compatibility), `B2` fix (`eac38279`), the full offline **G6** gate, and independent full-diff plus compiled parity verification (**APPROVED**, 0 blocking, 0 non-blocking) are complete on `release/v2`. Owner decisions **O1–O6** are resolved for that baseline.
 - **2.0.0 candidate** — [Draft PR #1337](https://github.com/agentjido/req_llm/pull/1337) contains the Finch changes. The [application checks](../reference/v2-compatibility-matrix/application.md) cover 399 V1 signatures. The [release check](../reference/v2-compatibility-matrix/public-api-invariant.md) compares the exact provider and transport changes. The earlier offline approval applies only to its original baseline.
 - The [local compatibility review](v2-api-compatibility.md) resolves 186 of 383 differences. The [provider migration](v2-provider-migration.md) accounts for the other 197. Keep the Finch dependency check and the 25 deprecated exceptions unchanged.
+- The [provider options review](v2-provider-options.md) covers the local work
+  after `838d0693`. It measures how often routing and execution resolve the same options.
 - The [HTTP core review](v2-http-core.md) measures the local changes after
   `b9a41974`. It covers the shared request builder, buffered execution and retry rules.
 

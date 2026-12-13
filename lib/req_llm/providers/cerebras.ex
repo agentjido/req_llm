@@ -121,4 +121,8 @@ defmodule ReqLLM.Providers.Cerebras do
     do: Map.put(message, :content, "")
 
   defp normalize_assistant_message(message), do: message
+
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt),
+    to: ReqLLM.Provider.Defaults.RequestPreparation
 end

@@ -27,6 +27,8 @@ defmodule ReqLLM.Providers.GitHubCopilot do
   """
 
   alias ReqLLM.HTTP.Request
+  alias ReqLLM.Provider.Defaults.RequestPreparation
+  alias ReqLLM.Provider.Options
 
   use ReqLLM.Provider,
     id: :github_copilot,
@@ -59,34 +61,33 @@ defmodule ReqLLM.Providers.GitHubCopilot do
       when operation in @supported_default_operations do
     with {:ok, model} <- ReqLLM.model(model_spec),
          :ok <- ReqLLM.Provider.HTTPRequest.validate_provider(__MODULE__, model),
-         {:ok, normalized_opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             __MODULE__,
-             operation,
-             model,
-             opts
-           ),
-         token = resolve_token!(normalized_opts),
-         opts_with_token = Keyword.put(normalized_opts, :api_key, token),
-         {:ok, request} <-
-           ReqLLM.Provider.Defaults.prepare_request(
-             __MODULE__,
-             operation,
-             model,
-             input,
-             opts_with_token
-           ) do
-      {:ok,
-       Request.put_new_header(
-         request,
-         "copilot-integration-id",
-         integration_id(normalized_opts)
-       )}
+         {:ok, normalized} <-
+           Options.normalize_namespaced_provider_options(__MODULE__, operation, model, opts) do
+      with_token(normalized, fn options ->
+        RequestPreparation.prepare_request(__MODULE__, operation, model, input, options)
+      end)
     end
   end
 
   def prepare_request(operation, model_spec, input, opts) do
-    ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
+    RequestPreparation.prepare_request(__MODULE__, operation, model_spec, input, opts)
+  end
+
+  @doc false
+  def prepare_planned_request(plan, input) do
+    if Options.Namespace.resolved?(plan, __MODULE__, plan.operation, plan.model, plan.options) do
+      with_token(plan.options, fn opts ->
+        RequestPreparation.prepare_planned_request(%{plan | options: opts}, input)
+      end)
+    else
+      prepare_request(plan.operation, plan.model, input, plan.options)
+    end
+  end
+
+  defp with_token(opts, prepare) do
+    with {:ok, request} <- prepare.(Keyword.put(opts, :api_key, resolve_token!(opts))) do
+      {:ok, Request.put_new_header(request, "copilot-integration-id", integration_id(opts))}
+    end
   end
 
   @impl ReqLLM.Provider

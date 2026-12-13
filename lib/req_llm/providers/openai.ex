@@ -681,7 +681,7 @@ defmodule ReqLLM.Providers.OpenAI do
           :tool_strict -> strict_tool_object_opts(model, schema, opts)
         end
 
-      prepare_generation(%{plan | options: opts}, prompt, :chat)
+      prepare_generation(Options.object_plan(plan, opts), prompt, :chat)
     end
   end
 

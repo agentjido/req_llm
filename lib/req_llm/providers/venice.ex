@@ -150,4 +150,8 @@ defmodule ReqLLM.Providers.Venice do
     params
     |> Map.new(fn {k, v} -> {to_string(k), v} end)
   end
+
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt),
+    to: ReqLLM.Provider.Defaults.RequestPreparation
 end

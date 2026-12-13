@@ -17,6 +17,7 @@ The inbox contains one unprocessed item:
 
 | Source | Destination | Intake date | Status | Notes |
 | --- | --- | --- | --- | --- |
+| Provider option review after `838d0693` | [Provider options](../plans/v2-provider-options.md) | 2026-12-13 | placed | Check precedence, direct calls, repeated work and coverage. |
 | HTTP core review of local V2 changes after `b9a41974` | [HTTP core](../plans/v2-http-core.md) | 2026-12-13 | placed | Check repeated work per attempt, application behavior and unit coverage. |
 | Application compatibility and provider migration | [Provider migration](../plans/v2-provider-migration.md) and [application guide](../reference/v2-application-migration.md) | 2026-12-13 | placed | Preserve the application API. Track the 197 transport changes separately. Warn on the HTTP alias. |
 | V1.32.0 and the local V2 package | [Compatibility work](../plans/v2-api-compatibility.md) and [audit guide](../../guides/v2-migration-audit.md) | 2026-12-12 | placed | Keep the ban on Req references and Step modules. The release decision is open. |

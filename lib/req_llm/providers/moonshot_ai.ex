@@ -211,4 +211,8 @@ defmodule ReqLLM.Providers.MoonshotAI do
   end
 
   defp kimi_k3?(_model), do: false
+
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt),
+    to: ReqLLM.Provider.Defaults.RequestPreparation
 end

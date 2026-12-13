@@ -15,6 +15,26 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
       assert GitHubCopilot.provider_schema().schema[:github_copilot_auth][:default] == :token
     end
 
+    test "a changed namespace and an unsupported operation fail before authentication" do
+      assert {:ok, input, GitHubCopilot} =
+               ReqLLM.Operation.resolve(:chat, "github_copilot:gpt-4o-mini", "hello",
+                 api_key: "offline"
+               )
+
+      assert {:ok, plan} = ReqLLM.RequestPlan.from_input(input, GitHubCopilot, :finch)
+      changed = Keyword.put(plan.options, :provider_options, openai: [])
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
+               GitHubCopilot.prepare_planned_request(%{plan | options: changed}, "hello")
+
+      assert Exception.message(error) =~ "namespace :openai"
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
+               GitHubCopilot.prepare_request(:image, input.model, "hello", [])
+
+      assert Exception.message(error) =~ ":image not supported"
+    end
+
     test "model string fallback resolves Copilot models without catalog warnings" do
       test_pid = self()
 

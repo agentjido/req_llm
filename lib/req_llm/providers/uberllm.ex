@@ -34,4 +34,8 @@ defmodule ReqLLM.Providers.UberLLM do
   @doc false
   @spec resolved_ignored_catalog_base_url() :: String.t()
   def resolved_ignored_catalog_base_url, do: "https://api.uberllm.dev/v1"
+
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt),
+    to: ReqLLM.Provider.Defaults.RequestPreparation
 end

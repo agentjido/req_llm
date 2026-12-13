@@ -179,4 +179,8 @@ defmodule ReqLLM.Providers.Deepseek do
     do: %{thinking | type: to_string(type)}
 
   defp normalize_thinking(thinking) when is_map(thinking), do: thinking
+
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt),
+    to: ReqLLM.Provider.Defaults.RequestPreparation
 end

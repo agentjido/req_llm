@@ -50,4 +50,8 @@ defmodule ReqLLM.Providers.VLLM do
     default_env_key: "OPENAI_API_KEY"
 
   @provider_schema []
+
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt),
+    to: ReqLLM.Provider.Defaults.RequestPreparation
 end

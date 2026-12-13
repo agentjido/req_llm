@@ -108,15 +108,30 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
     end
   end
 
+  def prepare_planned_request(%{operation: :object} = plan, prompt) do
+    opts = object_options(plan.provider_module, plan.model, plan.options)
+    prepare_planned_chat(Options.object_plan(plan, opts), prompt)
+  end
+
+  def prepare_planned_request(plan, prompt), do: prepare_planned_chat(plan, prompt)
+
+  def prepare_planned_chat(plan, prompt) do
+    prepare_chat_request(plan.provider_module, plan.model, prompt, plan.options, [], plan)
+  end
+
   @spec prepare_chat_request(module(), term(), term(), keyword(), keyword()) ::
           {:ok, Request.t()} | {:error, Exception.t()}
   def prepare_chat_request(provider_mod, model_spec, prompt, opts, config \\ []) do
+    prepare_chat_request(provider_mod, model_spec, prompt, opts, config, nil)
+  end
+
+  defp prepare_chat_request(provider_mod, model_spec, prompt, opts, config, plan) do
     with {:ok, model} <- ReqLLM.model(model_spec),
          :ok <- maybe_validate_provider(provider_mod, model, config),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          opts_with_context = Keyword.put(opts, :context, context),
          {:ok, processed_opts} <-
-           Options.process(provider_mod, :chat, model, opts_with_context),
+           Options.process(provider_mod, :chat, model, opts_with_context, plan),
          default_op = Keyword.get(config, :default_operation, :chat),
          operation =
            Keyword.get(processed_opts, :operation, Keyword.get(opts, :operation, default_op)),
@@ -167,13 +182,15 @@ defmodule ReqLLM.Provider.Defaults.RequestPreparation do
   @spec prepare_object_request(module(), term(), term(), keyword()) ::
           {:ok, Request.t()} | {:error, Exception.t()}
   def prepare_object_request(provider_mod, model_spec, prompt, opts) do
-    opts_with_tool =
-      StructuredOutput.inject_tool(opts, model_spec,
-        tool_choice: :for_model,
-        provider_module: provider_mod
-      )
+    opts = object_options(provider_mod, model_spec, opts)
+    prepare_chat_request(provider_mod, model_spec, prompt, opts)
+  end
 
-    prepare_chat_request(provider_mod, model_spec, prompt, opts_with_tool)
+  defp object_options(provider_mod, model_spec, opts) do
+    StructuredOutput.inject_tool(opts, model_spec,
+      tool_choice: :for_model,
+      provider_module: provider_mod
+    )
   end
 
   @spec prepare_json_schema_object_request(module(), term(), term(), keyword(), keyword()) ::

@@ -25,4 +25,8 @@ defmodule ReqLLM.Providers.AtlasCloud do
     supported_operations: [:chat, :object]
 
   @provider_schema []
+
+  @doc false
+  defdelegate prepare_planned_request(plan, prompt),
+    to: ReqLLM.Provider.Defaults.RequestPreparation
 end

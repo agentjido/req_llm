@@ -22,6 +22,7 @@ defmodule ReqLLM.RequestPlan do
   defstruct @enforce_keys ++
               [
                 validated_http_options: :error,
+                resolved_provider_options: nil,
                 warnings: [],
                 router: nil,
                 mode: :buffered,
@@ -89,6 +90,7 @@ defmodule ReqLLM.RequestPlan do
           surface: surface(),
           transport: transport(),
           options: keyword(),
+          resolved_provider_options: Options.Namespace.resolution() | nil,
           validated_http_options: {:ok, term()} | :error,
           provider_module: module(),
           api_module: module(),
@@ -114,7 +116,7 @@ defmodule ReqLLM.RequestPlan do
     with {:ok, input} <- normalize_options(input),
          :ok <- validate_operation(operation),
          {:ok, flat_opts, namespace_warnings} <-
-           Options.routing_options(provider_module, operation, input.model, input.options),
+           Options.routing_options(provider_module, operation, input.model, input.options, input),
          opts = Options.normalize_stream_alias(flat_opts),
          {:ok, surface, api, warnings} <- resolve_surface(input.model, provider_module),
          {:ok, transport, stream?, transport_warnings} <- resolve_transport(surface, opts) do
@@ -122,15 +124,19 @@ defmodule ReqLLM.RequestPlan do
         Keyword.get(plan_opts, :input_warnings, []) ++
           namespace_warnings ++ warnings ++ transport_warnings
 
-      build(
-        if(plan_opts[:preserve_options], do: input, else: %{input | options: canonicalize(opts)}),
-        provider_module,
-        transport,
-        stream?,
-        surface,
-        api,
-        warnings
-      )
+      input =
+        cond do
+          !plan_opts[:preserve_options] ->
+            %{input | options: canonicalize(opts)}
+
+          operation == :object and input.options !== flat_opts ->
+            input
+
+          true ->
+            Options.bind_input(input, provider_module, flat_opts, namespace_warnings)
+        end
+
+      build(input, provider_module, transport, stream?, surface, api, warnings)
     end
   end
 
@@ -191,7 +197,13 @@ defmodule ReqLLM.RequestPlan do
   defp stream_transport_options(input, provider_module) do
     if Declarations.first_party_module?(provider_module, :resolved_openai_surface?, 0) do
       with {:ok, opts, _warnings} <-
-             Options.routing_options(provider_module, input.operation, input.model, input.options) do
+             Options.routing_options(
+               provider_module,
+               input.operation,
+               input.model,
+               input.options,
+               input
+             ) do
         {:ok, opts}
       end
     else
@@ -221,6 +233,7 @@ defmodule ReqLLM.RequestPlan do
        provider: input.model.provider,
        operation: input.operation,
        options: input.options,
+       resolved_provider_options: input.resolved_provider_options,
        validated_http_options: Keyword.fetch(input.options, :http_options),
        router: input.router,
        warnings: warnings,
@@ -248,6 +261,10 @@ defmodule ReqLLM.RequestPlan do
 
   defp protocol(input, host, :provider, _api, stream?) do
     cond do
+      Declarations.first_party_module?(host, :resolved_protocol, 4) ->
+        opts = Keyword.put(input.options, :stream, stream?)
+        host.resolved_protocol(input.model, input.operation, opts, input)
+
       Declarations.first_party_module?(host, :resolved_protocol, 3) ->
         opts = Keyword.put(input.options, :stream, stream?)
         host.resolved_protocol(input.model, input.operation, opts)

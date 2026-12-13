@@ -1,6 +1,8 @@
 defmodule ReqLLM.Provider.Options do
   require Logger
 
+  alias ReqLLM.Provider.Options.Namespace
+
   @moduledoc """
   Runtime generation options processing for ReqLLM providers.
 
@@ -455,7 +457,8 @@ defmodule ReqLLM.Provider.Options do
   def process_plan(plan, operation, opts),
     do: process(plan.provider_module, operation, plan.model, opts, plan)
 
-  defp process(provider_mod, operation, model, opts, plan) do
+  @doc false
+  def process(provider_mod, operation, model, opts, plan) do
     processed_opts = process!(provider_mod, operation, model, opts, plan)
     {:ok, processed_opts}
   rescue
@@ -479,9 +482,11 @@ defmodule ReqLLM.Provider.Options do
     {internal_opts, user_opts} = Keyword.split(opts, @internal_keys)
 
     {user_opts, namespace_warnings} =
-      ReqLLM.Provider.Options.Namespace.normalize!(provider_mod, operation, model, user_opts)
+      case routing_options(provider_mod, operation, model, user_opts, plan) do
+        {:ok, normalized, warnings} -> {normalized, warnings}
+        {:error, error} -> raise error
+      end
 
-    user_opts = normalize_flat_provider_options!(provider_mod, user_opts)
     user_opts = normalize_stream_alias(user_opts)
     user_opts = normalize_legacy_options(user_opts)
     user_opts = maybe_extract_model_options(provider_mod, operation, model, user_opts)
@@ -634,11 +639,49 @@ defmodule ReqLLM.Provider.Options do
   end
 
   @doc "Read provider routing options in the same order for execution and diagnostics."
-  def routing_options(provider, operation, model, opts) do
-    with {:ok, namespaced, warnings} <-
-           ReqLLM.Provider.Options.Namespace.normalize(provider, operation, model, opts),
-         {:ok, normalized} <- normalize_flat_provider_options(provider, namespaced) do
-      {:ok, normalized, warnings}
+  def routing_options(provider, operation, model, opts),
+    do: routing_options(provider, operation, model, opts, nil)
+
+  @doc false
+  def routing_options(provider, operation, model, opts, source) do
+    if Namespace.resolved?(source, provider, operation, model, opts) do
+      {:ok, opts, []}
+    else
+      Namespace.normalize(provider, operation, model, opts, :keyword)
+    end
+  end
+
+  @doc false
+  def resolve_input(%{operation: op, model: model, options: opts} = input, provider) do
+    if op in [:chat, :object] and
+         ReqLLM.Provider.Declarations.first_party_module?(provider, :prepare_planned_request, 2) do
+      with {:ok, normalized, warnings} <- routing_options(provider, op, model, opts) do
+        {:ok, bind_input(input, provider, normalized, warnings)}
+      end
+    else
+      with {:ok, normalized} <- normalize_namespaced_provider_options(provider, op, model, opts) do
+        {:ok, %{input | options: normalized}}
+      end
+    end
+  end
+
+  @doc false
+  def bind_input(input, provider, normalized, warnings) do
+    log_warnings(warnings)
+    Namespace.bind(input, provider, input.operation, normalized)
+  end
+
+  @doc false
+  def object_plan(plan, generated, operation \\ :chat)
+  def object_plan(nil, _, _), do: nil
+
+  def object_plan(plan, generated, operation) do
+    provider = plan.provider_module
+
+    if Namespace.resolved?(plan, provider, :object, plan.model, plan.options) do
+      Namespace.bind(plan, provider, operation, generated)
+    else
+      %{plan | options: generated, resolved_provider_options: nil}
     end
   end
 
@@ -646,24 +689,18 @@ defmodule ReqLLM.Provider.Options do
   @spec normalize_namespaced_provider_options(module(), atom(), LLMDB.Model.t(), keyword()) ::
           {:ok, keyword()} | {:error, Exception.t()}
   def normalize_namespaced_provider_options(provider_mod, operation, model, opts) do
-    case ReqLLM.Provider.Options.Namespace.normalize(provider_mod, operation, model, opts) do
-      {:ok, normalized, warnings} ->
-        log_warnings(warnings)
-        {:ok, normalized}
-
-      {:error, error} ->
-        {:error, error}
+    with {:ok, normalized, warnings} <- Namespace.normalize(provider_mod, operation, model, opts) do
+      log_warnings(warnings)
+      {:ok, normalized}
     end
   end
 
   @doc false
   @spec normalize_flat_provider_options(module(), keyword()) ::
           {:ok, keyword()} | {:error, Exception.t()}
-  def normalize_flat_provider_options(provider_mod, opts) do
-    {:ok, normalize_flat_provider_options!(provider_mod, opts)}
-  rescue
-    error -> {:error, error}
-  end
+  defdelegate normalize_flat_provider_options(provider_mod, opts),
+    to: Namespace,
+    as: :normalize_flat
 
   defp base_schema_for_operation(:image), do: ReqLLM.Images.schema()
   defp base_schema_for_operation(:video), do: ReqLLM.Video.schema()
@@ -863,63 +900,6 @@ defmodule ReqLLM.Provider.Options do
     |> normalize_stop_sequences()
     |> ReqLLM.Provider.Reasoning.normalize_options()
     |> normalize_tools()
-  end
-
-  defp normalize_flat_provider_options!(provider_mod, opts) do
-    case Keyword.fetch(opts, :provider_options) do
-      {:ok, provider_options} when is_map(provider_options) ->
-        normalized = normalize_provider_option_map!(provider_mod, provider_options)
-        Keyword.put(opts, :provider_options, normalized)
-
-      _other ->
-        opts
-    end
-  end
-
-  defp normalize_provider_option_map!(provider_mod, provider_options) do
-    schema_keys =
-      if function_exported?(provider_mod, :provider_schema, 0) do
-        provider_mod.provider_schema().schema |> Keyword.keys()
-      else
-        []
-      end
-
-    schema_names = Map.new(schema_keys, &{Atom.to_string(&1), &1})
-
-    provider_options
-    |> Enum.map(fn
-      {key, value} when is_atom(key) ->
-        {key, value}
-
-      {key, value} when is_binary(key) ->
-        case Map.fetch(schema_names, key) do
-          {:ok, normalized_key} ->
-            {normalized_key, value}
-
-          :error ->
-            raise ReqLLM.Error.Invalid.Parameter.exception(
-                    parameter: "unknown string provider option name"
-                  )
-        end
-
-      {_key, _value} ->
-        raise ReqLLM.Error.Invalid.Parameter.exception(
-                parameter: "invalid provider option key; expected an atom or string"
-              )
-    end)
-    |> reject_normalized_map_collisions!()
-  end
-
-  defp reject_normalized_map_collisions!(provider_options) do
-    keys = Keyword.keys(provider_options)
-
-    if length(keys) == MapSet.size(MapSet.new(keys)) do
-      provider_options
-    else
-      raise ReqLLM.Error.Invalid.Parameter.exception(
-              parameter: "provider_options map contains duplicate atom/string option names"
-            )
-    end
   end
 
   defp maybe_extract_model_options(_provider_mod, :image, _model, opts), do: opts

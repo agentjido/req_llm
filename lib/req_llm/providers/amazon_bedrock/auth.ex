@@ -28,9 +28,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.Auth do
 
   @doc false
 
-  def extract_aws_credentials(opts, model, operation) do
+  def extract_aws_credentials(opts, model, operation, plan \\ nil) do
     passed_creds =
-      opts |> normalize_provider_options!(model, operation) |> passed_aws_credentials()
+      opts |> normalize_provider_options!(model, operation, plan) |> passed_aws_credentials()
 
     other_opts = Keyword.drop(opts, @aws_credential_keys)
 
@@ -58,8 +58,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Auth do
     {creds, other_opts}
   end
 
-  defp normalize_provider_options!(opts, model, operation) do
-    case ReqLLM.Provider.Options.routing_options(AmazonBedrock, operation, model, opts) do
+  defp normalize_provider_options!(opts, model, operation, plan) do
+    case ReqLLM.Provider.Options.routing_options(AmazonBedrock, operation, model, opts, plan) do
       {:ok, normalized, _warnings} -> normalized
       {:error, error} -> raise error
     end

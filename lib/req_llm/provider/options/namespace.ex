@@ -3,31 +3,59 @@ defmodule ReqLLM.Provider.Options.Namespace do
 
   alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Error.Validation.Error
+  alias ReqLLM.Provider.Options.Defaults
 
   @type warning :: String.t()
+  @type resolution :: {module(), atom(), atom(), String.t(), term(), list()}
+
+  def bind(source, provider, operation, opts) do
+    key = resolution(provider, operation, source.model, opts)
+    %{source | resolved_provider_options: key, options: opts}
+  end
+
+  def resolved?(%{resolved_provider_options: key}, provider, operation, model, opts)
+      when not is_nil(key),
+      do: key === resolution(provider, operation, model, opts)
+
+  def resolved?(_, _, _, _, _), do: false
+
+  defp resolution(provider, operation, model, opts) do
+    {provider, operation, model.provider, model.id, model.extra,
+     Keyword.get_values(opts, :provider_options)}
+  end
 
   @spec normalize(module(), atom(), LLMDB.Model.t(), keyword()) ::
           {:ok, keyword(), [warning()]} | {:error, Exception.t()}
-  def normalize(provider_mod, operation, model, opts) do
-    with {:ok, normalized, warnings} <- normalize_explicit(provider_mod, operation, model, opts),
-         {:ok, merged, default_warnings} <-
-           ReqLLM.Provider.Options.Defaults.merge(provider_mod, operation, model, normalized) do
-      {:ok, merged, warnings ++ default_warnings}
-    end
-  end
+  def normalize(provider_mod, operation, model, opts),
+    do: normalize(provider_mod, operation, model, opts, :preserve)
 
-  @doc false
-  def normalize_explicit(provider_mod, operation, %LLMDB.Model{} = model, opts)
+  def normalize(provider_mod, operation, %LLMDB.Model{} = model, opts, format)
       when is_atom(provider_mod) and is_atom(operation) and is_list(opts) do
     with :ok <- validate_keyword_options(opts),
-         {:ok, normalized, warnings} <-
-           normalize_container(provider_mod, operation, model.provider, opts) do
-      apply_warning_policy(normalized, warnings, opts)
+         layers = if(format != :explicit, do: Defaults.layers(model)),
+         scope = scope(provider_mod, operation, model.provider, opts, layers),
+         {:ok, explicit, warnings} <- normalize_layer(scope, opts),
+         {:ok, merged, more} <- Defaults.merge(layers, scope, explicit),
+         {:ok, normalized} <- flat_options(scope, merged, format) do
+      {:ok, normalized, warnings ++ more}
     end
   end
 
-  def normalize_explicit(_provider_mod, _operation, _model, _opts) do
-    invalid_parameter("options must be a keyword list")
+  def normalize(_, _, _, _, _), do: invalid_parameter("options must be a keyword list")
+
+  @doc false
+  def normalize_explicit(provider_mod, operation, model, opts),
+    do: normalize(provider_mod, operation, model, opts, :explicit)
+
+  def scope(provider_mod, operation, provider, opts, layers) do
+    if not is_nil(layers) or Keyword.has_key?(opts, :provider_options) do
+      %{
+        provider: provider,
+        schema: provider_schema_keys(provider_mod),
+        canonical: canonical_option_keys(operation),
+        providers: known_provider_ids(provider)
+      }
+    end
   end
 
   @spec normalize!(module(), atom(), LLMDB.Model.t(), keyword()) :: {keyword(), [warning()]}
@@ -38,38 +66,23 @@ defmodule ReqLLM.Provider.Options.Namespace do
     end
   end
 
-  defp normalize_container(provider_mod, operation, provider, opts) do
+  def normalize_layer(scope, opts) do
     case Keyword.get_values(opts, :provider_options) do
-      [] ->
-        {:ok, opts, []}
-
-      [provider_options] ->
-        normalize_provider_options(provider_mod, operation, provider, opts, provider_options)
-
-      _provider_options ->
-        invalid_parameter("request options contain provider_options more than once")
+      [] -> {:ok, opts, []}
+      [values] -> normalize_provider_options(scope, opts, values)
+      _ -> invalid_parameter("request options contain provider_options more than once")
     end
   end
 
-  defp normalize_provider_options(provider_mod, operation, provider, opts, provider_options) do
-    with {:ok, entries} <- container_entries(provider_options),
-         schema_keys <- provider_schema_keys(provider_mod),
-         {:ok, flat_entries, namespace_entries} <-
-           classify_entries(entries, provider, schema_keys),
-         {:ok, namespace} <- one_namespace(namespace_entries, provider),
-         {:ok, normalized, warnings} <-
-           normalize_selected_namespace(
-             namespace,
-             flat_entries,
-             provider_mod,
-             operation,
-             provider,
-             opts
-           ) do
-      {:ok, normalized, warnings}
+  defp normalize_provider_options(scope, opts, values) do
+    with {:ok, entries} <- container_entries(values),
+         {:ok, flat, namespaces} <- classify_entries(entries, scope),
+         {:ok, namespace} <- one_namespace(namespaces, scope.provider),
+         {:ok, normalized, warnings} <- normalize_selected_namespace(namespace, flat, scope, opts) do
+      apply_warning_policy(normalized, warnings, opts)
     else
       :legacy -> {:ok, opts, []}
-      {:error, error} -> {:error, error}
+      {:error, _} = error -> error
     end
   end
 
@@ -81,33 +94,28 @@ defmodule ReqLLM.Provider.Options.Namespace do
 
   defp container_entries(_options), do: :legacy
 
-  defp classify_entries(entries, provider, schema_keys) do
-    known_providers = known_provider_ids(provider)
-
+  defp classify_entries(entries, scope) do
     entries
-    |> Enum.reduce_while({[], []}, fn {key, value}, {flat, namespaces} ->
-      cond do
-        schema_key?(key, schema_keys) ->
-          {:cont, {[{key, value} | flat], namespaces}}
+    |> Enum.reduce_while({[], []}, fn {key, value} = entry, {flat, namespaces} ->
+      case Map.get(scope.providers, key) do
+        provider when is_nil(provider) or is_map_key(scope.schema, key) ->
+          {:cont, {[entry | flat], namespaces}}
 
-        provider_key?(key, provider) ->
-          {:cont, {flat, [{provider, value} | namespaces]}}
+        provider when provider == scope.provider ->
+          {:cont, {flat, [value | namespaces]}}
 
-        foreign_provider = provider_key(key, known_providers) ->
-          {:halt, foreign_namespace(foreign_provider, provider)}
-
-        true ->
-          {:cont, {[{key, value} | flat], namespaces}}
+        foreign ->
+          {:halt, foreign_namespace(foreign, scope.provider)}
       end
     end)
     |> case do
-      {:error, error} -> {:error, error}
-      {flat, namespaces} -> {:ok, Enum.reverse(flat), Enum.reverse(namespaces)}
+      {:error, _} = error -> error
+      {flat, namespaces} -> {:ok, Enum.reverse(flat), namespaces}
     end
   end
 
   defp one_namespace([], _provider), do: {:ok, nil}
-  defp one_namespace([{_namespace_provider, value}], _selected_provider), do: {:ok, value}
+  defp one_namespace([value], _selected_provider), do: {:ok, value}
 
   defp one_namespace(_namespaces, provider) do
     invalid_parameter(
@@ -115,66 +123,39 @@ defmodule ReqLLM.Provider.Options.Namespace do
     )
   end
 
-  defp normalize_selected_namespace(nil, _flat, _provider_mod, _operation, _provider, opts),
-    do: {:ok, opts, []}
+  defp normalize_selected_namespace(nil, _, _, opts), do: {:ok, opts, []}
 
-  defp normalize_selected_namespace(
-         namespace,
-         flat,
-         provider_mod,
-         operation,
-         provider,
-         opts
-       ) do
-    schema_keys = provider_schema_keys(provider_mod)
+  defp normalize_selected_namespace(namespace, flat, scope, opts) do
+    provider = scope.provider
 
-    with {:ok, namespace_entries} <- namespace_entries(namespace, provider),
-         {:ok, normalized_namespace} <-
-           normalize_option_entries(namespace_entries, schema_keys, operation, provider),
-         {:ok, normalized_flat} <-
-           normalize_option_entries(flat, schema_keys, operation, provider),
-         :ok <- reject_duplicate_keys(normalized_namespace, provider),
-         :ok <- reject_duplicate_keys(normalized_flat, provider) do
-      provider_collisions = colliding_keys(normalized_flat, normalized_namespace)
-
-      merged_before_canonical =
-        normalized_flat
-        |> remove_keys(provider_collisions)
-        |> Kernel.++(normalized_namespace)
-
-      {merged, canonical_collisions} =
-        remove_canonical_collisions(merged_before_canonical, operation, opts)
-
-      normalized_opts = Keyword.put(opts, :provider_options, merged)
+    with {:ok, entries} <- namespace_entries(namespace, provider),
+         {:ok, selected} <- normalize_option_entries(entries, scope),
+         {:ok, flat} <- normalize_option_entries(flat, scope),
+         :ok <- reject_duplicate_keys(selected, provider),
+         :ok <- reject_duplicate_keys(flat, provider) do
+      collisions = colliding_keys(flat, selected)
+      combined = Keyword.merge(flat, selected)
+      canonical = colliding_keys(combined, opts) |> Enum.filter(&(&1 in scope.canonical))
 
       warnings =
-        mixed_shape_warnings(provider, normalized_flat, provider_collisions) ++
-          canonical_collision_warnings(provider, canonical_collisions)
+        mixed_shape_warnings(provider, flat, collisions) ++
+          canonical_collision_warnings(provider, canonical)
 
-      {:ok, normalized_opts, warnings}
+      {:ok, Keyword.put(opts, :provider_options, Keyword.drop(combined, canonical)), warnings}
     end
   end
 
-  defp namespace_entries(namespace, _provider) when is_map(namespace),
-    do: {:ok, Map.to_list(namespace)}
-
-  defp namespace_entries(namespace, provider) when is_list(namespace) do
-    if Keyword.keyword?(namespace) do
-      {:ok, namespace}
-    else
-      invalid_namespace_structure(provider)
+  defp namespace_entries(namespace, provider) do
+    case container_entries(namespace) do
+      :legacy -> invalid_namespace_structure(provider)
+      entries -> entries
     end
   end
 
-  defp namespace_entries(_namespace, provider), do: invalid_namespace_structure(provider)
-
-  defp normalize_option_entries(entries, schema_keys, operation, provider) do
-    canonical_keys = canonical_option_keys(operation)
-    schema_names = Map.new(schema_keys, &{Atom.to_string(&1), &1})
-
+  defp normalize_option_entries(entries, scope) do
     entries
     |> Enum.reduce_while([], fn {key, value}, normalized ->
-      case normalize_option_key(key, schema_keys, schema_names, canonical_keys, provider) do
+      case normalize_option_key(key, scope) do
         {:ok, normalized_key} -> {:cont, [{normalized_key, value} | normalized]}
         {:error, error} -> {:halt, {:error, error}}
       end
@@ -185,28 +166,52 @@ defmodule ReqLLM.Provider.Options.Namespace do
     end
   end
 
-  defp normalize_option_key(key, schema_keys, _, canonical_keys, provider) when is_atom(key) do
-    cond do
-      schema_keys == [] or key in schema_keys -> {:ok, key}
-      key in canonical_keys -> canonical_option_error(key)
-      true -> unknown_provider_option(key, provider)
+  defp normalize_option_key(key, %{schema: schema}) when is_map_key(schema, key),
+    do: Map.fetch(schema, key)
+
+  defp normalize_option_key(key, %{schema: schema}) when is_atom(key) and map_size(schema) == 0,
+    do: {:ok, key}
+
+  defp normalize_option_key(key, scope) do
+    case Enum.find(scope.canonical, &(&1 == key or Atom.to_string(&1) == key)) do
+      nil -> unknown_provider_option(key, scope.provider)
+      canonical -> canonical_option_error(canonical)
     end
   end
 
-  defp normalize_option_key(key, _, schema_names, canonical_keys, provider) when is_binary(key) do
-    case Map.fetch(schema_names, key) do
-      {:ok, _} = match ->
-        match
+  defp flat_options(scope, opts, :keyword), do: normalize_flat(scope, opts)
+  defp flat_options(_, opts, _), do: {:ok, opts}
 
-      :error ->
-        case Enum.find(canonical_keys, &(Atom.to_string(&1) == key)) do
-          nil -> unknown_provider_option(key, provider)
-          canonical -> canonical_option_error(canonical)
+  def normalize_flat(source, opts) do
+    case Keyword.get(opts, :provider_options) do
+      values when is_map(values) ->
+        schema = if is_atom(source), do: provider_schema_keys(source), else: source.schema
+        entries = Enum.map(values, fn {key, value} -> {flat_key!(key, schema), value} end)
+
+        if length(entries) == MapSet.size(MapSet.new(Keyword.keys(entries))) do
+          {:ok, Keyword.put(opts, :provider_options, entries)}
+        else
+          invalid_parameter("provider_options map contains duplicate atom/string option names")
         end
+
+      _ ->
+        {:ok, opts}
     end
+  rescue
+    error -> {:error, error}
   end
 
-  defp normalize_option_key(key, _, _, _, provider), do: unknown_provider_option(key, provider)
+  defp flat_key!(key, schema) when is_map_key(schema, key), do: Map.fetch!(schema, key)
+  defp flat_key!(key, _) when is_atom(key), do: key
+
+  defp flat_key!(key, _) when is_binary(key),
+    do: raise(Parameter.exception(parameter: "unknown string provider option name"))
+
+  defp flat_key!(_, _),
+    do:
+      raise(
+        Parameter.exception(parameter: "invalid provider option key; expected an atom or string")
+      )
 
   defp canonical_option_error(key) do
     invalid_parameter(
@@ -221,9 +226,9 @@ defmodule ReqLLM.Provider.Options.Namespace do
   defp reject_duplicate_keys(entries, provider) do
     duplicates =
       entries
-      |> Enum.group_by(fn {key, _value} -> key end)
-      |> Enum.filter(fn {_key, values} -> length(values) > 1 end)
-      |> Enum.map(fn {key, _values} -> key end)
+      |> Keyword.keys()
+      |> Enum.frequencies()
+      |> Enum.flat_map(fn {key, count} -> if count > 1, do: [key], else: [] end)
       |> Enum.sort()
 
     if duplicates == [] do
@@ -235,32 +240,9 @@ defmodule ReqLLM.Provider.Options.Namespace do
     end
   end
 
-  defp remove_canonical_collisions(namespace, operation, opts) do
-    canonical_keys = MapSet.new(canonical_option_keys(operation))
-    top_level_keys = MapSet.new(Keyword.keys(opts))
-
-    collisions =
-      namespace
-      |> Keyword.keys()
-      |> Enum.filter(&(MapSet.member?(canonical_keys, &1) and MapSet.member?(top_level_keys, &1)))
-      |> Enum.uniq()
-      |> Enum.sort()
-
-    {Keyword.drop(namespace, collisions), collisions}
-  end
-
   defp colliding_keys(left, right) do
-    right_keys = MapSet.new(Keyword.keys(right))
-
-    left
-    |> Keyword.keys()
-    |> Enum.filter(&MapSet.member?(right_keys, &1))
-    |> Enum.uniq()
-    |> Enum.sort()
+    left |> Keyword.keys() |> Enum.filter(&Keyword.has_key?(right, &1)) |> Enum.sort()
   end
-
-  defp remove_keys(options, []), do: options
-  defp remove_keys(options, keys), do: Keyword.drop(options, keys)
 
   defp mixed_shape_warnings(_provider, [], _collisions), do: []
 
@@ -306,50 +288,34 @@ defmodule ReqLLM.Provider.Options.Namespace do
     end
   end
 
-  defp canonical_option_keys(:chat), do: generation_option_keys()
-  defp canonical_option_keys(:object), do: generation_option_keys()
   defp canonical_option_keys(:embedding), do: schema_keys(ReqLLM.Embedding.schema())
   defp canonical_option_keys(:image), do: schema_keys(ReqLLM.Images.schema())
   defp canonical_option_keys(:transcription), do: schema_keys(ReqLLM.Transcription.schema())
   defp canonical_option_keys(:speech), do: schema_keys(ReqLLM.Speech.schema())
   defp canonical_option_keys(:rerank), do: schema_keys(ReqLLM.Rerank.schema())
   defp canonical_option_keys(:ocr), do: schema_keys(ReqLLM.OCR.schema())
-  defp canonical_option_keys(_operation), do: generation_option_keys()
 
-  defp generation_option_keys do
-    ReqLLM.Provider.Options.generation_schema()
-    |> schema_keys()
-  end
+  defp canonical_option_keys(_operation),
+    do: schema_keys(ReqLLM.Provider.Options.generation_schema())
 
   defp schema_keys(%NimbleOptions{schema: schema}),
     do: schema |> Keyword.keys() |> Enum.reject(&(&1 == :provider_options))
 
   defp provider_schema_keys(provider_mod) do
     if function_exported?(provider_mod, :provider_schema, 0) do
-      provider_mod.provider_schema().schema
-      |> Keyword.keys()
+      provider_mod.provider_schema().schema |> Keyword.keys() |> key_index()
     else
-      []
+      %{}
     end
   end
 
-  defp known_provider_ids(provider) do
-    [provider | ReqLLM.Providers.list()]
-    |> Enum.uniq()
+  defp known_provider_ids(provider), do: key_index([provider | ReqLLM.Providers.list()])
+
+  defp key_index(keys) do
+    Enum.reduce(keys, %{}, fn key, index ->
+      index |> Map.put(key, key) |> Map.put(Atom.to_string(key), key)
+    end)
   end
-
-  defp schema_key?(key, schema_keys) when is_atom(key), do: key in schema_keys
-
-  defp schema_key?(key, schema_keys) when is_binary(key),
-    do: Enum.any?(schema_keys, &(Atom.to_string(&1) == key))
-
-  defp schema_key?(_key, _schema_keys), do: false
-
-  defp provider_key?(key, provider) when is_atom(key), do: key == provider
-  defp provider_key?(key, provider) when is_binary(key), do: key == Atom.to_string(provider)
-  defp provider_key?(_key, _provider), do: false
-
-  defp provider_key(key, providers), do: Enum.find(providers, &provider_key?(key, &1))
 
   defp foreign_namespace(foreign_provider, selected_provider) do
     invalid_parameter(

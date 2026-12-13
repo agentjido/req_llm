@@ -174,7 +174,8 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
   defp prepare_interactions_request(operation, model, context, opts, plan) do
     opts_with_context = prepare_process_opts(opts, context, operation)
 
-    with {:ok, processed_opts} <- process_generation(plan, operation, model, opts_with_context) do
+    with {:ok, processed_opts} <-
+           Options.process(Google, operation, model, opts_with_context, plan) do
       InteractionsAPI.prepare_request(operation, model, context, opts, processed_opts)
     end
   end
@@ -183,18 +184,12 @@ defmodule ReqLLM.Providers.Google.RequestPreparation do
     with :ok <- validate_no_prefill(model, context),
          opts = generation_tokens(operation, model, opts),
          input = prepare_process_opts(opts, context, operation),
-         {:ok, processed} <- process_generation(plan, operation, model, input),
+         {:ok, processed} <- Options.process(Google, operation, model, input, plan),
          :ok <- validate_version_feature_compat(processed) do
       request_opts = Keyword.put(processed, :base_url, effective_base_url(processed))
       build_generation_request(operation, model, context, request_opts)
     end
   end
-
-  defp process_generation(nil, operation, model, opts),
-    do: Options.process(Google, operation, model, opts)
-
-  defp process_generation(plan, operation, _model, opts),
-    do: Options.process_plan(plan, operation, opts)
 
   defp generation_tokens(:chat, _model, opts), do: opts
 

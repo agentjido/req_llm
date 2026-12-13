@@ -57,6 +57,7 @@ defmodule ReqLLM.Providers.OpenRouter do
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Message.ReasoningDetails
+  alias ReqLLM.Provider.Defaults.RequestPreparation
   alias ReqLLM.Provider.HTTPRequest
   alias ReqLLM.Provider.OpenAICompatReasoning
   alias ReqLLM.Provider.Options
@@ -172,46 +173,7 @@ defmodule ReqLLM.Providers.OpenRouter do
   """
   @impl ReqLLM.Provider
   def prepare_request(:object, model_spec, prompt, opts) do
-    provider_opts = Keyword.get(opts, :provider_options, [])
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-
-    opts =
-      if Keyword.get(provider_opts, :openrouter_structured_output_mode) == :json_schema do
-        json_schema_map = ReqLLM.Schema.to_json(compiled_schema.schema)
-
-        json_schema_payload = %{
-          type: "json_schema",
-          json_schema: %{
-            name: "structured_output",
-            strict: true,
-            schema: json_schema_map
-          }
-        }
-
-        updated_provider_opts =
-          provider_opts
-          |> Keyword.put(:response_format, json_schema_payload)
-          |> Keyword.delete(:openrouter_structured_output_mode)
-
-        opts
-        |> Keyword.put(:provider_options, updated_provider_opts)
-        |> Keyword.delete(:tools)
-        |> Keyword.delete(:tool_choice)
-      else
-        StructuredOutput.inject_tool(opts, model_spec,
-          delete_response_format: true,
-          max_tokens_default: false,
-          operation: nil
-        )
-      end
-
-    opts =
-      opts
-      |> Options.put_model_max_tokens_default(model_spec, fallback: 4096)
-      |> StructuredOutput.ensure_min_max_tokens(200)
-      |> Keyword.put(:operation, :object)
-
-    prepare_request(:chat, model_spec, prompt, opts)
+    prepare_request(:chat, model_spec, prompt, object_options(model_spec, opts))
   end
 
   def prepare_request(:evaluate, model_spec, %{state: state, questions: questions}, opts) do
@@ -312,18 +274,71 @@ defmodule ReqLLM.Providers.OpenRouter do
   end
 
   def prepare_request(operation, model_spec, input, opts) do
+    with_attribution(input, opts, fn ->
+      RequestPreparation.prepare_request(__MODULE__, operation, model_spec, input, opts)
+    end)
+  end
+
+  @doc false
+  def prepare_planned_request(%{operation: :object} = plan, input) do
+    opts = object_options(plan.model, plan.options)
+    prepare_planned_chat(Options.object_plan(plan, opts), input)
+  end
+
+  def prepare_planned_request(plan, input), do: prepare_planned_chat(plan, input)
+
+  defp prepare_planned_chat(plan, input) do
+    with_attribution(input, plan.options, fn ->
+      RequestPreparation.prepare_planned_chat(plan, input)
+    end)
+  end
+
+  defp with_attribution(input, opts, prepare) do
     with :ok <- maybe_validate_stream_content(input, opts),
-         {:ok, request} <-
-           ReqLLM.Provider.Defaults.prepare_request(
-             __MODULE__,
-             operation,
-             model_spec,
-             input,
-             opts
-           ) do
+         {:ok, request} <- prepare.() do
       processed_opts = Request.get_private(request, :options) || opts
       {:ok, maybe_add_attribution_headers(request, processed_opts)}
     end
+  end
+
+  defp object_options(model_spec, opts) do
+    provider_opts = Keyword.get(opts, :provider_options, [])
+    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
+
+    opts =
+      if Keyword.get(provider_opts, :openrouter_structured_output_mode) == :json_schema do
+        json_schema_map = ReqLLM.Schema.to_json(compiled_schema.schema)
+
+        json_schema_payload = %{
+          type: "json_schema",
+          json_schema: %{
+            name: "structured_output",
+            strict: true,
+            schema: json_schema_map
+          }
+        }
+
+        updated_provider_opts =
+          provider_opts
+          |> Keyword.put(:response_format, json_schema_payload)
+          |> Keyword.delete(:openrouter_structured_output_mode)
+
+        opts
+        |> Keyword.put(:provider_options, updated_provider_opts)
+        |> Keyword.delete(:tools)
+        |> Keyword.delete(:tool_choice)
+      else
+        StructuredOutput.inject_tool(opts, model_spec,
+          delete_response_format: true,
+          max_tokens_default: false,
+          operation: nil
+        )
+      end
+
+    opts
+    |> Options.put_model_max_tokens_default(model_spec, fallback: 4096)
+    |> StructuredOutput.ensure_min_max_tokens(200)
+    |> Keyword.put(:operation, :object)
   end
 
   @legacy_mappings [

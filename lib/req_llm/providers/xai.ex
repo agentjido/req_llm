@@ -200,20 +200,7 @@ defmodule ReqLLM.Providers.XAI do
   """
   @impl ReqLLM.Provider
   def prepare_request(:object, model_spec, prompt, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         :ok <- validate_provider(model) do
-      compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-      opts_with_tokens = ensure_min_tokens(model, opts)
-      mode = determine_output_mode(model, opts_with_tokens)
-
-      case mode do
-        :json_schema ->
-          prepare_json_schema_request(model_spec, prompt, compiled_schema, opts_with_tokens)
-
-        :tool_strict ->
-          prepare_tool_strict_request(model_spec, prompt, compiled_schema, opts_with_tokens)
-      end
-    end
+    prepare_object_request(model_spec, prompt, opts, nil)
   end
 
   @impl ReqLLM.Provider
@@ -226,7 +213,7 @@ defmodule ReqLLM.Providers.XAI do
 
   @impl ReqLLM.Provider
   def prepare_request(:chat, model_spec, input, opts) do
-    prepare_chat_request(model_spec, input, opts)
+    prepare_chat_request(model_spec, input, opts, nil)
   end
 
   @impl ReqLLM.Provider
@@ -269,7 +256,25 @@ defmodule ReqLLM.Providers.XAI do
     ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
   end
 
-  defp prepare_chat_request(model_spec, prompt, opts) do
+  @doc false
+  def prepare_planned_request(%{operation: :object} = plan, prompt),
+    do: prepare_object_request(plan.model, prompt, plan.options, plan)
+
+  def prepare_planned_request(plan, prompt),
+    do: prepare_chat_request(plan.model, prompt, plan.options, plan)
+
+  defp prepare_object_request(model_spec, prompt, opts, plan) do
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         :ok <- validate_provider(model),
+         schema = Keyword.fetch!(opts, :compiled_schema),
+         opts = ensure_min_tokens(model, opts),
+         {:ok, generated} <- object_options(determine_output_mode(model, opts), schema, opts) do
+      opts = Keyword.put(generated, :operation, :object)
+      prepare_chat_request(model_spec, prompt, opts, Options.object_plan(plan, opts))
+    end
+  end
+
+  defp prepare_chat_request(model_spec, prompt, opts, plan) do
     opts = Options.normalize_http_options!(opts)
 
     with {:ok, model} <- ReqLLM.model(model_spec),
@@ -278,7 +283,7 @@ defmodule ReqLLM.Providers.XAI do
          :ok <- validate_attachments(context),
          opts_with_context = Keyword.put(opts, :context, context),
          {:ok, processed_opts} <-
-           Options.process(__MODULE__, :chat, model, opts_with_context) do
+           Options.process(__MODULE__, :chat, model, opts_with_context, plan) do
       operation =
         Keyword.get(processed_opts, :operation, Keyword.get(opts, :operation, :chat))
 
@@ -415,69 +420,45 @@ defmodule ReqLLM.Providers.XAI do
     end
   end
 
-  @dialyzer {:nowarn_function, prepare_json_schema_request: 4}
-  @spec prepare_json_schema_request(term(), term(), map(), keyword()) ::
-          {:ok, Request.t()} | {:error, ReqLLM.Error.t()}
-  defp prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
-    schema_name = Map.get(compiled_schema, :name, "output_schema")
-    json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
+  defp object_options(:json_schema, compiled, opts) do
+    with {:ok, schema} <- sanitize_schema_for_xai(ReqLLM.Schema.to_json(compiled.schema)) do
+      format = %{
+        type: "json_schema",
+        json_schema: %{
+          name: Map.get(compiled, :name, "output_schema"),
+          strict: true,
+          schema: schema
+        }
+      }
 
-    case sanitize_schema_for_xai(json_schema) do
-      {:ok, sanitized_schema} ->
-        opts_with_format =
-          opts
-          |> Keyword.update(
-            :provider_options,
-            [
-              response_format: %{
-                type: "json_schema",
-                json_schema: %{
-                  name: schema_name,
-                  strict: true,
-                  schema: sanitized_schema
-                }
-              },
-              parallel_tool_calls: false
-            ],
-            fn provider_opts ->
-              provider_opts
-              |> Keyword.put(:response_format, %{
-                type: "json_schema",
-                json_schema: %{
-                  name: schema_name,
-                  strict: true,
-                  schema: sanitized_schema
-                }
-              })
-              |> Keyword.put(:parallel_tool_calls, false)
-            end
-          )
-          |> Keyword.delete(:tools)
-          |> Keyword.delete(:tool_choice)
-          |> Keyword.put(:operation, :object)
+      opts =
+        opts
+        |> Keyword.update(
+          :provider_options,
+          [response_format: format, parallel_tool_calls: false],
+          fn values ->
+            values
+            |> Keyword.put(:response_format, format)
+            |> Keyword.put(:parallel_tool_calls, false)
+          end
+        )
+        |> Keyword.drop([:tools, :tool_choice])
 
-        prepare_request(:chat, model_spec, prompt, opts_with_format)
-
-      {:error, error} ->
-        {:error, error}
+      {:ok, opts}
     end
   end
 
-  @dialyzer {:nowarn_function, prepare_tool_strict_request: 4}
-  @spec prepare_tool_strict_request(term(), term(), map(), keyword()) ::
-          {:ok, Request.t()} | {:error, ReqLLM.Error.t()}
-  defp prepare_tool_strict_request(model_spec, prompt, compiled_schema, opts) do
-    opts_with_tool =
+  defp object_options(:tool_strict, schema, opts) do
+    opts =
       opts
-      |> ReqLLM.Provider.StructuredOutput.put_function_tool(compiled_schema, strict: true)
+      |> ReqLLM.Provider.StructuredOutput.put_function_tool(schema, strict: true)
       |> Keyword.update(
         :provider_options,
         [parallel_tool_calls: false],
         &Keyword.put(&1, :parallel_tool_calls, false)
       )
-      |> Keyword.put(:operation, :object)
 
-    prepare_request(:chat, model_spec, prompt, opts_with_tool)
+    {:ok, opts}
   end
 
   @impl ReqLLM.Provider

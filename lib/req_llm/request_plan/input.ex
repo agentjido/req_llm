@@ -6,13 +6,14 @@ defmodule ReqLLM.RequestPlan.Input do
   @router_operations [:chat, :object]
 
   @enforce_keys [:operation, :model, :input, :options]
-  defstruct @enforce_keys ++ [router: nil]
+  defstruct @enforce_keys ++ [router: nil, resolved_provider_options: nil]
 
   @type t :: %__MODULE__{
           operation: atom(),
           model: LLMDB.Model.t(),
           input: term(),
           options: keyword(),
+          resolved_provider_options: ReqLLM.Provider.Options.Namespace.resolution() | nil,
           router: ReqLLM.Router.t() | nil
         }
 
