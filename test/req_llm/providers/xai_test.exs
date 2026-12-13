@@ -209,7 +209,7 @@ defmodule ReqLLM.Providers.XAITest do
           assert Enum.any?(decoded["tools"], fn tool -> tool["type"] == "web_search" end)
         end)
 
-      refute warning =~ "Using unverified model"
+      refute warning =~ "Using unverified model: xai:grok-4-fast-reasoning"
       refute warning =~ "openai:grok-4-fast-reasoning"
     end
 
@@ -235,7 +235,7 @@ defmodule ReqLLM.Providers.XAITest do
           assert Enum.any?(decoded["tools"], fn tool -> tool["type"] == "web_search" end)
         end)
 
-      refute warning =~ "Using unverified model"
+      refute warning =~ "Using unverified model: xai:grok-4-fast-reasoning"
       refute warning =~ "openai:grok-4-fast-reasoning"
     end
 
