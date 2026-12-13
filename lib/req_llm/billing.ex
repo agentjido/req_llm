@@ -88,8 +88,9 @@ defmodule ReqLLM.Billing do
   defp selection_context(_, _), do: :error
 
   defp meters(usage, components) do
-    input = MapAccess.first_present(usage, [:input_tokens, :input])
-    output = MapAccess.first_present(usage, [:output_tokens, :output])
+    reported = MapAccess.get_raw(usage, :usage_reported, %{})
+    {input, input_reported} = reported_tokens(usage, reported, :input, :input_tokens)
+    {output, output_reported} = reported_tokens(usage, reported, :output, :output_tokens)
 
     cache_read =
       MapAccess.first_present(usage, [:cache_read_tokens, :cached_tokens, :cached_input], 0)
@@ -106,18 +107,12 @@ defmodule ReqLLM.Billing do
     includes_cached =
       Map.get(usage, :input_includes_cached, Map.get(usage, "input_includes_cached", true))
 
-    reported = MapAccess.get_raw(usage, :usage_reported, %{})
-    input_reported = MapAccess.get_raw(reported, :input, not is_nil(input))
-    output_reported = MapAccess.get_raw(reported, :output, not is_nil(output))
-    input = if is_nil(input), do: 0, else: input
-    output = if is_nil(output), do: 0, else: output
     complete = MapAccess.get_raw(usage, :billing_usage_complete) in [nil, true]
     add_reasoning = MapAccess.get_raw(usage, :add_reasoning_to_cost, false)
 
     if is_map(reported) and
          Enum.all?([input, output, cache_read, cache_write, reasoning], &valid_token_count?/1) and
-         is_boolean(includes_cached) and
-         is_boolean(add_reasoning) and
+         Enum.all?([includes_cached, add_reasoning], &is_boolean/1) and
          reported_or_optional?(input_reported, components, [:input, :cache_read, :cache_write]) and
          reported_or_optional?(output_reported, components, [:output]) and complete do
       cached = cache_read + cache_write
@@ -144,6 +139,11 @@ defmodule ReqLLM.Billing do
     else
       :error
     end
+  end
+
+  defp reported_tokens(usage, reported, key, token_key) do
+    count = MapAccess.first_present(usage, [token_key, key])
+    {if(is_nil(count), do: 0, else: count), MapAccess.get_raw(reported, key, not is_nil(count))}
   end
 
   defp modality_counts(usage, model, components, meters) do

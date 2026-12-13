@@ -44,74 +44,50 @@ defmodule ReqLLM.Auth do
         resolve_anonymous(provider_or_model, opts)
 
       :oauth ->
-        case fetch_access_token(opts, provider_opts) do
-          {:ok, token, source} ->
-            {:ok,
-             %{
-               kind: :oauth_access_token,
-               token: token,
-               source: source,
-               account_id: resolve_account_id(provider_or_model, token, opts, provider_opts)
-             }}
-
-          :none ->
-            case ReqLLM.OAuth.resolve(provider_or_model, opts) do
-              {:ok, credential} ->
-                {:ok,
-                 %{
-                   kind: :oauth_access_token,
-                   token: credential.token,
-                   source: credential.source,
-                   account_id: credential.account_id
-                 }}
-
-              {:error, msg} ->
-                {:error, msg}
-            end
-
-          {:error, msg} ->
-            {:error, msg}
-        end
+        resolve_oauth(provider_or_model, opts, provider_opts)
 
       :api_key ->
-        key_opts =
-          case get_option(opts, :api_key) do
-            nil -> []
-            api_key -> [api_key: api_key]
-          end
+        key_opts = ReqLLM.Provider.Utils.maybe_put([], :api_key, get_option(opts, :api_key))
 
-        case ReqLLM.Keys.get(provider_or_model, key_opts) do
-          {:ok, key, source} ->
-            {:ok, %{kind: :api_key, token: key, source: source, account_id: nil}}
-
-          {:error, msg} ->
-            {:error, msg}
+        with {:ok, key, source} <- ReqLLM.Keys.get(provider_or_model, key_opts) do
+          {:ok, %{kind: :api_key, token: key, source: source, account_id: nil}}
         end
     end
   end
 
+  defp resolve_oauth(target, opts, provider_opts) do
+    case fetch_access_token(opts, provider_opts) do
+      {:ok, token, source} ->
+        oauth_credential(token, source, resolve_account_id(target, token, opts, provider_opts))
+
+      :none ->
+        with {:ok, credential} <- ReqLLM.OAuth.resolve(target, opts) do
+          oauth_credential(credential.token, credential.source, credential.account_id)
+        end
+
+      {:error, _} = error ->
+        error
+    end
+  end
+
+  defp oauth_credential(token, source, account_id) do
+    {:ok, %{kind: :oauth_access_token, token: token, source: source, account_id: account_id}}
+  end
+
   defp fetch_access_token(opts, provider_opts) do
-    cond do
-      is_binary(get_option(opts, :access_token)) ->
-        token = get_option(opts, :access_token)
+    case get_option(opts, :access_token) do
+      "" ->
+        {:error, ":access_token was provided but is empty"}
 
-        if token == "" do
-          {:error, ":access_token was provided but is empty"}
-        else
-          {:ok, token, :option}
+      token when is_binary(token) ->
+        {:ok, token, :option}
+
+      _ ->
+        case get_option(provider_opts, :access_token) do
+          "" -> {:error, ":provider_options[:access_token] was provided but is empty"}
+          token when is_binary(token) -> {:ok, token, :provider_options}
+          _ -> :none
         end
-
-      is_binary(get_option(provider_opts, :access_token)) ->
-        token = get_option(provider_opts, :access_token)
-
-        if token == "" do
-          {:error, ":provider_options[:access_token] was provided but is empty"}
-        else
-          {:ok, token, :provider_options}
-        end
-
-      true ->
-        :none
     end
   end
 

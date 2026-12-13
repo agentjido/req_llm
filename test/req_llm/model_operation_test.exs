@@ -256,4 +256,33 @@ defmodule ReqLLM.ModelOperationTest do
     |> Map.new()
     |> then(&struct!(LLMDB.Model, &1))
   end
+
+  test "type uses declared capabilities before model name hints and ignores disabled flags" do
+    for {caps, expected} <- [
+          {%{embeddings: true, images: true}, "embedding"},
+          {%{images: %{enabled: true}}, "image"},
+          {%{rerank: %{"enabled" => true}}, "rerank"},
+          {%{ocr: true}, "ocr"},
+          {%{video: true}, "video"},
+          {%{embeddings: %{"enabled" => false}}, "text"}
+        ] do
+      assert ModelOperation.type(%{id: "example", capabilities: caps}) == expected
+    end
+
+    for flag <- [%{enabled: false}, %{"enabled" => false}] do
+      model = %LLMDB.Model{
+        provider: :openai,
+        id: "text-embedding-3-small",
+        capabilities: %{embeddings: flag}
+      }
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               ModelOperation.validate_model(model, :embedding)
+    end
+
+    refute ModelOperation.supported?(%{}, :unknown)
+
+    assert ModelOperation.names() ==
+             ModelOperation.operations() |> Enum.map(&Atom.to_string/1) |> Enum.sort()
+  end
 end

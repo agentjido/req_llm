@@ -355,15 +355,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
       opts[:base_url] || Map.get(execution, :base_url) || model.base_url ||
         Map.get(runtime, :base_url)
 
-    uri =
-      case is_binary(base_url) && URI.new(base_url) do
-        {:ok, parsed_uri} -> parsed_uri
-        _ -> nil
-      end
-
-    if uri && uri.scheme in ["https", "http"] && is_binary(uri.host) &&
-         uri.host != "" && uri.userinfo == nil && uri.query == nil && uri.fragment == nil &&
-         !String.contains?(base_url, ["{", "}"]) do
+    if HTTPRequest.valid_execution_base_url?(base_url) do
       {:ok, String.trim_trailing(base_url, "/")}
     else
       ProviderDispatch.unsupported(model, operation, "a full HTTP base URL is required")
@@ -371,17 +363,17 @@ defmodule ReqLLM.Providers.CatalogGateway do
   end
 
   defp require_path(model, operation, execution, opts) do
-    path =
+    override =
       case operation do
-        :evaluate -> opts[:evaluate_path] || Map.get(execution, :path)
-        :transcription -> Map.get(execution, :path)
-        _ -> opts[:rerank_path] || Map.get(execution, :path)
+        :evaluate -> opts[:evaluate_path]
+        :transcription -> nil
+        _ -> opts[:rerank_path]
       end
 
+    path = override || Map.get(execution, :path)
+
     cond do
-      is_binary(path) && byte_size(path) > 1 && String.starts_with?(path, "/") &&
-        !String.starts_with?(path, "//") &&
-          !String.contains?(path, ["?", "#", "{", "}", "..", "\\"]) ->
+      HTTPRequest.valid_execution_path?(path) ->
         {:ok, path}
 
       is_nil(path) ->

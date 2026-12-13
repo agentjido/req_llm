@@ -21,6 +21,13 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
       {:ok, model: model}
     end
 
+    test "ignores an empty annotation event in both decoders", %{model: model} do
+      event = %{event: "response.output_text.annotation.added", data: %{}}
+
+      assert [] = ResponsesAPI.decode_stream_event(event, model)
+      assert {[], _state} = ResponsesAPI.decode_stream_event(event, model, nil)
+    end
+
     test "keeps the output index for complete arguments without prior fragments", %{model: model} do
       event = %{
         event: "response.function_call_arguments.done",

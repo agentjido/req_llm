@@ -374,47 +374,36 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpers do
   """
   @spec add_response_format(map(), keyword()) :: map()
   def add_response_format(body, provider_opts) do
-    response_format = provider_opts[:response_format]
-
     normalized =
-      case response_format do
-        %{type: "json_schema", json_schema: %{schema: schema, strict: true}} = m
+      case provider_opts[:response_format] do
+        %{type: "json_schema", json_schema: %{schema: schema} = spec} = format
         when is_list(schema) ->
           put_in(
-            m,
+            format,
             [:json_schema, :schema],
-            schema |> ReqLLM.Schema.to_json() |> enforce_strict_recursive()
+            normalize_schema(schema, Map.get(spec, :strict))
           )
 
-        %{type: "json_schema", json_schema: %{schema: schema}} = m when is_list(schema) ->
-          put_in(m, [:json_schema, :schema], ReqLLM.Schema.to_json(schema))
+        %{"type" => "json_schema", "json_schema" => %{"schema" => schema} = spec} = format
+        when is_list(schema) or is_map(schema) ->
+          put_in(
+            format,
+            ["json_schema", "schema"],
+            normalize_schema(schema, Map.get(spec, "strict"))
+          )
 
-        %{
-          "type" => "json_schema",
-          "json_schema" => %{"strict" => true, "schema" => schema} = json_schema
-        } = m
-        when is_list(schema) ->
-          schema = schema |> ReqLLM.Schema.to_json() |> enforce_strict_recursive()
-          %{m | "json_schema" => Map.put(json_schema, "schema", schema)}
-
-        %{
-          "type" => "json_schema",
-          "json_schema" => %{"strict" => true, "schema" => schema} = json_schema
-        } = m
-        when is_map(schema) ->
-          %{m | "json_schema" => Map.put(json_schema, "schema", enforce_strict_recursive(schema))}
-
-        %{"type" => "json_schema", "json_schema" => %{"schema" => schema}} = m
-        when is_list(schema) ->
-          js = ReqLLM.Schema.to_json(schema)
-          %{m | "json_schema" => Map.put(m["json_schema"], "schema", js)}
-
-        _ ->
-          response_format
+        format ->
+          format
       end
 
     body
     |> Map.drop(["response_format", :response_format])
     |> maybe_put(:response_format, normalized)
   end
+
+  defp normalize_schema(schema, strict) when is_list(schema),
+    do: normalize_schema(ReqLLM.Schema.to_json(schema), strict)
+
+  defp normalize_schema(schema, true), do: enforce_strict_recursive(schema)
+  defp normalize_schema(schema, _), do: schema
 end

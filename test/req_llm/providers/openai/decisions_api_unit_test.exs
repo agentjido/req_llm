@@ -359,4 +359,25 @@ defmodule Provider.OpenAI.DecisionsAPIUnitTest do
     resp = HTTPResponse.new(status: 200, headers: [], body: body)
     DecisionsAPI.decode_response(req, resp)
   end
+
+  test "nested invalid state and ambiguous criteria fail before submission" do
+    for state <- [%{data: [%{1 => "bad"}]}, %{data: [{:not, :json}]}, %{data: [self()]}] do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               DecisionsAPI.compile_request("m", state, @questions, nil)
+    end
+
+    for {type, criteria} <- [
+          {:score, [:one, "one"]},
+          {:score, [1]},
+          {:score, []},
+          {:choice, %{a: 2}},
+          {:choice, %{1 => "a"}},
+          {:choice, %{}}
+        ] do
+      question = %{test: %{instructions: "test", type: type, criteria: criteria}}
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               DecisionsAPI.compile_request("m", "state", question, nil)
+    end
+  end
 end

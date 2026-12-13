@@ -283,4 +283,35 @@ defmodule ReqLLM.HTTP.ResponseTest do
     )
     |> IO.iodata_to_binary()
   end
+
+  test "partial decompression keeps unknown encodings and checks inflated size across chunks" do
+    bytes = String.duplicate("a", 100_000)
+
+    resp =
+      Response.new(
+        status: 200,
+        body: :zlib.gzip(bytes),
+        headers: [{"content-encoding", "custom, identity, gzip"}],
+        private: [a: 1]
+      )
+
+    assert Response.new(resp) == resp
+    assert Response.get_headers(resp.headers, "content-encoding") == ["custom, identity, gzip"]
+
+    assert {:ok, decoded} =
+             Response.decompress(resp, compressed: true, max_decompressed_bytes: byte_size(bytes))
+
+    assert decoded.body == bytes
+    assert Response.get_header(decoded, "content-encoding") == "custom"
+
+    assert {:error, %ResponseError{}} =
+             Response.decompress(resp,
+               compressed: true,
+               max_decompressed_bytes: byte_size(bytes) - 1
+             )
+
+    assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
+      Response.decompress(resp, compressed: true, max_decompressed_bytes: -1)
+    end
+  end
 end

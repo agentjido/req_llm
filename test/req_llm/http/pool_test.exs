@@ -277,4 +277,20 @@ defmodule ReqLLM.HTTP.PoolTest do
       end
     end
   end
+
+  test "pool configuration validates connection options and custom Finch names" do
+    assert Pool.pool_options(%{connect_options: nil}) ==
+             Pool.pool_options(%{connect_options: %{}})
+
+    assert Pool.pool_options(%{connect_options: %{timeout: 100}}) ==
+             Pool.pool_options(connect_options: [timeout: 100])
+
+    assert_raise ArgumentError, fn -> Pool.pool_options(connect_options: [:bad]) end
+
+    for bad <- [[:invalid], %{name: :invalid}],
+        do: assert_raise(Parameter, fn -> Pool.resolve_finch_options(%{finch: bad}) end)
+
+    assert Pool.normalize_error_request_body(["a", ["b"]]) == "ab"
+    assert is_nil(Pool.normalize_error_request_body([:bad]))
+  end
 end

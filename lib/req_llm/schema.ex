@@ -354,52 +354,31 @@ defmodule ReqLLM.Schema do
   """
   @spec nimble_type_to_json_schema(atom() | tuple(), keyword()) :: map()
   def nimble_type_to_json_schema(type, opts) do
-    base_schema =
-      case type do
-        :integer ->
-          %{"type" => "integer"}
+    schema = nimble_schema(type)
 
-        :pos_integer ->
-          %{"type" => "integer", "minimum" => 1}
-
-        :non_neg_integer ->
-          %{"type" => "integer", "minimum" => 0}
-
-        number when number in [:number, :float] ->
-          %{"type" => "number"}
-
-        :boolean ->
-          %{"type" => "boolean"}
-
-        map when map in [:map, :keyword_list] ->
-          %{"type" => "object"}
-
-        {:list, item_type} ->
-          %{"type" => "array", "items" => nimble_type_to_json_schema(item_type, [])}
-
-        {:map, fields} when is_list(fields) and fields != [] ->
-          object_fields(fields, :nested)
-
-        {:map, _} ->
-          %{"type" => "object"}
-
-        {:in, choices} ->
-          enum_schema(choices)
-
-        {:or, subtypes} ->
-          build_or_schema(subtypes)
-
-        # Fallback to string for unknown types
-        _ ->
-          %{"type" => "string"}
-      end
-
-    # Add description if provided
     case opts[:doc] do
-      nil -> base_schema
-      doc -> Map.put(base_schema, "description", doc)
+      nil -> schema
+      doc -> Map.put(schema, "description", doc)
     end
   end
+
+  @scalar_schemas %{
+    integer: %{"type" => "integer"},
+    pos_integer: %{"type" => "integer", "minimum" => 1},
+    non_neg_integer: %{"type" => "integer", "minimum" => 0},
+    number: %{"type" => "number"},
+    float: %{"type" => "number"},
+    boolean: %{"type" => "boolean"},
+    map: %{"type" => "object"},
+    keyword_list: %{"type" => "object"}
+  }
+
+  defp nimble_schema({:list, item}), do: %{"type" => "array", "items" => nimble_schema(item)}
+  defp nimble_schema({:map, [_ | _] = fields}), do: object_fields(fields, :nested)
+  defp nimble_schema({:map, _}), do: nimble_schema(:map)
+  defp nimble_schema({:in, choices}), do: enum_schema(choices)
+  defp nimble_schema({:or, subtypes}), do: build_or_schema(subtypes)
+  defp nimble_schema(type), do: Map.get(@scalar_schemas, type, %{"type" => "string"})
 
   defp object_fields(fields, level) do
     {order, {properties, required}} =

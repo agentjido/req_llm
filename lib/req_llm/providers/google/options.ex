@@ -36,12 +36,7 @@ defmodule ReqLLM.Providers.Google.Options do
 
   @doc false
   def resolve_api_version(opts) when is_list(opts) do
-    provider =
-      opts
-      |> Keyword.get(:provider_options, [])
-      |> normalize_provider_opts_to_keyword()
-
-    case Keyword.get(provider, :google_api_version) do
+    case Keyword.get(provider_options(opts), :google_api_version) do
       "v1" -> "v1"
       "v1beta" -> "v1beta"
       _ -> nil
@@ -167,22 +162,20 @@ defmodule ReqLLM.Providers.Google.Options do
       |> normalize_response_modalities()
       |> normalize_url_context()
 
-    has_budget? =
-      Keyword.get(rest, :reasoning_token_budget) != nil or
-        Keyword.get(rest, :google_thinking_budget) != nil or
-        Keyword.get(provider_opts, :google_thinking_budget) != nil or
-        Keyword.get(provider_opts, :reasoning_token_budget) != nil
-
-    has_level? =
-      Keyword.get(rest, :google_thinking_level) != nil or
-        Keyword.get(provider_opts, :google_thinking_level) != nil
+    configured? =
+      Enum.any?(
+        [:reasoning_token_budget, :google_thinking_budget, :google_thinking_level],
+        fn key ->
+          Keyword.get(rest, key) != nil or Keyword.get(provider_opts, key) != nil
+        end
+      )
 
     provider_opts =
       case {effort, use_thinking_level?(effort, model, opts)} do
         {nil, _} ->
           provider_opts
 
-        {_effort_value, true} when has_budget? or has_level? ->
+        {_effort_value, true} when configured? ->
           provider_opts
 
         {effort_value, true} ->
@@ -196,10 +189,7 @@ defmodule ReqLLM.Providers.Google.Options do
             {:ok, existing} when is_integer(existing) and existing > 0 ->
               provider_opts
 
-            {:ok, 0} ->
-              Keyword.put(provider_opts, :google_thinking_budget, budget)
-
-            :error ->
+            empty when empty in [{:ok, 0}, :error] ->
               Keyword.put(provider_opts, :google_thinking_budget, budget)
           end
       end
@@ -445,23 +435,7 @@ defmodule ReqLLM.Providers.Google.Options do
       end
     end)
 
-    supported = supported_thinking_levels(model)
-
-    levels =
-      cond do
-        supported != [] ->
-          supported
-
-        mode == :interactions and legacy_gemini_version?(model) ->
-          [:minimal, :low, :medium, :high]
-
-        gemini_3_family?(model) ->
-          [:minimal, :low, :medium, :high]
-
-        true ->
-          []
-      end
-
+    levels = thinking_levels(model, mode)
     level = Keyword.get(all_opts, :google_thinking_level)
 
     if level != nil and levels != [] and
@@ -469,6 +443,21 @@ defmodule ReqLLM.Providers.Google.Options do
       raise ReqLLM.Error.Invalid.Parameter,
         parameter:
           "google_thinking_level #{inspect(level)} is not supported for this Gemini model"
+    end
+  end
+
+  defp thinking_levels(model, mode) do
+    supported = supported_thinking_levels(model)
+
+    cond do
+      supported != [] ->
+        supported
+
+      (mode == :interactions and legacy_gemini_version?(model)) or gemini_3_family?(model) ->
+        [:minimal, :low, :medium, :high]
+
+      true ->
+        []
     end
   end
 

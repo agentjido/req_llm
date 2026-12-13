@@ -111,27 +111,18 @@ defmodule ReqLLM.Providers.Deepseek do
     end
   end
 
+  @effort_aliases %{minimal: :low, medium: :high, xhigh: :high, ultra: :max}
+
   @impl ReqLLM.Provider
   def translate_options(_operation, _model, opts) do
-    {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
+    case Keyword.pop(opts, :reasoning_effort) do
+      {effort, rest} when effort in [nil, :default] ->
+        {rest, []}
 
-    opts =
-      case reasoning_effort do
-        :none -> Keyword.put(opts, :reasoning_effort, "none")
-        :minimal -> Keyword.put(opts, :reasoning_effort, "low")
-        :low -> Keyword.put(opts, :reasoning_effort, "low")
-        :medium -> Keyword.put(opts, :reasoning_effort, "high")
-        :high -> Keyword.put(opts, :reasoning_effort, "high")
-        :xhigh -> Keyword.put(opts, :reasoning_effort, "high")
-        :max -> Keyword.put(opts, :reasoning_effort, "max")
-        :ultra -> Keyword.put(opts, :reasoning_effort, "max")
-        :default -> Keyword.delete(opts, :reasoning_effort)
-        nil -> opts
-        other when is_binary(other) -> Keyword.put(opts, :reasoning_effort, other)
-        other -> Keyword.put(opts, :reasoning_effort, to_string(other))
-      end
-
-    {opts, []}
+      {effort, rest} ->
+        value = Map.get(@effort_aliases, effort, effort)
+        {Keyword.put(rest, :reasoning_effort, to_string(value)), []}
+    end
   end
 
   @impl ReqLLM.Provider

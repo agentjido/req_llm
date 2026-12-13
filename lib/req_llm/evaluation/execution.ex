@@ -2,6 +2,7 @@ defmodule ReqLLM.Evaluation.Execution do
   @moduledoc false
 
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.Provider.HTTPRequest
   alias ReqLLM.Providers.CatalogGateway
 
   @protocols [
@@ -41,10 +42,10 @@ defmodule ReqLLM.Evaluation.Execution do
         {:error,
          Parameter.exception(parameter: "#{LLMDB.Model.spec(model)} does not support evaluation")}
 
-      not is_map(execution) or execution[:supported] != true ->
+      not match?(%{supported: true}, execution) ->
         unsupported(model, "an explicitly supported execution.evaluate contract is required")
 
-      execution[:family] not in @protocols or execution[:wire_protocol] != execution[:family] ->
+      not supported_protocol?(execution) ->
         unsupported(model, "unsupported decision family or wire protocol")
 
       execution[:transport] not in [nil, "http", "https"] ->
@@ -53,14 +54,21 @@ defmodule ReqLLM.Evaluation.Execution do
       not valid_path?(execution[:path]) ->
         unsupported(model, "the execution path must be a plain absolute path")
 
-      not is_binary(execution[:provider_model_id]) and
-          execution[:family] != "typesafe_systemone" ->
+      not valid_model_id?(execution) ->
         unsupported(model, "the execution provider_model_id is missing")
 
       true ->
         {:ok, execution}
     end
   end
+
+  defp valid_model_id?(%{family: "typesafe_systemone"}), do: true
+  defp valid_model_id?(execution), do: is_binary(execution[:provider_model_id])
+
+  defp supported_protocol?(%{family: protocol, wire_protocol: protocol}),
+    do: protocol in @protocols
+
+  defp supported_protocol?(_), do: false
 
   @spec context_supported?(LLMDB.Model.t()) :: boolean()
   def context_supported?(model) do
@@ -77,7 +85,7 @@ defmodule ReqLLM.Evaluation.Execution do
       base_url = opts[:base_url] || execution[:base_url] || model.base_url || default_base_url
       path = opts[:evaluate_path] || execution.path
 
-      if valid_base_url?(base_url) and valid_path?(path) do
+      if HTTPRequest.valid_execution_base_url?(base_url) and valid_path?(path) do
         {:ok, %{base_url: String.trim_trailing(base_url, "/"), path: path}}
       else
         unsupported(model, "a full HTTP base URL and plain absolute execution path are required")
@@ -94,11 +102,7 @@ defmodule ReqLLM.Evaluation.Execution do
   end
 
   @spec valid_path?(term()) :: boolean()
-  def valid_path?(path) do
-    is_binary(path) and byte_size(path) > 1 and String.starts_with?(path, "/") and
-      not String.starts_with?(path, "//") and
-      not String.contains?(path, ["?", "#", "{", "}", "..", "\\"])
-  end
+  defdelegate valid_path?(path), to: HTTPRequest, as: :valid_execution_path?
 
   defp join_path(prefix, path) do
     version = "/" <> List.last(String.split(prefix, "/"))
@@ -115,20 +119,6 @@ defmodule ReqLLM.Evaluation.Execution do
         prefix <> path
     end
   end
-
-  defp valid_base_url?(base_url) when is_binary(base_url) do
-    case URI.new(base_url) do
-      {:ok, uri} ->
-        uri.scheme in ["http", "https"] and is_binary(uri.host) and uri.host != "" and
-          uri.userinfo == nil and uri.query == nil and uri.fragment == nil and
-          not String.contains?(base_url, ["{", "}"])
-
-      _ ->
-        false
-    end
-  end
-
-  defp valid_base_url?(_), do: false
 
   defp unsupported(model, reason) do
     family = get_in(model.execution || %{}, [:evaluate, :family])

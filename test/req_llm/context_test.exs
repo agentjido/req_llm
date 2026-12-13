@@ -1335,4 +1335,43 @@ defmodule ReqLLM.ContextTest do
       assert inspect(long_context) =~ "#Context<4 messages:"
     end
   end
+
+  test "assistant normalizes single tool calls, maps and serialized inputs once" do
+    call = ReqLLM.ToolCall.new("a", "find", ~s({"q":1}))
+
+    for input <- [
+          call,
+          %{id: "a", name: "find", input: %{q: 1}},
+          %{"id" => "a", "name" => "find", "input" => ~s({"q":1})},
+          %{"id" => "a", "name" => "find", "arguments" => %{q: 1}}
+        ] do
+      assert Context.assistant("", tool_calls: input).tool_calls == [call]
+    end
+
+    assert is_nil(Context.assistant("", tool_calls: []).tool_calls)
+  end
+
+  test "multi-part constructors preserve metadata and explicit tool output" do
+    parts = [ContentPart.text("one")]
+
+    for build <- [&Context.user/2, &Context.system/2] do
+      assert %{metadata: %{kind: :demo}, content: ^parts} =
+               build.(parts, metadata: %{kind: :demo})
+    end
+
+    for message <- [
+          Context.tool_result("a", ["a", 2]),
+          Context.tool_result("a", "find", ["a", 2])
+        ] do
+      assert [%{text: "a"}, %{text: "2"}] = message.content
+    end
+
+    for {content, output, text} <- [{nil, "result", "result"}, {"label", 1, "label"}, {7, 9, "7"}] do
+      message =
+        Context.tool_result("a", "find", %ReqLLM.ToolResult{content: content, output: output})
+
+      assert [%{text: ^text}] = message.content
+      assert ReqLLM.ToolResult.output_from_message(message) == output
+    end
+  end
 end

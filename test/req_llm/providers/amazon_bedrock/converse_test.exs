@@ -2017,4 +2017,86 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
       assert status.("meta.llama", @meta) == nil
     end
   end
+
+  test "Converse accepts equivalent named, automatic and mandatory choices" do
+    tool =
+      ReqLLM.Tool.new!(
+        name: "find",
+        description: "Find",
+        parameter_schema: [],
+        callback: fn _ -> :ok end
+      )
+
+    for {expected, choices} <- [
+          {"any", [%{type: "any"}, %{"type" => "any"}]},
+          {"auto", [:auto, %{type: "auto"}, %{"type" => "auto"}]},
+          {"tool", [%{"type" => "tool", "name" => "find"}]}
+        ],
+        choice <- choices do
+      body =
+        format_messages([ReqLLM.Context.user("go")],
+          tools: [tool],
+          tool_choice: choice,
+          formatter_module: ReqLLM.Providers.AmazonBedrock.Anthropic
+        )
+
+      assert Map.keys(body["toolConfig"]["toolChoice"]) == [expected]
+    end
+  end
+
+  test "legacy call maps preserve input objects and string error flags" do
+    for {input, expected} <- [{nil, %{}}, {%{a: 1}, %{a: 1}}, {~s({"a":1}), %{"a" => 1}}] do
+      calls = [
+        %{id: "a", name: "find", arguments: input},
+        %{"id" => "b", "name" => "find", "arguments" => input}
+      ]
+
+      msg = %{ReqLLM.Context.assistant("") | tool_calls: calls}
+
+      result = %{
+        ReqLLM.Context.tool_result("a", "find", "failed")
+        | metadata: %{"is_error" => true}
+      }
+
+      body =
+        format_messages(
+          [
+            ReqLLM.Context.user("go"),
+            msg,
+            result,
+            ReqLLM.Context.tool_result("b", "find", "ok")
+          ],
+          formatter_module: ReqLLM.Providers.AmazonBedrock.Anthropic
+        )
+
+      assert [
+               _,
+               %{
+                 "content" => [
+                   %{"toolUse" => %{"input" => ^expected}},
+                   %{"toolUse" => %{"input" => ^expected}}
+                 ]
+               },
+               %{
+                 "content" => [
+                   %{"toolResult" => %{"status" => "error"}},
+                   %{"toolResult" => %{"toolUseId" => "b"}}
+                 ]
+               }
+             ] = body["messages"]
+    end
+  end
+
+  test "stateless reasoning deltas omit empty reasoning blocks" do
+    for {text, result} <- [{"plan", %{type: :thinking, text: "plan"}}, {"", nil}] do
+      chunk = %{"contentBlockDelta" => %{"delta" => %{"reasoningContent" => %{"text" => text}}}}
+      assert {:ok, value} = Converse.parse_stream_chunk(chunk, "model")
+
+      if result,
+        do: assert(Map.take(value, [:type, :text]) == result),
+        else: assert(is_nil(value))
+    end
+
+    assert {[], %{}} = Converse.flush_stream_state(nil)
+  end
 end

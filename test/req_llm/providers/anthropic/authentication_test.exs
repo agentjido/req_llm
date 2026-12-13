@@ -326,4 +326,42 @@ defmodule ReqLLM.Providers.Anthropic.AuthenticationTest do
   end
 
   defp beta_features(header) when is_binary(header), do: String.split(header, ",")
+
+  test "explicit bearer authentication uses one header and rejects unknown schemes" do
+    model = ReqLLM.model!("anthropic:claude-sonnet-4-5-20250929")
+
+    credential =
+      Anthropic.Headers.resolve_credential(model, api_key: "test", auth_scheme: :bearer)
+
+    headers = Anthropic.Headers.build_request_headers([], credential)
+    assert {"authorization", "Bearer test"} in headers
+    refute List.keymember?(headers, "x-api-key", 0)
+
+    assert_raise ReqLLM.Error.Invalid.Parameter, ~r/auth_scheme/, fn ->
+      Anthropic.Headers.resolve_credential(model, api_key: "test", auth_scheme: :unknown)
+    end
+  end
+
+  test "file references enable the files beta once with either header builder" do
+    credential = %{kind: :api_key, token: "test"}
+    beta = "files-api-2025-04-14"
+
+    assert [] =
+             Anthropic.Headers.build_beta_headers([thinking: %{"type" => "adaptive"}], credential)
+
+    for part <- [%{"source" => %{"file_id" => "f1"}}, %{file_id: "f2"}] do
+      message = %{ReqLLM.Context.user("file") | content: [part]}
+      opts = [context: ReqLLM.Context.new([message])]
+      assert [{"anthropic-beta", ^beta}] = Anthropic.Headers.build_beta_headers(opts, credential)
+
+      request =
+        Anthropic.Headers.put_beta_header(
+          Request.new(),
+          [anthropic_beta: beta] ++ opts,
+          credential
+        )
+
+      assert Request.get_header(request, "anthropic-beta") == beta
+    end
+  end
 end

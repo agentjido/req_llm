@@ -83,4 +83,40 @@ defmodule ReqLLM.Providers.AmazonBedrock.STSTest do
       assert is_list(result)
     end
   end
+
+  test "assume_role sends a signed form and returns credentials or the service error" do
+    alias ReqLLM.HTTP.{Request, Response}
+
+    opts = [
+      role_arn: "arn:aws:iam::123456789012:role/TestRole",
+      role_session_name: "demo",
+      region: "us-west-2",
+      duration_seconds: 900,
+      access_key_id: "AKIDEXAMPLE",
+      secret_access_key: "example-secret",
+      external_id: "x+y"
+    ]
+
+    xml =
+      "<Credentials><AccessKeyId>id</AccessKeyId><SecretAccessKey>secret</SecretAccessKey><SessionToken>token</SessionToken></Credentials>"
+
+    for {status, body} <- [{200, xml}, {403, "denied"}] do
+      adapter = fn req ->
+        assert Request.build_uri(req).host == "sts.us-west-2.amazonaws.com"
+        assert Request.get_header(req, "authorization") =~ "/us-west-2/sts/aws4_request"
+
+        assert %{"Action" => "AssumeRole", "ExternalId" => "x+y", "DurationSeconds" => "900"} =
+                 URI.decode_query(req.body)
+
+        {:ok, Response.new(status: status, body: body)}
+      end
+
+      result = STS.assume_role([http_options: [adapter: adapter]] ++ opts)
+
+      case status do
+        200 -> assert {:ok, %{access_key_id: "id", session_token: "token"}} = result
+        403 -> assert {:error, {:sts_api_error, 403, "denied"}} = result
+      end
+    end
+  end
 end

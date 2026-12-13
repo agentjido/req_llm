@@ -322,4 +322,24 @@ defmodule ReqLLM.OpenTelemetry.AttributesTest do
       refute Map.has_key?(attrs, "gen_ai.response.time_to_first_chunk")
     end
   end
+
+  test "reasoning effort and multiple finish reasons map to scalar span values" do
+    for effort <- [:high, "high", nil, 12] do
+      attrs =
+        Attributes.start(%{reasoning: %{requested_effort: effort, requested_budget_tokens: 125}})
+
+      assert attrs["gen_ai.request.reasoning.budget_tokens"] == 125
+      assert attrs["gen_ai.request.reasoning.effort"] == if(effort in [:high, "high"], do: "high")
+    end
+
+    for reasons <- [nil, :unknown, "unknown", [], [nil, "unknown"]] do
+      refute Map.has_key?(
+               Attributes.terminal(%{finish_reason: reasons}),
+               "gen_ai.response.finish_reasons"
+             )
+    end
+
+    attrs = Attributes.terminal(%{finish_reason: [:stop, nil, "length", :unknown, 5]})
+    assert attrs["gen_ai.response.finish_reasons"] == ["stop", "length", "5"]
+  end
 end

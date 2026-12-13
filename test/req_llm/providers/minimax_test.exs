@@ -843,4 +843,37 @@ defmodule ReqLLM.Providers.MinimaxTest do
       assert result.reason =~ "1026"
     end
   end
+
+  test "replayed reasoning maps use wire keys and omit absent fields" do
+    details = [
+      %{provider: :minimax, signature: "s", provider_data: %{extra: 1}},
+      %{"provider" => "minimax", "index" => 1, "text" => "next", "provider_data" => nil},
+      %{"type" => "custom"}
+    ]
+
+    assistant = Map.put(Context.assistant("answer"), :reasoning_details, details)
+    context = Context.new([Context.user("question"), assistant])
+
+    body =
+      Minimax.build_body(:chat, minimax_model(), context, stream: false, reasoning_split: true)
+
+    message = List.last(decoded_request_body(body)["messages"])
+
+    assert message["reasoning_details"] == [
+             %{
+               "type" => "reasoning.text",
+               "index" => 0,
+               "id" => "s",
+               "extra" => 1,
+               "format" => "minimax-response-v1"
+             },
+             %{
+               "type" => "reasoning.text",
+               "index" => 1,
+               "text" => "next",
+               "format" => "minimax-response-v1"
+             },
+             %{"type" => "custom"}
+           ]
+  end
 end

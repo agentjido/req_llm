@@ -1836,4 +1836,32 @@ defmodule ReqLLM.Provider.DefaultsTest do
       ]
     }
   end
+
+  test "default transcription requests preserve the binary, media type and multipart filename" do
+    model = %{id: "whisper-1", provider: :openai}
+
+    for {media, extension} <- [
+          {"audio/mpeg", "mp3"},
+          {"audio/mp4", "mp4"},
+          {"audio/wav", "wav"},
+          {"audio/webm", "webm"},
+          {"audio/ogg", "ogg"},
+          {"audio/flac", "flac"},
+          {"audio/opus", "opus"},
+          {"audio/unknown", "mp3"}
+        ] do
+      assert {:ok, request} =
+               Defaults.prepare_transcription_request(ReqLLM.Providers.OpenAI, model, <<1, 2>>,
+                 api_key: "demo",
+                 media_type: media
+               )
+
+      assert request.url =~ "/audio/transcriptions"
+      assert ReqLLM.HTTP.Request.get_header(request, "authorization") == "Bearer demo"
+      {<<1, 2>>, opts} = request.options.form_multipart[:file]
+      assert opts[:filename] == "audio." <> extension
+      assert opts[:content_type] == media
+      assert request.options.form_multipart[:response_format] == "verbose_json"
+    end
+  end
 end

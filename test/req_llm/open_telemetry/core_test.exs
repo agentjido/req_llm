@@ -903,4 +903,23 @@ defmodule ReqLLM.OpenTelemetryTest do
       assert log =~ "boom"
     end
   end
+
+  test "the default adapter can complete parent and timed child spans with only the test API" do
+    alias ReqLLM.OpenTelemetry.OTelAdapter
+    assert OTelAdapter.available?()
+    refute OTelAdapter.metrics_available?()
+    parent = OTelAdapter.start_span("chat", %{}, [])
+    assert is_tuple(parent)
+    assert :ok = OTelAdapter.set_attributes(parent, %{"model" => "demo"}, [])
+    assert :ok = OTelAdapter.add_event(parent, "start", %{}, [])
+
+    for {status, message} <- [{:ok, nil}, {:ok, "done"}, {:error, nil}, {:error, "failed"}] do
+      opts = if message, do: %{start_time: System.system_time()}, else: %{}
+      child = OTelAdapter.start_child_span(parent, "tool", %{}, opts, [])
+      assert :ok = OTelAdapter.set_status(child, status, message, [])
+      assert :ok = OTelAdapter.end_span_at(child, System.system_time(), [])
+    end
+
+    assert :ok = OTelAdapter.end_span(parent, [])
+  end
 end

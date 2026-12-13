@@ -290,6 +290,23 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
              "mimeType should be omitted for YouTube URLs so Gemini can infer it"
     end
 
+    test "uses Google media extensions and leaves unsupported types unspecified" do
+      for {extension, expected} <- [{"MP4", "video/mp4"}, {"wav", "audio/wav"}, {"jsonl", nil}] do
+        url = "https://example.com/file.#{extension}?q=.png"
+
+        context =
+          ReqLLM.Context.new([ReqLLM.Context.user([ReqLLM.Message.ContentPart.image_url(url)])])
+
+        body =
+          Google.build_body(:chat, "gemini-1.5-flash", context, stream: false)
+          |> decoded_request_body()
+
+        [%{"parts" => [%{"fileData" => data}]}] = body["contents"]
+        assert data["fileUri"] == url
+        assert data["mimeType"] == expected
+      end
+    end
+
     test "build_body strips query params when inferring mime type from URL" do
       url = "https://example.com/image.jpg?token=abc123&size=large"
 

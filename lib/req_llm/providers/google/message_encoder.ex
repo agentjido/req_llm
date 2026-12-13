@@ -615,19 +615,19 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
     }
   end
 
-  # Helper to extract mime type from part metadata or infer from URL extension
   defp get_mime_type_from_part(part, url) do
-    # Try metadata first (if passed through from ContentPart)
-    case part do
-      %{media_type: type} when is_binary(type) and type != "" -> type
-      %{"media_type" => type} when is_binary(type) and type != "" -> type
-      %{image_url: %{media_type: type}} when is_binary(type) and type != "" -> type
-      %{"image_url" => %{"media_type" => type}} when is_binary(type) and type != "" -> type
-      %{video_url: %{media_type: type}} when is_binary(type) and type != "" -> type
-      %{"video_url" => %{"media_type" => type}} when is_binary(type) and type != "" -> type
-      _ -> infer_mime_type_from_url(url)
-    end
+    media_type(part, :media_type) || media_type(part, "media_type") ||
+      media_type(Map.get(part, :image_url), :media_type) ||
+      media_type(Map.get(part, "image_url"), "media_type") ||
+      media_type(Map.get(part, :video_url), :media_type) ||
+      media_type(Map.get(part, "video_url"), "media_type") ||
+      infer_mime_type_from_url(url)
   end
+
+  defp media_type(part, key) when is_map(part),
+    do: ReqLLM.Provider.Utils.presence(Map.get(part, key))
+
+  defp media_type(_, _), do: nil
 
   defp content_part_url(part) do
     part[:url] || part["url"] ||
@@ -639,22 +639,15 @@ defmodule ReqLLM.Providers.Google.MessageEncoder do
   defp nested_url(%{"url" => url}) when is_binary(url), do: url
   defp nested_url(_), do: nil
 
-  defp infer_mime_type_from_url(url) do
-    # Strip query params and get extension
-    path = url |> URI.parse() |> Map.get(:path, "") |> to_string()
+  @audiovisual_types %{
+    ".mp3" => "audio/mpeg",
+    ".mp4" => "video/mp4",
+    ".m4a" => "audio/mp4",
+    ".wav" => "audio/wav"
+  }
 
-    case Path.extname(path) |> String.downcase() do
-      ".jpg" -> "image/jpeg"
-      ".jpeg" -> "image/jpeg"
-      ".png" -> "image/png"
-      ".gif" -> "image/gif"
-      ".webp" -> "image/webp"
-      ".pdf" -> "application/pdf"
-      ".mp3" -> "audio/mpeg"
-      ".mp4" -> "video/mp4"
-      ".m4a" -> "audio/mp4"
-      ".wav" -> "audio/wav"
-      _ -> nil
-    end
+  defp infer_mime_type_from_url(url) do
+    path = url |> URI.parse() |> Map.get(:path, "") |> to_string()
+    ReqLLM.Provider.Media.attachment_type(path, @audiovisual_types, nil)
   end
 end

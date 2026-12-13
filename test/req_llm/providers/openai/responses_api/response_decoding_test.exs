@@ -835,4 +835,33 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
     resp = HTTPResponse.new(status: 200, headers: [], body: response_body)
     ResponsesAPI.decode_response(req, resp)
   end
+
+  test "phase replay selects visible text across native and serialized content" do
+    alias ReqLLM.Message.ContentPart
+    alias ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder
+
+    parts = [
+      ContentPart.text("first"),
+      %{type: :text, text: "second"},
+      %{"type" => "output_text", "content" => "third"},
+      %{"type" => "text", "text" => ""},
+      %{"type" => "image"}
+    ]
+
+    normalized = ResponseDecoder.normalize_phase_item_content(parts)
+    assert Enum.map(normalized, & &1["text"]) == ["first", "second", "third"]
+    assert ResponseDecoder.message_item_text(%{content: normalized}) == "firstsecondthird"
+    assert ResponseDecoder.message_item_text(nil) == ""
+    assert ResponseDecoder.normalize_phase_item_content(nil) == []
+    item = %{type: "code_interpreter_call", id: "ci"}
+
+    assert ResponseDecoder.extract_code_interpreter_items([item, %{"type" => "message"}]) == [
+             item
+           ]
+
+    assert ResponseDecoder.extract_assistant_phase_metadata(nil) == %{}
+    assert ResponseDecoder.extract_code_interpreter_items(nil) == []
+    assert ResponseDecoder.extract_annotations_from_segments(nil) == []
+    assert ResponseDecoder.extract_refusals_from_segments(nil) == []
+  end
 end

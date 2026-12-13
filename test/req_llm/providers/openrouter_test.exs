@@ -1286,4 +1286,53 @@ defmodule ReqLLM.Providers.OpenRouterTest do
              }
            ]
   end
+
+  test "re-encoding serialized reasoning preserves wire extensions and excludes other providers" do
+    raw = %{"type" => "reasoning.summary", "summary" => "kept"}
+
+    details = [
+      %{
+        "provider" => "openrouter",
+        "text" => "t",
+        "signature" => "sig",
+        "encrypted" => true,
+        "index" => 0,
+        "provider_data" => %{"extra" => 1}
+      },
+      %{"provider" => "other", "text" => "private"},
+      raw
+    ]
+
+    message = %{Context.assistant("a") | reasoning_details: details}
+    model = model_fixture(@gpt4)
+
+    body =
+      OpenRouter.build_body(:chat, model, Context.new([Context.user("q"), message]),
+        stream: false
+      )
+
+    assert [_, %{"reasoning_details" => [detail, ^raw]}] = decoded_request_body(body)["messages"]
+
+    assert detail == %{
+             "extra" => 1,
+             "index" => 0,
+             "signature" => "sig",
+             "signature_encrypted" => true,
+             "text" => "t",
+             "type" => "reasoning.text"
+           }
+  end
+
+  test "audio aliases and cache controls survive multimodal content conversion" do
+    for {mime, format} <- [{"audio/mp3", "mp3"}, {"audio/wave", "wav"}, {"audio/x-wav", "wav"}] do
+      audio =
+        ContentPart.file("bytes", "sound", mime, %{"cache_control" => %{"type" => "ephemeral"}})
+
+      context = Context.new([Context.user([ContentPart.text("describe"), audio])])
+      body = OpenRouter.build_body(:chat, model_fixture(@gpt4), context, stream: false)
+      assert [%{"content" => [_, part]}] = decoded_request_body(body)["messages"]
+      assert part["input_audio"] == %{"data" => Base.encode64("bytes"), "format" => format}
+      assert part["cache_control"] == %{"type" => "ephemeral"}
+    end
+  end
 end

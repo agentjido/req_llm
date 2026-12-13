@@ -627,52 +627,34 @@ defmodule ReqLLM.Telemetry.Reasoning do
       not is_nil(fetch_value(body, :reasoning_effort))
   end
 
+  @openai_prefixes ~w(o1 o3 o4 deepseek mai-ds)
+
   @doc false
   def hosted_model_family(%LLMDB.Model{} = model) do
-    extra_family = hosted_extra_family(model)
-    model_id = model.provider_model_id || model.id || ""
-
-    cond do
-      extra_family == :claude -> :claude
-      extra_family == :gemini -> :gemini
-      extra_family == :openai -> :openai
-      String.starts_with?(model_id, "claude-") -> :claude
-      String.starts_with?(model_id, "anthropic.claude") -> :claude
-      String.starts_with?(model_id, "gemini-") -> :gemini
-      String.starts_with?(model_id, "o1") -> :openai
-      String.starts_with?(model_id, "o3") -> :openai
-      String.starts_with?(model_id, "o4") -> :openai
-      String.starts_with?(model_id, "gpt-") -> :openai
-      String.starts_with?(model_id, "text-embedding") -> :openai
-      String.starts_with?(model_id, "deepseek") -> :openai
-      String.starts_with?(model_id, "mai-ds") -> :openai
-      true -> :unknown
-    end
-  end
-
-  defp hosted_extra_family(%LLMDB.Model{} = model) do
-    extra_family =
+    family =
       get_in(model, [Access.key(:extra, %{}), :family]) ||
         get_in(model, [Access.key(:extra, %{}), "family"])
 
+    hosted_extra_family(family) || hosted_id_family(model.provider_model_id || model.id || "")
+  end
+
+  defp hosted_extra_family(family) when is_binary(family) do
     cond do
-      is_binary(extra_family) and String.starts_with?(extra_family, "claude") ->
-        :claude
+      String.starts_with?(family, "claude") -> :claude
+      String.starts_with?(family, "gemini") -> :gemini
+      String.starts_with?(family, ["gpt" | @openai_prefixes]) -> :openai
+      true -> nil
+    end
+  end
 
-      is_binary(extra_family) and String.starts_with?(extra_family, "gemini") ->
-        :gemini
+  defp hosted_extra_family(_), do: nil
 
-      is_binary(extra_family) and
-          (String.starts_with?(extra_family, "gpt") or
-             String.starts_with?(extra_family, "o1") or
-             String.starts_with?(extra_family, "o3") or
-             String.starts_with?(extra_family, "o4") or
-             String.starts_with?(extra_family, "deepseek") or
-             String.starts_with?(extra_family, "mai-ds")) ->
-        :openai
-
-      true ->
-        :unknown
+  defp hosted_id_family(id) do
+    cond do
+      String.starts_with?(id, ["claude-", "anthropic.claude"]) -> :claude
+      String.starts_with?(id, "gemini-") -> :gemini
+      String.starts_with?(id, ["gpt-", "text-embedding" | @openai_prefixes]) -> :openai
+      true -> :unknown
     end
   end
 

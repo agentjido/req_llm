@@ -205,4 +205,55 @@ defmodule ReqLLM.ToolCallIdCompatTest do
                    end
     end
   end
+
+  test "serialized tool calls, metadata and results share a stable ID under collisions" do
+    calls = [%{"id" => "a:b"}, %{id: "a.b"}, %{id: "a/b"}]
+    part = %{"type" => "tool_call", "id" => "a:b", "metadata" => %{"tool_call_id" => "a:b"}}
+
+    msg = %Message{
+      role: :assistant,
+      content: [part, %{type: :tool_call, id: "a.b"}],
+      tool_calls: calls
+    }
+
+    context = %Context{messages: [msg, Context.tool_result("a:b", "ok")]}
+    assert ToolCallIdCompat.apply_context(__MODULE__, :chat, %{}, context, %{}) == context
+
+    assert ToolCallIdCompat.apply_context_with_policy(context, [mode: :sanitize], %{
+             tool_call_id_compat: :passthrough
+           }) == context
+
+    result =
+      ToolCallIdCompat.apply_context_with_policy(context, [mode: :sanitize], %{
+        tool_call_id_compat: nil
+      })
+
+    assert [assistant, tool] = result.messages
+    assert [%{"id" => a}, %{id: b}, %{id: c}] = assistant.tool_calls
+    assert length(Enum.uniq([a, b, c])) == 3
+    assert tool.tool_call_id == a
+    assert [%{"id" => ^a, "metadata" => %{"tool_call_id" => ^a}}, %{id: ^b}] = assistant.content
+    assert ToolCallIdCompat.apply_context_with_policy(result, mode: :strict) == result
+  end
+
+  test "dropping Gemini call IDs leaves unrelated IDs intact" do
+    policy = [drop_function_call_ids: true]
+
+    body = %{
+      "contents" => [
+        %{"parts" => [%{"functionCall" => %{"id" => "x", "name" => "go"}}]},
+        %{"id" => "keep"}
+      ]
+    }
+
+    assert ToolCallIdCompat.apply_body(__MODULE__, :chat, %{}, body, %{}) == body
+
+    expected =
+      put_in(body, ["contents", Access.at(0), "parts", Access.at(0), "functionCall"], %{
+        "name" => "go"
+      })
+
+    assert ToolCallIdCompat.apply_body_with_policy(body, policy) == expected
+    assert ToolCallIdCompat.apply_body_with_policy(%{"id" => "keep"}, policy) == %{"id" => "keep"}
+  end
 end

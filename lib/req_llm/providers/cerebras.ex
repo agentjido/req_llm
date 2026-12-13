@@ -47,29 +47,19 @@ defmodule ReqLLM.Providers.Cerebras do
     |> normalize_assistant_content()
   end
 
-  defp add_strict_to_tools(%{"tools" => tools} = body, model) when is_list(tools) do
-    tools =
-      if supports_strict_tools?(model) do
-        Enum.map(tools, &put_strict_in_tool/1)
-      else
-        Enum.map(tools, &strip_unsupported_schema_constraints/1)
-      end
+  defp add_strict_to_tools(%{"tools" => tools} = body, model) when is_list(tools),
+    do: Map.put(body, "tools", encode_tools(tools, model))
 
-    Map.put(body, "tools", tools)
-  end
-
-  defp add_strict_to_tools(%{tools: tools} = body, model) when is_list(tools) do
-    tools =
-      if supports_strict_tools?(model) do
-        Enum.map(tools, &put_strict_in_tool/1)
-      else
-        Enum.map(tools, &strip_unsupported_schema_constraints/1)
-      end
-
-    Map.put(body, :tools, tools)
-  end
+  defp add_strict_to_tools(%{tools: tools} = body, model) when is_list(tools),
+    do: Map.put(body, :tools, encode_tools(tools, model))
 
   defp add_strict_to_tools(body, _model), do: body
+
+  defp encode_tools(tools, model) do
+    if supports_strict_tools?(model),
+      do: Enum.map(tools, &put_strict_in_tool/1),
+      else: Enum.map(tools, &strip_unsupported_schema_constraints/1)
+  end
 
   defp put_strict_in_tool(%{"function" => _} = tool) do
     put_in(tool, ["function", "strict"], true)
@@ -85,25 +75,11 @@ defmodule ReqLLM.Providers.Cerebras do
     ReqLLM.ModelHelpers.tools_strict?(model)
   end
 
-  defp strip_unsupported_schema_constraints(%{"function" => _} = tool) do
-    update_in(tool, ["function", "parameters"], fn params ->
-      if is_map(params) do
-        strip_constraints_recursive(params)
-      else
-        params
-      end
-    end)
-  end
+  defp strip_unsupported_schema_constraints(%{"function" => _} = tool),
+    do: update_in(tool, ["function", "parameters"], &strip_constraints_recursive/1)
 
-  defp strip_unsupported_schema_constraints(%{function: _} = tool) do
-    update_in(tool, [:function, :parameters], fn params ->
-      if is_map(params) do
-        strip_constraints_recursive(params)
-      else
-        params
-      end
-    end)
-  end
+  defp strip_unsupported_schema_constraints(%{function: _} = tool),
+    do: update_in(tool, [:function, :parameters], &strip_constraints_recursive/1)
 
   defp strip_unsupported_schema_constraints(tool), do: tool
 
@@ -124,33 +100,25 @@ defmodule ReqLLM.Providers.Cerebras do
 
   defp strip_constraints_recursive(value), do: value
 
-  defp normalize_assistant_content(%{"messages" => messages} = body) when is_list(messages) do
-    normalized_messages = Enum.map(messages, &normalize_assistant_message/1)
-    Map.put(body, "messages", normalized_messages)
-  end
+  defp normalize_assistant_content(%{"messages" => messages} = body) when is_list(messages),
+    do: Map.put(body, "messages", Enum.map(messages, &normalize_assistant_message/1))
 
-  defp normalize_assistant_content(%{messages: messages} = body) when is_list(messages) do
-    normalized_messages = Enum.map(messages, &normalize_assistant_message/1)
-    Map.put(body, :messages, normalized_messages)
-  end
+  defp normalize_assistant_content(%{messages: messages} = body) when is_list(messages),
+    do: Map.put(body, :messages, Enum.map(messages, &normalize_assistant_message/1))
 
   defp normalize_assistant_content(body), do: body
 
-  defp normalize_assistant_message(%{"role" => "assistant", "content" => []} = message) do
-    Map.put(message, "content", "")
-  end
+  defp normalize_assistant_message(%{"role" => "assistant", "content" => []} = message),
+    do: Map.put(message, "content", "")
 
-  defp normalize_assistant_message(%{role: "assistant", content: []} = message) do
-    Map.put(message, :content, "")
-  end
+  defp normalize_assistant_message(%{role: "assistant", content: []} = message),
+    do: Map.put(message, :content, "")
 
-  defp normalize_assistant_message(%{"role" => :assistant, "content" => []} = message) do
-    Map.put(message, "content", "")
-  end
+  defp normalize_assistant_message(%{"role" => :assistant, "content" => []} = message),
+    do: Map.put(message, "content", "")
 
-  defp normalize_assistant_message(%{role: :assistant, content: []} = message) do
-    Map.put(message, :content, "")
-  end
+  defp normalize_assistant_message(%{role: :assistant, content: []} = message),
+    do: Map.put(message, :content, "")
 
   defp normalize_assistant_message(message), do: message
 end

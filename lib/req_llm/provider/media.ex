@@ -3,6 +3,20 @@ defmodule ReqLLM.Provider.Media do
 
   alias ReqLLM.HTTP.Request
 
+  @attachment_types %{
+    ".jpg" => "image/jpeg",
+    ".jpeg" => "image/jpeg",
+    ".png" => "image/png",
+    ".gif" => "image/gif",
+    ".webp" => "image/webp",
+    ".pdf" => "application/pdf"
+  }
+
+  def attachment_type(path, extra_types, default) do
+    extension = path |> Path.extname() |> String.downcase()
+    Map.get(@attachment_types, extension) || Map.get(extra_types, extension, default)
+  end
+
   def image_format(:url, _default), do: "url"
   def image_format(format, _default) when is_binary(format), do: format
   def image_format(_, default), do: default

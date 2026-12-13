@@ -15,28 +15,22 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
       PersistentReasoning.validate!(model, options[:reasoning_effort])
     end
 
-    if AdapterHelpers.required_reasoning_model?(model_name) do
-      effort = options[:reasoning_effort]
-      if effort not in [nil, :default, "default"], do: validate_effort!(effort)
-    end
-
     if AdapterHelpers.gpt6_model?(model_name) do
       effort = options[:reasoning_effort]
+      if effort not in [nil, :default, "default"], do: validate_model_effort!(effort, model_name)
 
-      unless effort in [nil, :default, "default", :none, "none"] do
-        validate_effort!(effort)
-      end
-
-      if effort not in [:none, "none"] and
-           (options[:openai_logprobs] == true or
-              not is_nil(options[:openai_top_logprobs]) or
-              "message.output_text.logprobs" in (options[:include] || [])) do
+      if effort not in [:none, "none"] and logprobs_requested?(options) do
         invalid!("GPT-6 models do not support logprobs with reasoning enabled")
       end
     end
 
     Enum.each(options[:tools] || [], &validate_tool!(&1, model_name))
     opts
+  end
+
+  defp logprobs_requested?(options) do
+    options[:openai_logprobs] == true or not is_nil(options[:openai_top_logprobs]) or
+      "message.output_text.logprobs" in (options[:include] || [])
   end
 
   def validate_effort!(effort) do

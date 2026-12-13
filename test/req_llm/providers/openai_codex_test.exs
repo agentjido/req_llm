@@ -965,4 +965,51 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
       "arguments" => ~s({"a":2,"b":3})
     }
   end
+
+  test "structured requests route strict tools and JSON schemas to the same backend" do
+    {:ok, compiled} = ReqLLM.Schema.compile(name: [type: :string, required: true])
+    {:ok, model} = ReqLLM.model("openai_codex:gpt-5.3-codex-spark")
+
+    for mode <- [:json_schema, :tool_strict] do
+      opts = [
+        compiled_schema: compiled,
+        openai_structured_output_mode: mode,
+        provider_options: [
+          auth_mode: :oauth,
+          access_token: jwt_with_account_id("acct_123")
+        ]
+      ]
+
+      assert {:ok, req} = OpenAICodex.prepare_request(:object, model, "name?", opts)
+      body = decoded_request_body(req)
+      refute body["store"]
+
+      case mode do
+        :json_schema ->
+          assert get_in(body, ["text", "format", "type"]) == "json_schema"
+
+        :tool_strict ->
+          assert [%{"name" => "structured_output", "strict" => true}] = body["tools"]
+      end
+    end
+  end
+
+  test "direct SSE decoding can recover the model from the request options" do
+    model = %LLMDB.Model{provider: :openai_codex, id: "gpt-5.3-codex-spark"}
+    delta = %{"type" => "response.output_text.delta", "delta" => "hello"}
+    assert [%{text: "hello"}] = OpenAICodex.decode_stream_event(%{data: delta}, model)
+    req = Request.new(options: %{model: model.id})
+    body = "event: response.output_text.delta\ndata: #{Jason.encode!(delta)}\n\n"
+
+    assert {:ok, response} =
+             OpenAICodex.decode_response(req, HTTPResponse.new(status: 200, body: body))
+
+    assert ReqLLM.Response.text(response) == "hello"
+
+    assert {:error, %{status: 400}} =
+             OpenAICodex.decode_response(
+               req,
+               HTTPResponse.new(status: 400, body: %{"error" => %{"message" => "bad"}})
+             )
+  end
 end

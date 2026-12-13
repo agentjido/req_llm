@@ -1046,4 +1046,67 @@ defmodule ReqLLM.Provider.OptionsTest do
     |> Enum.filter(&String.ends_with?(&1, "warning"))
     |> Enum.map(&String.replace(&1, ~r/^.*\[warning\] /, ""))
   end
+
+  test "operation defaults keep a caller's limit even for an unknown model" do
+    schema =
+      Options.common_operation_options(
+        exclude: [:fixture],
+        receive_timeout_default: 1000,
+        receive_timeout_type: :integer
+      )
+
+    refute Keyword.has_key?(schema, :fixture)
+    assert schema[:receive_timeout][:default] == 1000
+    assert schema[:receive_timeout][:type] == :integer
+    assert Options.common_operation_options()[:receive_timeout][:type] == :pos_integer
+
+    model = "absent_provider:missing"
+
+    assert Options.put_model_max_tokens_default([], model,
+             key: :max_completion_tokens,
+             fallback: 12
+           ) == [max_completion_tokens: 12]
+
+    for opts <- [[max_output_tokens: 9], [provider_options: [max_tokens: 12]]] do
+      assert Options.put_model_max_tokens_default(opts, model, fallback: 23) == opts
+    end
+
+    assert Options.put_model_max_tokens_default([], model, fallback: -1) == []
+  end
+
+  test "map keys must match the schema and normalize without collisions" do
+    for {map, reason} <- [
+          {%{"unknown" => true}, "unknown string"},
+          {%{1 => true}, "invalid provider option key"},
+          {%{"custom_option" => "x", custom_option: "y"}, "duplicate"}
+        ] do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
+               Options.normalize_flat_provider_options(MockProvider, provider_options: map)
+
+      assert parameter =~ reason
+    end
+
+    assert Options.provider_option([provider_options: %{"custom_option" => "ok"}], :custom_option) ==
+             "ok"
+
+    assert {:ok, normalized} =
+             Options.normalize_flat_provider_options(MockProvider,
+               provider_options: %{"custom_option" => false}
+             )
+
+    refute Options.provider_option(normalized, :custom_option, true)
+
+    for invalid <- [nil, ["value"]] do
+      assert Options.provider_option([provider_options: invalid], :custom_option, :missing) ==
+               :missing
+    end
+  end
+
+  test "HTTP option normalization drops nil and rejects lists with missing keys" do
+    assert Options.normalize_http_options!(http_options: nil, stream: true) == [stream: true]
+
+    assert_raise ReqLLM.Error.Invalid.Parameter, ~r/keyword list or map/, fn ->
+      Options.normalize_http_options!(http_options: ["value"])
+    end
+  end
 end

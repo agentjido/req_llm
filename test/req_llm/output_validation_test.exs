@@ -477,4 +477,22 @@ defmodule ReqLLM.OutputValidationTest do
         %Message{role: :assistant, content: [], metadata: %{}}
     end
   end
+
+  test "compatible mode records callback errors once and preserves the original value" do
+    output = person_output()
+    original = %{"name" => "Ada"}
+
+    for {callback, expected} <- [
+          {fn _ -> raise ArgumentError, "missing field" end, "missing field"},
+          {fn _ -> {:error, "invalid age"} end, "invalid age"},
+          {fn _ -> throw(:invalid) end, "callback returned an error"}
+        ] do
+      assert {:ok, response} = generate_with_repair(output, original, callback, :compatible)
+      assert_one_repair_attempt()
+      assert response.object == original
+
+      assert %Result{valid?: false, repairs: [%{status: :failed, reason: ^expected}]} =
+               Response.output_result(response, output)
+    end
+  end
 end

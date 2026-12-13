@@ -326,4 +326,32 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
       assert :cached_content in ReqLLM.Providers.Google.supported_provider_options()
     end
   end
+
+  test "Vertex cache operations reject global regions and stop on invalid service credentials" do
+    opts = [
+      provider: :google_vertex,
+      project_id: "example",
+      model: "gemini",
+      service_account_json: "{",
+      contents: [],
+      name: "projects/example/locations/us-central1/cachedContents/x"
+    ]
+
+    for call <- [&CachedContent.list/1, &CachedContent.create/1] do
+      assert {:error, message} = call.([region: "global"] ++ opts)
+      assert message =~ "global"
+
+      assert {:error, "Invalid service account" <> _} =
+               call.([system_instruction: "Summarize"] ++ opts)
+    end
+
+    assert {:error, "Invalid service account" <> _} = CachedContent.get(opts)
+
+    assert_raise KeyError, fn ->
+      CachedContent.get(Keyword.delete(opts, :service_account_json))
+    end
+
+    for call <- [&CachedContent.list/1, &CachedContent.delete/1],
+        do: assert({:error, "Unsupported provider" <> _} = call.(provider: :other))
+  end
 end

@@ -446,4 +446,16 @@ defmodule ReqLLM.AuthTest do
   defp past_expiry do
     System.system_time(:millisecond) - 60_000
   end
+
+  test "an explicitly empty OAuth token fails at its source without another credential lookup" do
+    assert {:error, ":access_token was provided but is empty"} =
+             Auth.resolve(:openai,
+               auth_mode: :oauth,
+               access_token: "",
+               provider_options: [access_token: "fallback"]
+             )
+
+    assert {:error, ":provider_options[:access_token] was provided but is empty"} =
+             Auth.resolve(:openai, auth_mode: :oauth, provider_options: [access_token: ""])
+  end
 end

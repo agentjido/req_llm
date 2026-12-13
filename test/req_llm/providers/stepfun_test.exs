@@ -368,4 +368,44 @@ defmodule ReqLLM.Providers.StepFunTest do
   defp sse(events) do
     HTTPTest.sse(events ++ ["data: [DONE]\n\n"])
   end
+
+  test "audio aliases select the ASR input format and leave the encoded audio unchanged" do
+    for {type, expected} <- [
+          {"mpeg", "mp3"},
+          {"mp3", "mp3"},
+          {"x-wav", "wav"},
+          {"ogg", "ogg"},
+          {"opus", "ogg"},
+          {"mp4", "m4a"},
+          {"m4a", "m4a"}
+        ] do
+      assert {:ok, request} =
+               StepFunAI.prepare_request(:transcription, model("stepaudio-2.5-asr"), "audio",
+                 api_key: "test-key",
+                 media_type: "audio/" <> type
+               )
+
+      assert %{input: %{format: %{type: ^expected}}, data: encoded} = request.options.json.audio
+      assert Base.decode64!(encoded) == "audio"
+    end
+  end
+
+  test "a decoded transcript passes through and audio errors retain their HTTP status" do
+    alias ReqLLM.HTTP.Response
+    request = Request.new(private: %{operation: :transcription})
+    body = %{"text" => "complete"}
+
+    assert {:ok, ^body} =
+             StepFunAI.decode_response(request, Response.new(status: 200, body: body))
+
+    for operation <- [:speech, :transcription] do
+      request = Request.new(private: %{operation: operation})
+
+      assert {:error, %{status: 429}} =
+               StepFunAI.decode_response(
+                 request,
+                 Response.new(status: 429, body: %{"error" => "limit"})
+               )
+    end
+  end
 end

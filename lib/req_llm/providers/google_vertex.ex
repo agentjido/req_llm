@@ -772,30 +772,19 @@ defmodule ReqLLM.Providers.GoogleVertex do
   end
 
   defp mistral_model?(model_id) do
-    String.starts_with?(model_id, "mistral-") or String.starts_with?(model_id, "codestral")
+    String.starts_with?(model_id, ["mistral-", "codestral"])
   end
 
   defp resolve_family_from_metadata(model) do
     extra = model.extra || %{}
-    extra_family = extra[:family]
 
-    cond do
-      is_binary(extra_family) and String.starts_with?(extra_family, "claude") ->
-        "claude"
-
-      is_binary(extra_family) and String.starts_with?(extra_family, "gemini") ->
-        "gemini"
-
-      is_binary(extra_family) and
-          (String.starts_with?(extra_family, "mistral") or
-             String.starts_with?(extra_family, "codestral")) ->
-        "mistral"
-
-      is_binary(extra_family) ->
-        "openai_compat"
-
-      true ->
-        nil
+    case extra[:family] do
+      "claude" <> _ -> "claude"
+      "gemini" <> _ -> "gemini"
+      "mistral" <> _ -> "mistral"
+      "codestral" <> _ -> "mistral"
+      family when is_binary(family) -> "openai_compat"
+      _ -> nil
     end
   end
 
@@ -1029,30 +1018,8 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
     {top_creds, other_opts} = Keyword.split(opts, gcp_keys)
 
-    {provider_creds, remaining_provider_opts} =
-      case Keyword.get(other_opts, :provider_options) do
-        po when is_list(po) and po != [] ->
-          {extracted, rest} = Keyword.split(po, gcp_keys)
-          {extracted, rest}
-
-        _ ->
-          {[], nil}
-      end
-
-    other_opts =
-      case remaining_provider_opts do
-        nil -> other_opts
-        [] -> Keyword.delete(other_opts, :provider_options)
-        rest -> Keyword.put(other_opts, :provider_options, rest)
-      end
-
-    config_creds = google_vertex_config()
-
-    merged =
-      config_creds
-      |> Keyword.merge(provider_creds)
-      |> Keyword.merge(top_creds)
-
+    {provider_creds, other_opts} = split_provider_credentials(other_opts, gcp_keys)
+    merged = google_vertex_config() |> Keyword.merge(provider_creds) |> Keyword.merge(top_creds)
     access_token = presence(merged[:access_token])
 
     service_account_json =
@@ -1070,6 +1037,19 @@ defmodule ReqLLM.Providers.GoogleVertex do
     }
 
     {creds, other_opts}
+  end
+
+  defp split_provider_credentials(opts, keys) do
+    case Keyword.get(opts, :provider_options) do
+      [_ | _] = provider_opts ->
+        case Keyword.split(provider_opts, keys) do
+          {creds, []} -> {creds, Keyword.delete(opts, :provider_options)}
+          {creds, rest} -> {creds, Keyword.put(opts, :provider_options, rest)}
+        end
+
+      _ ->
+        {[], opts}
+    end
   end
 
   defp google_vertex_config do

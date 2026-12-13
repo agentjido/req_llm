@@ -257,4 +257,26 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStreamTest do
       message_crc::32
     >>
   end
+
+  test "the stream buffers partial frames, maps complete events in order and stops on done" do
+    ref = make_ref()
+    first = build_test_message(Jason.encode!(%{i: 1}))
+    second = build_test_message(Jason.encode!(%{i: 2}))
+    <<prefix::binary-size(3), suffix::binary>> = first
+
+    for event <- [
+          :unknown,
+          {ref, {:data, prefix}},
+          {ref, {:data, suffix <> second}},
+          {ref, :done}
+        ],
+        do: send(self(), event)
+
+    assert Enum.to_list(AWSEventStream.create_stream(process_event: & &1["i"], timeout: 10)) == [
+             1,
+             2
+           ]
+
+    assert Enum.to_list(AWSEventStream.create_stream(timeout: 0)) == []
+  end
 end

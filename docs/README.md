@@ -18,6 +18,10 @@ remain under `../guides/` because the package and HexDocs use those paths.
   for routing, transport and response assembly.
 - [V2 test consolidation](plans/v2-test-consolidation.md) compares the starting and final
   offline suites and records why work stopped after 105 rounds.
+- [V2 library coverage](plans/v2-unit-coverage.md) shows how to verify 90%
+  coverage with unit and mocked tests. It records the source changes and checks.
+- [V2 provider simplification](plans/v2-provider-architecture.md) records the
+  shared provider rules and the behavior and coverage checks for 60 rounds.
 - [V2 architecture guide](reference/v2-architecture.html) explains request planning, provider routes and stream processing with interactive examples.
 - [V2 compatibility matrix](reference/v2-compatibility-matrix/README.md) maps
   each protected contract to its test in `test/contracts/`.

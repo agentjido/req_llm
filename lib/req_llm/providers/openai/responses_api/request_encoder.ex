@@ -17,7 +17,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.RequestEncoder do
   @spec build_compact_body(ReqLLM.Context.t(), String.t(), map() | keyword(), map() | nil) ::
           map()
   def build_compact_body(context, model_name, opts, request \\ nil) do
-    opts_map = if is_map(opts), do: opts, else: Map.new(opts)
+    opts_map = options_map(opts)
     provider_opts = opts_map[:provider_options] || []
 
     ReqLLM.Providers.OpenAI.MultiAgent.configuration(
@@ -40,7 +40,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.RequestEncoder do
   end
 
   def build_request_body(context, model_name, opts, request, target_provider) do
-    opts_map = if is_map(opts), do: opts, else: Map.new(opts)
+    opts_map = options_map(opts)
     model = request_model(request) || opts_map[:req_llm_model] || %{id: model_name}
     ReqLLM.Providers.OpenAI.Astra.validate_options!(model, Map.to_list(opts_map))
     provider_opts = opts_map[:provider_options] || []
@@ -49,20 +49,10 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.RequestEncoder do
 
     previous_response_id = previous_response_id(store, opts_map, provider_opts, context)
 
-    replay_output_items? = previous_response_id == nil
-
-    input = encode_input_items(context, model_name, target_provider, replay_output_items?)
-
-    # Only append explicit provider-supplied tool_outputs (e.g. for manual overrides).
-    # Context-based tool outputs are now encoded inline above.
     input =
-      case provider_opts[:tool_outputs] do
-        outputs when is_list(outputs) and outputs != [] ->
-          input ++ encode_tool_outputs(outputs)
-
-        _ ->
-          input
-      end
+      context
+      |> encode_input_items(model_name, target_provider, is_nil(previous_response_id))
+      |> append_tool_outputs(provider_opts[:tool_outputs])
 
     max_output_tokens =
       opts_map[:max_output_tokens] ||
@@ -81,49 +71,45 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.RequestEncoder do
 
     text_format = encode_text_format(provider_opts[:response_format], provider_opts[:verbosity])
 
-    body =
-      Map.new()
-      |> Map.put("model", model_name)
-      |> Map.put("input", input)
-      |> maybe_put_string("stream", opts_map[:stream])
-      |> maybe_put_string("max_output_tokens", max_output_tokens)
-      |> maybe_put_string("reasoning", reasoning)
-      |> put_nonreasoning_sampling(model_name, opts_map)
-      |> maybe_put_string("tools", tools)
+    %{"model" => model_name, "input" => input}
+    |> maybe_put_string("stream", opts_map[:stream])
+    |> maybe_put_string("max_output_tokens", max_output_tokens)
+    |> maybe_put_string("reasoning", reasoning)
+    |> put_nonreasoning_sampling(model_name, opts_map)
+    |> maybe_put_string("tools", tools)
     |> PersistentReasoning.put_mode(persistent)
-      |> maybe_put_string("tool_choice", tool_choice)
-      |> maybe_put_string("parallel_tool_calls", opts_map[:parallel_tool_calls])
-      |> maybe_put_string("service_tier", service_tier)
-      |> maybe_put_string("max_tool_calls", provider_opts[:openai_max_tool_calls])
-      |> maybe_put_string(
-        "multi_agent",
-        ReqLLM.Providers.OpenAI.MultiAgent.configuration(opts_map, model_name)
-      )
-      |> maybe_put_string("prompt_cache_key", provider_opts[:prompt_cache_key])
-      |> maybe_put_string("prompt_cache_options", provider_opts[:prompt_cache_options])
-      |> maybe_put_string("access_programs", access_programs!(opts_map, provider_opts))
-      |> maybe_put_string("include", include)
-      |> maybe_put_string("text", text_format)
-      |> maybe_put_string(
-        "context_management",
-        encode_context_management(provider_opts[:context_management])
-      )
-
-    body =
-      if previous_response_id do
-        body
-        |> Map.put("previous_response_id", previous_response_id)
-        |> maybe_put_store_true(store)
-      else
-        body
-      end
-
-    if store == false do
-      Map.put(body, "store", false)
-    else
-      body
-    end
+    |> maybe_put_string("tool_choice", tool_choice)
+    |> maybe_put_string("parallel_tool_calls", opts_map[:parallel_tool_calls])
+    |> maybe_put_string("service_tier", service_tier)
+    |> maybe_put_string("max_tool_calls", provider_opts[:openai_max_tool_calls])
+    |> maybe_put_string(
+      "multi_agent",
+      ReqLLM.Providers.OpenAI.MultiAgent.configuration(opts_map, model_name)
+    )
+    |> maybe_put_string("prompt_cache_key", provider_opts[:prompt_cache_key])
+    |> maybe_put_string("prompt_cache_options", provider_opts[:prompt_cache_options])
+    |> maybe_put_string("access_programs", access_programs!(opts_map, provider_opts))
+    |> maybe_put_string("include", include)
+    |> maybe_put_string("text", text_format)
+    |> maybe_put_string(
+      "context_management",
+      encode_context_management(provider_opts[:context_management])
+    )
+    |> put_continuation(previous_response_id, store)
   end
+
+  defp options_map(opts) when is_map(opts), do: opts
+  defp options_map(opts), do: Map.new(opts)
+
+  defp append_tool_outputs(input, [_ | _] = outputs), do: input ++ encode_tool_outputs(outputs)
+  defp append_tool_outputs(input, _), do: input
+
+  defp put_continuation(body, id, store) when id not in [nil, false] do
+    Map.merge(body, %{"previous_response_id" => id, "store" => store != false})
+  end
+
+  defp put_continuation(body, _, false), do: Map.put(body, "store", false)
+  defp put_continuation(body, _, _), do: body
 
   defp put_nonreasoning_sampling(body, model_name, opts) do
     if ReqLLM.Providers.OpenAI.AdapterHelpers.gpt6_model?(model_name) and
@@ -149,9 +135,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.RequestEncoder do
       provider_opts[:previous_response_id] || extract_previous_response_id_from_context(context)
     end
   end
-
-  defp maybe_put_store_true(body, false), do: body
-  defp maybe_put_store_true(body, _store), do: Map.put(body, "store", true)
 
   defp default_store(model_name) do
     !ReqLLM.Providers.OpenAI.AdapterHelpers.codex_model?(model_name)

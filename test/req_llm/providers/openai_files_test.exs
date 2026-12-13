@@ -101,6 +101,23 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
     assert_uploaded_once()
   end
 
+  test "infers document and image types without assuming video support" do
+    for {filename, type} <- [
+          {"photo.JPEG", "image/jpeg"},
+          {"rows.jsonl", "application/jsonl"},
+          {"clip.mp4", "application/octet-stream"}
+        ] do
+      stub_upload(fn req ->
+        assert read_request_body(req.body) =~ type
+        HTTPTest.json(file_payload("file-test", filename))
+      end)
+
+      assert {:ok, file} = Files.upload({:binary, "file content", filename}, @file_opts)
+      assert file.media_type == type
+      assert_uploaded_once()
+    end
+  end
+
   test "supports fixture-backed upload responses" do
     assert {:ok, file} =
              Files.upload(
@@ -366,5 +383,96 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
 
   defp sha256(data) do
     :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
+  end
+
+  test "string pagination and expiration values survive the bang API" do
+    HTTPTest.stub(__MODULE__, fn request ->
+      case request.method do
+        :get ->
+          assert URI.decode_query(Request.build_uri(request).query) == %{
+                   "order" => "asc",
+                   "after" => "file-1"
+                 }
+
+          HTTPTest.json(%{
+            "data" => [
+              %{
+                "id" => "file-2",
+                "filename" => "a.pdf",
+                "purpose" => "user_data",
+                "expires_at" => "2000000000"
+              }
+            ]
+          })
+
+        :delete ->
+          HTTPTest.json(%{"deleted" => false})
+      end
+    end)
+
+    assert %{files: [file]} = Files.list!([order: "asc", after: "file-1"] ++ @file_opts)
+    assert file.file_id == "file-2"
+
+    assert {:ok, %{"expires_at" => "2033-05-18T03:33:20Z"}} =
+             ContentPart.provider_file_reference(file)
+
+    assert Files.delete!("file-2", @file_opts) == false
+
+    assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
+      Files.list!([order: "random"] ++ @file_opts)
+    end
+  end
+
+  @tag :tmp_dir
+  test "invalid sources and list cursors fail before sending a request", %{tmp_dir: dir} do
+    HTTPTest.stub(__MODULE__, fn _ -> flunk("unexpected file request") end)
+
+    for source <- [nil, dir, Path.join(dir, "absent.pdf"), %ContentPart{type: :file}],
+        do: assert({:error, _} = Files.upload(source, [purpose: :user_data] ++ @file_opts))
+
+    for opts <- [[purpose: 2], [after: ""], [order: "bad"]],
+        do: assert({:error, _} = Files.list(opts ++ @file_opts))
+
+    for call <- [&Files.delete/2, &Files.retrieve/2, &Files.upload/2],
+        do: assert({:error, _} = call.(nil, %{}))
+
+    assert {:error, _} = Files.list(%{})
+    assert {:error, _} = Files.retrieve(123, @file_opts)
+  end
+
+  test "malformed success bodies and service errors do not produce file references" do
+    HTTPTest.stub(__MODULE__, fn _ -> HTTPTest.json(%{"id" => nil, "deleted" => "false"}) end)
+
+    for call <- [&Files.retrieve/2, &Files.delete/2] do
+      assert {:error,
+              %ReqLLM.Error.API.Request{
+                status: 200,
+                cause: %ReqLLM.Error.API.Response{},
+                response_body: %{body_type: :map} = body,
+                reason: reason
+              }} = call.("file-x", @file_opts)
+
+      assert map_size(body) == 1
+      assert reason =~ "OpenAI Files API returned"
+    end
+
+    for {body, reason} <- [
+          {%{"error" => "bad"}, "bad"},
+          {%{"message" => "missing", "data" => [1]}, "missing"},
+          {%{}, "OpenAI file request failed"}
+        ] do
+      assert {:error, error} =
+               Files.decode_response(
+                 Request.new(),
+                 ReqLLM.HTTP.Response.new(status: 400, body: body)
+               )
+
+      assert error.reason == reason
+      assert is_nil(error.request_body)
+    end
+
+    for cause <- [:closed, ArgumentError.exception("invalid")] do
+      assert %{cause: ^cause, request_body: nil} = Files.handle_error(cause)
+    end
   end
 end

@@ -64,12 +64,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
         []
 
       features ->
-        beta_header =
-          features
-          |> Enum.uniq()
-          |> Enum.join(",")
-
-        [{"anthropic-beta", beta_header}]
+        [{"anthropic-beta", Enum.join(features, ",")}]
     end
   end
 
@@ -81,18 +76,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
   @doc false
   @spec put_beta_header(Request.t(), keyword(), map()) :: Request.t()
   def put_beta_header(%Request{} = request, user_opts, credential) do
-    case beta_features(user_opts, credential) do
-      [] ->
-        request
-
-      features ->
-        beta_header =
-          features
-          |> Enum.uniq()
-          |> Enum.join(",")
-
-        Request.put_header(request, "anthropic-beta", beta_header)
-    end
+    Request.put_headers(request, build_beta_headers(user_opts, credential))
   end
 
   defp beta_features(opts, credential) do

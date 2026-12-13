@@ -70,71 +70,21 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
   end
 
   def default_decode_stream_event(%{data: data}, model) when is_map(data) do
-    # 0. Carry the provider response id on the finish and usage metadata so the
-    #    streamed response keeps it instead of a generated one. Content deltas
-    #    stay unchanged; the stream server merges metadata across chunks.
     response_id_meta =
       case Map.get(data, "id") do
         id when is_binary(id) and id != "" -> %{response_id: id}
         _ -> %{}
       end
 
-    # 1. Handle choices (content + finish_reason + reasoning_details)
     choices_chunks =
-      case Map.get(data, "choices") do
+      case data["choices"] do
         choices when is_list(choices) ->
-          Enum.flat_map(choices, fn choice ->
-            # Extract content from delta (handle nil delta gracefully)
-            delta = Map.get(choice, "delta") || %{}
-            content_chunks = decode_openai_delta(delta)
-
-            # Extract reasoning_details from delta (for Gemini via OpenRouter)
-            # These contain encrypted thought signatures required for tool call round-trips
-            reasoning_details_chunks =
-              case delta do
-                %{"reasoning_details" => details} when is_list(details) and details != [] ->
-                  reasoning_details = decode_openai_reasoning_details(details, model.provider)
-                  [ReqLLM.StreamChunk.meta(%{reasoning_details: reasoning_details})]
-
-                _ ->
-                  []
-              end
-
-            # Extract logprobs per token from this chunk
-            logprobs_chunks =
-              case get_in(choice, ["logprobs", "content"]) do
-                tokens when is_list(tokens) and tokens != [] ->
-                  [ReqLLM.StreamChunk.meta(%{logprobs: tokens})]
-
-                _ ->
-                  []
-              end
-
-            annotation_chunks = decode_openai_annotations(delta)
-
-            # Extract finish_reason
-            finish_reason = Map.get(choice, "finish_reason")
-
-            if finish_reason do
-              normalized_reason = FinishReason.normalize(:openai_chat, finish_reason)
-
-              meta_chunk =
-                ReqLLM.StreamChunk.meta(
-                  Map.put(response_id_meta, :finish_reason, normalized_reason)
-                )
-
-              content_chunks ++
-                reasoning_details_chunks ++ logprobs_chunks ++ annotation_chunks ++ [meta_chunk]
-            else
-              content_chunks ++ reasoning_details_chunks ++ logprobs_chunks ++ annotation_chunks
-            end
-          end)
+          Enum.flat_map(choices, &choice_chunks(&1, model, response_id_meta))
 
         _ ->
           []
       end
 
-    # 2. Handle usage
     usage_chunks =
       case Map.get(data, "usage") do
         usage when is_map(usage) ->
@@ -159,6 +109,46 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
   end
 
   def default_decode_stream_event(_, _model), do: []
+
+  defp choice_chunks(choice, model, response_id_meta) do
+    delta = Map.get(choice, "delta") || %{}
+    content = decode_openai_delta(delta)
+
+    reasoning =
+      case delta do
+        %{"reasoning_details" => [_ | _] = details} when is_list(details) ->
+          [
+            ReqLLM.StreamChunk.meta(%{
+              reasoning_details: decode_openai_reasoning_details(details, model.provider)
+            })
+          ]
+
+        _ ->
+          []
+      end
+
+    logprobs =
+      case get_in(choice, ["logprobs", "content"]) do
+        [_ | _] = tokens when is_list(tokens) -> [ReqLLM.StreamChunk.meta(%{logprobs: tokens})]
+        _ -> []
+      end
+
+    content ++
+      reasoning ++
+      logprobs ++
+      decode_openai_annotations(delta) ++
+      finish_chunks(Map.get(choice, "finish_reason"), response_id_meta)
+  end
+
+  defp finish_chunks(reason, _) when reason in [nil, false], do: []
+
+  defp finish_chunks(reason, meta) do
+    [
+      ReqLLM.StreamChunk.meta(
+        Map.put(meta, :finish_reason, FinishReason.normalize(:openai_chat, reason))
+      )
+    ]
+  end
 
   @spec normalize_openai_annotations(term()) :: [map()]
   def normalize_openai_annotations(annotations) when is_list(annotations) do

@@ -1031,4 +1031,29 @@ defmodule Provider.OpenAI.ResponsesAPI.ToolsTest do
              ] = encode_tools(tools)
     end
   end
+
+  test "deep research adds web search only when no supported tool is present" do
+    model = %LLMDB.Model{provider: :openai, id: "o3", extra: %{category: "deep_research"}}
+    request = ReqLLM.HTTP.Request.new(private: %{req_llm_model: model})
+    search = %{"type" => "web_search"}
+    tool = %{"type" => "function", "name" => "convert"}
+
+    for tools <- [nil, [], [tool]] do
+      assert ResponsesAPI.Tools.ensure_deep_research_tools(tools, request) == [
+               search | List.wrap(tools)
+             ]
+    end
+
+    for existing <- [search, %{type: "mcp"}, %{"type" => "file_search"}] do
+      tools = [tool, existing]
+      assert ResponsesAPI.Tools.ensure_deep_research_tools(tools, request) == tools
+    end
+  end
+
+  test "tool choice accepts the wire names and drops unknown choices" do
+    for choice <- ~w(auto none required),
+        do: assert(ResponsesAPI.Tools.encode_tool_choice(choice) == choice)
+
+    assert is_nil(ResponsesAPI.Tools.encode_tool_choice("unknown"))
+  end
 end

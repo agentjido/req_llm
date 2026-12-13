@@ -205,4 +205,40 @@ defmodule ReqLLM.HTTP.RequestTest do
       assert {:error, :invalid_envelope} = Request.run_post_decode(failing_req, resp)
     end
   end
+
+  test "empty path and query segments preserve the base and replace duplicate keys" do
+    for {base, url, path, params} <- [
+          {"https://host/api?a=1", "v2?b=2&a=3", "/api/v2", %{"a" => "3", "b" => "2"}},
+          {"https://host?", "/v1?x=1", "/v1", %{"x" => "1"}},
+          {"https://host/api?x=1", "?", "/api", %{"x" => "1"}}
+        ] do
+      request = Request.new(base_url: base, url: url, method: "PoSt", params: nil, private: nil)
+      assert request.method == :post
+      uri = Request.build_uri(request)
+      assert uri.path == path
+      assert URI.decode_query(uri.query) == params
+    end
+
+    assert is_nil(Request.host_header(URI.parse("/relative")))
+    assert Request.normalize_headers(%{x_tag: ["a", "b"]}) == [{"x-tag", "a"}, {"x-tag", "b"}]
+    assert Request.normalize_headers([nil, {123, "v"}]) == [{"123", "v"}]
+    assert Request.normalize_headers(nil) == []
+  end
+
+  test "empty hooks do nothing and a returned exception stops subsequent decoding" do
+    req = Request.new(before_attempt: [], post_decode: [])
+    resp = Response.new()
+    assert Request.append_before_attempt(req, nil) == req
+    assert Request.append_post_decode(req, nil) == req
+    assert {:ok, ^req} = Request.run_before_attempt(req)
+    assert {:ok, ^resp} = Request.run_post_decode(req, resp)
+
+    hooks = [
+      fn _ -> ArgumentError.exception("bad input") end,
+      fn _ -> flunk("ran after error") end
+    ]
+
+    assert {:error, %ArgumentError{message: "bad input"}} =
+             Request.run_post_decode(%{req | post_decode: hooks}, resp)
+  end
 end

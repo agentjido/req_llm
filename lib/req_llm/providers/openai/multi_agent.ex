@@ -129,26 +129,31 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
       Astra.invalid!("multi_agent.max_concurrent_subagents must be a positive integer")
     end
 
-    if value["enabled"] do
-      unless supported_model?(model),
-        do: Astra.invalid!("Multi-agent requires GPT-6.1 Sol or GPT-5.6")
-
-      if opts[:operation] == :compact, do: Astra.invalid!("Multi-agent does not support compact")
-
-      if opts[:max_tool_calls] != nil do
-        Astra.invalid!("Multi-agent does not support max_tool_calls")
-      end
-
-      if opts[:reasoning_summary] != nil do
-        Astra.invalid!("Multi-agent does not support reasoning summaries")
-      end
-    end
-
+    if value["enabled"], do: validate_enabled!(model, opts)
     value
   end
 
   defp normalize(_value, _model, _opts),
     do: Astra.invalid!("multi_agent must be a map or keyword list")
+
+  defp validate_enabled!(model, opts) do
+    cond do
+      not supported_model?(model) ->
+        Astra.invalid!("Multi-agent requires GPT-6.1 Sol or GPT-5.6")
+
+      opts[:operation] == :compact ->
+        Astra.invalid!("Multi-agent does not support compact")
+
+      opts[:max_tool_calls] != nil ->
+        Astra.invalid!("Multi-agent does not support max_tool_calls")
+
+      opts[:reasoning_summary] != nil ->
+        Astra.invalid!("Multi-agent does not support reasoning summaries")
+
+      true ->
+        :ok
+    end
+  end
 
   defp supported_model?("gpt-6.1-sol"), do: true
   defp supported_model?(<<"gpt-6.1-sol-", _::binary>>), do: true

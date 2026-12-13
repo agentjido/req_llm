@@ -306,4 +306,15 @@ defmodule ReqLLM.ResponseProjectionTest do
 
     struct!(Response, Map.merge(defaults, Map.new(opts)))
   end
+
+  test "retained maps deduplicate reasoning and redact nested metadata without losing attempts" do
+    details = [%{"text" => "note", "trace" => {:ok, %{api_key: "secret"}}}, nil, %{text: "note"}]
+    message = %{Context.assistant("answer") | reasoning_details: details}
+    data = response(message: message, provider_meta: %{attempt_count: 3, warnings: "try again"})
+
+    assert [%{data: "note", metadata: %{"trace" => {:ok, %{api_key: "[REDACTED]"}}}}] =
+             Response.channel_items(data, :reasoning)
+
+    assert %{warnings: ["try again"], attempts: 3} = Response.call_metadata(data)
+  end
 end

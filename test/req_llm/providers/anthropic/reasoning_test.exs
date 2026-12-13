@@ -707,4 +707,69 @@ defmodule ReqLLM.Providers.Anthropic.ReasoningTest do
              }
     end
   end
+
+  test "direct adaptive thinking budgets map to effort and preserve other output settings" do
+    {:ok, model} = ReqLLM.model("anthropic:claude-opus-4-8")
+
+    for {budget, expected} <- [{512, "low"}, {2048, "medium"}, {4096, "high"}, {8192, "max"}] do
+      {opts, _} =
+        Anthropic.translate_options(:chat, model,
+          thinking: %{type: "enabled", budget_tokens: budget},
+          output_config: [format: "json"],
+          temperature: 0.3
+        )
+
+      assert opts[:thinking].type == "adaptive"
+      assert opts[:output_config][:format] == "json"
+      assert opts[:output_config][:effort] == expected
+      refute Keyword.has_key?(opts, :temperature)
+    end
+
+    {opts, _} =
+      Anthropic.translate_options(:chat, model,
+        thinking: %{"type" => "adaptive", "display" => "omitted"}
+      )
+
+    assert opts[:thinking]["display"] == "omitted"
+    assert is_nil(Anthropic.OptionTranslation.map_reasoning_effort_to_budget(:none))
+  end
+
+  test "thinking starts and deltas accept either text field and unknown blocks are ignored" do
+    for key <- ["text", "thinking"] do
+      start = %{
+        "type" => "content_block_start",
+        "index" => 0,
+        "content_block" => %{"type" => "thinking", key => "one"}
+      }
+
+      delta = %{
+        "type" => "content_block_delta",
+        "index" => 0,
+        "delta" => %{"type" => "thinking_delta", key => "two"}
+      }
+
+      assert [%{type: :thinking, text: "one"}] =
+               Anthropic.Response.decode_stream_event(%{data: start}, nil)
+
+      assert [%{type: :thinking, text: "two"}] =
+               Anthropic.Response.decode_stream_event(%{data: delta}, nil)
+    end
+
+    for block <- [%{"type" => "future"}, nil] do
+      event = %{"type" => "content_block_start", "index" => 1, "content_block" => block}
+      assert [] = Anthropic.Response.decode_stream_event(%{data: event}, nil)
+    end
+  end
+
+  test "the Anthropic encoder handles tool results without display content" do
+    alias ReqLLM.Context
+
+    for {output, expected} <- [{"ok", "ok"}, {%{n: 2}, ~s({"n":2})}, {42, "42"}, {nil, ""}] do
+      msg = %{Context.tool_result("a", "find", %ReqLLM.ToolResult{output: output}) | content: []}
+      system = %{Context.system("sys") | content: "   "}
+      body = Anthropic.Context.encode_request(%Context{messages: [system, msg]}, "claude")
+      assert body.model == "claude"
+      assert [%{content: [%{type: "tool_result", content: ^expected}]}] = body.messages
+    end
+  end
 end

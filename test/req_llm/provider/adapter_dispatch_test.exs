@@ -60,6 +60,21 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
     end
   end
 
+  test "the gateway distinguishes invalid base URLs from invalid paths", %{model: model} do
+    for address <- ["https://host.test?key=x", "file:///tmp", "https://host.test/{model}"] do
+      assert {:error, error} =
+               ReqLLM.Providers.CatalogGateway.contract(model, :chat, base_url: address)
+
+      assert error.parameter =~ "a full HTTP base URL is required"
+    end
+
+    for path <- ["chat", "/", "//host.test/chat", "/chat?v=1"] do
+      invalid = put_in(model.execution.text.path, path)
+      assert {:error, error} = ReqLLM.Providers.CatalogGateway.contract(invalid, :chat, [])
+      assert error.parameter =~ "the execution path must be a plain absolute path"
+    end
+  end
+
   test "all other operations use provider lookup without catalog fallback", %{model: model} do
     for operation <- [
           :embedding,

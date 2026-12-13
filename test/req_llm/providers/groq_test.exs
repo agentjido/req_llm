@@ -258,4 +258,62 @@ defmodule ReqLLM.Providers.GroqTest do
 
   describe "error handling & robustness" do
   end
+
+  test "buffered and streamed think tags preserve Unicode, including an unclosed last block" do
+    model = groq_gpt_oss_model()
+    parts = ["start<th", "ink>αβγδεζηθι", "κ</thi", "nk>end<think>more"]
+    choices = [%{"message" => %{"role" => "assistant", "content" => Enum.join(parts)}}]
+
+    assert {:ok, response} =
+             Groq.decode_response(
+               http_request(private: %{model: model}),
+               http_response(200, %{"choices" => choices})
+             )
+
+    assert Enum.map(response.message.content, &{&1.type, &1.text}) == [
+             {:text, "start"},
+             {:thinking, "αβγδεζηθικ"},
+             {:text, "end"},
+             {:thinking, "more"}
+           ]
+
+    assert List.last(response.context.messages) == response.message
+
+    {chunks, state} =
+      Enum.map_reduce(parts, Groq.init_stream_state(model), fn part, state ->
+        Groq.decode_stream_event(
+          %{data: %{"choices" => [%{"delta" => %{"content" => part}}]}},
+          model,
+          state
+        )
+      end)
+
+    {last, empty} = Groq.flush_stream_state(model, state)
+    assert {[], ^empty} = Groq.flush_stream_state(model, empty)
+    all = List.flatten(chunks) ++ last
+    assert Enum.all?(all, &String.valid?(&1.text))
+    assert Enum.map_join(Enum.filter(all, &(&1.type == :content)), & &1.text) == "startend"
+    assert Enum.map_join(Enum.filter(all, &(&1.type == :thinking)), & &1.text) == "αβγδεζηθικmore"
+  end
+
+  test "only models with explicit effort controls receive the translated value" do
+    model = groq_gpt_oss_model()
+
+    for effort <- [:low, :medium, :high, "none", :default] do
+      assert {opts, []} =
+               Groq.translate_options(:chat, model,
+                 reasoning_effort: effort,
+                 reasoning_token_budget: 31
+               )
+
+      assert opts == if(effort == :default, do: [], else: [reasoning_effort: to_string(effort)])
+    end
+
+    assert {[], [warning]} =
+             Groq.translate_options(:chat, %{model | model: "qwen", id: "qwen"},
+               reasoning_effort: :low
+             )
+
+    assert warning =~ "<think>"
+  end
 end

@@ -23,6 +23,50 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
     )
   end
 
+  test "empty assistant text keeps annotations and skips empty placeholders" do
+    annotations = [%{"type" => "url_citation"}]
+
+    parts = [
+      %ContentPart{type: :provider_block, data: nil},
+      %ContentPart{type: :text, text: nil},
+      ContentPart.text(""),
+      ContentPart.text("", %{annotations: annotations}),
+      ContentPart.text("end")
+    ]
+
+    assistant = %{Context.assistant("answer") | content: parts}
+    context = Context.new([Context.user("start"), assistant, Context.user("next")])
+    body = InteractionsAPI.build_request_body(@model_id, context, google_api: :interactions)
+
+    assert [
+             _,
+             %{
+               "type" => "model_output",
+               "content" => [
+                 %{"text" => "", "annotations" => ^annotations},
+                 %{"text" => "end"}
+               ]
+             },
+             _
+           ] = body["input"]
+  end
+
+  test "explicit tool content takes priority over application output and fallback text" do
+    call = Context.assistant("", tool_calls: [ToolCall.new("a", "lookup", "{}")])
+    result = %ReqLLM.ToolResult{output: "private", content: [ContentPart.text("public")]}
+    plain = Context.tool_result("a", "lookup", "text")
+
+    for {message, expected} <- [
+          {Context.tool_result("a", "lookup", result), [%{"type" => "text", "text" => "public"}]},
+          {%{plain | metadata: %{tool_output: "raw"}}, "raw"},
+          {%{plain | content: "fallback"}, "fallback"}
+        ] do
+      context = Context.new([Context.user("start"), call, message])
+      body = InteractionsAPI.build_request_body(@model_id, context, google_api: :interactions)
+      assert %{"type" => "function_result", "result" => ^expected} = List.last(body["input"])
+    end
+  end
+
   test "unnamed tool results use the first matching call from the latest assistant message" do
     call = fn name -> ToolCall.new("shared", name, "{}") end
 
@@ -1762,5 +1806,98 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RequestEncodingTest do
 
       assert dropped_map_opts[:provider_options] == %{store: true}
     end
+  end
+
+  test "direct request preparation selects the version and validates transport options" do
+    assert InteractionsAPI.resolve_api_version(agent: "research") == "v1beta"
+
+    assert InteractionsAPI.resolve_api_version(agent: "research", google_api_version: "v1") ==
+             "v1"
+
+    assert InteractionsAPI.interactions_metadata_key() == "google_interactions_steps"
+    assert {:ok, _} = Date.from_iso8601(InteractionsAPI.api_revision())
+    assert InteractionsAPI.redact_api_key("url?key=abc&x=1") == "url?key=[REDACTED]&x=1"
+
+    for stream <- [true, false] do
+      assert {:ok, req} =
+               InteractionsAPI.prepare_request(:chat, @model_id, "question",
+                 api_key: @api_key,
+                 stream: stream,
+                 http_options: [receive_timeout: 6500]
+               )
+
+      assert Request.build_uri(req).path =~ "/interactions"
+      assert Request.get_option(req, :receive_timeout) == 6500
+    end
+
+    assert {:error, %Parameter{}} =
+             InteractionsAPI.prepare_request(:chat, @model_id, "q",
+               api_key: @api_key,
+               http_options: "bad"
+             )
+  end
+
+  test "request encoding translates nested tools, multiple formats and the agent environment" do
+    tool = %{
+      type: "function",
+      function: %{name: "find", description: "Find", parameters: %{type: "object"}}
+    }
+
+    body =
+      user_request("go",
+        tools: [tool],
+        response_format: [
+          %{type: :json_object},
+          %{type: :json_schema},
+          %{type: :text, schema: %{type: "string"}}
+        ]
+      )
+
+    assert [%{"name" => "find", "type" => "function", "parameters" => %{"type" => "object"}}] =
+             body["tools"]
+
+    assert [
+             %{"mime_type" => "application/json"},
+             %{"mime_type" => "application/json"},
+             %{"type" => "text", "schema" => %{"type" => "string"}}
+           ] = body["response_format"]
+
+    assert %{"environment" => %{"id" => "demo"}} =
+             user_request("go", agent: "agent", environment: %{id: "demo"})
+
+    for bad <- [
+          [tool_choice: []],
+          [tool_choice: 4],
+          [tools: [%{type: "unknown"}]],
+          [tools: [%{type: "function", name: " "}]],
+          [google_thinking_level: :unknown]
+        ] do
+      assert_raise Parameter, fn -> user_request("go", bad) end
+    end
+  end
+
+  test "legacy text messages encode as a string for one turn and steps for history" do
+    user = %{Context.user("a") | content: "a"}
+    assistant = %{Context.assistant("b") | content: "b"}
+
+    for content <- [nil, [], "a"] do
+      body =
+        InteractionsAPI.build_request_body(
+          @model_id,
+          %Context{messages: [%{user | content: content}]},
+          []
+        )
+
+      assert body["input"] == if(content == "a", do: "a", else: "")
+    end
+
+    body =
+      InteractionsAPI.build_request_body(
+        @model_id,
+        %Context{messages: [user, assistant, user]},
+        []
+      )
+
+    assert [_, %{"type" => "model_output", "content" => [%{"text" => "b"}]}, _] = body["input"]
   end
 end

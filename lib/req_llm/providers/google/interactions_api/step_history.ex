@@ -49,47 +49,33 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StepHistory do
   def slice_latest_turn_steps(_), do: []
 
   def slice_latest_turn_with_resolved(steps) when is_list(steps) do
-    indexed = Enum.with_index(steps)
-
-    since_user =
-      case Enum.reduce(indexed, nil, fn
-             {%{"type" => "user_input"}, idx}, _last -> idx
-             _, last -> last
-           end) do
-        nil -> indexed
-        last_user_idx -> Enum.drop(indexed, last_user_idx + 1)
-      end
-
-    last_fr_pos =
-      since_user
+    reversed =
+      steps
       |> Enum.with_index()
-      |> Enum.reduce(nil, fn
-        {{%{"type" => "function_result"}, _orig_idx}, pos}, _last -> pos
-        _, last -> last
+      |> Enum.reduce([], fn
+        {%{"type" => "user_input"}, _}, _ -> []
+        item, acc -> [item | acc]
       end)
 
-    case last_fr_pos do
-      nil ->
-        {since_user, MapSet.new()}
+    case reversed do
+      [{%{"type" => "function_result"}, _} | _] ->
+        slice_trailing_tool_results_turn(reversed)
 
-      pos ->
-        after_fr = Enum.drop(since_user, pos + 1)
+      _ ->
+        latest =
+          Enum.take_while(reversed, fn {step, _} ->
+            not match?(%{"type" => "function_result"}, step)
+          end)
 
-        if after_fr != [] do
-          {after_fr, MapSet.new()}
-        else
-          slice_trailing_tool_results_turn(since_user)
-        end
+        {Enum.reverse(latest), MapSet.new()}
     end
   end
 
   def slice_latest_turn_with_resolved(_), do: {[], MapSet.new()}
 
-  defp slice_trailing_tool_results_turn(since_user) do
+  defp slice_trailing_tool_results_turn(reversed) do
     {rev_trailing_frs, rev_prefix} =
-      since_user
-      |> Enum.reverse()
-      |> Enum.split_while(fn {step, _idx} -> Map.get(step, "type") == "function_result" end)
+      Enum.split_while(reversed, fn {step, _idx} -> Map.get(step, "type") == "function_result" end)
 
     trailing_fr_call_ids =
       Enum.reduce(rev_trailing_frs, MapSet.new(), fn

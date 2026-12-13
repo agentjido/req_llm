@@ -526,7 +526,7 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
   defp maybe_put_accept_sse(request, false), do: request
 
   defp default_timeout_for_model(model_id, model_family, opts) do
-    has_thinking =
+    thinking =
       Keyword.has_key?(opts, :thinking) ||
         get_in(opts, [:provider_options, :thinking]) ||
         get_in(opts, [:provider_options, :additional_model_request_fields, :thinking])
@@ -534,12 +534,22 @@ defmodule ReqLLM.Providers.Azure.RequestPreparation do
     reasoning_effort =
       opts[:reasoning_effort] || get_in(opts, [:provider_options, :reasoning_effort])
 
-    cond do
-      model_family == "claude" && (has_thinking || reasoning_effort) -> 180_000
-      model_family in ["o1", "o3", "o4"] && reasoning_effort -> 180_000
-      model_family in ["o1", "o3", "o4", "deepseek", "mai-ds"] -> 120_000
-      AdapterHelpers.gpt5_model?(model_id) -> 120_000
-      true -> 30_000
+    family_timeout(model_family, model_id, thinking, reasoning_effort)
+  end
+
+  defp family_timeout(model_family, model_id, thinking, reasoning_effort) do
+    case model_family do
+      "claude" when thinking not in [false, nil] or reasoning_effort not in [false, nil] ->
+        180_000
+
+      family when family in ["o1", "o3", "o4"] ->
+        if reasoning_effort, do: 180_000, else: 120_000
+
+      family when family in ["deepseek", "mai-ds"] ->
+        120_000
+
+      _ ->
+        if AdapterHelpers.gpt5_model?(model_id), do: 120_000, else: 30_000
     end
   end
 end

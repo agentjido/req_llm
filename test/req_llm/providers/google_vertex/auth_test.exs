@@ -206,4 +206,88 @@ defmodule ReqLLM.Providers.GoogleVertex.AuthTest do
     File.write!(path, Jason.encode!(credentials))
     path
   end
+
+  @tag :tmp_dir
+  test "invalid ADC files and JSON fail locally and the cache scope does not expose credentials",
+       %{tmp_dir: dir} do
+    path = Path.join(dir, "adc.json")
+
+    assert {:error, "Failed to read ADC" <> _} =
+             Auth.fetch_access_token(:adc, credentials_path: path)
+
+    File.write!(path, "{")
+
+    assert {:error, "Failed to parse ADC" <> _} =
+             Auth.fetch_access_token(:adc, credentials_path: path)
+
+    System.put_env("GOOGLE_APPLICATION_CREDENTIALS_JSON", "[")
+    assert {:error, "Failed to parse GOOGLE" <> _} = Auth.fetch_access_token(:adc)
+    scope = Auth.adc_cache_scope()
+    assert {:json, n} = scope
+    assert is_integer(n)
+    System.put_env("GOOGLE_APPLICATION_CREDENTIALS_JSON", ~s({"type":"other"}))
+    refute Auth.adc_cache_scope() == scope
+    assert {:error, "Unsupported ADC" <> _} = Auth.fetch_access_token(:adc)
+    assert {:error, "Failed to read service account" <> _} = Auth.get_access_token(dir)
+  end
+
+  test "service account assertions use the token endpoint as audience and honor token expiry" do
+    key = :public_key.generate_key({:rsa, 2048, 65_537})
+    pem = :public_key.pem_encode([:public_key.pem_entry_encode(:RSAPrivateKey, key)])
+    account = %{client_email: "demo@offline.invalid", private_key: pem, type: "service_account"}
+    System.put_env("GOOGLE_APPLICATION_CREDENTIALS_JSON", Jason.encode!(account))
+
+    adapter = fn request ->
+      assert request.method == :post
+      data = URI.decode_query(request.body)
+      [_, payload, signature] = String.split(data["assertion"], ".")
+      claims = payload |> Base.url_decode64!(padding: false) |> Jason.decode!()
+      assert claims["iss"] == account.client_email
+      assert claims["aud"] == request.url
+      assert claims["exp"] - claims["iat"] == 3600
+      assert byte_size(signature) > 0
+
+      {:ok,
+       ReqLLM.HTTP.Response.new(status: 200, body: ~s({"access_token":"mock","expires_in":600}))}
+    end
+
+    now = System.system_time(:second)
+
+    assert {:ok, %{token: "mock", expires_at: expires}} =
+             Auth.fetch_access_token(:adc, http_options: [adapter: adapter])
+
+    assert_in_delta expires, now + 300, 5
+
+    for {status, reason} <- [{200, "response decode failed"}, {401, "failed with status 401"}] do
+      fail = fn _ -> {:ok, ReqLLM.HTTP.Response.new(status: status, body: "invalid")} end
+      assert {:error, message} = Auth.fetch_access_token(account, http_options: [adapter: fail])
+      assert message =~ reason
+    end
+  end
+
+  test "the token hook defers lookup and the HTTP bridge passes through raw bodies" do
+    hook = Auth.gcp_oauth_before_attempt(fn -> {:ok, "fresh"} end)
+    assert {:ok, req} = hook.(Request.new())
+    assert Request.get_header(req, "authorization") == "Bearer fresh"
+    assert {:error, %{cause: :missing_credentials}} = Auth.gcp_oauth_before_attempt(nil).(req)
+
+    adapter = fn request ->
+      assert request.body == ""
+
+      {:ok,
+       ReqLLM.HTTP.Response.new(
+         status: 200,
+         headers: [{"content-type", "application/json"}],
+         body: "{}"
+       )}
+    end
+
+    assert {:ok, %{body: "{}"}} =
+             Auth.request_with_finch(
+               method: :get,
+               url: "https://offline.invalid",
+               headers: [],
+               adapter: adapter
+             )
+  end
 end

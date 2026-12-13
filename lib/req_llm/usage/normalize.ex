@@ -42,12 +42,9 @@ defmodule ReqLLM.Usage.Normalize do
 
     canonical = %{
       billing_usage_complete:
-        MapAccess.get_raw(usage, :billing_usage_complete) in [nil, true] and
+        valid_billing_flags?(usage, compute_units, add_reasoning) and
           Enum.all?([input, output, reasoning, tool_use_input], &valid_token_count?/1) and
-          compute_units in [nil, 0] and
           reported_valid? and
-          boolean_fact_valid?(MapAccess.get_raw(usage, :input_includes_cached)) and
-          boolean_fact_valid?(add_reasoning) and
           groups_valid? and
           cache_counts_consistent?(read, write, input, input_includes_cached) and
           Tool.valid_usage?(MapAccess.get_raw(usage, :tool_usage)) and
@@ -130,6 +127,13 @@ defmodule ReqLLM.Usage.Normalize do
   end
 
   defp cache_reported_flags(_), do: %{}
+
+  defp valid_billing_flags?(usage, compute_units, add_reasoning) do
+    MapAccess.get_raw(usage, :billing_usage_complete) in [nil, true] and
+      compute_units in [nil, 0] and
+      boolean_fact_valid?(MapAccess.get_raw(usage, :input_includes_cached)) and
+      boolean_fact_valid?(add_reasoning)
+  end
 
   defp boolean_fact_valid?(value), do: value in [nil, true, false]
 

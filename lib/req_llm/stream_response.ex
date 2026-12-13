@@ -476,21 +476,18 @@ defmodule ReqLLM.StreamResponse do
 
   defp invoke_callbacks(chunk, callbacks) do
     if callbacks.on_chunk, do: callbacks.on_chunk.(chunk)
-    if callbacks.on_meta && chunk.type == :meta, do: callbacks.on_meta.(chunk)
 
     case chunk.type do
-      :content ->
-        if callbacks.on_result && chunk.text, do: callbacks.on_result.(chunk.text)
-
-      :thinking ->
-        if callbacks.on_thinking && chunk.text, do: callbacks.on_thinking.(chunk.text)
-
-      :tool_call ->
-        if callbacks.on_tool_call, do: callbacks.on_tool_call.(chunk)
-
-      _ ->
-        :ok
+      :meta -> if callbacks.on_meta, do: callbacks.on_meta.(chunk)
+      :content -> notify_text(callbacks.on_result, chunk)
+      :thinking -> notify_text(callbacks.on_thinking, chunk)
+      :tool_call -> if callbacks.on_tool_call, do: callbacks.on_tool_call.(chunk)
+      _ -> :ok
     end
+  end
+
+  defp notify_text(callback, chunk) do
+    if callback && chunk.text, do: callback.(chunk.text)
   end
 
   defp extract_callbacks(opts) do

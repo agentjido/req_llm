@@ -471,6 +471,26 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
       assert inspect(err) =~ "key=[REDACTED]"
     end
 
+    test "wait returns the first transport error when retries are disabled" do
+      caller = self()
+
+      adapter = fn _req ->
+        send(caller, :poll_attempt)
+        HTTPTest.transport_error(:closed)
+      end
+
+      assert {:error, %Mint.TransportError{reason: :closed}} =
+               InteractionsAPI.wait("int_closed",
+                 api_key: @api_key,
+                 poll_interval: 1,
+                 max_transient_retries: 0,
+                 http_options: [adapter: adapter]
+               )
+
+      assert_received :poll_attempt
+      refute_received :poll_attempt
+    end
+
     test "wait/2 retries transport errors and unwraps background :object responses on wait" do
       test_pid = self()
       {:ok, counter} = Agent.start_link(fn -> 0 end)
@@ -529,5 +549,16 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
       assert resp.id == "int_mint_ok"
       assert Agent.get(mint_attempts, & &1) == 2
     end
+  end
+
+  test "string selectors obey the same API version and service tier rules as atoms" do
+    for mode <- [:interactions, :generate_content] do
+      assert {:ok, ^mode} = InteractionsAPI.resolve_mode(google_api: to_string(mode))
+    end
+
+    assert {:error, %Parameter{}} = InteractionsAPI.resolve_mode(google_api: :bogus)
+
+    assert {:error, %Parameter{}} =
+             InteractionsAPI.validate_options(google_api: :interactions, service_tier: 5)
   end
 end

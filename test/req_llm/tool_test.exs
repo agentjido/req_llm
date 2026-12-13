@@ -1003,4 +1003,29 @@ defmodule ReqLLM.ToolTest do
       assert inspect(tool) =~ "unknown schema format"
     end
   end
+
+  test "validation keeps typed string keys and normalizes nested atom maps" do
+    tool =
+      Tool.new!(
+        name: "typed",
+        description: "Typed maps",
+        callback: &Function.identity/1,
+        parameter_schema: [
+          names: [type: {:map, :string, :integer}],
+          counts: [type: {:map, :atom, :integer}],
+          rows: [type: {:list, :map}]
+        ]
+      )
+
+    input = %{
+      "names" => %{"name" => 2},
+      "counts" => %{"name" => 3, age: 5},
+      "rows" => [%{"name" => "A", "tags" => [%{"age" => 3}]}]
+    }
+
+    assert {:ok, values} = Tool.validate_input(tool, input)
+    assert values.names == %{"name" => 2}
+    assert values.counts == %{name: 3, age: 5}
+    assert values.rows == [%{name: "A", tags: [%{age: 3}]}]
+  end
 end

@@ -239,4 +239,22 @@ defmodule ReqLLM.DoctorTest do
     Application.delete_env(:req_llm, :xai_api_key)
     System.delete_env("XAI_API_KEY")
   end
+
+  test "human diagnostics give remedies for invalid input and a provider mismatch" do
+    for opts <- [
+          :bad,
+          [unknown: true],
+          [provider: 123],
+          [model: "openai:gpt-4o-mini", provider: "xai"]
+        ] do
+      result = Doctor.run(opts)
+      assert Doctor.exit_status(result) == 1
+      report = Doctor.format_human(result)
+      assert report =~ "ERROR"
+      assert report =~ "Remedy:"
+    end
+
+    result = Doctor.run(model: "openai:gpt-4o-mini", provider: "openai", start_application?: true)
+    assert find_check(result, "providers.registry")["details"]["selected"] == "openai"
+  end
 end

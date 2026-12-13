@@ -288,72 +288,34 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     encode_assistant_parts(rest_parts, next_details, next_steps, [], next_indices)
   end
 
-  defp encode_assistant_parts(
-         [%ContentPart{type: :provider_block, data: block, metadata: meta} | rest_parts],
-         details_acc,
-         steps_acc,
-         output_acc,
-         matched_indices_acc
+  defp encode_assistant_parts([%ContentPart{} = part | rest], details, steps, output, indices) do
+    {steps, output} = append_assistant_part(part, steps, output)
+    encode_assistant_parts(rest, details, steps, output, indices)
+  end
+
+  defp append_assistant_part(
+         %ContentPart{type: :provider_block, data: block, metadata: meta},
+         steps,
+         output
        )
-       when is_map(block) do
-    {next_steps, next_output} =
-      encode_assistant_provider_block(block, meta, steps_acc, output_acc)
+       when is_map(block),
+       do: encode_assistant_provider_block(block, meta, steps, output)
 
-    encode_assistant_parts(rest_parts, details_acc, next_steps, next_output, matched_indices_acc)
+  defp append_assistant_part(%ContentPart{type: :provider_block}, steps, output),
+    do: {steps, output}
+
+  defp append_assistant_part(%ContentPart{type: :text, text: nil}, steps, output),
+    do: {steps, output}
+
+  defp append_assistant_part(%ContentPart{type: :text, text: ""} = part, steps, output) do
+    case encode_content_part!(part) do
+      %{"annotations" => _} = annotated -> {steps, [annotated | output]}
+      _ -> {steps, output}
+    end
   end
 
-  defp encode_assistant_parts(
-         [%ContentPart{type: :provider_block} | rest_parts],
-         details_acc,
-         steps_acc,
-         output_acc,
-         matched_indices_acc
-       ) do
-    encode_assistant_parts(rest_parts, details_acc, steps_acc, output_acc, matched_indices_acc)
-  end
-
-  defp encode_assistant_parts(
-         [%ContentPart{type: :text, text: ""} = part | rest_parts],
-         details_acc,
-         steps_acc,
-         output_acc,
-         matched_indices_acc
-       ) do
-    next_output =
-      case Map.get(part.metadata || %{}, :annotations) ||
-             Map.get(part.metadata || %{}, "annotations") do
-        anns when is_list(anns) and anns != [] -> [encode_content_part!(part) | output_acc]
-        _ -> output_acc
-      end
-
-    encode_assistant_parts(rest_parts, details_acc, steps_acc, next_output, matched_indices_acc)
-  end
-
-  defp encode_assistant_parts(
-         [%ContentPart{type: :text, text: nil} | rest_parts],
-         details_acc,
-         steps_acc,
-         output_acc,
-         matched_indices_acc
-       ) do
-    encode_assistant_parts(rest_parts, details_acc, steps_acc, output_acc, matched_indices_acc)
-  end
-
-  defp encode_assistant_parts(
-         [%ContentPart{} = part | rest_parts],
-         details_acc,
-         steps_acc,
-         output_acc,
-         matched_indices_acc
-       ) do
-    encode_assistant_parts(
-      rest_parts,
-      details_acc,
-      steps_acc,
-      [encode_content_part!(part) | output_acc],
-      matched_indices_acc
-    )
-  end
+  defp append_assistant_part(part, steps, output),
+    do: {steps, [encode_content_part!(part) | output]}
 
   defp encode_assistant_provider_block(block, meta, steps_acc, output_acc) do
     meta_map = meta || %{}
@@ -365,18 +327,17 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
 
     block_type = Map.get(block, "type") || Map.get(block, :type)
 
-    cond do
-      provider in [:google, "google"] and api in [nil, :interactions, "interactions"] and
-        Helpers.non_empty_binary?(block_type) and content_item? ->
-        {steps_acc, [Helpers.stringify_keys(block) | output_acc]}
+    if provider in [:google, "google"] and api in [nil, :interactions, "interactions"] and
+         Helpers.non_empty_binary?(block_type) do
+      item = Helpers.stringify_keys(block)
 
-      provider in [:google, "google"] and api in [nil, :interactions, "interactions"] and
-          Helpers.non_empty_binary?(block_type) ->
-        flushed = flush_pending_model_output(steps_acc, output_acc)
-        {[Helpers.stringify_keys(block) | flushed], []}
-
-      true ->
-        {steps_acc, output_acc}
+      if content_item? do
+        {steps_acc, [item | output_acc]}
+      else
+        {[item | flush_pending_model_output(steps_acc, output_acc)], []}
+      end
+    else
+      {steps_acc, output_acc}
     end
   end
 
@@ -620,36 +581,25 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
   end
 
   defp encode_tool_result_payload!(%Message{} = msg) do
-    output = ToolResult.output_from_message(msg)
-
-    cond do
-      ToolResult.explicit_content?(msg) and is_list(msg.content) ->
-        encode_tool_result_content!(msg.content)
-
-      is_map(output) ->
-        [%{"type" => "text", "text" => output |> Helpers.stringify_keys() |> Jason.encode!()}]
-
-      is_binary(output) ->
-        output
-
-      is_list(output) ->
-        output |> Helpers.stringify_keys() |> Jason.encode!()
-
-      output != nil ->
-        case String.Chars.impl_for(output) do
-          nil -> inspect(output)
-          _impl -> to_string(output)
-        end
-
-      is_binary(msg.content) ->
-        msg.content
-
-      is_list(msg.content) and msg.content != [] ->
-        encode_tool_result_content!(msg.content)
-
-      true ->
-        ""
+    if ToolResult.explicit_content?(msg) and is_list(msg.content) do
+      encode_tool_result_content!(msg.content)
+    else
+      tool_output(ToolResult.output_from_message(msg), msg.content)
     end
+  end
+
+  defp tool_output(nil, content) when is_binary(content), do: content
+  defp tool_output(nil, [_ | _] = content), do: encode_tool_result_content!(content)
+  defp tool_output(nil, _), do: ""
+  defp tool_output(output, _) when is_binary(output), do: output
+
+  defp tool_output(output, _) when is_map(output) or is_list(output) do
+    json = output |> Helpers.stringify_keys() |> Jason.encode!()
+    if is_map(output), do: [%{"type" => "text", "text" => json}], else: json
+  end
+
+  defp tool_output(output, _) do
+    if String.Chars.impl_for(output), do: to_string(output), else: inspect(output)
   end
 
   defp encode_tool_result_content!(parts) do
@@ -712,57 +662,21 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     build_media_block!(block_type, "data", Base.encode64(data), media_type, part.metadata)
   end
 
-  defp encode_content_part!(%ContentPart{type: :file, file_id: uri, media_type: mime} = part)
-       when is_binary(uri) and uri != "" do
-    media_type = mime || metadata_mime_type(part.metadata) || infer_mime_from_uri(uri)
+  defp encode_content_part!(%ContentPart{type: :file, file_id: uri} = part)
+       when is_binary(uri) and uri != "", do: encode_file_uri(part, uri)
 
-    block_type =
-      metadata_interactions_type(part.metadata) ||
-        if(media_type, do: media_block_type!(media_type), else: "document")
+  defp encode_content_part!(%ContentPart{type: type, url: "data:" <> _ = uri, metadata: metadata})
+       when type in [:file, :image_url, :video_url], do: encode_data_uri_block!(uri, metadata)
 
-    build_media_block!(block_type, "uri", uri, media_type, part.metadata)
-  end
-
-  defp encode_content_part!(%ContentPart{type: :file, url: uri, media_type: mime} = part)
-       when is_binary(uri) and uri != "" do
-    if String.starts_with?(uri, "data:") do
-      encode_data_uri_block!(:file, uri, part.metadata)
-    else
-      media_type = mime || metadata_mime_type(part.metadata) || infer_mime_from_uri(uri)
-
-      block_type =
-        metadata_interactions_type(part.metadata) ||
-          if(media_type, do: media_block_type!(media_type), else: "document")
-
-      build_media_block!(block_type, "uri", uri, media_type, part.metadata)
-    end
-  end
+  defp encode_content_part!(%ContentPart{type: :file, url: uri} = part)
+       when is_binary(uri) and uri != "", do: encode_file_uri(part, uri)
 
   defp encode_content_part!(%ContentPart{type: type, url: uri, media_type: mime} = part)
        when type in [:image_url, :video_url] and is_binary(uri) and uri != "" do
-    if String.starts_with?(uri, "data:") do
-      encode_data_uri_block!(type, uri, part.metadata)
-    else
-      explicit_mime = mime || metadata_mime_type(part.metadata)
-      inferred = explicit_mime || infer_mime_from_uri(uri)
-      default_type = if(type == :video_url, do: "video", else: "image")
-
-      block_type =
-        cond do
-          is_binary(explicit_mime) -> media_block_type!(explicit_mime)
-          is_binary(inferred) -> url_media_block_type(inferred, default_type)
-          true -> default_type
-        end
-
-      media_mime =
-        if(
-          block_type == default_type and is_nil(explicit_mime) and not media_mimes?(inferred),
-          do: nil,
-          else: inferred
-        )
-
-      build_media_block!(block_type, "uri", uri, media_mime, part.metadata)
-    end
+    explicit = mime || metadata_mime_type(part.metadata)
+    default = if type == :video_url, do: "video", else: "image"
+    {block_type, media_mime} = url_media(uri, explicit, default)
+    build_media_block!(block_type, "uri", uri, media_mime, part.metadata)
   end
 
   defp encode_content_part!(%ContentPart{type: type})
@@ -777,7 +691,13 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
       parameter: "Unsupported ContentPart type for Interactions API: #{inspect(other)}"
   end
 
-  defp encode_data_uri_block!(_part_type, uri, metadata) do
+  defp encode_file_uri(part, uri) do
+    mime = part.media_type || metadata_mime_type(part.metadata) || infer_mime_from_uri(uri)
+    type = metadata_interactions_type(part.metadata) || media_block_type!(mime)
+    build_media_block!(type, "uri", uri, mime, part.metadata)
+  end
+
+  defp encode_data_uri_block!(uri, metadata) do
     case String.split(uri, ",", parts: 2) do
       ["data:" <> header_body, payload] ->
         {mime, base64?} = parse_data_uri_header(header_body)
@@ -843,24 +763,24 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     end
   end
 
-  defp media_block_type!("image/" <> _), do: "image"
-  defp media_block_type!("audio/" <> _), do: "audio"
-  defp media_block_type!("video/" <> _), do: "video"
-  defp media_block_type!("application/pdf"), do: "document"
-  defp media_block_type!("text/" <> _), do: "document"
-  defp media_block_type!(_), do: "document"
+  defp url_media(_uri, mime, _) when is_binary(mime), do: {media_block_type!(mime), mime}
 
-  defp url_media_block_type("image/" <> _, _default), do: "image"
-  defp url_media_block_type("audio/" <> _, _default), do: "audio"
-  defp url_media_block_type("video/" <> _, _default), do: "video"
-  defp url_media_block_type("application/pdf", _default), do: "document"
-  defp url_media_block_type(_, default), do: default
+  defp url_media(uri, explicit, default) do
+    mime = explicit || infer_mime_from_uri(uri)
 
-  defp media_mimes?(mime) when is_binary(mime) do
-    String.starts_with?(mime, ["image/", "audio/", "video/"]) or mime == "application/pdf"
+    case known_media_type(mime) do
+      nil -> {default, if(is_nil(explicit), do: nil, else: mime)}
+      type -> {type, mime}
+    end
   end
 
-  defp media_mimes?(_), do: false
+  defp media_block_type!(mime), do: known_media_type(mime) || "document"
+
+  defp known_media_type("image/" <> _), do: "image"
+  defp known_media_type("audio/" <> _), do: "audio"
+  defp known_media_type("video/" <> _), do: "video"
+  defp known_media_type("application/pdf"), do: "document"
+  defp known_media_type(_), do: nil
 
   defp infer_mime_from_uri(uri) do
     case URI.parse(uri) do

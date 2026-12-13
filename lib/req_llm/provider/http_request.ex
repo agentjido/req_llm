@@ -23,6 +23,27 @@ defmodule ReqLLM.Provider.HTTPRequest do
 
   @hook_keys [:before_attempt, :on_finch_request, :post_decode]
 
+  @spec valid_execution_base_url?(term()) :: boolean()
+  def valid_execution_base_url?(url) when is_binary(url) do
+    case URI.new(url) do
+      {:ok, %URI{scheme: scheme, host: host, userinfo: nil, query: nil, fragment: nil}}
+      when scheme in ["https", "http"] and is_binary(host) and host != "" ->
+        not String.contains?(url, ["{", "}"])
+
+      _ ->
+        false
+    end
+  end
+
+  def valid_execution_base_url?(_), do: false
+
+  @spec valid_execution_path?(term()) :: boolean()
+  def valid_execution_path?(<<"/", first, _::binary>> = path) when first != ?/ do
+    not String.contains?(path, ["?", "#", "{", "}", "..", "\\"])
+  end
+
+  def valid_execution_path?(_), do: false
+
   @spec transport_option_keys() :: [atom()]
   def transport_option_keys, do: @transport_option_keys
 

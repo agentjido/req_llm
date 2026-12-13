@@ -364,4 +364,66 @@ defmodule ReqLLM.OpenTelemetry.ContentTest do
       assert tool["parameters"]["required"] == ["city"]
     end
   end
+
+  test "serialized tool calls use only the final message and retain non-JSON arguments" do
+    calls = [
+      %{"id" => "c", "function" => %{"name" => "find", "arguments" => "plain"}},
+      %{id: "d", name: "add", arguments: %{n: 1}},
+      %{},
+      :bad
+    ]
+
+    last = %{"role" => "assistant", "tool_calls" => calls}
+
+    metadata = %{
+      response_payload: %{context: %{messages: [%{role: :user}, last]}},
+      finish_reason: :tool_calls
+    }
+
+    assert [%{"role" => "assistant", "finish_reason" => "tool_call", "parts" => [first, second]}] =
+             decode_all(Content.output_messages(metadata))
+
+    assert first == %{
+             "type" => "tool_call",
+             "id" => "c",
+             "name" => "find",
+             "arguments" => "plain"
+           }
+
+    assert second["arguments"] == %{"n" => 1}
+
+    for payload <- [nil, %{}, %{message: %{role: 1}}, %{context: %{messages: [1]}}],
+        do: assert(Content.output_messages(%{response_payload: payload}) == [])
+  end
+
+  test "system instructions and tool definitions stay separate from tool results" do
+    result = ReqLLM.Context.tool_result("c", "find", %{value: 2})
+
+    messages = [
+      %{"role" => "system", "content" => [%{type: :text, text: "sys"}]},
+      result,
+      %{
+        role: :tool,
+        tool_call_id: "d",
+        content: [%{type: :text, text: "result"}, %{type: :text, text: ""}, %{}]
+      }
+    ]
+
+    metadata = %{
+      request_payload: %{
+        messages: messages,
+        tools: [%{name: "find"}, %{name: "add", parameter_schema: []}, :invalid]
+      }
+    }
+
+    assert [%{"content" => "sys"}] = decode_all(Content.system_instructions(metadata))
+
+    assert [%{"name" => "find"}, %{"name" => "add"}] =
+             decode_all(Content.tool_definitions(metadata))
+
+    assert [
+             %{"parts" => [%{"response" => %{"value" => 2}}]},
+             %{"parts" => [%{"response" => "result"}]}
+           ] = decode_all(Content.input_messages(metadata))
+  end
 end

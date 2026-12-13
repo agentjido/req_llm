@@ -738,4 +738,38 @@ defmodule ReqLLM.Providers.XAITest do
 
   describe "context validation" do
   end
+
+  test "web search usage counts calls first and falls back to sources from either API" do
+    for key <- ~w(web_search SERVER_SIDE_TOOL_WEB_SEARCH x_search SERVER_SIDE_TOOL_X_SEARCH) do
+      body = %{"server_side_tool_usage" => %{key => 3}, "usage" => %{}}
+
+      assert {:ok, %{tool_usage: %{web_search: %{count: 3, unit: :source}}}} =
+               XAI.extract_usage(body, nil)
+    end
+
+    usage = %{
+      "num_sources_used" => 4,
+      "server_side_tool_usage_details" => %{"web_search_calls" => 2}
+    }
+
+    assert {:ok, %{tool_usage: %{web_search: %{count: 2, unit: :call}}}} =
+             XAI.extract_usage(%{"usage" => usage}, nil)
+  end
+
+  test "the stream decoder distinguishes chat deltas from Responses events" do
+    model = %LLMDB.Model{id: "grok-4", provider: :xai}
+    chat = %{data: %{"choices" => [%{"delta" => %{"content" => "hi"}}]}}
+    assert [%{type: :content, text: "hi"}] = XAI.decode_stream_event(chat, model)
+    event = "response.output_text.delta"
+
+    for packet <- [
+          %{event: event, data: %{"delta" => "hi"}},
+          %{data: %{"type" => event, "delta" => "hi"}}
+        ] do
+      assert [%{type: :content, text: "hi"}] = XAI.decode_stream_event(packet, model)
+    end
+
+    assert {:error, %ReqLLM.Error.API.Response{status: 400, response_body: "bad"}} =
+             XAI.decode_response(http_request(), http_response(400, "bad"))
+  end
 end

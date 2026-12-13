@@ -17,6 +17,27 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
   @model_id "google:gemini-4-hydrogen"
   @api_key "test-google-key"
 
+  test "only pending calls in the latest turn produce tool chunks" do
+    call = %{"type" => "function_call", "id" => "a", "name" => "first"}
+    result = %{"type" => "function_result", "call_id" => "a"}
+    current = [call, %{call | "id" => "b", "name" => "second"}, result]
+    history = [%{result | "call_id" => "old"}, %{"type" => "user_input"} | current]
+
+    assert InteractionsAPI.StepHistory.extract_resolved_call_ids(history) == MapSet.new(["a"])
+    assert {[chunk], [^call, _], [], ids} = Decoder.decode_steps_to_chunks(history, "int")
+    assert chunk.metadata.id == "b"
+    assert chunk.metadata.index == 3
+    assert ids == MapSet.new(["a"])
+
+    complete = history ++ [%{result | "call_id" => "b"}]
+
+    assert InteractionsAPI.StepHistory.extract_resolved_call_ids(complete) ==
+             MapSet.new(["a", "b"])
+
+    assert {[], [], [], _} = Decoder.decode_steps_to_chunks(complete, "int")
+    assert InteractionsAPI.StepHistory.extract_resolved_call_ids(nil) == MapSet.new()
+  end
+
   defp trace_flash_lite_payload do
     %{
       "id" => "v1_Chd5bXRKYXZ6YkxZZXQxTWtQOWFQcnlBMBIXeW10SmF2emJMWWV0MU1rUDlhUHJ5QTA",
@@ -794,5 +815,33 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
                code_execution: %{count: 1, unit: :call}
              }
     end
+  end
+
+  test "direct decoding resolves the response model and preserves rate limit details" do
+    req = Helpers.http_request(private: %{options: %{}})
+
+    body = %{
+      "id" => "i",
+      "model" => "gemini-4-hydrogen",
+      "status" => "completed",
+      "steps" => [%{"type" => "model_output", "content" => [%{"type" => "text", "text" => "ok"}]}]
+    }
+
+    assert {:ok, response} =
+             InteractionsAPI.decode_response(req, Helpers.http_response(200, body))
+
+    assert ReqLLM.Response.text(response) == "ok"
+
+    error =
+      Helpers.http_response(429, ~s({"error":{"message":"busy"}}), [
+        {"retry-after", "3"},
+        {"x-test", "secret"}
+      ])
+
+    assert {:error, %ResponseError{status: 429, reason: reason, headers: headers}} =
+             InteractionsAPI.decode_response(req, error)
+
+    assert reason =~ "busy"
+    assert headers == [{"retry-after", "3"}]
   end
 end

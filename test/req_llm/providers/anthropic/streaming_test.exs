@@ -114,6 +114,15 @@ defmodule ReqLLM.Providers.Anthropic.StreamingTest do
                StreamResponse.to_response(stream)
     end
 
+    test "an empty message start emits no metadata" do
+      model = ReqLLM.Test.ModelFixtures.anthropic_sonnet_45()
+      event = %{data: %{"type" => "message_start", "message" => %{}}}
+      state = Anthropic.init_stream_state(model)
+
+      assert [] = Anthropic.decode_stream_event(event, model)
+      assert {[], ^state} = Anthropic.decode_stream_event(event, model, state)
+    end
+
     test "both decoder arities mark API errors as terminal" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       state = Anthropic.init_stream_state(model)

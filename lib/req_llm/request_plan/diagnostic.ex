@@ -184,44 +184,30 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
 
   defp collect_binary_values(_value), do: []
 
+  @parameter_messages [
+    {"options must be a keyword list", :match},
+    {"supports only :chat and :object",
+     "request planning supports only :chat and :object operations"},
+    {"wire protocol", "wire protocol is invalid for the resolved provider"},
+    {":stream must be a boolean", :match},
+    {"unsupported OpenAI stream transport", :match},
+    {"unsupported internal stream transport", :match},
+    {"WebSocket transport is not supported", :original},
+    {"provider_options namespace", :original},
+    {"provider option", "provider option is invalid; verify option names and types"},
+    {":req_http_options", :original}
+  ]
+
   defp sanitize_error(%Parameter{parameter: parameter}) when is_binary(parameter) do
-    safe_parameter =
-      cond do
-        String.contains?(parameter, "options must be a keyword list") ->
-          "options must be a keyword list"
-
-        String.contains?(parameter, "supports only :chat and :object") ->
-          "request planning supports only :chat and :object operations"
-
-        String.contains?(parameter, "wire protocol") ->
-          "wire protocol is invalid for the resolved provider"
-
-        String.contains?(parameter, ":stream must be a boolean") ->
-          ":stream must be a boolean"
-
-        String.contains?(parameter, "unsupported OpenAI stream transport") ->
-          "unsupported OpenAI stream transport"
-
-        String.contains?(parameter, "unsupported internal stream transport") ->
-          "unsupported internal stream transport"
-
-        String.contains?(parameter, "WebSocket transport is not supported") ->
-          parameter
-
-        String.contains?(parameter, "provider_options namespace") ->
-          parameter
-
-        String.contains?(parameter, "provider option") ->
-          "provider option is invalid; verify option names and types"
-
-        String.contains?(parameter, ":req_http_options") ->
-          parameter
-
-        true ->
-          "request plan is invalid; verify provider, operation, and transport metadata"
+    safe =
+      case Enum.find(@parameter_messages, fn {text, _} -> String.contains?(parameter, text) end) do
+        {text, :match} -> text
+        {_, :original} -> parameter
+        {_, message} -> message
+        nil -> "request plan is invalid; verify provider, operation, and transport metadata"
       end
 
-    Parameter.exception(parameter: safe_parameter)
+    Parameter.exception(parameter: safe)
   end
 
   defp sanitize_error(%ReqLLM.Error.Invalid.Provider{provider: provider}) do

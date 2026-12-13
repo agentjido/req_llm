@@ -505,7 +505,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
 
       deadline = TimeoutBudget.deadline(total_timeout: wait_timeout)
 
-      do_wait(interaction_id, get_opts, poll_interval, deadline, retries, retries)
+      poll = %{
+        id: interaction_id,
+        opts: get_opts,
+        interval: poll_interval,
+        deadline: deadline,
+        max_retries: retries
+      }
+
+      do_wait(poll, retries)
     end
   end
 
@@ -805,67 +813,50 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     end
   end
 
-  defp do_wait(interaction_id, get_opts, poll_interval, deadline, retries_left, max_retries) do
-    remaining = TimeoutBudget.remaining(deadline)
-
-    if remaining == 0 do
-      {:error, TimeoutError.exception(kind: :total, timeout: deadline.timeout)}
-    else
+  defp do_wait(poll, retries_left) do
+    with {:ok, remaining} <- remaining_wait(poll.deadline) do
       configured_timeout =
-        Keyword.get(get_opts, :receive_timeout) ||
-          http_option_value(get_opts, :receive_timeout) ||
+        Operation.resolve_receive_timeout(
+          poll.opts,
+          poll_http_options(poll.opts),
           @default_receive_timeout
+        )
 
-      poll_opts = Keyword.put(get_opts, :receive_timeout, min(configured_timeout, remaining))
+      opts = Keyword.put(poll.opts, :receive_timeout, min(configured_timeout, remaining))
 
-      case get(interaction_id, poll_opts) do
+      case get(poll.id, opts) do
         {:ok, %ReqLLM.Response{} = response} ->
-          status = response.provider_meta["interaction_status"]
+          case response.provider_meta["interaction_status"] do
+            status when status in @polling_statuses ->
+              continue_wait(poll, poll.max_retries)
 
-          cond do
-            status in @polling_statuses ->
-              continue_wait(
-                interaction_id,
-                get_opts,
-                poll_interval,
-                deadline,
-                max_retries,
-                max_retries
-              )
-
-            status == "failed" ->
+            "failed" ->
               {:error,
                response.error || ResponseError.exception(reason: "Google Interaction failed")}
 
-            true ->
+            _ ->
               {:ok, response}
           end
 
-        {:error, error} ->
-          if retries_left > 0 and transient_error?(error) do
-            continue_wait(
-              interaction_id,
-              get_opts,
-              poll_interval,
-              deadline,
-              retries_left - 1,
-              max_retries
-            )
-          else
-            {:error, error}
-          end
+        {:error, error} = result ->
+          if retries_left > 0 and transient_error?(error),
+            do: continue_wait(poll, retries_left - 1),
+            else: result
       end
     end
   end
 
-  defp continue_wait(interaction_id, get_opts, poll_interval, deadline, retries_left, max_retries) do
-    remaining = TimeoutBudget.remaining(deadline)
+  defp continue_wait(poll, retries_left) do
+    with {:ok, remaining} <- remaining_wait(poll.deadline) do
+      Process.sleep(min(poll.interval, remaining))
+      do_wait(poll, retries_left)
+    end
+  end
 
-    if remaining == 0 do
-      {:error, TimeoutError.exception(kind: :total, timeout: deadline.timeout)}
-    else
-      Process.sleep(min(poll_interval, remaining))
-      do_wait(interaction_id, get_opts, poll_interval, deadline, retries_left, max_retries)
+  defp remaining_wait(deadline) do
+    case TimeoutBudget.remaining(deadline) do
+      0 -> {:error, TimeoutError.exception(kind: :total, timeout: deadline.timeout)}
+      remaining -> {:ok, remaining}
     end
   end
 
@@ -1265,11 +1256,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     end
   end
 
-  defp http_option_value(opts, key) do
+  defp poll_http_options(opts) do
     case Keyword.get(opts, :http_options) do
-      http_opts when is_list(http_opts) -> Keyword.get(http_opts, key)
-      http_opts when is_map(http_opts) -> Map.get(http_opts, key)
-      _ -> nil
+      http_opts when is_list(http_opts) -> http_opts
+      http_opts when is_map(http_opts) -> Map.to_list(http_opts)
+      _ -> []
     end
   end
 
@@ -1294,33 +1285,26 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
     end
   end
 
+  @target_strings [
+    :agent,
+    :interactions_resume_id,
+    :previous_interaction_id,
+    :last_event_id,
+    :continuation_token
+  ]
+
   defp validate_target_compat(opts) do
-    agent = Helpers.get_opt(opts, :agent)
-    resume_id = Helpers.get_opt(opts, :interactions_resume_id)
-    prev_id = Helpers.get_opt(opts, :previous_interaction_id)
-    last_event_id = Helpers.get_opt(opts, :last_event_id)
-    continuation_token = Helpers.get_opt(opts, :continuation_token)
-    service_tier = Helpers.get_opt(opts, :service_tier)
+    invalid =
+      Enum.find(@target_strings, fn key ->
+        value = Helpers.get_opt(opts, key)
+        value != nil and not Helpers.non_empty_binary?(value)
+      end)
 
     cond do
-      agent != nil and not Helpers.non_empty_binary?(agent) ->
-        {:error, Parameter.exception(parameter: "agent must be a non-empty string")}
+      invalid ->
+        {:error, Parameter.exception(parameter: "#{invalid} must be a non-empty string")}
 
-      resume_id != nil and not Helpers.non_empty_binary?(resume_id) ->
-        {:error,
-         Parameter.exception(parameter: "interactions_resume_id must be a non-empty string")}
-
-      prev_id != nil and not Helpers.non_empty_binary?(prev_id) ->
-        {:error,
-         Parameter.exception(parameter: "previous_interaction_id must be a non-empty string")}
-
-      last_event_id != nil and not Helpers.non_empty_binary?(last_event_id) ->
-        {:error, Parameter.exception(parameter: "last_event_id must be a non-empty string")}
-
-      continuation_token != nil and not Helpers.non_empty_binary?(continuation_token) ->
-        {:error, Parameter.exception(parameter: "continuation_token must be a non-empty string")}
-
-      not valid_service_tier?(service_tier) ->
+      not valid_service_tier?(Helpers.get_opt(opts, :service_tier)) ->
         {:error,
          Parameter.exception(parameter: "service_tier must be a non-empty atom or string")}
 

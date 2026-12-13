@@ -367,4 +367,38 @@ defmodule ReqLLM.TranscriptionTest do
       assert function_exported?(ReqLLM, :transcribe_detailed!, 2)
     end
   end
+
+  @tag :tmp_dir
+  test "local MP3 files keep channel order, word times and the first available language", %{
+    tmp_dir: dir
+  } do
+    path = Path.join(dir, "sample.MP3")
+    File.write!(path, "offline audio")
+
+    HTTPTest.stub(AudioResolutionHTTP, fn req ->
+      body = IO.iodata_to_binary(req.body)
+      assert body =~ "offline audio"
+      assert body =~ "audio/mpeg"
+
+      HTTPTest.json(%{
+        "transcripts" => [
+          %{"text" => "One", "words" => [%{"word" => "One", "start" => 0, "end" => 1}]},
+          %{"text" => ""},
+          %{
+            "text" => "Two",
+            "language_code" => "en",
+            "words" => [%{"text" => "Two", "start" => 1, "end" => 2}]
+          }
+        ]
+      })
+    end)
+
+    opts = [api_key: "test", http_options: [adapter: {HTTPTest, AudioResolutionHTTP}]]
+    result = Transcription.transcribe!("openai:whisper-1", path, opts)
+    assert %Result{text: "One\nTwo", language: "en", duration_in_seconds: 2} = result
+    assert [%{text: "One", start_second: 0}, %{text: "Two", end_second: 2}] = result.segments
+
+    assert %DetailedResult{result: ^result} =
+             Transcription.transcribe_detailed!("openai:whisper-1", path, opts)
+  end
 end

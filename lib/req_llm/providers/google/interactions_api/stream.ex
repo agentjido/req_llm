@@ -9,16 +9,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
   alias ReqLLM.Providers.Google.InteractionsAPI.StepHistory
   alias ReqLLM.StreamChunk
 
-  @interactions_event_types ~w(
-    interaction.created
-    interaction.status_update
-    step.start
-    step.delta
-    step.stop
-    interaction.completed
-    error
-  )
-
   def resume_query_params(opts) do
     case Helpers.get_opt(opts, :last_event_id) do
       id when is_binary(id) and id != "" -> [stream: "true", last_event_id: id]
@@ -34,31 +24,26 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
         Map.get(event, :event_type)
 
     interactions_event_name?(sse_name) or
-      case Map.get(event, :data) || Map.get(event, "data") do
-        %{"event_type" => event_type} ->
-          interactions_event_name?(event_type)
-
-        data when is_binary(data) ->
-          if String.contains?(data, "\"event_type\"") do
-            case ReqLLM.JSON.decode(data, json_repair: false) do
-              {:ok, %{"event_type" => event_type}} -> interactions_event_name?(event_type)
-              _ -> false
-            end
-          else
-            false
-          end
-
-        _ ->
-          false
-      end
+      interactions_payload?(Map.get(event, :data) || Map.get(event, "data"))
   end
 
   def stream_event?(_event), do: false
 
+  defp interactions_payload?(%{"event_type" => type}), do: interactions_event_name?(type)
+
+  defp interactions_payload?(data) when is_binary(data) do
+    with true <- String.contains?(data, "\"event_type\""),
+         {:ok, %{"event_type" => type}} <- ReqLLM.JSON.decode(data, json_repair: false) do
+      interactions_event_name?(type)
+    else
+      _ -> false
+    end
+  end
+
+  defp interactions_payload?(_), do: false
+
   defp interactions_event_name?(name) when is_binary(name) do
-    name in @interactions_event_types or
-      String.starts_with?(name, "interaction.") or
-      String.starts_with?(name, "step.")
+    name == "error" or String.starts_with?(name, ["interaction.", "step."])
   end
 
   defp interactions_event_name?(_), do: false
@@ -136,16 +121,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
   def flush_stream_state(model, %{__api__: :interactions} = state) do
     {chunks, updated_state} = finalize_open_steps(state)
 
-    final_steps = ordered_completed_steps(updated_state.completed_steps)
-    builtin_tools = ordered_builtin_tools(updated_state.completed_builtins)
+    final_steps = ordered_values(updated_state.completed_steps)
+    builtin_tools = ordered_values(updated_state.completed_builtins)
 
     usage =
-      refresh_existing_usage(
-        updated_state.usage,
-        updated_state.provider_meta["google_usage"],
-        final_steps,
-        model
-      )
+      event_usage(updated_state, nil, final_steps, model)
 
     provider_meta =
       updated_state.provider_meta
@@ -216,8 +196,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
          model
        )
        when is_integer(index) do
-    state = init_stream_state(model)
-
     {step_chunks, builtin_entry, _fc?} =
       case Decoder.decode_single_step(step, index) do
         :skip -> {[], nil, false}
@@ -229,21 +207,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
 
     usage = Decoder.normalize_usage(data["usage"], step_list, model)
 
-    builtin_tools =
-      if(builtin_entry, do: [builtin_entry], else: [])
-
     provider_meta =
-      state.provider_meta
-      |> Helpers.maybe_put_non_empty_list("builtin_tools", builtin_tools)
+      %{}
+      |> Helpers.maybe_put_non_empty_list("builtin_tools", List.wrap(builtin_entry))
       |> Helpers.maybe_put_non_empty_map("google_usage", Helpers.stringify_if_map(data["usage"]))
 
-    meta_chunks =
-      if usage != nil or builtin_entry != nil do
-        meta = %{provider_meta: provider_meta} |> Helpers.maybe_put_usage_meta(usage)
-        [StreamChunk.meta(meta)]
-      else
-        []
-      end
+    meta_chunks = step_metadata(usage, builtin_entry, provider_meta)
 
     step_chunks ++ meta_chunks
   end
@@ -307,6 +276,32 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     end
   end
 
+  defp apply_interaction(state, interaction, status, model) do
+    interaction_id = interaction["id"] || state.interaction_id
+    agent = interaction["agent"]
+
+    response_model =
+      interaction["model"] || agent || state.response_model || Helpers.model_id_fallback(model)
+
+    response_format = interaction["response_format"] || state.response_format
+
+    expect_json_object? =
+      state.expect_json_object? or Helpers.json_response_format?(response_format)
+
+    provider_meta =
+      Decoder.put_interaction_fields(state.provider_meta, interaction, interaction_id, status)
+
+    %{
+      state
+      | interaction_id: interaction_id,
+        response_model: response_model,
+        response_format: response_format,
+        expect_json_object?: expect_json_object?,
+        status: status,
+        provider_meta: provider_meta
+    }
+  end
+
   defp capture_event_id(state, event, data) do
     event_id = data["event_id"] || Map.get(event, :id) || Map.get(event, "id")
 
@@ -318,42 +313,17 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     end
   end
 
+  defp status_field(event, interaction, key), do: event[key] || interaction[key]
+
   defp handle_stream_event("interaction.created", data, model, state) do
     interaction = data["interaction"] || %{}
-    interaction_id = interaction["id"] || state.interaction_id
-    agent = interaction["agent"]
-
-    response_model =
-      interaction["model"] || agent || state.response_model || Helpers.model_id_fallback(model)
-
     status = interaction["status"] || state.status
-    response_format = interaction["response_format"] || state.response_format
-
-    expect_json_object? =
-      state.expect_json_object? or Helpers.json_response_format?(response_format)
-
-    provider_meta =
-      state.provider_meta
-      |> Helpers.maybe_put_string("interaction_id", interaction_id)
-      |> Helpers.maybe_put_string("interaction_status", status)
-      |> Helpers.maybe_put_string("agent", agent)
-      |> Helpers.maybe_put_string("service_tier", interaction["service_tier"])
-      |> Helpers.maybe_put_string("environment_id", interaction["environment_id"])
-
-    next_state = %{
-      state
-      | interaction_id: interaction_id,
-        response_model: response_model,
-        response_format: response_format,
-        expect_json_object?: expect_json_object?,
-        status: status,
-        provider_meta: provider_meta
-    }
+    next_state = apply_interaction(state, interaction, status, model)
 
     chunk_meta =
-      %{provider_meta: provider_meta}
-      |> Helpers.maybe_put_atom_key(:response_id, interaction_id)
-      |> Helpers.maybe_put_atom_key(:response_model, response_model)
+      %{provider_meta: next_state.provider_meta}
+      |> Helpers.maybe_put_atom_key(:response_id, next_state.interaction_id)
+      |> Helpers.maybe_put_atom_key(:response_model, next_state.response_model)
 
     {[StreamChunk.meta(chunk_meta)], next_state}
   end
@@ -361,27 +331,16 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
   defp handle_stream_event("interaction.status_update", data, model, state) do
     interaction = if(is_map(data["interaction"]), do: data["interaction"], else: %{})
     interaction_id = data["interaction_id"] || interaction["id"] || state.interaction_id
-    status = data["status"] || interaction["status"] || state.status
-    steps = ordered_completed_steps(state.completed_steps)
-    raw_usage = data["usage"] || interaction["usage"]
-
-    usage =
-      normalize_usage_preserving_tokens(
-        raw_usage,
-        state.usage,
-        state.provider_meta["google_usage"],
-        steps,
-        model
-      )
+    status = status_field(data, interaction, "status") || state.status
+    steps = ordered_values(state.completed_steps)
+    raw_usage = status_field(data, interaction, "usage")
+    usage = event_usage(state, raw_usage, steps, model)
 
     errors = extract_stream_errors(data) || extract_stream_errors(interaction)
-    cont_token = data["continuation_token"] || interaction["continuation_token"]
+    cont_token = status_field(data, interaction, "continuation_token")
 
     error_exception =
-      if status == "failed" do
-        reason = Decoder.extract_failure_reason(%{"errors" => errors, "error" => data["error"]})
-        ResponseError.exception(reason: reason, response_body: data)
-      end
+      interaction_failure(status, %{"errors" => errors, "error" => data["error"]}, data)
 
     finish_reason = Decoder.resolve_finish_reason(status, steps)
 
@@ -447,78 +406,27 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     {entry, remaining_steps} = Map.pop(state.steps, index)
 
     {raw_step_chunks, completed_step, builtin_entry} =
-      case {entry, data["step"]} do
-        {nil, %{} = step} ->
-          normalized_step = Decoder.normalize_decoded_step(step, index, state.interaction_id)
-
-          case Decoder.decode_single_step(normalized_step, index, state.interaction_id) do
-            :skip -> {[], nil, nil}
-            {chunks, builtin, _fc?} -> {chunks, normalized_step, builtin}
-          end
-
-        {entry, %{} = step} when is_map(entry) ->
-          merged_entry = merge_stopped_step_entry(entry, step)
-          finalize_step_entry(merged_entry, index, false, state.interaction_id)
-
-        _ ->
-          finalize_step_entry(entry, index, false, state.interaction_id)
-      end
+      stopped_step(entry, data["step"], index, state.interaction_id)
 
     {step_chunks, state} = accumulate_stream_annotations(raw_step_chunks, state)
 
-    completed_steps =
-      if completed_step do
-        Map.put(state.completed_steps, index, completed_step)
-      else
-        state.completed_steps
-      end
+    state = record_step(state, index, completed_step, builtin_entry)
+    ordered_steps = ordered_values(state.completed_steps)
+    builtin_tools = ordered_values(state.completed_builtins)
 
-    completed_builtins =
-      if builtin_entry do
-        Map.put(state.completed_builtins, index, builtin_entry)
-      else
-        state.completed_builtins
-      end
-
-    ordered_steps = ordered_completed_steps(completed_steps)
-    builtin_tools = ordered_builtin_tools(completed_builtins)
-
-    usage =
-      case data["usage"] do
-        %{} = u when map_size(u) > 0 ->
-          Decoder.normalize_usage(u, ordered_steps, model)
-
-        _ ->
-          refresh_existing_usage(
-            state.usage,
-            state.provider_meta["google_usage"],
-            ordered_steps,
-            model
-          )
-      end
+    usage = event_usage(state, data["usage"], ordered_steps, model)
 
     provider_meta =
       state.provider_meta
       |> Helpers.maybe_put_non_empty_list("builtin_tools", builtin_tools)
       |> Helpers.maybe_put_non_empty_map("google_usage", Helpers.stringify_if_map(data["usage"]))
 
-    meta_chunks =
-      if usage != nil or builtin_entry != nil do
-        meta =
-          %{provider_meta: provider_meta}
-          |> Helpers.maybe_put_usage_meta(usage)
-
-        [StreamChunk.meta(meta)]
-      else
-        []
-      end
+    meta_chunks = step_metadata(usage, builtin_entry, provider_meta)
 
     next_state = %{
       state
       | steps: remaining_steps,
         missing_step?: state.missing_step? or (is_nil(entry) and is_nil(data["step"])),
-        completed_steps: completed_steps,
-        completed_builtins: completed_builtins,
         usage: usage,
         provider_meta: provider_meta
     }
@@ -530,53 +438,16 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     interaction = data["interaction"] || %{}
     {open_chunks, state} = finalize_open_steps(state)
 
-    interaction_id = interaction["id"] || state.interaction_id
-    agent = interaction["agent"]
-
-    response_model =
-      interaction["model"] || agent || state.response_model || Helpers.model_id_fallback(model)
-
     status =
       interaction["status"] ||
         if(state.status in [nil, "in_progress", "queued"], do: "completed", else: state.status)
 
-    response_format = interaction["response_format"] || state.response_format
+    state = apply_interaction(state, interaction, status, model)
+    interaction_id = state.interaction_id
 
-    expect_json_object? =
-      state.expect_json_object? or Helpers.json_response_format?(response_format)
-
-    observed_steps = ordered_completed_steps(state.completed_steps)
     raw_steps = List.wrap(interaction["steps"])
-    resolved_call_ids = StepHistory.extract_resolved_call_ids(raw_steps)
-
-    payload_assistant_steps =
-      raw_steps
-      |> StepHistory.slice_latest_turn_steps()
-      |> Enum.reject(&(Map.get(&1, "type") in ["user_input", "function_result"]))
-
-    snapshot_only? =
-      state.completed_steps == %{} and not state.resumed_with_last_event_id? and
-        payload_assistant_steps != []
-
-    {snapshot_chunks, state, final_steps, builtin_tools} =
-      if snapshot_only? do
-        {decoded_chunks, decoded_steps, decoded_builtins, _resolved} =
-          Decoder.decode_steps_to_chunks(raw_steps, interaction_id)
-
-        {acc_chunks, next_state} = accumulate_stream_annotations(decoded_chunks, state)
-        {acc_chunks, next_state, decoded_steps, decoded_builtins}
-      else
-        {chosen_steps, chosen_builtins} =
-          if payload_assistant_steps != [] and
-               (state.resumed_with_last_event_id? or
-                  length(payload_assistant_steps) > length(observed_steps)) do
-            {payload_assistant_steps, Decoder.extract_builtin_tools(payload_assistant_steps)}
-          else
-            {observed_steps, ordered_builtin_tools(state.completed_builtins)}
-          end
-
-        {[], state, chosen_steps, chosen_builtins}
-      end
+    {_, resolved_call_ids} = turn = StepHistory.slice_latest_turn_with_resolved(raw_steps)
+    {snapshot_chunks, state, final_steps, builtin_tools} = completion_steps(state, turn)
 
     {recovered_chunks, final_steps, recovery_error} =
       if raw_steps == [] do
@@ -586,34 +457,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
       end
 
     usage =
-      normalize_usage_preserving_tokens(
-        interaction["usage"],
-        state.usage,
-        state.provider_meta["google_usage"],
-        final_steps,
-        model
-      )
+      event_usage(state, interaction["usage"], final_steps, model)
 
     finish_reason = Decoder.resolve_finish_reason(status, final_steps, resolved_call_ids)
     errors = extract_stream_errors(interaction)
 
-    error_exception =
-      if status == "failed" do
-        ResponseError.exception(
-          reason: Decoder.extract_failure_reason(interaction),
-          response_body: interaction
-        )
-      else
-        recovery_error
-      end
+    error_exception = interaction_failure(status, interaction, interaction) || recovery_error
 
     provider_meta =
       state.provider_meta
-      |> Helpers.maybe_put_string("interaction_id", interaction_id)
-      |> Helpers.maybe_put_string("interaction_status", status)
-      |> Helpers.maybe_put_string("agent", agent)
-      |> Helpers.maybe_put_string("service_tier", interaction["service_tier"])
-      |> Helpers.maybe_put_string("environment_id", interaction["environment_id"])
       |> Helpers.maybe_put_string("continuation_token", interaction["continuation_token"])
       |> Helpers.maybe_put_non_empty_list("errors", errors)
       |> Helpers.maybe_put_non_empty_list("builtin_tools", builtin_tools)
@@ -625,7 +477,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     meta =
       %{
         response_id: interaction_id,
-        response_model: response_model,
+        response_model: state.response_model,
         finish_reason: finish_reason,
         finish_reason_raw: status,
         provider_meta: provider_meta,
@@ -634,16 +486,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
       }
       |> Helpers.maybe_put_atom_key(:error, error_exception)
       |> Helpers.maybe_put_usage_meta(usage)
-      |> maybe_put_stream_object(expect_json_object?, status, final_steps)
+      |> maybe_put_stream_object(state.expect_json_object?, status, final_steps)
 
     next_state = %{
       state
-      | interaction_id: interaction_id,
-        response_model: response_model,
-        response_format: response_format,
-        expect_json_object?: expect_json_object?,
-        status: status,
-        usage: usage,
+      | usage: usage,
         provider_meta: provider_meta,
         terminated?: true
     }
@@ -656,16 +503,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     reason = extract_stream_error_reason(data, errors)
     exception = ResponseError.exception(reason: reason, response_body: data)
     {open_chunks, updated_state} = finalize_open_steps(state)
-    final_steps = ordered_completed_steps(updated_state.completed_steps)
-    builtin_tools = ordered_builtin_tools(updated_state.completed_builtins)
+    final_steps = ordered_values(updated_state.completed_steps)
+    builtin_tools = ordered_values(updated_state.completed_builtins)
 
     usage =
-      refresh_existing_usage(
-        updated_state.usage,
-        updated_state.provider_meta["google_usage"],
-        final_steps,
-        model
-      )
+      event_usage(updated_state, nil, final_steps, model)
 
     provider_meta =
       updated_state.provider_meta
@@ -698,6 +540,31 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
   end
 
   defp handle_stream_event(_event_type, _data, _model, state), do: {[], state}
+
+  defp completion_steps(state, {indexed, _} = turn) do
+    payload =
+      for {step, _} <- indexed,
+          Map.get(step, "type") not in ["user_input", "function_result"],
+          do: step
+
+    observed = state.completed_steps
+    resumed? = state.resumed_with_last_event_id?
+
+    cond do
+      payload != [] and observed == %{} and not resumed? ->
+        {chunks, steps, tools, _} =
+          Decoder.decode_turn(turn, state.interaction_id)
+
+        {chunks, state} = accumulate_stream_annotations(chunks, state)
+        {chunks, state, steps, tools}
+
+      payload != [] and (resumed? or length(payload) > map_size(observed)) ->
+        {[], state, payload, Decoder.extract_builtin_tools(payload)}
+
+      true ->
+        {[], state, ordered_values(observed), ordered_values(state.completed_builtins)}
+    end
+  end
 
   defp recover_resumed_tool_calls(
          %{missing_step?: true, resume_lookup_opts: opts, completed_steps: completed},
@@ -738,6 +605,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
   defp recover_resumed_tool_calls(_state, _status, _id, final_steps, _resolved_ids),
     do: {[], final_steps, nil}
 
+  defp interaction_failure("failed", details, body),
+    do:
+      ResponseError.exception(
+        reason: Decoder.extract_failure_reason(details),
+        response_body: body
+      )
+
+  defp interaction_failure(_, _, _), do: nil
+
   defp extract_stream_error_reason(%{"error" => %{"message" => message}}, _errors)
        when is_binary(message) and message != "",
        do: message
@@ -762,31 +638,22 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
   defp extract_stream_errors(%{"error" => %{} = err}) when map_size(err) > 0, do: [err]
   defp extract_stream_errors(_), do: nil
 
-  defp normalize_usage_preserving_tokens(usage_map, _fallback_usage, _raw_usage, steps, model)
-       when is_map(usage_map) and map_size(usage_map) > 0 do
-    Decoder.normalize_usage(usage_map, steps, model)
-  end
+  defp event_usage(state, usage, steps, model) do
+    raw = state.provider_meta["google_usage"]
 
-  defp normalize_usage_preserving_tokens(_usage_map, fallback_usage, raw_usage, steps, model) do
-    refresh_existing_usage(fallback_usage, raw_usage, steps, model)
-  end
+    cond do
+      is_map(usage) and map_size(usage) > 0 ->
+        Decoder.normalize_usage(usage, steps, model)
 
-  defp refresh_existing_usage(_fallback_usage, raw_usage, steps, model)
-       when is_map(raw_usage) and map_size(raw_usage) > 0 do
-    Decoder.normalize_usage(raw_usage, steps, model)
-  end
+      is_map(raw) and map_size(raw) > 0 ->
+        Decoder.normalize_usage(raw, steps, model)
 
-  defp refresh_existing_usage(fallback_usage, _raw_usage, steps, model)
-       when is_map(fallback_usage) do
-    if Map.drop(fallback_usage, [:tool_usage]) == %{} do
-      Decoder.attach_step_tool_usage(nil, steps, model)
-    else
-      Decoder.attach_step_tool_usage(fallback_usage, steps, model)
+      is_map(state.usage) and Map.drop(state.usage, [:tool_usage]) == %{} ->
+        Decoder.attach_step_tool_usage(nil, steps, model)
+
+      true ->
+        Decoder.attach_step_tool_usage(state.usage, steps, model)
     end
-  end
-
-  defp refresh_existing_usage(fallback_usage, _raw_usage, steps, model) do
-    Decoder.attach_step_tool_usage(fallback_usage, steps, model)
   end
 
   defp merge_started_step_entry(nil, step), do: init_stream_step_entry(step)
@@ -833,63 +700,40 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
   defp merge_stopped_step_entry(entry, step) when is_map(entry) and is_map(step) do
     effective_type = prefer_populated(step["type"], entry["type"])
     summary_chunks = Map.get(entry, "_summary_chunks", [])
-    has_summary_deltas? = summary_chunks != []
     stop_summary? = effective_type == "thought" and match?([_ | _], step["summary"])
 
-    summary_from_stop? =
-      stop_summary? and not summary_text?(entry["summary"]) and not summary_text?(summary_chunks)
-
-    merged =
-      Map.merge(step, entry, fn
-        key, _step_val, entry_val when key in ["_arg_chunks", "_summary_chunks", "_blocks_rev"] ->
-          entry_val
-
-        "summary", step_val, entry_val ->
-          cond do
-            stop_summary? ->
-              step_val
-
-            effective_type == "thought" and has_summary_deltas? ->
-              entry_val
-
-            true ->
-              prefer_populated(entry_val, step_val)
-          end
-
-        _k, step_val, entry_val ->
-          prefer_populated(entry_val, step_val)
-      end)
-      |> Map.put("type", effective_type)
-      |> drop_inferred_empty_summary(effective_type, entry, step)
-
-    merged =
-      if stop_summary? do
-        Map.put(merged, "_summary_chunks", [])
-      else
-        merged
-      end
-
-    merged =
-      if effective_type == "function_call" and is_map(step["arguments"]) do
-        Map.put(merged, "_step_arguments", step["arguments"])
-      else
-        merged
-      end
-
-    merged =
-      if effective_type == "model_output" and is_list(step["content"]) and
-           has_meaningful_model_output_content?(step["content"]) do
-        Map.put(merged, "_stop_content", step["content"])
-      else
-        merged
-      end
-
-    if summary_from_stop? do
-      Map.put(merged, "_summary_from_stop?", true)
-    else
-      merged
-    end
+    step
+    |> Map.merge(entry, fn
+      key, _, current when key in ["_arg_chunks", "_summary_chunks", "_blocks_rev"] -> current
+      "summary", value, _ when stop_summary? -> value
+      "summary", _, current when effective_type == "thought" and summary_chunks != [] -> current
+      _, value, current -> prefer_populated(current, value)
+    end)
+    |> Map.put("type", effective_type)
+    |> drop_inferred_empty_summary(effective_type, entry, step)
+    |> apply_stop_fields(step, entry)
   end
+
+  defp apply_stop_fields(%{"type" => "thought"} = merged, %{"summary" => [_ | _]}, entry) do
+    merged = Map.put(merged, "_summary_chunks", [])
+
+    if summary_text?(entry["summary"]) or summary_text?(Map.get(entry, "_summary_chunks", [])),
+      do: merged,
+      else: Map.put(merged, "_summary_from_stop?", true)
+  end
+
+  defp apply_stop_fields(%{"type" => "function_call"} = merged, %{"arguments" => args}, _)
+       when is_map(args),
+       do: Map.put(merged, "_step_arguments", args)
+
+  defp apply_stop_fields(%{"type" => "model_output"} = merged, %{"content" => content}, _)
+       when is_list(content) do
+    if has_meaningful_model_output_content?(content),
+      do: Map.put(merged, "_stop_content", content),
+      else: merged
+  end
+
+  defp apply_stop_fields(merged, _, _), do: merged
 
   defp drop_inferred_empty_summary(merged, effective_type, entry, step)
        when effective_type != "thought" do
@@ -1237,63 +1081,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     do: {[], nil, nil}
 
   defp finalize_step_entry(%{"type" => "function_call"} = entry, index, false, interaction_id) do
-    case entry["name"] do
-      name when is_binary(name) and name != "" ->
-        raw_args = entry |> Map.get("_arg_chunks", []) |> Enum.reverse() |> IO.iodata_to_binary()
-        raw_id = entry["id"]
+    with name when is_binary(name) and name != "" <- entry["name"],
+         {:ok, args} <- call_arguments(entry) do
+      step =
+        %{"type" => "function_call", "id" => entry["id"], "name" => name, "arguments" => args}
+        |> Helpers.maybe_put_string("signature", entry["signature"])
 
-        call_id =
-          if Helpers.non_empty_binary?(raw_id),
-            do: raw_id,
-            else: Decoder.fallback_call_id(interaction_id, index)
-
-        args_result =
-          case raw_args do
-            "" ->
-              {:ok, entry["arguments"] || %{}}
-
-            json ->
-              case decode_tool_call_arguments(json) do
-                {:ok, args} ->
-                  {:ok, args}
-
-                {:error, :invalid_json} ->
-                  case Map.fetch(entry, "_step_arguments") do
-                    {:ok, %{} = step_args} -> {:ok, step_args}
-                    _ -> {:error, :invalid_json}
-                  end
-              end
-          end
-
-        case args_result do
-          {:ok, args} ->
-            sig = entry["signature"]
-
-            step =
-              %{
-                "type" => "function_call",
-                "id" => call_id,
-                "name" => name,
-                "arguments" => args
-              }
-              |> Helpers.maybe_put_string("signature", sig)
-
-            meta =
-              %{id: call_id, index: index}
-              |> Helpers.maybe_put_atom_key(
-                :signature,
-                if(Helpers.non_empty_binary?(sig), do: sig)
-              )
-
-            chunk = StreamChunk.tool_call(name, args, meta)
-            {[chunk], step, nil}
-
-          {:error, :invalid_json} ->
-            {[], nil, nil}
-        end
-
-      _ ->
-        {[], nil, nil}
+      stopped_step(nil, step, index, interaction_id)
+    else
+      _ -> {[], nil, nil}
     end
   end
 
@@ -1508,50 +1304,65 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     |> Enum.reverse()
   end
 
+  defp stopped_step(nil, %{} = step, index, id) do
+    step = Decoder.normalize_decoded_step(step, index, id)
+
+    case Decoder.decode_single_step(step, index, id) do
+      :skip -> {[], nil, nil}
+      {chunks, builtin, _} -> {chunks, step, builtin}
+    end
+  end
+
+  defp stopped_step(entry, step, index, id) do
+    entry =
+      if is_map(entry) and is_map(step), do: merge_stopped_step_entry(entry, step), else: entry
+
+    finalize_step_entry(entry, index, false, id)
+  end
+
+  defp step_metadata(nil, nil, _), do: []
+
+  defp step_metadata(usage, _, meta),
+    do: [StreamChunk.meta(Helpers.maybe_put_usage_meta(%{provider_meta: meta}, usage))]
+
+  defp record_step(state, index, step, builtin) do
+    %{
+      state
+      | completed_steps: ReqLLM.Provider.Utils.maybe_put(state.completed_steps, index, step),
+        completed_builtins:
+          ReqLLM.Provider.Utils.maybe_put(state.completed_builtins, index, builtin)
+    }
+  end
+
   defp finalize_open_steps(state) do
-    {rev_chunks, completed_steps, completed_builtins} =
-      state.steps
-      |> Enum.sort_by(fn {idx, _entry} -> idx end)
-      |> Enum.reduce({[], state.completed_steps, state.completed_builtins}, fn {idx, entry},
-                                                                               {chunks_acc,
-                                                                                steps_acc,
-                                                                                builtins_acc} ->
-        {step_chunks, step, builtin} =
-          finalize_step_entry(entry, idx, true, state.interaction_id)
-
-        next_steps = if(step, do: Map.put(steps_acc, idx, step), else: steps_acc)
-
-        next_builtins =
-          if(builtin, do: Map.put(builtins_acc, idx, builtin), else: builtins_acc)
-
-        {Enum.reverse(step_chunks, chunks_acc), next_steps, next_builtins}
-      end)
-
-    {Enum.reverse(rev_chunks),
-     %{
-       state
-       | steps: %{},
-         completed_steps: completed_steps,
-         completed_builtins: completed_builtins
-     }}
+    state.steps
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.flat_map_reduce(%{state | steps: %{}}, fn {index, entry}, acc ->
+      {chunks, step, builtin} = finalize_step_entry(entry, index, true, acc.interaction_id)
+      {chunks, record_step(acc, index, step, builtin)}
+    end)
   end
 
-  defp ordered_completed_steps(completed_steps) do
-    completed_steps
-    |> Enum.sort_by(fn {idx, _step} -> idx end)
-    |> Enum.map(fn {_idx, step} -> step end)
+  defp ordered_values(entries) do
+    entries |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1))
   end
 
-  defp ordered_builtin_tools(completed_builtins) do
-    completed_builtins
-    |> Enum.sort_by(fn {idx, _builtin} -> idx end)
-    |> Enum.map(fn {_idx, builtin} -> builtin end)
-  end
+  defp call_arguments(entry) do
+    case entry |> Map.get("_arg_chunks", []) |> Enum.reverse() |> IO.iodata_to_binary() do
+      "" ->
+        {:ok, entry["arguments"] || %{}}
 
-  defp decode_tool_call_arguments(json) do
-    case ReqLLM.JSON.decode(json, json_repair: false) do
-      {:ok, map} when is_map(map) -> {:ok, map}
-      _ -> {:error, :invalid_json}
+      json ->
+        case ReqLLM.JSON.decode(json, json_repair: false) do
+          {:ok, args} when is_map(args) ->
+            {:ok, args}
+
+          _ ->
+            case entry do
+              %{"_step_arguments" => %{} = args} -> {:ok, args}
+              _ -> :error
+            end
+        end
     end
   end
 

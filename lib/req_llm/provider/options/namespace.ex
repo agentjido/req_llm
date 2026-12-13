@@ -185,30 +185,28 @@ defmodule ReqLLM.Provider.Options.Namespace do
     end
   end
 
-  defp normalize_option_key(key, schema_keys, schema_names, canonical_keys, provider) do
+  defp normalize_option_key(key, schema_keys, _, canonical_keys, provider) when is_atom(key) do
     cond do
-      is_atom(key) and key in schema_keys ->
-        {:ok, key}
+      schema_keys == [] or key in schema_keys -> {:ok, key}
+      key in canonical_keys -> canonical_option_error(key)
+      true -> unknown_provider_option(key, provider)
+    end
+  end
 
-      is_atom(key) and schema_keys == [] ->
-        {:ok, key}
+  defp normalize_option_key(key, _, schema_names, canonical_keys, provider) when is_binary(key) do
+    case Map.fetch(schema_names, key) do
+      {:ok, _} = match ->
+        match
 
-      is_binary(key) and Map.has_key?(schema_names, key) ->
-        {:ok, Map.fetch!(schema_names, key)}
-
-      is_atom(key) and key in canonical_keys ->
-        canonical_option_error(key)
-
-      is_binary(key) ->
+      :error ->
         case Enum.find(canonical_keys, &(Atom.to_string(&1) == key)) do
           nil -> unknown_provider_option(key, provider)
           canonical -> canonical_option_error(canonical)
         end
-
-      true ->
-        unknown_provider_option(key, provider)
     end
   end
+
+  defp normalize_option_key(key, _, _, _, provider), do: unknown_provider_option(key, provider)
 
   defp canonical_option_error(key) do
     invalid_parameter(

@@ -708,4 +708,31 @@ defmodule ReqLLM.EvaluationTest do
       Enum.any?(models, &(&1.provider == provider and &1.id == id))
     end
   end
+
+  test "malformed state and unsupported catalog models fail before dispatch" do
+    opts = [api_key: "demo", http_options: [adapter: fn _ -> flunk("unexpected dispatch") end]]
+
+    for model <- [
+          {:cohere, "rerank-v3.5"},
+          {:cohere, "rerank-v3.5", []},
+          %{provider: :cohere, id: "rerank-v3.5"},
+          {:openai, "missing-test-model"},
+          "absent_provider:missing"
+        ] do
+      assert {:error, reason} = ReqLLM.evaluate(model, "state", @questions, opts)
+      assert is_exception(reason)
+    end
+
+    assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+             ReqLLM.evaluate("typesafe:jev-latest", "state", @questions, %{})
+
+    for {state, questions} <- [{%{invalid: self()}, @questions}, {"state", %{bad: nil}}] do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               ReqLLM.evaluate("typesafe:jev-latest", state, questions, opts)
+    end
+
+    assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
+      ReqLLM.evaluate!("typesafe:jev-latest", "state", %{}, opts)
+    end
+  end
 end

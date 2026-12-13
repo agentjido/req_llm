@@ -681,6 +681,9 @@ defmodule ReqLLM.Providers.OpenAI.Files do
   defp response_body_type(value) when is_boolean(value), do: :boolean
   defp response_body_type(_value), do: :other
 
+  defp malformed_response(response, reason) when is_exception(reason),
+    do: malformed_response(response, Exception.message(reason))
+
   defp malformed_response(response, reason) do
     ReqLLM.Error.API.Response.exception(
       reason: "OpenAI Files API returned #{reason}",
@@ -751,21 +754,16 @@ defmodule ReqLLM.Providers.OpenAI.Files do
     "/files/" <> URI.encode(file_id, &URI.char_unreserved?/1)
   end
 
+  @document_types %{
+    ".json" => "application/json",
+    ".jsonl" => "application/jsonl",
+    ".csv" => "text/csv",
+    ".txt" => "text/plain",
+    ".md" => "text/markdown"
+  }
+
   defp media_type_from_path(path) when is_binary(path) do
-    case Path.extname(path) |> String.downcase() do
-      ".pdf" -> "application/pdf"
-      ".png" -> "image/png"
-      ".jpg" -> "image/jpeg"
-      ".jpeg" -> "image/jpeg"
-      ".gif" -> "image/gif"
-      ".webp" -> "image/webp"
-      ".json" -> "application/json"
-      ".jsonl" -> "application/jsonl"
-      ".csv" -> "text/csv"
-      ".txt" -> "text/plain"
-      ".md" -> "text/markdown"
-      _other -> @default_media_type
-    end
+    ReqLLM.Provider.Media.attachment_type(path, @document_types, @default_media_type)
   end
 
   defp media_type_from_path(_path), do: @default_media_type

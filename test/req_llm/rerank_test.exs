@@ -316,4 +316,48 @@ defmodule ReqLLM.RerankTest do
       end
     end
   end
+
+  test "numeric metadata keeps new unit names and discards unusable counters" do
+    units = %{
+      "images" => 2,
+      "image_tokens" => 5,
+      "classifications" => 1,
+      "new_units" => 0.5,
+      "ignored" => "unknown"
+    }
+
+    meta = %{
+      "billed_units" => units,
+      "tokens" => %{"output_tokens" => 2},
+      "warnings" => [nil],
+      "cached_tokens" => 3
+    }
+
+    HTTPTest.stub(__MODULE__.Units, fn _ ->
+      HTTPTest.json(%{
+        "id" => "rank",
+        "results" => [%{"index" => 0, "relevance_score" => 1.0}],
+        "meta" => meta
+      })
+    end)
+
+    response =
+      ReqLLM.rerank!("cohere:rerank-v3.5",
+        query: "q",
+        documents: ["one"],
+        api_key: "demo",
+        http_options: [adapter: {HTTPTest, __MODULE__.Units}]
+      )
+
+    assert response.meta.billed_units == %{
+             "new_units" => 0.5,
+             images: 2,
+             image_tokens: 5,
+             classifications: 1
+           }
+
+    assert response.meta.tokens.output_tokens == 2
+    assert response.meta.cached_tokens == 3
+    refute Map.has_key?(response.meta, :warnings)
+  end
 end

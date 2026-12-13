@@ -108,8 +108,10 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
   def extract_usage(_, _), do: {:error, :no_usage_found}
 
   def decode_steps_to_chunks(steps, interaction_id) do
-    {turn_steps, resolved_call_ids} = StepHistory.slice_latest_turn_with_resolved(steps)
+    decode_turn(StepHistory.slice_latest_turn_with_resolved(steps), interaction_id)
+  end
 
+  def decode_turn({turn_steps, resolved_call_ids}, interaction_id) do
     {rev_chunks, rev_assistant_steps, rev_builtins} =
       Enum.reduce(turn_steps, {[], [], []}, fn {step, idx},
                                                {chunks_acc, steps_acc, builtins_acc} ->
@@ -138,15 +140,9 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
   end
 
   def normalize_decoded_step(%{"type" => "function_call"} = step, idx, interaction_id) do
-    case step["id"] do
-      id when is_binary(id) ->
-        if Helpers.non_empty_binary?(id),
-          do: step,
-          else: Map.put(step, "id", fallback_call_id(interaction_id, idx))
-
-      _ ->
-        Map.put(step, "id", fallback_call_id(interaction_id, idx))
-    end
+    if Helpers.non_empty_binary?(step["id"]),
+      do: step,
+      else: Map.put(step, "id", fallback_call_id(interaction_id, idx))
   end
 
   def normalize_decoded_step(step, _idx, _interaction_id), do: step
@@ -199,12 +195,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
     case step["name"] do
       name when is_binary(name) and name != "" ->
         args = step["arguments"] || %{}
-        raw_id = step["id"]
-
-        call_id =
-          if Helpers.non_empty_binary?(raw_id),
-            do: raw_id,
-            else: fallback_call_id(interaction_id, idx)
+        call_id = normalize_decoded_step(step, idx, interaction_id)["id"]
 
         meta =
           %{id: call_id, index: idx}
@@ -478,13 +469,18 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
     end
   end
 
-  def build_provider_meta(body, builtin_tools) do
-    %{}
-    |> Helpers.maybe_put_string("interaction_id", body["id"])
-    |> Helpers.maybe_put_string("interaction_status", body["status"])
+  def put_interaction_fields(meta, body, id, status) do
+    meta
+    |> Helpers.maybe_put_string("interaction_id", id)
+    |> Helpers.maybe_put_string("interaction_status", status)
     |> Helpers.maybe_put_string("agent", body["agent"])
     |> Helpers.maybe_put_string("service_tier", body["service_tier"])
     |> Helpers.maybe_put_string("environment_id", body["environment_id"])
+  end
+
+  def build_provider_meta(body, builtin_tools) do
+    %{}
+    |> put_interaction_fields(body, body["id"], body["status"])
     |> Helpers.maybe_put_string("continuation_token", body["continuation_token"])
     |> Helpers.maybe_put_non_empty_list("errors", body["errors"])
     |> Helpers.maybe_put_non_empty_list("builtin_tools", builtin_tools)

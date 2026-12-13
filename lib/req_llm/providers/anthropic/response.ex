@@ -161,7 +161,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
   @doc false
   @spec decode_stream_event(map(), LLMDB.Model.t(), map() | nil) ::
           {[ReqLLM.StreamChunk.t()], map()}
-  def decode_stream_event(%{data: data}, _model, state) when is_map(data) do
+  def decode_stream_event(%{data: data} = event, model, state) when is_map(data) do
     state = state |> ensure_stream_state() |> record_content_block(data)
 
     case data do
@@ -175,41 +175,31 @@ defmodule ReqLLM.Providers.Anthropic.Response do
         decode_content_block_start(block, index, state)
 
       %{"type" => "content_block_stop", "index" => index} ->
-        cond do
-          Map.has_key?(state.server_tool_blocks, index) ->
-            finalize_server_tool_block(index, state)
-
-          Map.has_key?(state.raw_thinking_blocks, index) ->
-            finalize_raw_thinking_block(index, state)
-
-          true ->
-            finalize_thinking_block(index, state)
-        end
+        finalize_content_block(index, state)
 
       %{"type" => "message_stop"} ->
-        complete_content_blocks([ReqLLM.StreamChunk.meta(%{terminal?: true})], state)
+        complete_content_blocks(decode_stream_event(event, model), state)
 
-      %{"type" => "message_delta", "delta" => %{"stop_reason" => reason} = delta}
+      %{"type" => "message_delta", "delta" => %{"stop_reason" => reason}}
       when is_binary(reason) ->
-        complete_content_blocks(message_delta_chunks(data, delta), state)
-
-      %{"type" => "message_delta", "delta" => delta} ->
-        {message_delta_chunks(data, delta), state}
-
-      %{"type" => "error"} ->
-        {[stream_error_chunk(data)], state}
-
-      %{"type" => "ping"} ->
-        {[ReqLLM.StreamChunk.meta(%{keepalive?: true, provider_event: :ping})], state}
+        complete_content_blocks(decode_stream_event(event, model), state)
 
       _ ->
-        {[], state}
+        {decode_stream_event(event, model), state}
     end
   end
 
   def decode_stream_event(_event, _model, state) do
     {[], ensure_stream_state(state)}
   end
+
+  defp finalize_content_block(index, state) when is_map_key(state.server_tool_blocks, index),
+    do: finalize_server_tool_block(index, state)
+
+  defp finalize_content_block(index, state) when is_map_key(state.raw_thinking_blocks, index),
+    do: finalize_raw_thinking_block(index, state)
+
+  defp finalize_content_block(index, state), do: finalize_thinking_block(index, state)
 
   @doc false
   @spec flush_stream_state(LLMDB.Model.t(), map() | nil) :: {[ReqLLM.StreamChunk.t()], map()}
@@ -561,13 +551,9 @@ defmodule ReqLLM.Providers.Anthropic.Response do
       |> put_input_transformations(message)
 
     case Map.get(message, "usage", %{}) do
-      usage_data when usage_data == %{} -> []
-      usage_data -> [ReqLLM.StreamChunk.meta(Map.put(meta, :usage, parse_usage(usage_data)))]
-    end
-    |> case do
-      [] when meta == %{} -> []
-      [] -> [ReqLLM.StreamChunk.meta(meta)]
-      chunks -> chunks
+      usage when usage == %{} and meta == %{} -> []
+      usage when usage == %{} -> [ReqLLM.StreamChunk.meta(meta)]
+      usage -> [ReqLLM.StreamChunk.meta(Map.put(meta, :usage, parse_usage(usage)))]
     end
   end
 

@@ -852,4 +852,146 @@ defmodule ReqLLM.HTTP.ClientTest do
     {:ok, {_ip, port}} = ThousandIsland.listener_info(bandit)
     {"http://127.0.0.1:#{port}", counter}
   end
+
+  test "per-call options merge with the original request without mutating it" do
+    adapter = fn request ->
+      assert request.private == %{a: 1, b: 2}
+      assert request.params == [a: 1, b: 2]
+      assert Request.get_header(request, "authorization") == "Custom abc"
+      assert Request.get_header(request, "x-test") == "y"
+      assert length(request.on_finch_request) == 2
+      Response.new(status: 200, body: "ok")
+    end
+
+    req =
+      Request.new(
+        url: "https://offline.invalid",
+        adapter: adapter,
+        private: %{a: 1},
+        params: %{a: 1},
+        on_finch_request: &Function.identity/1
+      )
+
+    opts = [
+      headers: [{"x-test", "y"}],
+      params: %{b: 2},
+      private: [b: 2],
+      options: [auth: "Custom abc", total_timeout: :infinity],
+      on_finch_request: &Function.identity/1,
+      post_decode: fn r -> %{r | body: r.body <> "!"} end
+    ]
+
+    assert {:ok, %{body: "ok!"}} = Client.request(req, opts)
+    assert req.params == [a: 1]
+    assert req.private == %{a: 1}
+  end
+
+  test "invalid authentication and time budgets stop before the adapter" do
+    req =
+      Request.new(
+        url: "https://offline.invalid",
+        adapter: fn _ -> flunk("unexpected request") end
+      )
+
+    for opts <- [[auth: :invalid], [total_timeout: :invalid]],
+        do: assert({:error, %Parameter{}} = Client.request(req, opts))
+
+    assert {:error, %TimeoutError{}} = Client.request(req, total_timeout: 0)
+  end
+
+  test "custom retry callbacks get one attempt and clamp negative delays" do
+    adapter = fn _ -> Response.new(status: 503, body: "busy") end
+
+    retry = fn target ->
+      send(self(), {:attempt, target.status})
+      true
+    end
+
+    delay = fn _ -> -10 end
+
+    assert {:ok, %Response{status: 503}} =
+             Client.request(
+               url: "https://offline.invalid",
+               adapter: adapter,
+               retry: retry,
+               retry_delay: delay,
+               max_retries: 1
+             )
+
+    assert_received {:attempt, 503}
+    refute_received {:attempt, _}
+  end
+
+  test "a 303 clears the body of a POST but preserves HEAD" do
+    for {method, expected} <- [{:post, :get}, {:head, :head}] do
+      adapter = fn request ->
+        case Request.build_uri(request).path do
+          "/start" ->
+            Response.new(status: 303, headers: [{"location", "/end"}])
+
+          "/end" ->
+            assert request.method == expected
+            assert request.body == nil
+            Response.new(status: 204)
+        end
+      end
+
+      assert {:ok, %{status: 204}} =
+               Client.request(
+                 url: "https://offline.invalid/start",
+                 auth: false,
+                 method: method,
+                 body: if(method == :post, do: "payload"),
+                 adapter: adapter,
+                 redirect: true
+               )
+    end
+  end
+
+  test "stream preparation composes Finch hooks in order and stops after an invalid hook" do
+    first = fn finch -> %{finch | path: "/first"} end
+    second = fn finch -> %{finch | path: finch.path <> "/second"} end
+    req = Request.new(url: "https://offline.invalid", on_finch_request: [first, second])
+    assert {:ok, %{finch_request: %{path: "/first/second"}}} = Client.prepare_stream(req)
+
+    for bad <- [fn _ -> :bad end, :bad] do
+      hooks = [first, bad, fn _ -> flunk("invalid request reached next hook") end]
+      assert {:error, %Parameter{}} = Client.prepare_stream(%{req | on_finch_request: hooks})
+    end
+  end
+
+  test "stream trailers reach the caller only after successful status" do
+    for status <- [200, 400] do
+      adapter = fn _, state, reduce ->
+        events = [
+          {:status, status},
+          {:headers, []},
+          {:data, "body"},
+          {:trailers, [{"X-End", "ok"}]},
+          :done
+        ]
+
+        {:ok, Enum.reduce(events, state, reduce)}
+      end
+
+      req = Request.new(url: "https://offline.invalid", adapter: adapter, retry: false)
+      result = Client.stream(req, [], fn event, acc -> [event | acc] end)
+
+      if status == 200 do
+        assert {:ok, events} = result
+        assert {:trailers, [{"x-end", "ok"}]} in events
+      else
+        assert {:error, %{status: 400}} = result
+      end
+    end
+  end
+
+  test "a non-HTTP redirect fails without a second request" do
+    adapter = fn _ ->
+      Response.new(status: 302, headers: [{"location", "ftp://offline.invalid/f"}])
+    end
+
+    assert {:error, %Parameter{}} =
+             Client.request(url: "https://offline.invalid", adapter: adapter, redirect: true)
+  end
 end

@@ -748,17 +748,6 @@ defmodule ReqLLM.Providers.XAI do
     opts = if stream_value, do: Keyword.put(opts, :stream, stream_value), else: opts
 
     {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-
-    opts =
-      case reasoning_effort do
-        :low -> Keyword.put(opts, :reasoning_effort, "low")
-        :medium -> Keyword.put(opts, :reasoning_effort, "medium")
-        :high -> Keyword.put(opts, :reasoning_effort, "high")
-        :default -> Keyword.put(opts, :reasoning_effort, "default")
-        nil -> opts
-        other -> Keyword.put(opts, :reasoning_effort, other)
-      end
-
     opts = Keyword.delete(opts, :reasoning_token_budget)
 
     {xai_tools, opts} = Keyword.pop(opts, :xai_tools, [])
@@ -787,59 +776,44 @@ defmodule ReqLLM.Providers.XAI do
         {opts, warnings}
       end
 
-    unsupported_params = [:logit_bias, :service_tier]
+    {opts, warnings} = drop_unsupported(opts, warnings, [:logit_bias, :service_tier], "xAI")
 
     {opts, warnings} =
-      Enum.reduce(unsupported_params, {opts, warnings}, fn param, {acc_opts, acc_warnings} ->
-        case Keyword.pop(acc_opts, param) do
-          {nil, remaining_opts} ->
-            {remaining_opts, acc_warnings}
+      if reasoning_model_rejects_sampling_params?(model),
+        do:
+          drop_unsupported(
+            opts,
+            warnings,
+            [:stop, :presence_penalty, :frequency_penalty],
+            model.id
+          ),
+        else: {opts, warnings}
 
-          {_value, remaining_opts} ->
-            warning = "#{param} is not supported by xAI and will be ignored"
-            {remaining_opts, [warning | acc_warnings]}
-        end
-      end)
-
-    {opts, warnings} = drop_reasoning_model_params(model, opts, warnings)
-
-    {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-
-    {opts, warnings} =
-      cond do
-        is_nil(reasoning_effort) ->
-          {opts, warnings}
-
-        reasoning_effort_supported?(model) ->
-          {Keyword.put(opts, :reasoning_effort, reasoning_effort), warnings}
-
-        true ->
-          warning =
-            "reasoning_effort is not supported by #{model.id} and will be ignored"
-
-          {opts, [warning | warnings]}
-      end
-
+    {opts, warnings} = put_reasoning_effort(model, reasoning_effort, opts, warnings)
     {opts, Enum.reverse(warnings)}
   end
 
-  defp drop_reasoning_model_params(model, opts, warnings) do
-    if reasoning_model_rejects_sampling_params?(model) do
-      Enum.reduce([:stop, :presence_penalty, :frequency_penalty], {opts, warnings}, fn param,
-                                                                                       {acc_opts,
-                                                                                        acc_warnings} ->
-        case Keyword.pop(acc_opts, param) do
-          {nil, remaining_opts} ->
-            {remaining_opts, acc_warnings}
+  defp put_reasoning_effort(_, nil, opts, warnings), do: {opts, warnings}
 
-          {_value, remaining_opts} ->
-            warning = "#{param} is not supported by #{model.id} and will be ignored"
-            {remaining_opts, [warning | acc_warnings]}
-        end
-      end)
+  defp put_reasoning_effort(model, effort, opts, warnings) do
+    if reasoning_effort_supported?(model) do
+      value =
+        if effort in [:low, :medium, :high, :default], do: Atom.to_string(effort), else: effort
+
+      {Keyword.put(opts, :reasoning_effort, value), warnings}
     else
-      {opts, warnings}
+      warning = "reasoning_effort is not supported by #{model.id} and will be ignored"
+      {opts, [warning | warnings]}
     end
+  end
+
+  defp drop_unsupported(opts, warnings, keys, target) do
+    Enum.reduce(keys, {opts, warnings}, fn key, {remaining, acc} ->
+      case Keyword.pop(remaining, key) do
+        {nil, rest} -> {rest, acc}
+        {_, rest} -> {rest, ["#{key} is not supported by #{target} and will be ignored" | acc]}
+      end
+    end)
   end
 
   # xAI rejects `stop`, `presence_penalty` and `frequency_penalty` on reasoning models
@@ -1072,32 +1046,21 @@ defmodule ReqLLM.Providers.XAI do
         api_mod.decode_response(req, resp)
 
       xai_api_type == :responses ->
-        raw_body = resp.body
+        with {:ok, %ReqLLM.Response{} = decoded} <-
+               ReqLLM.Providers.OpenAI.ResponsesAPI.decode_response(req, resp) do
+          {:ok,
+           decoded
+           |> merge_responses_tool_usage(resp.body)
+           |> put_watermark_metadata(resp.headers)}
+        end
 
-        case ReqLLM.Providers.OpenAI.ResponsesAPI.decode_response(req, resp) do
-          {:ok, %ReqLLM.Response{} = decoded} ->
-            updated =
-              decoded
-              |> merge_responses_tool_usage(raw_body)
-              |> put_watermark_metadata(resp.headers)
-
-            {:ok, updated}
-
-          other ->
-            other
+      resp.status == 200 ->
+        with {:ok, decoded} <- decode_success_response(req, resp) do
+          {:ok, put_watermark_metadata(decoded, resp.headers)}
         end
 
       true ->
-        case resp.status do
-          200 ->
-            case decode_success_response(req, resp) do
-              {:ok, decoded} -> {:ok, put_watermark_metadata(decoded, resp.headers)}
-              {:error, _reason} = error -> error
-            end
-
-          status ->
-            decode_error_response(resp, status)
-        end
+        decode_error_response(resp, resp.status)
     end
   end
 

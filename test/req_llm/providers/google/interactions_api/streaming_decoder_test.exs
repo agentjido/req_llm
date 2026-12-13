@@ -80,6 +80,71 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
     )
   end
 
+  test "interaction detection checks event prefixes and structured SSE payloads", %{model: model} do
+    stream = InteractionsAPI.Stream
+    assert stream.stream_event?(%{"data" => %{"event_type" => "step.future"}})
+    assert stream.stream_event?(%{data: ~s({"event_type":"interaction.future"})})
+    refute stream.stream_event?(%{data: ~s({"event_type":invalid})})
+    refute stream.stream_event?(nil)
+
+    state = stream.init_stream_state(model)
+
+    for event <- [
+          %{"event" => "done"},
+          %{data: "[DONE]"},
+          %{"data" => "[DONE]"},
+          %{data: nil},
+          %{data: 42},
+          %{event: "step.future", data: %{}}
+        ] do
+      assert {[], ^state} = stream.decode_stream_event(event, model, state)
+      assert [] == stream.decode_stateless_stream_event(event, model)
+    end
+  end
+
+  test "failed status updates keep the last usage and report the nested error", %{model: model} do
+    stream = InteractionsAPI.Stream
+    usage = %{"total_input_tokens" => 5}
+
+    event = %{
+      "event_type" => "interaction.status_update",
+      "usage" => usage,
+      "status" => "in_progress"
+    }
+
+    {_, state} = stream.decode_stream_event(event, model, nil)
+
+    failed = %{
+      "event_type" => "interaction.status_update",
+      "status" => "failed",
+      "interaction" => %{"status" => "in_progress", "error" => %{"message" => "invalid"}}
+    }
+
+    assert {[%StreamChunk{metadata: meta}], next} =
+             stream.decode_stream_event(failed, model, state)
+
+    assert meta.finish_reason_raw == "failed"
+    assert %ResponseError{reason: "invalid"} = meta.error
+    assert meta.usage.input_tokens == 5
+    assert next.usage == state.usage
+    refute next.terminated?
+  end
+
+  test "completion and flush do not repeat terminal chunks", %{model: model} do
+    stream = InteractionsAPI.Stream
+    event = completed_interaction("first")
+
+    assert {[%StreamChunk{metadata: %{terminal?: true}}], state} =
+             stream.decode_stream_event(event, model, [])
+
+    assert {[], ^state} =
+             stream.decode_stream_event(completed_interaction("second"), model, state)
+
+    assert {[], ^state} = stream.flush_stream_state(model, state)
+    assert {[], fresh} = stream.flush_stream_state(model, nil)
+    assert fresh == stream.init_stream_state()
+  end
+
   describe "stateful SSE decoding and flush" do
     test "decodes full multi-step Interactions stream from nil (2.5) and [] (4.0) states", %{
       model: model_4
@@ -947,6 +1012,45 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
              }
     end
 
+    test "empty stop payloads retain the streamed thought and text", %{model: model} do
+      initial = Google.init_stream_state(model, google_api: :interactions)
+      thought = %{"type" => "thought", "summary" => []}
+      output = %{"type" => "model_output", "content" => []}
+
+      events = [
+        start_step(0, thought),
+        step_delta(0, %{"type" => "thought_summary", "text" => "Plan"}),
+        stop_step(0, thought),
+        start_step(1, output),
+        step_delta(1, %{"type" => "text", "text" => "Answer"}),
+        stop_step(1, Map.put(output, "_blocks_rev", []))
+      ]
+
+      assert {[
+                %StreamChunk{type: :thinking, text: "Plan"},
+                %StreamChunk{type: :content, text: "Answer"}
+              ], state} =
+               decode_events(events, model, initial)
+
+      assert state.completed_steps[0]["summary"] == [%{"type" => "text", "text" => "Plan"}]
+      assert state.completed_steps[1]["content"] == [%{"type" => "text", "text" => "Answer"}]
+    end
+
+    test "drops an incomplete call when the stop has no fallback arguments", %{model: model} do
+      initial = Google.init_stream_state(model, google_api: :interactions)
+      call = %{"type" => "function_call", "name" => "lookup"}
+
+      events = [
+        start_step(0, call),
+        step_delta(0, %{"type" => "arguments_delta", "arguments" => "{"}),
+        stop_step(0, call)
+      ]
+
+      assert {[], state} = decode_events(events, model, initial)
+      assert state.completed_steps == %{}
+      assert state.steps == %{}
+    end
+
     test "coalesces consecutive thought_summary deltas and avoids stop duplication", %{
       model: model
     } do
@@ -1301,6 +1405,29 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
                  ]
         end
       end
+    end
+
+    test "uses final arguments if the last fragment is incomplete", %{model: model} do
+      init = Google.init_stream_state(model, google_api: :interactions)
+      args = %{"q" => "ok"}
+      call = %{"type" => "function_call", "name" => "lookup", "signature" => "sig"}
+
+      events = [
+        start_step(3, call),
+        step_delta(3, %{"type" => "arguments_delta", "arguments" => "{"}),
+        stop_step(3, Map.put(call, "arguments", args))
+      ]
+
+      assert {[
+                %StreamChunk{
+                  type: :tool_call,
+                  arguments: ^args,
+                  metadata: %{id: "call_3", signature: "sig"}
+                }
+              ], state} =
+               decode_events(events, model, init)
+
+      assert state.completed_steps[3] == Map.merge(call, %{"arguments" => args, "id" => "call_3"})
     end
 
     test "attaches flat thought_summary and stream signatures to steps", %{model: model} do
@@ -1972,6 +2099,35 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
                  }
                ]
              }
+    end
+  end
+
+  test "media deltas without a start event are emitted once even if the final step repeats the data",
+       %{model: model} do
+    state = InteractionsAPI.Stream.init_stream_state(model)
+
+    assert {[], ^state} =
+             InteractionsAPI.Stream.decode_stream_event(%{event: "done"}, model, state)
+
+    for {type, mime} <- [
+          {"audio", "audio/mpeg"},
+          {"video", "video/mp4"},
+          {"document", "application/pdf"}
+        ] do
+      part = %{"type" => type, "data" => Base.encode64("demo")}
+
+      events = [
+        step_delta(0, part),
+        stop_step(0, %{"type" => "model_output", "content" => [part]}),
+        completed_interaction("media")
+      ]
+
+      {chunks, _} = decode_events(events, model, state)
+
+      assert [%{content_part: %{type: :file, data: "demo", media_type: ^mime}}] =
+               Enum.filter(chunks, &(&1.type == :content_part))
+
+      assert List.last(chunks).metadata.terminal?
     end
   end
 end

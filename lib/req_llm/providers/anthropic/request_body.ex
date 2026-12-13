@@ -77,31 +77,17 @@ defmodule ReqLLM.Providers.Anthropic.RequestBody do
     tools = get_option(options, :tools, [])
     provider_opts = get_option(options, :provider_options, [])
 
-    web_search_config =
-      get_option(options, :web_search) || get_option(provider_opts, :web_search)
+    web_search = provider_option(options, provider_opts, :web_search)
+    web_fetch = provider_option(options, provider_opts, :web_fetch)
+    tool_search = provider_option(options, provider_opts, :tool_search)
 
-    web_fetch_config =
-      get_option(options, :web_fetch) || get_option(provider_opts, :web_fetch)
+    formatted = if is_list(tools), do: Enum.map(tools, &tool_to_anthropic_format/1), else: []
 
-    tool_search_config =
-      get_option(options, :tool_search) || get_option(provider_opts, :tool_search)
+    server =
+      optional_tool(web_search, &build_web_search_tool/1) ++
+        optional_tool(web_fetch, &build_web_fetch_tool/1)
 
-    formatted_tools =
-      if is_list(tools) and tools != [],
-        do: Enum.map(tools, &tool_to_anthropic_format/1),
-        else: []
-
-    server_tools =
-      [
-        if(is_map(web_search_config), do: build_web_search_tool(web_search_config)),
-        if(is_map(web_fetch_config), do: build_web_fetch_tool(web_fetch_config))
-      ]
-      |> Enum.reject(&is_nil/1)
-
-    search_tools =
-      if is_map(tool_search_config), do: [build_tool_search_tool(tool_search_config)], else: []
-
-    all_tools = search_tools ++ formatted_tools ++ server_tools
+    all_tools = optional_tool(tool_search, &build_tool_search_tool/1) ++ formatted ++ server
 
     case all_tools do
       [] ->
@@ -117,72 +103,34 @@ defmodule ReqLLM.Providers.Anthropic.RequestBody do
     end
   end
 
-  defp build_web_search_tool(config) when is_map(config) do
-    base_tool = %{
-      type: "web_search_20250305",
-      name: "web_search"
-    }
+  defp provider_option(options, provider_opts, key),
+    do: get_option(options, key) || get_option(provider_opts, key)
 
-    base_tool
-    |> maybe_put_server_tool_opt(:max_uses, get_server_tool_opt(config, :max_uses))
-    |> maybe_put_server_tool_opt(
-      :allowed_domains,
-      get_server_tool_opt(config, :allowed_domains)
-    )
-    |> maybe_put_server_tool_opt(
-      :blocked_domains,
-      get_server_tool_opt(config, :blocked_domains)
-    )
-    |> maybe_put_server_tool_opt(:user_location, get_server_tool_opt(config, :user_location))
+  defp optional_tool(config, encode) when is_map(config), do: [encode.(config)]
+  defp optional_tool(_, _), do: []
+
+  defp build_web_search_tool(config) do
+    server_tool(config, "web_search", "web_search_20250305", [:user_location])
   end
 
-  # Builds a web fetch tool definition for Anthropic API.
-  #
-  # ## Parameters
-  #   * `config` - Map with optional keys:
-  #     * `:max_uses` - Integer limiting the number of fetches per request
-  #     * `:allowed_domains` - List of domains to include
-  #     * `:blocked_domains` - List of domains to exclude
-  #     * `:max_content_tokens` - Maximum content length in tokens
-  #     * `:citations` - Map with `:enabled` boolean
-
-  defp build_web_fetch_tool(config) when is_map(config) do
-    base_tool = %{
-      type: "web_fetch_20260209",
-      name: "web_fetch"
-    }
-
-    base_tool
-    |> maybe_put_server_tool_opt(:max_uses, get_server_tool_opt(config, :max_uses))
-    |> maybe_put_server_tool_opt(
-      :allowed_domains,
-      get_server_tool_opt(config, :allowed_domains)
-    )
-    |> maybe_put_server_tool_opt(
-      :blocked_domains,
-      get_server_tool_opt(config, :blocked_domains)
-    )
-    |> maybe_put_server_tool_opt(
-      :max_content_tokens,
-      get_server_tool_opt(config, :max_content_tokens)
-    )
-    |> maybe_put_server_tool_opt(:citations, get_server_tool_opt(config, :citations))
+  defp build_web_fetch_tool(config) do
+    server_tool(config, "web_fetch", "web_fetch_20260209", [:max_content_tokens, :citations])
   end
 
-  defp get_server_tool_opt(config, key) do
-    Map.get(config, key) || Map.get(config, Atom.to_string(key))
-  end
+  defp server_tool(config, name, type, extra_keys) do
+    keys = [:max_uses, :allowed_domains, :blocked_domains | extra_keys]
 
-  defp maybe_put_server_tool_opt(tool, _key, nil), do: tool
-  defp maybe_put_server_tool_opt(tool, key, value), do: Map.put(tool, key, value)
+    Enum.reduce(keys, %{name: name, type: type}, fn key, tool ->
+      maybe_put(tool, key, Map.get(config, key) || Map.get(config, Atom.to_string(key)))
+    end)
+  end
 
   defp default_max_tokens(_model_name), do: 1024
 
   defp maybe_add_output_format(body, opts) do
     provider_opts = get_option(opts, :provider_options, [])
 
-    output_format =
-      get_option(opts, :output_format) || get_option(provider_opts, :output_format)
+    output_format = provider_option(opts, provider_opts, :output_format)
 
     case output_format do
       nil ->

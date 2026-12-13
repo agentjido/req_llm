@@ -171,4 +171,79 @@ defmodule ReqLLM.Providers.ZaiTest do
       assert tool_result_msg["content"] == "{\"temp\": 20}"
     end
   end
+
+  test "chat converts mixed tool calls to functions and removes hidden parts" do
+    model = %LLMDB.Model{id: "glm-4.5", provider: :zai}
+
+    message = %{
+      Context.assistant("reply")
+      | tool_calls: [],
+        content: [
+          %{type: :text, text: "reply"},
+          %{type: :thinking, text: "hidden"},
+          %{
+            "type" => "tool_call",
+            "id" => "c1",
+            "name" => "weather",
+            "input" => %{city: "Paris"}
+          },
+          %{type: :tool_call, tool_call_id: "c2", tool_name: "time", arguments: "{}"},
+          %{"type" => "tool_call", "id" => "invalid"}
+        ]
+    }
+
+    images = %{
+      Context.user("images")
+      | content: [
+          ContentPart.image("x", "image/png"),
+          ContentPart.image_url("https://example.org/a"),
+          %{type: :image_url, url: "b"},
+          %{"type" => "image_url", "url" => "c"},
+          %{"type" => "image_url", "image_url" => %{"url" => "d"}}
+        ]
+    }
+
+    body = Zai.build_body(:chat, model, %Context{messages: [images, message]}, [])
+    assert [user, %{content: "reply", tool_calls: [weather, time]}] = body.messages
+
+    assert Enum.map(user.content, & &1.image_url.url) == [
+             "data:image/png;base64,eA==",
+             "https://example.org/a",
+             "b",
+             "c",
+             "d"
+           ]
+
+    assert weather.function.name == "weather"
+    assert Jason.decode!(weather.function.arguments) == %{"city" => "Paris"}
+    assert time == %{type: "function", id: "c2", function: %{name: "time", arguments: "{}"}}
+  end
+
+  test "embedding options and usage retain provider values without chat choices" do
+    model = %LLMDB.Model{id: "fallback", provider_model_id: "wire", provider: :zai}
+
+    body =
+      Zai.build_body(:embedding, model, nil,
+        text: "in",
+        provider_options: [dimensions: 3, encoding_format: "base64"]
+      )
+
+    assert %{model: "wire", input: "in", dimensions: 3, encoding_format: "base64"} = body
+    usage = %{"completion_tokens" => 9, "prompt_tokens_details" => %{"cached_tokens" => 2}}
+    result = %{"usage" => usage}
+    assert {:ok, ^usage} = Zai.extract_usage(result, model)
+    assert {:error, :no_usage} = Zai.extract_usage(%{}, model)
+    choices = [%{"message" => %{"reasoning_content" => "why"}}]
+
+    assert {:ok, %{cached_tokens: 2, reasoning_tokens: 9}} =
+             Zai.extract_usage(Map.put(result, "choices", choices), model)
+
+    req = ReqLLM.HTTP.Request.new(private: %{operation: :embedding})
+
+    assert {:ok, ^result} =
+             Zai.decode_response(
+               req,
+               ReqLLM.HTTP.Response.new(status: 200, body: Jason.encode!(result))
+             )
+  end
 end

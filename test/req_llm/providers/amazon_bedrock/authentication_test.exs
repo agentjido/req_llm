@@ -29,4 +29,28 @@ defmodule ReqLLM.Providers.AmazonBedrock.AuthenticationTest do
       assert auth_header =~ "x-amz-security-token"
     end
   end
+
+  test "the Finch signing path handles query strings, empty bodies and bearer authentication" do
+    alias ReqLLM.Providers.AmazonBedrock.{Auth, AWSAuthAdapter}
+    base = "https://bedrock-runtime.us-east-1.amazonaws.com"
+    credentials = [access_key_id: "AKIDEXAMPLE", secret_access_key: "secret", region: "us-east-1"]
+    key = AWSAuthAdapter.from_map(Map.new(credentials))
+
+    for {path, body} <- [{"/model?x=1", nil}, {"/model", "{}"}] do
+      req = Finch.build(:post, base <> path, [{"X-Test", "one"}], body)
+      signed = Auth.sign_aws_request(req, key, base, :runtime, nil)
+      assert signed.body == body || (body == nil and signed.body == "")
+      assert Request.get_header(signed.headers, "authorization") =~ "AKIDEXAMPLE/"
+      assert Auth.sign_aws_request(req, nil, base, :runtime, nil) == req
+      bearer = Auth.sign_aws_request(req, %{api_key: "demo"}, base, :runtime, nil)
+      assert Request.get_header(bearer.headers, "authorization") == "Bearer demo"
+    end
+
+    req = Request.new(url: base <> "/model", method: :post, body: ["a", "b"])
+    signed = Auth.sign_http_request(req, credentials)
+    assert signed.body == "ab"
+    assert Request.get_header(signed, "authorization") =~ "AKIDEXAMPLE/"
+    for invalid <- [nil, [], %{}], do: assert(Auth.sign_http_request(req, invalid) == req)
+    assert_raise ArgumentError, fn -> Auth.validate_aws_credentials!(%{api_key: nil}) end
+  end
 end

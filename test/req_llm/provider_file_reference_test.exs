@@ -91,4 +91,39 @@ defmodule ReqLLM.ProviderFileReferenceTest do
   end
 
   defp context(parts), do: ReqLLM.Context.new([ReqLLM.Context.user(parts)])
+
+  test "serialized references normalize labels, timestamps and nested metadata" do
+    alias ReqLLM.ProviderFileReference, as: Ref
+
+    ref =
+      Ref.new!(" OpenAI ", "f",
+        status: :ready,
+        expires_at: "2030-01-01T01:00:00+01:00",
+        provider_metadata: %{tags: [:blue, :green], items: [%{api_key: "private"}]}
+      )
+
+    part = %{"type" => "file", "metadata" => Ref.put(%{}, ref)}
+    assert get_in(part["metadata"], Ref.metadata_path()) == ref
+    assert ref["expires_at"] == "2030-01-01T00:00:00Z"
+    assert ref["metadata"]["tags"] == ["blue", "green"]
+    assert {:ok, "f"} = Ref.reference_id(part)
+    assert {:ok, redacted} = Ref.redacted(part)
+    refute inspect(redacted) =~ "private"
+    [namespace, _] = Ref.metadata_path()
+    assert_raise ArgumentError, fn -> Ref.put(%{namespace => 1}, ref) end
+    assert_raise ArgumentError, fn -> Ref.new!(123, "f") end
+
+    for bad <- [
+          [:bad],
+          [status: 4],
+          [expires_at: 1],
+          [sha256: 7],
+          [provider_metadata: []],
+          [provider_metadata: %{1 => "bad"}]
+        ] do
+      assert_raise ArgumentError, fn -> Ref.new!(:openai, "f", bad) end
+    end
+
+    assert_raise ArgumentError, fn -> Ref.new!(:openai, "") end
+  end
 end

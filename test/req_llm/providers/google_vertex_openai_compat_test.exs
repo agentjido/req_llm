@@ -173,6 +173,20 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
   end
 
   describe "model family resolution" do
+    test "uses the family for custom IDs and gives a known ID priority" do
+      for {family, protocol} <- [
+            {"claude-opus", :anthropic_messages},
+            {"mistral-small", :openai_chat},
+            {"codestral", :openai_chat}
+          ] do
+        model = %LLMDB.Model{provider: :google_vertex, id: "custom", extra: %{family: family}}
+        assert GoogleVertex.resolved_wire_protocol(model, :chat, []) == protocol
+
+        assert GoogleVertex.resolved_wire_protocol(%{model | id: "gemini-2.5-pro"}, :chat, []) ==
+                 :google_gemini
+      end
+    end
+
     test "GLM model resolves to openai_compat formatter via extra.family" do
       model = ReqLLM.Test.ModelFixtures.vertex_openai("zai-org/glm-4.7-maas", "glm")
 
