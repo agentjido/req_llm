@@ -25,7 +25,7 @@ build_reference() {
 }
 
 tag=d1acc6d278ac2fe20ab01dc9226efdc5513f0d3f
-main=1d53dd8342d00c51b0f340ac4308d138e2b31a23
+main=580b9dc16d55f7503e3a800c08d21cbcf23df7e6
 build_reference "$tag"
 if [[ "${1:-}" == api ]]; then
   mix compile --warnings-as-errors

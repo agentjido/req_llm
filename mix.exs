@@ -231,7 +231,7 @@ defmodule ReqLLM.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp llm_db_dependency do
     case System.get_env("LLMDB_CHECKOUT") do
-      nil -> {:llm_db, ">= 2026.11.4 and < 2028.0.0"}
+      nil -> {:llm_db, ">= 2026.12.1 and < 2028.0.0"}
       path -> {:llm_db, path: path}
     end
   end

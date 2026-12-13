@@ -71,18 +71,17 @@ behavior checks below as well.
 bash scripts/compat/run.sh
 ```
 
-The script needs the Git objects for V1.32.0 and V1 main at `1d53dd83`,
+The script needs the Git objects for V1.32.0 and V1 main at `580b9dc1`,
 the locked dependencies in the local Hex cache and a working V2 test
 checkout. It uses Git archives in `tmp/v1-compat/`. Each build has its own
 dependency directory. The script runs the same probe in three separate VMs.
 It uses V1.32.0 recordings for all three. The public probe checks that it
 selected the correct recording before dispatch.
 
-This V1 main commit uses the same `llm_db` 2026.12.0 catalog as V2.
-The previous reference (`cfae953f`) used 2026.11.6. The new catalog changed
-costs in 11 Inference and OpenRouter streams. The same 11 results matched
-when we ran the previous V1 code with the new catalog. Keep all usage
-fields in the comparison.
+V1 main and V2 both use `llm_db` 2026.12.1. Keep all usage fields in the
+comparison. A catalog change alone can affect costs. For example, the
+upgrade from 2026.11.6 to 2026.12.0 changed costs in 11 Inference and
+OpenRouter streams. Those results matched with the same catalog.
 
 The tag identifies changes already present on V1 main. The pass criterion
 compares the candidate to V1 main. The comparison requires the same input

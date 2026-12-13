@@ -677,11 +677,10 @@ Use this when you want a call-scoped WebSocket transport while keeping the exist
 
 ## GPT-6.3 Astra and persistent reasoning
 
-Use `openai:gpt-6.3-astra` with a version of `llm_db` that includes
-[GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
-The catalog in `llm_db` 2026.12.0 predates this model. With that catalog,
-use the explicit model below. It supports routing and reasoning. Pricing
-requires a catalog entry or explicit cost data.
+Use `openai:gpt-6.3-astra` for [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
+ReqLLM requires [`llm_db` 2026.12.1](https://hex.pm/packages/llm_db/2026.12.1)
+or later. The catalog includes the Responses API settings, reasoning modes, and pricing.
+
 For a fixed effort, set `reasoning_effort` to `:low`, `:medium`, `:high`,
 `:xhigh`, or `:max`.
 
@@ -694,10 +693,10 @@ long tasks so the HTTP connection can close while the model works.
 ```elixir
 alias ReqLLM.OpenAI.Responses.Background
 
-model = ReqLLM.model!(%{provider: :openai, id: "gpt-6.3-astra"})
+prompt = "Schedule 12 teams over 11 weeks and check every pairing."
 
 {:ok, submitted} =
-  Background.submit(model, "Schedule 12 teams over 11 weeks and check every pairing.",
+  Background.submit("openai:gpt-6.3-astra", prompt,
     provider_options: [persistent_reasoning: true, store: true]
   )
 
