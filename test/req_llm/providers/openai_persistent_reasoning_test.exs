@@ -39,6 +39,18 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     end
   end
 
+  test "the public model name uses Responses with or without a catalog entry" do
+    {model, _warnings} =
+      ExUnit.CaptureIO.with_io(:stderr, fn -> ReqLLM.model!("openai:gpt-6.3-astra") end)
+
+    assert {:ok, request} = OpenAI.prepare_request(:chat, model, "Hello", @opts)
+    assert request.url.path == "/responses"
+    body = Jason.decode!(OpenAI.encode_body(request).body)
+    assert body["model"] == @astra.id
+    assert body["reasoning"] == @reasoning
+    assert body["tools"] == [@clock]
+  end
+
   test "catalog mode works across HTTP, SSE and WebSocket while preserving other settings" do
     model = catalog_model(@mode)
     context = Context.new([Context.user("Review the schedule")])
@@ -100,6 +112,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     for model <- [
           chat,
           "openai:gpt-6-astra",
+          %{@astra | id: "gpt-6.2-astra"},
           catalog_model(%{"supported" => false}),
           catalog_model(%{@mode | "apis" => ["chat"]}),
           catalog_model(put_in(@mode, ["provider", "body", "tools"], []))
@@ -143,6 +156,8 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
 
     for invalid <- [
           Map.delete(payload, "tools"),
+          Map.put(payload, "tools", [@clock, @clock]),
+          Map.put(payload, "multi_agent", %{"enabled" => true}),
           Map.put(payload, "truncation", "auto"),
           put_in(payload, ["reasoning", "experimental", "persistent", "deadline"], "2h"),
           put_in(payload, ["reasoning", "effort"], "high")
@@ -164,6 +179,80 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     end
   end
 
+  test "native WebSocket requests reject conversations when starting or renewing persistent reasoning" do
+    session = %Responses.Session{pid: self(), model: ReqLLM.model!(@astra)}
+    update = %{"type" => "configuration_update", "reasoning" => @reasoning}
+
+    for conversation <- ["conv_1", %{"id" => "conv_1"}],
+        settings <- [%{"reasoning" => @reasoning}, %{"input" => [update]}] do
+      payload = Map.merge(settings, %{"tools" => [@clock], "conversation" => conversation})
+
+      assert {:error, %Error.Invalid.Parameter{parameter: message}} =
+               Responses.response_create(session, payload)
+
+      assert message =~ "conversation"
+    end
+  end
+
+  test "stateless continuations replay hosted tools in order without a new timing item" do
+    model = ReqLLM.model!(@astra)
+    context = Context.new([Context.user("Check the schedule")])
+
+    opts = [
+      api_key: "local-test-key",
+      provider_options: [persistent_reasoning: true, store: false],
+      tools: [%{type: :web_search}, %{type: :function, name: "check_schedule"}]
+    ]
+
+    items = [
+      %{"type" => "reasoning", "id" => "rs_1", "encrypted_content" => "first", "summary" => []},
+      %{"type" => "web_search_call", "id" => "ws_1", "status" => "completed"},
+      %{"type" => "reasoning", "id" => "rs_2", "encrypted_content" => "second", "summary" => []},
+      %{
+        "type" => "function_call",
+        "id" => "fc_1",
+        "call_id" => "call_1",
+        "name" => "check_schedule",
+        "arguments" => "{}"
+      }
+    ]
+
+    body = %{"model" => model.id, "id" => "resp_2", "status" => "completed", "output" => items}
+    assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
+
+    {_, %{body: buffered}} =
+      ResponsesAPI.decode_response({request, %Req.Response{status: 200, body: body}})
+
+    streamed = stream_response(model, context, opts, body)
+
+    for response <- [buffered, streamed] do
+      follow_up = Context.append(response.context, Context.tool_result("call_1", "OK"))
+      assert {:ok, next} = OpenAI.prepare_request(:chat, model, follow_up, opts)
+
+      assert [%{"role" => "user"} | replayed] =
+               Jason.decode!(OpenAI.encode_body(next).body)["input"]
+
+      result = %{"type" => "function_call_output", "call_id" => "call_1", "output" => "OK"}
+      assert replayed == items ++ [result]
+    end
+  end
+
+  test "fixed effort does not enable full replay for hosted calls" do
+    model = ReqLLM.model!(@astra)
+    context = Context.new([Context.user("Find the schedule")])
+    opts = [api_key: "local-test-key", reasoning_effort: :high, provider_options: [store: false]]
+    items = [%{"type" => "web_search_call", "id" => "ws_1", "status" => "completed"}]
+    body = %{"model" => model.id, "id" => "resp_1", "status" => "completed", "output" => items}
+    assert {:ok, request} = OpenAI.prepare_request(:chat, model, context, opts)
+
+    {_, %{body: buffered}} =
+      ResponsesAPI.decode_response({request, %Req.Response{status: 200, body: body}})
+
+    for response <- [buffered, stream_response(model, context, opts, body)] do
+      refute Map.has_key?(response.message.metadata, :responses_replay)
+    end
+  end
+
   test "stateless replay preserves timing items in order without local clock calls" do
     model = ReqLLM.model!(@astra)
     context = Context.new([Context.user("Review the schedule")])
@@ -182,25 +271,7 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
     {_, %{body: buffered}} =
       ResponsesAPI.decode_response({request, %Req.Response{status: 200, body: body}})
 
-    chunks =
-      Enum.flat_map(items, fn item ->
-        ResponsesAPI.decode_stream_event(
-          %{data: %{"type" => "response.output_item.done", "item" => item}},
-          model
-        )
-      end)
-
-    terminal =
-      ResponsesAPI.decode_stream_event(
-        %{data: %{"type" => "response.completed", "response" => body}},
-        model
-      )
-
-    assert {:ok, streamed} =
-             ResponsesAPI.ResponseBuilder.build_response(chunks ++ terminal, %{},
-               model: model,
-               context: context
-             )
+    streamed = stream_response(model, context, @opts, body)
 
     for response <- [buffered, streamed] do
       assert response.message.tool_calls in [nil, []]
@@ -209,6 +280,52 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
       assert [_user | ^items] =
                ResponsesAPI.encode_input_items(response.context, model.id, :openai, true)
     end
+  end
+
+  test "background responses preserve hosted calls from the request or returned reasoning settings" do
+    items = [%{"type" => "web_search_call", "id" => "ws_1", "status" => "completed"}]
+    body = %{"model" => @astra.id, "id" => "resp_1", "status" => "completed", "output" => items}
+    opts = [api_key: "local-test-key", req_http_options: [plug: {Req.Test, __MODULE__}]]
+
+    Req.Test.expect(__MODULE__, fn conn -> Req.Test.json(conn, body) end)
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      Req.Test.json(conn, Map.put(body, "reasoning", @reasoning))
+    end)
+
+    assert {:ok, submitted} =
+             Responses.Background.submit(
+               @astra,
+               "Check the schedule",
+               opts ++
+                 [tools: [%{type: :web_search}], provider_options: [persistent_reasoning: true]]
+             )
+
+    assert {:ok, retrieved} = Responses.Background.retrieve(submitted.id, opts)
+    assert retrieved.message.metadata.responses_replay.items == items
+    assert submitted.message.metadata.responses_replay.items == items
+  end
+
+  defp stream_response(model, context, opts, body) do
+    decoder =
+      ReqLLM.Streaming.Decoder.new(provider_mod: OpenAI, model: model, provider_opts: opts)
+
+    events =
+      Enum.with_index(body["output"], fn item, index ->
+        %{"type" => "response.output_item.done", "item" => item, "output_index" => index}
+      end)
+
+    terminal = %{"type" => "response.completed", "response" => body}
+    data = Enum.map_join(events ++ [terminal], &"data: #{Jason.encode!(&1)}\n\n")
+    assert {:ok, chunks, true, _decoder} = ReqLLM.Streaming.Decoder.decode(data, decoder)
+
+    assert {:ok, response} =
+             ResponsesAPI.ResponseBuilder.build_response(chunks, List.last(chunks).metadata,
+               model: model,
+               context: context
+             )
+
+    response
   end
 
   defp catalog_model(mode) do

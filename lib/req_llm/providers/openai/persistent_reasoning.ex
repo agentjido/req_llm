@@ -9,6 +9,15 @@ defmodule ReqLLM.Providers.OpenAI.PersistentReasoning do
   @reasoning %{"experimental" => %{"persistent" => @persistent}}
   @mapping %{"reasoning" => @reasoning, "tools" => [@clock]}
 
+  def enabled?(opts) do
+    opts[:persistent_reasoning] == true or
+      get_in(opts, [:provider_options, :persistent_reasoning]) == true
+  end
+
+  def replay?(%{"reasoning" => @reasoning}, _opts), do: true
+  def replay?(_response, %{json: %{"reasoning" => @reasoning}}), do: true
+  def replay?(_response, opts), do: enabled?(opts)
+
   def validate!(model, effort) do
     unless supported?(model) do
       Astra.invalid!(
@@ -57,12 +66,17 @@ defmodule ReqLLM.Providers.OpenAI.PersistentReasoning do
       ) do
     validate!(model, body["reasoning"]["effort"])
 
-    unless config == @persistent and Enum.any?(body["tools"] || [], &(&1["type"] == "clock")) do
-      Astra.invalid!("Persistent reasoning requires a 24h deadline and the hosted clock tool")
+    unless config == @persistent and
+             Enum.count(body["tools"] || [], &match?(%{"type" => "clock"}, &1)) == 1 do
+      Astra.invalid!("Persistent reasoning requires a 24h deadline and one hosted clock tool")
     end
 
     if Map.has_key?(body, "truncation") do
       Astra.invalid!("Persistent reasoning does not support truncation")
+    end
+
+    if Map.has_key?(body, "conversation") do
+      Astra.invalid!("Persistent reasoning does not support conversation")
     end
   end
 

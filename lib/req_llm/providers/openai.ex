@@ -427,7 +427,7 @@ defmodule ReqLLM.Providers.OpenAI do
         parameter: "access_programs requires an OpenAI Responses API generation request"
     end
 
-    if get_in(opts, [:provider_options, :persistent_reasoning]) == true and
+    if ReqLLM.Providers.OpenAI.PersistentReasoning.enabled?(opts) and
          (operation not in [:chat, :object] or not responses_api?(model)) do
       raise ReqLLM.Error.Invalid.Parameter,
         parameter: "persistent_reasoning requires an OpenAI Responses API generation request"
@@ -1096,6 +1096,13 @@ defmodule ReqLLM.Providers.OpenAI do
     do: Map.has_key?(meta, "api_type") or Map.has_key?(meta, :api_type)
 
   defp has_api_type?(_), do: false
+
+  @doc false
+  def init_stream_state(_model, opts) do
+    if ReqLLM.Providers.OpenAI.PersistentReasoning.enabled?(opts) do
+      %{persistent_reasoning: true}
+    end
+  end
 
   @doc """
   Custom decode_stream_event to route based on model API type.

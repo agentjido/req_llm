@@ -677,7 +677,9 @@ Use this when you want a call-scoped WebSocket transport while keeping the exist
 
 Use `openai:gpt-6.3-astra` with a version of `llm_db` that includes
 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
-For an older catalog, pass an explicit model as in the example below.
+The catalog in `llm_db` 2026.12.0 predates this model. With that catalog,
+use the explicit model below. It supports routing and reasoning. Pricing
+requires a catalog entry or explicit cost data.
 For a fixed effort, set `reasoning_effort` to `:low`, `:medium`, `:high`,
 `:xhigh`, or `:max`.
 
@@ -706,7 +708,10 @@ tools. OpenAI handles the clock calls. On each continuation, repeat
 `persistent_reasoning: true` and your tools. For stored responses, pass
 `previous_response_id` with only the new input. With `store: false`, keep
 the returned context so ReqLLM can replay timing items and encrypted reasoning
-in order. Queue time and time spent waiting for tools count toward the deadline.
+in order. For stateless background requests, pass
+`include: ["reasoning.encrypted_content"]` to `Background.retrieve/2`.
+Do not combine persistent reasoning with conversations, truncation, or
+multi-agent mode. Queue time and time spent waiting for tools count toward the deadline.
 If it expires, check `provider_meta["incomplete_details"]["reason"]` for
 `"reasoning_deadline_exceeded"`.
 
