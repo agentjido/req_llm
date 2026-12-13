@@ -71,7 +71,7 @@ ReqLLM uses structured key/value tags for precise test filtering:
   - `ReqLLM.Telemetry` - the one telemetry emitter; callers pass facts to it, and `ReqLLM.Telemetry.Reasoning` holds the reasoning rules
   - Where the buffered and streamed paths differ, the owner keeps one explicit clause for each source (`:buffered` or `:stream`); each difference is public behavior
 - `lib/req_llm/http/` - Finch-native HTTP client layer (`ReqLLM.HTTP.{Request, Response, Multipart, Pool, Client}`)
-- `maintainer/lib/` - Maintainer-only compatibility tooling (`ReqLLM.Compatibility.*`) and Mix tasks (`req_llm.model_compat`, `req_llm.model_support`, `req_llm.provider_drift`, `req_llm.billing`, `test.livebooks`), compiled only in `:dev` and `:test`
+- `maintainer/lib/` - Compatibility tooling (`ReqLLM.Compatibility.*`) and Mix tasks (`req_llm.model_compat`, `req_llm.model_support`, `req_llm.provider_drift`, `req_llm.billing`, `test.livebooks`), included in the package for V1 callers. Tasks that read repository fixtures or use test support still require the checkout
 - `test/` - Canonical 2.0 test layout (see `test/AGENTS.md` for the detailed testing guide):
   - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
   - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.

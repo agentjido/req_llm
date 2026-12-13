@@ -1,4 +1,4 @@
-defmodule ReqLLM.Telemetry.RequestSource do
+defprotocol ReqLLM.Telemetry.RequestSource do
   @moduledoc """
   Extracts the upstream server (`address`, `port`, `path`) from a request
   representation for the telemetry context's `server` map.
@@ -7,21 +7,38 @@ defmodule ReqLLM.Telemetry.RequestSource do
   Anything else returns `%{}`.
   """
 
-  alias ReqLLM.HTTP.Request
+  @fallback_to_any true
 
   @doc """
   Returns the server map for `source`. Keys are atoms; absent fields are
   dropped. Returns `%{}` when the source carries no usable URL.
   """
-  @spec server(term()) :: map()
+  @spec server(t()) :: map()
+  def server(source)
+end
+
+defimpl ReqLLM.Telemetry.RequestSource, for: Any do
+  def server(_source), do: %{}
+end
+
+defimpl ReqLLM.Telemetry.RequestSource, for: ReqLLM.HTTP.Request do
+  alias ReqLLM.HTTP.Request
+
   def server(%Request{url: nil, base_url: nil}), do: %{}
 
-  def server(%Request{} = request) do
-    request
-    |> Request.build_uri()
-    |> server()
+  def server(request),
+    do: request |> Request.build_uri() |> ReqLLM.Telemetry.RequestSource.server()
+end
+
+defimpl ReqLLM.Telemetry.RequestSource, for: ReqLLM.Streaming.Fixtures.HTTPContext do
+  def server(%{url: url}) when is_binary(url) and url != "" do
+    url |> URI.parse() |> ReqLLM.Telemetry.RequestSource.server()
   end
 
+  def server(_source), do: %{}
+end
+
+defimpl ReqLLM.Telemetry.RequestSource, for: URI do
   def server(%URI{host: nil, path: path}) when path in [nil, ""], do: %{}
 
   def server(%URI{} = uri) do
@@ -32,15 +49,6 @@ defmodule ReqLLM.Telemetry.RequestSource do
     |> put_present(:port, port)
     |> put_present(:path, sanitize_path(uri.path))
   end
-
-  def server(%{__struct__: ReqLLM.Streaming.Fixtures.HTTPContext, url: url})
-      when is_binary(url) and url != "" do
-    url
-    |> URI.parse()
-    |> server()
-  end
-
-  def server(_source), do: %{}
 
   defp sanitize_path(path) when is_binary(path) do
     Regex.replace(~r{(/projects/)[^/]+}, path, "\\1{project_id}")

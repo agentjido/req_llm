@@ -43,6 +43,36 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
     end
   end
 
+  @tag capture_log: true
+  test "the streaming builder returns a preparation error without dispatch" do
+    model = %LLMDB.Model{provider: BareProvider.provider_id(), id: "example"}
+
+    assert {:error, :not_implemented} =
+             ReqLLM.Provider.Defaults.default_attach_stream(
+               BareProvider,
+               model,
+               ReqLLM.Context.new(),
+               [],
+               ReqLLM.Finch
+             )
+
+    assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+             DefaultProvider.attach_stream(
+               model,
+               ReqLLM.Context.new(),
+               [req_http_options: [plug: :invalid]],
+               ReqLLM.Finch
+             )
+  end
+
+  test "catalog streaming headers and path come from the same execution contract", %{model: model} do
+    assert %{path: "/chat/completions", headers: headers} =
+             ReqLLM.Providers.CatalogGateway.streaming_http(model, "offline", stream: true)
+
+    assert {"Authorization", "Bearer offline"} in headers
+    assert {"Content-Type", "application/json"} in headers
+  end
+
   test "registered provider takes priority over an executable catalog gateway", %{model: model} do
     ReqLLM.Test.ProviderRegistration.register_provider(CatalogOverrideProvider)
     assert {:ok, CatalogOverrideProvider} = ReqLLM.Providers.get(:llmapi)

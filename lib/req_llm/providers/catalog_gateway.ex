@@ -125,6 +125,19 @@ defmodule ReqLLM.Providers.CatalogGateway do
   def resolved_wire_protocol(_model, :rerank, _opts), do: :cohere_rerank
   def resolved_wire_protocol(_model, _operation, _opts), do: :provider
 
+  @doc "Returns the configured path and authentication headers for a stream."
+  def streaming_http(model, api_key, opts) do
+    {:ok, contract} = contract(model, Keyword.get(opts, :operation, :chat), opts)
+
+    %{
+      path: contract.path,
+      headers: [
+        {"Authorization", "Bearer " <> api_key},
+        {"Content-Type", "application/json"}
+      ]
+    }
+  end
+
   @doc false
   @spec contract(
           LLMDB.Model.t(),

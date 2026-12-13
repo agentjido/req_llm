@@ -7,7 +7,7 @@ versions for every build. The first comparison used Elixir 1.20.5 and OTP 29.
 ## Fast check
 
 ```sh
-LIVE=false REQ_LLM_FIXTURES_MODE=replay mix test test/contracts/v1_*_test.exs test/req_llm/v1_compatibility_test.exs
+LIVE=false REQ_LLM_FIXTURES_MODE=replay mix test test/contracts/v1_*_test.exs test/req_llm/v1_compatibility_test.exs test/req_llm/v1_finch_test.exs test/req_llm/migration_test.exs
 ```
 
 The default test suite includes these files. The signature manifest lists
@@ -25,9 +25,12 @@ bash scripts/compat/run.sh api
 
 This command needs the V1.32.0 Git object at `d1acc6d2`, its locked
 dependencies in the Hex cache or an existing reference build, and a V2
-test checkout. It runs the same alias tests in each VM. It reads BEAM
-exports and documentation from modules built from `lib/`. Test support
-and maintainer code cannot satisfy a missing package declaration.
+checkout with locked dependencies in `deps/`. It runs the same provider,
+Finch and migration tests in each VM. It builds a local Hex archive and
+compiles a production consumer in a temporary directory. The check reads
+the tag's `lib/` declarations and the consumer's compiled declarations
+from the extracted `lib/` and `maintainer/lib/` sources. It excludes test
+support. It also checks the packaged V1 ledger byte for byte.
 
 The [release test](api.exs) verifies the application manifest and checks
 the [25 exceptions](../../test/contracts/v1_deprecated.txt) against the
@@ -97,31 +100,20 @@ error or a difference among the three builds.
 
 ## Check a packaged consumer
 
-Build a local archive, unpack it in a new temporary project and test the
-package without the repository's test support on the code path.
+Run the consumer tests separately with the same locked dependencies.
 
 ```sh
-root="$PWD"
-app="$(mktemp -d)"
-mkdir "$app/pkg"
-mix hex.build --output "$app/req_llm.tar"
-tar -xOf "$app/req_llm.tar" contents.tar.gz | tar -xz -C "$app/pkg"
-cp mix.lock "$app/"
-cat > "$app/mix.exs" <<'ELIXIR'
-defmodule Consumer.MixProject do
-  use Mix.Project
-  def project, do: [app: :consumer, version: "0.1.0", deps: [{:req_llm, path: "pkg"}]]
-end
-ELIXIR
-(
-  cd "$app"
-  export MIX_ENV=prod HEX_OFFLINE=1 LIVE=false
-  mix deps.get --only prod --check-locked
-  mix compile
-  elixir -pa '_build/prod/lib/*/ebin' "$root/scripts/compat/consumer.exs"
-)
+bash scripts/compat/package.sh
 ```
 
-This verifies the archive and its locked dependencies locally. It does
-not test publication, a live provider or dependency resolution in an
-existing consumer with different version constraints.
+The [script](package.sh) builds a local archive, copies the dependency
+sources and lock file to a temporary project, then compiles the package
+and a protocol extension in production mode. It removes the temporary
+project on exit. The [consumer checks](consumer.exs) run the application
+and Finch tests, verify protocol dispatch after consolidation, exercise an
+offline adapter and verify the package entry points and dependency ban.
+The V1 signature reader is a test helper loaded by the script. The package
+does not include the repository's test or fixture support.
+
+This check does not test publication, a live provider or resolution of
+different dependency versions.

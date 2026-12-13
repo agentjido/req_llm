@@ -543,7 +543,12 @@ defmodule ReqLLM.Provider do
   """
   @callback multimodal_embedding?(LLMDB.Model.t()) :: boolean()
 
+  @doc "Builds a Finch request for an HTTP stream without sending it."
+  @callback attach_stream(LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+              {:ok, Finch.Request.t()} | {:error, term()}
+
   @optional_callbacks [
+    attach_stream: 4,
     batch_adapter: 0,
     multimodal_embedding?: 1,
     evaluation_protocols: 0,
@@ -646,6 +651,7 @@ defmodule ReqLLM.Provider do
       unquote(
         if default_env_key do
           quote do
+            @doc "Returns the environment variable name for this provider’s default API key."
             @impl ReqLLM.Provider
             def default_env_key, do: unquote(default_env_key)
           end

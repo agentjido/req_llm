@@ -18,6 +18,8 @@ remain under `../guides/` because the package and HexDocs use those paths.
   for routing, transport and response assembly.
 - [V2 test consolidation](plans/v2-test-consolidation.md) compares the starting and final
   offline suites and records why work stopped after 105 rounds.
+- [V1.32 compatibility work](plans/v2-api-compatibility.md) records the
+  60 rounds, verification results and unresolved release decisions.
 - [V2 library coverage](plans/v2-unit-coverage.md) shows how to verify 90%
   coverage with unit and mocked tests. It records the source changes and checks.
 - [V2 provider simplification](plans/v2-provider-architecture.md) records the

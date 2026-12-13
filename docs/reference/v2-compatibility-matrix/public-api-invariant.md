@@ -87,33 +87,28 @@ the V1 contract for any correction to erroneous V1 behavior.
 
 ## Current decision
 
-**The local V2 candidate fails the full invariant.** The [application
-check](application.md) passes all 399 non-deprecated exports in 31 modules.
-Run `bash scripts/compat/run.sh api` for the [release test](../../../scripts/compat/api.exs).
-It checks 1,975 V1 declarations. After the 25 exceptions, 341 declarations
-are missing, 39 are hidden and three callbacks are newly mandatory. The
-383 entries count individual declarations across providers.
+**V2 fails the release check.** The [application check](application.md)
+passes for 399 non-deprecated signatures in 31 modules. The
+[release test](../../../scripts/compat/api.exs) compares 1,975 declarations
+from V1.32.0 with 1,956 from the extracted V2 package. It verifies the 25
+exceptions and all replacement functions.
 
-The wider comparison found 245 missing, individually documented runtime
-functions and callbacks. These include two experimental signatures. Count
-the following additional items separately.
+| Candidate | Missing | Hidden | New mandatory callbacks | Total differences |
+| --- | ---: | ---: | ---: | ---: |
+| Initial V2 at `f015a267` | 341 | 39 | 3 | 383 |
+| Round 20 | 280 | 0 | 3 | 283 |
+| Rounds 40 and 60 | 194 | 0 | 3 | 197 |
 
-- 16 missing functions or callbacks lack individual documentation. Check
-  module and guide text. For example, V1 describes `Provider.build_body/1`
-  in the module documentation. V2 uses `build_body/4`.
-- Seven runtime types are absent. Another 39 functions remain callable but
-  are now hidden in documentation. V2 adds 162 runtime functions, five
-  callbacks and 29 types. Check additions for changes to existing calls.
-- The V2 package omits 62 documented functions and five types from
-  `ReqLLM.Compatibility.*`, plus six Mix tasks.
-- The new required callbacks are `ReqLLM.Provider.decode_response/2`,
-  `ReqLLM.Providers.OpenAI.API.build_body/4` and
-  `ReqLLM.Providers.OpenAI.API.decode_response/2`.
-- The same name and arity can still break consumers. For example,
-  `Provider.prepare_request/4` now returns a `ReqLLM.HTTP.Request` on success
-  where V1 returned a `Req.Request`. V1 Req plug mocks also need changes.
+Keep [the dependency check](../../../test/contracts/no_req_dependency_contract_test.exs)
+unchanged. The owner directed that V1 contracts which conflict with this
+check stay open. [The review](../../plans/v2-api-compatibility.md) accounts
+for every open row. It does not permit any additional exception.
+Run `bash scripts/compat/run.sh api` to generate the exact list. Enable
+this command in CI only after it passes.
 
-The [existing comparisons](../../../scripts/compat/README.md) use V1 main
-for the recorded behavior check and permit six Google corrections. They do
-not enforce this complete release rule. Resolve each remaining difference
-against the V1 tag before claiming a drop-in upgrade.
+A matching declaration can still have incompatible behavior. For example,
+`Provider.prepare_request/4` returns a `ReqLLM.HTTP.Request` in V2 where
+V1 returned a `Req.Request`. V1 Req plug mocks still need changes.
+The [recording comparison](../../../scripts/compat/README.md) checks V1
+main and permits six specific Google corrections. It does not prove a
+drop-in upgrade from the tag.

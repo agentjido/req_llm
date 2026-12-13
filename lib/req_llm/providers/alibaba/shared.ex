@@ -9,6 +9,11 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
+  @doc "Builds the streaming request for either Alibaba endpoint."
+  defdelegate attach_stream(provider, model, context, opts, finch_name),
+    to: ReqLLM.Provider.Defaults,
+    as: :default_attach_stream
+
   @provider_schema [
     enable_search: [
       type: :boolean,

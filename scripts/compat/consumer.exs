@@ -1,14 +1,43 @@
+Code.require_file("../../test/support/v1_api.ex", __DIR__)
 Application.put_env(:req_llm, :load_dotenv, false)
 {:ok, _} = Application.ensure_all_started(:req_llm)
 Logger.configure(level: :emergency)
 ExUnit.start(seed: 173)
 root = Path.expand("../..", __DIR__)
 
-for path <- ~w(test/contracts/v1_application_api_test.exs test/req_llm/v1_compatibility_test.exs),
+for path <-
+      ~w(test/contracts/v1_application_api_test.exs test/contracts/no_req_dependency_contract_test.exs test/req_llm/v1_compatibility_test.exs test/req_llm/v1_finch_test.exs),
     do: Code.require_file(path, root)
 
 defmodule PackagedApplicationTest do
   use ExUnit.Case, async: true
+
+  test "an application can extend the consolidated request protocol" do
+    assert ReqLLM.Telemetry.RequestSource.server(%Consumer.Source{host: "local"}) == %{
+             address: "local"
+           }
+  end
+
+  test "the packaged audit, scenario catalog and Mix entry points are available" do
+    assert :ok = ReqLLM.Migration.validate_ledger()
+
+    assert Enum.any?(
+             ReqLLM.Compatibility.ScenarioCatalog.operation_routes(),
+             &(&1.operation == :transcription)
+           )
+
+    for task <- [
+          Mix.Tasks.ReqLlm.Billing,
+          Mix.Tasks.ReqLlm.MigrationAudit,
+          Mix.Tasks.ReqLlm.ModelCompat,
+          Mix.Tasks.ReqLlm.ModelSupport,
+          Mix.Tasks.ReqLlm.ProviderDrift,
+          Mix.Tasks.Test.Livebooks
+        ] do
+      assert Code.ensure_loaded?(task)
+      assert function_exported?(task, :run, 1)
+    end
+  end
 
   test "a dependency-only application can intercept a buffered request" do
     refute Code.ensure_loaded?(ReqLLM.HTTP.Test)

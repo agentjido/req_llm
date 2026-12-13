@@ -17,6 +17,7 @@ The inbox contains one unprocessed item:
 
 | Source | Destination | Intake date | Status | Notes |
 | --- | --- | --- | --- | --- |
+| V1.32.0 and the local V2 package | [Compatibility work](../plans/v2-api-compatibility.md) and [audit guide](../../guides/v2-migration-audit.md) | 2026-12-12 | placed | Keep the ban on Req references and Step modules. The release decision is open. |
 | V1.32.0 and V2 API tests | [Public API rule](../reference/v2-compatibility-matrix/public-api-invariant.md) and [application results](../reference/v2-compatibility-matrix/application.md) | 2026-12-12 | placed | The 399 application signatures pass. The full release check still fails. |
 | V2 source review and offline checks | [Library coverage](../plans/v2-unit-coverage.md) | 2026-12-12 | placed | Includes the unit coverage calculation and results for the local V2 changes. |
 | V2 provider code and offline comparisons | [Provider simplification](../plans/v2-provider-architecture.md) | 2026-12-12 | complete | Checked the changes against local commit `ac648e89`. See the reviews at rounds 20, 40 and 60. |

@@ -26,18 +26,32 @@ defmodule ReqLLM.TestSupport.V1API do
     {Enum.join(module, "."), :function, name}
   end
 
-  def inventory(root) do
-    root
-    |> Path.join("_build/test/lib/req_llm/ebin")
+  def inventory(root),
+    do: inventory(Path.join(root, "_build/test/lib/req_llm/ebin"), root, ["lib/"])
+
+  def packaged_inventory(app) do
+    inventory(Path.join(app, "_build/prod/lib/req_llm/ebin"), Path.join(app, "pkg"), [
+      "lib/",
+      "maintainer/lib/"
+    ])
+  end
+
+  defp inventory(ebin, root, sources) do
+    ebin
     |> Path.join("Elixir.*.beam")
     |> Path.wildcard()
-    |> Enum.flat_map(&declarations(&1, root))
+    |> Enum.flat_map(&declarations(&1, root, sources))
     |> Map.new()
   end
 
   def application_inventory(keys) do
     ebin = Application.app_dir(:req_llm, "ebin")
-    root = Path.expand("../..", __DIR__)
+
+    root =
+      ReqLLM.module_info(:compile)[:source]
+      |> List.to_string()
+      |> Path.dirname()
+      |> Path.dirname()
 
     keys
     |> Enum.map(&elem(&1, 0))
@@ -48,12 +62,12 @@ defmodule ReqLLM.TestSupport.V1API do
     |> Map.new()
   end
 
-  defp declarations(path, root) do
+  defp declarations(path, root, sources \\ ["lib/"]) do
     file = String.to_charlist(path)
     {:ok, {module, chunks}} = :beam_lib.chunks(file, [:compile_info, :exports])
     source = chunks[:compile_info][:source] |> List.to_string() |> Path.relative_to(root)
 
-    if String.starts_with?(source, "lib/") do
+    if String.starts_with?(source, sources) and File.regular?(Path.join(root, source)) do
       {:docs_v1, _, _, _, doc, _, entries} = Code.fetch_docs(path)
       members(inspect(module), doc, entries, chunks[:exports], file)
     else

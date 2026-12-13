@@ -69,13 +69,152 @@ defmodule ReqLLM.Provider.Defaults do
         ReqLLM.Provider.Defaults.default_decode_stream_event(event, model)
       end
 
-      defoverridable prepare_request: 4,
+      @doc "Builds this provider's streaming Finch request without sending it."
+      @impl ReqLLM.Provider
+      def attach_stream(model, context, opts, finch_name) do
+        ReqLLM.Provider.Defaults.default_attach_stream(
+          __MODULE__,
+          model,
+          context,
+          opts,
+          finch_name
+        )
+      end
+
+      defoverridable attach_stream: 4,
+                     prepare_request: 4,
                      build_body: 4,
                      decode_response: 2,
                      extract_usage: 2,
                      translate_options: 3,
                      decode_stream_event: 2
     end
+  end
+
+  @doc "Returns the prepared Finch request for callers that manage the streaming connection."
+  @spec default_attach_stream(module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+          {:ok, Finch.Request.t()} | {:error, term()}
+  def default_attach_stream(provider, model, context, opts, finch_name) do
+    case ReqLLM.Streaming.FinchClient.build_stream_request(
+           provider,
+           model,
+           context,
+           opts,
+           finch_name
+         ) do
+      {:ok, request, _, _} -> {:ok, request}
+      {:error, {_, error}} -> {:error, error}
+    end
+  end
+
+  @doc "Drops internal V1 options before a provider forwards the HTTP options."
+  @spec filter_req_opts(keyword()) :: keyword()
+  def filter_req_opts(opts) do
+    internal_keys = [
+      :api_key,
+      :on_unsupported,
+      :context,
+      :text,
+      :operation,
+      :receive_timeout,
+      :total_timeout,
+      :stream_idle_timeout,
+      :max_retries,
+      :retry_statuses,
+      :cache,
+      :cache_key,
+      :cache_ttl,
+      :cache_options,
+      :pricing_context,
+      :req_http_options,
+      :telemetry
+    ]
+
+    Keyword.drop(opts, internal_keys)
+  end
+
+  @doc "Merges named Finch pools and request settings with defaults."
+  @spec merge_finch_options(keyword(), keyword()) :: keyword()
+  def merge_finch_options(request_options, defaults \\ []) do
+    {finch, request_options} = Keyword.pop(request_options, :finch)
+    finch_options = Keyword.merge(defaults, normalize_finch_options(finch))
+
+    Keyword.put(request_options, :finch, finch_options)
+  end
+
+  @doc "Merges per-call Finch options with the pool options on a request."
+  @spec finch_option(map(), keyword()) :: keyword()
+  def finch_option(%{options: request_options}, options \\ []) do
+    current_options =
+      normalize_finch_options(request_options[:finch])
+
+    [finch: Keyword.merge(current_options, options)]
+  end
+
+  defp normalize_finch_options(nil), do: [name: ReqLLM.Application.finch_name()]
+  defp normalize_finch_options(name) when is_atom(name), do: [name: name]
+  defp normalize_finch_options(options) when is_list(options), do: options
+
+  @doc """
+  Fetches API key and extra common option keys.
+  """
+  @spec fetch_api_key_and_extra_options(module(), LLMDB.Model.t(), keyword()) ::
+          {binary(), [atom()]}
+  def fetch_api_key_and_extra_options(provider_mod, model, user_opts) do
+    api_key = ReqLLM.Keys.get!(model, user_opts)
+    {api_key, extra_option_keys(provider_mod)}
+  end
+
+  @doc """
+  Returns the option names accepted by V1 provider integrations.
+  """
+  @spec extra_option_keys(module()) :: [atom()]
+  def extra_option_keys(provider_mod) do
+    [
+      :model,
+      :compiled_schema,
+      :temperature,
+      :max_tokens,
+      :app_referer,
+      :app_title,
+      :fixture,
+      :api_key,
+      :access_token,
+      :auth_mode,
+      :oauth_file,
+      :auth_file,
+      :oauth_http_options,
+      :provider_options,
+      :on_unsupported,
+      :n,
+      :tools,
+      :tool_choice,
+      :tool_call_id_compat,
+      :cache,
+      :cache_key,
+      :cache_ttl,
+      :cache_options,
+      :req_http_options,
+      :telemetry,
+      :telemetry_original_opts,
+      :total_timeout,
+      :stream_idle_timeout,
+      :retry_statuses,
+      :stream,
+      :frequency_penalty,
+      :system_prompt,
+      :json_repair,
+      :top_p,
+      :top_k,
+      :presence_penalty,
+      :seed,
+      :stop,
+      :user,
+      :reasoning_effort,
+      :reasoning_token_budget,
+      :dimensions,
+      :encoding_format
+    ] ++ provider_mod.supported_provider_options()
   end
 
   @doc """

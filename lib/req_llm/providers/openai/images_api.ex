@@ -11,6 +11,17 @@ defmodule ReqLLM.Providers.OpenAI.ImagesAPI do
 
   @behaviour ReqLLM.Providers.OpenAI.API
 
+  @doc "Builds a Finch request for an OpenAI image generation stream."
+  @impl true
+  def attach_stream(model, context, opts, finch_name) do
+    ReqLLM.Providers.OpenAI.attach_stream(
+      model,
+      context,
+      Keyword.put(opts, :operation, :image),
+      finch_name
+    )
+  end
+
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response
   alias ReqLLM.Images.OpenAICompatible

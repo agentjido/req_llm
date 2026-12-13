@@ -10,15 +10,16 @@ ReqLLM includes these main Mix tasks:
 |------|-------|--------------|---------|
 | `mix req_llm.doctor` | — | Library | Diagnose installation and runtime configuration without provider calls |
 | `mix req_llm.gen` | `mix llm` | Library | Generate text/objects from the command line |
-| `mix req_llm.model_compat` | `mix mc` | Maintainer (`:dev`/`:test`) | Validate model coverage with fixtures |
-| `mix req_llm.model_support` | — | Maintainer (`:dev`/`:test`) | Inspect and verify evidence-derived support tiers |
-| `mix req_llm.provider_drift` | — | Maintainer (`:dev`/`:test`) | Run bounded, read-only live anchor verification |
+| `mix req_llm.model_compat` | `mix mc` | Maintainer | Validate model coverage with fixtures |
+| `mix req_llm.model_support` | — | Maintainer | Inspect and verify evidence-derived support tiers |
+| `mix req_llm.provider_drift` | — | Maintainer | Run bounded, read-only live anchor verification |
+| `mix req_llm.migration_audit` | — | Library | [Check V1 application source](v2-migration-audit.md) |
 
-> **Note:** Maintainer tasks (`req_llm.model_compat`, `req_llm.model_support`,
-> `req_llm.provider_drift`, `req_llm.billing`, and `test.livebooks`) and their
-> supporting `ReqLLM.Compatibility.*` modules live in `maintainer/lib/` and are
-> compiled only in `:dev` and `:test` inside the `req_llm` repository. They are
-> not included in the published Hex package.
+The package includes the V1 maintainer tasks and the shared
+`ReqLLM.Compatibility` modules. A task can still need repository files.
+Use the checkout for billing tests, recordings and Livebooks. The billing
+command needs the test support modules. Check local fixtures before you
+run a command that can send requests to a provider.
 
 ## mix req_llm.doctor
 

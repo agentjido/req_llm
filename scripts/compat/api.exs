@@ -9,7 +9,14 @@ defmodule V1ReleaseAPITest do
   setup_all do
     [reference, candidate, report] = System.argv()
     v1 = reference |> V1API.inventory() |> V1API.public()
-    v2 = V1API.inventory(candidate)
+    v2 = V1API.packaged_inventory(candidate)
+
+    assert map_size(v2) > 0,
+           "No package declarations. Check the extracted source and build paths."
+
+    assert File.read!(Path.join(reference, "priv/deprecations.json")) ==
+             File.read!(Path.join(candidate, "pkg/priv/deprecations.json"))
+
     exceptions = Map.new(V1API.exceptions())
     {:ok, v1: v1, v2: v2, exceptions: exceptions, report: report}
   end

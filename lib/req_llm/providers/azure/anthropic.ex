@@ -184,7 +184,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
     AdapterHelpers.decode_platform_response(body, model_id, opts, false)
   end
 
-  @doc false
+  @doc "Returns the initial state for decoding an Anthropic stream on Azure."
   defdelegate init_stream_state(), to: Anthropic.Response
 
   @doc """

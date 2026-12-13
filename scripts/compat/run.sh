@@ -30,10 +30,18 @@ build_reference "$tag"
 if [[ "${1:-}" == api ]]; then
   mix compile --warnings-as-errors
   for dir in "$out/$tag" "$root"; do
-    (cd "$dir" && elixir -pa '_build/test/lib/*/ebin' \
-      -e 'ExUnit.start(); Code.require_file(hd(System.argv()))' "$root/test/contracts/v1_provider_alias_test.exs")
+    (
+      cd "$dir"
+      env -i PATH="$PATH" HOME="$HOME" LIVE=false REQ_LLM_FIXTURES_MODE=replay ERL_FLAGS="${ERL_FLAGS:-+S 4:4}" \
+        elixir -pa '_build/test/lib/*/ebin' -e '
+          Application.put_env(:req_llm, :load_dotenv, false)
+          {:ok, _} = Application.ensure_all_started(:req_llm)
+          ExUnit.start()
+          Enum.each(System.argv(), &Code.require_file/1)
+        ' "$root/test/contracts/v1_provider_alias_test.exs" "$root/test/req_llm/v1_finch_test.exs" "$root/test/req_llm/migration_test.exs"
+    )
   done
-  exec elixir scripts/compat/api.exs "$out/$tag" "$root" "$out/api-differences.tsv"
+  exec bash scripts/compat/package.sh "$out/$tag" "$out/api-differences.tsv"
 fi
 build_reference "$main"
 mix compile --warnings-as-errors

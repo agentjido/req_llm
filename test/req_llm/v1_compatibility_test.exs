@@ -58,6 +58,15 @@ defmodule ReqLLM.V1CompatibilityTest do
     end
   end
 
+  test "Finch option helpers read a native V2 request" do
+    request = ReqLLM.HTTP.Request.new(options: %{finch: [name: :pool, pool_timeout: 5]})
+    assert Defaults.finch_option(request) == [finch: [name: :pool, pool_timeout: 5]]
+
+    assert Defaults.finch_option(request, pool_timeout: 20) == [
+             finch: [name: :pool, pool_timeout: 20]
+           ]
+  end
+
   test "legacy HTTP options reach the provider without a second copy" do
     http = [receive_timeout: 4321, pool_timeout: 5678, headers: [{"x-team", "search"}]]
     model = ReqLLM.model!(@model)

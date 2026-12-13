@@ -54,13 +54,18 @@ By default, it retains up to 16 MiB (`:schema_cache_max_bytes`) and 512 entries
 ```elixir
 config :req_llm,
   schema_cache_max_bytes: 16 * 1024 * 1024,
-  schema_cache_max_entries: 512
+  schema_cache_max_entries: 512,
+  schema_cache_eviction_strategy: ReqLLM.Schema.EvictionStrategy.FIFO
 ```
 
-When either limit is reached (or after inserting an entry that pushes the table
-over `:schema_cache_max_bytes`), ReqLLM clears the cache table. A
-`:schema_cache_max_bytes` value of `0` keeps compiled validators for the active
-validation call without retaining them in the cache.
+When the entry limit is reached, the next cache miss clears the table
+before insertion. When memory exceeds the byte limit, ReqLLM removes
+entries until the table fits. The default FIFO strategy removes the oldest
+entry first. Set `:schema_cache_eviction_strategy` to
+`ReqLLM.Schema.EvictionStrategy.LRU` to remove the least recently used
+entry first. A custom strategy must implement `ReqLLM.Schema.EvictionStrategy`.
+If it fails or selects an unknown entry, ReqLLM uses FIFO and logs a warning.
+Set `:schema_cache_max_bytes` to `0` to keep validators for the active call only.
 
 ## Canonical Reasoning Options
 

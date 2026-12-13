@@ -33,5 +33,9 @@ defmodule ReqLLM.Providers.OpenAI.API do
   @callback attach_websocket_stream(LLMDB.Model.t(), ReqLLM.Context.t(), keyword()) ::
               {:ok, map()} | {:error, Exception.t()}
 
-  @optional_callbacks path: 1, attach_websocket_stream: 3
+  @doc "Builds a Finch request for an HTTP stream without sending it."
+  @callback attach_stream(LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+              {:ok, Finch.Request.t()} | {:error, term()}
+
+  @optional_callbacks attach_stream: 4, path: 1, attach_websocket_stream: 3
 end

@@ -50,6 +50,7 @@ defmodule ReqLLM.MixProject do
           "guides/image-generation.livemd",
           "guides/livebook-model-picker.livemd",
           "guides/mix-tasks.md",
+          "guides/v2-migration-audit.md",
           "guides/fixture-testing.md",
           "guides/adding_a_provider.md",
           "guides/provider-extension-decision.md",
@@ -109,6 +110,7 @@ defmodule ReqLLM.MixProject do
           ],
           "Development & Testing": [
             "guides/mix-tasks.md",
+            "guides/v2-migration-audit.md",
             "guides/fixture-testing.md",
             "guides/adding_a_provider.md",
             "guides/provider-extension-decision.md"
@@ -216,8 +218,7 @@ defmodule ReqLLM.MixProject do
   end
 
   defp elixirc_paths(:test), do: ["lib", "maintainer/lib", "test/support"]
-  defp elixirc_paths(:dev), do: ["lib", "maintainer/lib"]
-  defp elixirc_paths(_), do: ["lib"]
+  defp elixirc_paths(_), do: ["lib", "maintainer/lib"]
 
   # Run "mix help compile.app" to learn about applications.
   def application do
@@ -280,7 +281,7 @@ defmodule ReqLLM.MixProject do
         "Website" => "https://agentjido.xyz"
       },
       files:
-        ~w(lib mix.exs LICENSE README.md COMPATIBILITY.md CHANGELOG.md CONTRIBUTING.md AGENTS.md usage-rules.md guides .formatter.exs)
+        ~w(lib maintainer/lib priv/deprecations.json mix.exs LICENSE README.md COMPATIBILITY.md CHANGELOG.md CONTRIBUTING.md AGENTS.md usage-rules.md guides .formatter.exs)
     ]
   end
 

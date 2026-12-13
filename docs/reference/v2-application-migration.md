@@ -234,15 +234,15 @@ return the same output twice.
 - Keep existing `:stream_pool_size`, `:stream_pool_count` and
   `:stream_pool_protocols` settings. V2 accepts them. The corresponding
   `:http_pool_*` settings take precedence.
-- V1 supported `schema_cache_eviction_strategy: ReqLLM.Schema.EvictionStrategy.LRU`.
-  V2 uses size and entry limits and clears the cache. The default entry limit
-  is 512. There is no equivalent LRU setting. Review the workload before
-  removing an explicit strategy or its implementation.
-- Run `mix req_llm.migration_audit` on V1.32 before the upgrade if available.
-  It misses changes introduced by the Finch migration. V2 removes this task
-  and `ReqLLM.Migration`. Check CI for billing, model compatibility, model
-  support, provider drift and Livebook tasks. V2 keeps those in the maintainer
-  checkout only. Preserve CI coverage when replacing a task.
+- V2 accepts the V1 FIFO, LRU and custom schema eviction strategies for
+  the byte limit. The separate entry limit still resets the cache at the
+  next insertion. See [cache settings](../../guides/configuration.md#json-schema-validator-cache).
+- Run [the migration audit](../../guides/v2-migration-audit.md) on either
+  version. It uses the V1.32.0 ledger. Test transport changes separately.
+  V2 includes the compatibility modules and Mix tasks. Billing and some
+  other tasks still require repository files or test support.
+- Applications can implement `ReqLLM.Telemetry.RequestSource` for their own
+  types. The V2 package has no implementation for a Req request.
 
 ### Custom providers
 
@@ -252,15 +252,20 @@ from `use ReqLLM.Provider` before adding overrides.
 | V1 provider code | V2 candidate contract |
 | --- | --- |
 | `prepare_request/4` returns `{:ok, %Req.Request{}}` | Return `{:ok, %ReqLLM.HTTP.Request{}}` for both paths. Check `opts[:stream]`. |
-| `attach/3`, `encode_body/1`, `attach_stream/4` | Move request setup into preparation. Preserve authentication, headers and stream settings. |
+| `attach/3`, `encode_body/1` | Move request setup into preparation. Preserve authentication, headers and stream settings. |
 | `build_body(request)` | `build_body(operation, model, input, opts)` |
 | `decode_response({req, resp})` returns `{req, resp}` on success | `decode_response(req, resp)` returns `{:ok, decoded}` or `{:error, exception}` |
 | `Defaults.default_decode_response({req, resp})` | `Defaults.default_decode_response(req, resp)` with the new HTTP structs |
 
-Review direct calls to provider defaults, response builders, `Provider.Options`,
-`ReqLLM.Step.*` and `Streaming.Retry`. The experimental Cloudflare Workers AI
-`Clairic.extract/3,4` module is absent. Flag it for an explicit product decision.
-Do not substitute a different model. Check a custom provider with recorded
+The direct streaming builder `attach_stream/4` returns a Finch request.
+V2 uses `prepare_request/4` to run its own streams. A custom override of
+the old builder alone does not change that path. Verify authentication,
+headers and paths on a real application boundary. Check direct calls to
+`ReqLLM.Step.*` against the [open release decisions](../plans/v2-api-compatibility.md).
+The Finch retry helper and experimental `CloudflareWorkersAI.Clairic.extract/3,4`
+are available. For Clairic tests, use `:http_options` with a Finch adapter.
+
+Check a custom provider with recorded
 buffered success, HTTP error, streamed success and interrupted stream cases.
 
 ## Verify the application

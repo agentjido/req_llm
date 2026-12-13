@@ -12,6 +12,7 @@ last-reviewed: 2026-12-12
 - **Package metadata:** `mix.exs` version `2.0.0`, Elixir `~> 1.15`, `telemetry ~> 1.0`, `llm_db >= 2026.11.4 and < 2028.0.0` (locked `2026.11.6`), `zoi ~> 0.19.0 or ~> 0.20.0`.
 - **Current state:** Core consolidation steps (`V2-00` through `V2-19C`), the `roadmap/llmdb-calver-2027` merge (`0f492d4b`), Stage 2 pre-RC fixes (`B1`, `SD1`, `H13`, `H1`–`H3`, `1.33.0`, `SD6` and retired-model coverage quarantine), Wave 2 hardening (`N1`–`N5`, `RequestPlan` consolidation and plan-time `execution`, V2-18 finish-reason and error centralization, V2-13D stream/WebSocket capture and `H13` live billing capture redaction, 0 ExDoc warnings, LLMDB 2027 test compatibility), `B2` fix (`eac38279`), the full offline **G6** gate, and independent full-diff plus compiled parity verification (**APPROVED**, 0 blocking, 0 non-blocking) are complete on `release/v2`. Owner decisions **O1–O6** are resolved for that baseline.
 - **2.0.0 candidate** — [Draft PR #1337](https://github.com/agentjido/req_llm/pull/1337) contains the Finch changes. The [application checks](../reference/v2-compatibility-matrix/application.md) cover 399 V1 signatures. The [full API check](../reference/v2-compatibility-matrix/public-api-invariant.md) still fails. The earlier offline approval applies only to its original baseline.
+- The [local compatibility review](v2-api-compatibility.md) resolves 186 of 383 differences. The other 197 remain open. Keep the Finch dependency check and the 25 deprecated exceptions unchanged.
 
 ## 2. Authority, grants, and product boundary
 
