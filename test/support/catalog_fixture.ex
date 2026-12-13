@@ -4,7 +4,8 @@ defmodule ReqLLM.Test.CatalogFixture do
   import ExUnit.Callbacks, only: [on_exit: 1]
 
   def installed_models? do
-    function_exported?(LLMDB, :loaded_catalog_revision, 0)
+    Code.ensure_loaded?(LLMDB) and function_exported?(LLMDB, :loaded_catalog_revision, 0) and
+      not function_exported?(LLMDB, :load, 1)
   end
 
   def install!(app, models) when is_atom(app) do

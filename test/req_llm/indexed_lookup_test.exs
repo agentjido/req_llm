@@ -3,6 +3,18 @@ defmodule ReqLLM.IndexedLookupTest do
 
   import ExUnit.CaptureIO
 
+  test "catalog fixtures can add an offer after the application preloads the catalog" do
+    id = "req-llm-preload-fixture"
+    assert {:error, _} = LLMDB.model(:openai, id)
+
+    ReqLLM.Test.CatalogFixture.install!(:req_llm_preload_fixture, [
+      %{provider: :openai, id: id, provider_model_id: "wire-id"}
+    ])
+
+    assert {:ok, %LLMDB.Model{id: ^id, provider_model_id: "wire-id"}} =
+             LLMDB.model(:openai, id)
+  end
+
   test "resolves model.json definitions with explicit provider_model_id through ReqLLM" do
     attrs = %{
       id: "example/new-model",
