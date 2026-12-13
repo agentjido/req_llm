@@ -24,9 +24,11 @@ remain under `../guides/` because the package and HexDocs use those paths.
   shared provider rules and the behavior and coverage checks for 60 rounds.
 - [V2 architecture guide](reference/v2-architecture.html) explains request planning, provider routes and stream processing with interactive examples.
 - [V2 compatibility matrix](reference/v2-compatibility-matrix/README.md) maps
-  each protected contract to its test in `test/contracts/`.
+  each protected contract to its test in `test/contracts/`. See the
+  [V1.32 application results](reference/v2-compatibility-matrix/application.md)
+  and the [public API rule](reference/v2-compatibility-matrix/public-api-invariant.md).
 - [V2 application migration](reference/v2-application-migration.md) gives a coding
-  agent prompt, before and after examples, and proposed compatibility changes.
+  agent prompt, before and after examples, and remaining migration work.
 
 ## Fixed-path project documents
 

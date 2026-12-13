@@ -13,6 +13,21 @@ mix test --only "contract:provider_extension"
 mix test --only "host_contract:true"
 ```
 
+## V1.32 application checks
+
+[The API manifest](v1_application_api.txt) covers 399 function signatures
+in 31 modules. [The export test](v1_application_api_test.exs) checks that
+each function and every [replacement](v1_deprecated.txt) remains public.
+The [alias tests](v1_provider_alias_test.exs) cover usage and provider
+options. The [application tests](../req_llm/v1_compatibility_test.exs)
+check the restored functions, provider wrappers, HTTP configuration, mock
+rejection and stream completion. These tests run with the default suite.
+
+Run `bash scripts/compat/run.sh api` for the full declaration check against
+the V1.32.0 tag. It fails on unresolved differences. See the
+[cross-version checks](../../scripts/compat/README.md) for the report,
+recorded response comparisons and local HTTP tests.
+
 ## V2 compatibility contracts
 
 The V2 architecture consolidation added contract files for model input and

@@ -17,6 +17,7 @@ The inbox contains one unprocessed item:
 
 | Source | Destination | Intake date | Status | Notes |
 | --- | --- | --- | --- | --- |
+| V1.32.0 and V2 API tests | [Public API rule](../reference/v2-compatibility-matrix/public-api-invariant.md) and [application results](../reference/v2-compatibility-matrix/application.md) | 2026-12-12 | placed | The 399 application signatures pass. The full release check still fails. |
 | V2 source review and offline checks | [Library coverage](../plans/v2-unit-coverage.md) | 2026-12-12 | placed | Includes the unit coverage calculation and results for the local V2 changes. |
 | V2 provider code and offline comparisons | [Provider simplification](../plans/v2-provider-architecture.md) | 2026-12-12 | complete | Checked the changes against local commit `ac648e89`. See the reviews at rounds 20, 40 and 60. |
 | V2 test review and offline measurements | [Test consolidation](../plans/v2-test-consolidation.md) | 2026-12-12 | complete | Completed 100 core rounds and five reserve items. See the closing comparison and open stream finding. |

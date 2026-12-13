@@ -15,6 +15,14 @@ A contract test describes what the code does today. It does not describe what
 the code must do. A V2 migration step must keep each contract test green
 without a change to the test.
 
+## Application upgrade
+
+The [public API invariant](public-api-invariant.md) defines the release
+test and lists each exception for a deprecated function.
+
+The [V1 application check](application.md) records the candidate API,
+the cross-version comparisons and the remaining migration work.
+
 ## Pages
 
 | Page | Contract area | Test file | Tests |

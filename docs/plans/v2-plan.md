@@ -1,7 +1,7 @@
 ---
 title: ReqLLM V2 scope and execution plan
 status: active
-last-reviewed: 2026-12-11
+last-reviewed: 2026-12-12
 ---
 
 # ReqLLM V2 scope and execution plan
@@ -11,7 +11,7 @@ last-reviewed: 2026-12-11
 - **Branch and base:** `release/v2` includes `origin/main` through `cfae953f` (catalog gateway transcription).
 - **Package metadata:** `mix.exs` version `2.0.0`, Elixir `~> 1.15`, `telemetry ~> 1.0`, `llm_db >= 2026.11.4 and < 2028.0.0` (locked `2026.11.6`), `zoi ~> 0.19.0 or ~> 0.20.0`.
 - **Current state:** Core consolidation steps (`V2-00` through `V2-19C`), the `roadmap/llmdb-calver-2027` merge (`0f492d4b`), Stage 2 pre-RC fixes (`B1`, `SD1`, `H13`, `H1`–`H3`, `1.33.0`, `SD6` and retired-model coverage quarantine), Wave 2 hardening (`N1`–`N5`, `RequestPlan` consolidation and plan-time `execution`, V2-18 finish-reason and error centralization, V2-13D stream/WebSocket capture and `H13` live billing capture redaction, 0 ExDoc warnings, LLMDB 2027 test compatibility), `B2` fix (`eac38279`), the full offline **G6** gate, and independent full-diff plus compiled parity verification (**APPROVED**, 0 blocking, 0 non-blocking) are complete on `release/v2`. Owner decisions **O1–O6** are resolved for that baseline.
-- **2.0.0 candidate:** The Finch transport and provider extension changes follow the offline baseline above. Run the release checks on the new candidate. The release still requires a draft PR for GitHub CI, release note review, and final **G6** approval.
+- **2.0.0 candidate** — [Draft PR #1337](https://github.com/agentjido/req_llm/pull/1337) contains the Finch changes. The [application checks](../reference/v2-compatibility-matrix/application.md) cover 399 V1 signatures. The [full API check](../reference/v2-compatibility-matrix/public-api-invariant.md) still fails. The earlier offline approval applies only to its original baseline.
 
 ## 2. Authority, grants, and product boundary
 
@@ -20,7 +20,7 @@ last-reviewed: 2026-12-11
 1. Current ReqLLM code and tests define implemented behavior.
 2. [`COMPATIBILITY.md`](../../COMPATIBILITY.md) defines protected V1 public, value, streaming, provider, telemetry, and host contracts.
 3. This document (`docs/plans/v2-plan.md`) is the single authoritative plan for V2 direction, scope, architecture, execution, status, and release readiness.
-4. The V1 deprecation file and migration audit were removed from the V2 candidate. The V2-01F ledger records their earlier status. All 15 deprecations and 4 migration checks are `v2_scope: "unapproved"` and `actionable: false` for V2 (V2-01F, `2f3c8744`).
+4. V2-01F records the ledger at `2f3c8744`. The current [exception list](../../test/contracts/v1_deprecated.txt) names exactly 25 deprecated V1.32.0 signatures and their replacements. The release check verifies these against the tag. A migration warning grants no additional exception.
 5. Closed [GitHub issue #830](https://github.com/agentjido/req_llm/issues/830) (closed 2026-10-12) records a superseded V2 breaking scope.
 6. [`mikehostetler/reqllm_next`](https://github.com/mikehostetler/reqllm_next) (branch `main`, 2026-04-03) supplies non-authoritative prototype ideas only.
 
@@ -44,18 +44,18 @@ ReqLLM owns one model interaction: resolve and validate a model, translate optio
 
 ## 3. Direction and scope
 
-ReqLLM V2 is an **architecture consolidation release behind a stable public compatibility shell**. Internal code may change substantially to establish one planning, execution, and normalization path, while documented V1 public APIs and observable behavior remain compatible. V2 is not a rewrite and not a port of `reqllm_next`.
+ReqLLM V2 consolidates the library behind the V1 public API. The release target is an upgrade that needs only a dependency change for users of protected contracts. Keep the differences from this target visible until each one has a test and a resolution.
 
 ### Compatibility shell
 
-Every protected surface in [`COMPATIBILITY.md`](../../COMPATIBILITY.md) remains stable in V2:
+V2 must preserve the following [protected contracts](../../COMPATIBILITY.md), except for the [listed deprecated signatures](../../test/contracts/v1_deprecated.txt).
 
 - documented facade and operation functions, arities, bang variants, defaults, and return tuples;
 - all supported model input forms (`"provider:model"` strings, tuples, full plain maps, `%LLMDB.Model{}`) without requiring catalog membership when routing metadata is sufficient, plus `ReqLLM.Router`;
 - all operation families (text, object, embedding, image, speech, transcription, rerank, OCR, video, compaction, evaluation) and all current providers, wrapper platforms (Azure, Google Vertex, Amazon Bedrock, OpenRouter), and custom providers;
-- flat and namespaced `provider_options`, current structured-output validation defaults, and deprecated APIs;
+- flat and namespaced `provider_options` and current structured-output validation defaults;
 - public struct shapes, defaults, equality, `Inspect`, JSON encoding, errors, telemetry contracts, and streaming chunk order, projections (`events/1`, `tokens/1`, etc.), cancellation, and terminal behavior; and
-- `ReqLLM.Provider` and `ReqLLM.Provider.Defaults` callbacks, helpers, macro, registration, and option precedence (preserved through delegates).
+- `ReqLLM.Provider` and `ReqLLM.Provider.Defaults` callbacks, helpers, macro, registration, and option precedence.
 
 No public contract leaves this compatibility shell without a separate accepted owner decision.
 
@@ -72,8 +72,8 @@ No public contract leaves this compatibility shell without a separate accepted o
 
 ### Excludes
 
-- Any public function, input, output, option, callback, struct, or default change or removal.
-- Removal of deprecated bang streaming functions, rejection of flat provider options, strict structured-output validation as default, or canonical events as the default raw stream.
+- Any additional incompatible change to a public contract.
+- Rejection of flat provider options, strict structured-output validation as default, or canonical events as the default raw stream.
 - Replacement of `ReqLLM.Provider`, a Spark DSL or compile-time provider manifest, opaque `Context` storage, or a second runtime.
 - Reduced provider, operation, model-input, or wrapper-platform support.
 - LLMDB or LLMCatalog changes, new runtime dependencies, or Elixir version increases based only on `reqllm_next`.
@@ -222,7 +222,7 @@ Hold the affected Task and report to the owner when: a check requires a public c
 | G3 | After `V2-06` and `V2-07` | Wrapper platform and custom provider compatibility. | **Waived** by 2026-12-10 owner instruction (contracts green; no separate second-Opus verifier verdict recorded). |
 | G4 | After each `V2-09` family | Buffered/streamed reduction parity per family. | **Waived** by 2026-12-10 owner instruction (fixtures green; no separate second-Opus verifier verdict recorded). |
 | G5 | Before `V2-11` | Approved list of old paths to remove. | **Waived** by 2026-12-10 owner instruction; V2-11 removed only verified dead/exact-duplicate code. |
-| G6 | Before release (`V2-12`) | Complete compatibility matrix, O1–O6, and release decision. | **Open (offline ready).** O1–O6 resolved, Wave 2 + `B2` complete, offline gate green at `eac38279` (0 ExDoc warnings, 0 failures on both locked `2026.11.6` and local `llmdb` 2027), independent full-diff + compiled parity review **APPROVED**. Waiting for owner push/PR grant for CI, release notes review, and final release sign-off. |
+| G6 | Before release (`V2-12`) | Complete compatibility matrix, O1–O6, and release decision. | **Open.** The earlier offline checks passed at `eac38279`. Resolve the V1.32.0 API differences, verify the current candidate, review release notes and obtain release approval. |
 
 ## 7. Step and progress ledger
 
@@ -369,7 +369,9 @@ Zero coverage failures on `eac38279` come from quarantining unrecorded/retired t
 - [x] Full offline gate passes on `eac38279` (`Elixir 1.20.5` / `Erlang/OTP 29 [erts-17.1.1]`): `mix test` (7,176 passed ×2), `mix quality`, `MIX_ENV=prod mix compile --warnings-as-errors`, `mix docs -f html -f markdown` (**0 warnings**), `mix hex.build --unpack` (419 files, 0 test files), coverage replay (207 passed, 18 skipped, 0 failed), and isolated local `llmdb` 2027 integration run (7,139 passed / 0 failed; coverage 170 passed / 0 failed).
 - [x] Independent full-diff, Stage 2 delta, Wave 2 + `B2` review, and automated compiled parity verification (`56a74261..eac38279`, 350 modules) completed: **APPROVED** (0 blocking, 0 non-blocking).
 - [x] Set the package version to `2.0.0` in `mix.exs` as specified in **O2**.
-- [ ] With PR authorization, open a draft PR and pass `.github/workflows/ci.yml` across the supported Elixir/OTP matrix (`~> 1.15`).
+- [x] Open [draft PR #1337](https://github.com/agentjido/req_llm/pull/1337).
+- [ ] Pass `bash scripts/compat/run.sh api` against the V1.32.0 tag and verify the [behavior comparisons](../../scripts/compat/README.md).
+- [ ] Pass `.github/workflows/ci.yml` on the final candidate.
 - [ ] Owner reviews release notes (documenting preserved public contracts, internal architecture changes, quarantined coverage tests, residual risks, and classifying `991ea75d` as an internal V2 restoration rather than a V1 bug fix) and records final **G6** sign-off.
 
 ## 10. Defect register (`H1`–`H13` and matrix suspected defects)
@@ -410,7 +412,7 @@ These items are pre-existing V1 behaviors or housekeeping defects discovered dur
 | --- | --- | --- | --- |
 | R-Version | Version requirements that accept only ReqLLM 1.x exclude `2.0.0`. | Accepted in O2 | State the major version change and the preserved API in the release notes. |
 | R-LLMDB | `mix.exs` permits `llm_db >= 2026.11.4 and < 2028.0.0`, while `mix.lock` stays on `2026.11.6` until `llmdb` 2027 is published upstream. | Low | Local scratch integration against `llmdb` 2027 (`05cbb82`) passed **7,139 / 0 failed** and coverage **170 / 0 failed** after Wave 2 test-pin fixes (`1ac5693b`, `4fb7dc05`); local evidence only — re-verify once published `llmdb` 2027 releases, and re-merge `origin/main` if `main` advances past `56a74261`. |
-| R-CI | `.github/workflows/ci.yml` runs only on `pull_request`, `merge_group`, and `push` to `main`. Pushing `release/v2` alone runs no CI. | High | Open a draft PR (with owner grant) to run full CI across the Elixir `~> 1.15` matrix before G6. |
+| R-CI | Branch pushes alone do not start CI on `release/v2`. | High | Check the exact PR head and its CI results before G6. |
 | R-Verification | Intermediate gates G3–G5 were waived by owner instruction. | Mitigated | Independent full-diff (`56a74261..514ecf5e`), Stage 2 delta, Wave 2 + `B2` (`41a82a26..eac38279`), and automated compiled parity verification (350 modules) completed: **APPROVED** (0 blocking, 0 non-blocking). |
 | R-Contract-Coverage | V2-01 contract suites focus on `:chat`. Non-chat operations (embedding, image, speech, transcription, rerank, OCR, video, compaction, evaluation), WebSocket/in-process transports, parallel tools, media parts, and cloud credential flows rely on smaller unit suites and coverage replay. | Medium | Track as explicit residual risk in release notes; expand contracts in post-release work. |
 | R-Privacy | Default buffered telemetry (`SD1`), billing capture/transcripts (`H13`), and live `test/support/billing/capture.ex:21` raw-header writes are fixed (`b7eac61d`, `e999401c`, `af379419`). | Mitigated | Protected by contract tests (`telemetry_contract_test.exs`) and 14-header redaction tests (`fixture_capture_equality_test.exs`). |
@@ -420,7 +422,7 @@ These items are pre-existing V1 behaviors or housekeeping defects discovered dur
 
 ## 12. Owner decisions (`O1`–`O6` — resolved 2026-12-10)
 
-The project owner resolved **O1–O6** on 2026-12-10 (local commits and merges only; no push, PR, tag, publication, or live APIs). Only final **G6** release sign-off and push/PR authorization remain open.
+The project owner resolved **O1–O6** on 2026-12-10 for the consolidation baseline. The current candidate still needs the release checks and final **G6** approval.
 
 | ID | Decision | Resolution (2026-12-10) | Consequence |
 | --- | --- | --- | --- |
@@ -435,13 +437,13 @@ The project owner resolved **O1–O6** on 2026-12-10 (local commits and merges o
 
 These items are explicitly excluded from V2 and require a separate owner decision and scope:
 
-- Any public removal or default change from historical issue #830 (bang streaming removal, canonical events as raw stream, provider behavior replacement, rejecting flat `provider_options`, strict structured-output default).
+- Other public changes from historical issue #830 (canonical events as raw stream, provider behavior replacement, rejecting flat `provider_options`, strict structured-output default).
 - A new public provider extension contract, compile-time provider manifest, or Spark DSL (see [provider extension decision](../../guides/provider-extension-decision.md)).
 - Opaque `Context` storage changes or provider/operation support reductions.
 - Hiding internal modules from documentation.
 - Moving the OpenTelemetry bridge, Kino widgets, or maintainer tools into separate packages.
 - Serving thin providers solely from LLMDB data and removing their modules, or moving provider metadata patches from ReqLLM to LLMDB.
-- Removing deprecated functions.
+- Removing any further deprecated functions.
 
 Additive post-V2 ecosystem integration ideas from ReqLLM consumers, Jido V3, and Tune remain unscheduled inbox candidates in [V2 ecosystem hardening ideas](../inbox/2026-11-15-v2-ecosystem-hardening-ideas.md).
 
@@ -449,7 +451,7 @@ Additive post-V2 ecosystem integration ideas from ReqLLM consumers, Jido V3, and
 
 ### Closed GitHub issue #830
 
-[Issue #830](https://github.com/agentjido/req_llm/issues/830) (closed 2026-10-12) proposed five breaking V2 changes (removing bang streaming functions, canonical events as default raw stream, replacing `ReqLLM.Provider`, requiring namespaced provider options, strict structured-output default) and opaque `Context` storage, while rejecting a rewrite, `reqllm_next` port, tuple/map input removal, object helper removal, and an Elixir bump. This plan supersedes that breaking scope: V2 preserves all V1 public APIs and defaults.
+[Issue #830](https://github.com/agentjido/req_llm/issues/830) (closed 2026-10-12) proposed five breaking V2 changes (removing bang streaming functions, canonical events as default raw stream, replacing `ReqLLM.Provider`, requiring namespaced provider options, strict structured-output default) and opaque `Context` storage, while rejecting a rewrite, `reqllm_next` port, tuple/map input removal, object helper removal, and an Elixir bump. The current release rule permits only the listed deprecated removals.
 
 ### `reqllm_next` prototype disposition
 

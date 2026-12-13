@@ -1,7 +1,7 @@
 ---
 title: Migrate an application from ReqLLM 1.x to 2.0
-status: proposal
-last-reviewed: 2026-12-11
+status: candidate
+last-reviewed: 2026-12-12
 ---
 
 # Migrate an application from ReqLLM 1.x to 2.0
@@ -11,9 +11,10 @@ settings should need only a dependency update. A coding agent should be able
 to make routine changes in one pass. It should flag changes that require a
 decision about application behavior.
 
-This guide compares V1.32.0 (`d1acc6d2`) and V1 main (`cfae953f`) with the
-V2 candidate (`bf13684f`). The examples use the candidate API. The
-[recommendations](#decisions-for-reqllm-maintainers) are proposals.
+The [application contract](../../test/contracts/v1_application_api.txt) covers
+399 non-deprecated V1.32.0 function signatures in 31 modules. This includes
+all 83 non-deprecated top-level signatures. V2 removes the four deprecated
+streaming bang signatures. Check provider extensions separately.
 
 ## Copy this prompt into your coding agent
 
@@ -56,27 +57,24 @@ output validation policy. Do not add `output_validation: :strict` during migrati
 
 ### Ordinary HTTP options
 
-**Before**
+Both calls are valid. Keep the existing V1 key to minimize changes.
 
 ```elixir
-ReqLLM.generate_text(model, prompt,
-  req_http_options: [headers: [{"x-team", "search"}], receive_timeout: 60_000]
-)
+opts = [headers: [{"x-team", "search"}], receive_timeout: 60_000]
+ReqLLM.generate_text(model, prompt, req_http_options: opts)
 ```
 
-**After**
+For new code, use the V2 name.
 
 ```elixir
-ReqLLM.generate_text(model, prompt,
-  http_options: [headers: [{"x-team", "search"}], receive_timeout: 60_000]
-)
+ReqLLM.generate_text(model, prompt, http_options: opts)
 ```
 
-V2 rejects `:req_http_options` on the normal generation path. Check shared
-option builders, other operations and config files. Change only options passed
-to ReqLLM. Keep the timeout units and header values. Check the resulting request.
-If both keys exist, resolve precedence before merging them. Check custom Req
-steps, retry functions, adapters and proxy settings individually.
+Pass one key per call. The V1 alias accepts a keyword list or an atom-keyed
+map. It supports `:headers`, `:connect_options`, `:inet6`, `:pool_max_idle_time`,
+`:finch`, `:receive_timeout`, `:pool_timeout`, `:request_timeout`, `:total_timeout`
+and `:max_retries`. Check Req middleware, adapter functions and retry
+callbacks individually. The V1 alias rejects unsupported keys.
 
 ### Buffered tests
 
@@ -113,10 +111,9 @@ response assertions. Port request checks from the Plug connection to
 `ReqLLM.HTTP.Request`. Use a dummy credential and block external network access
 during the test.
 
-**Do not rename the outer key and leave `:plug` inside it.** The candidate can
-accept that option and dispatch through Finch when no adapter is present.
-`ReqLLM.HTTP.Test` is in the repository's test support files. The Hex package
-does not include it.
+V2 rejects `:plug` before generation dispatch under either key. Use an
+adapter even when the old test used only a single Plug function.
+`ReqLLM.HTTP.Test` is repository test support. The Hex package excludes it.
 
 Streaming adapters have a different interface. A function receives
 `request, state, emit`. A module implements `stream(request, arg, state, emit)`.
@@ -209,34 +206,22 @@ For incremental object handling, preserve the chunk processing logic.
 
 ### Response and context helpers
 
-Check the input type first. A V1 `%ReqLLM.Response{}` with a stream field
-differs from a `%ReqLLM.StreamResponse{}`. Changing the module name alone
-can cause a function clause error.
+Keep these calls in V1 applications. The V2 candidate supports them.
 
-| V1 call | V2 candidate action |
+| Existing call | Behavior to verify |
 | --- | --- |
-| `Response.text_stream(response)` | If the producer now returns a StreamResponse, use `StreamResponse.tokens(stream)`. For a legacy response, preserve the empty-stream case and project content chunks. |
-| `Response.object_stream(response)` | Preserve the lazy filter below if the caller expects individual tool arguments. |
-| `Response.join_stream(response)` | For a StreamResponse, use `StreamResponse.to_response(stream)`. For an already buffered response, retain `{:ok, response}`. |
-| `Response.Stream.join(chunks, response)` | Review the original merge of response fields, usage, metadata and errors. No direct equivalent. |
-| `Response.decode_object_stream(raw, model, schema)` | V1.32 ignored the schema. Use `Response.decode_response(raw, model)` for the same delegation. Check provider decoding with a fixture. |
-| `Response.decode_object(raw, model, schema)` | Retain extraction of the `structured_output` tool call, schema validation and the original error results. Decoding alone omits validation. |
-| `Context.wrap(ctx, model)` | Pass `ctx` directly only if the provider has no custom `wrap_context/1`. Review custom wrappers. |
-| `ReqLLM.ParamTransform.apply(opts, steps)` | No direct replacement. Preserve transformed options, rule order and warning order. |
+| `Response.text_stream/1`, `Response.object_stream/1` | The enumerable stays lazy. A buffered response yields an empty list. |
+| `Response.join_stream/1`, `Response.Stream.join/2` | The result retains identity, merges usage and reports stream failures. |
+| `Response.decode_object/3` | The function extracts structured tool arguments and validates the schema. |
+| `Response.decode_object_stream/3` | As in V1, the function delegates decoding and ignores the schema. |
+| `Context.wrap/2` | An optional provider wrapper can replace the context. |
+| `ParamTransform.apply/2` | Transformations and warnings retain V1 order. |
 
-For example, replace `Response.object_stream(response)` on a legacy response
-with this expression if the caller must retain the V1 result.
-
-```elixir
-if response.stream? and not is_nil(response.stream) do
-  response.stream
-  |> Stream.filter(&(&1.type == :tool_call))
-  |> Stream.filter(&(&1.name == "structured_output"))
-  |> Stream.map(& &1.arguments)
-else
-  []
-end
-```
+These stream helpers accept a `ReqLLM.Response`. Keep the separate
+`ReqLLM.StreamResponse` API for values returned by `stream_text` and
+`stream_object`. A Google structured stream can now return one synthetic
+output when both the provider and transport signal completion. V1 could
+return the same output twice.
 
 ### Telemetry, configuration and tooling
 
@@ -290,21 +275,12 @@ buffered success, HTTP error, streamed success and interrupted stream cases.
 4. Search again for old calls and configuration. Report unresolved sites by
    file and line. Distinguish a skipped check from a passing check.
 
-## Decisions for ReqLLM maintainers
+## Maintainer checks
 
-**Keep the Finch migration and the removals of deprecated aliases.** Reverse
-changes that force applications to reproduce library logic or can silently
-change execution. These recommendations apply to a future candidate.
-
-| Priority | Decision | Acceptance check |
-| --- | --- | --- |
-| P0 | Reject unsupported `:plug` before dispatch. Ship a small public test adapter or document both adapter interfaces with working fixtures. | A packaged consumer intercepts buffered and streamed requests. An invalid mock fails before any network access. |
-| P0 | Accept `:req_http_options` as a temporary alias for supported options. Normalize once before validation. Reject conflicting values and unsupported Req hooks with a specific error. | Unchanged V1 header, timeout and pool examples work. No Req dependency is needed. |
-| P1 | Restore the six Response helpers, `Context.wrap/2` and `ParamTransform.apply/2` for a transition period. Deprecate them with tested replacements. | V1 fixtures retain empty streams, lazy results, validation errors, wrapper output and warnings. |
-| P1 | Keep the new provider behavior. Publish a V1 provider and its V2 port side by side. Restore transport-independent option helpers where callers would otherwise copy their logic. | A custom provider passes the same fixture tests on both versions. |
-| P1 | Keep Dotenvy and WebSockex optional. Give a clear diagnostic when explicitly requested features lack a dependency. Warn on the removed cache strategy. | A clean consumer can identify the missing dependency or obsolete key without a live call. |
-| P1 | Keep accurate Finch telemetry. Document how to identify buffered calls. Update the V1 audit or provide a standalone source check with the same rules as this guide. | A sample app with each breaking pattern produces actionable file and line findings. |
-| P2 | Keep deprecated streaming, Context, Keys, ToolCall and Meta aliases removed. Keep the maintainer tasks outside the runtime package. | Run the prompt against example V1 applications. Routine changes compile and pass offline. Ambiguous cases are reported. |
+Run the [offline comparison](../../scripts/compat/README.md) on the candidate.
+Keep application tests for custom provider callbacks, mock interception,
+telemetry, billing and configured features. The function list covers names
+and arities. It cannot establish runtime equivalence.
 
 ## Evidence
 

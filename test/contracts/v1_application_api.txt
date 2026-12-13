@@ -1,0 +1,31 @@
+ReqLLM available_models/0 available_models/1 compact_context!/2 compact_context!/3 compact_context/2 compact_context/3 context/1 cosine_similarity/2 embed/2 embed/3 evaluate!/3 evaluate!/4 evaluate/3 evaluate/4 evaluation_models/0 generate_image!/2 generate_image!/3 generate_image/2 generate_image/3 generate_object!/3 generate_object!/4 generate_object/3 generate_object/4 generate_text!/2 generate_text!/3 generate_text/2 generate_text/3 generate_video/2 generate_video/3 get_key/1 json_schema/1 json_schema/2 model!/1 model/1 ocr!/2 ocr!/3 ocr/2 ocr/3 ocr_file!/2 ocr_file!/3 ocr_file/2 ocr_file/3 plan/2 plan/3 provider/1 put_key/2 query_video/2 query_video/3 rerank!/1 rerank!/2 rerank/1 rerank/2 retrieve_video_file/2 retrieve_video_file/3 speak!/2 speak!/3 speak/2 speak/3 speak_detailed!/2 speak_detailed!/3 speak_detailed/2 speak_detailed/3 stream_image!/2 stream_image!/3 stream_image/2 stream_image/3 stream_object/3 stream_object/4 stream_text/2 stream_text/3 tool/1 transcribe!/2 transcribe!/3 transcribe/2 transcribe/3 transcribe_detailed!/2 transcribe_detailed!/3 transcribe_detailed/2 transcribe_detailed/3 upload_video_file/2 upload_video_file/3 wait_video/2 wait_video/3
+ReqLLM.Batch cancel/1 cancel/2 decode_jsonl/2 encode_jsonl/2 encode_jsonl/3 status/1 status/2 submit/3 supported?/1
+ReqLLM.Compaction compact_context!/2 compact_context!/3 compact_context/2 compact_context/3 compacted_message/1 compaction_message?/1 compaction_part?/1 schema/0 trim/1
+ReqLLM.Context append/2 append_tool_exchange/3 assistant/0 assistant/1 assistant/2 build/2 build/3 concat/2 execute_and_append_tools/3 merge_response/2 merge_response/3 new/0 new/1 normalize!/1 normalize!/2 normalize/1 normalize/2 prepend/2 schema/0 system/1 system/2 text/2 text/3 to_list/1 tool_result/2 tool_result/3 tool_result_message/3 tool_result_message/4 user/1 user/2 validate!/1 validate/1 with_image/3 with_image/4 wrap/2
+ReqLLM.Embedding embed/2 embed/3 schema/0 supported_models/0 validate_model/1
+ReqLLM.Evaluation evaluate!/3 evaluate!/4 evaluate/3 evaluate/4 models/0
+ReqLLM.Generation generate_object!/3 generate_object!/4 generate_object/3 generate_object/4 generate_text!/2 generate_text!/3 generate_text/2 generate_text/3 schema/0 stream_object/3 stream_object/4 stream_text/2 stream_text/3
+ReqLLM.Images drop_openai_only_options/2 generate_image/2 generate_image/3 schema/0 stream_image!/2 stream_image!/3 stream_image/2 stream_image/3 supported_models/0 validate_model/1
+ReqLLM.Keys config_key/1 env_var_name/1 get!/1 get!/2 get/1 get/2
+ReqLLM.Message schema/0 valid?/1
+ReqLLM.Message.ContentPart file/2 file/3 file/4 file_id/1 file_id/2 file_id/3 image/1 image/2 image/3 image_url/1 image_url/2 inspect_provider_file/1 owned_file?/1 owned_file_id/2 owned_file_id/3 provider_block/2 provider_block/3 provider_file_reference/1 schema/0 text/1 text/2 thinking/1 thinking/2 valid?/1 video_url/1 video_url/2
+ReqLLM.Message.ReasoningDetails from_openai_compatible/3 from_openai_compatible/4 schema/0 to_openai_compatible/1
+ReqLLM.OCR ocr!/2 ocr!/3 ocr/2 ocr/3 ocr_file!/2 ocr_file!/3 ocr_file/2 ocr_file/3 schema/0 validate_model/1
+ReqLLM.Output array/1 array/2 choice/1 choice/2 json/0 json/1 object/1 object/2 result/2 result/3 text/0
+ReqLLM.ParamTransform apply/2
+ReqLLM.Provider.Options all_generation_keys/0 compose_schema/2 effective_base_url/3 extract_generation_opts/1 extract_provider_options/1 filter_generation_options/2 generation_schema/0 generation_subset_schema/1 merge_with_defaults/2 process!/4 process/4 process_stream!/5 put_model_max_tokens_default/2 put_model_max_tokens_default/3 validate_generation_options/2
+ReqLLM.Rerank rerank!/1 rerank!/2 rerank/1 rerank/2 schema/0 validate_model/1
+ReqLLM.Response annotations/1 call_metadata/1 channel_items/2 channels/1 classify/1 decode_object/3 decode_object_stream/3 decode_response/2 files/1 finish_reason/1 image/1 image_data/1 image_url/1 images/1 join_stream/1 object/1 object_stream/1 ok?/1 output/2 output_items/1 output_result/2 output_result/3 provider_items/1 reasoning_tokens/1 refusals/1 schema/0 sources/1 text/1 text_stream/1 thinking/1 tool_calls/1 unwrap_object/1 unwrap_object/2 usage/1
+ReqLLM.Response.OutputItem channel/1 channels/0 schema/0
+ReqLLM.Response.Stream join/2 summarize/1
+ReqLLM.Router implementation?/1 resolve/2
+ReqLLM.Router.Request new/1 new/2 schema/0
+ReqLLM.Schema apply_property_ordering/1 compile/1 nimble_type_to_json_schema/2 to_anthropic_format/1 to_bedrock_converse_format/1 to_google_format/1 to_json/1 to_openai_format/1 validate/2
+ReqLLM.Speech schema/0 speak!/2 speak!/3 speak/2 speak/3 speak_detailed!/2 speak_detailed!/3 speak_detailed/2 speak_detailed/3
+ReqLLM.StreamChunk content_part/1 content_part/2 meta/1 meta/2 schema/0 text/1 text/2 thinking/1 thinking/2 tool_call/2 tool_call/3 validate!/1 validate/1
+ReqLLM.StreamResponse classify/1 close/1 events/1 extract_tool_calls/1 finish_reason/1 images/1 process_stream/1 process_stream/2 schema/0 text/1 to_response/1 tokens/1 tool_calls/1 usage/1
+ReqLLM.Tool execute/2 new!/1 new/1 provider_options/2 schema/0 to_json_schema/1 to_schema/1 to_schema/2 valid_name?/1 validate_input/2
+ReqLLM.ToolCall args_json/1 args_map/1 args_map/2 async?/1 builtin?/1 execute/2 execute/3 find_args/2 find_args/3 flagged_builtin?/1 from_map/1 from_map/2 matches_name?/2 metadata/1 name/1 new/3 new_builtin/3 provider_native?/1 put_builtin_flag/2 put_metadata/2 resolve/2 resolve/3 schema/0 to_map/1 to_map/2
+ReqLLM.Transcription schema/0 transcribe!/2 transcribe!/3 transcribe/2 transcribe/3 transcribe_detailed!/2 transcribe_detailed!/3 transcribe_detailed/2 transcribe_detailed/3
+ReqLLM.Usage merge/2 normalize/1 zero/1
+ReqLLM.Video generate_video/2 generate_video/3 query_video/2 query_video/3 retrieve_file/2 retrieve_file/3 schema/0 supported_models/0 upload_file/2 upload_file/3 validate_model/1 wait_video/2 wait_video/3
