@@ -29,7 +29,7 @@ defmodule ReqLLM.Providers.Groq do
   use ReqLLM.Provider,
     id: :groq,
     default_base_url: "https://api.groq.com/openai/v1",
-    default_env_key: "GROQ_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3, maybe_put_skip: 4]
 

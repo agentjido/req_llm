@@ -12,8 +12,8 @@ defmodule ReqLLM.Generation.Command do
     model = Keyword.get(opts, :model, default_model())
 
     case validate_model_spec(model) do
-      {:ok, _} ->
-        execute_generation(mode(opts), model, prompt, opts, level)
+      {:ok, resolved} ->
+        execute_generation(mode(opts), model, resolved, prompt, opts, level)
 
       {:error, reason} ->
         handle_validation_error(reason, model)
@@ -31,7 +31,7 @@ defmodule ReqLLM.Generation.Command do
     {if(opts[:json], do: :json, else: :text), if(stream, do: :stream, else: :full)}
   end
 
-  defp execute_generation(mode, model_spec, prompt, opts, log_level) do
+  defp execute_generation(mode, model_spec, model, prompt, opts, log_level) do
     {call_fun, success_handler} = mode_dispatcher(mode)
 
     show_banner(mode, model_spec, prompt, log_level)
@@ -48,10 +48,10 @@ defmodule ReqLLM.Generation.Command do
 
     case apply(call_fun, call_args) do
       {:ok, result} ->
-        success_handler.(result, log_level, model_spec, prompt, start_time)
+        success_handler.(result, log_level, model, prompt, start_time)
 
       {:error, error} ->
-        handle_generation_error(error, model_spec, log_level)
+        handle_generation_error(error, model.provider, log_level)
         :error
     end
   rescue
@@ -59,7 +59,7 @@ defmodule ReqLLM.Generation.Command do
       error_message = format_error(error)
 
       if api_key_missing_error?(error_message) do
-        handle_missing_api_key_error(error_message, model_spec, log_level)
+        handle_missing_api_key_error(error_message, model.provider, log_level)
       else
         log_puts("Unexpected error: #{error_message}", :warning, log_level)
       end
@@ -101,13 +101,13 @@ defmodule ReqLLM.Generation.Command do
   end
 
   # Result handlers
-  defp handle_text_result(response, log_level, model_spec, prompt, start_time) do
+  defp handle_text_result(response, log_level, model, prompt, start_time) do
     text = ReqLLM.Response.text(response)
     IO.puts(text)
-    show_text_stats(text, start_time, model_spec, prompt, response, log_level)
+    show_text_stats(text, start_time, model, prompt, response, log_level)
   end
 
-  defp handle_stream_text_result(stream_response, log_level, model_spec, prompt, start_time) do
+  defp handle_stream_text_result(stream_response, log_level, model, prompt, start_time) do
     {text, reasoning_text, count} =
       Enum.reduce(stream_response.stream, {"", "", 0}, fn chunk, {text, reasoning, count} ->
         part = Map.get(chunk, :text) || ""
@@ -137,27 +137,27 @@ defmodule ReqLLM.Generation.Command do
 
     usage = if log_level != :warning, do: ReqLLM.StreamResponse.usage(stream_response)
     stats = %{usage: usage, chunk_count: count}
-    show_text_stats(text, start_time, model_spec, prompt, stats, log_level)
+    show_text_stats(text, start_time, model, prompt, stats, log_level)
   end
 
-  defp handle_object_result(response, log_level, model_spec, prompt, start_time) do
+  defp handle_object_result(response, log_level, model, prompt, start_time) do
     object = Map.get(response, :object, %{})
 
     print_object(object)
-    show_object_stats(object, start_time, model_spec, prompt, response, log_level)
+    show_object_stats(object, start_time, model, prompt, response, log_level)
   end
 
-  defp handle_stream_object_result(stream, log_level, model_spec, prompt, start_time) do
+  defp handle_stream_object_result(stream, log_level, model, prompt, start_time) do
     case ReqLLM.StreamResponse.to_response(stream) do
       {:ok, %{object: nil}} ->
         log_puts("Error: No structured object in stream", :warning, log_level)
         :error
 
       {:ok, response} ->
-        handle_object_result(response, log_level, model_spec, prompt, start_time)
+        handle_object_result(response, log_level, model, prompt, start_time)
 
       {:error, error} ->
-        handle_generation_error(error, model_spec, log_level)
+        handle_generation_error(error, model.provider, log_level)
         :error
     end
   end
@@ -169,10 +169,10 @@ defmodule ReqLLM.Generation.Command do
     end
   end
 
-  defp show_text_stats(_text, _start_time, _model_spec, _prompt, _response_data, :warning),
+  defp show_text_stats(_text, _start_time, _model, _prompt, _response_data, :warning),
     do: :ok
 
-  defp show_text_stats(_text, start_time, _model_spec, _prompt, response_data, :info) do
+  defp show_text_stats(_text, start_time, _model, _prompt, response_data, :info) do
     response_time = System.monotonic_time(:millisecond) - start_time
 
     case response_data.usage do
@@ -197,7 +197,7 @@ defmodule ReqLLM.Generation.Command do
     end
   end
 
-  defp show_text_stats(text, start_time, _model_spec, _prompt, response_data, log_level) do
+  defp show_text_stats(text, start_time, _model, _prompt, response_data, log_level) do
     response_time = System.monotonic_time(:millisecond) - start_time
     char_count = String.length(text || "")
     word_count = (text || "") |> String.split(~r/\s+/, trim: true) |> length()
@@ -237,12 +237,12 @@ defmodule ReqLLM.Generation.Command do
 
   defp show_chunk_count(_, _), do: :ok
 
-  defp show_object_stats(_object, _start_time, _model_spec, _prompt, _response, log_level)
+  defp show_object_stats(_object, _start_time, _model, _prompt, _response, log_level)
        when log_level not in [:debug] do
     :ok
   end
 
-  defp show_object_stats(object, start_time, model_spec, _prompt, response, log_level) do
+  defp show_object_stats(object, start_time, model, _prompt, response, log_level) do
     response_time = System.monotonic_time(:millisecond) - start_time
     input_tokens = get_nested(response, [:usage, :input_tokens], 0)
     output_tokens = get_nested(response, [:usage, :output_tokens], 0)
@@ -250,7 +250,7 @@ defmodule ReqLLM.Generation.Command do
     object_json = Jason.encode!(object)
     object_size = byte_size(object_json)
     field_count = count_fields(object)
-    estimated_cost = calculate_estimated_cost(model_spec, input_tokens, output_tokens)
+    estimated_cost = calculate_estimated_cost(model, input_tokens, output_tokens)
 
     log_puts("   Response time: #{response_time}ms", :debug, log_level)
     log_puts("   Object size: #{object_size} bytes", :debug, log_level)
@@ -320,21 +320,14 @@ defmodule ReqLLM.Generation.Command do
   defp maybe_put(list, k, v), do: Keyword.put(list, k, v)
 
   # Cost calculation using model metadata system
-  defp calculate_estimated_cost(model_spec, input_tokens, output_tokens) do
-    case ReqLLM.model(model_spec) do
-      {:ok, %LLMDB.Model{cost: cost_map}} when is_map(cost_map) ->
-        input_rate = cost_map[:input] || 0.0
-        output_rate = cost_map[:output] || 0.0
-
-        input_cost = input_tokens / 1_000_000 * input_rate
-        output_cost = output_tokens / 1_000_000 * output_rate
-
-        Float.round(input_cost + output_cost, 6)
-
-      _ ->
-        0.0
-    end
+  defp calculate_estimated_cost(%LLMDB.Model{cost: cost}, input_tokens, output_tokens)
+       when is_map(cost) do
+    input_cost = input_tokens / 1_000_000 * (cost[:input] || 0.0)
+    output_cost = output_tokens / 1_000_000 * (cost[:output] || 0.0)
+    Float.round(input_cost + output_cost, 6)
   end
+
+  defp calculate_estimated_cost(_, _, _), do: 0.0
 
   # Utility functions
   defp estimate_tokens(text), do: max(1, div(String.length(text), 4))
@@ -424,23 +417,17 @@ defmodule ReqLLM.Generation.Command do
     IO.puts("Details: #{format_error(error)}")
   end
 
-  defp handle_generation_error(error, model_spec, log_level) do
+  defp handle_generation_error(error, provider, log_level) do
     error_message = format_error(error)
 
     cond do
       api_key_missing_error?(error_message) ->
-        handle_missing_api_key_error(error_message, model_spec, log_level)
+        handle_missing_api_key_error(error_message, provider, log_level)
 
       model_not_found_error?(error, error_message) ->
         log_puts(error_message, :warning, log_level)
 
-        case parse_provider_from_spec(model_spec) do
-          {:ok, provider} ->
-            list_provider_models(provider)
-
-          {:error, _} ->
-            :ok
-        end
+        list_provider_models(provider)
 
       true ->
         log_puts(error_message, :warning, log_level)
@@ -451,36 +438,21 @@ defmodule ReqLLM.Generation.Command do
     String.contains?(error_message, ["api_key option or", "_API_KEY", "API key"])
   end
 
-  defp handle_missing_api_key_error(error_message, model_spec, log_level) do
-    case parse_provider_from_spec(model_spec) do
-      {:ok, provider_id} ->
-        case ReqLLM.provider(provider_id) do
-          {:ok, provider_module} ->
-            env_var = provider_module.default_env_key([])
-            log_puts("Error: API key not found for #{provider_id}", :warning, log_level)
-            log_puts("\nPlease set your API key using one of these methods:", :warning, log_level)
+  defp handle_missing_api_key_error(error_message, provider, log_level) do
+    case ReqLLM.provider(provider) do
+      {:ok, _} ->
+        log_puts(
+          """
+          Error: API key not found for #{provider}
 
-            log_puts(
-              "  1. Environment variable: export #{env_var}=your-api-key",
-              :warning,
-              log_level
-            )
-
-            log_puts(
-              "  2. Application config: config :req_llm, #{provider_id}_api_key: \"your-api-key\"",
-              :warning,
-              log_level
-            )
-
-            log_puts(
-              "  3. Pass directly: generate_text(model, prompt, api_key: \"your-api-key\")",
-              :warning,
-              log_level
-            )
-
-          {:error, _} ->
-            log_puts("Error: #{error_message}", :warning, log_level)
-        end
+          Please set your API key using one of these methods:
+            1. Environment variable: export #{ReqLLM.Keys.env_var_name(provider)}=your-api-key
+            2. Application config: config :req_llm, #{ReqLLM.Keys.config_key(provider)}: "your-api-key"
+            3. Pass directly: generate_text(model, prompt, api_key: "your-api-key")
+          """,
+          :warning,
+          log_level
+        )
 
       {:error, _} ->
         log_puts("Error: #{error_message}", :warning, log_level)
@@ -503,18 +475,6 @@ defmodule ReqLLM.Generation.Command do
         false
     end
   end
-
-  defp parse_provider_from_spec(model_spec) when is_binary(model_spec) do
-    case String.split(model_spec, ":", parts: 2) do
-      [provider_str, _model] when provider_str != "" ->
-        LLMDB.Spec.parse_provider(provider_str)
-
-      _ ->
-        {:error, :invalid_spec}
-    end
-  end
-
-  defp parse_provider_from_spec(_), do: {:error, :invalid_spec}
 
   defp list_provider_models(provider) do
     case LLMDB.models(provider) do

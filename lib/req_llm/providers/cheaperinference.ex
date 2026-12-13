@@ -21,7 +21,7 @@ defmodule ReqLLM.Providers.CheaperInference do
   use ReqLLM.Provider,
     id: :cheaperinference,
     default_base_url: "https://api.cheaperinference.com/v1",
-    default_env_key: "CHEAPERINFERENCE_API_KEY",
+    default_env_key: :llmdb,
     supported_operations: [:chat, :object]
 
   @provider_schema []

@@ -22,7 +22,7 @@ defmodule ReqLLM.Providers.Reflection do
   use ReqLLM.Provider,
     id: :reflection,
     default_base_url: "https://api.reflection.ai/openai/v1",
-    default_env_key: "REFLECTION_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 

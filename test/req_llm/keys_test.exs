@@ -19,6 +19,18 @@ defmodule ReqLLM.KeysTest do
   end
 
   describe "env_var_name/1" do
+    test "catalog keys follow local overrides while explicit provider settings take precedence" do
+      %{snapshot: snapshot, opts: opts} = LLMDB.Store.get()
+      on_exit(fn -> LLMDB.Store.put!(snapshot, opts) end)
+
+      custom = %{openai: [env: ["LOCAL_API_KEY"]], meta: [env: ["OTHER_API_KEY"]]}
+      assert {:ok, _} = LLMDB.load(custom: custom)
+      assert Keys.env_var_name(:openai) == "LOCAL_API_KEY"
+      assert Keys.env_var_name(:meta) == "MODEL_API_KEY"
+      assert Keys.catalog_env_key(:amazon_bedrock) == "AMAZON_BEDROCK_API_KEY"
+      assert Keys.catalog_env_key(:unknown_provider) == "UNKNOWN_PROVIDER_API_KEY"
+    end
+
     test "returns correct environment variable name format for atoms" do
       assert Keys.env_var_name(:anthropic) == "ANTHROPIC_API_KEY"
       assert Keys.env_var_name(:openai) == "OPENAI_API_KEY"

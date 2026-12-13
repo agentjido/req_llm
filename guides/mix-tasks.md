@@ -220,15 +220,10 @@ config :req_llm, default_model: "openai:gpt-4o-mini"
 
 ### Environment Variables
 
-API keys are required for each provider:
-
-```bash
-export OPENAI_API_KEY=sk-...
-export ANTHROPIC_API_KEY=sk-ant-...
-export GOOGLE_API_KEY=...
-export OPENROUTER_API_KEY=...
-export XAI_API_KEY=...
-```
+Run `mix req_llm.doctor --provider PROVIDER` before generation. For providers
+that need an API key, the diagnostic names the missing environment variable.
+ReqLLM uses LLMDB for standard keys. Providers with special authentication
+or legacy variable names can specify their own settings.
 
 ### Error Handling
 
@@ -628,7 +623,7 @@ Skipping anthropic:claude-3-opus (not in registry)
 
 # API key missing
 Error: API key not found for anthropic
-# Set: export ANTHROPIC_API_KEY=sk-ant-...
+mix req_llm.doctor --provider anthropic
 
 # Fixture mismatch
 FAIL anthropic:claude-3-5-sonnet

@@ -47,7 +47,7 @@ defmodule ReqLLM.Providers.Venice do
   use ReqLLM.Provider,
     id: :venice,
     default_base_url: "https://api.venice.ai/api/v1",
-    default_env_key: "VENICE_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 

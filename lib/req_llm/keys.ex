@@ -91,8 +91,7 @@ defmodule ReqLLM.Keys do
   @doc """
   Returns the expected environment variable name for a provider.
 
-  Uses the provider's default_env_key callback if available, otherwise
-  uses the provider registry.
+  Uses the provider callback when available, otherwise the conventional name.
 
   ## Examples
 
@@ -102,24 +101,24 @@ defmodule ReqLLM.Keys do
   """
   @spec env_var_name(atom) :: String.t()
   def env_var_name(provider) when is_atom(provider) do
-    # Try provider's default_env_key callback first
-    case ReqLLM.provider(provider) do
-      {:ok, module} ->
-        if function_exported?(module, :default_env_key, 0) do
-          module.default_env_key()
-        else
-          # Fall back to registry
-          ReqLLM.Providers.get_env_key(provider) ||
-            "#{provider |> Atom.to_string() |> String.upcase()}_API_KEY"
-        end
-
-      {:error, _} ->
-        # Provider not found, use conventional name
-        "#{provider |> Atom.to_string() |> String.upcase()}_API_KEY"
-    end
+    ReqLLM.Providers.get_env_key(provider) || conventional_key(provider)
   end
 
-  # Private helpers
+  @doc false
+  @spec catalog_env_key(atom()) :: String.t()
+  def catalog_env_key(provider) do
+    case LLMDB.provider(provider) do
+      {:ok, %{env: [name]}} when is_binary(name) ->
+        if String.ends_with?(name, "_API_KEY"), do: name, else: conventional_key(provider)
+
+      _ ->
+        conventional_key(provider)
+    end
+  rescue
+    LLMDB.LoadError -> conventional_key(provider)
+  end
+
+  defp conventional_key(provider), do: String.upcase(Atom.to_string(provider)) <> "_API_KEY"
 
   defp detect_source(key, env_var, config_key, opts) do
     cond do

@@ -74,7 +74,8 @@ defmodule ReqLLM.ProviderExtensionContractTest do
     for {bad, message} <- [
           {[id: "bad", auth: :wrong], ~s(Provider :id must be an atom, got: "bad")},
           {[default_base_url: nil], "Provider :default_base_url must be a string, got: nil"},
-          {[default_env_key: true], "Provider :default_env_key must be a string, got: true"},
+          {[default_env_key: true],
+           "Provider :default_env_key must be a string or :llmdb, got: true"},
           {[supported_operations: [:chat, 1], wire_protocol: true],
            "Provider :supported_operations must be a list of atoms, got: [:chat, 1]"},
           {[wire_protocol: true, auth: :wrong],

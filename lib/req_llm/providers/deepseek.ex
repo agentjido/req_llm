@@ -89,7 +89,7 @@ defmodule ReqLLM.Providers.Deepseek do
   use ReqLLM.Provider,
     id: :deepseek,
     default_base_url: "https://api.deepseek.com",
-    default_env_key: "DEEPSEEK_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 

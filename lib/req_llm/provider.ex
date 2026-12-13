@@ -199,7 +199,8 @@ defmodule ReqLLM.Provider do
 
   This callback provides the fallback environment variable name when the
   provider metadata doesn't specify one. Generated automatically by the
-  DSL if `default_env_key` is provided.
+  DSL if `default_env_key` is provided. Use `:llmdb` for providers with one
+  catalog API key and a conventional `PROVIDER_API_KEY` fallback.
 
   ## Returns
 
@@ -635,6 +636,13 @@ defmodule ReqLLM.Provider do
     validate_identity!(provider_id, default_base_url, default_env_key)
     validate_capabilities!(supported_operations, wire_protocol, auth)
 
+    env_key =
+      if default_env_key == :llmdb do
+        quote do: ReqLLM.Keys.catalog_env_key(unquote(provider_id))
+      else
+        default_env_key
+      end
+
     quote do
       @behaviour ReqLLM.Provider
 
@@ -654,7 +662,7 @@ defmodule ReqLLM.Provider do
           quote do
             @doc "Returns the environment variable name for this provider’s default API key."
             @impl ReqLLM.Provider
-            def default_env_key, do: unquote(default_env_key)
+            def default_env_key, do: unquote(env_key)
           end
         end
       )
@@ -708,9 +716,9 @@ defmodule ReqLLM.Provider do
             "Provider :default_base_url must be a string, got: #{inspect(default_base_url)}"
     end
 
-    if default_env_key && !is_binary(default_env_key) do
+    if default_env_key not in [nil, false, :llmdb] and not is_binary(default_env_key) do
       raise ArgumentError,
-            "Provider :default_env_key must be a string, got: #{inspect(default_env_key)}"
+            "Provider :default_env_key must be a string or :llmdb, got: #{inspect(default_env_key)}"
     end
   end
 

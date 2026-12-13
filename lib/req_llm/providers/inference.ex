@@ -33,7 +33,7 @@ defmodule ReqLLM.Providers.Inference do
   use ReqLLM.Provider,
     id: :inference,
     default_base_url: "https://api.inference.net/v1",
-    default_env_key: "INFERENCE_API_KEY"
+    default_env_key: :llmdb
 
   @reasoning_efforts [:none, :minimal, :low, :medium, :high, :xhigh, :max]
   @provider_schema [

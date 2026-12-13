@@ -141,7 +141,7 @@ defmodule ReqLLM.Providers.OpenAI do
   use ReqLLM.Provider,
     id: :openai,
     default_base_url: "https://api.openai.com/v1",
-    default_env_key: "OPENAI_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Defaults.RequestPreparation, only: [normalize_context: 2]
 

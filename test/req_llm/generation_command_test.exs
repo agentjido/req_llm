@@ -27,7 +27,7 @@ defmodule ReqLLM.Generation.CommandTest do
     for {args, reason} <- [
           {[], "Prompt is required"},
           {~w(Hi -m absent_provider:m), "Invalid model specification"},
-          {~w(Hi -m gen_test:no-key --no-stream), "API key missing"},
+          {~w(Hi -m gen_test:no-key --no-stream), "export GEN_TEST_API_KEY=your-api-key"},
           {~w(Hi -m gen_test:missing --no-stream), "Model not found"},
           {~w(Hi -m gen_test:unavailable --no-stream), "unavailable"}
         ] do

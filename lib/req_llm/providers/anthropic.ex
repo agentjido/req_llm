@@ -26,7 +26,7 @@ defmodule ReqLLM.Providers.Anthropic do
   use ReqLLM.Provider,
     id: :anthropic,
     default_base_url: "https://api.anthropic.com",
-    default_env_key: "ANTHROPIC_API_KEY"
+    default_env_key: :llmdb
 
   alias ReqLLM.Providers.Anthropic.OptionTranslation
   alias ReqLLM.Providers.Anthropic.PromptCaching

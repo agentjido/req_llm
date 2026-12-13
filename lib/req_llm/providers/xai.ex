@@ -111,7 +111,7 @@ defmodule ReqLLM.Providers.XAI do
   use ReqLLM.Provider,
     id: :xai,
     default_base_url: "https://api.x.ai/v1",
-    default_env_key: "XAI_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils,
     only: [

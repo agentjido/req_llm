@@ -18,7 +18,7 @@ defmodule ReqLLM.Providers.TypeSafe do
   use ReqLLM.Provider,
     id: :typesafe,
     default_base_url: "https://api.typesafe.ai",
-    default_env_key: "TYPESAFE_API_KEY"
+    default_env_key: :llmdb
 
   @impl ReqLLM.Provider
   def evaluation_protocols, do: ["typesafe_systemone"]

@@ -23,7 +23,7 @@ defmodule ReqLLM.Providers.LMStudio do
   use ReqLLM.Provider,
     id: :lmstudio,
     default_base_url: "http://127.0.0.1:1234/v1",
-    default_env_key: "LMSTUDIO_API_KEY",
+    default_env_key: :llmdb,
     auth: :optional_bearer
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]

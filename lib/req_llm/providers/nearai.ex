@@ -26,7 +26,7 @@ defmodule ReqLLM.Providers.NearAI do
   use ReqLLM.Provider,
     id: :nearai,
     default_base_url: "https://cloud-api.near.ai/v1",
-    default_env_key: "NEARAI_API_KEY"
+    default_env_key: :llmdb
 
   @provider_schema [
     max_completion_tokens: [

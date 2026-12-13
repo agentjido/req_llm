@@ -41,7 +41,7 @@ defmodule ReqLLM.Providers.Minimax do
   use ReqLLM.Provider,
     id: :minimax,
     default_base_url: "https://api.minimax.io/v1",
-    default_env_key: "MINIMAX_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1, maybe_put: 3]
 

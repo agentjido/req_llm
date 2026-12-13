@@ -12,7 +12,7 @@ defmodule ReqLLM.Providers.Cohere do
   use ReqLLM.Provider,
     id: :cohere,
     default_base_url: "https://api.cohere.com",
-    default_env_key: "COHERE_API_KEY"
+    default_env_key: :llmdb
 
   @provider_schema [
     priority: [

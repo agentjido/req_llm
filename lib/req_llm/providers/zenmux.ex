@@ -43,7 +43,7 @@ defmodule ReqLLM.Providers.Zenmux do
   use ReqLLM.Provider,
     id: :zenmux,
     default_base_url: "https://zenmux.ai/api/v1",
-    default_env_key: "ZENMUX_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1, maybe_put: 3]
 

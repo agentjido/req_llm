@@ -26,7 +26,7 @@ defmodule ReqLLM.Providers.UberLLM do
   use ReqLLM.Provider,
     id: :uberllm,
     default_base_url: "https://api.martllm.com/v1",
-    default_env_key: "UBERLLM_API_KEY",
+    default_env_key: :llmdb,
     supported_operations: [:chat, :object]
 
   @provider_schema []

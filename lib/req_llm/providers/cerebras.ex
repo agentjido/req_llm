@@ -31,7 +31,7 @@ defmodule ReqLLM.Providers.Cerebras do
   use ReqLLM.Provider,
     id: :cerebras,
     default_base_url: "https://api.cerebras.ai/v1",
-    default_env_key: "CEREBRAS_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 

@@ -122,7 +122,7 @@ defmodule ReqLLM.Providers.Google do
   use ReqLLM.Provider,
     id: :google,
     default_base_url: "https://generativelanguage.googleapis.com/v1beta",
-    default_env_key: "GOOGLE_API_KEY"
+    default_env_key: :llmdb
 
   @provider_schema [
     google_api_version: [

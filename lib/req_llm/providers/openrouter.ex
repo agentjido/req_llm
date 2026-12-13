@@ -47,7 +47,7 @@ defmodule ReqLLM.Providers.OpenRouter do
   use ReqLLM.Provider,
     id: :openrouter,
     default_base_url: "https://openrouter.ai/api/v1",
-    default_env_key: "OPENROUTER_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1, maybe_put: 3]
 

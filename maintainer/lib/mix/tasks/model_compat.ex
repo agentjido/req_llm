@@ -551,35 +551,16 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     recording = opts[:record_all] || opts[:record]
     stage_dir = if recording, do: staged_fixture_dir(provider, model_id, scenario)
 
-    cloud_env_vars =
-      for key <- [
-            "AWS_ACCESS_KEY_ID",
-            "AWS_SECRET_ACCESS_KEY",
-            "AWS_SESSION_TOKEN",
-            "AWS_REGION",
-            "AWS_DEFAULT_REGION",
-            "AZURE_OPENAI_API_KEY",
-            "AZURE_OPENAI_BASE_URL",
-            "AZURE_ANTHROPIC_API_KEY",
-            "AZURE_ANTHROPIC_BASE_URL",
-            "AZURE_API_KEY",
-            "AZURE_BASE_URL"
-          ],
-          value = System.get_env(key),
-          not is_nil(value) do
-        {key, value}
-      end
-
     env =
-      ([
-         {"REQ_LLM_MODELS", spec},
-         {"REQ_LLM_OPERATION", Atom.to_string(operation)},
-         {"REQ_LLM_FIXTURES_MODE", mode},
-         {"REQ_LLM_DEBUG", "1"},
-         {"REQ_LLM_INCLUDE_RESPONSES", "1"},
-         {"REQ_LLM_INCLUDE_COVERAGE", "1"},
-         {"REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK", "0"}
-       ] ++ cloud_env_vars)
+      [
+        {"REQ_LLM_MODELS", spec},
+        {"REQ_LLM_OPERATION", Atom.to_string(operation)},
+        {"REQ_LLM_FIXTURES_MODE", mode},
+        {"REQ_LLM_DEBUG", "1"},
+        {"REQ_LLM_INCLUDE_RESPONSES", "1"},
+        {"REQ_LLM_INCLUDE_COVERAGE", "1"},
+        {"REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK", "0"}
+      ]
       |> maybe_put_record_root(stage_dir)
 
     display_spec =

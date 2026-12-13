@@ -34,7 +34,7 @@ defmodule ReqLLM.Providers.Mistral do
   use ReqLLM.Provider,
     id: :mistral,
     default_base_url: "https://api.mistral.ai/v1",
-    default_env_key: "MISTRAL_API_KEY"
+    default_env_key: :llmdb
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3, maybe_put_skip: 4]
 

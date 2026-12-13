@@ -9,7 +9,7 @@ defmodule ReqLLM.Providers.StepFun do
   use ReqLLM.Provider,
     id: :stepfun,
     default_base_url: "https://api.stepfun.com/v1",
-    default_env_key: "STEPFUN_API_KEY"
+    default_env_key: :llmdb
 
   alias ReqLLM.Providers.StepFun.Shared
 

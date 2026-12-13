@@ -76,7 +76,7 @@ defmodule ReqLLM.Providers.ElevenLabs do
   use ReqLLM.Provider,
     id: :elevenlabs,
     default_base_url: "https://api.elevenlabs.io",
-    default_env_key: "ELEVENLABS_API_KEY"
+    default_env_key: :llmdb
 
   @default_voice "21m00Tcm4TlvDq8ikWAM"
 
