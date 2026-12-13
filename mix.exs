@@ -253,14 +253,14 @@ defmodule ReqLLM.MixProject do
       {:server_sent_events, "~> 1.1.0"},
       {:splode, "~> 0.3.3"},
       {:websockex, "~> 0.5.1"},
-      {:zoi, "~> 0.19.0"},
+      {:zoi, "~> 0.19.0 or ~> 0.20.0"},
       {:jsv, "~> 0.26 and >= 0.26.2"},
       {:llm_db, ">= 2026.11.4"},
       {:kino, "~> 0.14", optional: true},
 
       # Dev/test dependencies
       {:opentelemetry_api, "~> 1.5", only: :test},
-      {:bandit, "~> 1.15.0", only: [:dev, :test], runtime: false},
+      {:bandit, "~> 1.16.0", only: [:dev, :test], runtime: false},
       {:tidewave, "~> 0.9", only: :dev, runtime: false},
       {:ex_doc, "~> 0.40.4", only: :dev, runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
