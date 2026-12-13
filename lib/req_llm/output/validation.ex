@@ -6,6 +6,7 @@ defmodule ReqLLM.Output.Validation do
   alias ReqLLM.Response
   alias ReqLLM.StreamResponse
   alias ReqLLM.StreamResponse.Materialization
+  alias ReqLLM.ToolCall
 
   @diagnostic_key :req_llm_output
 
@@ -110,14 +111,18 @@ defmodule ReqLLM.Output.Validation do
     finalize_result(result, contract, config)
   end
 
-  defp intermediate_tool_turn?(%Response{object: nil} = response, %{
-         compiled_schema: %{allow_tool_calls: true}
-       }) do
+  defp intermediate_tool_turn?(
+         %Response{object: nil, finish_reason: :tool_calls, error: nil} = response,
+         %{compiled_schema: %{allow_tool_calls: true}}
+       ) do
     is_nil(structured_tool_call(response)) and
-      Enum.any?(Response.tool_calls(response), &(not ReqLLM.ToolCall.builtin?(&1)))
+      Enum.any?(Response.tool_calls(response), &local_tool_call?/1)
   end
 
   defp intermediate_tool_turn?(_response, _contract), do: false
+
+  defp local_tool_call?(call),
+    do: not (ToolCall.builtin?(call) or ToolCall.provider_native?(call))
 
   defp finalize_response(response, contract, config) do
     initial_result = evaluate(response, contract, config.policy)
@@ -224,8 +229,8 @@ defmodule ReqLLM.Output.Validation do
 
   defp raw_value(response, _descriptor) do
     case structured_tool_call(response) do
-      %ReqLLM.ToolCall{} = tool_call ->
-        %{raw: ReqLLM.ToolCall.args_json(tool_call), source: :tool_call}
+      %ToolCall{} = tool_call ->
+        %{raw: ToolCall.args_json(tool_call), source: :tool_call}
 
       nil ->
         raw_structured_value(response)
@@ -243,7 +248,7 @@ defmodule ReqLLM.Output.Validation do
   defp structured_tool_call(response) do
     Enum.find(
       Response.tool_calls(response),
-      &ReqLLM.ToolCall.matches_name?(&1, "structured_output")
+      &ToolCall.matches_name?(&1, "structured_output")
     )
   end
 

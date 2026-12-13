@@ -7,6 +7,14 @@ defmodule ReqLLM.Provider.StructuredOutput do
   @default_tool_description "Generate structured output matching the provided schema"
 
   @doc false
+  def has_other_tools?(opts) do
+    Enum.any?(
+      Keyword.get(opts, :tools, []),
+      &(ReqLLM.MapAccess.get(&1, :name) != @default_tool_name)
+    )
+  end
+
+  @doc false
   def require_all_properties(%{"type" => "object", "properties" => properties} = schema) do
     schema
     |> Map.put("required", Map.keys(properties))

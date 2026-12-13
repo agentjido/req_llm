@@ -544,7 +544,7 @@ defmodule ReqLLM.Providers.OpenAI do
     end
 
     if ReqLLM.Providers.OpenAI.PersistentReasoning.enabled?(opts) and
-         (operation not in [:chat, :object] or not responses_api?(model)) do
+         (operation not in [:chat, :object] or not responses?.()) do
       raise ReqLLM.Error.Invalid.Parameter,
         parameter: "persistent_reasoning requires an OpenAI Responses API generation request"
     end
@@ -674,13 +674,15 @@ defmodule ReqLLM.Providers.OpenAI do
   defp prepare_generation(%{model: model, options: opts} = plan, prompt, :object) do
     schema = Keyword.fetch!(opts, :compiled_schema)
 
-    opts =
-      case determine_output_mode(model, opts) do
-        :json_schema -> json_schema_object_opts(model, schema, opts)
-        :tool_strict -> strict_tool_object_opts(model, schema, opts)
-      end
+    with {:ok, opts} <- Options.normalize_flat_provider_options(__MODULE__, opts) do
+      opts =
+        case determine_output_mode(model, opts) do
+          :json_schema -> json_schema_object_opts(model, schema, opts)
+          :tool_strict -> strict_tool_object_opts(model, schema, opts)
+        end
 
-    prepare_generation(%{plan | options: opts}, prompt, :chat)
+      prepare_generation(%{plan | options: opts}, prompt, :chat)
+    end
   end
 
   @doc false
@@ -872,10 +874,9 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @impl ReqLLM.Provider
   def stream_transport(_model, opts) do
-    provider_opts = Keyword.get(opts, :provider_options, [])
-    session = Keyword.get(provider_opts, :openai_websocket_session)
+    session = provider_option_value(opts, :openai_websocket_session)
 
-    case Keyword.get(provider_opts, :openai_stream_transport, :sse) do
+    case provider_option_value(opts, :openai_stream_transport) do
       transport when transport in [:websocket, "websocket"] ->
         if websocket_session_fell_back?(session), do: :http, else: :websocket
 
@@ -1042,16 +1043,13 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   @doc false
-  def has_other_tools?(opts) do
-    tools = Keyword.get(opts, :tools, [])
-    Enum.any?(tools, fn tool -> tool.name != "structured_output" end)
-  end
+  defdelegate has_other_tools?(opts), to: ReqLLM.Provider.StructuredOutput
 
   @doc false
   def determine_output_mode(model, opts) do
     explicit_mode =
       opts[:openai_structured_output_mode] ||
-        opts[:provider_options][:openai_structured_output_mode] || :auto
+        provider_option_value(opts, :openai_structured_output_mode) || :auto
 
     case explicit_mode do
       mode when mode in [:json_schema, :tool_strict] ->

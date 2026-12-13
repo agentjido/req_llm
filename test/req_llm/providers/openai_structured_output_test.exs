@@ -248,6 +248,11 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
       assert mode == :tool_strict
     end
 
+    test "direct object requests recognize built-in tools without a function name" do
+      opts = [tools: [%{"type" => "web_search"}]]
+      assert OpenAI.determine_output_mode(chat_completions_model(), opts) == :tool_strict
+    end
+
     test "text output with tools respects model capabilities and the explicit mode" do
       opts = [compiled_schema: %{allow_tool_calls: true}, tools: [%{name: "lookup"}]]
       model = chat_completions_model()

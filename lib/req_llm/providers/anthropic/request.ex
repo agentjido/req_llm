@@ -54,6 +54,7 @@ defmodule ReqLLM.Providers.Anthropic.Request do
 
   defp prepare_generation(%{model: model, options: opts} = plan, prompt, :object) do
     with :ok <- StructuredOutput.validate_object_context(prompt),
+         {:ok, opts} <- Options.normalize_flat_provider_options(Anthropic, opts),
          {:ok, opts} <-
            StructuredOutput.object_options(model, Keyword.fetch!(opts, :compiled_schema), opts) do
       prepare_generation(%{plan | options: opts}, prompt, :chat)

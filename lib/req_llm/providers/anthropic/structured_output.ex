@@ -123,10 +123,7 @@ defmodule ReqLLM.Providers.Anthropic.StructuredOutput do
   end
 
   @doc false
-  def has_other_tools?(opts) do
-    tools = Keyword.get(opts, :tools, [])
-    Enum.any?(tools, fn tool -> tool.name != "structured_output" end)
-  end
+  defdelegate has_other_tools?(opts), to: ReqLLM.Provider.StructuredOutput
 
   defp strip_constraints_recursive(schema) when is_map(schema) do
     schema
