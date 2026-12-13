@@ -200,6 +200,11 @@ defmodule ReqLLM.Providers.OpenAI do
       doc:
         "Which earlier reasoning items the model renders into context (current_turn or all_turns). Responses API, GPT-5.4 and later."
     ],
+    persistent_reasoning: [
+      type: :boolean,
+      doc:
+        "Enable persistent reasoning with a 24h deadline and the hosted clock tool on supported Responses models. Omit reasoning_effort."
+    ],
     multi_agent: [
       type: {:or, [:map, :keyword_list]},
       doc: "Responses beta configuration: %{enabled: true, max_concurrent_subagents: 3}."
@@ -420,6 +425,12 @@ defmodule ReqLLM.Providers.OpenAI do
          (operation not in [:chat, :object] or not responses_api?(model)) do
       raise ReqLLM.Error.Invalid.Parameter,
         parameter: "access_programs requires an OpenAI Responses API generation request"
+    end
+
+    if get_in(opts, [:provider_options, :persistent_reasoning]) == true and
+         (operation not in [:chat, :object] or not responses_api?(model)) do
+      raise ReqLLM.Error.Invalid.Parameter,
+        parameter: "persistent_reasoning requires an OpenAI Responses API generation request"
     end
 
     opts = ReqLLM.Provider.Reasoning.normalize_effort_option(opts)

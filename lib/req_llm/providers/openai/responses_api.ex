@@ -83,7 +83,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   require Logger
   require ReqLLM.Debug, as: Debug
 
-  @builtin_tool_types ~w(web_search web_search_preview file_search mcp x_search code_interpreter image_generation tool_search)
+  @builtin_tool_types ~w(web_search web_search_preview file_search mcp x_search code_interpreter image_generation tool_search clock)
   @tool_usage_type_atoms %{
     "web_search" => :web_search,
     "web_search_preview" => :web_search_preview,
@@ -106,7 +106,9 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   @reasoning_encrypted_content_include ["reasoning.encrypted_content"]
   @responses_item_providers [:openai, :openai_codex, :azure, :meta]
   @tool_search_item_types ["tool_search_call", "tool_search_output"]
-  @replayed_item_types ["compaction" | @tool_search_item_types]
+  @timing_item_types ~w(reasoning_deadline current_time_reminder clock_call clock_call_output)
+  @full_replay_item_types ["compaction" | @timing_item_types]
+  @replayed_item_types @full_replay_item_types ++ @tool_search_item_types
   @summary_part_separator "\n\n"
 
   @impl true
@@ -438,7 +440,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     meta =
       meta
       |> Map.merge(extract_assistant_phase_metadata(response_output))
-      |> put_compaction_replay(response_output, provider)
+      |> put_output_replay(response_output, provider)
 
     meta =
       maybe_put_reasoning_details(
@@ -889,7 +891,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   @doc false
   def build_request_body(context, model_name, opts, request, target_provider) do
     opts_map = if is_map(opts), do: opts, else: Map.new(opts)
-    ReqLLM.Providers.OpenAI.Astra.validate_options!(%{id: model_name}, Map.to_list(opts_map))
+    model = request_model(request) || opts_map[:req_llm_model] || %{id: model_name}
+    ReqLLM.Providers.OpenAI.Astra.validate_options!(model, Map.to_list(opts_map))
     provider_opts = opts_map[:provider_options] || []
 
     store = Keyword.get(provider_opts, :store, default_store(model_name))
@@ -923,7 +926,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     tool_choice = encode_tool_choice(opts_map[:tool_choice])
     reasoning = encode_reasoning(reasoning_input(opts_map, provider_opts))
     service_tier = opts_map[:service_tier] || provider_opts[:service_tier]
-    include = response_include(provider_opts, model_name)
+    persistent = opts_map[:persistent_reasoning] || provider_opts[:persistent_reasoning]
+    include = response_include(provider_opts, model_name, persistent)
 
     text_format = encode_text_format(provider_opts[:response_format], provider_opts[:verbosity])
 
@@ -936,6 +940,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
       |> maybe_put_string("reasoning", reasoning)
       |> put_nonreasoning_sampling(model_name, opts_map)
       |> maybe_put_string("tools", tools)
+      |> ReqLLM.Providers.OpenAI.PersistentReasoning.put_mode(persistent)
       |> maybe_put_string("tool_choice", tool_choice)
       |> maybe_put_string("parallel_tool_calls", opts_map[:parallel_tool_calls])
       |> maybe_put_string("service_tier", service_tier)
@@ -1084,9 +1089,6 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     provider == target_provider and block_type in @replayed_item_types
   end
 
-  # Output items the API expects back unchanged and in place: compaction
-  # items, and the `tool_search_call` / `tool_search_output` pair a hosted
-  # tool search produces.
   defp replayed_item_part?(%ReqLLM.Message.ContentPart{type: :provider_block, metadata: metadata}) do
     block_type = Map.get(metadata, :block_type) || Map.get(metadata, "block_type")
     block_type in @replayed_item_types
@@ -1118,7 +1120,11 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     !ReqLLM.Providers.OpenAI.AdapterHelpers.codex_model?(model_name)
   end
 
-  defp response_include(provider_opts, model_name) do
+  defp response_include(provider_opts, _model_name, true) do
+    Enum.uniq(Keyword.get(provider_opts, :include, []) ++ @reasoning_encrypted_content_include)
+  end
+
+  defp response_include(provider_opts, model_name, _persistent) do
     cond do
       Keyword.has_key?(provider_opts, :include) ->
         provider_opts[:include]
@@ -1728,8 +1734,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     )
   end
 
-  defp put_compaction_replay(metadata, segments, provider) do
-    if Enum.any?(segments, &(&1["type"] == "compaction")) or
+  defp put_output_replay(metadata, segments, provider) do
+    if Enum.any?(segments, &(&1["type"] in @full_replay_item_types)) or
          ReqLLM.Providers.OpenAI.MultiAgent.attributed?(segments) do
       Map.put(metadata, :responses_replay, %{provider: provider, items: segments})
     else
@@ -2428,7 +2434,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     message_metadata =
       body["id"]
       |> build_message_metadata(output_segments)
-      |> put_compaction_replay(output_segments, model.provider)
+      |> put_output_replay(output_segments, model.provider)
 
     {object, object_meta} = maybe_extract_object(req, text, tool_calls, refusals) || {nil, %{}}
 

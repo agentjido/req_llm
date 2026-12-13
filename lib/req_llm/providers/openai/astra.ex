@@ -2,20 +2,25 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
   @moduledoc false
 
   alias ReqLLM.Error.Invalid.Parameter
-  alias ReqLLM.Providers.OpenAI.AdapterHelpers
+  alias ReqLLM.Providers.OpenAI.{AdapterHelpers, PersistentReasoning}
 
   @efforts ~w(low medium high xhigh max)
 
   def validate_options!(model, opts) do
     provider_opts = Keyword.get(opts, :provider_options, [])
     options = Keyword.merge(provider_opts, Keyword.delete(opts, :provider_options))
+    model_name = Map.get(model, :provider_model_id) || model.id
 
-    if AdapterHelpers.required_reasoning_model?(model.id) do
+    if options[:persistent_reasoning] == true do
+      PersistentReasoning.validate!(model, options[:reasoning_effort])
+    end
+
+    if AdapterHelpers.required_reasoning_model?(model_name) do
       effort = options[:reasoning_effort]
       if effort not in [nil, :default, "default"], do: validate_effort!(effort)
     end
 
-    if AdapterHelpers.gpt6_model?(model.id) do
+    if AdapterHelpers.gpt6_model?(model_name) do
       effort = options[:reasoning_effort]
 
       unless effort in [nil, :default, "default", :none, "none"] do
@@ -30,7 +35,7 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
       end
     end
 
-    Enum.each(options[:tools] || [], &validate_tool!(&1, model.id))
+    Enum.each(options[:tools] || [], &validate_tool!(&1, model_name))
     opts
   end
 
@@ -44,7 +49,13 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
     to_string(effort)
   end
 
-  def validate_body!(body, model_name) do
+  def validate_body!(body, model_name) when is_binary(model_name),
+    do: validate_body!(body, %{id: model_name})
+
+  def validate_body!(body, model) do
+    model_name = Map.get(model, :provider_model_id) || model.id
+    PersistentReasoning.validate_native!(body, model)
+
     if AdapterHelpers.required_reasoning_model?(model_name) do
       effort = get_in(body, ["reasoning", "effort"])
       if effort, do: validate_effort!(effort)
@@ -57,14 +68,15 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
 
     ReqLLM.Providers.OpenAI.MultiAgent.validate_body!(body, model_name)
     Enum.each(body["tools"] || [], &validate_tool!(&1, model_name))
-    validate_configuration!(body, model_name)
+    validate_configuration!(body, model)
     body
   end
 
-  defp validate_configuration!(%{"input" => input} = body, model_name) when is_list(input) do
+  defp validate_configuration!(%{"input" => input} = body, model) when is_list(input) do
     updates = Enum.filter(input, &configuration_update?/1)
 
     if updates != [] do
+      model_name = Map.get(model, :provider_model_id) || model.id
       require_gpt6!(model_name, "configuration_update")
 
       if get_in(body, ["reasoning", "mode"]) not in [nil, "standard"] or
@@ -76,7 +88,13 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
         )
       end
 
-      Enum.each(updates, &validate_model_effort!(get_in(&1, ["reasoning", "effort"]), model_name))
+      Enum.each(updates, fn
+        %{"reasoning" => %{"experimental" => %{"persistent" => _}} = reasoning} ->
+          PersistentReasoning.validate_native!(Map.put(body, "reasoning", reasoning), model)
+
+        update ->
+          validate_model_effort!(get_in(update, ["reasoning", "effort"]), model_name)
+      end)
 
       if input
          |> Enum.chunk_every(2, 1, :discard)
