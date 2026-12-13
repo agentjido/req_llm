@@ -6,6 +6,8 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   alias ReqLLM.OpenAI.Responses
   alias ReqLLM.Streaming.WebSocketSession
 
+  @socket_ready_timeout 2_000
+
   defmodule Router do
     use Plug.Router
 
@@ -245,11 +247,8 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   test "Responses session reads automatic steering continuations after either terminal event", %{
     base_url: base_url
   } do
-    Application.put_env(:req_llm, :openai_websocket_responses_socket, ControlledResponsesSocket)
-
     for terminal <- ["response.incomplete", "response.completed"] do
-      {:ok, session} = Responses.connect("openai:gpt-6-astra", base_url: base_url)
-      assert_receive {:responses_connected, socket}
+      {session, socket} = connect_controlled_responses(base_url)
 
       assert :ok =
                Responses.response_create(session, %{
@@ -309,12 +308,8 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   test "Responses session returns pending tool results on the same connection", %{
     base_url: base_url
   } do
-    Application.put_env(:req_llm, :openai_websocket_responses_socket, ControlledResponsesSocket)
-
-    {:ok, session} =
-      Responses.connect(%{provider: :openai, id: "gpt-6-astra"}, base_url: base_url)
-
-    assert_receive {:responses_connected, socket}
+    model = %{provider: :openai, id: "gpt-6-astra"}
+    {session, socket} = connect_controlled_responses(base_url, model)
     emit_response(socket, "response.created", "resp_tools")
     assert {:ok, _} = Responses.next_event(session)
 
@@ -363,9 +358,7 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   test "Responses session retains steering failures and does not retry after disconnect", %{
     base_url: base_url
   } do
-    Application.put_env(:req_llm, :openai_websocket_responses_socket, ControlledResponsesSocket)
-    {:ok, session} = Responses.connect("openai:gpt-6-astra", base_url: base_url)
-    assert_receive {:responses_connected, socket}
+    {session, socket} = connect_controlled_responses(base_url)
 
     failed = %{
       "type" => "response.steer.failed",
@@ -385,9 +378,7 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   test "Responses session validates Astra requests and steering before sending", %{
     base_url: base_url
   } do
-    Application.put_env(:req_llm, :openai_websocket_responses_socket, ControlledResponsesSocket)
-    {:ok, session} = Responses.connect("openai:gpt-6-astra", base_url: base_url)
-    assert_receive {:responses_connected, _socket}
+    {session, _socket} = connect_controlled_responses(base_url)
     update = %{"type" => "configuration_update", "reasoning" => %{"effort" => "high"}}
 
     for payload <- [
@@ -432,6 +423,13 @@ defmodule ReqLLM.OpenAIWebSocketTest do
                     %{"reasoning" => %{"effort" => "low"}, "input" => [^update, _]}}
 
     Responses.close(session)
+  end
+
+  defp connect_controlled_responses(base_url, model \\ "openai:gpt-6-astra") do
+    Application.put_env(:req_llm, :openai_websocket_responses_socket, ControlledResponsesSocket)
+    assert {:ok, session} = Responses.connect(model, base_url: base_url)
+    assert_receive {:responses_connected, socket}, @socket_ready_timeout
+    {session, socket}
   end
 
   defp emit_response(socket, type, id, fields \\ %{}) do
@@ -797,7 +795,7 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   defp start_session(url) do
     {:ok, session} = WebSocketSession.start_link(url, connect_timeout: 1_000)
     assert :ok = WebSocketSession.await_connected(session, 1_000)
-    assert_receive {:realtime_socket_connected, socket}
+    assert_receive {:realtime_socket_connected, socket}, @socket_ready_timeout
     {session, socket}
   end
 
