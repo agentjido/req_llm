@@ -12,6 +12,12 @@
 
 A [Finch](https://github.com/sneako/finch)-backed Elixir package to call LLM APIs that standardizes requests and responses across providers.
 
+> **V2 update** — ReqLLM now has a simpler architecture. We removed Req and
+> use Finch directly for all HTTP requests, including streaming.
+> V2 should be a drop-in replacement for most applications that use the V1
+> public API. If you use deprecated functions, custom providers or Req-specific
+> options, see the [upgrade notes](guides/compatibility.md#upgrading-to-v2).
+
 ## Why Req LLM?
 
 LLM APIs are inconsistent. ReqLLM provides a unified, idiomatic Elixir interface with standardized requests and responses across providers.
@@ -159,7 +165,7 @@ is not installed, `.env` loading is skipped.)
 ## Quick Start
 
 ```elixir
-# Keys are picked up from .env files or environment variables - see `ReqLLM.Keys`
+# Check your Anthropic configuration offline with mix req_llm.doctor --provider anthropic
 model = "anthropic:claude-haiku-4-5"
 
 ReqLLM.generate_text!(model, "Hello world")
@@ -442,15 +448,15 @@ ReqLLM makes key management as easy and flexible as possible - this needs to _ju
 
 **Please submit a PR if your key management use case is not covered**
 
-Keys are pulled from multiple sources with clear precedence: per-request override → in-memory storage → application config → environment variables → .env files.
+`ReqLLM.Keys` checks the per-request `:api_key` first, then application config, then the environment.
 
 ```elixir
-# Store keys in memory (recommended)
+# Store keys in application config at runtime
 ReqLLM.put_key(:openai_api_key, "sk-...")
 ReqLLM.put_key(:anthropic_api_key, "sk-ant-...")
 
 # Retrieve keys with source info
-{:ok, key, source} = ReqLLM.get_key(:openai)
+{:ok, key, source} = ReqLLM.Keys.get(:openai)
 ```
 
 All functions accept an `api_key` parameter to override the stored key:
@@ -717,8 +723,8 @@ This gives you direct control over `ReqLLM.HTTP.Request` headers, hooks (`before
 
 ## Documentation
 
-- [Project Documentation](https://github.com/agentjido/req_llm/blob/main/docs/README.md) – contributor decisions, architecture sources, and active plans
-- [Compatibility Policy](COMPATIBILITY.md) – stable, experimental, deprecated, platform, and ReqLLM/Jido contracts
+- [Project Documentation](https://github.com/agentjido/req_llm/blob/release/v2/docs/README.md) – contributor decisions, architecture sources, and active plans
+- [Compatibility Policy](guides/compatibility.md) – stable, experimental, deprecated, platform, and ReqLLM/Jido contracts
 - [Model Support Evidence](guides/model-support.md) – generated, surface-specific compatibility tiers
 - [Getting Started](guides/getting-started.md) – first call and basic concepts
 - [Livebook Tools](guides/livebook-model-picker.livemd) – select models, run text and image prompts, and compare responses
@@ -731,18 +737,16 @@ This gives you direct control over `ReqLLM.HTTP.Request` headers, hooks (`before
 - [Pricing Policy](guides/pricing-policy.md) – cost-calculation scope, guarantees, and known gaps
 - [Usage & Billing](guides/usage-and-billing.md) – token costs, tool usage, image costs
 - [Image Generation](guides/image-generation.md) – generating images with OpenAI, Azure, Google, and xAI
-- [Mix Tasks](guides/mix-tasks.md) – model sync, compatibility testing, code generation
+- [Mix Tasks](guides/mix-tasks.md) – setup checks, text generation and compatibility testing
 - [Fixture Testing](guides/fixture-testing.md) – model validation and supported models
 - [Adding a Provider](guides/adding_a_provider.md) – extend with new providers
 - Provider Guides: [Amazon Bedrock](guides/amazon_bedrock.md), [Anthropic](guides/anthropic.md), [Azure](guides/azure.md), [Cerebras](guides/cerebras.md), [DeepSeek](guides/deepseek.md), [Fireworks AI](guides/fireworks_ai.md), [GitHub Copilot](guides/github_copilot.md), [Google](guides/google.md), [Google Vertex](guides/google_vertex.md), [Groq](guides/groq.md), [Inference.net](guides/inference.md), [LM Studio](guides/lmstudio.md), [Meta](guides/meta.md), [Moonshot AI](guides/moonshot_ai.md), [NEAR AI](guides/nearai.md), [Ollama](guides/ollama.md), [OpenAI](guides/openai.md), [OpenRouter](guides/openrouter.md), [Reflection AI](guides/reflection.md), [StepFun](guides/stepfun.md), [Superlinked](guides/superlinked.md), [xAI](guides/xai.md), [Z.AI](guides/zai.md), [Z.AI Coder](guides/zai_coder.md), [Zenmux](guides/zenmux.md)
 
 ## Roadmap & Status
 
-ReqLLM has reached v1.0.0. Its [compatibility policy](COMPATIBILITY.md)
-protects the stable core API while the library continues to improve.
-The [V2 plan](https://github.com/agentjido/req_llm/blob/main/docs/plans/v2-plan.md)
-consolidates the internal architecture while it preserves the public API and
-observable behavior.
+See the [compatibility policy](guides/compatibility.md) for V1 upgrade notes.
+The [V2 plan](https://github.com/agentjido/req_llm/blob/release/v2/docs/plans/v2-plan.md)
+tracks implementation and release checks.
 If you run into anything or have suggestions, please open an issue or PR.
 
 ### Test Coverage & Quality Commitment
@@ -780,14 +784,11 @@ Documentation is generated in `doc/`, including Markdown pages and `llms.txt`.
 
 ### Testing with Fixtures
 
-Tests use cached JSON fixtures by default. To regenerate fixtures against live APIs (optional):
+Tests replay cached JSON fixtures by default. [Recording fixtures](guides/fixture-testing.md#recording-new-fixtures) calls live APIs and can incur charges.
 
 ```bash
-# Regenerate all fixtures
-LIVE=true mix test
-
-# Regenerate specific provider fixtures using test tags
-LIVE=true mix test --only "provider:anthropic"
+# Record fixtures for one provider
+REQ_LLM_FIXTURES_MODE=record mix test --only "provider:anthropic"
 ```
 
 ## Contributing

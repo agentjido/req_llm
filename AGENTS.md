@@ -1,110 +1,113 @@
 # ReqLLM development guide
 
-ReqLLM is an Elixir client for LLM providers. It uses Finch for HTTP.
-Keep the application API stable. See [the compatibility policy](COMPATIBILITY.md).
+ReqLLM is an Elixir client for LLM providers. Keep the public application
+API stable. Check the [compatibility policy](guides/compatibility.md) before you
+change a signature, return value, error or stream event.
 
-## Local checks
+Get explicit approval for public contract changes, live provider calls,
+fixture recording, commits, pushes, GitHub changes, publication and releases.
 
-- Run `mix test` with recorded fixtures. See [the test guide](test/AGENTS.md)
-  for focused runs, tags and integration tests.
-- Run `mix quality` for formatting, compilation, Credo and Dialyzer.
-- Run `mix mc anthropic` to check one provider or `mix mc "*:*"` for all.
-  The task records fixture status in `priv/supported_models.json`.
-- Use [the V1 comparison scripts](scripts/compat/README.md) to check upgrades.
-- Get explicit approval before live calls, fixture recording or publication.
+## Start with a focused check
 
-## Architecture & Structure
+- Add a regression test for the behavior you change. Run the affected file
+  first. See [test/AGENTS.md](test/AGENTS.md) for paths, tags and fixtures.
+- Use `ReqLLM.Test` adapters for HTTP tests. Run tests that change global
+  state synchronously and restore the original values on exit.
+- For code changes, run the offline suite and the quality checks.
 
-### Core Structure
-- `lib/req_llm.ex` - Main API facade with generate_text/3, stream_text/3, generate_object/4
-- `lib/req_llm/` - Core modules (Model, Provider, Error structures)
-  - Operation modules (`generation.ex`, `embedding.ex`, `images.ex`, `speech.ex`, `transcription.ex`, `rerank.ex`, `ocr.ex`, `video.ex`, `compaction.ex`, `evaluation.ex`) resolve their input with `ReqLLM.RequestPlan.Input.resolve/4` and plan with `ReqLLM.RequestPlan.from_input/3`
-  - `ReqLLM.ModelResolver` resolves model input; `ReqLLM.ModelOperation` holds one descriptor for each execution operation
-  - `ReqLLM.RequestPlan` holds the selected provider, transport, wire protocol, stream decoder, and response builder. `ReqLLM.Runtime` executes that plan. Keep provider credentials and request data out of plan metadata.
-  - `ReqLLM.StreamServer` owns the stream queue, back pressure, and lifecycle; decode, usage, fixture, and telemetry work live in `stream_server/*`, `ReqLLM.Usage.StreamMerge`, and the owners below
-- `lib/req_llm/providers/` - Provider-specific implementations (Anthropic, OpenAI, etc.)
-  - Each large provider has one main module (`anthropic.ex`, `google.ex`, `azure.ex`, `amazon_bedrock.ex`, `openai/responses_api.ex`) that keeps the public functions and callbacks, and internal modules in its directory split by responsibility (options, request preparation, request encoding, response decoding, stream decoding, usage, response builder)
-- One internal owner for each cross-cutting concern:
-  - `ReqLLM.Provider.Reduction` - the value that buffered and streamed generation output reduce into; response builders implement its `from_buffered/3` and `to_response/2` callbacks
-  - `ReqLLM.Usage.Pipeline` - usage normalization, pricing context, and cost for both paths
-  - `ReqLLM.RetryPolicy` and `ReqLLM.HTTPErrorMapping` - retry decisions and HTTP status errors for buffered, streamed, and operation requests
-  - `ReqLLM.Provider.FinishReason` - finish reason normalization for each wire vocabulary
-  - `ReqLLM.Provider.ObjectExtraction` - structured object extraction from tool calls
-  - `ReqLLM.FixtureCapture` - buffered, streamed, and billing fixture capture
-  - `ReqLLM.Telemetry` - the one telemetry emitter; callers pass facts to it, and `ReqLLM.Telemetry.Reasoning` holds the reasoning rules
-  - Where the buffered and streamed paths differ, the owner keeps one explicit clause for each source (`:buffered` or `:stream`); each difference is public behavior
-- `lib/req_llm/http/` - Finch-native HTTP client layer (`ReqLLM.HTTP.{Request, Response, Multipart, Pool, Client}`)
-- `maintainer/lib/` - Compatibility tooling (`ReqLLM.Compatibility.*`) and Mix tasks (`req_llm.model_compat`, `req_llm.model_support`, `req_llm.provider_drift`, `req_llm.billing`, `test.livebooks`), included in the package for V1 callers. Tasks that read repository fixtures or use test support still require the checkout
-### Model Specs
-- ReqLLM supports full explicit model specs for models that are not in LLMDB yet
-- Keep this path backwards compatible: public APIs may still receive a plain map as `model_spec`
-- Internally, plain-map model specs should be normalized into `%LLMDB.Model{}` as early as possible
-- Prefer documenting advanced examples with `ReqLLM.model!/1` or `LLMDB.Model.new!/1`
-- Do not require LLMDB catalog membership for full model specs; only require the metadata needed to route the request
+```sh
+REQ_LLM_FIXTURES_MODE=replay REQ_LLM_BILLING_MODE=replay mix test
+mix quality
+```
 
-### Provider Architecture
-- Each provider implements `ReqLLM.Provider` behavior with single-stack callbacks:
-  - `prepare_request/4` - Build `%ReqLLM.HTTP.Request{}` for both buffered and `stream: true` requests
-  - `build_body/4` - Transform context/input and options into provider request payloads (optional)
-  - `decode_response/2` - Decode `%ReqLLM.HTTP.Request{}, %ReqLLM.HTTP.Response{}` into canonical responses or errors
-  - `decode_stream_event/2` or `/3` - Decode provider stream events to StreamChunk structs (streaming only, optional)
-  - `extract_usage/2` - Extract usage/cost data (optional)
-  - `translate_options/3` - Provider-specific parameter translation (optional)
-- **Response Assembly**: `ReqLLM.Provider.ResponseBuilder` behaviour centralizes response construction from StreamChunks
-  - `ResponseBuilder.for_protocol/2` selects the builder for a planned request. The host can override the wire default. `ResponseBuilder.for_model/1` supports cached responses and streams with no plan.
-  - `Provider.Defaults.ResponseBuilder` handles OpenAI-compatible providers; Anthropic, Google, OpenAI Responses API, xAI, MiniMax, Reflection, and Bedrock Converse have their own builders
-  - `StreamResponse.Materialization` reduces default streams incrementally. Builders that need the full sequence receive the ordered list of chunks. Keep the public stream and metadata shapes stable.
-- Providers use `use ReqLLM.Provider` for registration and metadata loading, with defaults from `ReqLLM.Provider.Defaults`
-- **Internal declarations**: A first-party provider states provider-specific facts (wire protocol, response builder, reasoning rules, pricing, surfaces, and similar) in `@doc false` functions named `resolved_*`. Core modules find them through `ReqLLM.Provider.Declarations`, which indexes only ReqLLM's own modules, and do not name provider atoms. These functions are not callbacks; a custom provider gets the default behavior without them
-- **Buffered requests** use `Provider.Adapter.prepare_request/2`. First-party encoders can use the plan. Custom providers keep `prepare_request/4`. `Runtime` applies the result callback before the final telemetry event.
-- **Streaming requests** use `Provider.HTTPRequest` for transport options and hooks. `HTTP.Client.prepare_stream/1` prepares the first Finch attempt. `stream_prepared/4` sends it and prepares fresh attempts for retries. The host handles the transport protocol. The planned decoder handles each event.
-- **Options Translation**: Providers can implement `translate_options/3` to handle model-specific parameter requirements (e.g., OpenAI o1 models require `max_completion_tokens` instead of `max_tokens`)
+- For public API changes, run `bash scripts/compat/run.sh api`. See the
+  [V1 comparison guide](scripts/compat/README.md) for prerequisites.
+- Keep unit coverage of `lib/` at or above 90%. Use the
+  [coverage check](docs/plans/v2-unit-coverage.md#repeat-the-coverage-check)
+  to measure it separately from provider fixture tests.
 
-## Code Style & Conventions
+## Trace a request
 
-### General Style
-- Follow standard Elixir conventions and use `mix format` for consistent formatting
-- Use `@moduledoc` and `@doc` for comprehensive documentation
-- Prefer pattern matching over conditionals where possible
-- Use `{:ok, result}` / `{:error, reason}` tuple returns for fallible operations
-- **No inline comments in method bodies** - code should be self-explanatory through clear naming and structure
+Start in [lib/req_llm.ex](lib/req_llm.ex). Module names below omit `ReqLLM.`.
 
-### Imports & Dependencies
-- Minimize imports, prefer explicit module calls (e.g., `ReqLLM.model!/1`)
-- Group deps in mix.exs: runtime deps first, then dev/test deps with `, only: [:dev, :test]`
+1. `RequestPlan.Input.resolve/4` resolves the model or router. Keep plain map
+   inputs valid. Normalize them to `%LLMDB.Model{}` early. A complete model
+   spec can work without a catalog entry.
+2. `Provider.Adapter.resolve/3` selects a provider module or the catalog
+   gateway. `Provider.Options` handles defaults and namespaces. Reuse its
+   result while the provider, operation, model and provider options match.
+3. `RequestPlan.from_input/3` records the transport, wire protocol, stream
+   decoder and response builder. Keep credentials and request data out of
+   plan metadata.
 
-### Types & Validation
-- Use Zoi schemas for structured data with validation:
-  ```elixir
-  @schema [
-    field1: [type: :string, required: true],
-    field2: [type: :integer, default: 0]
-  ]
-  ```
-- Use Splode for structured error handling with specific error types
+- **Buffered HTTP** uses `Runtime` and `Provider.Adapter.prepare_request/2`.
+  Apply the result callback before the final telemetry event.
+- **HTTP streams** use `HTTP.Client.prepare_stream/1` for the first Finch
+  attempt and `stream_prepared/4` for retries. `StreamServer` manages the
+  queue, back pressure and stream lifetime.
 
-### Error Handling
-- Return `{:ok, result}` or `{:error, %ReqLLM.Error{}}` tuples
-- Use Splode error types: `ReqLLM.Error.API`, `ReqLLM.Error.Parse`, `ReqLLM.Error.Auth`
-- Include helpful error messages and context in error structs
+Use [the Finch client](lib/req_llm/http/). Keep Req, `AWSAuth.Req`,
+`ReqLLM.Step.*` and `ReqLLM.Transport` out of the compiled library.
+The [dependency test](test/contracts/no_req_dependency_contract_test.exs)
+checks module references and runtime dependencies.
 
-### Dialyzer
-- Only add entries to `.dialyzer_ignore.exs` as an absolute last resort
-- Prefer fixing the underlying type issue or improving type specs
+## Change a provider
 
-### Testing & Fixture Workflow
-- Group tests by capability. Follow [the test guide](test/AGENTS.md) for model selection and fixture replay.
-- Keep tests that change global application or environment values synchronous. Restore the original values on exit.
+- Follow the [provider guide](guides/adding_a_provider.md). Keep the public
+  callbacks in the provider module. Use `ReqLLM.Provider` and its defaults.
+- Build a `%ReqLLM.HTTP.Request{}` in `prepare_request/4` for both buffered
+  and streaming requests. Use `build_body/4` for the payload. Decode responses
+  in `decode_response/2` and stream events in `decode_stream_event/2` or `/3`.
+- Translate provider options in `translate_options/3`. Keep provider names
+  out of core logic. For built-in providers, read internal `resolved_*`
+  functions through `Provider.Declarations`. Custom providers do not need them.
+- Use `ReqLLM.Keys` for API keys. Use `default_env_key: :llmdb` for a single
+  catalog key ending in `_API_KEY` with a `PROVIDER_API_KEY` fallback. Keep
+  explicit names for special authentication and existing integrations.
+- Use `mix req_llm.model_support` to inspect recorded evidence. Catalog
+  membership alone does not confirm support. `mix mc "anthropic:*"` runs
+  provider checks and can update files in `priv/`. Review the diff.
 
-## GitHub review labels
+## Shared behavior
 
-After each substantive review, set one review label and remove the other
-in the same step. Use `ready_to_merge` only if the PR has no conflicts,
-CI passes and no changes are necessary. Use `needs_work` for failures,
-unresolved comments, missing tests or other risks. Check the label again
-after a push. Remove a stale approval while validation is pending.
+Test buffered and streaming requests together when you change shared behavior.
+Keep intentional differences explicit.
 
-## Release hygiene
+| Change | Module |
+| --- | --- |
+| Response assembly | `Provider.Reduction`, `Provider.ResponseBuilder`, `StreamResponse.Materialization` |
+| Finish reasons and structured objects | `Provider.FinishReason`, `Provider.ObjectExtraction` |
+| Usage and cost | `Usage.StreamMerge`, `Usage.Pipeline` |
+| Retries and HTTP errors | `RetryPolicy`, `HTTPErrorMapping` |
+| Events and reasoning | `Telemetry`, `Telemetry.Reasoning` |
+| Fixture capture | `FixtureCapture` |
+
+Use `Provider.ResponseBuilder.for_protocol/2` for planned requests and
+`for_model/1` when no plan exists. Keep the default stream incremental.
+Preserve chunk order when a builder needs the full stream.
+
+## Code and documentation
+
+- Follow Elixir conventions. Prefer pattern matching and explicit module calls.
+  Use clear names. Do not add inline comments inside function bodies.
+- Document public modules and functions. Use Zoi for schema validation.
+  Return `{:ok, result}` or `{:error, reason}` for fallible operations.
+  Use the existing Splode errors in [error.ex](lib/req_llm/error.ex).
+- Keep runtime dependencies before development and test dependencies in
+  `mix.exs`. Fix types and specs before considering a Dialyzer exclusion.
+- Keep compatibility tools in `maintainer/lib/`. They ship in the package.
+  Some tasks also need repository fixtures or test support.
+- See [the project index](docs/README.md) for design decisions. Follow
+  [docs/AGENTS.md](docs/AGENTS.md) when editing `docs/`. Check README and
+  guide changes with `mix docs --warnings-as-errors`.
+
+## Review and release
+
+When authorized to update labels after a substantive review, set one review
+label and remove the other in the same step. Use `ready_to_merge` only when
+CI passes, the PR has no conflicts and no changes are necessary. Use
+`needs_work` for failures, unresolved comments, missing tests or other risks.
+Check the label after a push. Remove a stale approval while checks are pending.
 
 Use conventional commits. Do not edit `CHANGELOG.md`. The release workflow
 generates it from Git history.

@@ -42,7 +42,7 @@ remain under `../guides/` because the package and HexDocs use those paths.
 
 ## Fixed-path project documents
 
-- [Compatibility policy](../COMPATIBILITY.md) defines protected V1 contracts.
+- [Compatibility policy](../guides/compatibility.md) defines protected V1 contracts.
 - [Provider extension decision](../guides/provider-extension-decision.md)
   defines the V1 extension contract and V2 reconsideration rules.
 - [Root README](../README.md) is the package and repository entry point.

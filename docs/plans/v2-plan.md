@@ -23,7 +23,7 @@ last-reviewed: 2026-12-13
 ### Authority order
 
 1. Current ReqLLM code and tests define implemented behavior.
-2. [`COMPATIBILITY.md`](../../COMPATIBILITY.md) defines protected V1 public, value, streaming, provider, telemetry, and host contracts.
+2. [`guides/compatibility.md`](../../guides/compatibility.md) defines protected V1 public, value, streaming, provider, telemetry, and host contracts.
 3. This document (`docs/plans/v2-plan.md`) is the single authoritative plan for V2 direction, scope, architecture, execution, status, and release readiness.
 4. V2-01F records the ledger at `2f3c8744`. The current [exception list](../../test/contracts/v1_deprecated.txt) names exactly 25 deprecated V1.32.0 signatures and their replacements. The release check verifies these against the tag. A migration warning grants no additional exception.
 5. Closed [GitHub issue #830](https://github.com/agentjido/req_llm/issues/830) (closed 2026-10-12) records a superseded V2 breaking scope.
@@ -45,7 +45,7 @@ last-reviewed: 2026-12-13
 
 ### Product boundary
 
-ReqLLM owns one model interaction: resolve and validate a model, translate options, perform one request or stream, and normalize provider output into responses, tool calls, usage, warnings, and errors. Jido or another application host owns loops, tool execution, approvals, memory, workflow state, delegation, durable execution, and sandboxes. See [`COMPATIBILITY.md`](../../COMPATIBILITY.md#reqllm-and-jido-ownership) for the full boundary table.
+ReqLLM owns one model interaction: resolve and validate a model, translate options, perform one request or stream, and normalize provider output into responses, tool calls, usage, warnings, and errors. Jido or another application host owns loops, tool execution, approvals, memory, workflow state, delegation, durable execution, and sandboxes. See [`guides/compatibility.md`](../../guides/compatibility.md#reqllm-and-jido-ownership) for the full boundary table.
 
 ## 3. Direction and scope
 
@@ -53,7 +53,7 @@ ReqLLM V2 consolidates the library behind the V1 public API. The release target 
 
 ### Compatibility shell
 
-V2 must preserve the following [protected contracts](../../COMPATIBILITY.md), except for the [listed deprecated signatures](../../test/contracts/v1_deprecated.txt).
+V2 must preserve the following [protected contracts](../../guides/compatibility.md), except for the [listed deprecated signatures](../../test/contracts/v1_deprecated.txt).
 
 - documented facade and operation functions, arities, bang variants, defaults, and return tuples;
 - all supported model input forms (`"provider:model"` strings, tuples, full plain maps, `%LLMDB.Model{}`) without requiring catalog membership when routing metadata is sufficient, plus `ReqLLM.Router`;
@@ -435,7 +435,7 @@ The project owner resolved **O1–O6** on 2026-12-10 for the consolidation basel
 | --- | --- | --- | --- |
 | O1 | **V2 "Done" definition:** Accept remaining Class-C internal paths and partial steps as post-release minor work, or make them release-blocking? | **Accepted as post-release minor work** (Wave 2 subsequently closed 4 additional Class-C items and all `N1`–`N5`). | Ships the verified architecture cleanly without blocking on intentional/deferred internal items; zero public contract impact. |
 | O2 | **Release version:** Ship as a `1.x` minor (`1.33.0`) or `2.0.0`? | **Set the candidate to `2.0.0`** by owner direction. The earlier offline gate on `eac38279` used `1.33.0`. | Keep the compatibility scope. Applications with a 1.x-only dependency requirement must update it to select `2.0.0`. |
-| O3 | **V2-08 late ResponseBuilder selection:** May `MetadataHandle.await/2` add the resolved builder to its returned metadata map? | **No — closed as won't-do.** | Preserves the public map shape required by `COMPATIBILITY.md`; late `ResponseBuilder.for_model/1` is proven to select the identical builder. |
+| O3 | **V2-08 late ResponseBuilder selection:** May `MetadataHandle.await/2` add the resolved builder to its returned metadata map? | **No — closed as won't-do.** | Preserves the public map shape required by `guides/compatibility.md`; late `ResponseBuilder.for_model/1` is proven to select the identical builder. |
 | O4 | **V2-19B plan-time `execution`:** May the 32 internal tests asserting `execution == nil` at plan time (and `request_plan.ex:158` doc) be updated? | **Initially deferred; completed in Wave 2A (`203060b7`).** | `RequestPlan` populates plan-time `execution` via `Adapter.plan_execution/1` with lazy wire protocol and response builder; internal tests updated cleanly. |
 | O5 | **V2-10 plain-map `Context` input:** Keep compatibility for non-struct-asserted `Context` map reads (`Map.get(context, :tools, ...)`) left in `51924969`, or tighten later? | **Preserve current compatibility for V2.** | Avoids accidental breakage for callers passing plain maps as context; revisit post-release only with explicit contract tests. |
 | O6 | **Pre-RC fixes, LLMDB merge, coverage quarantine, and independent review:** Which items land before G6? | **Completed locally on `release/v2` (`eac38279`):** merged `roadmap/llmdb-calver-2027` (including `H5`), completed Stage 2 fixes (`B1`, `SD1`, `H13`, `H1`–`H3`, `SD6`, 15 quarantined coverage tests), Wave 2 hardening (`N1`–`N5`, `RequestPlan` consolidation, `O4`, V2-18/V2-13D closures, `H13` live capture redaction, 0 ExDoc warnings, LLMDB 2027 test fixes), `B2`, and independent full-diff + compiled parity verification (**APPROVED**). | Closes all blocking, non-blocking, privacy, packaging, and ExDoc defects before G6; draft PR CI awaits push grant. |
@@ -479,7 +479,7 @@ Reviewed source: [`mikehostetler/reqllm_next`](https://github.com/mikehostetler/
 
 ### Referenced documents
 
-- [Compatibility policy](../../COMPATIBILITY.md)
+- [Compatibility policy](../../guides/compatibility.md)
 - [V2 compatibility matrix](../reference/v2-compatibility-matrix/README.md) (6 contract reference pages linked by `test/contracts/`)
 - The V1 migration audit is historical. See the V2-01F entry in the step ledger.
 - [Provider extension decision](../../guides/provider-extension-decision.md)

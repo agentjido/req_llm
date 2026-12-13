@@ -56,7 +56,7 @@ first eight signatures and marked the other 17 as unapproved.
 | `ReqLLM.ToolCall` | `builtin_flag?/1` | 1 | Unapproved |
 | `ReqLLM.Providers.Meta` | `format_request/1,2`, `format_llama_prompt/1`, `parse_response/2`, `extract_usage/1`, `parse_stop_reason/1` | 6 | Unapproved |
 
-Apply the [deprecation policy](../../../COMPATIBILITY.md#deprecated),
+Apply the [deprecation policy](../../../guides/compatibility.md#deprecated),
 including the two-minor-release overlap. The ledger gives the Meta entries
 an `unreleased` date. The [V1.18.0 source](https://github.com/agentjido/req_llm/blob/v1.18.0/lib/req_llm/providers/meta.ex)
 already contains all five notices. Retain that evidence with the decision.

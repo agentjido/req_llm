@@ -27,10 +27,10 @@ defmodule ReqLLM.MixProject do
         main: "overview",
         extras: [
           {"README.md", title: "Overview", filename: "overview"},
-          "COMPATIBILITY.md",
           "CHANGELOG.md",
           "CONTRIBUTING.md",
           "guides/getting-started.md",
+          "guides/compatibility.md",
           "guides/configuration.md",
           "guides/telemetry.md",
           "guides/telemetry-contract.md",
@@ -82,11 +82,11 @@ defmodule ReqLLM.MixProject do
         ],
         groups_for_extras: [
           Overview: [
-            "README.md",
-            "COMPATIBILITY.md"
+            "README.md"
           ],
           Guides: [
             "guides/getting-started.md",
+            "guides/compatibility.md",
             "guides/configuration.md",
             "guides/telemetry.md",
             "guides/telemetry-contract.md",
@@ -280,7 +280,7 @@ defmodule ReqLLM.MixProject do
         "Website" => "https://agentjido.xyz"
       },
       files:
-        ~w(lib maintainer/lib priv/deprecations.json mix.exs LICENSE README.md COMPATIBILITY.md CHANGELOG.md CONTRIBUTING.md AGENTS.md usage-rules.md guides .formatter.exs)
+        ~w(lib maintainer/lib priv/deprecations.json mix.exs LICENSE README.md CHANGELOG.md CONTRIBUTING.md AGENTS.md usage-rules.md guides .formatter.exs)
     ]
   end
 

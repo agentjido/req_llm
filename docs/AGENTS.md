@@ -25,7 +25,7 @@ someone understand or change ReqLLM. Follow the repository instructions in
 Paths in this table are relative to `docs/`. Create a category only when it
 has a document. Prefer an existing page to a new duplicate.
 
-The root `README.md`, `COMPATIBILITY.md`, and published files under `../guides/`
+The root `README.md` and published files under `../guides/`
 have fixed paths. Do not move them unless the same change preserves their
 package and HexDocs consumers. Link them from `docs/README.md`.
 

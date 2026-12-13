@@ -10,18 +10,18 @@ for encoding and decoding.
 
 The V1 `:req_http_options` key is a warning alias for `:http_options`.
 Both names use the same validation. Supply one name per call. Replace plug
-mocks with [offline adapters](guides/configuration.md). The V2 provider
+mocks with [offline adapters](configuration.md). The V2 provider
 interface changes separately from the application API. The
 file `test/contracts/v1_transport.txt` in the repository
 records the permitted differences. See the
-[provider guide](guides/adding_a_provider.md#migrate-a-v1-provider).
+[provider guide](adding_a_provider.md#migrate-a-v1-provider).
 
 ### Removed tools
 
 Add ReqLLM to `mix.exs` and run `mix deps.get`. V2 removes the Igniter
 installer and the migration audit. Remove calls to `mix req_llm.install`,
 `mix req_llm.migration_audit` and the source scanner in `ReqLLM.Migration`.
-Use the [migration checklist](guides/v2-migration-audit.md) to review V1 code.
+Use the [migration checklist](v2-migration-audit.md) to review V1 code.
 The V1 deprecation ledger remains available.
 
 ## Contract classifications

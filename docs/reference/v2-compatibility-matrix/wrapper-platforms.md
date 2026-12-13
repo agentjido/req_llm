@@ -18,7 +18,7 @@ page must pass before and after that change.
 
 - Test file: `test/contracts/wrapper_platform_contract_test.exs`.
 - Tag: `contract: :provider_extension`. The tests pin provider callback
-  outputs, option precedence, and routing. `COMPATIBILITY.md` lists these
+  outputs, option precedence, and routing. The [compatibility policy](../../../guides/compatibility.md) lists these
   items under "Provider extensions".
 - Run: `mix test test/contracts/wrapper_platform_contract_test.exs`.
 - The tests are offline. They use fake keys and inline `%LLMDB.Model{}`

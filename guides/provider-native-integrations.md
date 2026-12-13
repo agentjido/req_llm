@@ -275,7 +275,7 @@ appropriate, explicit about native retention, and backed by compatibility
 evidence for the exact surface it changes. A proposal that cannot meet those
 constraints waits for V2 or ships as a separately versioned integration.
 
-See the [ReqLLM 1.x compatibility policy](../COMPATIBILITY.md) for the protected
+See the [ReqLLM 1.x compatibility policy](compatibility.md) for the protected
 contracts, the [one-call host integration guide](host-integration.md) for the
 Jido boundary, the [data structures guide](data-structures.md) for owned file
 references, and the [OpenAI guide](openai.md) for current file, Realtime, and
