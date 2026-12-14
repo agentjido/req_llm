@@ -248,6 +248,7 @@ defmodule ReqLLM.MixProject do
       {:nimble_options, "~> 1.2"},
       {:req, "~> 0.7"},
       {:finch, "~> 0.24"},
+      {:mint, ">= 1.12.1 and < 2.0.0"},
       {:goth, "~> 1.4", optional: true},
       {:ex_aws_auth, "~> 1.6", optional: true},
       {:server_sent_events, "~> 1.1.0"},
