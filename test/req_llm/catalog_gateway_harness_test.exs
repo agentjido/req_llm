@@ -25,7 +25,7 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
     model = ReqLLM.model!(spec)
     assert model.provider == :llmapi
     assert model.id == "vendor/chat-model"
-    assert {:ok, CatalogGateway} = ReqLLM.ProviderDispatch.get(model, :chat)
+    assert {:ok, CatalogGateway} = ReqLLM.Provider.Adapter.resolve(model, :chat)
 
     handler_id = "catalog-harness-#{System.unique_integer([:positive])}"
     test_pid = self()
@@ -173,7 +173,7 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
 
     model = %{model | capabilities: put_in(model.capabilities, [:streaming, :text], false)}
     refute ReqLLM.ProviderTest.Comprehensive.supports_text_streaming?(model)
-    assert ReqLLM.ProviderDispatch.executable?(model, :text)
+    assert ReqLLM.Provider.Adapter.executable?(model, :text)
     refute ReqLLM.ProviderTest.Comprehensive.supports_text_streaming?("llmapi:missing-contract")
   end
 

@@ -1,6 +1,6 @@
 defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   @moduledoc """
-  Shared helper functions for the Anthropic adapters on Bedrock and Vertex.
+  Shared request and response functions for Anthropic on Azure, Bedrock and Vertex.
   The native Anthropic provider also uses `structured_output_mode/1` to read
   the caller's output mode.
   """
@@ -25,16 +25,18 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
     ReqLLM.Provider.StructuredOutput.with_context_tool(context, opts, :tool)
   end
 
-  @doc false
-  def platform_structured_output_mode(_opts, false), do: :auto
-  def platform_structured_output_mode(opts, true), do: structured_output_mode(opts)
+  defp platform_structured_output_mode(_opts, false), do: :auto
+  defp platform_structured_output_mode(opts, true), do: structured_output_mode(opts)
 
   @doc false
-  def maybe_prepare_structured_output_context(context, opts, mode) do
+  def platform_context(context, opts, json_schema_supported?) do
+    mode = platform_structured_output_mode(opts, json_schema_supported?)
+
     if opts[:operation] == :object and mode != :json_schema do
-      prepare_structured_output_context(context, opts)
+      {context, opts} = prepare_structured_output_context(context, opts)
+      {context, opts, mode}
     else
-      {context, opts}
+      {context, opts, mode}
     end
   end
 
@@ -43,13 +45,23 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   def default_max_tokens(_operation), do: 1024
 
   @doc false
-  def put_sampling_params(body, opts) do
-    body
+  def encode_messages(context, opts, model_id \\ nil) do
+    context
+    |> ReqLLM.Providers.Anthropic.Context.encode_request(%{model: model_id})
     |> maybe_add_param(:max_tokens, opts[:max_tokens] || default_max_tokens(opts[:operation]))
     |> maybe_add_param(:temperature, opts[:temperature])
     |> maybe_add_param(:top_p, opts[:top_p])
     |> maybe_add_param(:top_k, opts[:top_k])
     |> maybe_add_param(:stop_sequences, opts[:stop_sequences])
+    |> maybe_add_thinking(opts)
+  end
+
+  @doc false
+  def add_message_options(body, opts, tools) do
+    body
+    |> maybe_add_param(:stream, opts[:stream])
+    |> maybe_add_output_config(opts)
+    |> maybe_add_platform_tools(opts, tools)
   end
 
   @doc false

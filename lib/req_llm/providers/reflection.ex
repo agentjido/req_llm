@@ -27,6 +27,7 @@ defmodule ReqLLM.Providers.Reflection do
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
   @reasoning_efforts [:low, :medium, :high, :xhigh, :max]
   @unsupported_options [:top_k, :reasoning_token_budget, :stop, :seed]
@@ -92,7 +93,7 @@ defmodule ReqLLM.Providers.Reflection do
 
   @impl ReqLLM.Provider
   def build_body(operation, model, input, opts) do
-    body = Defaults.default_build_body(operation, model, input, opts)
+    body = AdapterHelpers.build_body(operation, model, input, opts)
     validate_messages!(body.messages)
     provider_opts = opts[:provider_options] || []
 
@@ -103,10 +104,7 @@ defmodule ReqLLM.Providers.Reflection do
       end
 
     body
-    |> Map.update!(
-      :messages,
-      &Enum.map(&1, fn message -> Map.drop(message, [:metadata, :reasoning_details]) end)
-    )
+    |> AdapterHelpers.map_messages(&Map.drop(&1, [:metadata, :reasoning_details]))
     |> Map.drop([:max_tokens | @unsupported_options])
     |> maybe_put(
       :max_completion_tokens,
@@ -118,7 +116,6 @@ defmodule ReqLLM.Providers.Reflection do
       opts[:safety_identifier] || provider_opts[:safety_identifier]
     )
     |> put_parallel_tool_calls(parallel_tool_calls)
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
   end
 
   defp put_token_limit(opts, nil), do: opts

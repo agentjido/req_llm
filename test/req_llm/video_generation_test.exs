@@ -24,14 +24,14 @@ defmodule ReqLLM.VideoGenerationTest do
 
   describe "model operation" do
     test ":video is a known operation" do
-      assert ReqLLM.ModelOperation.known?(:video)
-      assert :video in ReqLLM.ModelOperation.operations()
+      assert ReqLLM.Operation.Descriptor.known?(:video)
+      assert :video in ReqLLM.Operation.Descriptor.model_operations()
     end
 
     test "video-capable models are detected" do
       model = minimax_video_model()
-      assert ReqLLM.ModelOperation.supported?(model, :video)
-      refute ReqLLM.ModelOperation.supported?(model, :text)
+      assert ReqLLM.Model.Capabilities.supported?(model, :video)
+      refute ReqLLM.Model.Capabilities.supported?(model, :text)
     end
   end
 

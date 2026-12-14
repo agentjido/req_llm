@@ -1,4 +1,4 @@
-defmodule ReqLLM.CallMetadata do
+defmodule ReqLLM.Operation.Metadata do
   @moduledoc false
 
   alias ReqLLM.HTTP.Response

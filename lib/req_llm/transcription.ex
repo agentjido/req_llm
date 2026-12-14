@@ -134,7 +134,7 @@ defmodule ReqLLM.Transcription do
   end
 
   defp perform_transcription(model_spec, audio, opts, return_mode) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :transcription, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :transcription, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     with {:ok, audio_data, media_type} <- resolve_audio(audio),

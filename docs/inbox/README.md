@@ -17,6 +17,7 @@ The inbox contains one unprocessed item:
 
 | Source | Destination | Intake date | Status | Notes |
 | --- | --- | --- | --- | --- |
+| V2 namespace review | [Module map](../plans/v2-plan.md#cross-cutting-internal-owners) | 2026-12-13 | placed | Updated model, operation, provider and HTTP references. |
 | Astra catalog update in `580b9dc1` | [V1 comparison](../../scripts/compat/README.md#compare-the-same-recordings) | 2026-12-13 | placed | Use LLMDB 2026.12.1 for V1 main and V2. |
 | Astra rebase and catalog update in `1d53dd83` | [Public API rule](../reference/v2-compatibility-matrix/public-api-invariant.md) | 2026-12-13 | placed | Keep the V1.32.0 baseline. Compare usage with the same catalog on V1 main and V2. |
 | Provider option review after `838d0693` | [Provider options](../plans/v2-provider-options.md) | 2026-12-13 | placed | Check precedence, direct calls, repeated work and coverage. |

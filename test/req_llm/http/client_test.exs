@@ -779,7 +779,7 @@ defmodule ReqLLM.HTTP.ClientTest do
                Enum.reverse(events)
     end
 
-    test "retries 429 cleanly and maps exhausted errors via HTTPErrorMapping" do
+    test "retries 429 cleanly and maps exhausted errors via HTTP.ErrorMapping" do
       {base_url, counter} = start_counting_server()
 
       assert {:ok, events} =

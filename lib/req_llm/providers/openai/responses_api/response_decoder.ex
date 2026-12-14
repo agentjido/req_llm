@@ -40,7 +40,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
   def decode_response(%Request{} = _req, %HTTPResponse{status: status} = resp) do
     {:error,
-     ReqLLM.HTTPErrorMapping.api_response(
+     ReqLLM.HTTP.ErrorMapping.api_response(
        "OpenAI Responses API error",
        status,
        resp.body,

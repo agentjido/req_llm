@@ -9,8 +9,8 @@ defmodule ReqLLM.Test.FixtureCaptureBackend do
   alias ReqLLM.FixtureCapture
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response
+  alias ReqLLM.Provider.Adapter
   alias ReqLLM.Provider.Utils
-  alias ReqLLM.ProviderDispatch
   alias ReqLLM.Streaming.Fixtures, as: StreamingFixtures
   alias ReqLLM.Streaming.Fixtures.HTTPContext
   alias ReqLLM.Test.Billing.Capture, as: BillingCapture
@@ -763,7 +763,7 @@ defmodule ReqLLM.Test.FixtureCaptureBackend do
   defp provider_credential_missing?(model, request, exception) do
     operation = request.options[:operation] || request.private[:operation] || :chat
 
-    case ProviderDispatch.get(model, operation) do
+    case Adapter.resolve(model, operation) do
       {:ok, provider_module} ->
         function_exported?(provider_module, :credential_missing?, 1) and
           provider_module.credential_missing?(exception)

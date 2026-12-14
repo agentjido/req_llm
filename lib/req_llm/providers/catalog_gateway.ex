@@ -10,6 +10,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
 
   import ReqLLM.Provider.Utils, only: [ensure_parsed_body: 1]
 
+  alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Provider.Defaults
@@ -17,7 +18,6 @@ defmodule ReqLLM.Providers.CatalogGateway do
   alias ReqLLM.Provider.HTTPRequest
   alias ReqLLM.Provider.Options
   alias ReqLLM.Provider.StructuredOutput
-  alias ReqLLM.ProviderDispatch
   alias ReqLLM.Transcription.OpenAICompatible
 
   use ReqLLM.Provider, id: :catalog_gateway, default_base_url: ""
@@ -109,7 +109,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
   end
 
   def prepare_request(operation, model, _input, _opts) do
-    ProviderDispatch.unsupported(
+    unsupported(
       model,
       operation,
       "only chat, object, rerank, transcription, and evaluate operations are supported"
@@ -175,8 +175,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
   end
 
   def build_body(operation, model, input, opts) do
-    Defaults.default_build_body(operation, model, input, opts)
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+    ReqLLM.Providers.OpenAI.AdapterHelpers.build_body(operation, model, input, opts)
   end
 
   @impl ReqLLM.Provider
@@ -235,7 +234,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
   end
 
   defp require_executable_model(%{catalog_only: true} = model, operation) do
-    ProviderDispatch.unsupported(model, operation, "the model is catalog only")
+    unsupported(model, operation, "the model is catalog only")
   end
 
   defp require_executable_model(_model, _operation), do: :ok
@@ -293,7 +292,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
             "family openai_chat_compatible and wire protocol openai_chat"
       end
 
-    ProviderDispatch.unsupported(
+    unsupported(
       model,
       operation,
       "the model needs a supported #{requirement}"
@@ -306,7 +305,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
         :ok
 
       transport ->
-        ProviderDispatch.unsupported(
+        unsupported(
           model,
           operation,
           "transport #{inspect(transport)} is not supported"
@@ -316,7 +315,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
 
   defp require_streaming(model, operation, opts) do
     if opts[:stream] == true and get_in(model.capabilities || %{}, [:streaming, :text]) != true do
-      ProviderDispatch.unsupported(
+      unsupported(
         model,
         operation,
         "the model does not declare text streaming support"
@@ -332,7 +331,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
         {:ok, runtime}
 
       _ ->
-        ProviderDispatch.unsupported(
+        unsupported(
           model,
           operation,
           "the provider needs executable LLMDB runtime metadata"
@@ -345,7 +344,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
   end
 
   defp require_bearer_auth(model, operation, _runtime) do
-    ProviderDispatch.unsupported(model, operation, "only bearer authentication is supported")
+    unsupported(model, operation, "only bearer authentication is supported")
   end
 
   defp require_plain_runtime(model, operation, runtime) do
@@ -355,7 +354,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
          Map.get(runtime, :default_query, %{}) == %{} do
       :ok
     else
-      ProviderDispatch.unsupported(
+      unsupported(
         model,
         operation,
         "provider runtime headers or query parameters need a dedicated adapter"
@@ -371,7 +370,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
     if HTTPRequest.valid_execution_base_url?(base_url) do
       {:ok, String.trim_trailing(base_url, "/")}
     else
-      ProviderDispatch.unsupported(model, operation, "a full HTTP base URL is required")
+      unsupported(model, operation, "a full HTTP base URL is required")
     end
   end
 
@@ -390,10 +389,10 @@ defmodule ReqLLM.Providers.CatalogGateway do
         {:ok, path}
 
       is_nil(path) ->
-        ProviderDispatch.unsupported(model, operation, "the execution path is missing")
+        unsupported(model, operation, "the execution path is missing")
 
       true ->
-        ProviderDispatch.unsupported(
+        unsupported(
           model,
           operation,
           "the execution path must be a plain absolute path"
@@ -420,7 +419,7 @@ defmodule ReqLLM.Providers.CatalogGateway do
       config_key = ReqLLM.Keys.config_key(provider)
 
       {:error,
-       ReqLLM.Error.Invalid.Parameter.exception(
+       Parameter.exception(
          parameter:
            "API key for #{provider} is missing; set :api_key, " <>
              "config :req_llm, #{config_key}, or one of #{inspect(env_names)}"
@@ -430,4 +429,12 @@ defmodule ReqLLM.Providers.CatalogGateway do
 
   defp resolve_model(%LLMDB.Model{} = model), do: {:ok, model}
   defp resolve_model(model_spec), do: ReqLLM.model(model_spec)
+
+  defp unsupported(model, operation, reason) do
+    {:error,
+     Parameter.exception(
+       parameter:
+         "#{model.provider}:#{model.id} cannot run #{operation} through the catalog gateway: #{reason}"
+     )}
+  end
 end

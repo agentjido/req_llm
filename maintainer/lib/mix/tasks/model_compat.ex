@@ -1350,7 +1350,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
 
     declared? =
       case LLMDB.model(model_spec) do
-        {:ok, resolved} -> ReqLLM.ModelOperation.supported?(resolved, operation)
+        {:ok, resolved} -> ReqLLM.Model.Capabilities.supported?(resolved, operation)
         _error -> false
       end
 
@@ -1365,7 +1365,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
 
   @doc false
   def support_operation(model, :all) do
-    ReqLLM.ModelOperation.normalize(model["type"])
+    ReqLLM.Operation.Descriptor.normalize(model["type"])
   end
 
   def support_operation(_model, selected_operation), do: selected_operation
@@ -1420,7 +1420,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     candidates =
       Enum.filter(candidates, fn {provider, id} ->
         case LLMDB.model("#{provider}:#{id}") do
-          {:ok, model} -> ReqLLM.ProviderDispatch.executable?(model, operation)
+          {:ok, model} -> ReqLLM.Provider.Adapter.executable?(model, operation)
           {:error, _} -> false
         end
       end)
@@ -1493,7 +1493,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
   defp model_supports_operation?(registry, provider, model_id, operation) do
     case find_model(registry, provider, model_id) do
       nil -> false
-      model -> ReqLLM.ModelOperation.supported?(model, operation)
+      model -> ReqLLM.Model.Capabilities.supported?(model, operation)
     end
   end
 
@@ -1579,7 +1579,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       case operation do
         operation
         when operation in [:text, :embedding, :image, :speech, :transcription, :rerank, :ocr] ->
-          Application.get_env(:req_llm, ReqLLM.ModelOperation.config_key(operation), [])
+          Application.get_env(:req_llm, ReqLLM.Operation.Descriptor.config_key(operation), [])
 
         :all ->
           default_specs_for_operation(:all)
@@ -1644,7 +1644,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
   end
 
   defp infer_type(model) do
-    ReqLLM.ModelOperation.type(model)
+    ReqLLM.Model.Capabilities.type(model)
   end
 
   defp extract_tier(tags) when is_list(tags) do
@@ -1813,7 +1813,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     catalog_providers =
       LLMDB.providers()
       |> Enum.filter(fn provider ->
-        Enum.any?(LLMDB.models(provider.id), &ReqLLM.ProviderDispatch.executable?/1)
+        Enum.any?(LLMDB.models(provider.id), &ReqLLM.Provider.Adapter.executable?/1)
       end)
       |> Enum.map(& &1.id)
 
@@ -1851,18 +1851,18 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
   end
 
   defp parse_operation_type(type) do
-    operation = ReqLLM.ModelOperation.normalize(type)
+    operation = ReqLLM.Operation.Descriptor.normalize(type)
 
-    if ReqLLM.ModelOperation.known?(operation) do
+    if ReqLLM.Operation.Descriptor.known?(operation) do
       operation
     else
       Mix.raise(
-        "Unknown operation type: #{inspect(type)}. Expected one of: #{Enum.join(ReqLLM.ModelOperation.names(), ", ")}"
+        "Unknown operation type: #{inspect(type)}. Expected one of: #{Enum.join(ReqLLM.Operation.Descriptor.names(), ", ")}"
       )
     end
   end
 
-  defp operation_to_category(operation), do: ReqLLM.ModelOperation.category(operation)
+  defp operation_to_category(operation), do: ReqLLM.Operation.Descriptor.category(operation)
 
   defp has_fixtures?(provider, model_id) do
     model_dir = fixture_path_slug(model_id)

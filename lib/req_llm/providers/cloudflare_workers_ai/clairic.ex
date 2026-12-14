@@ -188,7 +188,7 @@ defmodule ReqLLM.Providers.CloudflareWorkersAI.Clairic do
   end
 
   defp decode_response(request, response, _fields),
-    do: {:error, ReqLLM.HTTPErrorMapping.from_http_response(request, response)}
+    do: {:error, ReqLLM.HTTP.ErrorMapping.from_http_response(request, response)}
 
   defp decode_result(
          %{"result" => %{"model" => model, "answers" => answers, "usage" => usage}} = body,

@@ -32,10 +32,24 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpers do
       |> Keyword.drop([:model, :tools, :operation])
       |> Keyword.merge(operation: operation, tools: tools)
 
+    build_body(operation, model, context, build_opts)
+  end
+
+  @doc false
+  def build_body(operation, model, input, opts) do
     operation
-    |> ReqLLM.Provider.Defaults.default_build_body(model, context, build_opts)
+    |> ReqLLM.Provider.Defaults.default_build_body(model, input, opts)
     |> translate_tool_choice_format()
   end
+
+  @doc false
+  def map_messages(%{messages: messages} = body, fun) when is_list(messages),
+    do: %{body | messages: Enum.map(messages, fun)}
+
+  def map_messages(%{"messages" => messages} = body, fun) when is_list(messages),
+    do: %{body | "messages" => Enum.map(messages, fun)}
+
+  def map_messages(body, _fun), do: body
 
   @doc """
   Translates ReqLLM's tool_choice format to OpenAI's function format.

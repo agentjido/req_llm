@@ -7,9 +7,9 @@ defmodule ReqLLM.Evaluation.Protocol do
   alias ReqLLM.Evaluation.Codec
   alias ReqLLM.Evaluation.Execution
   alias ReqLLM.FixtureCapture
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response
-  alias ReqLLM.HTTPErrorMapping
   alias ReqLLM.Provider.Options, as: ProviderOptions
   alias ReqLLM.Provider.Utils
   alias ReqLLM.Providers.Google.DecisionsAPI, as: GoogleDecisionsAPI
@@ -83,7 +83,7 @@ defmodule ReqLLM.Evaluation.Protocol do
         ok
 
       {:error, %ResponseError{} = err} ->
-        {:error, HTTPErrorMapping.from_exception(err, request_body: request.body)}
+        {:error, ErrorMapping.from_exception(err, request_body: request.body)}
 
       {:error, _err} = error ->
         error

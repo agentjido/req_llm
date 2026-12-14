@@ -31,7 +31,7 @@ defmodule ReqLLM.Providers.StepFunTest do
         ] do
       assert {:ok, catalog_model} = LLMDB.model(provider, id)
       assert ReqLLM.model!("#{provider}:#{id}") == catalog_model
-      assert ReqLLM.ModelOperation.supported?(catalog_model, operation)
+      assert ReqLLM.Model.Capabilities.supported?(catalog_model, operation)
     end
   end
 

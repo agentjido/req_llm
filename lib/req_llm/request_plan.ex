@@ -2,7 +2,7 @@ defmodule ReqLLM.RequestPlan do
   @moduledoc false
 
   alias ReqLLM.Error.Invalid.Parameter
-  alias ReqLLM.ModelOperation
+  alias ReqLLM.Operation.Descriptor
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.Provider.Declarations
   alias ReqLLM.Provider.Options
@@ -34,7 +34,6 @@ defmodule ReqLLM.RequestPlan do
               ]
 
   @type operation :: atom()
-  @operations ModelOperation.execution_operations()
 
   @typedoc """
   The body format a request uses, independent of the host that serves it.
@@ -114,7 +113,7 @@ defmodule ReqLLM.RequestPlan do
 
   def from_input(%Input{operation: operation} = input, provider_module, :declared, plan_opts) do
     with {:ok, input} <- normalize_options(input),
-         :ok <- validate_operation(operation),
+         :ok <- validate_declared_operation(operation),
          {:ok, flat_opts, namespace_warnings} <-
            Options.routing_options(provider_module, operation, input.model, input.options, input),
          opts = Options.normalize_stream_alias(flat_opts),
@@ -141,7 +140,7 @@ defmodule ReqLLM.RequestPlan do
   end
 
   def from_input(%Input{} = input, provider_module, transport, plan_opts) do
-    with :ok <- validate_resolved_operation(input.operation),
+    with :ok <- Input.validate_operation(input.operation),
          {:ok, input} <- normalize_options(input) do
       stream? =
         transport in [:stream, :websocket, :in_process] or
@@ -167,7 +166,7 @@ defmodule ReqLLM.RequestPlan do
   end
 
   defp stream_operation?(operation),
-    do: match?({:ok, %{stream?: true}}, ModelOperation.descriptor(operation))
+    do: match?({:ok, %{stream?: true}}, Descriptor.fetch(operation))
 
   defp plan_input(input, provider_module, :stream, true) do
     with {:ok, opts} <- stream_transport_options(input, provider_module) do
@@ -321,11 +320,6 @@ defmodule ReqLLM.RequestPlan do
     end
   end
 
-  defp validate_resolved_operation(operation) when operation in @operations, do: :ok
-
-  defp validate_resolved_operation(operation),
-    do: invalid_parameter("unsupported request-plan operation: #{inspect(operation)}")
-
   defp validate_resolved_transport(transport)
        when transport in [:finch, :websocket, :in_process],
        do: :ok
@@ -355,9 +349,9 @@ defmodule ReqLLM.RequestPlan do
     end
   end
 
-  defp validate_operation(operation) when operation in [:chat, :object], do: :ok
+  defp validate_declared_operation(operation) when operation in [:chat, :object], do: :ok
 
-  defp validate_operation(operation) do
+  defp validate_declared_operation(operation) do
     invalid_parameter(
       "request planning supports only :chat and :object operations, got: #{inspect(operation)}"
     )

@@ -3,6 +3,18 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpersTest do
   alias ReqLLM.Providers.OpenAI
   alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
+  test "message updates preserve wire key style and leave other fields alone" do
+    for key <- [:messages, "messages"] do
+      body = %{key => [%{metadata: :internal, content: "text"}], model: "sample"}
+      expected = %{key => [%{content: "text"}], model: "sample"}
+      assert AdapterHelpers.map_messages(body, &Map.delete(&1, :metadata)) == expected
+    end
+
+    for body <- [%{}, %{messages: nil}, %{"messages" => "opaque"}] do
+      assert AdapterHelpers.map_messages(body, fn _ -> flunk("expected no messages") end) == body
+    end
+  end
+
   test "response formats convert both schema DSL key styles and retain the envelope" do
     fields = [value: [type: :string]]
     json = ReqLLM.Schema.to_json(fields)

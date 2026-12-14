@@ -1,7 +1,7 @@
 ---
 title: V2 compatibility matrix
 status: current
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-13
 ---
 
 # V2 compatibility matrix
@@ -50,7 +50,7 @@ them. The moved code is now here:
 
 | Old location | Current location | Step |
 | --- | --- | --- |
-| Model resolution in `lib/req_llm.ex` | `model_resolver.ex` | V2-03 |
+| Model resolution in `lib/req_llm.ex` | `model/resolver.ex` | V2-03 |
 | `provider/defaults.ex` | `provider/defaults/*` | V2-07 |
 | `providers/google.ex` | `providers/google/*` | V2-16A |
 | `providers/openai/responses_api.ex` | `providers/openai/responses_api/*` | V2-16B |
@@ -61,7 +61,7 @@ them. The moved code is now here:
 | Reasoning rules in `telemetry.ex` | `telemetry/reasoning.ex` | V2-14A |
 | Payload and summary builders in `telemetry.ex` | `telemetry/payload.ex`, `telemetry/summary.ex` | V2-13C |
 | Usage and cost in `step/usage.ex` and `stream_server.ex` | `usage/pipeline.ex`, `usage/stream_merge.ex` | V2-13A, V2-17 |
-| Retry and error rules in `step/retry.ex`, `step/error.ex`, `streaming/retry.ex`, and `streaming/failure.ex` | `retry_policy.ex`, `http_error_mapping.ex` | V2-13B |
+| Retry and error rules in `step/retry.ex`, `step/error.ex`, `streaming/retry.ex`, and `streaming/failure.ex` | `http/retry_policy.ex`, `http/error_mapping.ex` | V2-13B |
 | Finish reason tables (including `telemetry.ex`) | `provider/finish_reason.ex` | V2-18, V2-17, V2-19C |
 | `tool_call_args_lost` emit in `chunk_accumulator.ex` | `telemetry.ex` | V2-19C |
 | Structured object extraction copies | `provider/object_extraction.ex` | V2-15B, V2-11, V2-19A |

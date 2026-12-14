@@ -1,4 +1,4 @@
-defmodule ReqLLM.ModelId do
+defmodule ReqLLM.Model.Id do
   @moduledoc false
 
   @spec normalize(LLMDB.Model.t() | String.t() | nil, String.t()) :: String.t()

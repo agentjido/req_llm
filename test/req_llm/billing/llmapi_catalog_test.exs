@@ -12,8 +12,11 @@ defmodule ReqLLM.LLMAPICatalogBillingTest do
     assert provider.runtime.base_url == "https://api.llmapi.ai/v1"
     assert provider.runtime.auth.env == ["LLM_API_KEY", "LLMAPI_API_KEY"]
     model = ReqLLM.model!(@model)
-    assert {:ok, ReqLLM.Providers.CatalogGateway} = ReqLLM.ProviderDispatch.get(model, :chat)
-    assert {:ok, ReqLLM.Providers.CatalogGateway} = ReqLLM.ProviderDispatch.get(model, :object)
+    assert {:ok, ReqLLM.Providers.CatalogGateway} = ReqLLM.Provider.Adapter.resolve(model, :chat)
+
+    assert {:ok, ReqLLM.Providers.CatalogGateway} =
+             ReqLLM.Provider.Adapter.resolve(model, :object)
+
     refute ReqLLM.ProviderTest.Comprehensive.supports_text_streaming?("llmapi:o3")
   end
 

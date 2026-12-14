@@ -10,13 +10,14 @@ defmodule ReqLLM.Streaming.FinchClient do
 
   alias ReqLLM.FixtureCapture
   alias ReqLLM.HTTP.Client
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Pool
   alias ReqLLM.HTTP.Request
+  alias ReqLLM.HTTP.RetryPolicy
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.Provider.HTTPRequest, as: ProviderRequest
   alias ReqLLM.Provider.Options
-  alias ReqLLM.RetryPolicy
-  alias ReqLLM.Streaming.{Failure, Fixtures}
+  alias ReqLLM.Streaming.Fixtures
   alias ReqLLM.Streaming.Fixtures.HTTPContext
   alias ReqLLM.StreamServer
 
@@ -349,7 +350,7 @@ defmodule ReqLLM.Streaming.FinchClient do
   end
 
   defp forward_stream_failure(stream_server_pid, reason) do
-    case Failure.log(reason) do
+    case ErrorMapping.log_stream_failure(reason) do
       :cancelled -> StreamServer.safe_http_event(stream_server_pid, {:cancelled, reason})
       _classification -> StreamServer.safe_http_event(stream_server_pid, {:error, reason})
     end

@@ -69,7 +69,7 @@ Any further removal requires a separate decision.
 ### Includes
 
 - Compatibility contract suites and matrices covering model inputs, Router, wrapper platforms, value shapes, streams, and telemetry (`V2-01A`–`V2-01E`), plus reconciliation of `priv/deprecations.json` (`V2-01F`).
-- One internal operation descriptor (`ReqLLM.ModelOperation`), one effect-free internal model resolver (`ReqLLM.ModelResolver`), and Router-aware `RequestPlan` planning across all operation families (`V2-02`–`V2-05J`).
+- One internal operation descriptor (`ReqLLM.Operation.Descriptor`), one effect-free internal model resolver (`ReqLLM.Model.Resolver`), and Router-aware `RequestPlan` planning across all operation families (`V2-02`–`V2-05J`).
 - `ReqLLM.RequestPlan` keeps the hosting provider and wire protocol together throughout execution.
 - Smaller internal modules behind `ReqLLM.Provider.Defaults` (`V2-07`) and the five largest first-party provider modules (`V2-16A`–`V2-16E`).
 - One internal `ReqLLM.Provider.Reduction` contract for buffered and streamed generation output (`V2-08`, `V2-09A`–`V2-09D`, `V2-19A`), while non-generation operations retain explicit result policies.
@@ -107,9 +107,11 @@ Public operation
 
 ### Where to make a change
 
-- Add an operation in [ModelOperation](../../lib/req_llm/model_operation.ex).
-  Its descriptor records the schema, model capability, evidence category and
-  stream support. Pass the actual result callback to the runtime.
+- Add an operation in [Operation.Descriptor](../../lib/req_llm/operation/descriptor.ex).
+  The descriptor records the schema, model capability, evidence category and
+  stream support. Check model support in
+  [Model.Capabilities](../../lib/req_llm/model/capabilities.ex).
+  Pass the result callback to the runtime.
 - Select the route in [RequestPlan](../../lib/req_llm/request_plan.ex).
   Keep the hosting provider responsible for authentication, signing, and
   transport framing. A provider can bind a different decoder and builder to
@@ -162,13 +164,15 @@ These checks measure local behavior. They do not measure provider latency.
 
 | Concern | Internal owner | As-built notes |
 | --- | --- | --- |
-| Static model resolution | `ReqLLM.ModelResolver` | Effect-free; returns warning strings as data; facade applies config and emits `IO.warn/1`. |
-| Operation metadata | `ReqLLM.ModelOperation` | One descriptor per operation defines option schema, model capability, evidence category and stream support. |
+| Model input | `ReqLLM.Model.Input`, `Model.Resolver` | Input merges tuple defaults. The resolver returns an `LLMDB.Model` and warnings. The facade emits the warnings. |
+| Operation metadata | `ReqLLM.Operation.Descriptor` | One descriptor per operation defines option schema, model capability, evidence category and stream support. |
+| Model support | `ReqLLM.Model.Capabilities` | The operation checks support after provider selection. Standalone model checks also verify the provider. |
 | Request planning | `ReqLLM.RequestPlan`, `RequestPlan.Input` | Direct models, Router results and low-level streams use the same plan structure. |
-| Execution | `ReqLLM.Runtime`, `Provider.Adapter`, `Provider.Declarations` | Only first-party providers supply internal declarations. Custom providers keep the existing callbacks. |
+| Provider selection | `ReqLLM.Provider.Adapter` | Select the registered provider or check the catalog gateway contract. Only built-in providers supply internal declarations. |
+| Execution | `ReqLLM.Runtime`, `Operation.Metadata` | The runtime runs the request. Detailed results use metadata from the HTTP response. |
 | Generation reduction | `ReqLLM.Provider.Reduction`, `Provider.ChunkAccumulator` | The default stream retains thinking deltas for reasoning details. Buffered output retains the original block order. |
 | Usage and cost | `ReqLLM.Usage.Pipeline`, `Usage.StreamMerge` | Single owner for buffered and streamed paths; 8 pre-existing path differences kept as explicit `:buffered` / `:stream` clauses. |
-| Retry and HTTP errors | `ReqLLM.RetryPolicy`, `ReqLLM.HTTPErrorMapping` | Single owner with explicit `:buffered`, `:stream`, `:operation`, and `:codex` clauses, plus centralized `API.Response` error readers across all 10 provider error decoders (`f79dadbc`). |
+| Retry and HTTP errors | `ReqLLM.HTTP.RetryPolicy`, `ReqLLM.HTTP.ErrorMapping` | Single owner with explicit `:buffered`, `:stream`, `:operation`, and `:codex` clauses, plus centralized `API.Response` error readers across all 10 provider error decoders (`f79dadbc`). |
 | Telemetry and reasoning rules | `ReqLLM.Telemetry`, `Telemetry.Payload`, `Telemetry.Summary`, `Telemetry.Reasoning` | `lib/req_llm/telemetry.ex` is the sole `:telemetry.execute/3` caller in `lib/`. Provider reasoning rules moved to 15 providers + 5 wrapper formatters; `declaring_provider/3` uses `Declarations.first_party/3` (`995a697a`). |
 | Finish reasons | `ReqLLM.Provider.FinishReason` | Explicit vocabulary clauses across all stream, telemetry, protocol, and status-based finish mappers (including Google Interactions, OpenAI Realtime, and OpenAI Responses background, `f79dadbc`). |
 | Structured object extraction | `ReqLLM.Provider.ObjectExtraction` | Shared reader with explicit options (`pick: :first`, `text: :without_tool_calls`, `text: :first_text_part`) across wrappers, defaults, Anthropic, ZAI, and xAI. |
@@ -319,7 +323,7 @@ Wave 2 (`698294a3`–`eac38279`) closed **all 5 independent-review notes (`N1`�
 - `StreamServer.start_http/6` and `start_in_process/5` low-level entry points.
 - `ResponseBuilder.for_model/1`, `Provider.Defaults`, and all `ReqLLM.Provider` callbacks.
 - `model_helpers.ex` reading `LLMDB.model(:anthropic, id)` for the public `anthropic_*` helpers.
-- Internal accessors include `ModelOperation.descriptors/0`, `evidence_category/1` and `RequestPlan.wire_protocols/0`.
+- Internal accessors include `Operation.Descriptor.all/0`, `Operation.Descriptor.category/1` and `RequestPlan.wire_protocols/0`.
 
 ## 9. Release-candidate evidence and exit checklist (Gate G6)
 

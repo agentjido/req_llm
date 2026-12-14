@@ -3,9 +3,9 @@ defmodule ReqLLM.Evaluation.AnswerValidation do
 
   alias ReqLLM.Error.API.Response, as: ResponseError
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.HTTPErrorMapping
   alias ReqLLM.Response
 
   @protocols ["typesafe_systemone", "openrouter_decisions"]
@@ -52,7 +52,7 @@ defmodule ReqLLM.Evaluation.AnswerValidation do
             response_body: decoded.provider_meta[:raw_response] || decoded.object
           )
 
-        {:error, HTTPErrorMapping.from_exception(err, request_body: request_body)}
+        {:error, ErrorMapping.from_exception(err, request_body: request_body)}
     end
   end
 
@@ -74,7 +74,7 @@ defmodule ReqLLM.Evaluation.AnswerValidation do
             response_body: body.provider_meta[:raw_response] || body.object
           )
 
-        {:error, HTTPErrorMapping.from_exception(err, request_body: request_body)}
+        {:error, ErrorMapping.from_exception(err, request_body: request_body)}
     end
   end
 

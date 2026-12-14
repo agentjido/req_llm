@@ -50,7 +50,6 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   Usage information is automatically included in streaming responses.
   """
 
-  alias ReqLLM.ModelHelpers
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.Providers.Anthropic.AdapterHelpers
   alias ReqLLM.Providers.Anthropic.PlatformReasoning
@@ -67,11 +66,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   """
   def pre_validate_options(operation, model, opts) do
     {opts, warnings} =
-      if ModelHelpers.adaptive_thinking_required?(model) do
-        PlatformReasoning.prepare_adaptive_options(operation, model, opts)
-      else
-        {PlatformReasoning.translate_budget_reasoning(model, opts, @reasoning), []}
-      end
+      PlatformReasoning.prepare_options(operation, model, opts, @reasoning)
 
     opts = warn_if_json_schema_response_format(opts)
     opts = warn_if_openai_specific_options(opts)
@@ -128,10 +123,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   leverage Claude's tool-calling for structured JSON output.
   """
   def format_request(model_id, context, opts) do
-    mode = AdapterHelpers.platform_structured_output_mode(opts, false)
-
-    {context, opts} =
-      AdapterHelpers.maybe_prepare_structured_output_context(context, opts, mode)
+    {context, opts, _mode} = AdapterHelpers.platform_context(context, opts, false)
 
     context =
       ReqLLM.ToolCallIdCompat.apply_context_with_policy(
@@ -141,13 +133,9 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
       )
 
     context
-    |> Anthropic.Context.encode_request(%{model: model_id})
-    |> AdapterHelpers.put_sampling_params(opts)
-    |> AdapterHelpers.maybe_add_param(:stream, opts[:stream])
-    |> AdapterHelpers.maybe_add_thinking(opts)
-    |> AdapterHelpers.maybe_add_output_config(opts)
-    |> AdapterHelpers.maybe_add_platform_tools(opts, @tools)
-    |> Anthropic.maybe_apply_prompt_caching(opts)
+    |> AdapterHelpers.encode_messages(opts, model_id)
+    |> AdapterHelpers.add_message_options(opts, @tools)
+    |> Anthropic.PromptCaching.maybe_apply_prompt_caching(opts)
   end
 
   defp tool_call_id_policy do
@@ -180,7 +168,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
         "azure-anthropic"
       end
 
-    model_id = ReqLLM.ModelId.normalize(model_id, "azure-anthropic")
+    model_id = ReqLLM.Model.Id.normalize(model_id, "azure-anthropic")
     AdapterHelpers.decode_platform_response(body, model_id, opts, false)
   end
 

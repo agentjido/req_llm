@@ -37,9 +37,6 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
       model = %LLMDB.Model{provider: provider.provider_id(), id: "not-in-the-catalog"}
 
       assert Adapter.resolve(model, operation, stream: true) == {:ok, provider}
-
-      assert Adapter.resolve(model, operation, stream: true) ==
-               ReqLLM.ProviderDispatch.get(model, operation, stream: true)
     end
   end
 
@@ -65,6 +62,29 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
              )
   end
 
+  test "a missing provider fails before capability validation" do
+    model = %LLMDB.Model{
+      provider: :unknown_dispatch,
+      id: "no-embedding",
+      capabilities: %{embeddings: false}
+    }
+
+    assert {:error, %ReqLLM.Error.Invalid.Provider{provider: :unknown_dispatch}} =
+             ReqLLM.Operation.resolve(:embedding, model, "text", [],
+               direct_model?: true,
+               validate_model: :embedding
+             )
+  end
+
+  test "catalog model sampling keeps its narrower operation set", %{model: model} do
+    assert Adapter.executable?(model)
+    assert Adapter.executable?(model, :all)
+    refute Adapter.executable?(model, :object)
+    refute Adapter.executable?(model, :embedding)
+    refute Adapter.executable?(model, :rerank)
+    refute Adapter.executable?(%{model | catalog_only: true})
+  end
+
   test "catalog streaming headers and path come from the same execution contract", %{model: model} do
     assert %{path: "/chat/completions", headers: headers} =
              ReqLLM.Providers.CatalogGateway.streaming_http(model, "offline", stream: true)
@@ -84,9 +104,6 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
                ReqLLM.Providers.CatalogGateway.contract(model, operation, dispatch_opts)
 
       assert Adapter.resolve(model, operation, dispatch_opts) == {:ok, CatalogOverrideProvider}
-
-      assert Adapter.resolve(model, operation, dispatch_opts) ==
-               ReqLLM.ProviderDispatch.get(model, operation, dispatch_opts)
     end
   end
 
@@ -159,6 +176,11 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
 
     assert {:error, error} = Adapter.resolve(%{model | execution: %{}}, :evaluate)
     assert Exception.message(error) =~ "execution.evaluate contract is required"
+
+    assert {:error, invalid} =
+             Adapter.resolve(%{model | catalog_only: true, execution: %{}}, :evaluate)
+
+    assert invalid.parameter == error.parameter
   end
 
   test "chat and object retain the catalog gateway and stream capability checks", %{model: model} do
@@ -167,9 +189,6 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
 
     for operation <- [:chat, :object], opts <- [[], [stream: true]] do
       assert Adapter.resolve(model, operation, opts) == {:ok, ReqLLM.Providers.CatalogGateway}
-
-      assert Adapter.resolve(model, operation, opts) ==
-               ReqLLM.ProviderDispatch.get(model, operation, opts)
     end
 
     non_streaming_model = %{model | capabilities: %{chat: true}}
@@ -178,7 +197,7 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
              Adapter.resolve(non_streaming_model, :chat, stream: true)
 
     assert {:error, direct_error} =
-             ReqLLM.ProviderDispatch.get(non_streaming_model, :chat, stream: true)
+             ReqLLM.Providers.CatalogGateway.contract(non_streaming_model, :chat, stream: true)
 
     assert %{error | stacktrace: direct_error.stacktrace} === direct_error
     assert Exception.message(error) =~ "the model does not declare text streaming support"
@@ -188,7 +207,7 @@ defmodule ReqLLM.Provider.AdapterDispatchTest do
     assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
              Adapter.resolve(model, :object)
 
-    assert {:error, direct_error} = ReqLLM.ProviderDispatch.get(model, :object)
+    assert {:error, direct_error} = ReqLLM.Providers.CatalogGateway.contract(model, :object, [])
     assert %{error | stacktrace: direct_error.stacktrace} === direct_error
 
     assert error.parameter ==

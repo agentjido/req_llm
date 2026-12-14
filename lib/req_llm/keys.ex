@@ -10,7 +10,7 @@ defmodule ReqLLM.Keys do
   is installed; releases skip it unless `config :req_llm, load_dotenv: true` is
   set.
 
-  Happy path: works with ReqLLM.Model structs and provider atoms.
+  Accepts an `LLMDB.Model` struct or a provider atom.
   Uses each provider's `default_env_key/0` callback when available.
 
   ## Examples

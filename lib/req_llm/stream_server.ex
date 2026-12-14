@@ -40,7 +40,7 @@ defmodule ReqLLM.StreamServer do
   The server maintains state for:
 
   - `provider_mod`: Provider module recorded at session startup
-  - `model`: ReqLLM.Model struct for provider context
+  - `model`: `LLMDB.Model` struct for provider context
   - `decoder`: Pure protocol and provider decoding state
   - `queue`: Token chunks awaiting consumer retrieval
   - `status`: Current session status (`:init`, `:streaming`, `:done`, `{:error, reason}`)
@@ -64,10 +64,10 @@ defmodule ReqLLM.StreamServer do
   use GenServer
 
   alias ReqLLM.FixtureCapture
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.RequestPlan
   alias ReqLLM.StreamChunk
   alias ReqLLM.Streaming.Decoder
-  alias ReqLLM.Streaming.Failure
   alias ReqLLM.Streaming.Fixtures.HTTPContext
   alias ReqLLM.StreamServer.Message
   alias ReqLLM.StreamServer.Processor
@@ -129,7 +129,7 @@ defmodule ReqLLM.StreamServer do
   ## Options
 
     * `:provider_mod` - Provider module implementing ReqLLM.Provider behavior (required)
-    * `:model` - ReqLLM.Model struct (required)
+    * `:model` - `LLMDB.Model` struct (required)
     * `:fixture_path` - Optional path for fixture capture
     * `:high_watermark` - Positive decoded public-chunk queue bound for backpressure
       (default: 500)
@@ -860,7 +860,7 @@ defmodule ReqLLM.StreamServer do
 
   defp process_http_event({:data, chunk}, %{http_status: status} = state)
        when is_integer(status) and status >= 400 do
-    fail_http_event(state, Failure.api_error(status, chunk, state.headers))
+    fail_http_event(state, ErrorMapping.from_response(:stream, status, state.headers, chunk))
   end
 
   defp process_http_event({:data, chunk}, state) do
@@ -879,7 +879,7 @@ defmodule ReqLLM.StreamServer do
 
   defp process_http_event(:done, %{http_status: status} = state)
        when is_integer(status) and status >= 400 do
-    fail_http_event(state, Failure.api_error(status, nil, state.headers))
+    fail_http_event(state, ErrorMapping.from_response(:stream, status, state.headers, nil))
   end
 
   defp process_http_event(:done, state) do

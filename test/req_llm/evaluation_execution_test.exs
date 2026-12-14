@@ -169,7 +169,7 @@ defmodule ReqLLM.EvaluationExecutionTest do
 
     assert {:error, error} = ReqLLM.evaluate(spec, "text", @questions, no_http())
     assert Exception.message(error) =~ "registered provider does not implement this protocol"
-    refute ReqLLM.ProviderDispatch.executable?(spec, :evaluate)
+    refute ReqLLM.Provider.Adapter.executable?(spec, :evaluate)
   end
 
   test "catalog execution uses canonical metadata for an installed offer" do

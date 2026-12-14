@@ -89,7 +89,7 @@ defmodule ReqLLM do
     Evaluation,
     Generation,
     Images,
-    ModelResolver,
+    Model.Resolver,
     OCR,
     Rerank,
     Schema,
@@ -297,7 +297,7 @@ defmodule ReqLLM do
   """
   @spec model(static_model_input()) :: {:ok, LLMDB.Model.t()} | {:error, term()}
   def model(model_spec) do
-    case ModelResolver.resolve(model_spec, &ReqLLM.Providers.get/1) do
+    case Resolver.resolve(model_spec, &ReqLLM.Providers.get/1) do
       {:ok, model, warnings} ->
         emit_model_warnings(warnings)
         {:ok, model}

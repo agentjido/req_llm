@@ -29,6 +29,7 @@ defmodule ReqLLM.Providers.Inference do
 
   alias ReqLLM.HTTP.Request
   alias ReqLLM.Provider.HTTPRequest
+  alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
   use ReqLLM.Provider,
     id: :inference,
@@ -82,7 +83,7 @@ defmodule ReqLLM.Providers.Inference do
         schema:
           compiled_schema.schema
           |> ReqLLM.Schema.to_json()
-          |> ReqLLM.Providers.OpenAI.AdapterHelpers.enforce_strict_recursive()
+          |> AdapterHelpers.enforce_strict_recursive()
       }
     }
 
@@ -154,8 +155,7 @@ defmodule ReqLLM.Providers.Inference do
 
   @impl ReqLLM.Provider
   def build_body(operation, model, input, opts) do
-    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+    AdapterHelpers.build_body(operation, model, input, opts)
     |> maybe_put(:reasoning_effort, wire_reasoning_effort(opts[:reasoning_effort]))
     |> maybe_put(:reasoning, opts[:reasoning])
     |> maybe_put(:service_tier, opts[:service_tier])

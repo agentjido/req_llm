@@ -1,12 +1,12 @@
-defmodule ReqLLM.HTTPErrorMappingTest do
+defmodule ReqLLM.HTTP.ErrorMappingTest do
   use ExUnit.Case, async: true
 
   alias ReqLLM.Error.API.Response, as: ResponseError
-  alias ReqLLM.HTTPErrorMapping
+  alias ReqLLM.HTTP.ErrorMapping
 
   describe "api_response/1..4" do
     test "matches ReqLLM.Error.API.Response.exception/1 fields and message verbatim" do
-      err = HTTPErrorMapping.api_response("Provider error", 502, %{"error" => "bad gateway"})
+      err = ErrorMapping.api_response("Provider error", 502, %{"error" => "bad gateway"})
 
       expected =
         ResponseError.exception(
@@ -20,7 +20,7 @@ defmodule ReqLLM.HTTPErrorMappingTest do
     end
 
     test "supports optional status, response_body, and headers" do
-      reason_only = HTTPErrorMapping.api_response("Unsupported embedding model family")
+      reason_only = ErrorMapping.api_response("Unsupported embedding model family")
 
       expected_reason_only =
         ResponseError.exception(reason: "Unsupported embedding model family")
@@ -28,7 +28,7 @@ defmodule ReqLLM.HTTPErrorMappingTest do
       assert %{reason_only | stacktrace: nil} == %{expected_reason_only | stacktrace: nil}
 
       with_headers =
-        HTTPErrorMapping.api_response("Rate limited", 429, "slow down",
+        ErrorMapping.api_response("Rate limited", 429, "slow down",
           headers: [{"retry-after", "5"}]
         )
 

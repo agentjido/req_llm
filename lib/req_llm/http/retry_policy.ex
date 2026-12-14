@@ -1,16 +1,15 @@
-defmodule ReqLLM.RetryPolicy do
+defmodule ReqLLM.HTTP.RetryPolicy do
   @moduledoc false
 
   alias ReqLLM.Error.API.Request, as: RequestError
   alias ReqLLM.HTTP.Response
 
   @default_max_retries 3
-  @buffered_transport_reasons [:closed, :timeout, :econnrefused]
-  @stream_transport_reasons [:closed, :timeout, :econnrefused, :pool_not_available]
+  @transport_reasons [:closed, :timeout, :econnrefused]
+  @stream_transport_reasons [:pool_not_available | @transport_reasons]
   @buffered_statuses [408, 429, 500, 502, 503, 504, 529]
   @stream_default_delay 1_000
   @stream_pool_delay 250
-  @codex_transport_reasons [:closed, :timeout, :econnrefused]
   @codex_statuses [429, 500, 502, 503, 504]
 
   @type source :: :buffered | :stream | :operation | :codex
@@ -76,17 +75,11 @@ defmodule ReqLLM.RetryPolicy do
   Whether a transport failure reason is transient on the given path.
   """
   @spec retryable_transport?(source(), term()) :: boolean()
-  def retryable_transport?(:buffered, reason),
-    do: normalize_reason(reason) in @buffered_transport_reasons
-
-  def retryable_transport?(:operation, reason),
-    do: normalize_reason(reason) in @buffered_transport_reasons
-
   def retryable_transport?(:stream, reason),
-    do: normalize_reason(reason) in @stream_transport_reasons
+    do: extract_transport_reason(reason) in @stream_transport_reasons
 
-  def retryable_transport?(:codex, reason),
-    do: normalize_reason(reason) in @codex_transport_reasons
+  def retryable_transport?(source, reason) when source in [:buffered, :operation, :codex],
+    do: extract_transport_reason(reason) in @transport_reasons
 
   @doc """
   Computes the default retry delay in milliseconds when a custom retry callback returns `true`.
@@ -104,7 +97,7 @@ defmodule ReqLLM.RetryPolicy do
   def default_delay(:buffered, _attempt, nil, _error), do: 0
 
   def default_delay(:buffered, attempt, %Response{} = response, _error) do
-    buffered_retry_after(response) || backoff(attempt, :rand.uniform())
+    buffered_delay(response, attempt, [])
   end
 
   @doc """
@@ -162,33 +155,16 @@ defmodule ReqLLM.RetryPolicy do
   end
 
   defp do_decide(source, attempt, error, headers, opts) when source in [:operation, :buffered] do
-    case buffered_failure(error) do
-      {:transport, reason} when reason in @buffered_transport_reasons ->
-        {:retry, 0}
+    case extract_status(error) do
+      nil ->
+        if retryable_transport?(source, error), do: {:retry, 0}, else: :halt
 
-      {:status, status} ->
+      status ->
         if status in Keyword.get(opts, :retry_statuses, @buffered_statuses) do
-          effective_headers = headers || extract_headers(error)
-          {:retry, buffered_retry_after(effective_headers) || backoff(attempt, random(opts))}
+          {:retry, buffered_delay(headers || extract_headers(error), attempt, opts)}
         else
           :halt
         end
-
-      _other ->
-        :halt
-    end
-  end
-
-  defp buffered_failure(%Response{status: status}) when is_integer(status),
-    do: {:status, status}
-
-  defp buffered_failure(%RequestError{status: status}) when is_integer(status),
-    do: {:status, status}
-
-  defp buffered_failure(error) do
-    case extract_transport_reason(error) do
-      reason when is_atom(reason) and not is_nil(reason) -> {:transport, reason}
-      _other -> :other
     end
   end
 
@@ -198,7 +174,7 @@ defmodule ReqLLM.RetryPolicy do
     do: status in @codex_statuses
 
   defp codex_retryable?(error) do
-    extract_transport_reason(error) in @codex_transport_reasons
+    retryable_transport?(:codex, error)
   end
 
   defp codex_delay(attempt, request) do
@@ -212,9 +188,6 @@ defmodule ReqLLM.RetryPolicy do
     min(1_000 * Integer.pow(2, retry_count), 8_000)
   end
 
-  defp normalize_reason(reason) when is_atom(reason), do: reason
-  defp normalize_reason(error), do: extract_transport_reason(error)
-
   defp extract_status(%Response{status: status}) when is_integer(status), do: status
   defp extract_status(%RequestError{status: status}) when is_integer(status), do: status
   defp extract_status(_target), do: nil
@@ -223,14 +196,16 @@ defmodule ReqLLM.RetryPolicy do
   defp extract_headers(%RequestError{headers: headers}), do: headers
   defp extract_headers(_target), do: nil
 
-  defp random(opts), do: Keyword.get(opts, :random, &:rand.uniform/0).()
+  defp buffered_delay(headers, attempt, opts) do
+    retry_after(headers) || backoff(attempt, Keyword.get(opts, :random, &:rand.uniform/0).())
+  end
 
   defp backoff(retry_count, random) do
     trunc(Integer.pow(2, retry_count) * 1_000 * (1 - 0.1 * random))
   end
 
-  defp buffered_retry_after(nil), do: nil
-  defp buffered_retry_after(source), do: Response.retry_after_ms(source)
+  defp retry_after(nil), do: nil
+  defp retry_after(source), do: Response.retry_after_ms(source)
 
   defp stream_transport_decision(reason) do
     case extract_transport_reason(reason) do
@@ -240,9 +215,5 @@ defmodule ReqLLM.RetryPolicy do
     end
   end
 
-  defp stream_retry_after(nil), do: @stream_default_delay
-
-  defp stream_retry_after(source) do
-    Response.retry_after_ms(source) || @stream_default_delay
-  end
+  defp stream_retry_after(source), do: retry_after(source) || @stream_default_delay
 end

@@ -779,7 +779,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   defp http_404_error?(%{cause: cause}) when not is_nil(cause), do: http_404_error?(cause)
 
   defp http_404_error?(error) do
-    match?({:api, 404, _, _}, ReqLLM.Streaming.Failure.classify(error))
+    match?({:api, 404, _, _}, ReqLLM.HTTP.ErrorMapping.classify(error))
   end
 
   @doc false
@@ -863,7 +863,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   defp transient_error?(%Finch.HTTPError{}), do: true
 
   defp transient_error?(error) do
-    case ReqLLM.Streaming.Failure.classify(error) do
+    case ReqLLM.HTTP.ErrorMapping.classify(error) do
       {:transport, _, true} -> true
       {:api, status, _, _} when status in @transient_http_statuses -> true
       _ -> false

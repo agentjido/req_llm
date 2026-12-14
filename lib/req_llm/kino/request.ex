@@ -6,7 +6,7 @@ defmodule ReqLLM.Kino.Request do
 
   def resolve!(model_spec, operation, request_options) do
     model = ReqLLM.model!(model_spec)
-    options = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, operation, request_options)
+    options = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, operation, request_options)
     {model, options}
   end
 

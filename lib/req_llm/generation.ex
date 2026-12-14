@@ -97,7 +97,7 @@ defmodule ReqLLM.Generation do
   end
 
   defp text(mode, model, messages, opts) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model, :chat, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model, :chat, opts)
 
     if output_options_present?(opts) do
       with {:ok, contract, config, opts} <- prepare_output(opts) do
@@ -269,7 +269,7 @@ defmodule ReqLLM.Generation do
   defp object(mode, model_spec, messages, schema, opts) do
     opts =
       model_spec
-      |> ReqLLM.ModelInput.merge_tuple_defaults(:object, opts)
+      |> ReqLLM.Model.Input.merge_tuple_defaults(:object, opts)
       |> Keyword.delete(:output)
 
     with {:ok, config, opts} <- ReqLLM.Output.Validation.take_runtime_options(opts) do

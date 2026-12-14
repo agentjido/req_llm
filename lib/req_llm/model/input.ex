@@ -1,4 +1,4 @@
-defmodule ReqLLM.ModelInput do
+defmodule ReqLLM.Model.Input do
   @moduledoc false
 
   @ambiguous_keys %{
@@ -26,7 +26,7 @@ defmodule ReqLLM.ModelInput do
     if Keyword.keyword?(tuple_opts) do
       {defaults, ignored} = select_defaults(tuple_opts, operation)
       warnings = ignored_defaults_warnings(operation, ignored, tuple_opts, call_opts)
-      {merge_defaults(defaults, call_opts), warnings}
+      {Keyword.merge(defaults, call_opts), warnings}
     else
       {call_opts, invalid_container_warnings(operation, call_opts)}
     end
@@ -36,7 +36,7 @@ defmodule ReqLLM.ModelInput do
     do: {call_opts, []}
 
   defp select_defaults(tuple_opts, operation) do
-    schema = ReqLLM.ModelOperation.option_schema(operation)
+    schema = ReqLLM.Operation.Descriptor.option_schema(operation)
     fields = option_fields(schema)
     ambiguous_keys = Map.get(@ambiguous_keys, operation, [])
 
@@ -74,10 +74,6 @@ defmodule ReqLLM.ModelInput do
 
   defp valid_option?(key, value, %Zoi.Types.Keyword{fields: fields}) do
     match?({:ok, _validated}, Zoi.parse(Keyword.fetch!(fields, key), value))
-  end
-
-  defp merge_defaults(defaults, call_opts) do
-    Keyword.merge(defaults, call_opts)
   end
 
   defp ignored_defaults_warnings(_operation, [], _tuple_opts, _call_opts), do: []

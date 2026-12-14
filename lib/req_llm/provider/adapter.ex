@@ -1,25 +1,55 @@
 defmodule ReqLLM.Provider.Adapter do
   @moduledoc false
 
+  alias ReqLLM.Evaluation.Execution
+  alias ReqLLM.Providers
+  alias ReqLLM.Providers.CatalogGateway
+
   @doc """
-  Selects the existing provider for an already resolved model. Chat, object,
-  rerank, transcription, and evaluation requests can use the catalog gateway fallback;
-  other operations retain the provider registry lookup. `dispatch_opts` are the existing dispatch options,
-  currently `[]` for buffered requests or `[stream: true]` for streams, not the
-  complete request options. Preserve each call site's dispatch options when
-  migrating it; they reach ProviderDispatch unchanged.
+  Selects the adapter for a resolved model. Registered providers have priority.
+  Pass only dispatch options, such as `stream: true`, to the catalog gateway.
+  Evaluation also requires a matching execution protocol.
   """
   @spec resolve(LLMDB.Model.t(), atom(), keyword()) :: {:ok, module()} | {:error, term()}
   def resolve(model, operation, dispatch_opts \\ [])
 
-  def resolve(%LLMDB.Model{} = model, operation, dispatch_opts)
-      when operation in [:chat, :object, :rerank, :transcription, :evaluate] do
-    ReqLLM.ProviderDispatch.get(model, operation, dispatch_opts)
+  def resolve(%LLMDB.Model{} = model, :evaluate, opts) do
+    with {:ok, execution} <- Execution.contract(model) do
+      case Providers.get(model.provider) do
+        {:ok, provider} -> Execution.provider(model, execution, provider)
+        {:error, _} -> from_catalog(model, :evaluate, opts)
+      end
+    end
   end
 
-  def resolve(%LLMDB.Model{} = model, _operation, _dispatch_opts) do
-    ReqLLM.provider(model.provider)
+  def resolve(%LLMDB.Model{} = model, operation, opts) do
+    case Providers.get(model.provider) do
+      {:error, _} when operation in [:chat, :object, :rerank, :transcription] ->
+        from_catalog(model, operation, opts)
+
+      result ->
+        result
+    end
   end
+
+  defp from_catalog(model, operation, opts) do
+    with {:ok, _contract} <- CatalogGateway.contract(model, operation, opts) do
+      {:ok, CatalogGateway}
+    end
+  end
+
+  @spec executable?(LLMDB.Model.t(), atom()) :: boolean()
+  def executable?(model, operation \\ :text)
+
+  def executable?(%LLMDB.Model{} = model, operation) when operation in [:text, :all],
+    do: match?({:ok, _}, resolve(model, :chat))
+
+  def executable?(%LLMDB.Model{} = model, operation)
+      when operation in [:transcription, :evaluate],
+      do: match?({:ok, _}, resolve(model, operation))
+
+  def executable?(%LLMDB.Model{} = model, _operation),
+    do: match?({:ok, _}, Providers.get(model.provider))
 
   @doc "Pass a bound protocol to a first-party encoder. Other providers keep prepare_request/4."
   @spec prepare_request(ReqLLM.RequestPlan.t(), term()) ::

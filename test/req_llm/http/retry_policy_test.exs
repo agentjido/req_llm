@@ -1,9 +1,9 @@
-defmodule ReqLLM.RetryPolicyTest do
+defmodule ReqLLM.HTTP.RetryPolicyTest do
   use ExUnit.Case, async: true
 
   alias ReqLLM.Error.API.Request, as: RequestError
   alias ReqLLM.HTTP.Response
-  alias ReqLLM.RetryPolicy
+  alias ReqLLM.HTTP.RetryPolicy
 
   test "rate limits honor Retry-After in responses and exceptions within budget" do
     headers = [{"retry-after", "2"}]
@@ -57,6 +57,26 @@ defmodule ReqLLM.RetryPolicyTest do
     assert RetryPolicy.default_delay(:stream, 0, nil, :pool_not_available) == 250
     assert RetryPolicy.default_delay(:buffered, 0, nil, :closed) == 0
     assert RetryPolicy.decide(:stream, 0, wrapped, nil) == {:retry, 0}
+  end
+
+  test "status and delay rules stay specific to each transport" do
+    for status <- [408, 500, 529] do
+      response = Response.new(status: status)
+
+      for mode <- [:operation, :buffered] do
+        assert {:retry, 950} = RetryPolicy.decide(mode, 0, response, [], random: fn -> 0.5 end)
+      end
+
+      assert :halt = RetryPolicy.decide(:stream, 0, response, [])
+      expected = if status == 500, do: {:retry, 1000}, else: :halt
+      assert RetryPolicy.decide(:codex, 0, response, []) == expected
+    end
+
+    assert {:retry, 250} = RetryPolicy.decide(:stream, 0, :pool_not_available, [])
+
+    for mode <- [:operation, :buffered, :codex] do
+      assert :halt = RetryPolicy.decide(mode, 0, :pool_not_available, [])
+    end
   end
 
   test "Codex accounts for retries made by a previous layer and caps the delay" do

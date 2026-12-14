@@ -209,7 +209,7 @@ defmodule ReqLLM.RequestPlanTest do
 
   defp plan_declared(model_input, operation, opts \\ []) do
     with {merged_opts, input_warnings} <-
-           ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
+           ReqLLM.Model.Input.merge_tuple_defaults_with_warnings(model_input, operation, opts),
          {:ok, %LLMDB.Model{} = model} <- resolve_plan_model(model_input),
          {:ok, provider_module} <- ReqLLM.provider(model.provider) do
       input = %Input{operation: operation, model: model, input: nil, options: merged_opts}

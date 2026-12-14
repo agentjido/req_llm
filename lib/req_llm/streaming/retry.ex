@@ -9,8 +9,8 @@ defmodule ReqLLM.Streaming.Retry do
   Also handles 429 rate limit errors with retry-after header support.
   """
 
-  alias ReqLLM.RetryPolicy
-  alias ReqLLM.Streaming.Failure
+  alias ReqLLM.HTTP.ErrorMapping
+  alias ReqLLM.HTTP.RetryPolicy
 
   @type callback_acc :: term()
   @type callback :: (term(), callback_acc() -> callback_acc())
@@ -84,7 +84,10 @@ defmodule ReqLLM.Streaming.Retry do
     acc = state.callback.({:status, status}, state.acc)
     acc = if state.headers == [], do: acc, else: state.callback.({:headers, state.headers}, acc)
     body = state.chunks |> Enum.reverse() |> IO.iodata_to_binary()
-    {:error, Failure.api_error(status, body, state.headers, use_body_as_reason?: true), acc}
+
+    {:error,
+     ErrorMapping.from_response(:stream, status, state.headers, body, use_body_as_reason?: true),
+     acc}
   end
 
   defp final_error(state, reason), do: {:error, reason, state.acc}

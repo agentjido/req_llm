@@ -17,10 +17,10 @@ defmodule ReqLLM.OpenAI.Responses.Background do
   alias LLMDB.Model
   alias ReqLLM.Context
   alias ReqLLM.Error
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Operation
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.HTTPErrorMapping
   alias ReqLLM.Pricing
   alias ReqLLM.PricingContext
   alias ReqLLM.Provider.FinishReason
@@ -62,7 +62,7 @@ defmodule ReqLLM.OpenAI.Responses.Background do
          {:ok, background_opts} <- validate_options(background_opts, @background_schema),
          :ok <- validate_continuation_id(background_opts[:continuation_id]),
          {:ok, %Model{provider: :openai} = model} <- ReqLLM.model(model_spec),
-         opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :chat, opts),
+         opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :chat, opts),
          {:ok, opts} <- Options.process(OpenAI, :chat, model, opts),
          :ok <- validate_submission(opts, background_opts[:completion_window]),
          {:ok, context} <- Context.normalize(prompt, opts),
@@ -247,7 +247,7 @@ defmodule ReqLLM.OpenAI.Responses.Background do
   end
 
   defp decode_response(request, %HTTPResponse{} = response, _model, _settings) do
-    {:error, HTTPErrorMapping.from_http_response(request, response)}
+    {:error, ErrorMapping.from_http_response(request, response)}
   end
 
   defp resolve_response_model(@auth_model, id) do

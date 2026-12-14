@@ -92,8 +92,7 @@ defmodule ReqLLM.Providers.GitHubCopilot do
 
   @impl ReqLLM.Provider
   def build_body(operation, model, input, opts) do
-    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+    ReqLLM.Providers.OpenAI.AdapterHelpers.build_body(operation, model, input, opts)
   end
 
   @doc false

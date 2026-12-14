@@ -37,6 +37,7 @@ defmodule ReqLLM.Providers.Groq do
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Provider.Defaults.RequestPreparation
   alias ReqLLM.Provider.StructuredOutput
+  alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
   @provider_schema [
     service_tier: [
@@ -136,9 +137,8 @@ defmodule ReqLLM.Providers.Groq do
   """
   @impl ReqLLM.Provider
   def build_body(operation, model, input, opts) do
-    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
-    |> strip_message_reasoning_fields()
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+    AdapterHelpers.build_body(operation, model, input, opts)
+    |> AdapterHelpers.map_messages(&strip_reasoning_fields/1)
     |> maybe_put_skip(:service_tier, opts[:service_tier], ["auto"])
     |> maybe_put_skip(:reasoning_effort, opts[:reasoning_effort], ["default"])
     |> maybe_put(:reasoning_format, opts[:reasoning_format])
@@ -146,16 +146,6 @@ defmodule ReqLLM.Providers.Groq do
     |> maybe_put(:compound_custom, opts[:compound_custom])
     |> maybe_put(:logit_bias, opts[:logit_bias])
   end
-
-  defp strip_message_reasoning_fields(%{messages: messages} = body) when is_list(messages) do
-    Map.put(body, :messages, Enum.map(messages, &strip_reasoning_fields/1))
-  end
-
-  defp strip_message_reasoning_fields(%{"messages" => messages} = body) when is_list(messages) do
-    Map.put(body, "messages", Enum.map(messages, &strip_reasoning_fields/1))
-  end
-
-  defp strip_message_reasoning_fields(body), do: body
 
   defp strip_reasoning_fields(message) when is_map(message) do
     Map.drop(message, [

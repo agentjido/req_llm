@@ -56,7 +56,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
   test "two-element keyword tuples do not become operation defaults" do
     call_opts = [temperature: 0.8]
 
-    assert ReqLLM.ModelInput.merge_tuple_defaults(
+    assert ReqLLM.Model.Input.merge_tuple_defaults(
              {:openai, id: "gpt-4-turbo", max_tokens: 64},
              :chat,
              call_opts
@@ -70,14 +70,14 @@ defmodule ReqLLM.TupleModelOptionsTest do
 
     call_opts = [temperature: 0.8, provider_options: [logprobs: true]]
 
-    assert ReqLLM.ModelInput.merge_tuple_defaults(tuple, :chat, call_opts) ==
+    assert ReqLLM.Model.Input.merge_tuple_defaults(tuple, :chat, call_opts) ==
              [
                max_tokens: 64,
                temperature: 0.8,
                provider_options: [logprobs: true]
              ]
 
-    assert ReqLLM.ModelInput.merge_tuple_defaults(tuple, :chat, provider_options: []) ==
+    assert ReqLLM.Model.Input.merge_tuple_defaults(tuple, :chat, provider_options: []) ==
              [temperature: 0.2, max_tokens: 64, provider_options: []]
   end
 
@@ -85,7 +85,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
     tuple =
       {:openai, "gpt-4-0125-preview", provider_options: %{openai: %{reasoning_summary: "auto"}}}
 
-    assert ReqLLM.ModelInput.merge_tuple_defaults(tuple, :chat, []) ==
+    assert ReqLLM.Model.Input.merge_tuple_defaults(tuple, :chat, []) ==
              [provider_options: %{openai: %{reasoning_summary: "auto"}}]
   end
 
@@ -101,7 +101,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
     warning =
       capture_io(:stderr, fn ->
         merged =
-          ReqLLM.ModelInput.merge_tuple_defaults(
+          ReqLLM.Model.Input.merge_tuple_defaults(
             tuple,
             :rerank,
             query: "visible query",
@@ -125,7 +125,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
     warning =
       capture_io(:stderr, fn ->
         merged =
-          ReqLLM.ModelInput.merge_tuple_defaults(
+          ReqLLM.Model.Input.merge_tuple_defaults(
             {:openai, "gpt-4-0125-preview", stream: true, temperature: 0.2},
             :chat,
             []
@@ -153,7 +153,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
     ]
 
     for {operation, model} <- cases do
-      assert ReqLLM.ModelInput.merge_tuple_defaults(model, operation, []) ==
+      assert ReqLLM.Model.Input.merge_tuple_defaults(model, operation, []) ==
                [total_timeout: 1_000]
     end
   end
@@ -165,7 +165,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
 
     warning =
       capture_io(:stderr, fn ->
-        merged = ReqLLM.ModelInput.merge_tuple_defaults(tuple, :evaluate, max_retries: 1)
+        merged = ReqLLM.Model.Input.merge_tuple_defaults(tuple, :evaluate, max_retries: 1)
         send(self(), {:evaluation_options, merged})
       end)
 
@@ -176,7 +176,7 @@ defmodule ReqLLM.TupleModelOptionsTest do
 
   test "on_unsupported ignore suppresses tuple-default warnings" do
     assert capture_io(:stderr, fn ->
-             assert ReqLLM.ModelInput.merge_tuple_defaults(
+             assert ReqLLM.Model.Input.merge_tuple_defaults(
                       {:openai, "text-embedding-3-small", temperature: 0.2},
                       :embedding,
                       on_unsupported: :ignore

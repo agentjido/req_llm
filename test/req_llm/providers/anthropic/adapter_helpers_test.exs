@@ -7,6 +7,36 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpersTest do
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.Providers.Anthropic.AdapterHelpers
 
+  test "hosted Claude uses one explicit budget and keeps each host's sampling rules" do
+    for {provider, adapter} <- [
+          azure: ReqLLM.Providers.Azure.Anthropic,
+          google_vertex: ReqLLM.Providers.GoogleVertex.Anthropic,
+          amazon_bedrock: ReqLLM.Providers.AmazonBedrock.Options
+        ] do
+      model = %LLMDB.Model{
+        provider: provider,
+        id: "anthropic.claude-test",
+        capabilities: %{reasoning: %{enabled: true}}
+      }
+
+      opts = [reasoning_effort: :high, reasoning_token_budget: 2048, max_tokens: 128]
+      assert {translated, []} = adapter.pre_validate_options(:chat, model, opts)
+      refute Keyword.has_key?(translated, :reasoning_effort)
+      refute Keyword.has_key?(translated, :reasoning_token_budget)
+
+      fields = translated[:provider_options][:additional_model_request_fields]
+      assert fields.thinking == %{type: "enabled", budget_tokens: 2048}
+
+      if provider == :amazon_bedrock do
+        assert translated[:max_tokens] == 128
+        refute Keyword.has_key?(translated, :temperature)
+      else
+        assert translated[:max_tokens] == 2249
+        assert translated[:temperature] == 1.0
+      end
+    end
+  end
+
   @json_schema %{
     "type" => "object",
     "properties" => %{

@@ -126,7 +126,7 @@ defmodule ReqLLM.Test.ModelMatrix do
     Map.get(env_map, key) || System.get_env(key)
   end
 
-  defp parse_operation(operation), do: ReqLLM.ModelOperation.normalize(operation)
+  defp parse_operation(operation), do: ReqLLM.Operation.Descriptor.normalize(operation)
 
   defp resolve_base_selection(pattern, operation, registry) do
     case pattern do
@@ -184,7 +184,7 @@ defmodule ReqLLM.Test.ModelMatrix do
     LLMDB.providers()
     |> Enum.flat_map(fn provider ->
       LLMDB.models(provider.id)
-      |> Enum.filter(&ReqLLM.ProviderDispatch.executable?/1)
+      |> Enum.filter(&ReqLLM.Provider.Adapter.executable?/1)
       |> Enum.map(&LLMDB.Model.spec/1)
     end)
   end
@@ -218,7 +218,7 @@ defmodule ReqLLM.Test.ModelMatrix do
   end
 
   defp default_model_specs(operation, _registry) do
-    Application.get_env(:req_llm, ReqLLM.ModelOperation.config_key(operation)) || []
+    Application.get_env(:req_llm, ReqLLM.Operation.Descriptor.config_key(operation)) || []
   end
 
   defp filter_by_operation(specs, operation, registry) do
@@ -228,8 +228,8 @@ defmodule ReqLLM.Test.ModelMatrix do
   defp supports_operation?(spec, operation, nil) do
     case LLMDB.model(spec) do
       {:ok, model} ->
-        ReqLLM.ModelOperation.supported?(model, operation) and
-          ReqLLM.ProviderDispatch.executable?(model, operation)
+        ReqLLM.Model.Capabilities.supported?(model, operation) and
+          ReqLLM.Provider.Adapter.executable?(model, operation)
 
       {:error, _} ->
         false
@@ -244,7 +244,7 @@ defmodule ReqLLM.Test.ModelMatrix do
         |> registry_model(registry, model_id)
         |> case do
           nil -> false
-          model -> ReqLLM.ModelOperation.supported?(model, operation)
+          model -> ReqLLM.Model.Capabilities.supported?(model, operation)
         end
 
       _ ->

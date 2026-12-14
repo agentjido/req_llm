@@ -91,7 +91,7 @@ defmodule ReqLLM.Compaction do
   def compact_context(model_spec, messages, opts \\ [])
 
   def compact_context(model_spec, messages, opts) when is_list(opts) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :compact, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :compact, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     with {:ok, planning_input, provider_module} <-

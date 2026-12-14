@@ -32,7 +32,7 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
     with :ok <- validate_options(opts),
          :ok <- validate_operation(operation),
          {merged_opts, input_warnings} <-
-           ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
+           ReqLLM.Model.Input.merge_tuple_defaults_with_warnings(model_input, operation, opts),
          {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, plan} <-

@@ -15,7 +15,8 @@ remain under `../guides/` because the package and HexDocs use those paths.
   document for V2 direction, scope, architecture, step ledger, defect and risk
   registers, release-candidate evidence, and open owner decisions.
   See the [current request architecture](plans/v2-plan.md#4-current-request-architecture)
-  for routing, transport and response assembly.
+  for routing, transport and response assembly. The [module map](plans/v2-plan.md#cross-cutting-internal-owners)
+  lists the code that owns each step.
 - [V2 test consolidation](plans/v2-test-consolidation.md) compares the starting and final
   offline suites and records why work stopped after 105 rounds.
 - [V1.32 compatibility work](plans/v2-api-compatibility.md) records the

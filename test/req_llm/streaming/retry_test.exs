@@ -4,7 +4,7 @@ defmodule ReqLLM.Streaming.RetryTest do
   alias ReqLLM.HTTP.Client
   alias ReqLLM.HTTP.Pool
   alias ReqLLM.HTTP.Request
-  alias ReqLLM.RetryPolicy
+  alias ReqLLM.HTTP.RetryPolicy
   alias ReqLLM.TimeoutBudget
 
   test "buffered retry statuses do not change the streaming retry policy" do

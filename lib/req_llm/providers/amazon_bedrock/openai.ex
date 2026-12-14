@@ -29,33 +29,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   """
   def format_request(model_id, context, opts) do
     model = LLMDB.Model.new!(%{id: model_id, provider: :amazon_bedrock})
-    body = AdapterHelpers.format_chat_request(model, context, opts)
-    messages = body[:messages]
 
-    if is_list(messages) do
-      updated_messages = strip_name_from_tool_messages(messages)
-
-      if is_map_key(body, :messages) do
-        Map.put(body, :messages, updated_messages)
-      else
-        Map.put(body, "messages", updated_messages)
-      end
-    else
-      body
-    end
+    model
+    |> AdapterHelpers.format_chat_request(context, opts)
+    |> AdapterHelpers.map_messages(&strip_tool_name/1)
   end
 
-  defp strip_name_from_tool_messages(messages) when is_list(messages) do
-    Enum.map(messages, fn message ->
-      role = message[:role]
-
-      if role == "tool" do
-        Map.drop(message, [:name, "name"])
-      else
-        message
-      end
-    end)
-  end
+  defp strip_tool_name(%{role: "tool"} = message), do: Map.drop(message, [:name, "name"])
+  defp strip_tool_name(message), do: message
 
   @doc """
   Parses OpenAI response from Bedrock into ReqLLM format.
@@ -186,7 +167,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
           {:ok, ReqLLM.StreamChunk.meta(%{usage: usage})}
 
         _ ->
-          model_id = ReqLLM.ModelId.normalize(opts[:model], "bedrock-openai")
+          model_id = ReqLLM.Model.Id.normalize(opts[:model], "bedrock-openai")
           model = LLMDB.Model.new!(%{id: model_id, provider: :openai})
           sse_event = %{data: event}
 

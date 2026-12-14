@@ -10,17 +10,9 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
   fields are stored in the platform request options. Budget-thinking models keep
   their platform-specific token-budget handling.
 
-  ## Shared Functionality
-
-  This module provides:
-  - `add_reasoning_to_additional_fields/3` - Adds thinking config to provider_options (model optional for adaptive detection)
-  - `maybe_clean_thinking_after_translation/2` - Removes thinking when incompatible
-
-  ## Platform-Specific Functionality
-
-  Each platform maintains its own:
-  - `maybe_translate_reasoning_params/2` - Platform-specific translation logic
-    (handles model capability checks and calls shared functions)
+  Azure and Vertex use the same budget and temperature logic. The host
+  determines how to handle unsupported options. Bedrock uses the same
+  budget selection but keeps its own request fields and sampling settings.
   """
 
   require Logger
@@ -115,37 +107,50 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
   end
 
   @doc false
-  def translate_budget_reasoning(model, opts, platform_opts) do
-    if reasoning_supported?(model) do
-      {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-      {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
+  def prepare_options(operation, model, opts, platform_opts) do
+    cond do
+      ReqLLM.ModelHelpers.adaptive_thinking_required?(model) ->
+        prepare_adaptive_options(operation, model, opts)
 
-      cond do
-        reasoning_budget && is_integer(reasoning_budget) ->
-          apply_reasoning_budget(opts, reasoning_budget, model, platform_opts)
+      ReqLLM.ModelHelpers.reasoning_enabled?(model) ->
+        {translate_budget_reasoning(model, opts, platform_opts), []}
 
-        reasoning_effort && reasoning_effort != :none ->
-          budget = ReqLLM.Providers.Anthropic.map_reasoning_effort_to_budget(reasoning_effort)
-          apply_reasoning_budget(opts, budget, model, platform_opts)
-
-        true ->
-          opts
-      end
-    else
-      unsupported_reasoning(opts, model, Keyword.fetch!(platform_opts, :unsupported))
+      true ->
+        {unsupported_reasoning(opts, model, Keyword.fetch!(platform_opts, :unsupported)), []}
     end
   end
 
-  defp reasoning_supported?(model) do
-    ReqLLM.ModelHelpers.reasoning_enabled?(model) or
-      ReqLLM.ModelHelpers.adaptive_thinking_required?(model)
+  @doc false
+  def pop_budget(opts) do
+    {effort, opts} = Keyword.pop(opts, :reasoning_effort)
+    {budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
+
+    cond do
+      is_integer(budget) ->
+        {:ok, budget, opts}
+
+      effort && effort != :none ->
+        {:ok, ReqLLM.Providers.Anthropic.map_reasoning_effort_to_budget(effort), opts}
+
+      true ->
+        {:none, opts}
+    end
   end
 
-  defp apply_reasoning_budget(opts, budget, model, platform_opts) do
-    opts
-    |> add_reasoning_to_additional_fields(budget, model)
-    |> ensure_min_max_tokens(budget)
-    |> put_reasoning_temperature(model, Keyword.get(platform_opts, :warn_on_temperature, false))
+  defp translate_budget_reasoning(model, opts, platform_opts) do
+    case pop_budget(opts) do
+      {:ok, budget, opts} ->
+        opts
+        |> add_reasoning_to_additional_fields(budget)
+        |> ensure_min_max_tokens(budget)
+        |> put_reasoning_temperature(
+          model,
+          Keyword.get(platform_opts, :warn_on_temperature, false)
+        )
+
+      {:none, opts} ->
+        opts
+    end
   end
 
   defp ensure_min_max_tokens(opts, budget_tokens) do

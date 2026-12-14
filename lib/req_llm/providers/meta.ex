@@ -129,7 +129,7 @@ defmodule ReqLLM.Providers.Meta do
 
   def decode_response(%Request{}, %HTTPResponse{} = response) do
     {:error,
-     ReqLLM.HTTPErrorMapping.api_response(
+     ReqLLM.HTTP.ErrorMapping.api_response(
        "Meta Model API error",
        response.status,
        response.body,

@@ -34,7 +34,8 @@ Start in [lib/req_llm.ex](lib/req_llm.ex). Module names below omit `ReqLLM.`.
    inputs valid. Normalize them to `%LLMDB.Model{}` early. A complete model
    spec can work without a catalog entry.
 2. `Provider.Adapter.resolve/3` selects a provider module or the catalog
-   gateway. `Provider.Options` handles defaults and namespaces. Reuse its
+   gateway. `Model.Capabilities` checks the selected model when the operation
+   requires it. `Provider.Options` handles defaults and namespaces. Reuse its
    result while the provider, operation, model and provider options match.
 3. `RequestPlan.from_input/3` records the transport, wire protocol, stream
    decoder and response builder. Keep credentials and request data out of
@@ -75,10 +76,11 @@ Keep intentional differences explicit.
 
 | Change | Module |
 | --- | --- |
+| Operation schemas and capabilities | `Operation.Descriptor`, `Model.Capabilities` |
 | Response assembly | `Provider.Reduction`, `Provider.ResponseBuilder`, `StreamResponse.Materialization` |
 | Finish reasons and structured objects | `Provider.FinishReason`, `Provider.ObjectExtraction` |
 | Usage and cost | `Usage.StreamMerge`, `Usage.Pipeline` |
-| Retries and HTTP errors | `RetryPolicy`, `HTTPErrorMapping` |
+| Retries and HTTP errors | `HTTP.RetryPolicy`, `HTTP.ErrorMapping` |
 | Events and reasoning | `Telemetry`, `Telemetry.Reasoning` |
 | Fixture capture | `FixtureCapture` |
 

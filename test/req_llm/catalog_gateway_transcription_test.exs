@@ -87,7 +87,7 @@ defmodule ReqLLM.CatalogGatewayTranscriptionTest do
       HTTPTest.json(%{"text" => "Bonjour"})
     end)
 
-    assert ReqLLM.ProviderDispatch.executable?(model, :transcription)
+    assert ReqLLM.Provider.Adapter.executable?(model, :transcription)
 
     assert {:ok, detailed} =
              ReqLLM.transcribe_detailed("catalog_audio:speech-model", @audio,
@@ -146,7 +146,7 @@ defmodule ReqLLM.CatalogGatewayTranscriptionTest do
         ] do
       model = %{model | execution: execution}
 
-      refute ReqLLM.ProviderDispatch.executable?(model, :transcription)
+      refute ReqLLM.Provider.Adapter.executable?(model, :transcription)
 
       assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
                ReqLLM.transcribe(model, @audio, api_key: "test-key")

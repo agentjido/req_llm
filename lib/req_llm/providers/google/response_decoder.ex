@@ -101,7 +101,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
   end
 
   defp decode_generate_content_response(_req, %HTTPResponse{status: status} = resp, _operation) do
-    {:error, ReqLLM.HTTPErrorMapping.api_response("Google API error", status, resp.body)}
+    {:error, ReqLLM.HTTP.ErrorMapping.api_response("Google API error", status, resp.body)}
   end
 
   defp decode_buffered_generation(body, model, operation, opts) do
@@ -136,7 +136,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoder do
   defp resolve_model_name(req) do
     case Request.model(req) do
       %LLMDB.Model{id: id} -> id
-      _other -> ReqLLM.ModelId.normalize(Request.get_option(req, :model), "google")
+      _other -> ReqLLM.Model.Id.normalize(Request.get_option(req, :model), "google")
     end
   end
 

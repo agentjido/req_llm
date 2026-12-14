@@ -19,7 +19,6 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   Enable with `reasoning_effort: "low" | "medium" | "high"` option.
   """
 
-  alias ReqLLM.ModelHelpers
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.Providers.Anthropic.AdapterHelpers
   alias ReqLLM.Providers.Anthropic.PlatformReasoning
@@ -32,11 +31,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   Handles reasoning_effort/reasoning_token_budget translation to thinking config.
   """
   def pre_validate_options(operation, model, opts) do
-    if ModelHelpers.adaptive_thinking_required?(model) do
-      PlatformReasoning.prepare_adaptive_options(operation, model, opts)
-    else
-      {PlatformReasoning.translate_budget_reasoning(model, opts, @reasoning), []}
-    end
+    PlatformReasoning.prepare_options(operation, model, opts, @reasoning)
   end
 
   @doc """
@@ -54,22 +49,14 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
       forces tool choice, relying on Claude's best-effort tool calling.
   """
   def format_request(_model_id, context, opts) do
-    mode = AdapterHelpers.platform_structured_output_mode(opts, true)
-
-    {context, opts} =
-      AdapterHelpers.maybe_prepare_structured_output_context(context, opts, mode)
+    {context, opts, mode} = AdapterHelpers.platform_context(context, opts, true)
 
     context
-    |> Anthropic.Context.encode_request(%{model: opts[:model] || "claude-3-sonnet"})
-    |> Map.delete(:model)
+    |> AdapterHelpers.encode_messages(opts)
     |> Map.put(:anthropic_version, "vertex-2023-10-16")
-    |> AdapterHelpers.put_sampling_params(opts)
-    |> AdapterHelpers.maybe_add_param(:stream, opts[:stream])
-    |> AdapterHelpers.maybe_add_thinking(opts)
-    |> AdapterHelpers.maybe_add_output_config(opts)
-    |> AdapterHelpers.maybe_add_platform_tools(opts, @tools)
+    |> AdapterHelpers.add_message_options(opts, @tools)
     |> AdapterHelpers.maybe_add_output_format(opts[:operation], mode, opts)
-    |> Anthropic.maybe_apply_prompt_caching(opts)
+    |> Anthropic.PromptCaching.maybe_apply_prompt_caching(opts)
   end
 
   @doc """
@@ -85,7 +72,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   """
   def parse_response(body, %LLMDB.Model{} = vertex_model, opts) when is_map(body) do
     model_id =
-      ReqLLM.ModelId.normalize(Map.get(body, "model") || vertex_model, "vertex-anthropic")
+      ReqLLM.Model.Id.normalize(Map.get(body, "model") || vertex_model, "vertex-anthropic")
 
     AdapterHelpers.decode_platform_response(body, model_id, opts, true)
   end

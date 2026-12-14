@@ -42,10 +42,10 @@ defmodule ReqLLM.Providers.OpenAI.Files do
   alias ReqLLM.HTTP.Operation
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
+  alias ReqLLM.HTTP.RetryPolicy
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.ProviderFileReference
   alias ReqLLM.Providers.OpenAI
-  alias ReqLLM.RetryPolicy
   alias ReqLLM.Telemetry
   alias ReqLLM.TimeoutBudget
 

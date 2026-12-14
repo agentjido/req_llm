@@ -45,7 +45,7 @@ mix test --only suspected_defect
 
 | Contract | Primary evidence |
 | --- | --- |
-| Model strings, tuples, plain maps, and `%LLMDB.Model{}` values | `test/req_llm_test.exs`, `test/req_llm/model_operation_test.exs` |
+| Model strings, tuples, plain maps, and `%LLMDB.Model{}` values | `test/req_llm_test.exs`, `test/req_llm/model/resolver_test.exs`, `test/req_llm/model/capabilities_test.exs`, `test/req_llm/operation/descriptor_test.exs` |
 | Text generation, streaming, and structured output tuples and bang helpers | `test/req_llm/generation_test.exs` |
 | Tool calls with structured output, explicit mode selection and final validation | [Output tool tests](../req_llm/output_tools_test.exs) |
 | Embedding, image, transcription, speech, reranking, and OCR facades | Corresponding operation tests under `test/req_llm/` |

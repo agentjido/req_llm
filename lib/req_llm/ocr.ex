@@ -29,7 +29,7 @@ defmodule ReqLLM.OCR do
   """
 
   alias LLMDB.Model
-  alias ReqLLM.ModelOperation
+  alias ReqLLM.Model.Capabilities
   alias ReqLLM.Operation
   alias ReqLLM.Provider.Options
 
@@ -66,7 +66,7 @@ defmodule ReqLLM.OCR do
   """
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
-  def validate_model(model_spec), do: ModelOperation.validate_model(model_spec, :ocr)
+  def validate_model(model_spec), do: Capabilities.validate_model(model_spec, :ocr)
 
   @doc """
   Process a document binary through an OCR model.
@@ -201,7 +201,7 @@ defmodule ReqLLM.OCR do
   end
 
   @doc false
-  def ocr_capable_model?(%Model{} = model), do: ModelOperation.supported?(model, :ocr)
+  def ocr_capable_model?(%Model{} = model), do: Capabilities.supported?(model, :ocr)
   def ocr_capable_model?(_), do: false
 
   defp document_type_from_path(path) do

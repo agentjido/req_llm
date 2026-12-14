@@ -33,7 +33,7 @@ defmodule ReqLLM.Video do
 
   alias LLMDB.Model
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.ModelOperation
+  alias ReqLLM.Model.Capabilities
   alias ReqLLM.Operation
   alias ReqLLM.Provider.Declarations
   alias ReqLLM.Provider.Options
@@ -145,7 +145,7 @@ defmodule ReqLLM.Video do
   @spec generate_video(ReqLLM.model_input(), keyword(), keyword()) ::
           {:ok, Task.t()} | {:error, term()}
   def generate_video(model_spec, content, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     with {:ok, planning_input, provider_module} <-
@@ -199,7 +199,7 @@ defmodule ReqLLM.Video do
   @spec wait_video(ReqLLM.model_input(), String.t(), keyword()) ::
           {:ok, Task.t()} | {:error, term()}
   def wait_video(model_spec, task_id, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :video, opts)
 
     with {:ok, wait_opts, request_opts} <- validate_wait_options(opts),
          {:ok, request, _planning_input} <-
@@ -289,7 +289,8 @@ defmodule ReqLLM.Video do
   defp transient_error?(%ReqLLM.Error.API.Request{cause: cause}) when not is_nil(cause),
     do: transient_error?(cause)
 
-  defp transient_error?(error), do: ReqLLM.RetryPolicy.retryable_transport?(:operation, error)
+  defp transient_error?(error),
+    do: ReqLLM.HTTP.RetryPolicy.retryable_transport?(:operation, error)
 
   @doc """
   Resolves a video `file_id` to a time-limited download URL.
@@ -330,7 +331,7 @@ defmodule ReqLLM.Video do
   @spec upload_file(ReqLLM.model_input(), binary(), keyword()) ::
           {:ok, File.t()} | {:error, term()}
   def upload_file(model_spec, file_binary, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     with {:ok, model} <- validate_model(model_spec),
@@ -485,11 +486,11 @@ defmodule ReqLLM.Video do
   Returns a list of model specs that likely support video generation.
   """
   @spec supported_models() :: [String.t()]
-  def supported_models, do: ModelOperation.supported_models(:video)
+  def supported_models, do: Capabilities.supported_models(:video)
 
   @doc """
   Validates that a model supports video generation operations.
   """
   @spec validate_model(ReqLLM.model_input()) :: {:ok, Model.t()} | {:error, term()}
-  def validate_model(model_spec), do: ModelOperation.validate_model(model_spec, :video)
+  def validate_model(model_spec), do: Capabilities.validate_model(model_spec, :video)
 end

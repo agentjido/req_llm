@@ -23,184 +23,144 @@ defmodule ReqLLM.MixProject do
       source_url: @source_url,
       homepage_url: @source_url,
       source_ref: "v#{@version}",
-      docs: [
-        main: "overview",
-        extras: [
+      docs: docs()
+    ]
+  end
+
+  defp docs do
+    guides = guide_groups()
+
+    [
+      main: "overview",
+      extras:
+        [
           {"README.md", title: "Overview", filename: "overview"},
           "CHANGELOG.md",
-          "CONTRIBUTING.md",
-          "guides/getting-started.md",
-          "guides/compatibility.md",
-          "guides/configuration.md",
-          "guides/telemetry.md",
-          "guides/telemetry-contract.md",
-          "guides/core-concepts.md",
-          "guides/data-structures.md",
-          "guides/host-integration.md",
-          "guides/provider-native-integrations.md",
-          "guides/pricing-policy.md",
-          "guides/model-specs.md",
-          "guides/usage-and-billing.md",
-          "guides/image-generation.md",
-          "guides/rerank.md",
-          "guides/evaluation.md",
-          "guides/model-metadata.md",
-          "guides/model-support.md",
-          "guides/getting-started.livemd",
-          "guides/image-generation.livemd",
-          "guides/livebook-model-picker.livemd",
-          "guides/mix-tasks.md",
-          "guides/v2-migration-audit.md",
-          "guides/fixture-testing.md",
-          "guides/adding_a_provider.md",
-          "guides/provider-extension-decision.md",
-          "guides/anthropic.md",
-          "guides/openai.md",
-          "guides/google.md",
-          "guides/azure.md",
-          "guides/google_vertex.md",
-          "guides/xai.md",
-          "guides/groq.md",
-          "guides/inference.md",
-          "guides/openrouter.md",
-          "guides/ollama.md",
-          "guides/lmstudio.md",
-          "guides/amazon_bedrock.md",
-          "guides/cerebras.md",
-          "guides/deepseek.md",
-          "guides/stepfun.md",
-          "guides/superlinked.md",
-          "guides/fireworks_ai.md",
-          "guides/meta.md",
-          "guides/github_copilot.md",
-          "guides/moonshot_ai.md",
-          "guides/nearai.md",
-          "guides/reflection.md",
-          "guides/zenmux.md",
-          "guides/zai.md",
-          "guides/zai_coder.md"
-        ],
-        groups_for_extras: [
-          Overview: [
-            "README.md"
-          ],
-          Guides: [
-            "guides/getting-started.md",
-            "guides/compatibility.md",
-            "guides/configuration.md",
-            "guides/telemetry.md",
-            "guides/telemetry-contract.md",
-            "guides/core-concepts.md",
-            "guides/data-structures.md",
-            "guides/host-integration.md",
-            "guides/provider-native-integrations.md",
-            "guides/pricing-policy.md",
-            "guides/model-specs.md",
-            "guides/usage-and-billing.md",
-            "guides/image-generation.md",
-            "guides/rerank.md",
-            "guides/evaluation.md",
-            "guides/model-metadata.md",
-            "guides/model-support.md"
-          ],
-          Livebooks: [
-            "guides/getting-started.livemd",
-            "guides/image-generation.livemd",
-            "guides/livebook-model-picker.livemd"
-          ],
-          "Development & Testing": [
-            "guides/mix-tasks.md",
-            "guides/v2-migration-audit.md",
-            "guides/fixture-testing.md",
-            "guides/adding_a_provider.md",
-            "guides/provider-extension-decision.md"
-          ],
-          Providers: [
-            "guides/anthropic.md",
-            "guides/openai.md",
-            "guides/google.md",
-            "guides/azure.md",
-            "guides/google_vertex.md",
-            "guides/xai.md",
-            "guides/groq.md",
-            "guides/inference.md",
-            "guides/openrouter.md",
-            "guides/ollama.md",
-            "guides/lmstudio.md",
-            "guides/amazon_bedrock.md",
-            "guides/cerebras.md",
-            "guides/deepseek.md",
-            "guides/stepfun.md",
-            "guides/superlinked.md",
-            "guides/fireworks_ai.md",
-            "guides/meta.md",
-            "guides/github_copilot.md",
-            "guides/moonshot_ai.md",
-            "guides/nearai.md",
-            "guides/reflection.md",
-            "guides/zenmux.md",
-            "guides/zai.md",
-            "guides/zai_coder.md"
-          ],
-          Changelog: ["CHANGELOG.md"],
-          Contributing: ["CONTRIBUTING.md"]
-        ],
-        groups_for_modules: [
-          "Top-Level API": [
-            ReqLLM,
-            ReqLLM.Images,
-            ReqLLM.Context,
-            ReqLLM.Schema
-          ],
-          Utilities: [
-            ReqLLM.ModelHelpers,
-            ReqLLM.Telemetry,
-            ReqLLM.Telemetry.OpenTelemetry,
-            ReqLLM.OpenTelemetry,
-            ReqLLM.OpenTelemetry.Adapter,
-            ReqLLM.OpenTelemetry.OTelAdapter,
-            ReqLLM.Keys,
-            ReqLLM.Usage,
-            ReqLLM.Error,
-            ReqLLM.Debug
-          ],
-          Livebook: [
-            ReqLLM.Kino,
-            ReqLLM.Kino.ModelPicker,
-            ReqLLM.Kino.Prompt,
-            ReqLLM.Kino.Image,
-            ReqLLM.Kino.Comparison
-          ],
-          "Data Structures": [
-            ReqLLM.Message,
-            ReqLLM.Message.ContentPart,
-            ReqLLM.Response,
-            ReqLLM.Response.Stream,
-            ReqLLM.StreamResponse,
-            ReqLLM.StreamResponse.MetadataHandle,
-            ReqLLM.StreamChunk,
-            ReqLLM.Tool,
-            ReqLLM.ToolCall,
-            ReqLLM.ToolResult,
-            ReqLLM.Generation,
-            ReqLLM.Embedding
-          ],
-          HTTP: ~r/ReqLLM\.HTTP\..*/,
-          Streaming: [~r/ReqLLM\.Streaming.*/, ReqLLM.StreamServer],
-          Transcription: ~r/ReqLLM\.Transcription.*/,
-          Speech: ~r/ReqLLM\.Speech.*/,
-          "Provider Extension API": [
-            ReqLLM.Provider,
-            ReqLLM.Provider.Options,
-            ReqLLM.Provider.Utils,
-            ReqLLM.Providers,
-            ReqLLM.Provider.Defaults,
-            ReqLLM.Provider.ResponseBuilder,
-            ReqLLM.Provider.Defaults.ResponseBuilder
-          ],
-          Providers: ~r/ReqLLM\.Providers\..*/
-        ]
+          "CONTRIBUTING.md"
+        ] ++ Enum.flat_map(guides, &elem(&1, 1)),
+      groups_for_extras:
+        [Overview: ["README.md"]] ++
+          guides ++
+          [Changelog: ["CHANGELOG.md"], Contributing: ["CONTRIBUTING.md"]],
+      groups_for_modules: module_groups()
+    ]
+  end
+
+  defp guide_groups do
+    [
+      "Getting Started": [
+        "guides/getting-started.md",
+        "guides/compatibility.md",
+        "guides/configuration.md",
+        "guides/core-concepts.md",
+        "guides/data-structures.md"
+      ],
+      Models: [
+        "guides/model-specs.md",
+        "guides/model-metadata.md",
+        "guides/model-support.md"
+      ],
+      Operations: [
+        "guides/image-generation.md",
+        "guides/rerank.md",
+        "guides/evaluation.md"
+      ],
+      Integrations: [
+        "guides/host-integration.md",
+        "guides/provider-native-integrations.md",
+        "guides/telemetry.md",
+        "guides/telemetry-contract.md",
+        "guides/usage-and-billing.md",
+        "guides/pricing-policy.md"
+      ],
+      Livebooks: [
+        "guides/getting-started.livemd",
+        "guides/image-generation.livemd",
+        "guides/livebook-model-picker.livemd"
+      ],
+      "Development & Testing": [
+        "guides/mix-tasks.md",
+        "guides/v2-migration-audit.md",
+        "guides/fixture-testing.md",
+        "guides/adding_a_provider.md",
+        "guides/provider-extension-decision.md"
+      ],
+      Providers: [
+        "guides/anthropic.md",
+        "guides/openai.md",
+        "guides/google.md",
+        "guides/azure.md",
+        "guides/google_vertex.md",
+        "guides/xai.md",
+        "guides/groq.md",
+        "guides/inference.md",
+        "guides/openrouter.md",
+        "guides/ollama.md",
+        "guides/lmstudio.md",
+        "guides/amazon_bedrock.md",
+        "guides/cerebras.md",
+        "guides/deepseek.md",
+        "guides/stepfun.md",
+        "guides/superlinked.md",
+        "guides/fireworks_ai.md",
+        "guides/meta.md",
+        "guides/github_copilot.md",
+        "guides/moonshot_ai.md",
+        "guides/nearai.md",
+        "guides/reflection.md",
+        "guides/zenmux.md",
+        "guides/zai.md",
+        "guides/zai_coder.md"
       ]
+    ]
+  end
+
+  defp module_groups do
+    [
+      "Top-Level API": [
+        ReqLLM,
+        ReqLLM.Cache,
+        ReqLLM.Context,
+        ReqLLM.Keys,
+        ReqLLM.ModelHelpers,
+        ~r/^ReqLLM\.Router\b/
+      ],
+      Operations: [
+        ReqLLM.Generation,
+        ReqLLM.Embedding,
+        ReqLLM.Evaluation,
+        ReqLLM.OCR,
+        ReqLLM.Rerank,
+        ReqLLM.Compaction,
+        ~r/^ReqLLM\.(Batch|Images|Speech|Transcription|Video)\b/
+      ],
+      "Messages and Results": [
+        ReqLLM.RerankResponse,
+        ReqLLM.ProviderFileReference,
+        ~r/^ReqLLM\.(Message|Response|Output)\b/
+      ],
+      "Tools and Schemas": [
+        ReqLLM.Tool,
+        ReqLLM.ToolCall,
+        ReqLLM.ToolCallIdCompat,
+        ReqLLM.ToolResult,
+        ~r/^ReqLLM\.Schema\b/
+      ],
+      Streaming: ~r/^ReqLLM\.Stream/,
+      "Usage and Pricing": [ReqLLM.PricingContext, ~r/^ReqLLM\.Usage\b/],
+      Telemetry: ~r/^ReqLLM\.(OpenTelemetry|Telemetry)\b/,
+      Livebook: ~r/^ReqLLM\.Kino\b/,
+      "Provider Services": ~r/^ReqLLM\.(Bedrock|OpenAI)\./,
+      "Provider Extension API": [ReqLLM.Providers, ReqLLM.ParamTransform, ~r/^ReqLLM\.Provider\b/],
+      Providers: ~r/^ReqLLM\.Providers\./,
+      HTTP: [ReqLLM.FinchRequestAdapter, ~r/^ReqLLM\.HTTP\./],
+      "Testing and Diagnostics": [
+        ReqLLM.Test,
+        ReqLLM.Debug,
+        ReqLLM.Doctor,
+        ReqLLM.Error
+      ],
+      Compatibility: [ReqLLM.Migration, ~r/^ReqLLM\.Compatibility\./]
     ]
   end
 

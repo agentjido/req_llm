@@ -1,7 +1,7 @@
 defmodule ReqLLM.RequestPlanRouterTest do
   use ExUnit.Case, async: true
 
-  alias ReqLLM.ModelOperation
+  alias ReqLLM.Operation.Descriptor
   alias ReqLLM.RequestPlan
   alias ReqLLM.RequestPlan.Input
   alias ReqLLM.Router.Request
@@ -41,7 +41,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
     end
 
     test "resolves every execution operation without a router" do
-      for operation <- ModelOperation.execution_operations() do
+      for operation <- Descriptor.execution_operations() do
         assert {:ok, %Input{operation: ^operation, router: nil}} =
                  Input.resolve("openai:gpt-4o-mini", operation, "input", [])
       end
@@ -138,7 +138,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
 
       assert_raise KeyError, fn -> ReqLLM.model(router) end
 
-      for operation <- ModelOperation.execution_operations() -- [:chat, :object] do
+      for operation <- Descriptor.execution_operations() -- [:chat, :object] do
         assert_raise KeyError, fn -> Input.resolve(router, operation, "input", []) end
       end
 
@@ -158,7 +158,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
       opts = [temperature: 0.2, max_tokens: 10, provider_options: [foo: 1]]
 
       for {spec, provider_module} <- models,
-          operation <- ModelOperation.execution_operations() do
+          operation <- Descriptor.execution_operations() do
         {:ok, input} = Input.resolve(spec, operation, "input", opts)
 
         assert {:ok, plan} = RequestPlan.from_input(input, provider_module, :finch)
@@ -245,7 +245,7 @@ defmodule ReqLLM.RequestPlanRouterTest do
 
   describe "from_input/3 supported modes" do
     test "come from the operation descriptor for every execution operation" do
-      for descriptor <- ModelOperation.descriptors() do
+      for descriptor <- Descriptor.all() do
         operation = descriptor.operation
         {:ok, input} = Input.resolve("openai:gpt-4o-mini", operation, "input", [])
 

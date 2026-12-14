@@ -3,9 +3,9 @@ defmodule ReqLLM.HTTP.Operation do
 
   alias ReqLLM.FixtureCapture
   alias ReqLLM.HTTP.Client, as: HTTPClient
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.HTTPErrorMapping
   alias ReqLLM.Provider.Options
   alias ReqLLM.Telemetry
   alias ReqLLM.TimeoutBudget
@@ -82,7 +82,7 @@ defmodule ReqLLM.HTTP.Operation do
     if response.status in 200..299 do
       Telemetry.stop_request(context, response)
     else
-      Telemetry.exception_request(context, HTTPErrorMapping.from_http_response(request, response))
+      Telemetry.exception_request(context, ErrorMapping.from_http_response(request, response))
     end
 
     {:ok, response}

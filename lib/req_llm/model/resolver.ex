@@ -1,4 +1,4 @@
-defmodule ReqLLM.ModelResolver do
+defmodule ReqLLM.Model.Resolver do
   @moduledoc false
 
   alias ReqLLM.MapAccess

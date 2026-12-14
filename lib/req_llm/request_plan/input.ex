@@ -64,8 +64,9 @@ defmodule ReqLLM.RequestPlan.Input do
     end
   end
 
-  defp validate_operation(operation) do
-    case ReqLLM.ModelOperation.descriptor(operation) do
+  @spec validate_operation(term()) :: :ok | {:error, Exception.t()}
+  def validate_operation(operation) do
+    case ReqLLM.Operation.Descriptor.fetch(operation) do
       {:ok, _descriptor} ->
         :ok
 

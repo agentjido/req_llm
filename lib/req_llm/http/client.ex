@@ -13,12 +13,12 @@ defmodule ReqLLM.HTTP.Client do
 
   alias ReqLLM.Error.API.Request, as: RequestError
   alias ReqLLM.Error.Invalid.Parameter
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Multipart
   alias ReqLLM.HTTP.Pool
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response
-  alias ReqLLM.HTTPErrorMapping
-  alias ReqLLM.RetryPolicy
+  alias ReqLLM.HTTP.RetryPolicy
   alias ReqLLM.Telemetry
   alias ReqLLM.TimeoutBudget
 
@@ -604,7 +604,7 @@ defmodule ReqLLM.HTTP.Client do
         _ = Enum.reduce(events, acc, fun)
 
         {:error,
-         HTTPErrorMapping.from_response(
+         ErrorMapping.from_response(
            :stream,
            status,
            headers,

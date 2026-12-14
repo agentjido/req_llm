@@ -120,8 +120,10 @@ defmodule ReqLLM.StreamPlanningTest do
     end
 
     test "returns the existing error for non-keyword options", %{context: context} do
-      assert_raise FunctionClauseError, fn ->
-        Streaming.start_stream(InProcessProvider, in_process_model(), context, %{})
+      for invalid_opts <- [%{}, nil, :invalid] do
+        assert_raise FunctionClauseError, fn ->
+          Streaming.start_stream(InProcessProvider, in_process_model(), context, invalid_opts)
+        end
       end
     end
   end

@@ -7,10 +7,10 @@ defmodule ReqLLM.RuntimePipelineTest do
   alias ReqLLM.Context
   alias ReqLLM.Error.API
   alias ReqLLM.FixtureCapture
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Request, as: HTTPRequest
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.HTTP.Test, as: HTTPTest
-  alias ReqLLM.HTTPErrorMapping
   alias ReqLLM.Providers.AmazonBedrock
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.Providers.Google
@@ -335,7 +335,7 @@ defmodule ReqLLM.RuntimePipelineTest do
     end
   end
 
-  describe "Runtime + HTTPErrorMapping" do
+  describe "Runtime + HTTP.ErrorMapping" do
     test "maps non-2xx error messages, status fallbacks, and provider error wrapping" do
       model = %LLMDB.Model{provider: :openai, id: "gpt-4-turbo"}
 
@@ -401,7 +401,7 @@ defmodule ReqLLM.RuntimePipelineTest do
 
       request = HTTPRequest.new(body: ~s({"model":"test"}))
       response = HTTPResponse.new(status: 500, body: "")
-      empty_err = HTTPErrorMapping.from_http_response(request, response)
+      empty_err = ErrorMapping.from_http_response(request, response)
       assert empty_err.reason == "Server Error - Internal API error"
       assert empty_err.request_body == ~s({"model":"test"})
     end

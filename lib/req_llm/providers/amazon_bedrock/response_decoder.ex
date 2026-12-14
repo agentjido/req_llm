@@ -6,9 +6,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.ResponseDecoder do
   import ReqLLM.Providers.AmazonBedrock.ModelFamily,
     only: [call_formatter: 3, get_formatter_module: 1, get_model_family: 1]
 
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.HTTPErrorMapping
 
   @dialyzer :no_match
 
@@ -57,7 +57,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ResponseDecoder do
         {:ok, apply_guardrail_action(formatted_response, parsed_body)}
 
       {:error, reason} ->
-        {:error, HTTPErrorMapping.api_response(reason, status, resp.body)}
+        {:error, ErrorMapping.api_response(reason, status, resp.body)}
     end
   end
 
@@ -65,7 +65,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.ResponseDecoder do
     decode_opts = build_decode_opts(req)
 
     {:error,
-     HTTPErrorMapping.api_response(
+     ErrorMapping.api_response(
        error_reason(status, decode_opts),
        status,
        resp.body
@@ -109,13 +109,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.ResponseDecoder do
             {:error, error}
         end
       else
-        {:error, HTTPErrorMapping.api_response("Unsupported embedding model family")}
+        {:error, ErrorMapping.api_response("Unsupported embedding model family")}
       end
     end
   end
 
   def decode_embedding_response(_req, %HTTPResponse{status: status} = resp) do
-    {:error, HTTPErrorMapping.api_response("Bedrock embedding API error", status, resp.body)}
+    {:error, ErrorMapping.api_response("Bedrock embedding API error", status, resp.body)}
   end
 
   defp build_decode_opts(%Request{} = req) do

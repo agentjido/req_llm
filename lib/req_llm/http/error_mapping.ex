@@ -1,4 +1,4 @@
-defmodule ReqLLM.HTTPErrorMapping do
+defmodule ReqLLM.HTTP.ErrorMapping do
   @moduledoc false
 
   alias ReqLLM.Error.API.Request, as: RequestError
@@ -6,14 +6,13 @@ defmodule ReqLLM.HTTPErrorMapping do
   alias ReqLLM.Error.API.Timeout, as: TimeoutError
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response
+  alias ReqLLM.HTTP.RetryPolicy
   alias ReqLLM.MapAccess
-  alias ReqLLM.RetryPolicy
 
+  require Logger
   require ReqLLM.Debug, as: Debug
 
   @type source :: :buffered | :stream | :operation
-  @type header :: {String.t(), String.t()}
-  @type headers :: [header()]
   @type api_error :: Exception.t()
   @type api_response_error :: Exception.t()
   @type classification ::
@@ -45,20 +44,19 @@ defmodule ReqLLM.HTTPErrorMapping do
       response_body: body,
       request_body: Keyword.get(context, :request_body),
       cause: nil,
-      headers: normalize_headers(headers)
+      headers: Request.normalize_headers(headers)
     )
   end
 
   def from_response(:stream, status, headers, body, context) do
-    response_body = normalize_response_body(body)
-    error_body = error_body(response_body)
+    error_body = body |> normalize_response_body() |> error_body()
 
     RequestError.exception(
       reason:
         stream_reason(error_body, status, Keyword.get(context, :use_body_as_reason?, false)),
       status: status,
       response_body: error_body,
-      headers: normalize_headers(headers),
+      headers: Request.normalize_headers(headers),
       provider_code: provider_code(error_body),
       kind: error_kind(error_body),
       retryable: retryable_status?(status)
@@ -101,11 +99,7 @@ defmodule ReqLLM.HTTPErrorMapping do
   def from_exception(%TimeoutError{} = exception, _opts), do: exception
 
   def from_exception(%ResponseError{} = exception, opts) do
-    extracted_message =
-      case exception.response_body do
-        nil -> nil
-        body -> api_message(body)
-      end
+    extracted_message = api_message(exception.response_body)
 
     reason =
       if is_binary(extracted_message) and extracted_message != "" do
@@ -127,7 +121,7 @@ defmodule ReqLLM.HTTPErrorMapping do
       response_body: exception.response_body,
       request_body: Keyword.get(opts, :request_body),
       cause: exception,
-      headers: normalize_headers(exception.headers)
+      headers: Request.normalize_headers(exception.headers)
     )
   end
 
@@ -138,7 +132,7 @@ defmodule ReqLLM.HTTPErrorMapping do
       response_body: exception.response_body,
       request_body: exception.request_body || Keyword.get(opts, :request_body),
       cause: exception.cause,
-      headers: normalize_headers(exception.headers),
+      headers: Request.normalize_headers(exception.headers),
       provider_code: exception.provider_code,
       kind: exception.kind,
       retryable: exception.retryable
@@ -169,7 +163,7 @@ defmodule ReqLLM.HTTPErrorMapping do
     normalized_headers =
       case Keyword.fetch(opts, :headers) do
         {:ok, nil} -> nil
-        {:ok, headers} -> normalize_headers(headers)
+        {:ok, headers} -> Request.normalize_headers(headers)
         :error -> nil
       end
 
@@ -179,12 +173,6 @@ defmodule ReqLLM.HTTPErrorMapping do
 
     ResponseError.exception(fields)
   end
-
-  @doc """
-  Normalizes HTTP headers from a map or tuple list into `[{lowercase_key, value}]`.
-  """
-  @spec normalize_headers(term()) :: headers()
-  def normalize_headers(headers), do: Request.normalize_headers(headers)
 
   @doc """
   Classifies a failure reason into an API error, transport error, cancellation, or unknown.
@@ -201,18 +189,12 @@ defmodule ReqLLM.HTTPErrorMapping do
 
   def classify(%RequestError{cause: cause}) when not is_nil(cause), do: classify(cause)
 
-  def classify(%Finch.TransportError{source: %Mint.TransportError{reason: reason}}) do
-    {:transport, reason, RetryPolicy.retryable_transport?(:stream, reason)}
-  end
-
-  def classify(%Finch.TransportError{reason: reason}) do
-    {:transport, reason, RetryPolicy.retryable_transport?(:stream, reason)}
-  end
+  def classify(%Finch.TransportError{source: %Mint.TransportError{reason: reason}}),
+    do: transport_failure(reason)
 
   def classify(%{__struct__: module, reason: reason})
-      when module in [Mint.TransportError, Finch.Error] do
-    {:transport, reason, RetryPolicy.retryable_transport?(:stream, reason)}
-  end
+      when module in [Mint.TransportError, Finch.TransportError, Finch.Error],
+      do: transport_failure(reason)
 
   def classify(reason) when reason in [:cancelled, :canceled], do: :cancelled
 
@@ -223,42 +205,67 @@ defmodule ReqLLM.HTTPErrorMapping do
 
   def classify(_reason), do: :unknown
 
-  @doc """
-  The provider message in an error body, read the way the `:buffered` path reads it.
-  """
+  @spec log_stream_failure(term()) :: classification()
+  def log_stream_failure(reason) do
+    case classify(reason) do
+      {:api, status, provider_code, retryable} = classification ->
+        Logger.warning(
+          "Streaming provider/API request failed: " <>
+            "status=#{status}, provider_code=#{inspect(provider_code)}, " <>
+            "retryable=#{retryable}, reason=#{inspect(reason)}"
+        )
+
+        classification
+
+      {:transport, transport_reason, retryable} = classification ->
+        Logger.error(
+          "Finch streaming transport failed: " <>
+            "reason=#{inspect(transport_reason)}, retryable=#{retryable}, " <>
+            "error=#{inspect(reason)}"
+        )
+
+        classification
+
+      :cancelled ->
+        :cancelled
+
+      :unknown ->
+        Logger.error("Streaming request failed: #{inspect(reason)}")
+        :unknown
+    end
+  end
+
+  defp transport_failure(reason) do
+    {:transport, reason, RetryPolicy.retryable_transport?(:stream, reason)}
+  end
+
   @spec api_message(any()) :: String.t() | nil
-  def api_message(body) when is_binary(body) do
+  defp api_message(body) when is_binary(body) do
     case Jason.decode(body) do
       {:ok, decoded} -> api_message(decoded)
       {:error, _} -> nil
     end
   end
 
-  def api_message(%{"error" => %{"message" => message}}) when is_binary(message), do: message
-  def api_message(%{"error" => message}) when is_binary(message), do: message
-  def api_message(%{"message" => message}) when is_binary(message), do: message
-  def api_message(%{"detail" => message}) when is_binary(message), do: message
-  def api_message(%{"details" => message}) when is_binary(message), do: message
-  def api_message(%{"error_description" => message}) when is_binary(message), do: message
-  def api_message(_), do: nil
+  defp api_message(%{"error" => %{"message" => message}}) when is_binary(message), do: message
+  defp api_message(%{"error" => message}) when is_binary(message), do: message
+  defp api_message(%{"message" => message}) when is_binary(message), do: message
+  defp api_message(%{"detail" => message}) when is_binary(message), do: message
+  defp api_message(%{"details" => message}) when is_binary(message), do: message
+  defp api_message(%{"error_description" => message}) when is_binary(message), do: message
+  defp api_message(_), do: nil
 
-  @doc """
-  The provider error code in a decoded `:stream` error body.
-  """
   @spec provider_code(term()) :: term()
-  def provider_code(body) when is_map(body) do
+  defp provider_code(body) when is_map(body) do
     MapAccess.get(body, :code) || MapAccess.get(body, :type)
   end
 
-  def provider_code(_body), do: nil
+  defp provider_code(_body), do: nil
 
-  @doc """
-  Whether the `:stream` path marks an HTTP status as retryable on the error struct.
-  """
   @spec retryable_status?(term()) :: boolean()
-  def retryable_status?(status) when status in [408, 409, 425, 429], do: true
-  def retryable_status?(status) when status in 500..599, do: true
-  def retryable_status?(_status), do: false
+  defp retryable_status?(status) when status in [408, 409, 425, 429], do: true
+  defp retryable_status?(status) when status in 500..599, do: true
+  defp retryable_status?(_status), do: false
 
   defp buffered_reason(status, body) do
     extracted = api_message(body)

@@ -1,7 +1,7 @@
 ---
 title: ReqLLM V2 test consolidation
 status: complete
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-13
 ---
 
 # ReqLLM V2 test consolidation
@@ -805,7 +805,7 @@ reserve rounds remain.
 
 ### Review 60 · 2026-12-12
 
-**51–52.** The [resolver test](../../test/req_llm/model_resolver_test.exs)
+**51–52.** The [resolver test](../../test/req_llm/model/resolver_test.exs)
 now starts with a fixed, active model from the local catalog. It checks the
 string, tuple, map, catalog struct and resolved struct inputs. A failure
 identifies the input form. The public cases share the warning configuration
@@ -824,7 +824,7 @@ The separate `provider/1` case and the bang cases remain.
 | `returns error for invalid provider` | [Unknown provider](../../test/contracts/model_input_router_contract_test.exs#L60) already required `:unknown_provider` for the same `invalid_provider:some-model` string. |
 | `returns error for malformed spec` | [Malformed strings](../../test/contracts/model_input_router_contract_test.exs#L53) now also requires `:invalid_format` for `invalid-format`. |
 
-**53–56.** One independent [descriptor table](../../test/req_llm/model_operation_test.exs)
+**53–56.** One independent [descriptor table](../../test/req_llm/operation/descriptor_test.exs)
 defines the expected order and schemas for all 14 operations, including
 video query, upload and retrieval. The [Router cases](../../test/req_llm/request_plan_router_test.exs)
 check the exact request, options, error and number of callbacks. Invalid

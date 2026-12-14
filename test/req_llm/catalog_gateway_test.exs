@@ -16,7 +16,7 @@ defmodule ReqLLM.CatalogGatewayTest do
   test "a registered provider module keeps priority over catalog execution metadata" do
     model = ReqLLM.model!(%{provider: :openai, id: "custom-chat"})
 
-    assert {:ok, ReqLLM.Providers.OpenAI} = ReqLLM.ProviderDispatch.get(model, :chat)
+    assert {:ok, ReqLLM.Providers.OpenAI} = ReqLLM.Provider.Adapter.resolve(model, :chat)
   end
 
   test "an unregistered provider uses explicit OpenAI Chat Completions metadata" do
@@ -39,7 +39,7 @@ defmodule ReqLLM.CatalogGatewayTest do
     end)
 
     assert {:ok, ReqLLM.Providers.CatalogGateway} =
-             ReqLLM.ProviderDispatch.get(model, :chat)
+             ReqLLM.Provider.Adapter.resolve(model, :chat)
 
     assert {:ok, response} =
              ReqLLM.generate_text(model, "Hi",
@@ -119,7 +119,7 @@ defmodule ReqLLM.CatalogGatewayTest do
   test "object requests need their own execution contract and use its endpoint" do
     model = model(:perplexity, @chat_contract)
 
-    assert {:error, error} = ReqLLM.ProviderDispatch.get(model, :object)
+    assert {:error, error} = ReqLLM.Provider.Adapter.resolve(model, :object)
     assert Exception.message(error) =~ "object execution contract"
 
     model = %{
@@ -134,7 +134,7 @@ defmodule ReqLLM.CatalogGatewayTest do
           )
     }
 
-    assert {:ok, _} = ReqLLM.ProviderDispatch.get(model, :object)
+    assert {:ok, _} = ReqLLM.Provider.Adapter.resolve(model, :object)
 
     assert {:ok, compiled_schema} =
              ReqLLM.Schema.compile(%{type: "object", properties: %{name: %{type: "string"}}})
@@ -265,19 +265,19 @@ defmodule ReqLLM.CatalogGatewayTest do
   test "unsupported contracts and missing provider runtime fail with clear errors" do
     model = model(:perplexity, %{@chat_contract | family: "openai_responses_compatible"})
 
-    assert {:error, error} = ReqLLM.ProviderDispatch.get(model, :chat)
+    assert {:error, error} = ReqLLM.Provider.Adapter.resolve(model, :chat)
     assert Exception.message(error) =~ "openai_chat_compatible"
 
     non_http = model(:perplexity, Map.put(@chat_contract, :transport, "websocket"))
-    assert {:error, error} = ReqLLM.ProviderDispatch.get(non_http, :chat)
+    assert {:error, error} = ReqLLM.Provider.Adapter.resolve(non_http, :chat)
     assert Exception.message(error) =~ "transport"
 
     missing_runtime = %{model(:orcarouter, @chat_contract) | provider: :missing_catalog_runtime}
-    assert {:error, error} = ReqLLM.ProviderDispatch.get(missing_runtime, :chat)
+    assert {:error, error} = ReqLLM.Provider.Adapter.resolve(missing_runtime, :chat)
     assert Exception.message(error) =~ "runtime metadata"
 
     catalog_only = %{model(:perplexity, @chat_contract) | catalog_only: true}
-    assert {:error, error} = ReqLLM.ProviderDispatch.get(catalog_only, :chat)
+    assert {:error, error} = ReqLLM.Provider.Adapter.resolve(catalog_only, :chat)
     assert Exception.message(error) =~ "catalog only"
   end
 

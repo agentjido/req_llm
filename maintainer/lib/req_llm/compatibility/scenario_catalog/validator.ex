@@ -106,9 +106,9 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog.Validator do
   defp validate_operations!(operations) do
     operation_ids = Enum.map(operations, &Map.fetch!(&1, :id))
 
-    unless operation_ids == ReqLLM.ModelOperation.operations() do
+    unless operation_ids == ReqLLM.Operation.Descriptor.model_operations() do
       raise ArgumentError,
-            "catalog operations must match ReqLLM.ModelOperation: #{inspect(operation_ids)}"
+            "catalog operations must match ReqLLM.Operation.Descriptor: #{inspect(operation_ids)}"
     end
 
     Enum.each(operations, fn operation ->

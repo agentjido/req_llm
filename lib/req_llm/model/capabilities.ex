@@ -1,165 +1,7 @@
-defmodule ReqLLM.ModelOperation do
+defmodule ReqLLM.Model.Capabilities do
   @moduledoc false
 
   alias ReqLLM.Provider.Declarations
-
-  @operations ~w(text embedding image speech transcription rerank ocr video all)a
-  @operation_map for operation <- @operations,
-                     into: %{},
-                     do: {Atom.to_string(operation), operation}
-
-  @execution_descriptors [
-    %{
-      operation: :chat,
-      model_operation: :text,
-      option_schema: {ReqLLM.Generation, :schema},
-      evidence_category: "core",
-      stream?: true
-    },
-    %{
-      operation: :object,
-      model_operation: :text,
-      option_schema: {ReqLLM.Generation, :schema},
-      evidence_category: "core",
-      stream?: true
-    },
-    %{
-      operation: :embedding,
-      model_operation: :embedding,
-      option_schema: {ReqLLM.Embedding, :schema},
-      evidence_category: "embedding",
-      stream?: false
-    },
-    %{
-      operation: :image,
-      model_operation: :image,
-      option_schema: {ReqLLM.Images, :schema},
-      evidence_category: "image",
-      stream?: true
-    },
-    %{
-      operation: :speech,
-      model_operation: :speech,
-      option_schema: {ReqLLM.Speech, :schema},
-      evidence_category: "speech",
-      stream?: false
-    },
-    %{
-      operation: :transcription,
-      model_operation: :transcription,
-      option_schema: {ReqLLM.Transcription, :schema},
-      evidence_category: "transcription",
-      stream?: false
-    },
-    %{
-      operation: :rerank,
-      model_operation: :rerank,
-      option_schema: {ReqLLM.Rerank, :schema},
-      evidence_category: "rerank",
-      stream?: false
-    },
-    %{
-      operation: :ocr,
-      model_operation: :ocr,
-      option_schema: {ReqLLM.OCR, :schema},
-      evidence_category: "ocr",
-      stream?: false
-    },
-    %{
-      operation: :video,
-      model_operation: :video,
-      option_schema: {ReqLLM.Video, :schema},
-      evidence_category: "video",
-      stream?: false
-    },
-    %{
-      operation: :video_query,
-      model_operation: :video,
-      option_schema: {ReqLLM.Video, :schema},
-      evidence_category: "video",
-      stream?: false
-    },
-    %{
-      operation: :video_upload,
-      model_operation: :video,
-      option_schema: {ReqLLM.Video, :schema},
-      evidence_category: "video",
-      stream?: false
-    },
-    %{
-      operation: :video_retrieve,
-      model_operation: :video,
-      option_schema: {ReqLLM.Video, :schema},
-      evidence_category: "video",
-      stream?: false
-    },
-    %{
-      operation: :compact,
-      model_operation: :text,
-      option_schema: {ReqLLM.Compaction, :schema},
-      evidence_category: "core",
-      stream?: false
-    },
-    %{
-      operation: :evaluate,
-      model_operation: nil,
-      option_schema: {ReqLLM.Evaluation, :schema},
-      evidence_category: nil,
-      stream?: false
-    }
-  ]
-  @execution_operations Enum.map(@execution_descriptors, & &1.operation)
-  @descriptor_map Map.new(@execution_descriptors, &{&1.operation, &1})
-
-  @type descriptor :: %{
-          operation: atom(),
-          model_operation: atom() | nil,
-          option_schema: {module(), atom()},
-          evidence_category: String.t() | nil,
-          stream?: boolean()
-        }
-
-  @doc false
-  @spec execution_operations() :: [atom()]
-  def execution_operations, do: @execution_operations
-
-  @doc false
-  @spec descriptors() :: [descriptor()]
-  def descriptors, do: @execution_descriptors
-
-  @doc false
-  @spec descriptor(atom()) :: {:ok, descriptor()} | :error
-  def descriptor(operation), do: Map.fetch(@descriptor_map, operation)
-
-  @doc false
-  @spec descriptor!(atom()) :: descriptor()
-  def descriptor!(operation) when is_map_key(@descriptor_map, operation),
-    do: Map.fetch!(@descriptor_map, operation)
-
-  @doc false
-  @spec option_schema(atom()) :: term()
-  def option_schema(operation) do
-    {module, function} = descriptor!(operation).option_schema
-    apply(module, function, [])
-  end
-
-  @spec operations() :: [atom()]
-  def operations, do: @operations
-
-  @spec known?(atom()) :: boolean()
-  def known?(operation), do: operation in @operations
-
-  @spec names() :: [String.t()]
-  def names, do: Map.keys(@operation_map) |> Enum.sort()
-
-  @spec normalize(atom() | String.t() | nil) :: atom()
-  def normalize(nil), do: :text
-  def normalize(operation) when operation in @operations, do: operation
-  def normalize(operation) when is_atom(operation), do: :unknown
-
-  def normalize(operation) when is_binary(operation) do
-    Map.get(@operation_map, String.downcase(String.trim(operation)), :unknown)
-  end
 
   @spec supported?(LLMDB.Model.t() | map(), atom()) :: boolean()
   def supported?(_model, :all), do: true
@@ -187,49 +29,31 @@ defmodule ReqLLM.ModelOperation do
   @spec validate_model(ReqLLM.model_input(), atom()) ::
           {:ok, LLMDB.Model.t()} | {:error, term()}
   def validate_model(%LLMDB.Model{} = model, operation) do
-    validate_resolved_model(model, operation)
+    with {:ok, _provider} <- ReqLLM.Provider.Adapter.resolve(model, operation),
+         :ok <- validate(model, operation) do
+      {:ok, model}
+    end
   end
 
   def validate_model(model_spec, operation) do
-    case ReqLLM.model(model_spec) do
-      {:ok, model} -> validate_resolved_model(model, operation)
-      {:error, _reason} = error -> error
+    with {:ok, model} <- ReqLLM.model(model_spec) do
+      validate_model(model, operation)
     end
   end
 
-  @doc false
-  @spec validate_resolved_model(LLMDB.Model.t(), atom()) ::
-          {:ok, LLMDB.Model.t()} | {:error, term()}
-  def validate_resolved_model(%LLMDB.Model{} = model, operation) do
-    case ReqLLM.Provider.Adapter.resolve(model, operation) do
-      {:ok, _provider_module} ->
-        if capable_for_validation?(model, operation) do
-          {:ok, model}
-        else
-          {:error,
-           ReqLLM.Error.Invalid.Parameter.exception(
-             parameter: unsupported_model_message(LLMDB.Model.spec(model), operation)
-           )}
-        end
+  @spec validate(LLMDB.Model.t(), atom()) :: :ok | {:error, term()}
+  def validate(%LLMDB.Model{}, nil), do: :ok
 
-      {:error, _reason} = error ->
-        error
+  def validate(%LLMDB.Model{} = model, operation) do
+    if capable_for_validation?(model, operation) do
+      :ok
+    else
+      {:error,
+       ReqLLM.Error.Invalid.Parameter.exception(
+         parameter: unsupported_model_message(LLMDB.Model.spec(model), operation)
+       )}
     end
   end
-
-  @spec category(atom()) :: String.t()
-  def category(:embedding), do: "embedding"
-  def category(:image), do: "image"
-  def category(:speech), do: "speech"
-  def category(:transcription), do: "transcription"
-  def category(:rerank), do: "rerank"
-  def category(:ocr), do: "ocr"
-  def category(:video), do: "video"
-  def category(_operation), do: "core"
-
-  @spec config_key(atom()) :: atom()
-  def config_key(:all), do: :sample_text_models
-  def config_key(operation), do: :"sample_#{operation}_models"
 
   @spec type(LLMDB.Model.t() | map()) :: String.t()
   def type(model) do

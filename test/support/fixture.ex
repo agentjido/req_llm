@@ -10,7 +10,7 @@ defmodule ReqLLM.Test.Fixture do
   alias ReqLLM.FixtureCapture
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response
-  alias ReqLLM.ProviderDispatch
+  alias ReqLLM.Provider.Adapter
   alias ReqLLM.Streaming.Fixtures.HTTPContext
   alias ReqLLM.Test.Billing.Capture, as: BillingCapture
   alias ReqLLM.Test.FixtureCaptureBackend
@@ -152,7 +152,7 @@ defmodule ReqLLM.Test.Fixture do
 
   defp provider_module(model, %Request{} = request) do
     operation = request.private[:operation] || request.options[:operation] || :chat
-    {:ok, provider_module} = ProviderDispatch.get(model, operation)
+    {:ok, provider_module} = Adapter.resolve(model, operation)
     provider_module
   end
 end

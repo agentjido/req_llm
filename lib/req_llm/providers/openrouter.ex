@@ -866,7 +866,7 @@ defmodule ReqLLM.Providers.OpenRouter do
 
       :error ->
         {:error,
-         ReqLLM.HTTPErrorMapping.api_response(
+         ReqLLM.HTTP.ErrorMapping.api_response(
            "Invalid OpenRouter evaluation response",
            status,
            body
@@ -876,7 +876,7 @@ defmodule ReqLLM.Providers.OpenRouter do
 
   defp decode_evaluation_response(_req, %HTTPResponse{status: status} = resp) do
     {:error,
-     ReqLLM.HTTPErrorMapping.api_response(
+     ReqLLM.HTTP.ErrorMapping.api_response(
        "OpenRouter evaluation failed",
        status,
        ensure_parsed_body(resp.body),

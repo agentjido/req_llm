@@ -2,10 +2,10 @@ defmodule ReqLLM.Runtime do
   @moduledoc false
 
   alias ReqLLM.FixtureCapture
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Operation
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.HTTPErrorMapping
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.RequestPlan
   alias ReqLLM.Telemetry
@@ -21,7 +21,7 @@ defmodule ReqLLM.Runtime do
   When `result_policy` is `nil`, decodes 2xx responses via the plan's provider
   `decode_response/2`, executes `request.post_decode` hooks before stopping
   telemetry, normalizes usage/cost via `Usage.Pipeline`, and maps non-2xx
-  responses through `ReqLLM.HTTPErrorMapping`.
+  responses through `ReqLLM.HTTP.ErrorMapping`.
   """
   @spec execute(RequestPlan.t(), term(), TimeoutBudget.deadline(), result_policy() | nil) ::
           {:ok, term()} | {:error, term()}
@@ -258,7 +258,7 @@ defmodule ReqLLM.Runtime do
 
   defp map_http_response_error(request, http_response) do
     %{request | body: resolve_request_body(request)}
-    |> HTTPErrorMapping.from_http_response(http_response)
+    |> ErrorMapping.from_http_response(http_response)
   end
 
   defp emit_error(error, telemetry_ctx) do
@@ -269,7 +269,7 @@ defmodule ReqLLM.Runtime do
   defp map_runtime_exception(%{class: :invalid} = error, _request), do: error
 
   defp map_runtime_exception(exception, request) when is_exception(exception) do
-    HTTPErrorMapping.from_exception(exception, request_body: resolve_request_body(request))
+    ErrorMapping.from_exception(exception, request_body: resolve_request_body(request))
   end
 
   defp map_runtime_exception(other, _request), do: other

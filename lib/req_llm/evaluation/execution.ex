@@ -3,7 +3,6 @@ defmodule ReqLLM.Evaluation.Execution do
 
   alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Provider.HTTPRequest
-  alias ReqLLM.Providers.CatalogGateway
 
   @protocols [
     "typesafe_systemone",
@@ -12,24 +11,13 @@ defmodule ReqLLM.Evaluation.Execution do
     "google_decisions"
   ]
 
-  @spec resolve(LLMDB.Model.t(), keyword()) :: {:ok, module()} | {:error, Exception.t()}
-  def resolve(model, opts \\ []) do
-    with {:ok, execution} <- contract(model) do
-      case ReqLLM.Providers.get(model.provider) do
-        {:ok, provider} ->
-          if Code.ensure_loaded?(provider) and
-               function_exported?(provider, :evaluation_protocols, 0) and
-               execution.wire_protocol in provider.evaluation_protocols() do
-            {:ok, provider}
-          else
-            unsupported(model, "the registered provider does not implement this protocol")
-          end
-
-        {:error, _} ->
-          with {:ok, _contract} <- CatalogGateway.contract(model, :evaluate, opts) do
-            {:ok, CatalogGateway}
-          end
-      end
+  @spec provider(LLMDB.Model.t(), map(), module()) :: {:ok, module()} | {:error, Exception.t()}
+  def provider(model, execution, provider) do
+    if Code.ensure_loaded?(provider) and function_exported?(provider, :evaluation_protocols, 0) and
+         execution.wire_protocol in provider.evaluation_protocols() do
+      {:ok, provider}
+    else
+      unsupported(model, "the registered provider does not implement this protocol")
     end
   end
 

@@ -26,7 +26,7 @@ defmodule ReqLLM.Rerank do
   alias LLMDB.Model
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.MapAccess
-  alias ReqLLM.ModelOperation
+  alias ReqLLM.Model.Capabilities
   alias ReqLLM.Operation
   alias ReqLLM.Provider.Options
   alias ReqLLM.RequestPlan
@@ -83,7 +83,7 @@ defmodule ReqLLM.Rerank do
   """
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
-  def validate_model(model_spec), do: ModelOperation.validate_model(model_spec, :rerank)
+  def validate_model(model_spec), do: Capabilities.validate_model(model_spec, :rerank)
 
   @doc """
   Reranks documents against a query.
@@ -95,7 +95,7 @@ defmodule ReqLLM.Rerank do
 
   @spec rerank(ReqLLM.model_input(), keyword()) :: {:ok, RerankResponse.t()} | {:error, term()}
   def rerank(model_spec, opts) when is_list(opts) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :rerank, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :rerank, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
     query = Keyword.get(opts, :query)
     documents = Keyword.get(opts, :documents)

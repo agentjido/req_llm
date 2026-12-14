@@ -93,7 +93,7 @@ defmodule ReqLLM.Evaluation do
   def evaluate(model_spec, state, questions, opts \\ [])
 
   def evaluate(model_spec, state, questions, opts) when is_list(opts) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :evaluate, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :evaluate, opts)
 
     with :ok <- validate_state(state),
          :ok <- validate_questions(questions),

@@ -101,7 +101,7 @@ defmodule ReqLLM.Provider do
   ## Parameters
 
     * `body` - The response body (typically a map)
-    * `model` - The ReqLLM.Model struct (may be nil)
+    * `model` - The `LLMDB.Model` struct (may be nil)
 
   ## Returns
 
@@ -148,7 +148,7 @@ defmodule ReqLLM.Provider do
   ## Parameters
 
     * `operation` - The operation type (:chat, :embed, etc.)
-    * `model` - The ReqLLM.Model struct
+    * `model` - The `LLMDB.Model` struct
     * `opts` - Canonical options after validation
 
   ## Returns
@@ -239,7 +239,7 @@ defmodule ReqLLM.Provider do
   ## Parameters
 
     * `event` - The streaming event data (typically a map)
-    * `model` - The ReqLLM.Model struct
+    * `model` - The `LLMDB.Model` struct
 
   ## Returns
 
@@ -285,7 +285,7 @@ defmodule ReqLLM.Provider do
 
   ## Parameters
 
-    * `model` - The ReqLLM.Model struct
+    * `model` - The `LLMDB.Model` struct
 
   ## Returns
 
@@ -314,7 +314,7 @@ defmodule ReqLLM.Provider do
   ## Parameters
 
     * `event` - Parsed streaming event map (SSE events have `:event`, `:data`, etc.)
-    * `model` - The ReqLLM.Model struct
+    * `model` - The `LLMDB.Model` struct
     * `provider_state` - Current provider state from `init_stream_state/1`
 
   ## Returns
@@ -352,7 +352,7 @@ defmodule ReqLLM.Provider do
 
   ## Parameters
 
-    * `model` - The ReqLLM.Model struct
+    * `model` - The `LLMDB.Model` struct
     * `provider_state` - Final provider state from last `decode_stream_event/3`
 
   ## Returns

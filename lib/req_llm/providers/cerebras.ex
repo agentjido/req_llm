@@ -40,8 +40,7 @@ defmodule ReqLLM.Providers.Cerebras do
   @impl ReqLLM.Provider
   @spec build_body(atom(), LLMDB.Model.t(), term(), keyword()) :: map()
   def build_body(operation, model, input, opts) do
-    ReqLLM.Provider.Defaults.default_build_body(operation, model, input, opts)
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+    ReqLLM.Providers.OpenAI.AdapterHelpers.build_body(operation, model, input, opts)
     |> add_strict_to_tools(model)
     |> maybe_put(:parallel_tool_calls, opts[:parallel_tool_calls])
     |> normalize_assistant_content()

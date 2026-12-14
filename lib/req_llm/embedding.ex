@@ -46,7 +46,7 @@ defmodule ReqLLM.Embedding do
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
   alias ReqLLM.Message.ContentPart
-  alias ReqLLM.ModelOperation
+  alias ReqLLM.Model.Capabilities
   alias ReqLLM.Operation
   alias ReqLLM.Provider.Options
   alias ReqLLM.Runtime
@@ -98,7 +98,7 @@ defmodule ReqLLM.Embedding do
 
   """
   @spec supported_models() :: [String.t()]
-  def supported_models, do: ModelOperation.supported_models(:embedding)
+  def supported_models, do: Capabilities.supported_models(:embedding)
 
   @doc """
   Validates that a model supports embedding operations.
@@ -118,7 +118,7 @@ defmodule ReqLLM.Embedding do
   """
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
-  def validate_model(model_spec), do: ModelOperation.validate_model(model_spec, :embedding)
+  def validate_model(model_spec), do: Capabilities.validate_model(model_spec, :embedding)
 
   @doc """
   Returns the base embedding options schema.
@@ -191,7 +191,7 @@ defmodule ReqLLM.Embedding do
   end
 
   defp do_embed(model_spec, input, opts, mode) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :embedding, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :embedding, opts)
     {return_usage, request_opts} = Keyword.pop(opts, :return_usage, false)
     deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
 

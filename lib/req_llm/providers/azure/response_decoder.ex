@@ -33,7 +33,7 @@ defmodule ReqLLM.Providers.Azure.ResponseDecoder do
 
   def decode_response(%Request{} = _request, %HTTPResponse{} = response) do
     reason = extract_error_message(response.body)
-    {:error, ReqLLM.HTTPErrorMapping.api_response(reason, response.status, response.body)}
+    {:error, ReqLLM.HTTP.ErrorMapping.api_response(reason, response.status, response.body)}
   end
 
   defp evaluation_only_model?(%LLMDB.Model{capabilities: %{evaluate: true, chat: false}}),
@@ -52,7 +52,7 @@ defmodule ReqLLM.Providers.Azure.ResponseDecoder do
 
       {:error, reason} ->
         {:error,
-         ReqLLM.HTTPErrorMapping.api_response(
+         ReqLLM.HTTP.ErrorMapping.api_response(
            "Failed to parse Azure response: #{inspect(reason)}",
            response.status,
            response.body
@@ -87,7 +87,7 @@ defmodule ReqLLM.Providers.Azure.ResponseDecoder do
 
       :error ->
         {:error,
-         ReqLLM.HTTPErrorMapping.api_response(
+         ReqLLM.HTTP.ErrorMapping.api_response(
            "Invalid Azure evaluation response",
            response.status,
            body

@@ -31,7 +31,7 @@ defmodule ReqLLM.Providers.Anthropic.ResponseDecoder do
       end
 
     headers = HTTPResponse.take_headers(resp, ["retry-after"])
-    {:error, ReqLLM.HTTPErrorMapping.api_response(reason, status, resp.body, headers: headers)}
+    {:error, ReqLLM.HTTP.ErrorMapping.api_response(reason, status, resp.body, headers: headers)}
   end
 
   defp decode_anthropic_response(req, resp) do

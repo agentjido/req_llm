@@ -63,6 +63,7 @@ defmodule ReqLLM.Providers.FireworksAI do
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
   alias ReqLLM.Provider.StructuredOutput
+  alias ReqLLM.Providers.OpenAI.AdapterHelpers
 
   @non_streaming_max_tokens 4096
   @default_receive_timeout 300_000
@@ -205,7 +206,7 @@ defmodule ReqLLM.Providers.FireworksAI do
 
     json_schema =
       if strict do
-        ReqLLM.Providers.OpenAI.AdapterHelpers.enforce_strict_recursive(json_schema)
+        AdapterHelpers.enforce_strict_recursive(json_schema)
       else
         json_schema
       end
@@ -314,10 +315,8 @@ defmodule ReqLLM.Providers.FireworksAI do
   end
 
   def build_body(operation, model, input, opts) do
-    operation
-    |> ReqLLM.Provider.Defaults.default_build_body(model, input, opts)
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
-    |> strip_rejected_message_fields()
+    AdapterHelpers.build_body(operation, model, input, opts)
+    |> AdapterHelpers.map_messages(&drop_rejected_fields/1)
     |> put_generation_options(opts)
   end
 
@@ -368,16 +367,6 @@ defmodule ReqLLM.Providers.FireworksAI do
     :reasoning_content,
     "reasoning_content"
   ]
-
-  defp strip_rejected_message_fields(%{messages: messages} = body) when is_list(messages) do
-    %{body | messages: Enum.map(messages, &drop_rejected_fields/1)}
-  end
-
-  defp strip_rejected_message_fields(%{"messages" => messages} = body) when is_list(messages) do
-    Map.put(body, "messages", Enum.map(messages, &drop_rejected_fields/1))
-  end
-
-  defp strip_rejected_message_fields(body), do: body
 
   defp drop_rejected_fields(message) when is_map(message) do
     Map.drop(message, @rejected_message_keys)

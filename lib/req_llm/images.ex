@@ -17,7 +17,7 @@ defmodule ReqLLM.Images do
   """
 
   alias LLMDB.Model
-  alias ReqLLM.ModelOperation
+  alias ReqLLM.Model.Capabilities
   alias ReqLLM.Operation
   alias ReqLLM.Provider.Options
   alias ReqLLM.RequestPlan
@@ -200,7 +200,7 @@ defmodule ReqLLM.Images do
           keyword()
         ) :: {:ok, Response.t()} | {:error, term()}
   def generate_image(model_spec, prompt_or_messages, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :image, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :image, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     case reject_stream_options(opts) do
@@ -227,7 +227,7 @@ defmodule ReqLLM.Images do
           keyword()
         ) :: {:ok, ReqLLM.StreamResponse.t()} | {:error, term()}
   def stream_image(model_spec, prompt_or_messages, opts \\ []) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :image, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :image, opts)
 
     with {:ok, planning_input, provider_module} <-
            Operation.resolve(:image, model_spec, prompt_or_messages, opts),
@@ -314,14 +314,14 @@ defmodule ReqLLM.Images do
   name-based heuristic (models containing "image" or "imagen").
   """
   @spec supported_models() :: [String.t()]
-  def supported_models, do: ModelOperation.supported_models(:image)
+  def supported_models, do: Capabilities.supported_models(:image)
 
   @doc """
   Validates that a model supports image generation operations.
   """
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
-  def validate_model(model_spec), do: ModelOperation.validate_model(model_spec, :image)
+  def validate_model(model_spec), do: Capabilities.validate_model(model_spec, :image)
 
   defp reject_stream_options(opts) do
     cond do

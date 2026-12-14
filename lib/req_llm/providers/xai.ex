@@ -1066,7 +1066,7 @@ defmodule ReqLLM.Providers.XAI do
         model
 
       _other ->
-        model_name = ReqLLM.ModelId.normalize(Request.get_option(req, :model), "xai")
+        model_name = ReqLLM.Model.Id.normalize(Request.get_option(req, :model), "xai")
         LLMDB.Model.new!(%{id: model_name, provider: :xai})
     end
   end

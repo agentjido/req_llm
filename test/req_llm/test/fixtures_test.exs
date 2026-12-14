@@ -31,7 +31,7 @@ defmodule ReqLLM.Test.FixturesTest do
     paths =
       ReqLLM.Compatibility.ScenarioCatalog.operations()
       |> Enum.flat_map(fn operation ->
-        key = ReqLLM.ModelOperation.config_key(operation.id)
+        key = ReqLLM.Operation.Descriptor.config_key(operation.id)
         Application.get_env(:req_llm, key, [])
       end)
       |> Enum.uniq()

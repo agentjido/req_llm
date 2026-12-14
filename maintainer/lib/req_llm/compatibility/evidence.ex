@@ -735,7 +735,7 @@ defmodule ReqLLM.Compatibility.Evidence do
       ScenarioCatalog.operations()
       |> Enum.map(& &1.id)
       |> Enum.reject(&(&1 == :all))
-      |> Enum.filter(&ReqLLM.ModelOperation.supported?(model, &1))
+      |> Enum.filter(&ReqLLM.Model.Capabilities.supported?(model, &1))
       |> Enum.map(&Atom.to_string/1)
       |> Enum.sort()
 

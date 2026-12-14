@@ -1,9 +1,9 @@
-defmodule ReqLLM.ModelResolverTest do
+defmodule ReqLLM.Model.ResolverTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureIO
 
-  alias ReqLLM.ModelResolver
+  alias ReqLLM.Model.Resolver
 
   defmodule TestProvider do
     use ReqLLM.Provider,
@@ -98,5 +98,5 @@ defmodule ReqLLM.ModelResolverTest do
     assert Enum.count(component_ids, &(&1 == "token.output.long_context")) == 1
   end
 
-  defp resolve(input), do: ModelResolver.resolve(input, &ReqLLM.Providers.get/1)
+  defp resolve(input), do: Resolver.resolve(input, &ReqLLM.Providers.get/1)
 end

@@ -1,12 +1,12 @@
 defmodule ReqLLM.Operation do
   @moduledoc false
 
-  alias ReqLLM.CallMetadata
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.HTTPErrorMapping
-  alias ReqLLM.ModelInput
-  alias ReqLLM.ModelOperation
+  alias ReqLLM.Model.Capabilities
+  alias ReqLLM.Model.Input
+  alias ReqLLM.Operation.Metadata
   alias ReqLLM.Provider.Adapter
   alias ReqLLM.Provider.Options
   alias ReqLLM.RequestPlan
@@ -22,8 +22,8 @@ defmodule ReqLLM.Operation do
 
     with {:ok, %RequestPlan.Input{model: model} = planning_input} <-
            resolve_input(model_spec, operation, input, opts, direct_model?),
-         :ok <- maybe_validate_model(model, validate_model_op),
          {:ok, provider_module} <- Adapter.resolve(model, operation, dispatch_opts),
+         :ok <- Capabilities.validate(model, validate_model_op),
          {:ok, input} <- Options.resolve_input(planning_input, provider_module) do
       {:ok, input, provider_module}
     end
@@ -42,9 +42,8 @@ defmodule ReqLLM.Operation do
   @spec prepare_plan(RequestPlan.Input.t(), module()) ::
           {:ok, Request.t()} | {:error, term()}
   def prepare_plan(%RequestPlan.Input{} = planning_input, provider_module) do
-    case RequestPlan.from_input(planning_input, provider_module, :finch) do
-      {:ok, plan} -> Runtime.prepare(plan, planning_input.input)
-      {:error, _reason} = error -> error
+    with {:ok, plan} <- RequestPlan.from_input(planning_input, provider_module, :finch) do
+      Runtime.prepare(plan, planning_input.input)
     end
   end
 
@@ -55,9 +54,8 @@ defmodule ReqLLM.Operation do
           Runtime.result_policy()
         ) :: {:ok, term()} | {:error, term()}
   def execute_plan(%RequestPlan.Input{} = planning_input, provider_module, deadline, policy) do
-    case RequestPlan.from_input(planning_input, provider_module, :finch) do
-      {:ok, plan} -> Runtime.execute(plan, planning_input.input, deadline, policy)
-      {:error, _reason} = error -> error
+    with {:ok, plan} <- RequestPlan.from_input(planning_input, provider_module, :finch) do
+      Runtime.execute(plan, planning_input.input, deadline, policy)
     end
   end
 
@@ -68,7 +66,7 @@ defmodule ReqLLM.Operation do
 
     opts =
       if Keyword.get(config, :merge_tuple_defaults, true) do
-        ModelInput.merge_tuple_defaults(model_spec, tuple_operation, opts)
+        Input.merge_tuple_defaults(model_spec, tuple_operation, opts)
       else
         opts
       end
@@ -76,12 +74,9 @@ defmodule ReqLLM.Operation do
     deadline = Keyword.get_lazy(config, :deadline, fn -> TimeoutBudget.deadline(opts) end)
     policy = Keyword.get_lazy(config, :result_policy, fn -> result_policy(config) end)
 
-    case resolve(operation, model_spec, input, opts, config) do
-      {:ok, planning_input, provider_module} ->
-        execute_plan(planning_input, provider_module, deadline, policy)
-
-      {:error, _reason} = error ->
-        error
+    with {:ok, planning_input, provider_module} <-
+           resolve(operation, model_spec, input, opts, config) do
+      execute_plan(planning_input, provider_module, deadline, policy)
     end
   end
 
@@ -118,7 +113,7 @@ defmodule ReqLLM.Operation do
   end
 
   def wrap_detailed(:detailed, detailed_mod, result, response, model, meta_opts) do
-    call_metadata = CallMetadata.from_http_response(response, model, meta_opts)
+    call_metadata = Metadata.from_http_response(response, model, meta_opts)
     {:ok, struct!(detailed_mod, result: result, call_metadata: call_metadata)}
   end
 
@@ -145,7 +140,7 @@ defmodule ReqLLM.Operation do
 
   @spec http_error(term(), term(), String.t()) :: {:error, Exception.t()}
   def http_error(status, body, failure) do
-    {:error, HTTPErrorMapping.from_response(:operation, status, nil, body, failure: failure)}
+    {:error, ErrorMapping.from_response(:operation, status, nil, body, failure: failure)}
   end
 
   defp resolve_input(%LLMDB.Model{} = model, operation, input, opts, true) do
@@ -154,15 +149,6 @@ defmodule ReqLLM.Operation do
 
   defp resolve_input(model_spec, operation, input, opts, _direct?) do
     RequestPlan.Input.resolve(model_spec, operation, input, opts)
-  end
-
-  defp maybe_validate_model(_model, nil), do: :ok
-
-  defp maybe_validate_model(model, operation) do
-    case ModelOperation.validate_resolved_model(model, operation) do
-      {:ok, _model} -> :ok
-      {:error, _reason} = error -> error
-    end
   end
 
   def invalid_options(other) do

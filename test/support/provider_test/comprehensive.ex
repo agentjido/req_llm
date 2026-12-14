@@ -41,8 +41,11 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
 
   def supports_text_streaming?(model_spec) do
     case ReqLLM.model(model_spec) do
-      {:ok, model} -> match?({:ok, _}, ReqLLM.ProviderDispatch.get(model, :chat, stream: true))
-      {:error, _} -> false
+      {:ok, model} ->
+        match?({:ok, _}, ReqLLM.Provider.Adapter.resolve(model, :chat, stream: true))
+
+      {:error, _} ->
+        false
     end
   end
 
@@ -56,7 +59,7 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
         supports_streaming = get_in(caps, [:streaming, :tool_calls]) != false
 
         (supports_object && supports_streaming) and
-          match?({:ok, _}, ReqLLM.ProviderDispatch.get(model, :object, stream: true))
+          match?({:ok, _}, ReqLLM.Provider.Adapter.resolve(model, :object, stream: true))
 
       {:error, _} ->
         false
@@ -85,7 +88,7 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
   end
 
   defp object_generation_supported?(%LLMDB.Model{} = model) do
-    match?({:ok, _}, ReqLLM.ProviderDispatch.get(model, :object)) and
+    match?({:ok, _}, ReqLLM.Provider.Adapter.resolve(model, :object)) and
       structured_outputs_supported?(model) and
       (execution_object_supported?(model) or
          json_output_supported?(model) or

@@ -4,9 +4,9 @@ defmodule ReqLLM.Providers.StepFun.Shared do
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
   alias ReqLLM.Context
+  alias ReqLLM.HTTP.ErrorMapping
   alias ReqLLM.HTTP.Request
   alias ReqLLM.HTTP.Response, as: HTTPResponse
-  alias ReqLLM.HTTPErrorMapping
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
   alias ReqLLM.Provider.Defaults
@@ -138,8 +138,12 @@ defmodule ReqLLM.Providers.StepFun.Shared do
     reasoning_format =
       opts[:reasoning_format] || provider_opts[:reasoning_format] || "deepseek-style"
 
-    Defaults.default_build_body(operation, model, wire_context, opts_with_wire)
-    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+    ReqLLM.Providers.OpenAI.AdapterHelpers.build_body(
+      operation,
+      model,
+      wire_context,
+      opts_with_wire
+    )
     |> restore_media_content(context)
     |> Map.put(:reasoning_format, reasoning_format)
     |> maybe_put(:reasoning_effort, reasoning_effort(opts[:reasoning_effort]))
@@ -177,7 +181,7 @@ defmodule ReqLLM.Providers.StepFun.Shared do
   end
 
   def decode_transcription_response(%Request{} = request, %HTTPResponse{} = response) do
-    {:error, HTTPErrorMapping.from_http_response(request, response)}
+    {:error, ErrorMapping.from_http_response(request, response)}
   end
 
   defp decode_speech_response(%Request{}, %HTTPResponse{status: status, body: body})
@@ -186,7 +190,7 @@ defmodule ReqLLM.Providers.StepFun.Shared do
   end
 
   defp decode_speech_response(%Request{} = request, %HTTPResponse{} = response) do
-    {:error, HTTPErrorMapping.from_http_response(request, response)}
+    {:error, ErrorMapping.from_http_response(request, response)}
   end
 
   defp decode_transcript(body) do

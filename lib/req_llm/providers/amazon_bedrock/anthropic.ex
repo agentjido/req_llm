@@ -73,20 +73,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   end
 
   defp messages_body(context, opts) do
-    mode = AdapterHelpers.platform_structured_output_mode(opts, true)
-
-    {context, opts} =
-      AdapterHelpers.maybe_prepare_structured_output_context(context, opts, mode)
+    {context, opts, mode} = AdapterHelpers.platform_context(context, opts, true)
 
     context
-    |> Anthropic.Context.encode_request(%{model: opts[:model] || "claude-3-sonnet"})
-    |> Map.delete(:model)
-    |> AdapterHelpers.put_sampling_params(opts)
-    |> AdapterHelpers.maybe_add_thinking(opts)
+    |> AdapterHelpers.encode_messages(opts)
     |> maybe_add_output_effort(opts)
     |> AdapterHelpers.maybe_add_output_format(opts[:operation], mode, opts)
     |> AdapterHelpers.maybe_add_platform_tools(opts, @tools)
-    |> Anthropic.maybe_apply_prompt_caching(PromptCache.to_anthropic_opts(opts))
+    |> Anthropic.PromptCaching.maybe_apply_prompt_caching(PromptCache.to_anthropic_opts(opts))
   end
 
   defp maybe_add_output_effort(body, opts) do
@@ -123,7 +117,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   """
   def parse_response(body, opts) when is_map(body) do
     model_id =
-      ReqLLM.ModelId.normalize(Map.get(body, "model") || opts[:model], "bedrock-anthropic")
+      ReqLLM.Model.Id.normalize(Map.get(body, "model") || opts[:model], "bedrock-anthropic")
 
     AdapterHelpers.decode_platform_response(body, model_id, opts, true)
   end
@@ -136,7 +130,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   """
   def parse_stream_chunk(chunk, opts) when is_map(chunk) do
     with {:ok, event} <- AmazonBedrock.Response.unwrap_stream_chunk(chunk) do
-      model_id = ReqLLM.ModelId.normalize(opts[:model], "bedrock-anthropic")
+      model_id = ReqLLM.Model.Id.normalize(opts[:model], "bedrock-anthropic")
       model = LLMDB.Model.new!(%{id: model_id, provider: :anthropic})
 
       case Anthropic.Response.decode_stream_event(%{data: event}, model) do

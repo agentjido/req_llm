@@ -1,4 +1,4 @@
-defmodule ReqLLM.BaseURLStreamingTest do
+defmodule ReqLLM.Streaming.BaseURLTest do
   use ExUnit.Case, async: false
 
   alias ReqLLM.Context
@@ -18,14 +18,13 @@ defmodule ReqLLM.BaseURLStreamingTest do
       Application.put_all_env([{:req_llm, original_env}])
     end)
 
-    :ok
+    {:ok, context: Context.new([Context.user("test")])}
   end
 
   describe "OpenAI ChatAPI base_url precedence" do
     setup do
-      {:ok, model} = ReqLLM.model("openai:gpt-4")
-      context = Context.new([Context.user("test")])
-      {:ok, model: model, context: context}
+      {:ok, model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
+      {:ok, model: model}
     end
 
     test "opts[:base_url] takes precedence over app config", %{model: model, context: context} do
@@ -33,14 +32,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "test-openai", base_url: "https://opts.example.com"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenAI,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenAI, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "opts.example.com"
@@ -55,14 +47,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "test-openai"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenAI,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenAI, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "config.example.com"
@@ -75,14 +60,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
       model = %{model | base_url: "https://model.example.com/v1"}
       opts = [api_key: "test-openai"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenAI,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenAI, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "model.example.com"
@@ -97,14 +75,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenAI,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenAI, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "api.openai.com"
@@ -115,8 +86,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
   describe "Anthropic base_url precedence" do
     setup do
       {:ok, model} = ReqLLM.model(%{provider: :anthropic, id: "claude-3-haiku"})
-      context = Context.new([Context.user("test")])
-      {:ok, model: model, context: context}
+      {:ok, model: model}
     end
 
     test "opts[:base_url] takes precedence over app config", %{model: model, context: context} do
@@ -124,14 +94,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]", base_url: "https://opts.example.com"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Anthropic,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Anthropic, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "opts.example.com"
@@ -146,14 +109,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Anthropic,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Anthropic, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "config.example.com"
@@ -168,14 +124,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Anthropic,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Anthropic, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "api.anthropic.com"
@@ -186,9 +135,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
   describe "OpenRouter base_url precedence" do
     setup do
       {:ok, model} = ReqLLM.model("openrouter:anthropic/claude-3-haiku")
-
-      context = Context.new([Context.user("test")])
-      {:ok, model: model, context: context}
+      {:ok, model: model}
     end
 
     test "opts[:base_url] takes precedence over app config", %{model: model, context: context} do
@@ -196,14 +143,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]", base_url: "https://opts.example.com"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenRouter,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenRouter, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "opts.example.com"
@@ -218,14 +158,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenRouter,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenRouter, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "config.example.com"
@@ -240,14 +173,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenRouter,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenRouter, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "openrouter.ai"
@@ -258,8 +184,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
   describe "Google base_url precedence" do
     setup do
       {:ok, model} = ReqLLM.model("google:gemini-2.0-flash-exp")
-      context = Context.new([Context.user("test")])
-      {:ok, model: model, context: context}
+      {:ok, model: model}
     end
 
     test "opts[:base_url] takes precedence over app config", %{model: model, context: context} do
@@ -267,14 +192,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]", base_url: "https://opts.example.com"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Google,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Google, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "opts.example.com"
@@ -289,14 +207,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Google,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Google, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "config.example.com"
@@ -311,14 +222,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Google,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Google, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "generativelanguage.googleapis.com"
@@ -338,14 +242,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
         provider_options: [google_grounding: %{enable: true}]
       ]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Google,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Google, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "generativelanguage.googleapis.com"
@@ -362,14 +259,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
       opts = [api_key: "[REDACTED:api-key]", provider_options: [google_api_version: "v1beta"]]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Google,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Google, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "generativelanguage.googleapis.com"
@@ -390,14 +280,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
         provider_options: [google_grounding: %{enable: true}]
       ]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Google,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Google, model, context, opts)
 
       assert finch_request.scheme == :https
       assert finch_request.host == "custom.example.com"
@@ -407,36 +290,22 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
   describe "edge cases and validation" do
     test "handles base_url with trailing slash correctly for OpenAI" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4")
+      {:ok, model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
       context = Context.new([Context.user("test")])
-      opts = [api_key: "[REDACTED:api-key]", base_url: "https://example.com"]
+      opts = [api_key: "[REDACTED:api-key]", base_url: "https://example.com/"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenAI,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenAI, model, context, opts)
 
       assert finch_request.host == "example.com"
       assert finch_request.path == "/chat/completions"
     end
 
-    test "handles base_url without scheme for Anthropic" do
+    test "preserves an explicit HTTP scheme for Anthropic" do
       {:ok, model} = ReqLLM.model(%{provider: :anthropic, id: "claude-3-haiku"})
       context = Context.new([Context.user("test")])
       opts = [api_key: "[REDACTED:api-key]", base_url: "http://example.com"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.Anthropic,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.Anthropic, model, context, opts)
 
       assert finch_request.scheme == :http
       assert finch_request.host == "example.com"
@@ -447,14 +316,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
       context = Context.new([Context.user("hello")])
       opts = [api_key: "[REDACTED:api-key]", base_url: "https://custom.example.com"]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenAI,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenAI, model, context, opts)
 
       assert finch_request.method == "POST"
       headers = finch_request.headers
@@ -481,14 +343,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
         http_options: %{headers: [{"X-Test-Header", "present"}]}
       ]
 
-      {:ok, finch_request, _, _} =
-        FinchClient.build_stream_request(
-          ReqLLM.Providers.OpenAI,
-          model,
-          context,
-          opts,
-          ReqLLM.Finch
-        )
+      finch_request = stream_request(ReqLLM.Providers.OpenAI, model, context, opts)
 
       assert {"x-test-header", "present"} in finch_request.headers
     end
@@ -525,8 +380,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
         assert {:ok, prepared} = provider.prepare_request(:chat, model, context, opts)
         assert prepared.base_url == expected
 
-        assert {:ok, streamed, _, _} =
-                 FinchClient.build_stream_request(provider, model, context, opts, ReqLLM.Finch)
+        streamed = stream_request(provider, model, context, opts)
 
         assert streamed.host == URI.parse(expected).host
       end
@@ -540,14 +394,7 @@ defmodule ReqLLM.BaseURLStreamingTest do
       assert {:ok, prepared} = provider.prepare_request(:chat, model, context, api_key: "probe")
       assert prepared.base_url == expected
 
-      assert {:ok, streamed, _, _} =
-               FinchClient.build_stream_request(
-                 provider,
-                 model,
-                 context,
-                 [api_key: "probe"],
-                 ReqLLM.Finch
-               )
+      streamed = stream_request(provider, model, context, api_key: "probe")
 
       assert streamed.host == URI.parse(expected).host
     end
@@ -556,5 +403,12 @@ defmodule ReqLLM.BaseURLStreamingTest do
 
     assert ReqLLM.Provider.Options.effective_base_url(ReqLLM.Providers.Cerebras, model, []) ==
              ReqLLM.Providers.Cerebras.default_base_url()
+  end
+
+  defp stream_request(provider, model, context, opts) do
+    assert {:ok, request, _, _} =
+             FinchClient.build_stream_request(provider, model, context, opts, ReqLLM.Finch)
+
+    request
   end
 end

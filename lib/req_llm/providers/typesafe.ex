@@ -110,7 +110,7 @@ defmodule ReqLLM.Providers.TypeSafe do
 
       _other ->
         {:error,
-         ReqLLM.HTTPErrorMapping.api_response(
+         ReqLLM.HTTP.ErrorMapping.api_response(
            "Invalid TypeSafe evaluation response",
            status,
            body
@@ -120,7 +120,7 @@ defmodule ReqLLM.Providers.TypeSafe do
 
   def decode_response(%Request{}, %HTTPResponse{status: status} = response) do
     {:error,
-     ReqLLM.HTTPErrorMapping.api_response(
+     ReqLLM.HTTP.ErrorMapping.api_response(
        "TypeSafe evaluation failed",
        status,
        ensure_parsed_body(response.body)

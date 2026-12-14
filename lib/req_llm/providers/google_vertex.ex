@@ -667,13 +667,13 @@ defmodule ReqLLM.Providers.GoogleVertex do
         {:ok, normalized}
 
       {:error, reason} ->
-        {:error, ReqLLM.HTTPErrorMapping.api_response(reason, status, body)}
+        {:error, ReqLLM.HTTP.ErrorMapping.api_response(reason, status, body)}
     end
   end
 
   def decode_embedding_response(_request, %HTTPResponse{status: status} = response) do
     {:error,
-     ReqLLM.HTTPErrorMapping.api_response("Google Vertex API error", status, response.body)}
+     ReqLLM.HTTP.ErrorMapping.api_response("Google Vertex API error", status, response.body)}
   end
 
   defp normalize_vertex_embedding_response(%{"predictions" => predictions}, _input)
@@ -1072,7 +1072,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
   def decode_response(%Request{} = _request, %HTTPResponse{status: status} = response)
       when status not in 200..299 do
     {:error,
-     ReqLLM.HTTPErrorMapping.api_response("Google Vertex API error", status, response.body)}
+     ReqLLM.HTTP.ErrorMapping.api_response("Google Vertex API error", status, response.body)}
   end
 
   def decode_response(%Request{} = request, %HTTPResponse{} = response) do

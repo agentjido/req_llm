@@ -422,7 +422,7 @@ defmodule ReqLLM.Provider.Options do
   ## Parameters
   - `provider_mod` - Provider module implementing the Provider behavior
   - `operation` - Operation type (:chat, :embedding, :object, etc.)
-  - `model` - ReqLLM.Model struct
+  - `model` - `LLMDB.Model` struct
   - `opts` - Raw user options keyword list
 
   ## Returns
@@ -833,7 +833,7 @@ defmodule ReqLLM.Provider.Options do
   ## Parameters
 
   - `provider_mod` - Provider module implementing the Provider behavior
-  - `model` - ReqLLM.Model struct containing provider information
+  - `model` - `LLMDB.Model` struct containing provider information
   - `opts` - Options keyword list that may contain :base_url
 
   ## Examples

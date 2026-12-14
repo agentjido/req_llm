@@ -139,7 +139,7 @@ defmodule ReqLLM.Speech do
   end
 
   defp perform_speech(model_spec, text, opts, return_mode) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :speech, opts)
+    opts = ReqLLM.Model.Input.merge_tuple_defaults(model_spec, :speech, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     case Operation.prepare(:speech, model_spec, text, opts) do
