@@ -423,8 +423,9 @@ defmodule ReqLLM.Response do
   `usage.cached_tokens` and `usage.cache_creation_tokens` fields are
   compatibility aliases. When available, `usage.usage_reported.cache_read` and
   `usage.usage_reported.cache_write` distinguish reported counts, including zero,
-  from omitted or nil counters. Anthropic supplies these flags; an absent flag
-  means that counter's presence is unknown. Presence does not validate its value.
+  from omitted or nil counters. Anthropic, OpenAI Chat and Responses can
+  supply both flags. Google reports only cache reads. An absent flag means
+  the status is unknown. Presence does not validate the count.
 
   Application-layer response cache hits instead return
   a zeroed usage map and set

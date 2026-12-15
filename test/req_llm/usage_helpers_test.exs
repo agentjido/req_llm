@@ -344,6 +344,25 @@ defmodule ReqLLM.UsageHelpersTest do
       assert merged.output_tokens == 5
     end
 
+    test "merge keeps a cache count any event reported, and a fact only one side has" do
+      first = %{usage_reported: %{input: true, output: false, cache_read: false}}
+
+      later = %{
+        usage_reported: %{input: true, output: true, cache_read: true, cache_write: false}
+      }
+
+      assert ReqLLM.Usage.merge(first, later).usage_reported ==
+               %{input: true, output: true, cache_read: true, cache_write: false}
+
+      assert ReqLLM.Usage.merge(later, first).usage_reported ==
+               %{input: true, output: true, cache_read: true, cache_write: false}
+
+      without = %{usage_reported: %{input: true, output: true}}
+
+      assert ReqLLM.Usage.merge(without, first).usage_reported ==
+               %{input: true, output: true, cache_read: false}
+    end
+
     test "merge normalizes numeric-string counters" do
       merged =
         ReqLLM.Usage.merge(%{}, %{

@@ -190,6 +190,35 @@ defmodule ReqLLM.StreamServer.PricingTest do
     end
   end
 
+  test "Chat final usage keeps whether the provider sent the cache counts" do
+    events = [
+      %{"choices" => [%{"delta" => %{"content" => "hello"}}]},
+      %{"choices" => [%{"delta" => %{}, "finish_reason" => "stop"}]},
+      %{
+        "usage" => %{
+          "prompt_tokens" => 100,
+          "completion_tokens" => 50,
+          "prompt_tokens_details" => %{"cached_tokens" => 0}
+        }
+      }
+    ]
+
+    server = pricing_server(provider_mod: OpenAI.ChatAPI, canonical_stream?: false)
+    send_events(server, events, false)
+    assert :ok = StreamServer.http_event(server, {:data, "data: [DONE]\n\n"})
+    assert {:ok, metadata} = StreamServer.await_metadata(server, 500)
+
+    assert metadata.usage.usage_reported == %{
+             input: true,
+             output: true,
+             cache_read: true,
+             cache_write: false
+           }
+
+    assert metadata.usage.cached_tokens == 0
+    StreamServer.cancel(server)
+  end
+
   test "Responses tier after a separate usage event gives the buffered price" do
     model = pricing_model()
     url = "https://api.openai.com/v1/responses"

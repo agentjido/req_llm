@@ -378,6 +378,18 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
       tool_use_input_tokens: tool_use_input
     }
 
+    base =
+      case Map.fetch(usage, "total_cached_tokens") do
+        :error ->
+          Map.put(base, :usage_reported, %{cache_read: false})
+
+        {:ok, n} when is_integer(n) and n >= 0 ->
+          Map.put(base, :usage_reported, %{cache_read: true})
+
+        _ ->
+          base
+      end
+
     step_tool_usage = interactions_tool_usage(steps, model)
     grounding_tool_usage = normalize_grounding_tool_count(usage["grounding_tool_count"], model)
     tool_usage = Map.merge(step_tool_usage, grounding_tool_usage)

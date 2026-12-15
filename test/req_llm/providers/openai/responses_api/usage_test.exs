@@ -25,9 +25,42 @@ defmodule Provider.OpenAI.ResponsesAPI.UsageTest do
         assert parsed.cached_tokens == 4
         assert parsed.cache_creation_tokens == 6
         assert parsed.reasoning_tokens == 5
-        assert parsed.usage_reported == %{input: true, output: true}
+
+        assert parsed.usage_reported == %{
+                 input: true,
+                 output: true,
+                 cache_read: true,
+                 cache_write: true
+               }
+
         assert parsed.tool_usage == %{web_search: %{count: 2, unit: :call}}
       end
+    end
+
+    test "reports whether the usage held the cache counts" do
+      counts = %{"input_tokens" => 100, "output_tokens" => 10}
+
+      for {details, read, write} <- [
+            {%{"cached_tokens" => 40}, true, false},
+            {%{"cached_tokens" => 0, "cache_write_tokens" => 0}, true, true},
+            {%{}, false, false},
+            {nil, false, false}
+          ] do
+        for key <- ["input_tokens_details", "prompt_tokens_details"],
+            usage = if(details, do: Map.put(counts, key, details), else: counts),
+            parsed <- parsed_response_usages(usage) do
+          assert parsed.usage_reported == %{
+                   input: true,
+                   output: true,
+                   cache_read: read,
+                   cache_write: write
+                 }
+        end
+      end
+
+      response = %{"id" => "resp_123", "model" => "gpt-5", "output_text" => "Hello"}
+      {_req, buffered} = ResponsesAPI.decode_response(build_response(200, response))
+      assert buffered.body.usage.usage_reported == %{input: false, output: false}
     end
 
     test "keeps unconfirmed supplier function counts as unknown tool usage" do

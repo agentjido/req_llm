@@ -583,6 +583,32 @@ defmodule ReqLLM.Step.UsageTest do
       assert usage_data.pricing.status == :unknown
     end
 
+    test "keeps the cache count presence facts on the response and the step usage" do
+      model = %LLMDB.Model{provider: :openai, id: "gpt-4"}
+      reported = %{input: true, output: true, cache_read: true, cache_write: false}
+
+      response_body = %ReqLLM.Response{
+        id: "test-id",
+        model: model,
+        context: %ReqLLM.Context{messages: []},
+        message: nil,
+        usage: %{
+          input_tokens: 1000,
+          output_tokens: 200,
+          total_tokens: 1200,
+          cached_tokens: 0,
+          usage_reported: Map.take(reported, [:cache_read, :cache_write])
+        },
+        finish_reason: nil
+      }
+
+      {_req, updated_resp} =
+        Usage.handle({mock_request(model: model), mock_response(response_body)})
+
+      assert updated_resp.body.usage.usage_reported == reported
+      assert updated_resp.private.req_llm.usage.tokens.usage_reported == reported
+    end
+
     test "handles Response struct with cached tokens" do
       model = %LLMDB.Model{
         provider: :openai,

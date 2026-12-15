@@ -161,6 +161,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
               "status" => "requires_action",
               "usage" => %{
                 "total_input_tokens" => 12,
+                "total_cached_tokens" => 0,
                 "total_output_tokens" => 6,
                 "total_thought_tokens" => 2,
                 "total_tokens" => 20
@@ -213,6 +214,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
         assert meta_chunk.metadata[:finish_reason] == :tool_calls
         assert meta_chunk.metadata[:provider_meta]["last_event_id"] == "evt_17"
         assert meta_chunk.metadata[:usage].total_tokens == 20
+        assert meta_chunk.metadata[:usage].usage_reported == %{cache_read: true}
         assert length(meta_chunk.metadata[:google_interactions_steps]) == 4
       end
     end
@@ -1885,6 +1887,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamingDecoderTest do
                output_tokens: 30,
                total_tokens: 150,
                cached_tokens: 0,
+               usage_reported: %{cache_read: false},
                reasoning_tokens: 0,
                tool_use_input_tokens: 0,
                tool_usage: %{web_search: %{count: 1, unit: :query}}
