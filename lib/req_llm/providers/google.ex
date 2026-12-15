@@ -22,8 +22,10 @@ defmodule ReqLLM.Providers.Google do
   - `google_api` - Select Google API surface (`:generate_content` or `:interactions`). Defaults to `:generate_content` unless Interactions-only options (such as `previous_interaction_id`, `store`, `agent`, or `background`) are set.
   - `google_thinking_level` - Thinking level for Gemini 3+ models (`:minimal`, `:low`, `:medium`, `:high`, and `:xhigh` on supported Gemini 4 Hydrogen models). Cannot be combined with `google_thinking_budget`
   - `cached_content` - Reference to cached content for 90% cost savings (see Context Caching below)
-  - `google_cache_control` - Request-level prefix caching control, sent as top-level `cacheControl`
-    (e.g. `%{mode: "OFF"}` turns off cache writes for the request and keeps cached reads)
+  - `google_cache_control` - Use `%{mode: "OFF"}` to disable cache writes for one request.
+    Google can still read cached prefixes. Set this option on each applicable turn,
+    including follow-up requests with `previous_interaction_id`. The `store` option
+    controls conversation storage separately.
   - `dimensions` - Number of dimensions for embedding vectors
   - `task_type` - Task type for embeddings (e.g., RETRIEVAL_QUERY)
   - `response_modalities` - Control output modalities for image generation (e.g., ["IMAGE"] for image-only)
@@ -183,9 +185,9 @@ defmodule ReqLLM.Providers.Google do
         "Reference to a previously created cached content. Use the cache name/ID returned from CachedContent creation API."
     ],
     google_cache_control: [
-      type: :map,
+      type: {:map, {:or, [:atom, :string]}, :string},
       doc:
-        "Request-level prefix caching control, sent as the top-level `cacheControl` field of generateContent and streamGenerateContent. `%{mode: \"OFF\"}` disables cache writes for the request while still allowing cached reads. Omit it to apply the project or platform default."
+        "Use `%{mode: \"OFF\"}` to disable cache writes for one request and allow cache reads. ReqLLM sends `cacheControl` to generateContent and streamGenerateContent, and `cache_control` with mode `off` to Interactions. Omit the option to use the provider default."
     ],
     google_auth_header: [
       type: :boolean,

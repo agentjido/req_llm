@@ -82,6 +82,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
       "previous_interaction_id",
       Helpers.get_opt(opts, :previous_interaction_id)
     )
+    |> maybe_put_cache_control(Helpers.get_opt(opts, :google_cache_control))
     |> Helpers.maybe_put_boolean("store", Helpers.get_opt(opts, :store))
     |> Helpers.maybe_put_boolean("background", Helpers.get_opt(opts, :background))
     |> Helpers.maybe_put_true("stream", Keyword.get(opts, :stream))
@@ -1333,6 +1334,15 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     do: Map.put(map, "environment", Helpers.stringify_keys(val))
 
   defp maybe_put_environment(map, _val), do: map
+
+  defp maybe_put_cache_control(body, nil), do: body
+
+  defp maybe_put_cache_control(body, control) do
+    case Helpers.stringify_keys(control) do
+      %{"mode" => "OFF"} = config -> Map.put(body, "cache_control", %{config | "mode" => "off"})
+      config -> Map.put(body, "cache_control", config)
+    end
+  end
 
   defp maybe_put_service_tier(map, nil), do: map
 

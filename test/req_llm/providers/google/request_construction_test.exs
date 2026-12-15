@@ -391,6 +391,26 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
       assert [%{"functionDeclarations" => [%{"name" => "get_weather"}]}] = body["tools"]
     end
 
+    test "object streams use the cache control format for the selected API", %{
+      model: model,
+      schema: schema
+    } do
+      for {api, key, mode} <- [
+            {:generate_content, "cacheControl", "OFF"},
+            {:interactions, "cache_control", "off"}
+          ] do
+        opts = [
+          api_key: "test",
+          operation: :object,
+          compiled_schema: schema,
+          provider_options: [google_api: api, google_cache_control: %{mode: "OFF"}]
+        ]
+
+        assert {:ok, request} = Google.attach_stream(model, context_fixture(), opts, nil)
+        assert Jason.decode!(request.body)[key] == %{"mode" => mode}
+      end
+    end
+
     test "bodies omit cacheControl by default", %{model: model, schema: schema} do
       assert {:ok, request} = Google.prepare_request(:chat, model, "Hello", api_key: "test")
       chat = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
