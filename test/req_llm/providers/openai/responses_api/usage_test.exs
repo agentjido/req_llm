@@ -46,9 +46,9 @@ defmodule Provider.OpenAI.ResponsesAPI.UsageTest do
             {%{}, false, false},
             {nil, false, false}
           ] do
-        usage = if details, do: Map.put(counts, "input_tokens_details", details), else: counts
-
-        for parsed <- parsed_response_usages(usage) do
+        for key <- ["input_tokens_details", "prompt_tokens_details"],
+            usage = if(details, do: Map.put(counts, key, details), else: counts),
+            parsed <- parsed_response_usages(usage) do
           assert parsed.usage_reported == %{
                    input: true,
                    output: true,

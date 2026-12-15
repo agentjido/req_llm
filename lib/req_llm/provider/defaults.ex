@@ -1719,7 +1719,7 @@ defmodule ReqLLM.Provider.Defaults do
 
     cached_tokens =
       case openai_usage_detail(usage, "prompt_tokens_details", "cached_tokens") do
-        nil -> openai_usage_counter(usage, "prompt_cache_hit_tokens")
+        nil -> openai_usage_counter(usage, "prompt_cache_hit_tokens", nil)
         count -> count
       end
 
@@ -1730,15 +1730,20 @@ defmodule ReqLLM.Provider.Defaults do
       input_tokens: input,
       output_tokens: output,
       total_tokens: total,
-      cached_tokens: cached_tokens,
-      reasoning_tokens: reasoning_tokens
+      cached_tokens: openai_usage_default(cached_tokens, 0),
+      reasoning_tokens: reasoning_tokens,
+      usage_reported: %{
+        input: not is_nil(usage["prompt_tokens"]),
+        output: not is_nil(usage["completion_tokens"]),
+        cache_read: not is_nil(cached_tokens),
+        cache_write: not is_nil(cache_creation_tokens)
+      }
     }
 
     base =
       base
       |> maybe_put_tool_use_input_tokens(tool_use_input_tokens)
       |> maybe_put_cache_creation_tokens(cache_creation_tokens)
-      |> put_openai_usage_reported(usage)
       |> maybe_mark_invalid_openai_details(usage)
 
     extra =
@@ -1797,19 +1802,6 @@ defmodule ReqLLM.Provider.Defaults do
       end)
 
     if valid?, do: base, else: Map.put(base, :billing_usage_complete, false)
-  end
-
-  # cache_read and cache_write say whether the usage object held the count, at
-  # any value including zero; the counters above default a missing one to zero.
-  defp put_openai_usage_reported(base, usage) do
-    Map.put(base, :usage_reported, %{
-      input: not is_nil(Map.get(usage, "prompt_tokens")),
-      output: not is_nil(Map.get(usage, "completion_tokens")),
-      cache_read:
-        not is_nil(openai_usage_detail(usage, "prompt_tokens_details", "cached_tokens")),
-      cache_write:
-        not is_nil(openai_usage_detail(usage, "prompt_tokens_details", "cache_write_tokens"))
-    })
   end
 
   defp openai_internal_usage_keys do

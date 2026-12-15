@@ -809,6 +809,8 @@ defmodule ReqLLM.Provider.DefaultsTest do
 
       for {reported, expected} <- [
             {usage, 60},
+            {Map.put(usage, "prompt_cache_hit_tokens", 0), 0},
+            {Map.put(usage, "prompt_cache_hit_tokens", "15"), 15},
             {Map.put(usage, "prompt_tokens_details", %{"cached_tokens" => 0}), 0}
           ] do
         {:ok, response} =
@@ -820,9 +822,13 @@ defmodule ReqLLM.Provider.DefaultsTest do
             model
           )
 
-        assert response.usage.cached_tokens == expected
-        assert chunk.metadata.usage.cached_tokens == expected
-        assert chunk.metadata.usage.input_tokens == 100
+        for parsed <- [response.usage, chunk.metadata.usage] do
+          assert parsed.cached_tokens == expected
+          assert parsed.input_tokens == 100
+          assert parsed.usage_reported.cache_read
+          refute parsed.usage_reported.cache_write
+          assert ReqLLM.Usage.normalize(parsed).usage_reported.cache_read
+        end
       end
     end
 

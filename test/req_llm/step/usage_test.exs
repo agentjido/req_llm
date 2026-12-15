@@ -597,7 +597,7 @@ defmodule ReqLLM.Step.UsageTest do
           output_tokens: 200,
           total_tokens: 1200,
           cached_tokens: 0,
-          usage_reported: reported
+          usage_reported: Map.take(reported, [:cache_read, :cache_write])
         },
         finish_reason: nil
       }
