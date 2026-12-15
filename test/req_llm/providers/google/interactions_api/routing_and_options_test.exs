@@ -29,6 +29,38 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.RoutingAndOptionsTest do
       assert Req.Request.get_header(int_req, "x-goog-api-key") == [@api_key]
     end
 
+    test "sends cache control on explicit and automatic Interactions requests" do
+      model = ReqLLM.model!(@model_id)
+      context = Context.new([Context.user("Hello")])
+
+      for provider_options <- [
+            [store: false, google_cache_control: %{mode: "OFF"}],
+            [google_api: :interactions, google_cache_control: %{"mode" => "OFF"}],
+            [previous_interaction_id: "v1_prev_123", google_cache_control: %{mode: "off"}]
+          ] do
+        opts = [api_key: @api_key, provider_options: provider_options]
+        assert {:ok, request} = Google.prepare_request(:chat, model, context, opts)
+        assert request.url.path == "/interactions"
+        assert {:ok, stream} = Google.attach_stream(model, context, opts, nil)
+
+        for body <- [Google.encode_body(request).options[:json], Jason.decode!(stream.body)] do
+          assert body["cache_control"] == %{"mode" => "off"}
+          refute Map.has_key?(body, "cacheControl")
+          refute Map.has_key?(body["generation_config"] || %{}, "cache_control")
+          assert body["store"] == provider_options[:store]
+        end
+      end
+    end
+
+    test "omits cache control when a follow-up turn does not specify it" do
+      opts = [api_key: @api_key, previous_interaction_id: "v1_prev_123"]
+      assert {:ok, request} = Google.prepare_request(:chat, @model_id, "Continue", opts)
+      body = Google.encode_body(request).options[:json]
+      assert body["previous_interaction_id"] == "v1_prev_123"
+      refute Map.has_key?(body, "cache_control")
+      refute Map.has_key?(body, "cacheControl")
+    end
+
     test "auto-routes to Interactions API when Interactions-only options are present" do
       for opt <- [
             [agent: "deep-research-pro-preview-12-2025"],

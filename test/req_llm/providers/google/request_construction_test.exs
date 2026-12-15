@@ -5,6 +5,7 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
 
   use ReqLLM.ProviderCase, provider: ReqLLM.Providers.Google, async: true
 
+  alias ReqLLM.Context
   alias ReqLLM.Providers.Google
 
   describe "provider contract" do
@@ -310,6 +311,129 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
       assert request.options[:text] == text
       assert request.options[:operation] == :embedding
       assert request.options[:dimensions] == 768
+    end
+  end
+
+  describe "google_cache_control option" do
+    setup do
+      tool =
+        ReqLLM.Tool.new!(
+          name: "get_weather",
+          description: "Get the weather in a city",
+          parameter_schema: [city: [type: :string, required: true]],
+          callback: fn _ -> {:ok, "sunny"} end
+        )
+
+      {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
+
+      {:ok, model: ReqLLM.model!("google:gemini-2.5-flash"), tool: tool, schema: schema}
+    end
+
+    test "chat body carries top-level cacheControl", %{model: model} do
+      assert {:ok, request} =
+               Google.prepare_request(:chat, model, "Hello",
+                 api_key: "test",
+                 provider_options: [google_cache_control: %{mode: "OFF"}]
+               )
+
+      body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+
+      assert body["cacheControl"] == %{"mode" => "OFF"}
+      refute Map.has_key?(body["generationConfig"] || %{}, "cacheControl")
+    end
+
+    test "tool body carries top-level cacheControl", %{model: model, tool: tool} do
+      assert {:ok, request} =
+               Google.prepare_request(:chat, model, "Weather in Madrid?",
+                 api_key: "test",
+                 tools: [tool],
+                 provider_options: [google_cache_control: %{mode: "OFF"}]
+               )
+
+      body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+
+      assert body["cacheControl"] == %{"mode" => "OFF"}
+      assert [%{"functionDeclarations" => [%{"name" => "get_weather"}]}] = body["tools"]
+    end
+
+    test "object body carries top-level cacheControl", %{model: model, schema: schema} do
+      assert {:ok, request} =
+               Google.prepare_request(:object, model, context_fixture(),
+                 api_key: "test",
+                 compiled_schema: schema,
+                 provider_options: [google_cache_control: %{mode: "OFF"}]
+               )
+
+      body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+
+      assert body["cacheControl"] == %{"mode" => "OFF"}
+      assert body["generationConfig"]["responseMimeType"] == "application/json"
+    end
+
+    test "streaming body carries top-level cacheControl", %{model: model, tool: tool} do
+      context = Context.new([Context.user("Weather in Madrid?")])
+
+      assert {:ok, request} =
+               Google.attach_stream(
+                 model,
+                 context,
+                 [
+                   api_key: "test",
+                   tools: [tool],
+                   provider_options: [google_cache_control: %{mode: "OFF"}]
+                 ],
+                 nil
+               )
+
+      body = Jason.decode!(request.body)
+
+      assert body["cacheControl"] == %{"mode" => "OFF"}
+      assert [%{"functionDeclarations" => [%{"name" => "get_weather"}]}] = body["tools"]
+    end
+
+    test "object streams use the cache control format for the selected API", %{
+      model: model,
+      schema: schema
+    } do
+      for {api, key, mode} <- [
+            {:generate_content, "cacheControl", "OFF"},
+            {:interactions, "cache_control", "off"}
+          ] do
+        opts = [
+          api_key: "test",
+          operation: :object,
+          compiled_schema: schema,
+          provider_options: [google_api: api, google_cache_control: %{mode: "OFF"}]
+        ]
+
+        assert {:ok, request} = Google.attach_stream(model, context_fixture(), opts, nil)
+        assert Jason.decode!(request.body)[key] == %{"mode" => mode}
+      end
+    end
+
+    test "bodies omit cacheControl by default", %{model: model, schema: schema} do
+      assert {:ok, request} = Google.prepare_request(:chat, model, "Hello", api_key: "test")
+      chat = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      refute Map.has_key?(chat, "cacheControl")
+
+      assert {:ok, object_request} =
+               Google.prepare_request(:object, model, context_fixture(),
+                 api_key: "test",
+                 compiled_schema: schema
+               )
+
+      object = object_request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      refute Map.has_key?(object, "cacheControl")
+
+      assert {:ok, stream_request} =
+               Google.attach_stream(
+                 model,
+                 Context.new([Context.user("Hello")]),
+                 [api_key: "test"],
+                 nil
+               )
+
+      refute Map.has_key?(Jason.decode!(stream_request.body), "cacheControl")
     end
   end
 end
