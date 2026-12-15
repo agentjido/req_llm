@@ -95,7 +95,8 @@ defmodule ReqLLM.Provider.OpenAIChatMaterializationTest do
             output_tokens: 3,
             total_tokens: 7,
             cached_tokens: 0,
-            reasoning_tokens: 3
+            reasoning_tokens: 3,
+            usage_reported: %{input: true, output: true, cache_read: false, cache_write: false}
           },
           finish_reason: :tool_calls,
           provider_meta: %{

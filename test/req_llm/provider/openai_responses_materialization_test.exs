@@ -46,7 +46,7 @@ defmodule ReqLLM.Provider.OpenAIResponsesMaterializationTest do
       total_tokens: 12,
       cached_tokens: 2,
       reasoning_tokens: 3,
-      usage_reported: %{input: true, output: true}
+      usage_reported: %{input: true, output: true, cache_read: true, cache_write: false}
     }
 
     provider_meta = %{

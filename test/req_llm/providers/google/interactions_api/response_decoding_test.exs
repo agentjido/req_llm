@@ -162,6 +162,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
       assert resp.usage.output_tokens == 8
       assert resp.usage.reasoning_tokens == 3
       assert resp.usage.cached_tokens == 2
+      assert resp.usage.usage_reported.cache_read
+      refute Map.has_key?(resp.usage.usage_reported, :cache_write)
       assert resp.usage.tool_use_input_tokens == 4
       assert resp.usage.total_tokens == 22
 
@@ -643,6 +645,14 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.ResponseDecodingTest do
 
       assert extracted_usage.input_tokens == 9
       assert extracted_usage.output_tokens == 4
+      assert extracted_usage.usage_reported == %{cache_read: false}
+
+      for invalid <- [-1, nil, "invalid"] do
+        usage = %{"total_input_tokens" => 9, "total_cached_tokens" => invalid}
+        assert {:ok, parsed} = Google.extract_usage(%{"usage" => usage}, model)
+        refute Map.has_key?(Map.get(parsed, :usage_reported, %{}), :cache_read)
+      end
+
       assert InteractionsAPI.interactions_usage_body?(%{"usage" => %{"total_tokens" => 12}})
 
       assert {:ok, %{total_tokens: 0, tool_usage: %{web_search: %{count: 2}}}} =

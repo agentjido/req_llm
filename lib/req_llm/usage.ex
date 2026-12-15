@@ -63,6 +63,11 @@ defmodule ReqLLM.Usage do
   - `:cache_read_tokens`
   - `:cache_write_tokens`
 
+  When available, `:usage_reported` contains `:cache_read` and `:cache_write`.
+  A value of `true` means the provider sent the count, including zero.
+  A value of `false` means the provider sent usage without that count.
+  If the key is absent, the reporting status is unknown.
+
   `:tool_use_input_tokens` reports input tokens that provider tools add to the
   model context. It remains separate from `:input_tokens` because billing rules
   can differ by provider and tool.

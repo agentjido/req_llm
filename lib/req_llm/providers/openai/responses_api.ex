@@ -3043,10 +3043,15 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
         nil
       )
 
-    reported = %{
-      input: not is_nil(Map.get(usage_data, "input_tokens")),
-      output: not is_nil(Map.get(usage_data, "output_tokens"))
-    }
+    reported =
+      put_cache_reported(
+        %{
+          input: not is_nil(Map.get(usage_data, "input_tokens")),
+          output: not is_nil(Map.get(usage_data, "output_tokens"))
+        },
+        response_data,
+        usage_data
+      )
 
     usage =
       usage
@@ -3064,6 +3069,23 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     else
       usage
     end
+  end
+
+  # cache_read and cache_write say whether the usage object held the count, at
+  # any value including zero. A response with no usage object leaves them out.
+  defp put_cache_reported(reported, %{"usage" => usage}, usage_data) when is_map(usage) do
+    Map.merge(reported, %{
+      cache_read: usage_detail_present?(usage_data, "cached_tokens"),
+      cache_write: usage_detail_present?(usage_data, "cache_write_tokens")
+    })
+  end
+
+  defp put_cache_reported(reported, _response_data, _usage_data), do: reported
+
+  defp usage_detail_present?(usage_data, field) do
+    Enum.any?(["input_tokens_details", "prompt_tokens_details"], fn details ->
+      not is_nil(usage_detail(usage_data, details, field))
+    end)
   end
 
   defp maybe_put_cache_creation_tokens(usage, nil), do: usage
