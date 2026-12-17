@@ -123,7 +123,7 @@ defmodule ReqLLM.StreamServer do
     raw_iodata: [],
     raw_bytes: 0,
     terminated?: false,
-    message_acc: %ReqLLM.Provider.ChunkAccumulator{},
+    message_acc: nil,
     # Per-call wall-clock timestamps for server-side builtin tool
     # invocations. Populated as `response.output_item.added` /
     # `response.output_item.done` SSE events arrive (for builtin segment
@@ -166,6 +166,7 @@ defmodule ReqLLM.StreamServer do
       model: model,
       pricing_context: Keyword.get(opts, :pricing_context),
       decoder: Decoder.new(opts),
+      message_acc: ReqLLM.Provider.ChunkAccumulator.new(),
       fixture_path: Keyword.get(opts, :fixture_path),
       fixture_backend: Keyword.get(opts, :fixture_backend, ReqLLM.Step.Fixture.Backend),
       completion_cleanup_after:

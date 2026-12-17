@@ -776,7 +776,7 @@ defmodule ReqLLM.Provider do
     quote do
       @behaviour ReqLLM.Provider
 
-      use ReqLLM.Provider.Defaults
+      use ReqLLM.Provider.Defaults.Definition
 
       Module.register_attribute(__MODULE__, :provider_schema, accumulate: false)
       @provider_schema []
@@ -813,13 +813,5 @@ defmodule ReqLLM.Provider do
   Registry function with bang syntax (raises on error).
   """
   @spec get!(atom()) :: module()
-  def get!(provider_id) do
-    case ReqLLM.provider(provider_id) do
-      {:ok, module} ->
-        module
-
-      {:error, error} ->
-        raise error
-    end
-  end
+  defdelegate get!(provider_id), to: ReqLLM.Provider.Registry
 end

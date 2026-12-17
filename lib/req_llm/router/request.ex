@@ -14,11 +14,6 @@ defmodule ReqLLM.Router.Request do
   `routing_context`.
   """
 
-  @schema Zoi.struct(__MODULE__, %{
-            context: Zoi.struct(ReqLLM.Context) |> Zoi.required(),
-            routing_context: Zoi.map() |> Zoi.default(%{})
-          })
-
   @typedoc "Opaque application data used to select a model."
   @type routing_context :: map()
 
@@ -27,12 +22,17 @@ defmodule ReqLLM.Router.Request do
           routing_context: routing_context()
         }
 
-  @enforce_keys Zoi.Struct.enforce_keys(@schema)
-  defstruct Zoi.Struct.struct_fields(@schema)
+  @enforce_keys [:context]
+  defstruct [:context, routing_context: %{}]
 
   @doc "Returns the Zoi schema for a normalized router request."
   @spec schema() :: Zoi.schema()
-  def schema, do: @schema
+  def schema do
+    Zoi.struct(__MODULE__, %{
+      context: Zoi.struct(ReqLLM.Context) |> Zoi.required(),
+      routing_context: Zoi.map() |> Zoi.default(%{})
+    })
+  end
 
   @doc "Builds a normalized router request."
   @spec new(ReqLLM.Context.prompt(), keyword()) ::
@@ -52,7 +52,7 @@ defmodule ReqLLM.Router.Request do
     with :ok <- validate_routing_context(routing_context),
          {:ok, context} <- ReqLLM.Context.normalize(input, request_opts),
          {:ok, request} <-
-           Zoi.parse(@schema, %__MODULE__{
+           Zoi.parse(schema(), %__MODULE__{
              context: context,
              routing_context: routing_context
            }) do
