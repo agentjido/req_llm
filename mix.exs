@@ -263,7 +263,7 @@ defmodule ReqLLM.MixProject do
       {:kino, "~> 0.14", optional: true},
 
       # Dev/test dependencies
-      {:plumbline, "~> 0.6.0", only: checks, runtime: false},
+      {:plumbline, "~> 0.7.0", only: checks, runtime: false},
       {:opentelemetry_api, "~> 1.5", only: :test},
       {:bandit, "~> 1.16.0", only: [:dev, :test], runtime: false},
       {:tidewave, "~> 0.9", only: :dev, runtime: false},
