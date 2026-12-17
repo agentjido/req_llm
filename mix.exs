@@ -13,6 +13,7 @@ defmodule ReqLLM.MixProject do
       deps: deps(),
       aliases: aliases(),
       elixirc_paths: elixirc_paths(Mix.env()),
+      test_ignore_filters: ["test/plumbline/standard.exs"],
       # Test coverage
       test_coverage: [tool: ExCoveralls, export: "cov", exclude: [:coverage]],
 
@@ -242,6 +243,8 @@ defmodule ReqLLM.MixProject do
 
   # Run "mix help deps" to learn about dependencies.
   defp deps do
+    checks = if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
+
     [
       {:jason, "~> 1.4"},
       {:dotenvy, "~> 1.2"},
@@ -260,6 +263,7 @@ defmodule ReqLLM.MixProject do
       {:kino, "~> 0.14", optional: true},
 
       # Dev/test dependencies
+      {:plumbline, "~> 0.6.0", only: checks, runtime: false},
       {:opentelemetry_api, "~> 1.5", only: :test},
       {:bandit, "~> 1.16.0", only: [:dev, :test], runtime: false},
       {:tidewave, "~> 0.9", only: :dev, runtime: false},

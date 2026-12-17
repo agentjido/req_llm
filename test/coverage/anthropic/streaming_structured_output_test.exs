@@ -134,6 +134,7 @@ defmodule ReqLLM.Coverage.Anthropic.StreamingStructuredOutputTest do
       assert response.message.tool_calls == nil or response.message.tool_calls == []
     end
 
+    @tag ReqLLM.Test.CompatibilityScenario.tag!(:object_streaming_auto)
     test "auto-selects tool_strict when other tools present" do
       other_tool =
         ReqLLM.tool(name: "other_tool", description: "desc", callback: fn _ -> {:ok, "ok"} end)
