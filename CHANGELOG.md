@@ -9,6 +9,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog -->
 
+## [v1.33.0](https://github.com/agentjido/req_llm/compare/v1.32.0...v1.33.0) (2026-12-17)
+
+
+
+
+### Features:
+
+* google: add a request cache control option (#1352) by chevinbrown
+
+* openai: support GPT-6.3 Astra persistent reasoning (#1347) by mikehostetler
+
+* transcription: support catalog gateway execution (#1336) by Julien
+
+* billing: keep pricing inputs on cost line items (#1328) by chevinbrown
+
+* bedrock: honor base_url (#1323) by adriencohen
+
+* bedrock: serve the compatible APIs on bedrock-runtime (#1322) by adriencohen
+
+* google_vertex: embed with embedContent and accept multimodal inputs (#1320) by mhsdef
+
+### Bug Fixes:
+
+* usage: report whether the provider sent cache counts (#1353) by chevinbrown
+
+* deps: require the LLMDB 2026.12.2 Hex catalog (#1351) by mikehostetler
+
+* deps: bump Mint to 1.12.1 and refresh compatible dependencies (#1350) by mikehostetler
+
+* deps: require LLMDB 2026.12.1 for GPT-6.3 Astra (#1348) by mikehostetler
+
+* deps: refresh Hex dependencies and clear the examples audit (#1341) by houllette
+
+* output: keep tools available during structured text generation (#1339) by mikehostetler
+
+* anthropic: preserve thinking block order on replay (#1335) by mikehostetler
+
+* anthropic: surface SSE stream errors (#1334) by mikehostetler
+
+* billing: resolve chained derived rates (#1332) by mikehostetler
+
+* deps: support LLMDB calendar releases (#1331) by mikehostetler
+
+* uberllm: show the MartLLM name and default to api.martllm.com (#1321) by al-global-tech
+
 ## [v1.32.0](https://github.com/agentjido/req_llm/compare/v1.31.0...v1.32.0) (2026-12-05)
 
 
