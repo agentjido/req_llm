@@ -104,4 +104,164 @@ defmodule ReqLLM.Providers.ZaiTest do
       assert tool_result_msg["content"] == "{\"temp\": 20}"
     end
   end
+
+  describe "request wire format" do
+    test "both Z.AI adapters translate named choices but keep automatic and required choices" do
+      for provider <- [Zai, ZaiCoder],
+          choice <- [
+            %{type: "tool", name: "search"},
+            %{type: "function", function: %{name: "search"}}
+          ] do
+        assert {[tool_choice: "auto"], []} =
+                 provider.translate_options(:chat, nil, tool_choice: choice)
+
+        assert {[tool_choice: "required"], []} =
+                 provider.translate_options(:chat, nil, tool_choice: "required")
+      end
+    end
+
+    test "replayed tool-call parts keep their IDs without duplicating arguments or leaking thinking" do
+      parts = [
+        %{"type" => "thinking", "text" => "internal"},
+        %{"type" => "tool_call", "id" => "a", "name" => "lookup", "arguments" => ~s({"id":1})},
+        %{type: :tool_call, tool_call_id: "b", tool_name: "lookup", input: %{"id" => 2}},
+        %{type: :tool_call, name: "no_id", input: %{}},
+        %{type: :text, text: "visible"}
+      ]
+
+      context = %Context{messages: [%ReqLLM.Message{role: :assistant, content: parts}]}
+
+      body =
+        encode(%{
+          context: context,
+          stream: true,
+          provider_options: [thinking: %{type: "enabled"}]
+        })
+
+      assert body["stream_options"] == %{"include_usage" => true}
+      assert body["thinking"] == %{"type" => "enabled"}
+      assert [%{"content" => "visible", "tool_calls" => [first, second]}] = body["messages"]
+      assert first["id"] == "a"
+      assert second["id"] == "b"
+      assert first["function"] == %{"name" => "lookup", "arguments" => ~s({"id":1})}
+      assert second["function"] == %{"name" => "lookup", "arguments" => ~s({"id":2})}
+    end
+
+    test "mixed images retain the media type and order of both remote and inline parts" do
+      url = "https://example.invalid/avatar"
+
+      parts = [
+        ContentPart.image(<<1, 2>>, "image/jpeg"),
+        ContentPart.image_url(url),
+        %{"type" => "image_url", "image_url" => %{"url" => url}}
+      ]
+
+      context = %Context{messages: [%ReqLLM.Message{role: :user, content: parts}]}
+      assert [%{"content" => images}] = encode(%{context: context})["messages"]
+
+      assert Enum.map(images, &get_in(&1, ["image_url", "url"])) == [
+               "data:image/jpeg;base64,AQI=",
+               url,
+               url
+             ]
+    end
+
+    test "embedding requests contain input and dimensions without chat fields" do
+      assert encode(%{
+               operation: :embedding,
+               model: "embedding-3",
+               text: ["a", "b"],
+               user: "caller",
+               provider_options: [dimensions: 256, encoding_format: "base64"]
+             }) ==
+               %{
+                 "model" => "embedding-3",
+                 "input" => ["a", "b"],
+                 "user" => "caller",
+                 "dimensions" => 256,
+                 "encoding_format" => "base64"
+               }
+    end
+  end
+
+  describe "structured replies" do
+    test "a binary JSON response retains history, reasoning usage and nested cache counts" do
+      msg = %{"content" => ~s({"ok":true}), "reasoning_content" => "consider"}
+
+      usage = %{
+        "prompt_tokens" => 7,
+        "completion_tokens" => 3,
+        "total_tokens" => 10,
+        "cached_tokens" => 2,
+        "prompt_tokens_details" => %{"cached_tokens" => 5}
+      }
+
+      for format <- [%{type: "json_schema"}, %{"type" => "json_schema"}] do
+        reply = decode(msg, usage, response_format: format)
+        assert reply.object == %{"ok" => true}
+
+        assert reply.usage == %{
+                 input_tokens: 7,
+                 output_tokens: 3,
+                 total_tokens: 10,
+                 cached_tokens: 5,
+                 reasoning_tokens: 3
+               }
+
+        assert [user, assistant] = reply.context.messages
+        assert user.role == :user
+        assert assistant == reply.message
+      end
+    end
+
+    test "tools and JSON schema output do not convert invalid arguments to a successful result" do
+      for {args, expected} <- [{~s({"count":1}), %{"count" => 1}}, {"invalid", nil}] do
+        tool = %{
+          "id" => "call",
+          "type" => "function",
+          "function" => %{"name" => "structured_output", "arguments" => args}
+        }
+
+        assert decode(%{"tool_calls" => [tool], "content" => nil}, %{}, []).object == expected
+
+        assert decode(%{"content" => args}, %{}, response_format: %{type: "json_schema"}).object ==
+                 expected
+      end
+    end
+
+    test "a reply without usage still appends its message to the request context" do
+      reply = decode(%{"content" => "done"}, nil, [])
+      assert ReqLLM.Response.text(reply) == "done"
+      assert [_, assistant] = reply.context.messages
+      assert assistant == reply.message
+      assert Zai.extract_usage(%{}, nil) == {:error, :no_usage}
+    end
+  end
+
+  defp encode(opts) do
+    %Req.Request{options: Map.put_new(opts, :model, "glm-4.5")}
+    |> Zai.encode_body()
+    |> ReqLLM.Test.Helpers.json_body()
+  end
+
+  defp decode(message, usage, opts) do
+    context = Context.new([Context.user("question")])
+
+    request = %Req.Request{
+      options: %{
+        model: "glm-4.5",
+        operation: :object,
+        context: context,
+        provider_options: opts,
+        json_repair: false
+      }
+    }
+
+    choice = %{"message" => Map.put(message, "role", "assistant"), "finish_reason" => "stop"}
+    body = %{"id" => "resp-test", "model" => "glm-4.5", "choices" => [choice]}
+    body = if usage, do: Map.put(body, "usage", usage), else: body
+    response = %Req.Response{status: 200, body: Jason.encode!(body)}
+    {^request, %{body: reply}} = Zai.decode_response({request, response})
+    reply
+  end
 end

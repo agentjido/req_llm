@@ -94,6 +94,81 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
     end
   end
 
+  describe "cache request failures" do
+    @operations [:create, :list, :get, :update, :delete]
+    @cache [
+      model: "gemini-2.5-flash",
+      name: "cachedContents/example",
+      ttl: "60s",
+      contents: [%{parts: [%{text: "sample"}]}],
+      req_http_options: [plug: {Req.Test, __MODULE__}, retry: false]
+    ]
+
+    test "each operation reports the HTTP status and provider error" do
+      Req.Test.stub(__MODULE__, fn conn ->
+        conn |> Plug.Conn.put_status(403) |> Req.Test.json(%{"error" => "permission denied"})
+      end)
+
+      for operation <- @operations do
+        opts = [provider: :google, api_key: "test-key"] ++ @cache
+        assert {:error, reason} = apply(CachedContent, operation, [opts])
+        assert reason =~ "Failed to #{operation} cached content (status 403)"
+        assert reason =~ "permission denied"
+      end
+    end
+
+    test "transport failures do not look like provider rejections" do
+      Req.Test.stub(__MODULE__, &Req.Test.transport_error(&1, :timeout))
+
+      for operation <- @operations do
+        opts = [provider: :google, api_key: "test-key"] ++ @cache
+        assert {:error, "Request failed: " <> reason} = apply(CachedContent, operation, [opts])
+        assert reason =~ "timeout"
+      end
+    end
+
+    test "unknown providers and global Vertex caches stop before authentication" do
+      for operation <- @operations do
+        assert {:error, reason} = apply(CachedContent, operation, [[provider: :unknown]])
+        assert reason =~ "Unsupported provider"
+        assert reason =~ ":unknown"
+      end
+
+      for operation <- [:create, :list] do
+        opts =
+          [
+            provider: :google_vertex,
+            region: "global",
+            project_id: "test",
+            service_account_json: %{}
+          ] ++ @cache
+
+        assert {:error, reason} = apply(CachedContent, operation, [opts])
+        assert reason =~ "does not support 'global'"
+      end
+    end
+
+    @tag :capture_log
+    test "Vertex reports missing service account fields before sending any request" do
+      Req.Test.stub(__MODULE__, fn _ -> flunk("unexpected cache request") end)
+
+      opts =
+        [
+          provider: :google_vertex,
+          project_id: "test",
+          service_account_json: %{},
+          page_size: 5,
+          page_token: "next",
+          system_instruction: %{parts: [%{text: "test"}]}
+        ] ++ @cache
+
+      for operation <- @operations do
+        assert {:error, reason} = apply(CachedContent, operation, [opts])
+        assert reason =~ "missing required client_email or private_key"
+      end
+    end
+  end
+
   describe "base_url and req_http_options" do
     test "create/1 defaults to the Google AI Studio base URL" do
       Req.Test.stub(__MODULE__, fn conn ->
