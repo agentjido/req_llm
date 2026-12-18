@@ -339,6 +339,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
     with {:ok, model} <- ReqLLM.model(model_input),
          {:ok, contract} <- ReqLLM.Evaluation.Execution.contract(model),
          :ok <- validate_decisions_protocol(contract),
+         {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts),
          {:ok, gcp_creds, other_opts} <- evaluation_credentials(opts) do
       region = gcp_creds[:region] || @default_region
       location = "/v1beta1/projects/#{gcp_creds[:project_id]}/locations/#{region}"

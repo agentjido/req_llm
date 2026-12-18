@@ -94,12 +94,16 @@ defmodule ReqLLM.Providers.GoogleVertex.DecisionsTest do
       Req.Test.json(conn, response_body())
     end)
 
-    opts = [
-      provider_options: [access_token: "other-token", project_id: "other-project", region: "eu"],
-      req_http_options: [plug: {Req.Test, __MODULE__}]
-    ]
+    credentials = [access_token: "other-token", project_id: "other-project", region: "eu"]
+    string_keys = Map.new(credentials, fn {key, value} -> {Atom.to_string(key), value} end)
 
-    assert {:ok, _result} = ReqLLM.evaluate(@model, "text", @questions, opts)
+    for provider_options <- [credentials, Map.new(credentials), string_keys] do
+      assert {:ok, _result} =
+               ReqLLM.evaluate(@model, "text", @questions,
+                 provider_options: provider_options,
+                 req_http_options: [plug: {Req.Test, __MODULE__}]
+               )
+    end
   end
 
   test "sends a user context's PDF and image parts as inline media blocks" do
