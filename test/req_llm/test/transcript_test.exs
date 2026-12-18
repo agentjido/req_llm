@@ -361,6 +361,118 @@ defmodule ReqLLM.Test.TranscriptTest do
     end
   end
 
+  describe "offline replay compatibility" do
+    @tag :tmp_dir
+    test "distinguishes a missing file, an empty fixture and malformed JSON", %{tmp_dir: dir} do
+      path = Path.join([dir, "fixtures", "openai", "model", "missing.json"])
+      File.mkdir_p!(Path.dirname(path))
+
+      assert_raise ArgumentError, ~r/not found.*provider:openai/s, fn ->
+        Transcript.read!(path)
+      end
+
+      File.write!(path, "")
+      assert_raise ArgumentError, ~r/is empty.*provider:openai/s, fn -> Transcript.read!(path) end
+      File.write!(path, "{")
+      assert_raise Jason.DecodeError, fn -> Transcript.read!(path) end
+    end
+
+    test "legacy events retain their status, headers and exact stream bytes" do
+      events = [
+        %{"type" => "status", "value" => 206},
+        %{"type" => "headers", "value" => %{"x-request-id" => "first"}},
+        %{"type" => "data", "b64" => Base.encode64(<<0, 255>>)},
+        %{"type" => "data", "b64" => Base.encode64("end")},
+        %{"type" => "done"}
+      ]
+
+      transcript =
+        Transcript.from_map(%{
+          "provider" => "google",
+          "model_spec" => "google:local",
+          "request" => %{},
+          "response" => %{},
+          "events" => events
+        })
+
+      assert Transcript.streaming?(transcript)
+
+      assert transcript.events == [
+               {:status, 206},
+               {:headers, [{"x-request-id", "first"}]},
+               {:data, <<0, 255>>},
+               {:data, "end"},
+               {:done, :ok}
+             ]
+    end
+
+    test "legacy requests resolve a missing provider and preserve qualified model names" do
+      for {domain, provider} <- [
+            {"api.anthropic.com", :anthropic},
+            {"api.openai.com", :openai},
+            {"generativelanguage.googleapis.com", :google},
+            {"api.groq.com", :groq},
+            {"openrouter.ai", :openrouter},
+            {"api.x.ai", :xai},
+            {"example.invalid", :unknown}
+          ] do
+        request = %{
+          "url" => "https://#{domain}/v1",
+          "canonical_json" => ~s({"model":"custom:model"})
+        }
+
+        transcript = Transcript.from_map(%{"request" => request, "response" => %{"body" => "ok"}})
+        assert transcript.provider == provider
+        assert transcript.model_spec == "custom:model"
+        assert Transcript.joined_data(transcript) == "ok"
+      end
+    end
+
+    test "a missing request model falls back to the fixture directory, then unknown" do
+      fixture = %{"request" => %{"canonical_json" => "{"}, "response" => %{}}
+      transcript = Transcript.from_map(fixture, "fixtures/google/local_model/basic.json")
+      assert transcript.model_spec == "google:local-model"
+      assert Transcript.from_map(fixture).model_spec == "unknown:unknown"
+      assert Transcript.joined_data(transcript) == ""
+    end
+
+    test "structured and serialized request bodies redact the same keys in both saved copies" do
+      body = %{
+        "options" => [%{"apiKey" => "key-marker", "access_token" => "token-marker"}],
+        "max_tokens" => 42
+      }
+
+      for canonical <- [body, Jason.encode!(body)] do
+        request = %{
+          "headers" => %{"Authorization" => "header-marker"},
+          "canonical_json" => canonical,
+          "method" => "POST",
+          "url" => "https://example.invalid/v1"
+        }
+
+        stored = Transcript.to_map(%{valid_transcript() | request: request})["request"]
+        decoded = stored["body"]["b64"] |> Base.decode64!() |> Jason.decode!()
+        assert decoded == stored["canonical_json"]
+        assert decoded["max_tokens"] == 42
+
+        for marker <- ["key-marker", "token-marker", "header-marker"] do
+          refute Jason.encode!(stored) =~ marker
+        end
+      end
+    end
+
+    test "a clean serialized request keeps the original bytes for exact comparisons" do
+      body = ~s({ "model" : "test", "max_tokens" : 12 })
+      original = valid_transcript()
+
+      stored =
+        original |> put_in([Access.key(:request), :canonical_json], body) |> Transcript.to_map()
+
+      assert Base.decode64!(stored["request"]["body"]["b64"]) == body
+      assert stored["request"]["canonical_json"] == Jason.decode!(body)
+    end
+  end
+
   defp valid_transcript do
     Transcript.new(
       provider: :anthropic,
