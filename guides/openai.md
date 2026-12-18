@@ -676,7 +676,7 @@ Use this when you want a call-scoped WebSocket transport while keeping the exist
 ## GPT-6.3 Astra and persistent reasoning
 
 Use `openai:gpt-6.3-astra` for [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
-ReqLLM requires [`llm_db` 2026.12.1](https://hex.pm/packages/llm_db/2026.12.1)
+ReqLLM requires [`llm_db` 2026.12.3](https://hex.pm/packages/llm_db/2026.12.3)
 or later. The catalog includes the Responses API settings, reasoning modes, and pricing.
 
 For a fixed effort, set `reasoning_effort` to `:low`, `:medium`, `:high`,
