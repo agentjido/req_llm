@@ -20,7 +20,10 @@ defmodule ReqLLM.Providers.Google do
   - `google_thinking_budget` - Thinking token budget for Gemini 2.5 models (cannot be combined with `google_thinking_level`)
   - `google_include_thoughts` - Whether chat requests ask for thought summaries (default: `true`)
   - `google_api` - Select Google API surface (`:generate_content` or `:interactions`). Defaults to `:generate_content` unless Interactions-only options (such as `previous_interaction_id`, `store`, `agent`, or `background`) are set.
-  - `google_thinking_level` - Thinking level for Gemini 3+ models (`:minimal`, `:low`, `:medium`, `:high`, and `:xhigh` on supported Gemini 4 Hydrogen models). Cannot be combined with `google_thinking_budget`
+  - `google_thinking_level` - Set the thinking level for Gemini 3 and later.
+    Gemini Helium (`gemini-helium`) supports `:minimal`, `:low`, `:medium`, `:high`, and `:xhigh`.
+    Gemini 4 Hydrogen supports the same levels except `:minimal`.
+    Do not combine this option with `google_thinking_budget`.
   - `cached_content` - Reference to cached content for 90% cost savings (see Context Caching below)
   - `google_cache_control` - Use `%{mode: "OFF"}` to disable cache writes for one request.
     Google can still read cached prefixes. Set this option on each applicable turn,

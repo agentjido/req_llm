@@ -310,20 +310,28 @@ Passed via `:provider_options` keyword:
 
 ### Model compatibility
 
-Gemini 3 and later do not support `google_candidate_count`. ReqLLM omits
-`candidateCount` for these models and rejects an explicit value.
+Use the model ID `gemini-helium` for Gemini Helium. ReqLLM applies the Gemini 4
+rules to this model on both Google and Google Vertex AI.
 
-Gemini 3.6 and later, and Gemini 3.5 Flash-Lite, do not accept `temperature`,
-`top_p`, `top_k`, `reasoning_token_budget`, or `google_thinking_budget` in text
-and structured-output requests. Use `reasoning_effort` or
-`google_thinking_level` to control reasoning. Gemini 3.8 Flash supports `low`,
-`medium`, and `high`; an explicit `minimal` level is rejected. Gemini 4 Hydrogen
-models additionally support `:xhigh` (`reasoning_effort: :xhigh` or
-`google_thinking_level: :xhigh`); on non-Hydrogen Gemini models, `:xhigh`
-`reasoning_effort` clamps to `:high` while explicit `google_thinking_level: :xhigh`
-is rejected.
+For Gemini 3 and later, ReqLLM omits `candidateCount` and rejects an explicit
+`google_candidate_count`. For Gemini 3.5 Flash-Lite and Gemini 3.6 or later,
+ReqLLM also rejects `temperature`, `top_p`, `top_k`, `reasoning_token_budget`,
+and `google_thinking_budget` in text and structured output requests.
 
-These checks also apply to Gemini models on Google Vertex AI.
+Use `reasoning_effort` to let ReqLLM select a supported thinking level.
+To set an exact level, use `google_thinking_level` in `provider_options`.
+The same levels apply on Google and Google Vertex AI.
+
+| Model | Supported thinking levels |
+| --- | --- |
+| Gemini Helium | `:minimal`, `:low`, `:medium`, `:high`, `:xhigh` |
+| Gemini 4 Hydrogen | `:low`, `:medium`, `:high`, `:xhigh` |
+| Gemini 3.8 Flash | `:low`, `:medium`, `:high` |
+
+On Helium, ReqLLM maps `reasoning_effort: :none` to `:minimal` and
+`reasoning_effort: :max` to `:xhigh`. On Gemini 3.8 Flash, ReqLLM maps
+`reasoning_effort: :xhigh` to `:high` and rejects an explicit
+`google_thinking_level` of `:minimal` or `:xhigh`.
 
 ### `google_candidate_count`
 - **Type**: Positive integer
