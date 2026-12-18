@@ -406,6 +406,10 @@ end
 
 ## 10) End-to-end example (provider-agnostic)
 
+`generate_text/3` returns tool calls for your application to execute. Each turn
+uses the previous response's context and the tool results. This example allows
+up to four model requests and stops if the model still requests tools on the last turn.
+
 ```elixir
 alias ReqLLM.Message.ContentPart
 
@@ -425,10 +429,26 @@ context = ReqLLM.Context.new([
   ])
 ])
 
-{:ok, response} = ReqLLM.generate_text(model, context, tools: [tool])
+max_turns = 4
 
-IO.puts("Answer: " <> ReqLLM.Response.text(response))
-IO.inspect(ReqLLM.Response.usage(response), label: "Usage")
+final_response =
+  Enum.reduce_while(1..max_turns, context, fn turn, context ->
+    {:ok, response} = ReqLLM.generate_text(model, context, tools: [tool])
+
+    case ReqLLM.Response.tool_calls(response) do
+      [] ->
+        {:halt, response}
+
+      _calls when turn == max_turns ->
+        raise "The model still requested tools after #{max_turns} turns"
+
+      calls ->
+        {:cont, ReqLLM.Context.execute_and_append_tools(response.context, calls, [tool])}
+    end
+  end)
+
+IO.puts("Answer: " <> ReqLLM.Response.text(final_response))
+IO.inspect(ReqLLM.Response.usage(final_response), label: "Final turn usage")
 ```
 
 **How this supports normalization**:
