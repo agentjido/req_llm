@@ -76,64 +76,6 @@ defmodule ReqLLM.Images.OpenAICompatible do
     input_fidelity: "only gpt-image models accept input fidelity"
   ]
 
-  # Image parameters that can reach the wire, listed explicitly rather than
-  # derived by subtracting plumbing keys from the schema. A denylist would make
-  # any new plumbing option added to ReqLLM.Images silently become a request
-  # option; an allowlist keeps that decision deliberate.
-  @wire_option_keys [
-    :n,
-    :size,
-    :aspect_ratio,
-    :output_format,
-    :response_format,
-    :quality,
-    :style,
-    :background,
-    :moderation,
-    :output_compression,
-    :input_fidelity,
-    :seed,
-    :negative_prompt,
-    :source_image,
-    :source_image_media_type,
-    :mask,
-    :mask_media_type,
-    :user,
-    :stream,
-    :partial_images
-  ]
-
-  @plumbing_option_keys [
-    :provider_options,
-    :req_http_options,
-    :telemetry,
-    :receive_timeout,
-    :total_timeout,
-    :stream_idle_timeout,
-    :max_retries,
-    :on_unsupported,
-    :fixture
-  ]
-
-  @image_schema_keys ReqLLM.Images.schema().schema |> Keyword.keys()
-  @unknown_option_keys (@wire_option_keys ++ @plumbing_option_keys) -- @image_schema_keys
-  @unclassified_option_keys @image_schema_keys -- (@wire_option_keys ++ @plumbing_option_keys)
-
-  case {@unknown_option_keys, @unclassified_option_keys} do
-    {[], []} ->
-      :ok
-
-    {unknown, unclassified} ->
-      raise CompileError,
-        description:
-          "#{inspect(__MODULE__)} image option classification is out of date; " <>
-            "unknown: #{inspect(unknown)}, unclassified: #{inspect(unclassified)}"
-  end
-
-  # :prompt is derived from the context rather than passed as an option, so it
-  # is not in the Images schema but still has to be registered on the request.
-  @request_option_keys [:prompt | @wire_option_keys]
-
   @doc """
   Endpoint path for an image `:generation` or `:edit`.
 
@@ -152,7 +94,7 @@ defmodule ReqLLM.Images.OpenAICompatible do
   request-building layers register and merge those themselves.
   """
   @spec request_option_keys() :: [atom()]
-  def request_option_keys, do: @request_option_keys
+  defdelegate request_option_keys(), to: ReqLLM.Images.OpenAIOptions
 
   @doc """
   Rejects image options the Images API cannot express under any translation.

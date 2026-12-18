@@ -39,7 +39,7 @@ defmodule ReqLLM.Test.Transcript do
 
   @sensitive_headers ~w(authorization x-api-key x-goog-api-key api-key cookie set-cookie anthropic-organization-id openai-organization)
   # Use exact matches to avoid false positives (e.g., max_tokens matching "token")
-  @sensitive_json_keys ~w(api_key apiKey authorization access_token auth_token bearer_token)
+  @sensitive_json_keys ~w(api_key apikey authorization access_token auth_token bearer_token)
 
   @spec new(keyword()) :: t()
   def new(attrs), do: struct!(__MODULE__, attrs)
@@ -118,7 +118,13 @@ defmodule ReqLLM.Test.Transcript do
       """
     end
 
-    from_json!(content, path)
+    transcript = from_json!(content, path)
+
+    if System.get_env("REQ_LLM_REPLAY_EVIDENCE") == "1" do
+      IO.puts("REQ_LLM_REPLAY #{transcript.provider}/#{Path.basename(path, ".json")}")
+    end
+
+    transcript
   end
 
   defp extract_provider_from_path(path) do
@@ -165,27 +171,7 @@ defmodule ReqLLM.Test.Transcript do
   defp build_request_map(t) do
     req = sanitize_request(t.request)
 
-    canonical_json_obj =
-      case req["canonical_json"] do
-        s when is_binary(s) ->
-          case Jason.decode(s) do
-            {:ok, obj} -> obj
-            {:error, _} -> %{}
-          end
-
-        json when is_map(json) or is_list(json) ->
-          json
-
-        _ ->
-          %{}
-      end
-
-    canonical_json_str =
-      case req["canonical_json"] do
-        s when is_binary(s) -> s
-        json when is_map(json) or is_list(json) -> Jason.encode!(json)
-        _ -> "{}"
-      end
+    {canonical_json_obj, canonical_json_str} = request_body(req["canonical_json"])
 
     %{
       "method" => req["method"],
@@ -195,6 +181,26 @@ defmodule ReqLLM.Test.Transcript do
       "body" => %{"b64" => Base.encode64(canonical_json_str)}
     }
   end
+
+  defp request_body(raw) when is_binary(raw) do
+    case Jason.decode(raw) do
+      {:ok, json} ->
+        case sanitize_json(json) do
+          ^json -> {json, raw}
+          clean -> {clean, Jason.encode!(clean)}
+        end
+
+      {:error, _} ->
+        {%{}, raw}
+    end
+  end
+
+  defp request_body(json) when is_map(json) or is_list(json) do
+    clean = sanitize_json(json)
+    {clean, Jason.encode!(clean)}
+  end
+
+  defp request_body(_), do: {%{}, "{}"}
 
   defp build_streaming_response_map(t) do
     %{
@@ -489,8 +495,6 @@ defmodule ReqLLM.Test.Transcript do
     |> Map.new(fn
       {:headers, v} -> {"headers", sanitize_headers(v) |> headers_to_map()}
       {"headers", v} -> {"headers", sanitize_headers(v) |> headers_to_map()}
-      {:canonical_json, v} -> {"canonical_json", sanitize_json(v)}
-      {"canonical_json", v} -> {"canonical_json", sanitize_json(v)}
       {:url, v} -> {"url", sanitize_url(v)}
       {"url", v} -> {"url", sanitize_url(v)}
       {k, v} when is_atom(k) -> {to_string(k), v}

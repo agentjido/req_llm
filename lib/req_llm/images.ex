@@ -187,6 +187,8 @@ defmodule ReqLLM.Images do
                  ]
                )
 
+  ReqLLM.Images.OpenAIOptions.validate!(@base_schema)
+
   @doc """
   Returns the base image generation options schema.
   """

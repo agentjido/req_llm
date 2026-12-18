@@ -692,6 +692,10 @@ defmodule ReqLLM.Providers.OpenAI.Files do
   defp response_body_type(value) when is_boolean(value), do: :boolean
   defp response_body_type(_value), do: :other
 
+  defp malformed_response(response, reason) when is_exception(reason) do
+    malformed_response(response, Exception.message(reason))
+  end
+
   defp malformed_response(response, reason) do
     ReqLLM.Error.API.Response.exception(
       reason: "OpenAI Files API returned #{reason}",

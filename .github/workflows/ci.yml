@@ -23,3 +23,31 @@ jobs:
     with:
       docs_command: mix docs -f html -f markdown
       test_command: mix test
+
+  standard:
+    name: Plumbline standard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
+        with:
+          otp-version: "29"
+          elixir-version: "1.20.4"
+      - run: mix deps.get --check-locked
+      - name: Check the standard against the base revision
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          test -s test/plumbline/standard.lock
+          entry=$(git ls-tree "$BASE" -- test/plumbline/standard.lock)
+          if [[ -n "$entry" ]]; then
+            git show "$BASE:test/plumbline/standard.lock" > "$RUNNER_TEMP/base.lock"
+            export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
+          fi
+          mix compile --warnings-as-errors
+          mix plumbline.ci

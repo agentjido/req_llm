@@ -15,7 +15,7 @@ defmodule ReqLLM.Providers do
       end
   """
 
-  @registry_key :req_llm_providers
+  alias ReqLLM.Provider.Registry
 
   def initialize do
     providers = discover_providers()
@@ -43,25 +43,9 @@ defmodule ReqLLM.Providers do
     end)
   end
 
-  def get(provider_id) when is_atom(provider_id) do
-    case :persistent_term.get(@registry_key, %{}) do
-      %{^provider_id => module} -> {:ok, module}
-      _ -> {:error, ReqLLM.Error.Invalid.Provider.exception(provider: provider_id)}
-    end
-  end
-
-  def get!(provider_id) do
-    case get(provider_id) do
-      {:ok, module} -> module
-      {:error, error} -> raise error
-    end
-  end
-
-  def list do
-    :persistent_term.get(@registry_key, %{})
-    |> Map.keys()
-    |> Enum.sort()
-  end
+  defdelegate get(provider_id), to: Registry
+  defdelegate get!(provider_id), to: Registry
+  defdelegate list(), to: Registry
 
   def register(module) when is_atom(module) do
     with {:ok, provider_id} <- validate_provider_module(module),
@@ -154,14 +138,6 @@ defmodule ReqLLM.Providers do
   end
 
   defp mutate_registry(update) do
-    :global.trans(
-      {{__MODULE__, :registry}, self()},
-      fn ->
-        current = :persistent_term.get(@registry_key, %{})
-        :persistent_term.put(@registry_key, update.(current))
-        :ok
-      end,
-      [node()]
-    )
+    Registry.update({__MODULE__, :registry}, update)
   end
 end

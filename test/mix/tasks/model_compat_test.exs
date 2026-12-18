@@ -1,7 +1,10 @@
 defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureIO
+
   alias Mix.Tasks.ReqLlm.ModelCompat
+  alias Mix.Tasks.ReqLlm.ModelCompat.Report
 
   describe "scenarios_for_opts/2" do
     test "parses explicit scenario lists" do
@@ -429,7 +432,123 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     end
   end
 
+  describe "compatibility reports" do
+    @now ~U[2026-10-15 00:00:00Z]
+
+    test "status lists implemented providers and keeps the full registry in the overall total" do
+      registry = %{
+        openai: [
+          %{"id" => "missing"},
+          %{"id" => "excluded", "tier" => "flagship"},
+          %{"id" => "failed", "tier" => "experimental"},
+          %{"id" => "ready", "tier" => "fast"}
+        ],
+        google: [],
+        unsupported: [%{"id" => "other"}]
+      }
+
+      statuses = %{
+        "openai:ready" => "pass",
+        "openai:failed" => "fail",
+        "openai:excluded" => "excluded"
+      }
+
+      output =
+        capture_io(fn -> Report.status(registry, MapSet.new([:openai, :google]), statuses) end)
+
+      assert output =~ "1 pass, 1 fail, 1 excluded, 1 untested | 25.0% coverage"
+      assert output =~ "Overall Coverage: 1/5 models validated (20.0%)"
+      refute output =~ "Google"
+      refute output =~ "Unsupported"
+    end
+
+    test "the summary omits skipped models and preserves a failure with its explanation" do
+      results = [
+        result(:openai, "z", :fail, error: "invalid transcript"),
+        result(:google, "skipped", :skipped),
+        result(:openai, "a", :pass, fixtures: ["basic", "usage"])
+      ]
+
+      output = capture_io(fn -> assert Report.summary(results, 1_500) == :error end)
+      assert output =~ ~r/PASS a.*fixtures: basic, usage.*FAIL z.*invalid transcript/s
+      assert output =~ "Coverage: 1/2 passing (50.0%)"
+      assert output =~ "in 1.5s"
+      refute output =~ "skipped"
+
+      output = capture_io(fn -> assert Report.summary([Enum.at(results, 1)], 0) == :ok end)
+      refute output =~ "Coverage:"
+    end
+
+    test "an explicit run takes precedence over saved passes and excludes retired models from totals" do
+      models = [
+        {:google, "gemini-2.0-flash"},
+        {:google, "gemini-2.5-flash"},
+        {:openai, "gpt-4o-mini"},
+        {:openai, "missing"}
+      ]
+
+      results = [
+        result(:google, "gemini-2.0-flash", :pass),
+        result(:google, "gemini-2.5-flash", :fail, error: "wrong usage"),
+        result(:openai, "gpt-4o-mini", :pass, fixtures: ["basic"], last_checked: "2026-10-14")
+      ]
+
+      output =
+        capture_io(fn ->
+          statuses = %{"google:gemini-2.5-flash" => "pass"}
+          assert Report.enhanced(models, results, statuses, 500, @now) == :error
+        end)
+
+      assert output =~ ~r/FAILING FIXTURES \(1\).*gemini-2\.5-flash.*wrong usage/s
+      assert output =~ ~r/RETIRED \(1\).*gemini-2\.0-flash/s
+      assert output =~ ~r/UNTESTED \(1\).*missing/s
+      assert output =~ "fixtures: 1 (basic) | last tested: 2026-10-14"
+      assert output =~ "Overall Coverage: 1/3 active models passing (33.3%)"
+    end
+
+    test "a saved fixture can pass in the provider list without counting as a new test" do
+      models = [{:openai, "gpt-4o-mini"}, {:openai, "gpt-4o"}]
+      statuses = %{"openai:gpt-4o-mini" => "pass", "openai:gpt-4o" => "fail"}
+
+      output = capture_io(fn -> assert Report.enhanced(models, [], statuses, 0, @now) == :ok end)
+      assert output =~ ~r/PASSING FIXTURES \(1\).*gpt-4o-mini/s
+      assert output =~ "Summary: 1/2 active models tested (50.0% coverage)"
+      assert output =~ "Overall Coverage: 0/2 active models passing"
+    end
+  end
+
+  defp result(provider, id, status, opts \\ []) do
+    Map.merge(
+      %{provider: provider, model_id: id, status: status, fixtures: [], error: nil},
+      Map.new(opts)
+    )
+  end
+
   describe "run/1" do
+    test "shows saved compatibility status without testing models when no selector is given" do
+      output = capture_io(fn -> ModelCompat.run([]) end)
+      assert output =~ "Model Coverage Status"
+      assert output =~ ~r/Overall Coverage: \d+\/\d+ models validated/
+      refute output =~ "Testing "
+    end
+
+    test "lists support for the selected sample without running the provider suite" do
+      previous = Application.fetch_env!(:req_llm, :sample_text_models)
+      on_exit(fn -> Application.put_env(:req_llm, :sample_text_models, previous) end)
+      Application.put_env(:req_llm, :sample_text_models, ["openai:gpt-4o-mini"])
+
+      output =
+        capture_io(fn ->
+          ModelCompat.run(["--available", "--sample", "--type", "text", "--support-tiers"])
+        end)
+
+      assert output =~ "Sample Models"
+      assert output =~ "OpenAI"
+      assert output =~ ~r/gpt-4o-mini[^\n]*\[support: \w+\]/
+      assert length(Regex.scan(~r/\[support:/, output)) == 1
+      refute output =~ "Anthropic"
+    end
+
     test "raises clearly for unknown operation types" do
       Mix.Task.reenable("req_llm.model_compat")
 

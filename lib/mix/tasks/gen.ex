@@ -144,12 +144,24 @@ defmodule Mix.Tasks.ReqLlm.Gen do
   """
   use Mix.Task
 
+  alias ReqLLM.{Generation, Response, StreamResponse}
+
   @preferred_cli_env ["req_llm.gen": :dev]
   @log_levels [:warning, :info, :debug]
 
-  @spec run([String.t()]) :: no_return()
+  @spec run([String.t()]) :: :ok | no_return()
   @impl Mix.Task
   def run(args) do
+    case execute(args, &apply/2) do
+      :ok -> :ok
+      :error -> System.halt(1)
+    end
+  end
+
+  @doc false
+  @spec execute([String.t()], (function(), list() -> {:ok, term()} | {:error, term()})) ::
+          :ok | :error
+  def execute(args, invoke) do
     extra_switches = [
       stream: :boolean,
       no_stream: :boolean,
@@ -183,22 +195,20 @@ defmodule Mix.Tasks.ReqLlm.Gen do
             mode =
               {if(json_mode, do: :json, else: :text), if(streaming, do: :stream, else: :full)}
 
-            execute_generation(mode, model_spec, prompt, opts, log_level)
+            execute_generation(mode, model_spec, prompt, opts, log_level, invoke)
 
           {:error, error_type} ->
             handle_validation_error(error_type, model_spec)
-            System.halt(1)
+            :error
         end
 
       {:error, :no_prompt} ->
-        System.halt(1)
+        :error
     end
   end
 
   # Unified execution with mode dispatch
-  defp execute_generation(mode, model_spec, prompt, opts, log_level) do
-    {call_fun, success_handler} = mode_dispatcher(mode)
-
+  defp execute_generation(mode, model_spec, prompt, opts, log_level, invoke) do
     show_banner(mode, model_spec, prompt, log_level)
 
     schema = if match?({:json, _}, mode), do: resolve_schema(opts)
@@ -211,13 +221,15 @@ defmodule Mix.Tasks.ReqLlm.Gen do
         _ -> [model_spec, prompt, opts]
       end
 
-    case apply(call_fun, call_args) do
-      {:ok, result} ->
-        success_handler.(result, log_level, model_spec, prompt, start_time)
-
+    with {:ok, result} <- invoke.(generation_function(mode), call_args),
+         {:ok, response, chunks} <- materialize(mode, result, log_level),
+         :ok <- print_result(mode, response, log_level, model_spec, start_time) do
+      if chunks, do: log_puts("   Chunks received: #{chunks}", :debug, log_level)
+      :ok
+    else
       {:error, error} ->
         handle_generation_error(error, model_spec, log_level)
-        System.halt(1)
+        :error
     end
   rescue
     error ->
@@ -229,24 +241,35 @@ defmodule Mix.Tasks.ReqLlm.Gen do
         log_puts("Unexpected error: #{error_message}", :warning, log_level)
       end
 
-      System.halt(1)
+      :error
   end
 
-  # Mode dispatcher - maps mode tuples to API functions and handlers
-  defp mode_dispatcher(mode) do
-    case mode do
-      {:text, :full} ->
-        {&ReqLLM.Generation.generate_text/3, &handle_text_result/5}
+  defp generation_function({:text, :full}), do: &Generation.generate_text/3
+  defp generation_function({:text, :stream}), do: &Generation.stream_text/3
+  defp generation_function({:json, :full}), do: &Generation.generate_object/4
+  defp generation_function({:json, :stream}), do: &Generation.stream_object/4
 
-      {:text, :stream} ->
-        {&ReqLLM.Generation.stream_text/3, &handle_stream_text_result/5}
+  defp materialize({_, :full}, response, _log_level), do: {:ok, response, nil}
 
-      {:json, :full} ->
-        {&ReqLLM.Generation.generate_object/4, &handle_object_result/5}
+  defp materialize({type, :stream}, stream, log_level) do
+    count = :counters.new(1, [])
+    callbacks = if type == :text, do: text_callbacks(log_level), else: []
+    callbacks = Keyword.put(callbacks, :on_chunk, fn _ -> :counters.add(count, 1, 1) end)
 
-      {:json, :stream} ->
-        {&ReqLLM.Generation.stream_object/4, &handle_stream_object_result/5}
+    with {:ok, response} <- StreamResponse.process_stream(stream, callbacks) do
+      {:ok, response, :counters.get(count, 1)}
     end
+  end
+
+  defp text_callbacks(:warning), do: [on_result: &IO.write/1]
+
+  defp text_callbacks(_level) do
+    [
+      on_result: &IO.write/1,
+      on_thinking: fn text ->
+        IO.write([IO.ANSI.faint(), IO.ANSI.cyan(), text, IO.ANSI.reset()])
+      end
+    ]
   end
 
   # Unified banner display
@@ -270,128 +293,58 @@ defmodule Mix.Tasks.ReqLlm.Gen do
     end
   end
 
-  # Result handlers
-  defp handle_text_result(response, log_level, model_spec, prompt, start_time) do
-    text = ReqLLM.Response.text(response)
-    IO.puts(text)
-    show_text_stats(text, start_time, model_spec, prompt, response, log_level)
-  end
+  defp print_result({:text, mode}, response, level, _model, start_time) do
+    text = Response.text(response)
+    IO.puts(if mode == :full, do: text, else: "")
 
-  defp handle_stream_text_result(stream_response, log_level, model_spec, prompt, start_time) do
-    {accumulated_text, reasoning_text} =
-      stream_response.stream
-      |> Enum.reduce({"", ""}, fn chunk, {text_acc, reasoning_acc} ->
-        case chunk.type do
-          :content ->
-            text = chunk.text || ""
-            IO.write(text)
-            {text_acc <> text, reasoning_acc}
+    if mode == :stream and level != :warning do
+      case Response.thinking(response) do
+        thinking when is_binary(thinking) and thinking != "" ->
+          IO.puts(
+            "#{IO.ANSI.faint()}[Reasoning: #{estimate_tokens(thinking)} tokens]#{IO.ANSI.reset()}"
+          )
 
-          :thinking ->
-            reasoning = chunk.text || ""
-            # Show reasoning tokens in a different color/style if log level allows
-            if log_level != :warning do
-              IO.write(IO.ANSI.faint() <> IO.ANSI.cyan() <> reasoning <> IO.ANSI.reset())
-            end
-
-            {text_acc, reasoning_acc <> reasoning}
-
-          _ ->
-            {text_acc, reasoning_acc}
-        end
-      end)
-
-    IO.puts("")
-
-    # Show reasoning token count in the stats if we have any
-    if reasoning_text != "" and log_level != :warning do
-      reasoning_tokens = estimate_tokens(reasoning_text)
-      IO.puts("#{IO.ANSI.faint()}[Reasoning: #{reasoning_tokens} tokens]#{IO.ANSI.reset()}")
+        _ ->
+          :ok
+      end
     end
 
-    show_text_stats(
-      accumulated_text,
-      start_time,
-      model_spec,
-      prompt,
-      stream_response,
-      log_level
-    )
+    show_text_stats(text, start_time, response.usage, level)
+    :ok
   end
 
-  defp handle_object_result(response, log_level, model_spec, prompt, start_time) do
-    object = Map.get(response, :object, %{})
-
-    case Jason.encode(object, pretty: true) do
-      {:ok, json} -> IO.puts(json)
-      {:error, _} -> IO.puts(inspect(object, pretty: true))
-    end
-
-    show_object_stats(object, start_time, model_spec, prompt, response, log_level)
+  defp print_result({:json, _}, %{object: object} = response, level, model, start_time)
+       when is_map(object) do
+    IO.puts(Jason.encode!(object, pretty: true))
+    show_object_stats(object, start_time, model, response, level)
+    :ok
   end
 
-  defp handle_stream_object_result(stream, log_level, model_spec, prompt, start_time) do
-    final_object =
-      stream
-      |> Enum.reduce(%{}, fn chunk, acc ->
-        partial = Map.get(chunk, :object, %{})
-        Map.merge(acc, partial)
-      end)
+  defp print_result({:json, _}, _, _, _, _), do: {:error, :missing_object}
 
-    case Jason.encode(final_object, pretty: true) do
-      {:ok, json} -> IO.puts(json)
-      {:error, _} -> IO.puts(inspect(final_object, pretty: true))
-    end
+  defp show_text_stats(_text, _start_time, _usage, :warning), do: :ok
 
-    response = %{object: final_object, chunk_count: Enum.count(stream)}
-    show_object_stats(final_object, start_time, model_spec, prompt, response, log_level)
-  end
-
-  # Statistics display
-  defp show_text_stats(_text, _start_time, _model_spec, _prompt, _response_data, :warning),
-    do: :ok
-
-  defp show_text_stats(_text, start_time, _model_spec, _prompt, response_data, :info) do
+  defp show_text_stats(_text, start_time, usage, :info) do
     response_time = System.monotonic_time(:millisecond) - start_time
 
-    usage =
-      case response_data do
-        %{usage: usage} -> usage
-        %ReqLLM.StreamResponse{} -> ReqLLM.StreamResponse.usage(response_data)
-        _ -> nil
-      end
-
     case usage do
-      %{input_tokens: input, output_tokens: output, total_cost: cost} = usage ->
-        cost_str = :erlang.float_to_binary(cost, decimals: 6)
+      %{input_tokens: input, output_tokens: output} ->
+        reasoning =
+          if (usage[:reasoning_tokens] || 0) > 0,
+            do: " (#{usage.reasoning_tokens} reasoning)",
+            else: ""
 
-        reasoning_info =
-          if Map.get(usage, :reasoning_tokens, 0) > 0 do
-            " (#{usage.reasoning_tokens} reasoning)"
-          else
-            ""
-          end
+        cost =
+          if is_number(usage[:total_cost]), do: " • ~$#{format_cost(usage.total_cost)}", else: ""
 
-        IO.puts(
-          "\n#{response_time}ms • #{input}→#{output} tokens#{reasoning_info} • ~$#{cost_str}"
-        )
-
-      %{input_tokens: input, output_tokens: output} = usage ->
-        reasoning_info =
-          if Map.get(usage, :reasoning_tokens, 0) > 0 do
-            " (#{usage.reasoning_tokens} reasoning)"
-          else
-            ""
-          end
-
-        IO.puts("\n#{response_time}ms • #{input}→#{output} tokens#{reasoning_info}")
+        IO.puts("\n#{response_time}ms • #{input}→#{output} tokens#{reasoning}#{cost}")
 
       _ ->
         IO.puts("\n#{response_time}ms • streaming")
     end
   end
 
-  defp show_text_stats(text, start_time, _model_spec, _prompt, response_data, log_level) do
+  defp show_text_stats(text, start_time, usage, log_level) do
     response_time = System.monotonic_time(:millisecond) - start_time
     char_count = String.length(text || "")
     word_count = (text || "") |> String.split(~r/\s+/, trim: true) |> length()
@@ -400,21 +353,12 @@ defmodule Mix.Tasks.ReqLlm.Gen do
     log_puts("   Characters: #{char_count}", :debug, log_level)
     log_puts("   Words: #{word_count}", :debug, log_level)
 
-    # Try to extract usage from different response types
-    usage =
-      case response_data do
-        %{usage: usage} -> usage
-        %ReqLLM.StreamResponse{} -> ReqLLM.StreamResponse.usage(response_data)
-        _ -> nil
-      end
-
-    # Show usage data from response if available
     case usage do
       %{input_tokens: input, output_tokens: output} = usage ->
         log_puts("   Input tokens: #{input}", :debug, log_level)
         log_puts("   Output tokens: #{output}", :debug, log_level)
 
-        reasoning_tokens = Map.get(usage, :reasoning_tokens, 0)
+        reasoning_tokens = usage[:reasoning_tokens] || 0
 
         if reasoning_tokens > 0 do
           log_puts("   Reasoning tokens: #{reasoning_tokens}", :debug, log_level)
@@ -422,8 +366,8 @@ defmodule Mix.Tasks.ReqLlm.Gen do
 
         log_puts("   Total tokens: #{input + output}", :debug, log_level)
 
-        if Map.has_key?(usage, :total_cost) do
-          cost = :erlang.float_to_binary(usage.total_cost, decimals: 6)
+        if is_number(usage[:total_cost]) do
+          cost = format_cost(usage.total_cost)
           log_puts("   Cost: $#{cost}", :debug, log_level)
         end
 
@@ -431,27 +375,16 @@ defmodule Mix.Tasks.ReqLlm.Gen do
         estimated_tokens = estimate_tokens(text || "")
         log_puts("   Estimated tokens: #{estimated_tokens}", :debug, log_level)
     end
-
-    # Show chunk count for streaming responses
-    case response_data do
-      %ReqLLM.StreamResponse{stream: stream} ->
-        chunk_count = Enum.count(stream)
-        log_puts("   Chunks received: #{chunk_count}", :debug, log_level)
-
-      %{chunk_count: chunk_count} ->
-        log_puts("   Chunks received: #{chunk_count}", :debug, log_level)
-
-      _ ->
-        :ok
-    end
   end
 
-  defp show_object_stats(_object, _start_time, _model_spec, _prompt, _response, log_level)
+  defp format_cost(cost), do: :erlang.float_to_binary(:erlang.float(cost), decimals: 6)
+
+  defp show_object_stats(_object, _start_time, _model_spec, _response, log_level)
        when log_level not in [:debug] do
     :ok
   end
 
-  defp show_object_stats(object, start_time, model_spec, _prompt, response, log_level) do
+  defp show_object_stats(object, start_time, model_spec, response, log_level) do
     response_time = System.monotonic_time(:millisecond) - start_time
     input_tokens = get_nested(response, [:usage, :input_tokens], 0)
     output_tokens = get_nested(response, [:usage, :output_tokens], 0)
@@ -476,10 +409,6 @@ defmodule Mix.Tasks.ReqLlm.Gen do
       end
 
     log_puts("   Estimated cost: #{cost_display}", :debug, log_level)
-
-    if Map.has_key?(response, :chunk_count) do
-      log_puts("   Chunks received: #{response.chunk_count}", :debug, log_level)
-    end
   end
 
   # Centralized logging helper
@@ -696,33 +625,27 @@ defmodule Mix.Tasks.ReqLlm.Gen do
   defp handle_missing_api_key_error(error_message, model_spec, log_level) do
     case parse_provider_from_spec(model_spec) do
       {:ok, provider_id} ->
-        case ReqLLM.provider(provider_id) do
-          {:ok, provider_module} ->
-            env_var = provider_module.default_env_key([])
-            log_puts("Error: API key not found for #{provider_id}", :warning, log_level)
-            log_puts("\nPlease set your API key using one of these methods:", :warning, log_level)
+        env_var = ReqLLM.Keys.env_var_name(provider_id)
+        log_puts("Error: API key not found for #{provider_id}", :warning, log_level)
+        log_puts("\nPlease set your API key using one of these methods:", :warning, log_level)
 
-            log_puts(
-              "  1. Environment variable: export #{env_var}=your-api-key",
-              :warning,
-              log_level
-            )
+        log_puts(
+          "  1. Environment variable: export #{env_var}=your-api-key",
+          :warning,
+          log_level
+        )
 
-            log_puts(
-              "  2. Application config: config :req_llm, #{provider_id}_api_key: \"your-api-key\"",
-              :warning,
-              log_level
-            )
+        log_puts(
+          "  2. Application config: config :req_llm, #{provider_id}_api_key: \"your-api-key\"",
+          :warning,
+          log_level
+        )
 
-            log_puts(
-              "  3. Pass directly: generate_text(model, prompt, api_key: \"your-api-key\")",
-              :warning,
-              log_level
-            )
-
-          {:error, _} ->
-            log_puts("Error: #{error_message}", :warning, log_level)
-        end
+        log_puts(
+          "  3. Pass directly: generate_text(model, prompt, api_key: \"your-api-key\")",
+          :warning,
+          log_level
+        )
 
       {:error, _} ->
         log_puts("Error: #{error_message}", :warning, log_level)

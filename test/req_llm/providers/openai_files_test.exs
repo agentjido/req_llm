@@ -289,6 +289,154 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
     assert Exception.message(limit_error) =~ "limit"
   end
 
+  describe "file API boundaries" do
+    @opts [
+      api_key: @api_key,
+      req_http_options: @http_opts,
+      max_retries: 0,
+      base_url: "http://127.0.0.1:0/v1"
+    ]
+
+    test "a malformed success fails the entire page and does not expose the payload" do
+      for payload <- [
+            %{"data" => "private-payload"},
+            %{"data" => [file_payload("private-payload", "a.pdf"), nil]}
+          ] do
+        Req.Test.stub(__MODULE__, &Req.Test.json(&1, payload))
+        assert {:error, %ReqLLM.Error.API.Request{status: 200} = error} = Files.list(@opts)
+        assert Exception.message(error) =~ "invalid file list payload"
+        assert error.response_body == %{body_type: :map}
+        refute inspect(error) =~ "private-payload"
+      end
+    end
+
+    test "retrieve needs a file ID and deletion needs a boolean" do
+      Req.Test.stub(__MODULE__, fn conn ->
+        Req.Test.json(conn, %{"deleted" => "true", "filename" => "private.txt"})
+      end)
+
+      assert {:error, %ReqLLM.Error.API.Request{status: 200} = error} =
+               Files.retrieve("file-example", @opts)
+
+      assert error.response_body == %{body_type: :map}
+      refute inspect(error) =~ "private.txt"
+
+      assert_raise ReqLLM.Error.API.Request, ~r/response file ID/, fn ->
+        Files.retrieve!("file-example", @opts)
+      end
+
+      assert_raise ReqLLM.Error.API.Request, ~r/invalid file deletion payload/, fn ->
+        Files.delete!("file-example", @opts)
+      end
+    end
+
+    test "nested errors redact credentials and signed links while preserving safe context" do
+      details = [
+        %{
+          "refresh_token" => "sensitive",
+          "hint" => "https://example.invalid/private",
+          "offset" => 3
+        }
+      ]
+
+      body = %{"message" => "upload refused", "details" => details}
+
+      Req.Test.stub(__MODULE__, fn conn ->
+        conn |> Plug.Conn.put_status(422) |> Req.Test.json(body)
+      end)
+
+      error =
+        assert_raise ReqLLM.Error.API.Request, fn ->
+          Files.upload!({:binary, "private bytes", "file.md"}, @opts)
+        end
+
+      assert Exception.message(error) =~ "upload refused"
+
+      assert error.response_body["details"] == [
+               %{"refresh_token" => "[REDACTED]", "hint" => "[REDACTED]", "offset" => 3}
+             ]
+
+      refute inspect(error) =~ "private bytes"
+      refute inspect(error) =~ "example.invalid"
+      refute inspect(error) =~ "sensitive"
+    end
+
+    test "a list retains order and derives media types and expiry without a second request" do
+      files = [
+        %{"id" => "a", "filename" => "rows.JSONL", "expires_at" => "1900000000"},
+        %{"id" => "b", "filename" => "data.csv", "expires_at" => "2030-03-17T17:46:40Z"},
+        %{"id" => "c", "filename" => "photo.jpeg", "expires_at" => 99_999_999_999_999},
+        %{"id" => "d", "filename" => "picture.PNG"},
+        %{"id" => "e", "filename" => "animation.gif"},
+        %{"id" => "f", "filename" => "image.webp"},
+        %{"id" => "g", "filename" => "result.json"},
+        %{"id" => "h", "filename" => "notes.txt"}
+      ]
+
+      Req.Test.expect(__MODULE__, fn conn ->
+        assert URI.decode_query(conn.query_string) == %{"after" => "previous", "order" => "desc"}
+        Req.Test.json(conn, %{"data" => files})
+      end)
+
+      opts =
+        Keyword.merge(@opts,
+          after: "previous",
+          order: "desc",
+          req_http_options: Map.new(@http_opts)
+        )
+
+      assert %Files.Page{files: parts, has_more: false} = Files.list!(opts)
+      assert Enum.map(parts, & &1.file_id) == ~w(a b c d e f g h)
+
+      assert Enum.map(parts, & &1.media_type) ==
+               ~w(application/jsonl text/csv image/jpeg image/png image/gif image/webp application/json text/plain)
+
+      [a, b, c | _] = parts
+      assert {:ok, first} = ContentPart.provider_file_reference(a)
+      assert {:ok, second} = ContentPart.provider_file_reference(b)
+      assert {:ok, third} = ContentPart.provider_file_reference(c)
+      assert first["expires_at"] == "2030-03-17T17:46:40Z"
+      assert second["expires_at"] == first["expires_at"]
+      refute third["expires_at"]
+    end
+
+    @tag :tmp_dir
+    test "invalid upload sources and pagination are rejected before dispatch", %{tmp_dir: dir} do
+      Req.Test.stub(__MODULE__, fn _ -> flunk("unexpected file request") end)
+
+      for source <- [
+            dir,
+            Path.join(dir, "absent"),
+            ContentPart.file_id("already-uploaded"),
+            :invalid
+          ] do
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{}} = Files.upload(source, @opts)
+      end
+
+      for invalid <- [
+            [order: :random],
+            [after: ""],
+            [purpose: 12],
+            [req_http_options: [:bad]],
+            [req_http_options: :bad]
+          ] do
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+                 Files.list(Keyword.merge(@opts, invalid))
+      end
+
+      for result <- [
+            Files.list(:bad),
+            Files.upload("file", :bad),
+            Files.retrieve("id", :bad),
+            Files.delete("id", :bad),
+            Files.retrieve(nil, @opts),
+            Files.delete("", @opts)
+          ] do
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{}} = result
+      end
+    end
+  end
+
   defp file_payload(id, filename) do
     %{
       "id" => id,

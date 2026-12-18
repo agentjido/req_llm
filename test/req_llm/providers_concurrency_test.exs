@@ -75,12 +75,18 @@ defmodule ReqLLM.ProvidersConcurrencyTest do
     providers: [first | _]
   } do
     assert {:ok, :registry_test_1} = Providers.register(first)
+    assert ReqLLM.Provider.get!(:registry_test_1) == first
     assert {:ok, :registry_test_1} = Providers.register(Replacement)
     assert {:ok, Replacement} = Providers.get(:registry_test_1)
     assert :ok = Providers.initialize()
     assert {:ok, Replacement} = Providers.get(:registry_test_1)
+    assert ReqLLM.Provider.get!(:registry_test_1) == Replacement
     assert :ok = Providers.unregister(:registry_test_1)
     assert {:error, _} = Providers.get(:registry_test_1)
+
+    assert_raise ReqLLM.Error.Invalid.Provider, fn ->
+      ReqLLM.Provider.get!(:registry_test_1)
+    end
   end
 
   defp concurrently(work) do
