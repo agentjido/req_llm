@@ -79,6 +79,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
 
   use Mix.Task
 
+  alias Mix.Tasks.ReqLlm.ModelCompat.Report
   alias ReqLLM.Compatibility.{Evidence, ScenarioCatalog}
 
   @preferred_cli_env :test
@@ -173,82 +174,21 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
 
     Mix.shell().info("\n#{header(opts[:sample])}\n")
 
-    models
-    |> Enum.sort_by(fn {provider, _} -> provider end)
-    |> Enum.each(fn {provider, provider_models} ->
-      filtered = filter_by_specs(provider_models, provider, sample_specs)
+    Report.available(models, implemented_providers, fixture_statuses(state), %{
+      sample_specs: sample_specs,
+      evidence: evidence,
+      operation: operation,
+      tested: map_size(state),
+      excluded: Enum.count(state, fn {_, entry} -> entry["status"] == "excluded" end)
+    })
+  end
 
-      if not Enum.empty?(filtered) do
-        status_text =
-          if MapSet.member?(implemented_providers, provider) do
-            provider_passing =
-              Enum.count(filtered, fn m ->
-                model_id = m["id"]
-                has_fixtures = has_fixtures?(provider, model_id)
-
-                case Map.get(state, "#{provider}:#{model_id}") do
-                  %{"status" => "pass"} when has_fixtures -> true
-                  _ -> false
-                end
-              end)
-
-            IO.ANSI.faint() <>
-              " (#{provider_passing}/#{length(filtered)} passing)" <> IO.ANSI.reset()
-          else
-            IO.ANSI.faint() <> " (no provider yet)" <> IO.ANSI.reset()
-          end
-
-        Mix.shell().info(
-          IO.ANSI.cyan() <>
-            IO.ANSI.bright() <>
-            provider_name(provider) <>
-            IO.ANSI.reset() <>
-            status_text
-        )
-
-        Enum.each(filtered, fn model ->
-          print_model_with_status(model, provider, state, evidence, operation)
-        end)
-
-        Mix.shell().info("")
-      end
-    end)
-
-    provider_count = map_size(models)
-
-    implemented_count =
-      Enum.count(models, fn {p, _} -> MapSet.member?(implemented_providers, p) end)
-
-    total_models = models |> Enum.map(fn {_, ms} -> length(ms) end) |> Enum.sum()
-    tested = map_size(state)
-
-    passing =
-      state
-      |> Enum.count(fn {spec, entry} ->
-        case entry do
-          %{"status" => "pass"} ->
-            [provider, model_id] = String.split(spec, ":", parts: 2)
-            has_fixtures?(String.to_atom(provider), model_id)
-
-          _ ->
-            false
-        end
-      end)
-
-    excluded =
-      state
-      |> Enum.count(fn {_, entry} ->
-        case entry do
-          %{"status" => "excluded"} -> true
-          _ -> false
-        end
-      end)
-
-    Mix.shell().info(
-      IO.ANSI.faint() <>
-        "#{implemented_count}/#{provider_count} providers implemented • #{total_models} models • #{tested} tested • #{passing} passing • #{excluded} excluded\n" <>
-        IO.ANSI.reset()
-    )
+  defp fixture_statuses(state) do
+    for {spec, %{"status" => status}} <- state,
+        [provider, model_id] = String.split(spec, ":", parts: 2),
+        has_fixtures?(provider, model_id),
+        into: %{},
+        do: {spec, status}
   end
 
   defp run_coverage(model_spec, opts) when is_binary(model_spec) do
@@ -264,81 +204,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
   end
 
   defp show_covered_models do
-    Mix.shell().info("\n----------------------------------------------------")
-    Mix.shell().info("Model Coverage Status")
-    Mix.shell().info("----------------------------------------------------\n")
-
-    state = load_state()
-    models = load_registry()
-    implemented = get_implemented_providers()
-
-    models
-    |> Enum.filter(fn {provider, _} -> MapSet.member?(implemented, provider) end)
-    |> Enum.map(fn {provider, provider_models} ->
-      {provider, provider_models}
-    end)
-    |> Enum.reject(fn {_provider, models} -> Enum.empty?(models) end)
-    |> Enum.sort_by(fn {provider, _} -> provider end)
-    |> Enum.each(fn {provider, provider_models} ->
-      Mix.shell().info(
-        IO.ANSI.cyan() <>
-          IO.ANSI.bright() <>
-          provider_name(provider) <> IO.ANSI.reset()
-      )
-
-      statuses = %{pass: 0, fail: 0, excluded: 0, untested: 0}
-
-      statuses =
-        provider_models
-        |> Enum.sort_by(fn model -> model["id"] end)
-        |> Enum.reduce(statuses, fn model, acc ->
-          spec = "#{provider}:#{model["id"]}"
-          model_id = model["id"]
-          has_fixtures = has_fixtures?(provider, model_id)
-
-          status =
-            case Map.get(state, spec) do
-              %{"status" => s} when has_fixtures -> s
-              _ -> "untested"
-            end
-
-          print_model_status(model, spec, status)
-          Map.update(acc, String.to_atom(status), 1, &(&1 + 1))
-        end)
-
-      total = length(provider_models)
-      pass_pct = Float.round(statuses.pass / total * 100, 1)
-
-      Mix.shell().info(
-        "  " <>
-          IO.ANSI.faint() <>
-          "#{statuses.pass} pass, #{statuses.fail} fail, #{statuses.excluded} excluded, #{statuses.untested} untested | #{pass_pct}% coverage" <>
-          IO.ANSI.reset()
-      )
-
-      Mix.shell().info("")
-    end)
-
-    total_models = models |> Enum.map(fn {_, ms} -> length(ms) end) |> Enum.sum()
-
-    total_pass =
-      state
-      |> Enum.count(fn {spec, entry} ->
-        case entry do
-          %{"status" => "pass"} ->
-            [provider, model_id] = String.split(spec, ":", parts: 2)
-            has_fixtures?(String.to_atom(provider), model_id)
-
-          _ ->
-            false
-        end
-      end)
-
-    total_pct = Float.round(total_pass / total_models * 100, 1)
-
-    Mix.shell().info(
-      "Overall Coverage: #{total_pass}/#{total_models} models validated (#{total_pct}%)\n"
-    )
+    Report.status(load_registry(), get_implemented_providers(), fixture_statuses(load_state()))
   end
 
   defp do_run_coverage(model_spec, opts) when is_binary(model_spec) do
@@ -387,7 +253,12 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       save_state(results, run_ts, opts)
     end
 
-    print_enhanced_summary(model_spec, results, models, elapsed, opts, now)
+    operation = parse_operation_type(opts[:type])
+    matching = collect_all_matching_models(model_spec, models, operation)
+
+    matching
+    |> Report.enhanced(results, fixture_statuses(load_state()), elapsed, now)
+    |> finish_report()
   end
 
   defp do_run_coverage(nil, opts) do
@@ -435,7 +306,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       save_state(results, run_ts, opts)
     end
 
-    print_summary(results, elapsed)
+    results |> Report.summary(elapsed) |> finish_report()
   end
 
   defp test_model(provider, model_id, opts) do
@@ -810,7 +681,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
   defp recording?(opts), do: opts[:record_all] == true or opts[:record] == true
 
   defp replayable_model?(provider, model_id, now) do
-    case fetch_model_metadata("#{provider}:#{model_id}") do
+    case LLMDB.model("#{provider}:#{model_id}") do
       {:ok, model} ->
         not LLMDB.Model.retired?(model, now) and has_fixtures?(provider, model_id)
 
@@ -966,25 +837,8 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
 
   defp fallback_scenario_fixtures(fixtures, _scenario), do: fixtures
 
-  defp print_enhanced_summary(model_spec, results, registry, elapsed_ms, opts, now) do
-    Mix.shell().info("\n" <> String.duplicate("━", 60))
-    Mix.shell().info("  Enhanced Coverage Report")
-    Mix.shell().info(String.duplicate("━", 60) <> "\n")
-
-    state = load_state()
-    operation = parse_operation_type(opts[:type])
-
-    all_matching_models = collect_all_matching_models(model_spec, registry, operation)
-
-    all_matching_models
-    |> Enum.group_by(fn {provider, _model_id, _model_data} -> provider end)
-    |> Enum.sort_by(fn {provider, _} -> provider end)
-    |> Enum.each(fn {provider, provider_models} ->
-      print_provider_enhanced_section(provider, provider_models, results, state, now)
-    end)
-
-    print_overall_coverage_stats(all_matching_models, results, elapsed_ms, now)
-  end
+  defp finish_report(:ok), do: :ok
+  defp finish_report(:error), do: System.halt(1)
 
   defp collect_all_matching_models(model_spec, registry, operation) do
     registry
@@ -994,7 +848,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
         model_matches_spec?(provider, model["id"], model_spec) and
           model_supports_operation?(registry, provider, model["id"], operation)
       end)
-      |> Enum.map(fn model -> {provider, model["id"], model} end)
+      |> Enum.map(fn model -> {provider, model["id"]} end)
     end)
   end
 
@@ -1027,393 +881,8 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     end
   end
 
-  defp print_provider_enhanced_section(provider, provider_models, results, state, now) do
-    Mix.shell().info(
-      IO.ANSI.cyan() <>
-        IO.ANSI.bright() <>
-        provider_name(provider) <>
-        " (#{length(provider_models)} models)" <>
-        IO.ANSI.reset()
-    )
-
-    Mix.shell().info(String.duplicate("━", 60) <> "\n")
-
-    grouped = group_models_by_status(provider_models, results, state, now)
-
-    print_group("PASSING FIXTURES", grouped.passing, :pass, now)
-    print_group("FAILING FIXTURES", grouped.failing, :fail, now)
-    print_group("UNTESTED", grouped.untested, :untested, now)
-    print_group("RETIRED", grouped.retired, :retired, now)
-
-    print_provider_summary(grouped)
-    Mix.shell().info("")
-  end
-
-  defp group_models_by_status(provider_models, results, state, now) do
-    results_map = Map.new(results, fn r -> {{r.provider, r.model_id}, r} end)
-
-    provider_models
-    |> Enum.reduce(%{passing: [], failing: [], untested: [], retired: []}, fn {provider, model_id,
-                                                                               model_data},
-                                                                              acc ->
-      spec = "#{provider}:#{model_id}"
-
-      case fetch_model_metadata(spec) do
-        {:ok, llmdb_model} ->
-          cond do
-            LLMDB.Model.retired?(llmdb_model, now) ->
-              result = Map.get(results_map, {provider, model_id})
-
-              %{
-                acc
-                | retired: [{provider, model_id, model_data, llmdb_model, result} | acc.retired]
-              }
-
-            Map.has_key?(results_map, {provider, model_id}) ->
-              result = Map.get(results_map, {provider, model_id})
-
-              if result.status == :pass do
-                %{
-                  acc
-                  | passing: [{provider, model_id, model_data, llmdb_model, result} | acc.passing]
-                }
-              else
-                %{
-                  acc
-                  | failing: [{provider, model_id, model_data, llmdb_model, result} | acc.failing]
-                }
-              end
-
-            Map.has_key?(state, spec) ->
-              state_entry = Map.get(state, spec)
-
-              if state_entry["status"] == "pass" and has_fixtures?(provider, model_id) do
-                %{
-                  acc
-                  | passing: [{provider, model_id, model_data, llmdb_model, nil} | acc.passing]
-                }
-              else
-                %{acc | untested: [{provider, model_id, model_data, llmdb_model} | acc.untested]}
-              end
-
-            true ->
-              %{acc | untested: [{provider, model_id, model_data, llmdb_model} | acc.untested]}
-          end
-
-        {:error, _} ->
-          if Map.has_key?(results_map, {provider, model_id}) do
-            result = Map.get(results_map, {provider, model_id})
-
-            if result.status == :pass do
-              %{acc | passing: [{provider, model_id, model_data, nil, result} | acc.passing]}
-            else
-              %{acc | failing: [{provider, model_id, model_data, nil, result} | acc.failing]}
-            end
-          else
-            %{acc | untested: [{provider, model_id, model_data, nil} | acc.untested]}
-          end
-      end
-    end)
-    |> Map.update!(:passing, &Enum.reverse/1)
-    |> Map.update!(:failing, &Enum.reverse/1)
-    |> Map.update!(:untested, &Enum.reverse/1)
-    |> Map.update!(:retired, &Enum.reverse/1)
-  end
-
-  defp print_group(_title, [], _status, _now), do: :ok
-
-  defp print_group(title, models, status, now) do
-    Mix.shell().info(IO.ANSI.bright() <> title <> " (#{length(models)}):" <> IO.ANSI.reset())
-
-    Enum.each(models, fn item ->
-      case item do
-        {_provider, model_id, _model_data, llmdb_model, result}
-        when status == :pass or (status == :retired and result.status == :pass) ->
-          print_model_entry(model_id, llmdb_model, result, "✓", IO.ANSI.green(), now)
-
-        {_provider, model_id, _model_data, llmdb_model, result}
-        when status == :fail or (status == :retired and result.status == :fail) ->
-          print_model_entry(model_id, llmdb_model, result, "✗", IO.ANSI.red(), now)
-
-        {_provider, model_id, _model_data, llmdb_model} when status == :untested ->
-          print_model_entry(model_id, llmdb_model, nil, "○", IO.ANSI.yellow(), now)
-
-        {_provider, model_id, _model_data, llmdb_model, result} when status == :retired ->
-          print_model_entry(model_id, llmdb_model, result, "❌", IO.ANSI.faint(), now)
-      end
-    end)
-
-    Mix.shell().info("")
-  end
-
-  defp print_model_entry(model_id, llmdb_model, result, icon, color, now) do
-    lifecycle_info = format_lifecycle_info(llmdb_model, now)
-
-    Mix.shell().info("  #{color}#{icon}#{IO.ANSI.reset()} #{model_id}#{lifecycle_info}")
-
-    if llmdb_model do
-      if llmdb_model.aliases && not Enum.empty?(llmdb_model.aliases) do
-        aliases_text = Enum.join(llmdb_model.aliases, ", ")
-        Mix.shell().info("      #{IO.ANSI.faint()}aliases: #{aliases_text}#{IO.ANSI.reset()}")
-      end
-
-      if llmdb_model.lifecycle do
-        replacement = Map.get(llmdb_model.lifecycle, :replacement)
-
-        if replacement do
-          Mix.shell().info(
-            "      #{IO.ANSI.faint()}replacement: #{replacement}#{IO.ANSI.reset()}"
-          )
-        end
-      end
-    end
-
-    if result do
-      if result.fixtures && !Enum.empty?(result.fixtures) do
-        fixtures_text = Enum.join(result.fixtures, ", ")
-
-        last_tested =
-          if result[:last_checked], do: " | last tested: #{result[:last_checked]}", else: ""
-
-        Mix.shell().info(
-          "      #{IO.ANSI.faint()}fixtures: #{length(result.fixtures)} (#{fixtures_text})#{last_tested}#{IO.ANSI.reset()}"
-        )
-      end
-
-      if result.error do
-        Mix.shell().info("      #{IO.ANSI.faint()}#{result.error}#{IO.ANSI.reset()}")
-      end
-    end
-  end
-
-  defp format_lifecycle_info(nil, _now), do: ""
-
-  defp format_lifecycle_info(llmdb_model, now) do
-    status = LLMDB.Model.effective_status(llmdb_model, now)
-    retires_at = Map.get(llmdb_model.lifecycle || %{}, :retires_at)
-
-    case {status, retires_at} do
-      {"deprecated", retires_at} when not is_nil(retires_at) ->
-        " #{IO.ANSI.yellow()}(deprecated, retires #{retires_at})#{IO.ANSI.reset()}"
-
-      {"deprecated", nil} ->
-        " #{IO.ANSI.yellow()}(deprecated)#{IO.ANSI.reset()}"
-
-      {"retired", retires_at} when not is_nil(retires_at) ->
-        " #{IO.ANSI.faint()}(retired #{retires_at})#{IO.ANSI.reset()}"
-
-      {"retired", nil} ->
-        " #{IO.ANSI.faint()}(retired)#{IO.ANSI.reset()}"
-
-      _ ->
-        ""
-    end
-  end
-
-  defp print_provider_summary(grouped) do
-    active_count = length(grouped.passing) + length(grouped.failing) + length(grouped.untested)
-
-    if active_count > 0 do
-      coverage_pct = Float.round(length(grouped.passing) / active_count * 100, 1)
-
-      Mix.shell().info(
-        IO.ANSI.bright() <>
-          "Summary: #{length(grouped.passing)}/#{active_count} active models tested (#{coverage_pct}% coverage)" <>
-          IO.ANSI.reset()
-      )
-    end
-  end
-
-  defp print_overall_coverage_stats(all_models, results, elapsed_ms, now) do
-    active_models =
-      all_models
-      |> Enum.reject(fn {provider, model_id, _} ->
-        case fetch_model_metadata("#{provider}:#{model_id}") do
-          {:ok, model} -> LLMDB.Model.retired?(model, now)
-          _ -> false
-        end
-      end)
-      |> MapSet.new(fn {provider, model_id, _} -> {provider, model_id} end)
-
-    total_active = MapSet.size(active_models)
-
-    if total_active > 0 do
-      passing =
-        Enum.count(results, fn result ->
-          result.status == :pass and
-            MapSet.member?(active_models, {result.provider, result.model_id})
-        end)
-
-      pct = Float.round(passing / total_active * 100, 1)
-      color = if pct == 100.0, do: IO.ANSI.green(), else: IO.ANSI.yellow()
-      elapsed_sec = Float.round(elapsed_ms / 1000, 1)
-
-      Mix.shell().info(String.duplicate("━", 60))
-
-      Mix.shell().info(
-        color <>
-          "Overall Coverage: #{passing}/#{total_active} active models passing (#{pct}%)" <>
-          IO.ANSI.reset() <> " in #{elapsed_sec}s\n"
-      )
-    end
-
-    if Enum.any?(results, &(&1.status != :pass)), do: System.halt(1)
-  end
-
-  defp fetch_model_metadata(spec) do
-    LLMDB.model(spec)
-  end
-
-  defp print_summary(results, elapsed_ms) do
-    Mix.shell().info("\n----------------------------------------------------")
-    Mix.shell().info("  Summary")
-    Mix.shell().info("----------------------------------------------------\n")
-
-    tested = Enum.reject(results, &(&1.status == :skipped))
-
-    tested
-    |> Enum.group_by(& &1.provider)
-    |> Enum.sort_by(fn {provider, _} -> provider end)
-    |> Enum.each(fn {provider, provider_results} ->
-      Mix.shell().info(
-        IO.ANSI.cyan() <>
-          IO.ANSI.bright() <>
-          provider_name(provider) <> IO.ANSI.reset()
-      )
-
-      provider_results
-      |> Enum.sort_by(& &1.model_id)
-      |> Enum.each(&print_result/1)
-
-      Mix.shell().info("")
-    end)
-
-    total_tested = length(tested)
-    passing = Enum.count(tested, &(&1.status == :pass))
-
-    if total_tested > 0 do
-      pct = Float.round(passing / total_tested * 100, 1)
-      color = if pct == 100.0, do: IO.ANSI.green(), else: IO.ANSI.yellow()
-
-      elapsed_sec = Float.round(elapsed_ms / 1000, 1)
-
-      Mix.shell().info(
-        color <>
-          "Coverage: #{passing}/#{total_tested} passing (#{pct}%)" <>
-          IO.ANSI.reset() <> " in #{elapsed_sec}s\n"
-      )
-
-      if passing != total_tested, do: System.halt(1)
-    end
-  end
-
-  defp print_result(result) do
-    icon =
-      case result.status do
-        :pass -> IO.ANSI.green() <> "PASS"
-        :fail -> IO.ANSI.red() <> "FAIL"
-      end
-
-    Mix.shell().info("  #{icon} #{result.model_id}#{IO.ANSI.reset()}")
-
-    if result.fixtures && !Enum.empty?(result.fixtures) do
-      fixtures_text = Enum.join(result.fixtures, ", ")
-      Mix.shell().info("       #{IO.ANSI.faint()}fixtures: #{fixtures_text}#{IO.ANSI.reset()}")
-    end
-
-    if result.error do
-      Mix.shell().info("       #{IO.ANSI.faint()}#{result.error}#{IO.ANSI.reset()}")
-    end
-  end
-
-  defp print_model_with_status(model, provider, state, evidence, selected_operation) do
-    model_spec = "#{provider}:#{model["id"]}"
-    model_id = model["id"]
-    has_fixtures = has_fixtures?(provider, model_id)
-
-    status =
-      case Map.get(state, model_spec) do
-        %{"status" => s} when has_fixtures -> s
-        _ -> nil
-      end
-
-    status_icon =
-      case status do
-        "pass" -> IO.ANSI.green() <> "✓" <> IO.ANSI.reset()
-        "fail" -> IO.ANSI.red() <> "✗" <> IO.ANSI.reset()
-        "excluded" -> IO.ANSI.yellow() <> "⊘" <> IO.ANSI.reset()
-        _ -> IO.ANSI.faint() <> "•" <> IO.ANSI.reset()
-      end
-
-    tier_color =
-      case model["tier"] do
-        "flagship" -> IO.ANSI.yellow()
-        "fast" -> IO.ANSI.green()
-        "experimental" -> IO.ANSI.magenta()
-        _ -> ""
-      end
-
-    tier_text =
-      if model["tier"], do: " #{tier_color}(#{model["tier"]})#{IO.ANSI.reset()}", else: ""
-
-    support_text = evidence_support_text(evidence, provider, model, selected_operation)
-
-    Mix.shell().info("  #{status_icon} #{model["id"]}#{tier_text}#{support_text}")
-  end
-
-  defp evidence_support_text(nil, _provider, _model, _selected_operation), do: ""
-
-  defp evidence_support_text(evidence, provider, model, selected_operation) do
-    operation = support_operation(model, selected_operation)
-    model_spec = "#{provider}:#{model["id"]}"
-
-    declared? =
-      case LLMDB.model(model_spec) do
-        {:ok, resolved} -> ReqLLM.ModelOperation.supported?(resolved, operation)
-        _error -> false
-      end
-
-    support =
-      Evidence.support_status(evidence, model_spec, operation,
-        declared?: declared?,
-        as_of: DateTime.utc_now()
-      )
-
-    IO.ANSI.faint() <> " [support: #{support.tier}]" <> IO.ANSI.reset()
-  end
-
   @doc false
-  def support_operation(model, :all) do
-    ReqLLM.ModelOperation.normalize(model["type"])
-  end
-
-  def support_operation(_model, selected_operation), do: selected_operation
-
-  defp print_model_status(model, _spec, status) do
-    tier_color =
-      case model["tier"] do
-        "flagship" -> IO.ANSI.yellow()
-        "fast" -> IO.ANSI.green()
-        "experimental" -> IO.ANSI.magenta()
-        _ -> ""
-      end
-
-    tier_text =
-      if model["tier"], do: " #{tier_color}(#{model["tier"]})#{IO.ANSI.reset()}", else: ""
-
-    {status_icon, status_color} =
-      case status do
-        "pass" -> {"✓", IO.ANSI.green()}
-        "fail" -> {"✗", IO.ANSI.red()}
-        "excluded" -> {"−", IO.ANSI.yellow()}
-        "untested" -> {"?", IO.ANSI.faint()}
-        _ -> {"?", IO.ANSI.faint()}
-      end
-
-    Mix.shell().info(
-      "  #{status_color}#{status_icon}#{IO.ANSI.reset()} #{model["id"]}#{tier_text}"
-    )
-  end
+  defdelegate support_operation(model, selected_operation), to: Report
 
   @doc false
   def select_models(registry, raw_spec, opts) do
@@ -1628,14 +1097,6 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     end
   end
 
-  defp filter_by_specs(models, _provider, nil), do: models
-
-  defp filter_by_specs(models, provider, specs) do
-    Enum.filter(models, fn model ->
-      Enum.member?(specs, "#{provider}:#{model["id"]}")
-    end)
-  end
-
   defp load_registry do
     LLMDB.providers()
     |> Enum.map(fn provider ->
@@ -1812,18 +1273,6 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       models -> Enum.find(models, fn m -> m["id"] == normalized_model_id end)
     end
   end
-
-  defp provider_name(provider) when is_atom(provider) do
-    provider |> to_string() |> provider_name()
-  end
-
-  defp provider_name("anthropic"), do: "Anthropic"
-  defp provider_name("openai"), do: "OpenAI"
-  defp provider_name("google"), do: "Google"
-  defp provider_name("groq"), do: "Groq"
-  defp provider_name("xai"), do: "xAI"
-  defp provider_name("openrouter"), do: "OpenRouter"
-  defp provider_name(provider), do: String.capitalize(provider)
 
   defp header(true), do: "Sample Models"
   defp header(_), do: "Model Coverage"
