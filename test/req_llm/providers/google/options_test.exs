@@ -258,6 +258,28 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
       end
     end
 
+    test "translate_options maps reasoning_effort to every thinking level on Gemini Helium" do
+      model = LLMDB.Model.new!(%{provider: :google, id: "gemini-helium"})
+
+      test_cases = [
+        {:none, :minimal},
+        {:minimal, :minimal},
+        {:low, :low},
+        {:medium, :medium},
+        {:high, :high},
+        {:xhigh, :xhigh},
+        {:max, :xhigh}
+      ]
+
+      for {effort, expected_level} <- test_cases do
+        {translated_opts, _warnings} =
+          Google.translate_options(:chat, model, reasoning_effort: effort)
+
+        assert Keyword.get(translated_opts, :google_thinking_level) == expected_level
+        refute Keyword.has_key?(translated_opts, :google_thinking_budget)
+      end
+    end
+
     test "translate_options uses supported thinking levels from Gemini model metadata" do
       for model_spec <- ["google:gemini-3.7-flash", "google:gemini-3.1-pro-preview"] do
         model = ReqLLM.model!(model_spec)
@@ -359,6 +381,8 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
       assert Google.supports_xhigh_thinking?("gemini-4-hydrogen")
       assert Google.supports_xhigh_thinking?("models/gemini-4-hydrogen")
       assert Google.supports_xhigh_thinking?("gemini-4-unlisted")
+      assert Google.supports_xhigh_thinking?("gemini-helium")
+      assert Google.supports_xhigh_thinking?("publishers/google/models/gemini-helium")
       assert Google.supports_xhigh_thinking?("custom-model")
 
       refute Google.supports_xhigh_thinking?("gemini-3.1-pro-preview")
