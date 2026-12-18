@@ -73,8 +73,9 @@ defmodule ReqLLM.Evaluation do
   Google Gemini Decisions supports boolean, choice, and score questions, plus a
   single user message containing text, images, audio, video, or PDF files in a
   `ReqLLM.Context`. It does not accept conversation history or tool messages.
-  Plain map and list states are serialized as JSON text. Gemini Decisions is
-  currently available through the direct Google API, not Vertex AI.
+  Plain map and list states are serialized as JSON text. Gemini Decisions runs
+  on the Gemini API (`google:`) and on Vertex AI (`google_vertex:`), whose
+  `region` must be `global`, `us` or `eu`.
 
   Other providers accept only text or JSON state. Azure Microsoft Decision
   models use a Foundry resource root as `base_url` and

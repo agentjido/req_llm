@@ -253,7 +253,7 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
     end
   end
 
-  test "rejects v1 and Vertex AI evaluation without sending a request" do
+  test "rejects v1 evaluation without sending a request" do
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: reason}} =
              ReqLLM.evaluate(
                @model,
@@ -263,16 +263,6 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
              )
 
     assert reason =~ "v1beta"
-
-    assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: reason}} =
-             ReqLLM.evaluate(
-               %{@model | provider: :google_vertex},
-               "text",
-               @questions,
-               no_http_options()
-             )
-
-    assert reason =~ "does not implement this protocol"
   end
 
   test "returns a structured error for an empty API key" do

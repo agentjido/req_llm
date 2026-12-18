@@ -334,6 +334,54 @@ defmodule ReqLLM.Providers.GoogleVertex do
     end
   end
 
+  @impl ReqLLM.Provider
+  def prepare_request(:evaluate, model_input, input, opts) do
+    with {:ok, model} <- ReqLLM.model(model_input),
+         {:ok, contract} <- ReqLLM.Evaluation.Execution.contract(model),
+         :ok <- validate_decisions_protocol(contract),
+         {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts),
+         {:ok, gcp_creds, other_opts} <- evaluation_credentials(opts) do
+      region = gcp_creds[:region] || @default_region
+      location = "/v1beta1/projects/#{gcp_creds[:project_id]}/locations/#{region}"
+
+      endpoint = %{
+        base_url: String.trim_trailing(other_opts[:base_url] || build_base_url(region), "/"),
+        path: location <> (other_opts[:evaluate_path] || contract.path)
+      }
+
+      with {:ok, request} <-
+             ReqLLM.Evaluation.Protocol.prepare_request(
+               model,
+               input,
+               other_opts,
+               Map.merge(contract, endpoint),
+               nil
+             ) do
+        {:ok, put_gcp_auth(request, gcp_creds)}
+      end
+    end
+  end
+
+  @impl ReqLLM.Provider
+  def evaluation_protocols, do: ["google_decisions"]
+
+  defp validate_decisions_protocol(%{wire_protocol: "google_decisions"}), do: :ok
+
+  defp validate_decisions_protocol(_contract) do
+    {:error,
+     ReqLLM.Error.Invalid.Parameter.exception(
+       parameter: "Vertex AI evaluation requires the google_decisions protocol"
+     )}
+  end
+
+  defp evaluation_credentials(opts) do
+    {gcp_creds, other_opts} = extract_gcp_credentials(opts)
+    {:ok, validate_gcp_credentials!(gcp_creds), other_opts}
+  rescue
+    error in ArgumentError ->
+      {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: Exception.message(error))}
+  end
+
   defp do_prepare_request(model_input, input, opts) do
     with {:ok, model} <- ReqLLM.model(model_input),
          {:ok, context} <- ReqLLM.Context.normalize(input, opts),
