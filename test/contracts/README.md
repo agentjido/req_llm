@@ -21,8 +21,11 @@ compile-connected cycles. API contracts cover `ReqLLM`, `ReqLLM.Provider`,
 `ReqLLM.Router.Request` and `ReqLLM.StreamChunk`. The named cases check
 inline model identity, isolated router inputs and streamed tool arguments.
 They use ordinary ExUnit tests on older supported Elixir versions.
+Compile first so the replay check can load the scenario catalog.
 
 ```sh
+mix compile --warnings-as-errors
+mix plumbline --only usage_rules --agent
 mix plumbline --only api --agent
 mix plumbline --only obligations --agent
 mix plumbline.tune --agent --only ReqLLM.Checks.ProviderReplay
@@ -32,11 +35,17 @@ mix plumbline.climb
 ```
 
 The [replay check](../../checks/provider_replay.exs) requires at least
-13 passing tests across 10 named scenarios in four fixture suites. It
-forces offline replay and rejects skipped tests, duplicates, missing
-tags and incomplete results. Each scenario has its own minimum in each
-file. For example, Anthropic auto mode must cover both the case with
-other tools and the case without them.
+13 passing tests across 10 named scenarios in four suites. It also
+requires the 18 recordings that the scenario catalog lists for those
+suites. During this check, the transcript reader reports the provider
+and fixture name after it reads each recording. Reading one recording
+twice cannot replace a missing recording. For example, Anthropic auto
+mode must read the recordings with and without other tools.
+
+The check forces offline replay. It rejects duplicate test IDs, skipped
+tests, missing tags and incomplete results. The usage rules check
+requires a populated `usage-rules.md` in the package. Review the
+instructions in that file when the public API changes.
 
 For a broader comparison, run `mix mc "*:*"` in replay mode on the
 base and candidate commits. Compare the failing model and scenario IDs.

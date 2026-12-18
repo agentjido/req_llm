@@ -3,6 +3,8 @@ defmodule ReqLLM.Checks.ProviderReplay do
   @behaviour Plumbline.Plugin
 
   alias Plumbline.Contract.{Context, Execution, Observation, Spec}
+  alias Plumbline.Plugins.TestEvidence
+  alias ReqLLM.Compatibility.ScenarioCatalog
 
   @minimum %{
     "test/coverage/anthropic/streaming_structured_output_test.exs" => %{
@@ -23,7 +25,11 @@ defmodule ReqLLM.Checks.ProviderReplay do
 
   @impl true
   @spec plan(Context.t(), keyword()) :: {:ok, Spec.t()}
-  def plan(_context, []) do
+  def plan(context, []) do
+    unless Context.load_module?(context, ScenarioCatalog) do
+      Mix.raise("Run mix compile before checking provider replays.")
+    end
+
     {:ok,
      %Spec{
        args:
@@ -32,6 +38,7 @@ defmodule ReqLLM.Checks.ProviderReplay do
        description: "Replay recorded structured output, tool, image and context requests.",
        env: [
          {"MIX_ENV", "test"},
+         {"REQ_LLM_REPLAY_EVIDENCE", "1"},
          {"LIVE", nil},
          {"REQ_LLM_FIXTURES_MODE", "replay"},
          {"REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK", "0"},
@@ -45,26 +52,37 @@ defmodule ReqLLM.Checks.ProviderReplay do
          {"PLUMBLINE_BASE_LOCK", nil}
        ],
        inputs: [path: "checks/provider_replay.exs"],
-       settings: %{minimum: @minimum},
+       settings: %{minimum: @minimum, fixtures: required_fixtures(ScenarioCatalog)},
        output: :capture
      }}
   end
 
+  defp required_fixtures(catalog) do
+    fixtures =
+      for {"test/coverage/" <> suite, scenarios} <- @minimum,
+          {scenario, _} <- scenarios,
+          name <- catalog.fixtures(scenario) do
+        Path.join(Path.dirname(suite), name)
+      end
+
+    Enum.sort(fixtures)
+  end
+
   @impl true
   @spec decode(Spec.t(), Execution.t()) :: {:ok, Observation.t()} | {:error, String.t()}
-  def decode(spec, %{output: output}) do
-    lines =
-      String.split(output, "\n")
-      |> Enum.filter(&String.starts_with?(&1, ~w(PLUMBLINE_TEST PLUMBLINE_SUITE)))
+  def decode(spec, %{output: output, exit_code: code}) do
+    with {:ok, tests} <- TestEvidence.events(output, code) do
+      reads =
+        for "REQ_LLM_REPLAY " <> key <- String.split(output, "\n"), into: MapSet.new(), do: key
 
-    tests = for "PLUMBLINE_TEST " <> json <- lines, do: JSON.decode!(json)
-    minimum = spec.settings.minimum
+      check(tests, reads, spec.settings)
+    end
+  end
 
+  defp check(tests, reads, %{minimum: minimum, fixtures: fixtures}) do
     passed =
-      for %{"status" => "pass", "file" => file, "id" => id, "scenario" => scenario} <- tests,
-          is_binary(id) and id != "",
-          is_binary(scenario) and scenario != "",
-          is_map_key(minimum, file),
+      for %{"status" => "pass", "file" => file, "scenario" => scenario} <- tests,
+          get_in(minimum, [file, scenario]),
           do: {file, scenario}
 
     counts = Enum.frequencies(passed)
@@ -76,16 +94,17 @@ defmodule ReqLLM.Checks.ProviderReplay do
           actual < limit,
           do: "#{file} #{scenario} expected at least #{limit}, got #{actual}"
 
-    cond do
-      length(lines) != length(tests) + 1 or List.last(lines) != "PLUMBLINE_SUITE #{length(tests)}" or
-          length(Enum.uniq_by(tests, & &1["id"])) != length(tests) ->
-        {:error, "Incomplete or duplicate provider replay results."}
+    unread = Enum.reject(fixtures, &MapSet.member?(reads, &1))
 
+    cond do
       missing != [] ->
         {:error, Enum.join(Enum.sort(missing), "\n")}
 
       length(tests) != length(passed) ->
-        {:error, "A replay failed, did not run, lacks a scenario tag or has an unexpected file."}
+        {:error, "A replay failed, did not run or has an unexpected suite or scenario."}
+
+      unread != [] ->
+        {:error, "Missing replay fixtures: " <> Enum.join(unread, ", ")}
 
       true ->
         {:ok,
@@ -93,7 +112,8 @@ defmodule ReqLLM.Checks.ProviderReplay do
            metrics: %{
              replays: length(passed),
              scenarios: map_size(counts),
-             suites: map_size(minimum)
+             suites: map_size(minimum),
+             fixtures: length(fixtures)
            }
          }}
     end

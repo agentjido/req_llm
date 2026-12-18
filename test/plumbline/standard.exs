@@ -17,6 +17,11 @@
     cases: %{
       "interleaved" =>
         "Preserve two independent tool calls at every byte split, including inside UTF-8.",
+      "opening_fragment" =>
+        "Keep the opening argument fragment and later metadata on their original call.",
+      "mixed_output" =>
+        "Keep provider-executed calls separate from application calls and retain only final content.",
+      "non_object" => "Flag non-object JSON without invalidating an adjacent call.",
       "truncated" => "Flag missing or incomplete tool arguments on the affected call only."
     }
   }

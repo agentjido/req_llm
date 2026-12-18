@@ -2,6 +2,7 @@ Code.require_file("checks/provider_replay.exs", __DIR__)
 
 [
   plugins: [ReqLLM.Checks.ProviderReplay],
+  usage_rules: true,
   api: [
     enabled: true,
     required: ["ReqLLM", "ReqLLM.Provider", "ReqLLM.Router.Request", "ReqLLM.StreamChunk"]

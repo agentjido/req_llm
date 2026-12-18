@@ -23,6 +23,7 @@ if Version.match?(System.version(), "~> 1.20") do
 
       assert %{
                "MIX_ENV" => "test",
+               "REQ_LLM_REPLAY_EVIDENCE" => "1",
                "LIVE" => nil,
                "REQ_LLM_FIXTURES_MODE" => "replay",
                "REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK" => "0",
@@ -38,7 +39,7 @@ if Version.match?(System.version(), "~> 1.20") do
     test "a second strict pass cannot replace the auto case with tools", %{spec: spec} do
       assert spec.settings.minimum[@suite][@auto] == 2
       minimum = %{@suite => %{@auto => 2, @strict => 1}}
-      check = %{spec | settings: %{minimum: minimum}}
+      check = %{spec | settings: %{minimum: minimum, fixtures: []}}
 
       assert {:ok, %{metrics: %{replays: 3, scenarios: 2, suites: 1}}} =
                decode(check, [@auto, @strict, @auto])
@@ -49,14 +50,41 @@ if Version.match?(System.version(), "~> 1.20") do
       assert {:error, _} = decode(check, [@auto, @auto, @strict, nil])
     end
 
-    defp decode(spec, scenarios) do
+    test "a second replay cannot substitute for the other fixture", %{spec: spec} do
+      basic = "anthropic/object_streaming_auto"
+      tools = "anthropic/object_streaming_auto_with_tools"
+      settings = %{minimum: %{@suite => %{@auto => 2}}, fixtures: [basic, tools]}
+      check = %{spec | settings: settings}
+
+      for observed <- [[basic, basic], [basic, "xai/object_streaming_auto_with_tools"], []] do
+        assert {:error, reason} = decode(check, [@auto, @auto], observed)
+        assert reason =~ tools
+      end
+
+      assert length(spec.settings.fixtures) == 18
+      assert tools in spec.settings.fixtures
+
+      assert {:ok, %{metrics: %{fixtures: 2}}} =
+               decode(check, [@auto, @auto], [basic, tools, basic])
+    end
+
+    defp decode(spec, scenarios, fixtures \\ []) do
       rows =
         for {scenario, id} <- Enum.with_index(scenarios) do
-          row = %{file: @suite, scenario: scenario, status: "pass", id: to_string(id)}
+          row = %{
+            file: @suite,
+            scenario: scenario,
+            status: "pass",
+            id: to_string(id),
+            name: "case #{id}",
+            line: id + 1
+          }
+
           "PLUMBLINE_TEST " <> JSON.encode!(row)
         end
 
-      output = Enum.join(rows ++ ["PLUMBLINE_SUITE #{length(rows)}"], "\n")
+      reads = Enum.map(fixtures, &("REQ_LLM_REPLAY " <> &1))
+      output = Enum.join(reads ++ rows ++ ["PLUMBLINE_SUITE #{length(rows)}"], "\n")
       ProviderReplay.decode(spec, %Execution{exit_code: 0, output: output})
     end
   end
