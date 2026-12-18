@@ -427,8 +427,23 @@ context = ReqLLM.Context.new([
 
 {:ok, response} = ReqLLM.generate_text(model, context, tools: [tool])
 
-IO.puts("Answer: " <> ReqLLM.Response.text(response))
-IO.inspect(ReqLLM.Response.usage(response), label: "Usage")
+# `generate_text/3` returns tool calls without executing callbacks automatically.
+# Execute any requested tools and send the updated context back to get the final answer.
+final_response =
+  case ReqLLM.Response.tool_calls(response) do
+    [] ->
+      response
+
+    tool_calls ->
+      updated_context =
+        ReqLLM.Context.execute_and_append_tools(response.context, tool_calls, [tool])
+
+      {:ok, resp} = ReqLLM.generate_text(model, updated_context, tools: [tool])
+      resp
+  end
+
+IO.puts("Answer: " <> ReqLLM.Response.text(final_response))
+IO.inspect(ReqLLM.Response.usage(final_response), label: "Usage")
 ```
 
 **How this supports normalization**:
