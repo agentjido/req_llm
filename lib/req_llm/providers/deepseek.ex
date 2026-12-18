@@ -19,20 +19,20 @@ defmodule ReqLLM.Providers.Deepseek do
   ## Examples
 
       # Basic usage
-      ReqLLM.generate_text("deepseek:deepseek-chat", "Hello!")
+      {:ok, response} = ReqLLM.generate_text("deepseek:deepseek-flash", "Hello!")
 
       # With custom parameters
-      ReqLLM.generate_text("deepseek:deepseek-reasoner", "Write a function",
+      {:ok, response} = ReqLLM.generate_text("deepseek:deepseek-v4-pro", "Write a function",
         temperature: 0.2,
         max_tokens: 2000
       )
 
       # Streaming
-      ReqLLM.stream_text("deepseek:deepseek-chat", "Tell me a story")
-      |> Enum.each(&IO.write/1)
+      {:ok, response} = ReqLLM.stream_text("deepseek:deepseek-flash", "Tell me a story")
+      ReqLLM.StreamResponse.tokens(response) |> Enum.each(&IO.write/1)
 
       # With thinking mode enabled (default for reasoning models)
-      ReqLLM.generate_text("deepseek:deepseek-v4-pro", "Solve this complex problem",
+      {:ok, response} = ReqLLM.generate_text("deepseek:deepseek-v4-pro", "Solve this complex problem",
         reasoning_effort: :high,
         provider_options: [
           thinking: %{type: "enabled"}
@@ -40,12 +40,12 @@ defmodule ReqLLM.Providers.Deepseek do
       )
 
       # With maximum reasoning effort for complex tasks
-      ReqLLM.generate_text("deepseek:deepseek-v4-pro", "Complex reasoning task",
+      {:ok, response} = ReqLLM.generate_text("deepseek:deepseek-v4-pro", "Complex reasoning task",
         reasoning_effort: :max
       )
 
       # Disable thinking mode
-      ReqLLM.generate_text("deepseek:deepseek-v4-pro", "Quick question",
+      {:ok, response} = ReqLLM.generate_text("deepseek:deepseek-v4-pro", "Quick question",
         provider_options: [
           thinking: %{type: "disabled"}
         ]
@@ -53,12 +53,12 @@ defmodule ReqLLM.Providers.Deepseek do
 
   ## Models
 
-  DeepSeek offers several models including:
+  DeepSeek models in the LLMDB catalog include:
 
-  - `deepseek-chat` - General purpose conversational model
-  - `deepseek-reasoner` - Reasoning and problem-solving
-  - `deepseek-v4-flash` - Fast reasoning model with lower latency
-  - `deepseek-v4-pro` - Latest reasoning model with thinking support
+  - `deepseek-flash` - DeepSeek V4.1 Flash (fast reasoning with lower latency)
+  - `deepseek-v4-pro` - DeepSeek V4 Pro (reasoning model with thinking support)
+  - `deepseek-v4-flash` - DeepSeek V4 Flash
+  - `deepseek-v4-flash-vision-exp` - DeepSeek V4 Flash Vision Exp (multimodal)
 
   ## Thinking Mode
 
