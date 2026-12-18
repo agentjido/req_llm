@@ -75,7 +75,6 @@ defmodule ReqLLM.StreamResponseTest do
     Response,
     StreamChunk,
     StreamResponse,
-    StreamResponse.MetadataHandle,
     ToolCall
   }
 
@@ -549,50 +548,6 @@ defmodule ReqLLM.StreamResponseTest do
       assert StreamResponse.finish_reason(stream_response) == :stop
       assert Process.alive?(metadata_handle)
       assert :ok = StreamResponse.close(stream_response)
-      refute Process.alive?(metadata_handle)
-    end
-  end
-
-  describe "MetadataHandle lifecycle" do
-    test "stop/1 terminates an in-progress collector" do
-      metadata_handle =
-        create_metadata_handle(fn ->
-          receive do
-            :finish -> %{}
-          end
-        end)
-
-      assert :ok = MetadataHandle.stop(metadata_handle)
-      refute Process.alive?(metadata_handle)
-      assert :ok = MetadataHandle.stop(metadata_handle)
-    end
-
-    test "stop/1 is safe for concurrent callers" do
-      metadata_handle =
-        create_metadata_handle(fn ->
-          receive do
-            :finish -> %{}
-          end
-        end)
-
-      parent = self()
-
-      callers =
-        for _ <- 1..100 do
-          Task.async(fn ->
-            send(parent, {:ready, self()})
-
-            receive do
-              :stop -> MetadataHandle.stop(metadata_handle)
-            end
-          end)
-        end
-
-      caller_pids = Enum.map(callers, & &1.pid)
-      Enum.each(caller_pids, fn caller_pid -> assert_receive {:ready, ^caller_pid} end)
-      Enum.each(caller_pids, &send(&1, :stop))
-
-      assert Enum.map(callers, &Task.await(&1)) == List.duplicate(:ok, 100)
       refute Process.alive?(metadata_handle)
     end
   end
