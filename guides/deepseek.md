@@ -4,10 +4,12 @@ Use DeepSeek AI models through their OpenAI-compatible API.
 
 ## Overview
 
-DeepSeek provides powerful language models including:
+DeepSeek provides language and reasoning models in the LLMDB catalog:
 
-- **deepseek-chat** - General purpose conversational model
-- **deepseek-reasoner** - Reasoning and problem-solving capabilities
+- **deepseek-flash** - DeepSeek V4.1 Flash (fast reasoning with lower latency)
+- **deepseek-v4-pro** - DeepSeek V4 Pro (reasoning model with thinking support)
+- **deepseek-v4-flash** - DeepSeek V4 Flash
+- **deepseek-v4-flash-vision-exp** - DeepSeek V4 Flash Vision Exp (multimodal)
 
 ## Prerequisites
 
@@ -24,27 +26,19 @@ DeepSeek provides powerful language models including:
 
 ### Basic Generation
 
-Since DeepSeek models are not yet in the LLMDB catalog, use an inline model spec:
-
 ```elixir
-# Using inline model spec (recommended)
-{:ok, response} = ReqLLM.generate_text(
-  %{provider: :deepseek, id: "deepseek-chat"},
-  "Hello, how are you?"
-)
+{:ok, response} = ReqLLM.generate_text("deepseek:deepseek-flash", "Hello, how are you?")
 
 # Or normalize first
-model = ReqLLM.model!(%{provider: :deepseek, id: "deepseek-chat"})
+model = ReqLLM.model!("deepseek:deepseek-flash")
 {:ok, response} = ReqLLM.generate_text(model, "Hello!")
 ```
 
 ### Code Generation
 
 ```elixir
-model = ReqLLM.model!(%{provider: :deepseek, id: "deepseek-reasoner"})
-
 {:ok, response} = ReqLLM.generate_text(
-  model,
+  "deepseek:deepseek-v4-pro",
   "Write a Python function to calculate fibonacci numbers",
   temperature: 0.2,
   max_tokens: 2000
@@ -54,9 +48,7 @@ model = ReqLLM.model!(%{provider: :deepseek, id: "deepseek-reasoner"})
 ### Streaming
 
 ```elixir
-model = ReqLLM.model!(%{provider: :deepseek, id: "deepseek-chat"})
-
-{:ok, stream} = ReqLLM.stream_text(model, "Tell me a story about space exploration")
+{:ok, stream} = ReqLLM.stream_text("deepseek:deepseek-flash", "Tell me a story about space exploration")
 
 for chunk <- stream do
   IO.write(chunk.text || "")
@@ -71,9 +63,50 @@ context = ReqLLM.Context.new([
   ReqLLM.Context.user("How do I parse JSON in Elixir?")
 ])
 
-model = ReqLLM.model!(%{provider: :deepseek, id: "deepseek-reasoner"})
+{:ok, response} = ReqLLM.generate_text("deepseek:deepseek-v4-pro", context)
+```
 
-{:ok, response} = ReqLLM.generate_text(model, context)
+## Thinking Mode & Reasoning Effort
+
+DeepSeek models support thinking mode and `reasoning_effort` configuration.
+
+### Thinking Mode
+
+Use `provider_options: [thinking: ...]` to explicitly enable or disable thinking mode:
+
+```elixir
+# Enable thinking mode (default for reasoning models)
+{:ok, response} = ReqLLM.generate_text(
+  "deepseek:deepseek-v4-pro",
+  "Solve this complex problem",
+  reasoning_effort: :high,
+  provider_options: [thinking: %{type: "enabled"}]
+)
+
+# Disable thinking mode
+{:ok, response} = ReqLLM.generate_text(
+  "deepseek:deepseek-v4-pro",
+  "Quick question",
+  provider_options: [thinking: %{type: "disabled"}]
+)
+```
+
+### Reasoning Effort
+
+The `reasoning_effort` option controls reasoning depth. DeepSeek supports `"none"`, `"low"`, `"high"`, and `"max"` levels, and ReqLLM maps standard effort atoms as follows:
+
+- `:none` → `"none"`
+- `:minimal`, `:low` → `"low"`
+- `:medium`, `:high`, `:xhigh` → `"high"`
+- `:max`, `:ultra` → `"max"`
+- `:default` → omitted (uses the API default)
+
+```elixir
+{:ok, response} = ReqLLM.generate_text(
+  "deepseek:deepseek-v4-pro",
+  "Complex reasoning task",
+  reasoning_effort: :max
+)
 ```
 
 ## Helper Module
@@ -83,18 +116,15 @@ For convenience, create a wrapper module:
 ```elixir
 defmodule MyApp.DeepSeek do
   def chat(prompt, opts \\ []) do
-    model = ReqLLM.model!(%{provider: :deepseek, id: "deepseek-chat"})
-    ReqLLM.generate_text(model, prompt, opts)
+    ReqLLM.generate_text("deepseek:deepseek-flash", prompt, opts)
   end
 
   def think(prompt, opts \\ []) do
-    model = ReqLLM.model!(%{provider: :deepseek, id: "deepseek-reasoner"})
-    ReqLLM.generate_text(model, prompt, Keyword.merge([temperature: 0.2], opts))
+    ReqLLM.generate_text("deepseek:deepseek-v4-pro", prompt, Keyword.merge([temperature: 0.2], opts))
   end
 
   def stream_chat(prompt, opts \\ []) do
-    model = ReqLLM.model!(%{provider: :deepseek, id: "deepseek-chat"})
-    ReqLLM.stream_text(model, prompt, opts)
+    ReqLLM.stream_text("deepseek:deepseek-flash", prompt, opts)
   end
 end
 
@@ -113,7 +143,7 @@ MyApp.DeepSeek.think("Write a React component for a todo list")
 
 ```elixir
 ReqLLM.generate_text(
-  %{provider: :deepseek, id: "deepseek-chat"},
+  "deepseek:deepseek-flash",
   "Hello!",
   api_key: "sk-..."
 )
@@ -123,26 +153,30 @@ ReqLLM.generate_text(
 
 | Model | Use Case | Context Window |
 |-------|----------|----------------|
-| `deepseek-chat` | General conversation, Q&A | 64K tokens |
-| `deepseek-reasoner` | Complex reasoning tasks | 64K tokens |
+| `deepseek-flash` | DeepSeek V4.1 Flash — fast reasoning & general tasks | 1M tokens |
+| `deepseek-v4-pro` | DeepSeek V4 Pro — complex reasoning with thinking support | 1M tokens |
+| `deepseek-v4-flash` | DeepSeek V4 Flash | 1M tokens |
+| `deepseek-v4-flash-vision-exp` | DeepSeek V4 Flash Vision Exp (multimodal) | 1M tokens |
 
-Check https://platform.deepseek.com/docs for the latest model information.
+Check https://api-docs.deepseek.com/ and [LLM Catalog (DeepSeek)](https://llmcatalog.dev/provider/deepseek) for the latest model IDs, pricing, and capabilities.
 
 ## Troubleshooting
 
-### `{:error, :not_found}` when using string spec
+### `"Using unverified model"` warning for unlisted model IDs
 
-DeepSeek models are not yet in the LLMDB registry. Use an inline model spec instead:
+All active DeepSeek models listed above are in the LLMDB catalog and work directly as `"deepseek:<model_id>"` string specs. If you target an older or unlisted model ID not present in your local LLMDB catalog, ReqLLM still resolves it via fallback and logs an unverified-model warning.
+
+To suppress the warning for unlisted models, use an inline model spec or disable unverified-model warnings globally:
 
 ```elixir
-# ❌ Won't work (model not in LLMDB)
-ReqLLM.generate_text("deepseek:deepseek-chat", "Hello!")
-
-# ✅ Works (inline model spec)
+# Option 1: Inline model spec
 ReqLLM.generate_text(
-  %{provider: :deepseek, id: "deepseek-chat"},
+  %{provider: :deepseek, id: "your-model-id"},
   "Hello!"
 )
+
+# Option 2: Disable globally in config/config.exs
+config :req_llm, warn_unverified_models: false
 ```
 
 ### Authentication Errors
@@ -160,5 +194,7 @@ DeepSeek API has rate limits. If you encounter rate limiting:
 ## Resources
 
 - [DeepSeek Platform](https://platform.deepseek.com/)
-- [DeepSeek API Documentation](https://platform.deepseek.com/docs)
+- [DeepSeek API Documentation](https://api-docs.deepseek.com/)
+- [DeepSeek Thinking Mode Guide](https://api-docs.deepseek.com/guides/thinking_mode)
+- [LLM Catalog: DeepSeek](https://llmcatalog.dev/provider/deepseek)
 - [Model Specs Guide](model-specs.md) - For more on inline model specifications
