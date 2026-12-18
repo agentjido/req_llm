@@ -20,7 +20,10 @@ defmodule ReqLLM.Providers.Google do
   - `google_thinking_budget` - Thinking token budget for Gemini 2.5 models (cannot be combined with `google_thinking_level`)
   - `google_include_thoughts` - Whether chat requests ask for thought summaries (default: `true`)
   - `google_api` - Select Google API surface (`:generate_content` or `:interactions`). Defaults to `:generate_content` unless Interactions-only options (such as `previous_interaction_id`, `store`, `agent`, or `background`) are set.
-  - `google_thinking_level` - Thinking level for Gemini 3+ models (`:minimal`, `:low`, `:medium`, `:high`, and `:xhigh` on supported Gemini 4 Hydrogen models). Cannot be combined with `google_thinking_budget`
+  - `google_thinking_level` - Set the thinking level for Gemini 3 and later.
+    Gemini Helium (`gemini-helium`) supports `:minimal`, `:low`, `:medium`, `:high`, and `:xhigh`.
+    Gemini 4 Hydrogen supports the same levels except `:minimal`.
+    Do not combine this option with `google_thinking_budget`.
   - `cached_content` - Reference to cached content for 90% cost savings (see Context Caching below)
   - `google_cache_control` - Use `%{mode: "OFF"}` to disable cache writes for one request.
     Google can still read cached prefixes. Set this option on each applicable turn,
@@ -128,6 +131,8 @@ defmodule ReqLLM.Providers.Google do
   require Logger
 
   @thinking_level_ranks %{minimal: 0, low: 1, medium: 2, high: 3, xhigh: 4}
+
+  @unnumbered_gemini_models [{"gemini-helium", 4}]
 
   @provider_schema [
     google_api_version: [
@@ -1296,6 +1301,7 @@ defmodule ReqLLM.Providers.Google do
 
     cond do
       model_name_matches?(model_name, "gemini-4-hydrogen") -> [:low, :medium, :high, :xhigh]
+      model_name_matches?(model_name, "gemini-helium") -> [:minimal, :low, :medium, :high, :xhigh]
       model_name_matches?(model_name, "gemini-4-carbon") -> [:low, :medium, :high]
       model_name_matches?(model_name, "gemini-4-argon") -> [:low, :medium, :high]
       model_name_matches?(model_name, "gemini-3.8-flash") -> [:low, :medium, :high]
@@ -1969,12 +1975,7 @@ defmodule ReqLLM.Providers.Google do
     |> Enum.any?(&known_pre_gemini_4?/1)
   end
 
-  defp known_pre_gemini_4?(id) when is_binary(id) do
-    case Regex.run(~r/^gemini-(\d+)/, google_model_name(id)) do
-      [_, major] -> String.to_integer(major) < 4
-      _ -> false
-    end
-  end
+  defp known_pre_gemini_4?(id) when is_binary(id), do: gemini_major_version_below?(id, 4)
 
   defp known_pre_gemini_4?(_), do: false
 
@@ -1983,12 +1984,7 @@ defmodule ReqLLM.Providers.Google do
     |> Enum.any?(&legacy_gemini_version?/1)
   end
 
-  defp legacy_gemini_version?(id) when is_binary(id) do
-    case Regex.run(~r/^gemini-(\d+)/, google_model_name(id)) do
-      [_, major] -> String.to_integer(major) < 3
-      _ -> false
-    end
-  end
+  defp legacy_gemini_version?(id) when is_binary(id), do: gemini_major_version_below?(id, 3)
 
   defp legacy_gemini_version?(_), do: false
 
@@ -1997,12 +1993,7 @@ defmodule ReqLLM.Providers.Google do
     |> Enum.any?(&gemini_3_family?/1)
   end
 
-  defp gemini_3_family?(id) when is_binary(id) do
-    case Regex.run(~r/^gemini-(\d+)/, google_model_name(id)) do
-      [_, major] -> String.to_integer(major) == 3
-      _ -> false
-    end
-  end
+  defp gemini_3_family?(id) when is_binary(id), do: gemini_major_version(id) == 3
 
   defp gemini_3_family?(_), do: false
 
@@ -2014,17 +2005,12 @@ defmodule ReqLLM.Providers.Google do
   defp modern_gemini_parameters?(id) when is_binary(id) do
     name = google_model_name(id)
 
-    case Regex.run(~r/^gemini-(\d+)(?:\.(\d+))?/, name) do
-      [_, major, minor] ->
-        String.to_integer(major) > 3 or
-          (String.to_integer(major) == 3 and String.to_integer(minor) >= 6) or
-          model_name_matches?(name, "gemini-3.5-flash-lite")
+    case Regex.run(~r/^gemini-3\.(\d+)/, name) do
+      [_, minor] ->
+        String.to_integer(minor) >= 6 or model_name_matches?(name, "gemini-3.5-flash-lite")
 
-      [_, major] ->
-        String.to_integer(major) > 3
-
-      _ ->
-        false
+      nil ->
+        gemini_major_version_at_least?(name, 4)
     end
   end
 
@@ -2035,14 +2021,38 @@ defmodule ReqLLM.Providers.Google do
     |> Enum.any?(&gemini_3_or_later?/1)
   end
 
-  defp gemini_3_or_later?(id) when is_binary(id) do
-    case Regex.run(~r/^gemini-(\d+)/, google_model_name(id)) do
-      [_, major] -> String.to_integer(major) >= 3
-      _ -> false
+  defp gemini_3_or_later?(id) when is_binary(id), do: gemini_major_version_at_least?(id, 3)
+
+  defp gemini_3_or_later?(_), do: false
+
+  defp gemini_major_version_at_least?(id, major) do
+    case gemini_major_version(id) do
+      nil -> false
+      version -> version >= major
     end
   end
 
-  defp gemini_3_or_later?(_), do: false
+  defp gemini_major_version_below?(id, major) do
+    case gemini_major_version(id) do
+      nil -> false
+      version -> version < major
+    end
+  end
+
+  defp gemini_major_version(id) do
+    name = google_model_name(id)
+
+    case Regex.run(~r/^gemini-(\d+)/, name) do
+      [_, major] -> String.to_integer(major)
+      nil -> unnumbered_gemini_major_version(name)
+    end
+  end
+
+  defp unnumbered_gemini_major_version(name) do
+    Enum.find_value(@unnumbered_gemini_models, fn {base_name, major} ->
+      if model_name_matches?(name, base_name), do: major
+    end)
+  end
 
   defp json_schema_supported?(model_name) when is_binary(model_name) do
     String.starts_with?(model_name, "gemini-2.5-") or model_name == "gemini-2.5" or

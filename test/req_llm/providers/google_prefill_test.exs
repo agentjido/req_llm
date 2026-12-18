@@ -142,7 +142,8 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
             "gemini-3.5-flash-lite",
             "gemini-3.6-flash",
             "gemini-3.7-flash",
-            "gemini-4-argon"
+            "gemini-4-argon",
+            "gemini-helium"
           ] do
         test "rejects prefill for #{model_id}", state do
           model = %LLMDB.Model{id: unquote(model_id), provider: state.model.provider}

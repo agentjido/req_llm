@@ -292,7 +292,7 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
 
     # A Zoi schema's JSON carries "$schema", which Vertex rejects inside the
     # legacy responseSchema: "Unknown name \"$schema\" at 'generation_config.response_schema'".
-    for model <- ["gemini-4-argon", "gemini-4-hydrogen"] do
+    for model <- ["gemini-4-argon", "gemini-4-hydrogen", "gemini-helium"] do
       test "encode_object_body uses responseJsonSchema for #{model}" do
         context = context_fixture()
 
