@@ -30,19 +30,16 @@ defmodule ReqLLM.ProviderTest.ComprehensiveAssertions do
     assert String.trim(Response.text(response)) =~ ~r/\Asum\s*=\s*5\z/i
   end
 
-  def assert_limited(response, limit, expected \\ :length) do
+  def assert_limited(response, limit) do
     assert Response.tool_calls(response) == []
-    assert response.finish_reason == expected
+    assert response.finish_reason == :length
     assert %{output_tokens: output} = response.usage
     assert is_integer(limit) and limit > 0
     assert is_integer(output) and output > 0
     assert output <= limit
     text = ReqLLM.Test.Helpers.combined_content(response) |> String.trim()
 
-    case expected do
-      :length -> assert text != "" or Response.reasoning_tokens(response) > 0
-      :stop -> assert output < limit and String.length(text) >= 150
-    end
+    assert text != "" or Response.reasoning_tokens(response) > 0
   end
 
   def assert_reasoning(response, answer) do

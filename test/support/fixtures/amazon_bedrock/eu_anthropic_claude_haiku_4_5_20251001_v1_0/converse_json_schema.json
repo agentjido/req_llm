@@ -1,11 +1,11 @@
 {
-  "captured_at": "2026-10-16T16:20:10.128347Z",
-  "model_spec": "amazon_bedrock:eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "format": "reqllm-wire-2",
   "provider": "amazon_bedrock",
+  "model_spec": "amazon_bedrock:eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "captured_at": "2026-10-16T16:20:10.128347Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "eyJpbmZlcmVuY2VDb25maWciOnsibWF4VG9rZW5zIjoyNTZ9LCJtZXNzYWdlcyI6W3siY29udGVudCI6W3sidGV4dCI6IkRlc2NyaWJlIEx5b24gd2l0aCB0aHJlZSBsYW5kbWFya3MuIn1dLCJyb2xlIjoidXNlciJ9XSwib3V0cHV0Q29uZmlnIjp7InRleHRGb3JtYXQiOnsic3RydWN0dXJlIjp7Impzb25TY2hlbWEiOnsic2NoZW1hIjoie1wiYWRkaXRpb25hbFByb3BlcnRpZXNcIjpmYWxzZSxcInByb3BlcnRpZXNcIjp7XCJuYW1lXCI6e1widHlwZVwiOlwic3RyaW5nXCJ9LFwiY291bnRyeVwiOntcInR5cGVcIjpcInN0cmluZ1wifSxcImxhbmRtYXJrc1wiOntcIml0ZW1zXCI6e1widHlwZVwiOlwic3RyaW5nXCJ9LFwidHlwZVwiOlwiYXJyYXlcIn19LFwicmVxdWlyZWRcIjpbXCJuYW1lXCIsXCJjb3VudHJ5XCIsXCJsYW5kbWFya3NcIl0sXCJ0eXBlXCI6XCJvYmplY3RcIn0ifX0sInR5cGUiOiJqc29uX3NjaGVtYSJ9fX0="
-    },
     "canonical_json": {
       "inferenceConfig": {
         "maxTokens": 256
@@ -32,74 +32,20 @@
       }
     },
     "headers": {
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "host": [
-        "bedrock-runtime.eu-west-1.amazonaws.com"
-      ],
-      "user-agent": [
-        "req/0.7.5"
-      ],
-      "x-amz-content-sha256": [
-        "60500ad0e627c84bee63d35013cfe34c49cf1298318b63c7cc6caf5a75178d1a"
-      ],
-      "x-amz-date": [
-        "20261016T162009Z"
-      ],
-      "x-amz-security-token": [
-        "[REDACTED:x-amz-security-token]"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://bedrock-runtime.eu-west-1.amazonaws.com/model/eu.anthropic.claude-haiku-4-5-20251001-v1:0/converse"
   },
   "response": {
-    "body": {
-      "metrics": {
-        "latencyMs": 965
-      },
-      "output": {
-        "message": {
-          "content": [
-            {
-              "text": "{\"name\": \"Lyon\", \"country\": \"France\", \"landmarks\": [\"Basilica of Notre-Dame de Fourvière\", \"Roman Theatres of Fourvière\", \"Confluence Museum\"]}"
-            }
-          ],
-          "role": "assistant"
-        }
-      },
-      "stopReason": "end_turn",
-      "usage": {
-        "cacheReadInputTokenCount": 0,
-        "cacheReadInputTokens": 0,
-        "cacheWriteInputTokenCount": 0,
-        "cacheWriteInputTokens": 0,
-        "inputTokens": 216,
-        "outputTokens": 49,
-        "serverToolUsage": {},
-        "totalTokens": 265
-      }
-    },
+    "raw": "{\"metrics\":{\"latencyMs\":965},\"output\":{\"message\":{\"content\":[{\"text\":\"{\\\"name\\\": \\\"Lyon\\\", \\\"country\\\": \\\"France\\\", \\\"landmarks\\\": [\\\"Basilica of Notre-Dame de Fourvière\\\", \\\"Roman Theatres of Fourvière\\\", \\\"Confluence Museum\\\"]}\"}],\"role\":\"assistant\"}},\"stopReason\":\"end_turn\",\"usage\":{\"cacheReadInputTokenCount\":0,\"cacheReadInputTokens\":0,\"cacheWriteInputTokenCount\":0,\"cacheWriteInputTokens\":0,\"inputTokens\":216,\"outputTokens\":49,\"serverToolUsage\":{},\"totalTokens\":265}}",
+    "sha256": "f2cdd28d125863d0892b92ee98ba2579769259fbda061585bc20105988e505f4",
+    "status": 200,
     "headers": {
-      "connection": [
-        "keep-alive"
-      ],
-      "content-length": [
-        "475"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 16 Oct 2026 16:20:10 GMT"
-      ],
-      "x-amzn-requestid": [
-        "8a7c38b4-0fec-4526-96fb-579b7222268b"
-      ]
+      "content-type": "application/json"
     },
-    "status": 200
-  },
-  "streaming": false
+    "lengths": [
+      475
+    ]
+  }
 }

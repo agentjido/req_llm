@@ -22,13 +22,15 @@ defmodule ReqLLM.Coverage.GoogleVertexGemini.LabelsTest do
   @moduletag provider: "google_vertex"
   @moduletag timeout: 180_000
 
-  @provider :google_vertex
-
   # Scope to Gemini models on Vertex AI. Claude-on-Vertex uses a different
   # formatter/endpoint and is out of scope for this feature PR.
-  @models @provider
-          |> ModelMatrix.models_for_provider(operation: :text)
-          |> Enum.filter(&String.contains?(&1, "gemini"))
+  @models if System.get_env("REQ_LLM_MODELS"),
+            do:
+              Enum.filter(
+                ModelMatrix.models_for_provider(:google_vertex, operation: :text),
+                &String.contains?(&1, "gemini")
+              ),
+            else: ["google_vertex:gemini-2.5-flash"]
 
   for model_spec <- @models do
     @model_spec model_spec
@@ -46,7 +48,7 @@ defmodule ReqLLM.Coverage.GoogleVertexGemini.LabelsTest do
 
         opts =
           ReqLLM.Test.Helpers.fixture_opts(
-            @provider,
+            :google_vertex,
             ReqLLM.Test.CompatibilityScenario.fixture!(:labels_basic),
             provider_options: [labels: labels]
           )

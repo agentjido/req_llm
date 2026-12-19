@@ -488,7 +488,9 @@ defmodule ReqLLM.StreamServer do
   def handle_call({:start_stream, plan, context}, _from, state) do
     opts = plan.options
     defer_events? = Keyword.get(opts, :defer_http_events_until_telemetry?, false)
-    streamer_opts = Keyword.delete(opts, :defer_http_events_until_telemetry?)
+
+    streamer_opts =
+      Keyword.drop(opts, [:defer_http_events_until_telemetry?, :completion_cleanup_after])
 
     case start_transport(plan, context, streamer_opts, self()) do
       {:ok, task_pid, cancel, http_context, canonical_json} ->

@@ -13,7 +13,7 @@ defmodule ReqLLM.Test.Wire do
   @private ~r/(?:bearer\s+\S+|[?&](?:key|api[_-]?key|xi?-api-key|x-goog-api-key|token|x-amz-signature|signature|sig|access_token)=|"(?:authorization|api[_-]?key|xi?-api-key|x-goog-api-key|access_token|client_secret|cookie|set-cookie)"\s*:)/i
 
   def enabled? do
-    System.get_env("REQ_LLM_FIXTURE_FORMAT") == "wire" and
+    System.get_env("REQ_LLM_FIXTURE_FORMAT", "wire") == "wire" and
       System.get_env("REQ_LLM_BILLING_RUN") in [nil, ""]
   end
 

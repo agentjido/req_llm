@@ -31,6 +31,8 @@ defmodule ReqLLM.ProviderTest.Speech do
         @model_spec model_spec
 
         describe "#{model_spec}" do
+          if model_spec == "elevenlabs:eleven_flash_v2_5", do: @describetag(:architecture)
+
           @tag category: :speech
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:speech_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()

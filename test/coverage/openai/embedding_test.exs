@@ -12,6 +12,7 @@ defmodule ReqLLM.Coverage.OpenAI.EmbeddingTest do
   @tag ReqLLM.Test.CompatibilityScenario.tag!(:embed_basic)
   @tag model: "text-embedding-3-small"
   @tag :fixture_reuse
+  @tag :architecture
   test "return_usage includes cost fields" do
     {:ok, %{usage: usage}} =
       ReqLLM.embed(

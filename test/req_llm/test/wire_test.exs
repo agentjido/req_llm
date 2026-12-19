@@ -188,6 +188,15 @@ defmodule ReqLLM.Test.WireTest do
     end
   end
 
+  test "normal model recording requires a separate staging directory" do
+    System.put_env("REQ_LLM_FIXTURES_MODE", "record")
+    assert Wire.enabled?()
+
+    assert_raise RuntimeError, ~r/separate REQ_LLM_FIXTURE_RECORD_ROOT/, fn ->
+      ReqLLM.Test.Fixtures.capture_path(@model, fixture: "wire_text")
+    end
+  end
+
   test "video capture removes expiring links before writing" do
     body = ~s({"task":{"content":{"url":"https://host/media?sig=secret"}}})
     assert {safe, ["/task/content/url"]} = ReqLLM.Test.VideoFixture.sanitize(body)
@@ -355,6 +364,7 @@ defmodule ReqLLM.Test.WireTest do
     assert Jason.decode!(File.read!(path)) == %{"ok" => true}
   end
 
+  @tag :architecture
   test "an HTTP/2 session keeps unsigned binary frames ordered" do
     alias ReqLLM.Bedrock.BidiStream
     model = "amazon_bedrock:amazon.nova-sonic-v1:0"
@@ -378,6 +388,7 @@ defmodule ReqLLM.Test.WireTest do
     end
   end
 
+  @tag :architecture
   test "Nova Sonic plays a split frame only after the matching audio input" do
     alias ReqLLM.Bedrock.{BidiStream, NovaSonic}
     alias ReqLLM.Test.BedrockFixture
@@ -409,6 +420,7 @@ defmodule ReqLLM.Test.WireTest do
     end
   end
 
+  @tag :architecture
   test "canonical streams retain the terminal chunk and usage" do
     chunks = [
       StreamChunk.text("abc"),
@@ -419,6 +431,7 @@ defmodule ReqLLM.Test.WireTest do
     assert ^chunks = WireSession.replay_chunks(doc, "local:test")
   end
 
+  @tag :architecture
   test "a stream cannot silently drop an error or change metadata types" do
     assert_raise FunctionClauseError, fn ->
       WireSession.chunks("local:test", [StreamChunk.text("partial"), {:error, :timeout}])
@@ -430,6 +443,7 @@ defmodule ReqLLM.Test.WireTest do
   end
 
   @tag :tmp_dir
+  @tag :architecture
   test "a local Responses socket replays the original text frames", %{tmp_dir: root} do
     model = "openai:gpt-4o-mini"
     path = ReqLLM.Test.FixturePath.file_under(root, ReqLLM.model!(model), "turn")
@@ -456,22 +470,33 @@ defmodule ReqLLM.Test.WireTest do
   end
 
   test "checked-in fixtures contain valid JSON and wire recordings match their paths" do
-    root = ReqLLM.Test.FixturePath.root()
+    roots = [
+      ReqLLM.Test.FixturePath.root(),
+      Path.expand("../../support/rejected_fixtures", __DIR__)
+    ]
 
-    for path <- Path.wildcard(Path.join(root, "**/*.json")) do
-      validate_file!(path)
+    contracts =
+      ~w(amazon_bedrock/batch/control_plane.json aws_sts/assume_role.json openai/background/responses.json)
+
+    for root <- roots,
+        path <- Path.wildcard(Path.join(root, "**/*.json")),
+        Path.relative_to(path, root) not in contracts do
+      validate_file!(path, root)
     end
   end
 
-  defp validate_file!(path) do
+  defp validate_file!(path, root) do
     doc = path |> File.read!() |> Jason.decode!()
 
-    for %{"format" => "reqllm-wire-2"} = item <- List.wrap(doc) do
+    [_ | _] = items = List.wrap(doc)
+
+    for item <- items do
+      %{"format" => "reqllm-wire-2"} = item
       %{"model_spec" => spec, "transport" => transport} = item
       [provider, id] = String.split(spec, ":", parts: 2)
 
       directory =
-        Path.join([ReqLLM.Test.FixturePath.root(), provider, ReqLLM.Test.FixturePath.slug(id)])
+        Path.join([root, provider, ReqLLM.Test.FixturePath.slug(id)])
 
       true = Path.dirname(path) == directory
 

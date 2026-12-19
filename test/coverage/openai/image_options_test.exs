@@ -54,8 +54,8 @@ defmodule ReqLLM.Coverage.OpenAI.ImageOptionsTest do
         assert part.type == :image
         assert part.media_type == "image/png"
 
-        assert <<@png_signature, _length::32, "IHDR", _width::32, _height::32, _bit_depth,
-                 color_type, _rest::binary>> = part.data
+        assert <<@png_signature, 13::32, "IHDR", 1024::32, 1024::32, _bit_depth, color_type,
+                 _rest::binary>> = part.data
 
         assert color_type in @png_color_types_with_alpha
 

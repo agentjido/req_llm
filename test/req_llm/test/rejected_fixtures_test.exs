@@ -1,5 +1,6 @@
 defmodule ReqLLM.Test.RejectedFixturesTest do
   use ExUnit.Case, async: false
+  @moduletag :architecture
 
   alias ReqLLM.ProviderTest.Comprehensive
   alias ReqLLM.Test.Env

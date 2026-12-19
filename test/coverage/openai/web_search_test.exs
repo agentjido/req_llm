@@ -9,11 +9,15 @@ defmodule ReqLLM.Coverage.OpenAI.WebSearchTest do
 
   @model_spec "openai:gpt-5-mini"
 
-  # Chat Completions serves web search only on `*-search-preview` models, and
+  # Chat Completions serves web search on search models, and
   # enables it through the `web_search_options` body field rather than a tool.
   # This is the surface that returns citations in the nested `url_citation`
   # shape, so it proves normalization against real payloads.
-  @chat_model_spec %{provider: :openai, id: "gpt-4o-mini-search-preview"}
+  @chat_model_spec %{
+    provider: :openai,
+    id: "gpt-5-search-api",
+    extra: %{wire: %{protocol: "openai_chat"}}
+  }
 
   @tag ReqLLM.Test.CompatibilityScenario.tag!(:web_search_basic)
   @tag model: "gpt-5-mini"
@@ -72,7 +76,7 @@ defmodule ReqLLM.Coverage.OpenAI.WebSearchTest do
     assert is_binary(url)
   end
 
-  @tag model: "gpt-4o-mini-search-preview"
+  @tag model: "gpt-5-search-api"
   test "chat completions web search normalizes nested citations" do
     opts =
       fixture_opts("web_search_chat_completions", web_search_options: %{})
@@ -97,7 +101,7 @@ defmodule ReqLLM.Coverage.OpenAI.WebSearchTest do
     assert response.provider_meta["annotations"] == annotations
   end
 
-  @tag model: "gpt-4o-mini-search-preview"
+  @tag model: "gpt-5-search-api"
   test "chat completions web search accumulates citations while streaming" do
     opts =
       fixture_opts("web_search_chat_completions_streaming",

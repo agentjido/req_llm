@@ -20,8 +20,9 @@ defmodule ReqLLM.Coverage.Google.GroundingTest do
   @moduletag provider: "google"
   @moduletag timeout: 180_000
 
-  @provider :google
-  @models ModelMatrix.models_for_provider(@provider, operation: :text)
+  @models if System.get_env("REQ_LLM_MODELS"),
+            do: ModelMatrix.models_for_provider(:google, operation: :text),
+            else: ["google:gemini-3-flash-preview"]
 
   for model_spec <- @models do
     @model_spec model_spec

@@ -324,9 +324,23 @@ config :logger, :console,
   format: "$time $metadata[$level] $message\n",
   metadata: [:req_llm, :component]
 
+# The text suite runs all applicable scenarios unless an entry lists a smaller sample.
+text_sample = %{
+  "anthropic:claude-haiku-4-5-20251001" => :all,
+  "google:gemini-3.5-flash-lite" => :all,
+  "openai:gpt-6-luna" => :all,
+  "openai:chat-latest" => [:basic, :streaming],
+  "amazon_bedrock:cohere.command-r-plus-v1:0" => [:basic, :streaming],
+  "azure:claude-haiku-4-5" => [:streaming, :object_streaming],
+  "llmapi:gpt-4o-mini" => [:basic, :streaming]
+}
+
+config :req_llm, :sample_text_models, Map.keys(text_sample)
+config :req_llm, :sample_text_scenarios, text_sample
+
 config :req_llm,
        :sample_evaluate_models,
-       ~w(openrouter:typesafe/jev-1.13 openrouter:~typesafe/jev-latest openai:gpt-6-luna google:gemini-decision-1)
+       ~w(openrouter:typesafe/jev-1.13 openai:gpt-6-luna google:gemini-decision-1)
 
 config :req_llm, :sample_embedding_models, ~w(
     openai:text-embedding-3-small
@@ -335,15 +349,13 @@ config :req_llm, :sample_embedding_models, ~w(
     amazon_bedrock:cohere.embed-english-v3
   )
 config :req_llm, :sample_image_models, ~w(
-    openai:gpt-image-1.5
+    openai:gpt-image-2.5-sunburst
     google:gemini-2.5-flash-image
     azure:gpt-image-2
+    xai:grok-imagine-image
   )
-config :req_llm, :sample_video_models, Enum.map(video_ids, &"minimax:#{&1}")
-config :req_llm, :sample_speech_models, ~w(
-    openai:tts-1
-    elevenlabs:eleven_multilingual_v2
-  )
+config :req_llm, :sample_video_models, ["minimax:MiniMax-H3"]
+config :req_llm, :sample_speech_models, ~w(openai:tts-1 elevenlabs:eleven_flash_v2_5)
 config :req_llm, :sample_transcription_models, ~w(
     openai:whisper-1
     elevenlabs:scribe_v2
@@ -351,17 +363,8 @@ config :req_llm, :sample_transcription_models, ~w(
     openrouter:openai/gpt-4o-mini-transcribe
     openrouter:elevenlabs/scribe-v2
   )
-config :req_llm, :sample_rerank_models, ~w(
-    cohere:rerank-v3.5
-  )
+config :req_llm, :sample_rerank_models, ["cohere:rerank-v3.5"]
 config :req_llm, :sample_ocr_models, []
-config :req_llm, :sample_text_models, ~w(
-    anthropic:claude-3-5-haiku-20241022
-    anthropic:claude-haiku-4-5
-    openai:gpt-4o-mini
-    llmapi:gpt-4o-mini
-    google:gemini-3-flash-preview
-  )
 config :req_llm, :test_sample_per_provider, 1
 
 config :req_llm,

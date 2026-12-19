@@ -1,0 +1,44 @@
+{
+  "captured_at": "2026-12-19T18:46:12.408729Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5-search-api",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "messages": [
+        {
+          "content": "Use web search to find one recent AI model announcement and cite the source.",
+          "role": "user"
+        }
+      ],
+      "model": "gpt-5-search-api",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "web_search_options": {}
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "lengths": [
+      495,
+      829,
+      617,
+      1028,
+      2333,
+      14
+    ],
+    "raw": "data: {\"id\":\"chatcmpl-a19eb812-949f-4e03-ba14-074bd6d0ed2d\",\"object\":\"chat.completion.chunk\",\"created\":1797705971,\"model\":\"gpt-5-search-api-2025-10-14\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Here’s a recent AI model announcement:\\n\\nOpenAI introduced **GPT-6.3 Astra** on December 11, 2026. It’s now the company’s flagship model, designed\",\"refusal\":null},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"EHUX9\"}\n\ndata: {\"id\":\"chatcmpl-0c40667a-08ed-4cd3-a02a-79bfcee614e9\",\"object\":\"chat.completion.chunk\",\"created\":1797705971,\"model\":\"gpt-5-search-api-2025-10-14\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\" for “demanding work such as coding, analysis, and research.”([help.openai.com](https://help.openai.com/en/articles/9624314-model-release-notes?utm_source=openai))\\n\\nSome key highlights of GPT-6.3 Astra:\\n- It natively handles audio and video, letting it process sound and motion directly as tokens rather than relying on transcripts or still images.([macrumors.com](https://www.macrumors.com/2026/12/11/openai-gpt-6-3-astra/?trk=article-ssr-frontend-pulse_x-social-details_comments-action_comment-text&utm_source=openai)\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"\"}\n\ndata: {\"id\":\"chatcmpl-bc59acad-8c86-4bb8-b4d0-1d432a709fe4\",\"object\":\"chat.completion.chunk\",\"created\":1797705971,\"model\":\"gpt-5-search-api-2025-10-14\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\")  \\n- It has improved performance on complex engineering tasks, creative domains like design and entertainment, and financial modeling.([macrumors.com](https://www.macrumors.com/2026/12/11/openai-gpt-6-3-astra/?trk=article-ssr-frontend-pulse_x-social-details_comments-action_comment-text&utm_source=openai)\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"OQx8w70\"}\n\ndata: {\"id\":\"chatcmpl-521f1e64-bceb-469a-94a5-d8ef5b500a0c\",\"object\":\"chat.completion.chunk\",\"created\":1797705971,\"model\":\"gpt-5-search-api-2025-10-14\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\")  \\n- It’s positioned to offer a lower cost per task compared to previous models (including GPT-6.2 Astra), while maintaining strong benchmark results.\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"0S\"}\n\ndata: {\"id\":\"chatcmpl-d680c7bc-814c-4155-8c7c-8c34d93e1d0b\",\"object\":\"chat.completion.chunk\",\"created\":1797705971,\"model\":\"gpt-5-search-api-2025-10-14\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\"([macrumors.com](https://www.macrumors.com/2026/12/11/openai-gpt-6-3-astra/?trk=article-ssr-frontend-pulse_x-social-details_comments-action_comment-text&utm_source=openai))  \\n\\nIf you want, I can pull up another recent model announcement for comparison or go\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"xhGnBzZ\"}\n\ndata: {\"id\":\"chatcmpl-aa713459-a8b8-4771-9bef-d09177934175\",\"object\":\"chat.completion.chunk\",\"created\":1797705971,\"model\":\"gpt-5-search-api-2025-10-14\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\" into details of GPT-6.3 Astra’s capabilities.\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"JXEzpNKTlTT3\"}\n\ndata: {\"id\":\"chatcmpl-5518a910-d798-4eb0-a1b0-09567341aa9d\",\"object\":\"chat.completion.chunk\",\"created\":1797705972,\"model\":\"gpt-5-search-api-2025-10-14\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"annotations\":[{\"type\":\"url_citation\",\"url_citation\":{\"end_index\":308,\"start_index\":206,\"title\":\"Model Release Notes | OpenAI Help Center\",\"url\":\"https://help.openai.com/en/articles/9624314-model-release-notes?utm_source=openai\"}},{\"type\":\"url_citation\",\"url_citation\":{\"end_index\":665,\"start_index\":493,\"title\":\"OpenAI Launches GPT-6.3 Astra as New ChatGPT Flagship - MacRumors\",\"url\":\"https://www.macrumors.com/2026/12/11/openai-gpt-6-3-astra/?trk=article-ssr-frontend-pulse_x-social-details_comments-action_comment-text&utm_source=openai\"}},{\"type\":\"url_citation\",\"url_citation\":{\"end_index\":971,\"start_index\":799,\"title\":\"OpenAI Launches GPT-6.3 Astra as New ChatGPT Flagship - MacRumors\",\"url\":\"https://www.macrumors.com/2026/12/11/openai-gpt-6-3-astra/?trk=article-ssr-frontend-pulse_x-social-details_comments-action_comment-text&utm_source=openai\"}},{\"type\":\"url_citation\",\"url_citation\":{\"end_index\":1293,\"start_index\":1121,\"title\":\"OpenAI Launches GPT-6.3 Astra as New ChatGPT Flagship - MacRumors\",\"url\":\"https://www.macrumors.com/2026/12/11/openai-gpt-6-3-astra/?trk=article-ssr-frontend-pulse_x-social-details_comments-action_comment-text&utm_source=openai\"}}]},\"finish_reason\":\"stop\"}],\"usage\":null,\"obfuscation\":\"\"}\n\ndata: {\"id\":\"chatcmpl-5518a910-d798-4eb0-a1b0-09567341aa9d\",\"object\":\"chat.completion.chunk\",\"created\":1797705972,\"model\":\"gpt-5-search-api-2025-10-14\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[],\"usage\":{\"prompt_tokens\":16662,\"completion_tokens\":278,\"total_tokens\":16940,\"prompt_tokens_details\":{\"cached_tokens\":0,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0}},\"obfuscation\":\"lX\"}\n\ndata: [DONE]\n\n",
+    "sha256": "71823d1f58428fc8d4452e3ab587e1714e602b8ac6795af94af9e9a02fae36a9",
+    "status": 200
+  },
+  "transport": "finch"
+}

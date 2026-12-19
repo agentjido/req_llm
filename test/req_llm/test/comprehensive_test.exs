@@ -119,17 +119,11 @@ defmodule ReqLLM.Test.ComprehensiveTest do
     end
   end
 
-  test "only legacy fixtures may finish a long reply before the limit" do
+  test "a long reply must still end at the token limit" do
     text = Context.assistant(String.duplicate("dragon ", 30))
     response = %{reply(text, :stop) | usage: %{output_tokens: 70}}
     assert_raise ExUnit.AssertionError, fn -> Checks.assert_limited(response, 3000) end
-    Checks.assert_limited(response, 3000, :stop)
-
-    assert_raise ExUnit.AssertionError, fn ->
-      Checks.assert_limited(%{response | finish_reason: :length}, 3000, :stop)
-    end
-
-    assert_raise ExUnit.AssertionError, fn -> Checks.assert_limited(response, 70, :stop) end
+    Checks.assert_limited(%{response | finish_reason: :length}, 3000)
   end
 
   test "usage requires text or recorded reasoning, even with a successful stop" do

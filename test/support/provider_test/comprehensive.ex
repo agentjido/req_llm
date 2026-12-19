@@ -150,6 +150,18 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
     end
   end
 
+  def sample?(model, scenario) do
+    case Map.get(Application.get_env(:req_llm, :sample_text_scenarios, %{}), model) do
+      :all -> true
+      nil -> false
+      selected -> scenario in selected
+    end
+  end
+
+  def selected?(model, scenario) do
+    System.get_env("REQ_LLM_MODELS") != nil or sample?(model, scenario)
+  end
+
   defmacro __using__(opts) do
     provider = Keyword.fetch!(opts, :provider)
     integration_scenarios = Keyword.get(opts, :integration_scenarios, [])
@@ -171,75 +183,35 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
         describe model_spec do
           @describetag model: model_spec |> String.split(":", parts: 2) |> List.last()
 
-          @tag CompatibilityScenario.tag!(:basic)
-          test "basic generate_text (non-streaming)" do
-            Comprehensive.basic(@provider, @model_spec)
-          end
+          scenarios = [
+            {CompatibilityScenario.tag!(:basic), "basic generate_text (non-streaming)"},
+            {CompatibilityScenario.tag!(:streaming),
+             "stream_text with system context and creative params"},
+            {CompatibilityScenario.tag!(:token_limit), "token limit constraints"},
+            {CompatibilityScenario.tag!(:usage), "usage metrics and cost calculations"},
+            {CompatibilityScenario.tag!(:context_append),
+             "context append continues conversation"},
+            {CompatibilityScenario.tag!(:tool_multi), "tool calling - multi-tool selection"},
+            {CompatibilityScenario.tag!(:tool_round_trip), "tool calling - round trip execution"},
+            {CompatibilityScenario.tag!(:tool_none), "tool calling - no tool when inappropriate"},
+            {CompatibilityScenario.tag!(:object_basic), "object generation (non-streaming)"},
+            {CompatibilityScenario.tag!(:object_streaming), "object generation (streaming)"},
+            {CompatibilityScenario.tag!(:reasoning),
+             "reasoning/thinking tokens (non-streaming + streaming)"}
+          ]
 
-          if CompatibilityScenario.applicable?(:streaming, model_spec) do
-            @tag CompatibilityScenario.tag!(:streaming)
-            test "stream_text with system context and creative params" do
-              Comprehensive.streaming(@provider, @model_spec)
-            end
-          end
+          for {tag, title} <- scenarios,
+              id = String.to_existing_atom(tag[:scenario]),
+              CompatibilityScenario.applicable?(id, model_spec),
+              Comprehensive.selected?(model_spec, id) do
+            @scenario id
+            @tag tag
+            if Comprehensive.sample?(model_spec, id), do: @tag(:architecture)
+            if id == :token_limit, do: @tag(timeout: 600_000)
+            if id in @integration_scenarios, do: @tag(:integration)
 
-          @tag CompatibilityScenario.tag!(:token_limit)
-          @tag timeout: 600_000
-          test "token limit constraints" do
-            Comprehensive.token_limit(@provider, @model_spec)
-          end
-
-          @tag CompatibilityScenario.tag!(:usage)
-          test "usage metrics and cost calculations" do
-            Comprehensive.usage(@provider, @model_spec)
-          end
-
-          @tag CompatibilityScenario.tag!(:context_append)
-          if :context_append in @integration_scenarios, do: @tag(:integration)
-
-          test "context append continues conversation" do
-            Comprehensive.context_append(@provider, @model_spec)
-          end
-
-          if CompatibilityScenario.applicable?(:tool_multi, model_spec) do
-            @tag CompatibilityScenario.tag!(:tool_multi)
-            test "tool calling - multi-tool selection" do
-              Comprehensive.tool_multi(@provider, @model_spec)
-            end
-          end
-
-          if CompatibilityScenario.applicable?(:tool_round_trip, model_spec) do
-            @tag CompatibilityScenario.tag!(:tool_round_trip)
-            test "tool calling - round trip execution" do
-              Comprehensive.tool_round_trip(@provider, @model_spec)
-            end
-          end
-
-          if CompatibilityScenario.applicable?(:tool_none, model_spec) do
-            @tag CompatibilityScenario.tag!(:tool_none)
-            test "tool calling - no tool when inappropriate" do
-              Comprehensive.tool_none(@provider, @model_spec)
-            end
-          end
-
-          if CompatibilityScenario.applicable?(:object_basic, model_spec) do
-            @tag CompatibilityScenario.tag!(:object_basic)
-            test "object generation (non-streaming)" do
-              Comprehensive.object_basic(@provider, @model_spec)
-            end
-          end
-
-          if CompatibilityScenario.applicable?(:object_streaming, model_spec) do
-            @tag CompatibilityScenario.tag!(:object_streaming)
-            test "object generation (streaming)" do
-              Comprehensive.object_streaming(@provider, @model_spec)
-            end
-          end
-
-          if CompatibilityScenario.applicable?(:reasoning, model_spec) do
-            @tag CompatibilityScenario.tag!(:reasoning)
-            test "reasoning/thinking tokens (non-streaming + streaming)" do
-              Comprehensive.reasoning(@provider, @model_spec)
+            test title do
+              apply(Comprehensive, @scenario, [@provider, @model_spec])
             end
           end
         end
@@ -322,10 +294,10 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
 
   def token_limit(provider, spec) do
     name = CompatibilityScenario.fixture!(:token_limit)
-    {opts, expected} = token_limit_opts(spec, name)
+    opts = token_limit_opts(spec, name)
     opts = fixture_opts(provider, name, scenario_params(spec, :token_limit, opts))
     prompt = "Write a very long story about dragons and adventures"
-    spec |> text(prompt, opts) |> assert_limited(Keyword.fetch!(opts, :max_tokens), expected)
+    spec |> text(prompt, opts) |> assert_limited(Keyword.fetch!(opts, :max_tokens))
   end
 
   # Older probes enabled reasoning, which can raise the provider's minimum token budget.
@@ -334,30 +306,19 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
 
     case Fixtures.replay_path(spec, fixture: name) do
       :no_fixture ->
-        {base, :length}
+        base
 
       {:fixture, path} ->
         fixture = read_fixture(path)
         limit = recorded_budget(fixture, path)
 
-        {opts, expected} =
-          if limit > base[:max_tokens] do
-            {reasoning_overlay(spec, base),
-             recorded_finish(get_in(fixture, ["response", "body"]))}
-          else
-            {base, :length}
-          end
+        opts = if limit > base[:max_tokens], do: reasoning_overlay(spec, base), else: base
 
-        opts = recorded_thinking(opts, spec, :token_limit, fixture)
-        {Keyword.put(opts, :max_tokens, limit), expected}
+        opts
+        |> recorded_thinking(spec, :token_limit, fixture)
+        |> Keyword.put(:max_tokens, limit)
     end
   end
-
-  # Some legacy recordings finished naturally. Require their actual stop reason on replay.
-  defp recorded_finish(%{"choices" => [%{"finish_reason" => "stop"} | _]}), do: :stop
-  defp recorded_finish(%{"candidates" => [%{"finishReason" => "STOP"} | _]}), do: :stop
-  defp recorded_finish(%{"status" => "completed"}), do: :stop
-  defp recorded_finish(_), do: :length
 
   def usage(provider, spec) do
     opts = param_bundles().deterministic
@@ -458,8 +419,7 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
     ]
 
     opts = Keyword.merge(Keyword.delete(config.deterministic, :temperature), settings)
-    prompt = reasoning_prompt(spec, prompts.basic)
-    response = text(provider, spec, :reasoning, prompt, opts)
+    response = text(provider, spec, :reasoning, prompts.basic, opts)
     assert_reasoning(response, ~r/\b84\b/)
 
     if supports_text_streaming?(spec) do
@@ -471,22 +431,6 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
 
       opts = Keyword.merge(Keyword.delete(config.creative, :temperature), settings)
       provider |> stream(spec, :reasoning, context, opts, 1) |> assert_reasoning(~r/\b45\b/)
-    end
-  end
-
-  # Keep the original input for older recordings without asking live models for private reasoning.
-  defp reasoning_prompt(spec, prompt) do
-    legacy = "Solve 12*7 and show your internal thinking (brief)."
-
-    case Fixtures.replay_path(spec, fixture: CompatibilityScenario.fixture!(:reasoning)) do
-      {:fixture, path} ->
-        case read_fixture(path) do
-          %{"format" => _} -> prompt
-          %{"request" => request} -> if Jason.encode!(request) =~ legacy, do: legacy, else: prompt
-        end
-
-      :no_fixture ->
-        prompt
     end
   end
 
@@ -530,7 +474,7 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
 
   # Older Gemini requests distinguished an explicit zero budget from an omitted option.
   defp recorded_thinking(opts, "google:" <> _, scenario, fixture)
-       when not is_map_key(fixture, "format") do
+       when is_map_key(fixture, "source") do
     case get_in(fixture, ["request", "canonical_json", "generationConfig", "thinkingConfig"]) do
       %{"thinkingBudget" => 0} -> merge_provider_options(opts, google_thinking_budget: 0)
       nil when scenario in [:basic, :token_limit] -> Keyword.delete(opts, :reasoning_effort)

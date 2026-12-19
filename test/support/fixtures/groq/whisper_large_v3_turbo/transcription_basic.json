@@ -1,135 +1,29 @@
 {
-  "model_spec": "groq:whisper-large-v3-turbo",
+  "format": "reqllm-wire-2",
   "provider": "groq",
+  "model_spec": "groq:whisper-large-v3-turbo",
+  "captured_at": "2026-05-29T23:26:29Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "W3sibmFtZSI6ImZpbGUiLCJmaWxlIjp7ImZpbGVuYW1lIjoiYXVkaW8ud2F2IiwiYnl0ZXMiOjMxMjMyLCJjb250ZW50X3R5cGUiOiJhdWRpby93YXYifX0seyJuYW1lIjoibW9kZWwiLCJ2YWx1ZSI6IndoaXNwZXItbGFyZ2UtdjMtdHVyYm8ifSx7Im5hbWUiOiJyZXNwb25zZV9mb3JtYXQiLCJ2YWx1ZSI6InZlcmJvc2VfanNvbiJ9LHsibmFtZSI6Imxhbmd1YWdlIiwidmFsdWUiOiJlbiJ9XQ=="
+    "canonical_json": {
+      "multipart_sha256": "dac273fb90ca3540d07d026d7eed6f31fd535ec186ea83678f4c1f08150e8fa5"
     },
-    "canonical_json": [
-      {
-        "name": "file",
-        "file": {
-          "filename": "audio.wav",
-          "bytes": 31232,
-          "content_type": "audio/wav"
-        }
-      },
-      {
-        "name": "model",
-        "value": "whisper-large-v3-turbo"
-      },
-      {
-        "name": "response_format",
-        "value": "verbose_json"
-      },
-      {
-        "name": "language",
-        "value": "en"
-      }
-    ],
     "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-length": [
-        "31709"
-      ],
-      "content-type": [
-        "multipart/form-data; boundary=997124402d707b14e128a5e794bebe5f"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "multipart/form-data"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.groq.com/openai/v1/audio/transcriptions"
   },
   "response": {
-    "body": {
-      "duration": 0.848,
-      "language": "English",
-      "segments": [
-        {
-          "avg_logprob": -0.34631371,
-          "compression_ratio": 0.61904764,
-          "end": 0.84,
-          "id": 0,
-          "no_speech_prob": 0,
-          "seek": 0,
-          "start": 0,
-          "temperature": 0,
-          "text": " Hello world.",
-          "tokens": [
-            50365,
-            2425,
-            1002,
-            13,
-            50407
-          ]
-        }
-      ],
-      "task": "transcribe",
-      "text": " Hello world.",
-      "x_groq": {
-        "id": "req_01ksv0z1fvf8ssqbrr2ekegk13"
-      }
-    },
+    "raw": "{\"duration\":0.848,\"language\":\"English\",\"segments\":[{\"avg_logprob\":-0.34631371,\"compression_ratio\":0.61904764,\"end\":0.84,\"id\":0,\"no_speech_prob\":0,\"seek\":0,\"start\":0,\"temperature\":0,\"text\":\" Hello world.\",\"tokens\":[50365,2425,1002,13,50407]}],\"task\":\"transcribe\",\"text\":\" Hello world.\",\"x_groq\":{\"id\":\"req_01ksv0z1fvf8ssqbrr2ekegk13\"}}",
+    "sha256": "ee847da47a17a606000f211ae2fb11bc594b11f2e7cb755731bd037db8133939",
+    "status": 200,
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=86400"
-      ],
-      "cache-control": [
-        "private, max-age=0, no-store, no-cache, must-revalidate"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a03943a9394da434-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:26:29 GMT"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=15552000"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin"
-      ],
-      "via": [
-        "1.1 google"
-      ],
-      "x-groq-region": [
-        "dls"
-      ],
-      "x-ratelimit-limit-requests": [
-        "2000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "1999"
-      ],
-      "x-ratelimit-reset-requests": [
-        "43.2s"
-      ],
-      "x-request-id": [
-        "req_01ksv0z1fvf8ssqbrr2ekegk13"
-      ]
+      "content-type": "application/json"
     },
-    "status": 200
-  },
-  "streaming": false
+    "lengths": [
+      334
+    ]
+  }
 }

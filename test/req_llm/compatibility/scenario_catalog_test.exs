@@ -131,7 +131,7 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
 
       providers =
         fixture_root
-        |> Path.join("*/*/basic.json")
+        |> Path.join("*/*/{basic,labels_basic}.json")
         |> Path.wildcard()
         |> Enum.map(&(&1 |> Path.dirname() |> Path.dirname() |> Path.basename()))
         |> Enum.uniq()

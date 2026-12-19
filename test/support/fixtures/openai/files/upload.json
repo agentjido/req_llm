@@ -1,48 +1,29 @@
 {
-  "model_spec": "openai:files",
+  "format": "reqllm-wire-2",
   "provider": "openai",
+  "model_spec": "openai:files",
+  "captured_at": "2026-07-02T13:46:40Z",
+  "transport": "req",
+  "source": "test_response",
   "request": {
-    "body": {
-      "canonical_json": [
-        {
-          "file": {
-            "bytes": 13,
-            "content_type": "application/pdf",
-            "filename": "fixture.pdf"
-          },
-          "name": "file"
-        },
-        {
-          "name": "purpose",
-          "value": "user_data"
-        }
-      ]
+    "canonical_json": {
+      "multipart_sha256": "70c7f841d879656c240887d4adc1bf5ec041f89e8d3e39f1983ba4fd7d497e82"
     },
     "headers": {
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "multipart/form-data"
-      ]
+      "content-type": "multipart/form-data"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.openai.com/v1/files"
   },
   "response": {
-    "body": {
-      "id": "file-fixture-upload",
-      "object": "file",
-      "bytes": 13,
-      "created_at": 1783000000,
-      "filename": "fixture.pdf",
-      "purpose": "user_data",
-      "status": "processed"
-    },
+    "raw": "{\"id\":\"file-fixture-upload\",\"object\":\"file\",\"bytes\":13,\"created_at\":1783000000,\"filename\":\"fixture.pdf\",\"purpose\":\"user_data\",\"status\":\"processed\"}",
+    "sha256": "304c597f737d8426c75f01a29d7c2938f47e4235b04ca8879ccc93812a429faa",
+    "status": 200,
     "headers": {
-      "content-type": [
-        "application/json"
-      ]
+      "content-type": "application/json"
     },
-    "status": 200
-  },
-  "streaming": false
+    "lengths": [
+      147
+    ]
+  }
 }

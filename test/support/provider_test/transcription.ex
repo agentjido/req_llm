@@ -31,6 +31,8 @@ defmodule ReqLLM.ProviderTest.Transcription do
         @model_spec model_spec
 
         describe "#{model_spec}" do
+          if model_spec == "openrouter:elevenlabs/scribe-v2", do: @describetag(:architecture)
+
           @tag category: :transcription
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:transcription_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()

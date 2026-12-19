@@ -145,6 +145,12 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     end
   end
 
+  defp fixture_names!(dir, model, names) do
+    path = Path.join([dir, "test/support/fixtures", model])
+    File.mkdir_p!(path)
+    for name <- names, do: File.touch!(Path.join(path, name <> ".json"))
+  end
+
   describe "coverage_specs/3" do
     test "excludes historical Google models from broad replay and recording" do
       historical =
@@ -152,7 +158,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
               ~w(gemini-2.0-flash gemini-2.0-flash-exp gemini-2.0-flash-lite gemini-2.5-flash gemini-2.5-pro),
             do: {:google, id}
 
-      active = [{:google, "gemini-2.5-flash-lite"}, {:google, "gemini-pro-latest"}]
+      active = [{:google, "gemini-3.5-flash-lite"}, {:google, "gemini-pro-latest"}]
 
       for opts <- [[], [update_state: true], [record: true], [record_all: true]] do
         assert ModelCompat.coverage_specs(historical ++ active, "google:*", opts) == active
@@ -167,34 +173,40 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     test "keeps non-retired models with fixtures for broad replay" do
       specs = [
         {:google, "gemini-3.1-flash-lite-preview"},
-        {:google, "gemini-2.5-flash-lite"},
+        {:google, "gemini-3.5-flash-lite"},
         {:google, "gemini-3.8-flash"}
       ]
 
       assert ModelCompat.coverage_specs(specs, "google:*", [], ~U[2026-10-15 00:00:00Z]) == [
-               {:google, "gemini-2.5-flash-lite"}
+               {:google, "gemini-3.5-flash-lite"}
              ]
     end
 
-    test "broad replay excludes models starting on their retirement date" do
-      specs = [{:minimax, "MiniMax-M2.5"}, {:minimax, "MiniMax-M2.5-highspeed"}]
-      opts = [scenario: "basic"]
+    @tag :tmp_dir
+    test "broad replay excludes models starting on their retirement date", %{tmp_dir: dir} do
+      fixture_names!(dir, "minimax/minimax_m2_5", ~w(basic))
+      fixture_names!(dir, "minimax/minimax_m2_5_highspeed", ~w(basic))
 
-      assert ModelCompat.coverage_specs(
-               specs,
-               "minimax:MiniMax-M2.5*",
-               opts,
-               ~U[2026-11-17 23:59:59Z]
-             ) ==
-               specs
+      File.cd!(dir, fn ->
+        specs = [{:minimax, "MiniMax-M2.5"}, {:minimax, "MiniMax-M2.5-highspeed"}]
+        opts = [scenario: "basic"]
 
-      assert ModelCompat.coverage_specs(
-               specs,
-               "minimax:MiniMax-M2.5*",
-               opts,
-               ~U[2026-11-18 00:00:00Z]
-             ) ==
-               []
+        assert ModelCompat.coverage_specs(
+                 specs,
+                 "minimax:MiniMax-M2.5*",
+                 opts,
+                 ~U[2026-11-17 23:59:59Z]
+               ) ==
+                 specs
+
+        assert ModelCompat.coverage_specs(
+                 specs,
+                 "minimax:MiniMax-M2.5*",
+                 opts,
+                 ~U[2026-11-18 00:00:00Z]
+               ) ==
+                 []
+      end)
     end
 
     test "exact replay and both recording modes still select models past their retirement date" do
@@ -214,7 +226,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
 
     test "keeps other models during recording even when they lack fixtures" do
       specs = [
-        {:google, "gemini-2.5-flash-lite"},
+        {:google, "gemini-3.5-flash-lite"},
         {:google, "gemini-3.8-flash"}
       ]
 
@@ -234,14 +246,14 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
 
     test "filters broad replay when state updates are enabled" do
       specs = [
-        {:google, "gemini-2.5-flash-lite"},
+        {:google, "gemini-3.5-flash-lite"},
         {:google, "gemini-3.8-flash"}
       ]
 
       now = ~U[2026-10-15 00:00:00Z]
 
       assert ModelCompat.coverage_specs(specs, "google:*", [update_state: true], now) == [
-               {:google, "gemini-2.5-flash-lite"}
+               {:google, "gemini-3.5-flash-lite"}
              ]
     end
   end
@@ -258,13 +270,22 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
       end
     end
 
-    test "returns only scenarios with complete fixture contracts" do
-      scenarios =
-        ModelCompat.available_scenarios_for(:google, "gemini-2.0-flash-exp", :text)
+    @tag :tmp_dir
+    test "returns only scenarios with complete fixture contracts", %{tmp_dir: dir} do
+      fixture_names!(
+        dir,
+        "google/gemini_2_0_flash_exp",
+        ~w(basic usage streaming no_tool multi_tool reasoning_basic context_append_1)
+      )
 
-      assert scenarios == ~w(basic usage streaming tool_none tool_multi)
-      refute "object_basic" in scenarios
-      refute "reasoning" in scenarios
+      File.cd!(dir, fn ->
+        scenarios =
+          ModelCompat.available_scenarios_for(:google, "gemini-2.0-flash-exp", :text)
+
+        assert scenarios == ~w(basic usage streaming tool_none tool_multi)
+        refute "object_basic" in scenarios
+        refute "reasoning" in scenarios
+      end)
     end
 
     test "returns no scenarios for models with only special-purpose fixtures" do
@@ -281,6 +302,11 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
   describe "missing_replay_scenarios/3" do
     test "keeps rejected recordings out of compatibility results" do
       assert ModelCompat.missing_replay_scenarios(:google, "gemini-2.0-flash-exp", [
+               "basic",
+               "token_limit"
+             ]) == ["basic", "token_limit"]
+
+      assert ModelCompat.missing_replay_scenarios(:openai, "gpt-4o-mini", [
                "basic",
                "token_limit"
              ]) == ["token_limit"]

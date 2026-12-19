@@ -81,20 +81,20 @@ provider-native feature and are not consulted by request routing.
 | `command-r-plus-08-2024` | `text` | `cohere.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-29T23:28:02Z | basic failed at assertion |
 | `command-r7b-12-2024` | `text` | `cohere.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-29T23:28:02Z | basic failed at assertion |
 | `command-r7b-arabic-02-2025` | `text` | `cohere.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-29T23:28:02Z | basic failed at assertion |
-| `rerank-english-v3.0` | `rerank` | `cohere.rerank` | text → ranked_documents | Experimental | 0/1 | 2026-05-29T23:28:38Z | missing or stale evidence |
-| `rerank-multilingual-v3.0` | `rerank` | `cohere.rerank` | text → ranked_documents | Experimental | 0/1 | 2026-05-29T23:28:38Z | missing or stale evidence |
+| `rerank-english-v3.0` | `rerank` | `cohere.unrecorded_rerank` | text → ranked_documents | Experimental | 0/1 | 2026-05-29T23:28:38Z | missing or stale evidence |
+| `rerank-multilingual-v3.0` | `rerank` | `cohere.unrecorded_rerank` | text → ranked_documents | Experimental | 0/1 | 2026-05-29T23:28:38Z | missing or stale evidence |
 | `rerank-v3.5` | `rerank` | `cohere.rerank` | text → ranked_documents | Experimental | 0/1 | 2026-05-29T23:28:38Z | missing or stale evidence |
-| `rerank-v4.0-fast` | `rerank` | `cohere.rerank` | text → ranked_documents | Experimental | 0/1 | 2026-05-29T23:28:38Z | missing or stale evidence |
-| `rerank-v4.0-pro` | `rerank` | `cohere.rerank` | text → ranked_documents | Experimental | 0/1 | 2026-05-29T23:28:38Z | missing or stale evidence |
+| `rerank-v4.0-fast` | `rerank` | `cohere.unrecorded_rerank` | text → ranked_documents | Experimental | 0/1 | 2026-05-29T23:28:38Z | missing or stale evidence |
+| `rerank-v4.0-pro` | `rerank` | `cohere.unrecorded_rerank` | text → ranked_documents | Experimental | 0/1 | 2026-05-29T23:28:38Z | missing or stale evidence |
 
 ## elevenlabs
 
 | Model | Operation | Execution surface | Input → output | Tier | Baseline | Checked | Reason |
 | --- | --- | --- | --- | --- | ---: | --- | --- |
 | `eleven_flash_v2_5` | `speech` | `elevenlabs.speech` | text → audio | Experimental | 0/1 | 2026-05-29T23:29:10Z | missing or stale evidence |
-| `eleven_multilingual_v2` | `speech` | `elevenlabs.speech` | text → audio | Experimental | 0/1 | 2026-05-29T23:29:10Z | missing or stale evidence |
-| `eleven_turbo_v2_5` | `speech` | `elevenlabs.speech` | text → audio | Experimental | 0/1 | 2026-05-29T23:29:10Z | missing or stale evidence |
-| `eleven_v3` | `speech` | `elevenlabs.speech` | text → audio | Experimental | 0/1 | 2026-05-29T23:29:10Z | missing or stale evidence |
+| `eleven_multilingual_v2` | `speech` | `elevenlabs.unrecorded_speech` | text → audio | Experimental | 0/1 | 2026-05-29T23:29:10Z | missing or stale evidence |
+| `eleven_turbo_v2_5` | `speech` | `elevenlabs.unrecorded_speech` | text → audio | Experimental | 0/1 | 2026-05-29T23:29:10Z | missing or stale evidence |
+| `eleven_v3` | `speech` | `elevenlabs.unrecorded_speech` | text → audio | Experimental | 0/1 | 2026-05-29T23:29:10Z | missing or stale evidence |
 
 ## fireworks_ai
 
@@ -142,27 +142,27 @@ provider-native feature and are not consulted by request routing.
 | `gemini-2.5-flash-native-audio-preview-12-2025` | `text` | `google.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:01:43Z | basic failed at provider_drift |
 | `gemini-2.5-pro` | `text` | `google.generate_content` | text → text | Experimental | 0/5 | 2026-05-30T01:01:43Z | missing or stale evidence |
 | `gemini-3-flash-preview` | `text` | `google.generate_content` | text, tool_result → reasoning, structured_object, text, tool_call | Experimental | 0/5 | 2026-05-30T01:01:43Z | missing or stale evidence |
-| `gemini-3-pro-image` | `image` | `google.image` | text → image | Experimental | 0/1 | 2026-05-29T22:29:02Z | missing or stale evidence |
-| `gemini-3-pro-image-preview` | `image` | `google.image` | text → image | Experimental | 0/1 | 2026-05-29T22:28:39Z | missing or stale evidence |
+| `gemini-3-pro-image` | `image` | `google.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T22:29:02Z | missing or stale evidence |
+| `gemini-3-pro-image-preview` | `image` | `google.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T22:28:39Z | missing or stale evidence |
 | `gemini-3-pro-preview` | `text` | `google.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:01:43Z | basic failed at provider_drift |
-| `gemini-3.1-flash-image` | `image` | `google.image` | text → image | Experimental | 0/1 | 2026-05-29T22:28:17Z | missing or stale evidence |
-| `gemini-3.1-flash-image-preview` | `image` | `google.image` | text → image | Experimental | 0/1 | 2026-05-29T22:27:52Z | missing or stale evidence |
+| `gemini-3.1-flash-image` | `image` | `google.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T22:28:17Z | missing or stale evidence |
+| `gemini-3.1-flash-image-preview` | `image` | `google.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T22:27:52Z | missing or stale evidence |
 | `gemini-3.1-flash-lite` | `text` | `google.generate_content` | text, tool_result → reasoning, structured_object, text, tool_call | Experimental | 0/5 | 2026-05-30T01:01:43Z | missing or stale evidence |
 | `gemini-3.1-flash-lite-preview` | `text` | `google.generate_content` | text → text | Experimental | 0/5 | 2026-05-30T01:01:43Z | missing or stale evidence |
 | `gemini-3.1-flash-live-preview` | `text` | `google.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:01:43Z | basic failed at provider_drift |
 | `gemini-3.1-pro-preview` | `text` | `google.generate_content` | document, text, tool_result → reasoning, structured_object, text, tool_call | Experimental | 0/5 | 2026-05-30T01:01:43Z | missing or stale evidence |
 | `gemini-3.1-pro-preview-customtools` | `text` | `google.generate_content` | text, tool_result → reasoning, structured_object, text, tool_call | Experimental | 0/5 | 2026-05-30T01:01:43Z | missing or stale evidence |
 | `gemini-3.5-flash` | `text` | `google.generate_content` | text, tool_result → reasoning, structured_object, text, tool_call | Experimental | 0/5 | 2026-06-10T21:03:14Z | missing or stale evidence |
-| `gemini-embedding-001` | `embedding` | `google.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T01:02:06Z | missing or stale evidence |
+| `gemini-embedding-001` | `embedding` | `google.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T01:02:06Z | missing or stale evidence |
 | `gemini-embedding-2` | `text` | `google.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:01:43Z | operation not declared |
 | `gemini-embedding-2-preview` | `text` | `google.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:01:43Z | basic failed at provider_drift |
 | `gemini-flash-latest` | `text` | `google.generate_content` | text → text | Experimental | 0/5 | 2026-05-30T01:01:43Z | missing or stale evidence |
 | `gemini-pro-latest` | `text` | `google.generate_content` | text → text | Experimental | 0/5 | 2026-05-30T01:01:43Z | missing or stale evidence |
 | `gemini-robotics-er-1.5-preview` | `text` | `google.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:01:43Z | basic failed at provider_drift |
 | `gemini-robotics-er-1.6-preview` | `text` | `google.generate_content` | text → text | Experimental | 0/5 | 2026-05-30T01:01:43Z | surface declaration unknown |
-| `imagen-4.0-fast-generate-001` | `image` | `google.image` | text → image | Experimental | 0/1 | 2026-05-29T22:29:31Z | missing or stale evidence |
-| `imagen-4.0-generate-001` | `image` | `google.image` | text → image | Experimental | 0/1 | 2026-05-29T22:29:18Z | missing or stale evidence |
-| `imagen-4.0-ultra-generate-001` | `image` | `google.image` | text → image | Experimental | 0/1 | 2026-05-29T22:29:47Z | missing or stale evidence |
+| `imagen-4.0-fast-generate-001` | `image` | `google.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T22:29:31Z | missing or stale evidence |
+| `imagen-4.0-generate-001` | `image` | `google.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T22:29:18Z | missing or stale evidence |
+| `imagen-4.0-ultra-generate-001` | `image` | `google.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T22:29:47Z | missing or stale evidence |
 | `lyria-3-clip-preview` | `text` | `google.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:01:43Z | basic failed at provider_drift |
 | `lyria-3-pro-preview` | `text` | `google.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:01:43Z | basic failed at provider_drift |
 | `nano-banana-pro-preview` | `text` | `google.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:01:43Z | basic failed at assertion |
@@ -192,7 +192,7 @@ provider-native feature and are not consulted by request routing.
 | `openai/gpt-oss-20b` | `text` | `groq.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:26:10Z | missing or stale evidence |
 | `openai/gpt-oss-safeguard-20b` | `text` | `groq.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:26:10Z | missing or stale evidence |
 | `qwen/qwen3-32b` | `text` | `groq.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:26:10Z | surface declaration unknown |
-| `whisper-large-v3` | `transcription` | `groq.transcription` | audio → text | Experimental | 0/1 | 2026-05-29T23:26:29Z | missing or stale evidence |
+| `whisper-large-v3` | `transcription` | `groq.unrecorded_transcription` | audio → text | Experimental | 0/1 | 2026-05-29T23:26:29Z | missing or stale evidence |
 | `whisper-large-v3-turbo` | `transcription` | `groq.transcription` | audio → text | Experimental | 0/1 | 2026-05-29T23:26:29Z | missing or stale evidence |
 
 ## llmapi
@@ -219,7 +219,7 @@ provider-native feature and are not consulted by request routing.
 | --- | --- | --- | --- | --- | ---: | --- | --- |
 | `babbage-002` | `text` | `openai.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-29T19:05:19Z | basic failed at provider_drift |
 | `chat-latest` | `text` | `openai.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T21:30:52Z | missing or stale evidence |
-| `chatgpt-image-latest` | `image` | `openai.image` | text → image | Experimental | 0/1 | 2026-05-29T21:24:36Z | missing or stale evidence |
+| `chatgpt-image-latest` | `image` | `openai.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T21:24:36Z | missing or stale evidence |
 | `davinci-002` | `text` | `openai.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-29T19:05:29Z | basic failed at provider_drift |
 | `gpt-4-0125-preview` | `text` | `openai.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-29T19:05:48Z | basic failed at provider_drift |
 | `gpt-4.1-2025-04-14` | `text` | `openai.responses` | text → text | Experimental | 0/5 | 2026-05-29T18:57:28Z | missing or stale evidence |
@@ -228,13 +228,13 @@ provider-native feature and are not consulted by request routing.
 | `gpt-4o-2024-08-06` | `text` | `openai.responses` | text → text | Experimental | 0/5 | 2026-05-29T18:57:48Z | missing or stale evidence |
 | `gpt-4o-2024-11-20` | `text` | `openai.responses` | text → text | Experimental | 0/5 | 2026-05-29T18:57:58Z | missing or stale evidence |
 | `gpt-4o-mini` | `text` | `openai.responses` | text → text | Experimental | 0/5 | 2026-05-29T16:16:55Z | missing or stale evidence |
-| `gpt-4o-mini-transcribe` | `transcription` | `openai.transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:19:21Z | missing or stale evidence |
-| `gpt-4o-mini-transcribe-2025-03-20` | `transcription` | `openai.transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:23:21Z | missing or stale evidence |
-| `gpt-4o-mini-transcribe-2025-12-15` | `transcription` | `openai.transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:23:38Z | missing or stale evidence |
-| `gpt-4o-mini-tts` | `speech` | `openai.speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:17:40Z | missing or stale evidence |
-| `gpt-4o-mini-tts-2025-12-15` | `speech` | `openai.speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:17:57Z | missing or stale evidence |
-| `gpt-4o-transcribe` | `transcription` | `openai.transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:20:10Z | missing or stale evidence |
-| `gpt-4o-transcribe-diarize` | `transcription` | `openai.transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:23:56Z | missing or stale evidence |
+| `gpt-4o-mini-transcribe` | `transcription` | `openai.unrecorded_transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:19:21Z | missing or stale evidence |
+| `gpt-4o-mini-transcribe-2025-03-20` | `transcription` | `openai.unrecorded_transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:23:21Z | missing or stale evidence |
+| `gpt-4o-mini-transcribe-2025-12-15` | `transcription` | `openai.unrecorded_transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:23:38Z | missing or stale evidence |
+| `gpt-4o-mini-tts` | `speech` | `openai.unrecorded_speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:17:40Z | missing or stale evidence |
+| `gpt-4o-mini-tts-2025-12-15` | `speech` | `openai.unrecorded_speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:17:57Z | missing or stale evidence |
+| `gpt-4o-transcribe` | `transcription` | `openai.unrecorded_transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:20:10Z | missing or stale evidence |
+| `gpt-4o-transcribe-diarize` | `transcription` | `openai.unrecorded_transcription` | audio → text | Experimental | 0/1 | 2026-05-29T21:23:56Z | missing or stale evidence |
 | `gpt-5-2025-08-07` | `text` | `openai.responses` | text → text | Experimental | 0/5 | 2026-05-29T18:58:08Z | missing or stale evidence |
 | `gpt-5-mini-2025-08-07` | `text` | `openai.responses` | text → text | Experimental | 0/5 | 2026-05-29T18:58:21Z | missing or stale evidence |
 | `gpt-5-nano` | `text` | `openai.unrecorded_text` | text → structured_object | Experimental | 0/5 | 2026-05-29T18:43:47Z | missing or stale evidence |
@@ -268,20 +268,20 @@ provider-native feature and are not consulted by request routing.
 | `gpt-6-astra` | `text` | `openai.responses` | text, tool_result → reasoning, structured_object, text, tool_call | First-class | 5/5 | 2026-09-04T19:26:34Z | complete current baseline |
 | `gpt-audio` | `text` | `openai.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T21:37:41Z | missing or stale evidence |
 | `gpt-audio-mini` | `text` | `openai.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T21:37:57Z | missing or stale evidence |
-| `gpt-image-1-mini` | `image` | `openai.image` | text → image | Experimental | 0/1 | 2026-05-29T21:25:04Z | missing or stale evidence |
-| `gpt-image-1.5` | `image` | `openai.image` | text → image | First-class | 1/1 | 2026-09-22T10:08:06Z | complete current baseline |
-| `gpt-image-2` | `image` | `openai.image` | text → image | Experimental | 0/1 | 2026-05-29T21:25:32Z | missing or stale evidence |
-| `gpt-image-2-2026-04-21` | `image` | `openai.image` | text → image | Experimental | 0/1 | 2026-05-29T21:26:05Z | missing or stale evidence |
-| `gpt-image-2.5-flare` | `image` | `openai.image` | text → image | First-class | 1/1 | 2026-09-22T11:58:43Z | complete current baseline |
+| `gpt-image-1-mini` | `image` | `openai.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T21:25:04Z | missing or stale evidence |
+| `gpt-image-1.5` | `image` | `openai.unrecorded_image` | text → image | First-class | 1/1 | 2026-09-22T10:08:06Z | complete current baseline |
+| `gpt-image-2` | `image` | `openai.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T21:25:32Z | missing or stale evidence |
+| `gpt-image-2-2026-04-21` | `image` | `openai.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-29T21:26:05Z | missing or stale evidence |
+| `gpt-image-2.5-flare` | `image` | `openai.unrecorded_image` | text → image | First-class | 1/1 | 2026-09-22T11:58:43Z | complete current baseline |
 | `gpt-image-2.5-sunburst` | `image` | `openai.image` | text → image | First-class | 1/1 | 2026-09-22T11:59:03Z | complete current baseline |
 | `gpt-realtime-whisper` | `transcription` | `openai.unrecorded_transcription` | audio → text | Unsupported | 0/1 | 2026-05-29T21:20:41Z | transcription_basic failed at assertion |
 | `o3-2025-04-16` | `text` | `openai.responses` | text → text | Experimental | 0/5 | 2026-05-29T18:58:41Z | missing or stale evidence |
 | `o3-pro` | `text` | `openai.responses` | text → text | Experimental | 0/5 | 2026-05-29T18:59:52Z | missing or stale evidence |
 | `o3-pro-2025-06-10` | `text` | `openai.responses` | text → text | Experimental | 0/5 | 2026-05-29T19:00:08Z | missing or stale evidence |
 | `tts-1` | `speech` | `openai.speech` | text → audio | Experimental | 0/1 | 2026-05-29T20:40:07Z | missing or stale evidence |
-| `tts-1-1106` | `speech` | `openai.speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:18:14Z | missing or stale evidence |
-| `tts-1-hd` | `speech` | `openai.speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:18:32Z | missing or stale evidence |
-| `tts-1-hd-1106` | `speech` | `openai.speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:18:50Z | missing or stale evidence |
+| `tts-1-1106` | `speech` | `openai.unrecorded_speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:18:14Z | missing or stale evidence |
+| `tts-1-hd` | `speech` | `openai.unrecorded_speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:18:32Z | missing or stale evidence |
+| `tts-1-hd-1106` | `speech` | `openai.unrecorded_speech` | text → audio | Experimental | 0/1 | 2026-05-29T21:18:50Z | missing or stale evidence |
 | `whisper-1` | `transcription` | `openai.transcription` | audio → text | Experimental | 0/1 | 2026-05-29T20:44:37Z | missing or stale evidence |
 
 ## openrouter
@@ -303,9 +303,9 @@ provider-native feature and are not consulted by request routing.
 | `arcee-ai/trinity-large-thinking` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:13:54Z | surface declaration unknown |
 | `arcee-ai/trinity-mini` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:13:54Z | surface declaration unknown |
 | `arcee-ai/virtuoso-large` | `text` | `openrouter.unrecorded_text` | text → text | Experimental | 0/5 | 2026-05-30T00:13:54Z | surface declaration unknown |
-| `baai/bge-base-en-v1.5` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `baai/bge-large-en-v1.5` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `baai/bge-m3` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `baai/bge-base-en-v1.5` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `baai/bge-large-en-v1.5` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `baai/bge-m3` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `baidu/ernie-4.5-21b-a3b` | `text` | `openrouter.unrecorded_text` | text → text | Experimental | 0/5 | 2026-05-30T00:14:36Z | surface declaration unknown |
 | `baidu/ernie-4.5-21b-a3b-thinking` | `text` | `openrouter.unrecorded_text` | text → text | Experimental | 0/5 | 2026-05-30T00:14:36Z | surface declaration unknown |
 | `baidu/ernie-4.5-300b-a47b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:14:36Z | surface declaration unknown |
@@ -345,8 +345,8 @@ provider-native feature and are not consulted by request routing.
 | `google/gemini-3.1-pro-preview` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:15:55Z | missing or stale evidence |
 | `google/gemini-3.1-pro-preview-customtools` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:15:55Z | missing or stale evidence |
 | `google/gemini-3.5-flash` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:15:55Z | missing or stale evidence |
-| `google/gemini-embedding-001` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `google/gemini-embedding-2-preview` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `google/gemini-embedding-001` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `google/gemini-embedding-2-preview` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `google/gemma-2-27b-it` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:35Z | missing or stale evidence |
 | `google/gemma-3-4b-it` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:35Z | missing or stale evidence |
 | `google/gemma-3n-e4b-it` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:35Z | surface declaration unknown |
@@ -362,9 +362,9 @@ provider-native feature and are not consulted by request routing.
 | `inclusionai/ring-2.6-1t` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:16:15Z | surface declaration unknown |
 | `inflection/inflection-3-pi` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:24:54Z | surface declaration unknown |
 | `inflection/inflection-3-productivity` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:24:54Z | surface declaration unknown |
-| `intfloat/e5-base-v2` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `intfloat/e5-large-v2` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `intfloat/multilingual-e5-large` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `intfloat/e5-base-v2` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `intfloat/e5-large-v2` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `intfloat/multilingual-e5-large` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `liquid/lfm-2-24b-a2b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:16:50Z | surface declaration unknown |
 | `liquid/lfm-2.5-1.2b-instruct:free` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:16:50Z | surface declaration unknown |
 | `liquid/lfm-2.5-1.2b-thinking:free` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:16:50Z | surface declaration unknown |
@@ -392,7 +392,7 @@ provider-native feature and are not consulted by request routing.
 | `minimax/minimax-m2.5:free` | `text` | `openrouter.unrecorded_text` | text → text | Experimental | 0/5 | 2026-05-29T23:42:59Z | surface declaration unknown |
 | `minimax/minimax-m2.7` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:59Z | missing or stale evidence |
 | `mistralai/codestral-2508` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | missing or stale evidence |
-| `mistralai/codestral-embed-2505` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `mistralai/codestral-embed-2505` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `mistralai/devstral-2512` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | missing or stale evidence |
 | `mistralai/devstral-medium` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | surface declaration unknown |
 | `mistralai/devstral-small` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | surface declaration unknown |
@@ -400,7 +400,7 @@ provider-native feature and are not consulted by request routing.
 | `mistralai/ministral-3b-2512` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | missing or stale evidence |
 | `mistralai/ministral-8b-2512` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | missing or stale evidence |
 | `mistralai/mistral-7b-instruct-v0.1` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | surface declaration unknown |
-| `mistralai/mistral-embed-2312` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `mistralai/mistral-embed-2312` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `mistralai/mistral-large` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | missing or stale evidence |
 | `mistralai/mistral-large-2407` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | missing or stale evidence |
 | `mistralai/mistral-large-2411` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:38:18Z | surface declaration unknown |
@@ -429,7 +429,7 @@ provider-native feature and are not consulted by request routing.
 | `nousresearch/hermes-3-llama-3.1-70b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:18:40Z | surface declaration unknown |
 | `nousresearch/hermes-4-70b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:18:40Z | surface declaration unknown |
 | `nvidia/llama-3.3-nemotron-super-49b-v1.5` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:44:50Z | surface declaration unknown |
-| `nvidia/llama-nemotron-embed-vl-1b-v2:free` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `nvidia/llama-nemotron-embed-vl-1b-v2:free` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `nvidia/nemotron-3-nano-30b-a3b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:44:50Z | missing or stale evidence |
 | `nvidia/nemotron-3-nano-30b-a3b:free` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:44:50Z | surface declaration unknown |
 | `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:44:50Z | missing or stale evidence |
@@ -443,16 +443,16 @@ provider-native feature and are not consulted by request routing.
 | `openai/gpt-oss-20b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:45:45Z | missing or stale evidence |
 | `openai/gpt-oss-20b:free` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:45:45Z | surface declaration unknown |
 | `openai/gpt-oss-safeguard-20b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:45:45Z | missing or stale evidence |
-| `openai/text-embedding-3-large` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `openai/text-embedding-3-small` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `openai/text-embedding-ada-002` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `openai/text-embedding-3-large` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `openai/text-embedding-3-small` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `openai/text-embedding-ada-002` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `openrouter/auto` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:23:22Z | missing or stale evidence |
 | `openrouter/bodybuilder` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:23:22Z | missing or stale evidence |
 | `openrouter/free` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:23:22Z | missing or stale evidence |
 | `openrouter/owl-alpha` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:23:22Z | surface declaration unknown |
 | `openrouter/pareto-code` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:23:22Z | missing or stale evidence |
-| `perplexity/pplx-embed-v1-0.6b` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `perplexity/pplx-embed-v1-4b` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `perplexity/pplx-embed-v1-0.6b` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `perplexity/pplx-embed-v1-4b` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `perplexity/sonar` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:19:52Z | missing or stale evidence |
 | `perplexity/sonar-deep-research` | `text` | `openrouter.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T00:19:52Z | basic failed at assertion |
 | `perplexity/sonar-pro` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:19:52Z | missing or stale evidence |
@@ -479,8 +479,8 @@ provider-native feature and are not consulted by request routing.
 | `qwen/qwen3-coder-flash` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | missing or stale evidence |
 | `qwen/qwen3-coder-next` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | missing or stale evidence |
 | `qwen/qwen3-coder-plus` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | surface declaration unknown |
-| `qwen/qwen3-embedding-4b` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `qwen/qwen3-embedding-8b` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `qwen/qwen3-embedding-4b` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `qwen/qwen3-embedding-8b` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `qwen/qwen3-max-thinking` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | surface declaration unknown |
 | `qwen/qwen3-next-80b-a3b-instruct:free` | `text` | `openrouter.unrecorded_text` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | surface declaration unknown |
 | `qwen/qwen3-next-80b-a3b-thinking` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | surface declaration unknown |
@@ -511,13 +511,13 @@ provider-native feature and are not consulted by request routing.
 | `sao10k/l3.1-70b-hanami-x1` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:25:35Z | surface declaration unknown |
 | `sao10k/l3.1-euryale-70b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:25:35Z | missing or stale evidence |
 | `sao10k/l3.3-euryale-70b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:25:35Z | surface declaration unknown |
-| `sentence-transformers/all-minilm-l12-v2` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `sentence-transformers/all-minilm-l6-v2` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `sentence-transformers/all-mpnet-base-v2` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `sentence-transformers/multi-qa-mpnet-base-dot-v1` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `sentence-transformers/paraphrase-minilm-l6-v2` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `thenlper/gte-base` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
-| `thenlper/gte-large` | `embedding` | `openrouter.embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `sentence-transformers/all-minilm-l12-v2` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `sentence-transformers/all-minilm-l6-v2` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `sentence-transformers/all-mpnet-base-v2` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `sentence-transformers/multi-qa-mpnet-base-dot-v1` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `sentence-transformers/paraphrase-minilm-l6-v2` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `thenlper/gte-base` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
+| `thenlper/gte-large` | `embedding` | `openrouter.unrecorded_embedding` | text → embedding | Experimental | 0/3 | 2026-05-30T00:56:13Z | missing or stale evidence |
 | `x-ai/grok-3-mini` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:19:11Z | surface declaration unknown |
 | `x-ai/grok-3-mini-beta` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:19:11Z | surface declaration unknown |
 | `x-ai/grok-4.20` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T00:19:11Z | missing or stale evidence |
@@ -643,8 +643,8 @@ provider-native feature and are not consulted by request routing.
 | `grok-build-0.1` | `text` | `xai.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T01:06:18Z | missing or stale evidence |
 | `grok-code-fast-1` | `text` | `xai.chat_completions` | text → text | Experimental | 0/5 | 2026-05-30T01:06:18Z | missing or stale evidence |
 | `grok-imagine-image` | `image` | `xai.image` | text → image | Experimental | 0/1 | 2026-05-30T01:06:56Z | missing or stale evidence |
-| `grok-imagine-image-pro` | `image` | `xai.image` | text → image | Experimental | 0/1 | 2026-05-30T01:06:56Z | missing or stale evidence |
-| `grok-imagine-image-quality` | `image` | `xai.image` | text → image | Experimental | 0/1 | 2026-05-30T01:06:56Z | missing or stale evidence |
+| `grok-imagine-image-pro` | `image` | `xai.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-30T01:06:56Z | missing or stale evidence |
+| `grok-imagine-image-quality` | `image` | `xai.unrecorded_image` | text → image | Experimental | 0/1 | 2026-05-30T01:06:56Z | missing or stale evidence |
 | `grok-imagine-video` | `text` | `xai.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-30T01:06:18Z | operation not declared |
 
 ## zai

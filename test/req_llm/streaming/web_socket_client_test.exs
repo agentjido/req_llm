@@ -116,7 +116,7 @@ defmodule ReqLLM.Streaming.WebSocketClientTest do
                ReqLLM.Providers.OpenRouter,
                model,
                context,
-               [fixture: "streaming"],
+               [max_tokens: 512, fixture: "streaming"],
                stream_server
              )
 

@@ -14,6 +14,7 @@ defmodule ReqLLM.ProviderTest.Video do
 
       for spec <- @models do
         @model ReqLLM.model!(spec)
+        if spec == "minimax:MiniMax-H3", do: @tag(:architecture)
         @tag model: @model.id
         @tag ReqLLM.Test.CompatibilityScenario.tag!(:video_basic)
         test "#{spec} submits a video and polls until completion" do

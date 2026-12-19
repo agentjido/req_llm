@@ -1,31 +1,9 @@
 {
-  "captured_at": "2026-05-29T22:25:37.263936Z",
-  "chunks": [
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIioqQXBwcm9hY2g6KiogIn1dLCJyb2xlIjogIm1vZGVsIn0sImluZGV4IjogMH1dLCJ1c2FnZU1ldGFkYXRhIjogeyJwcm9tcHRUb2tlbkNvdW50IjogMzIsImNhbmRpZGF0ZXNUb2tlbkNvdW50IjogNCwidG90YWxUb2tlbkNvdW50IjogMTUxLCJwcm9tcHRUb2tlbnNEZXRhaWxzIjogW3sibW9kYWxpdHkiOiAiVEVYVCIsInRva2VuQ291bnQiOiAzMn1dLCJ0aG91Z2h0c1Rva2VuQ291bnQiOiAxMTUsInNlcnZpY2VUaWVyIjogInN0YW5kYXJkIn0sIm1vZGVsVmVyc2lvbiI6ICJnZW1pbmktMy4xLXByby1wcmV2aWV3IiwicmVzcG9uc2VJZCI6ICJYaElhYXRtb0VhM0QxTWtQak9UMmtRSSJ9DQoNCg=="
-    },
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIlxuVG8gc29sdmUgMTUgKiAzLCBJIGNhbiBicmVhayBpdCBkb3duIGludG8gc21hbGxlciBwYXJ0cyB1c2luZyB0aGUgZGlzdHJpYnV0aXZlIHByb3BlcnR5OiBcbigifV0sInJvbGUiOiAibW9kZWwifSwiaW5kZXgiOiAwfV0sInVzYWdlTWV0YWRhdGEiOiB7InByb21wdFRva2VuQ291bnQiOiAzMiwiY2FuZGlkYXRlc1Rva2VuQ291bnQiOiAzMCwidG90YWxUb2tlbkNvdW50IjogMTc3LCJwcm9tcHRUb2tlbnNEZXRhaWxzIjogW3sibW9kYWxpdHkiOiAiVEVYVCIsInRva2VuQ291bnQiOiAzMn1dLCJ0aG91Z2h0c1Rva2VuQ291bnQiOiAxMTUsInNlcnZpY2VUaWVyIjogInN0YW5kYXJkIn0sIm1vZGVsVmVyc2lvbiI6ICJnZW1pbmktMy4xLXByby1wcmV2aWV3IiwicmVzcG9uc2VJZCI6ICJYaElhYXRtb0VhM0QxTWtQak9UMmtRSSJ9DQoNCg=="
-    },
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIjEwICogMykgKyAoNSAqIDMpLiBcbjEwICogMyA9IDMwXG4ifV0sInJvbGUiOiAibW9kZWwifSwiaW5kZXgiOiAwfV0sInVzYWdlTWV0YWRhdGEiOiB7InByb21wdFRva2VuQ291bnQiOiAzMiwiY2FuZGlkYXRlc1Rva2VuQ291bnQiOiA1NSwidG90YWxUb2tlbkNvdW50IjogMjAyLCJwcm9tcHRUb2tlbnNEZXRhaWxzIjogW3sibW9kYWxpdHkiOiAiVEVYVCIsInRva2VuQ291bnQiOiAzMn1dLCJ0aG91Z2h0c1Rva2VuQ291bnQiOiAxMTUsInNlcnZpY2VUaWVyIjogInN0YW5kYXJkIn0sIm1vZGVsVmVyc2lvbiI6ICJnZW1pbmktMy4xLXByby1wcmV2aWV3IiwicmVzcG9uc2VJZCI6ICJYaElhYXRtb0VhM0QxTWtQak9UMmtRSSJ9DQoNCg=="
-    },
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIjUgKiAzID0gMTVcbjMwICsgMTUgPSA0NS5cblxuKipBbnN3ZXI6KioifV0sInJvbGUiOiAibW9kZWwifSwiaW5kZXgiOiAwfV0sInVzYWdlTWV0YWRhdGEiOiB7InByb21wdFRva2VuQ291bnQiOiAzMiwiY2FuZGlkYXRlc1Rva2VuQ291bnQiOiA3OSwidG90YWxUb2tlbkNvdW50IjogMjI2LCJwcm9tcHRUb2tlbnNEZXRhaWxzIjogW3sibW9kYWxpdHkiOiAiVEVYVCIsInRva2VuQ291bnQiOiAzMn1dLCJ0aG91Z2h0c1Rva2VuQ291bnQiOiAxMTUsInNlcnZpY2VUaWVyIjogInN0YW5kYXJkIn0sIm1vZGVsVmVyc2lvbiI6ICJnZW1pbmktMy4xLXByby1wcmV2aWV3IiwicmVzcG9uc2VJZCI6ICJYaElhYXRtb0VhM0QxTWtQak9UMmtRSSJ9DQoNCg=="
-    },
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIlxuMTUgKiAzID0gNDUifV0sInJvbGUiOiAibW9kZWwifSwiaW5kZXgiOiAwfV0sInVzYWdlTWV0YWRhdGEiOiB7InByb21wdFRva2VuQ291bnQiOiAzMiwiY2FuZGlkYXRlc1Rva2VuQ291bnQiOiA4OSwidG90YWxUb2tlbkNvdW50IjogMjM2LCJwcm9tcHRUb2tlbnNEZXRhaWxzIjogW3sibW9kYWxpdHkiOiAiVEVYVCIsInRva2VuQ291bnQiOiAzMn1dLCJ0aG91Z2h0c1Rva2VuQ291bnQiOiAxMTUsInNlcnZpY2VUaWVyIjogInN0YW5kYXJkIn0sIm1vZGVsVmVyc2lvbiI6ICJnZW1pbmktMy4xLXByby1wcmV2aWV3IiwicmVzcG9uc2VJZCI6ICJYaElhYXRtb0VhM0QxTWtQak9UMmtRSSJ9DQoNCg=="
-    },
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIiIsInRob3VnaHRTaWduYXR1cmUiOiAiRXZvREN2Y0RBUXc1MXNjWmpQZ09LUUJEMzAwNnlrUlhJOHZveDJQcndMWW5mb3B0MkorNG13QnQzbWxvV0dDUnZaTjl4eFEvMHRZUkNJbFlPM1F5SzM2RUJTQjZsZDFWdzh4V3I3a3ljaXBoN0FHTXVtUzhjNnBzaGd0RXlYaDlGOHBZZWVjdkJBc2lVSUU5dGI0YW12SGJJaFdINlhLcmY5UDhUZ2FlRFpNU3lFWHlWTUNXcUJDMklXc0I2a3NQaWJNazBUWmZKbnJoV3JsNVIzaS9qWkxZK0dmMW1RNGRLWFV2T0J3NmNJdllSQ3lkNm5UTmNmOWpjVjdsUXJSMFdVSGwrWjViYTl0cHJOY05BamljTWJrSG8vZ3l0ZEt3TjA1aDN4bVhzcCtmdzk0bWN5aUpscEo3bGZvbCtWNEFHZjNyc0MwSXBCQkxjRHcyUGVHeGFoNGhqSHlwa20vUjY4ZVZseGNneE1rSVdoNzFNeE5qeCsyUWNFdEdnMngva1cwL0FQNHpRUFpLZWJJT1BtSVN4cTc3cytIN0c5SXAyQTZiNTdCNnlSTTJjbnVXZFdPWnZkaFN3cDRVZHJNYm1mN3ZWOWQwL3hRK1FQOGJ6YTdDZlc1Vy82SG0zMGJ4ZEUwaWRLNHA0R2F2OFpFU3FnbUZLcTJ0Qks4SzNhN2xLakhRNi8rbmFRNEtxKzNqbmRjdzEza3Mva2hvdTd1MGNhUGwrVFo5UjA0dXREcyt2dTVIaXo4YkpnK05VTU5mWmxmd0drRDRid25uVHVTcDNVVDdHZ0lYWEJ5bGM5NmxWdXVGVzVESk55c3ZHbWtGdlNWczFRL0NJTXlmMHdVZkVpQnJDVXpMWE5GOEhWditTNFBoWU5pSENPQVRicDZzaVYxSURwUT0ifV0sInJvbGUiOiAibW9kZWwifSwiZmluaXNoUmVhc29uIjogIlNUT1AiLCJpbmRleCI6IDB9XSwidXNhZ2VNZXRhZGF0YSI6IHsicHJvbXB0VG9rZW5Db3VudCI6IDMyLCJjYW5kaWRhdGVzVG9rZW5Db3VudCI6IDg5LCJ0b3RhbFRva2VuQ291bnQiOiAyMzYsInByb21wdFRva2Vuc0RldGFpbHMiOiBbeyJtb2RhbGl0eSI6ICJURVhUIiwidG9rZW5Db3VudCI6IDMyfV0sInRob3VnaHRzVG9rZW5Db3VudCI6IDExNSwic2VydmljZVRpZXIiOiAic3RhbmRhcmQifSwibW9kZWxWZXJzaW9uIjogImdlbWluaS0zLjEtcHJvLXByZXZpZXciLCJyZXNwb25zZUlkIjogIlhoSWFhdG1vRWEzRDFNa1BqT1Qya1FJIn0NCg0K"
-    }
-  ],
+  "captured_at": "2026-12-19T18:48:00.801396Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3.1-pro-preview",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJCcmllZmx5IHRoaW5rIHRocm91Z2ggeW91ciBhcHByb2FjaCwgdGhlbiBhbnN3ZXI6IFdoYXQgaXMgMTUqMz8ifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7ImNhbmRpZGF0ZUNvdW50IjoxLCJtYXhPdXRwdXRUb2tlbnMiOjUwMDAsInRlbXBlcmF0dXJlIjoxLjAsInRoaW5raW5nQ29uZmlnIjp7ImluY2x1ZGVUaG91Z2h0cyI6dHJ1ZSwidGhpbmtpbmdMZXZlbCI6ImxvdyJ9LCJ0b3BQIjowLjh9LCJzeXN0ZW1JbnN0cnVjdGlvbiI6eyJwYXJ0cyI6W3sidGV4dCI6IllvdSBhcmUgYSBjYXJlZnVsLCBzdGVwLWJ5LXN0ZXAgcmVhc29uZXIuIn1dfX0="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -38,7 +16,6 @@
         }
       ],
       "generationConfig": {
-        "candidateCount": 1,
         "maxOutputTokens": 5000,
         "temperature": 1.0,
         "thinkingConfig": {
@@ -56,28 +33,29 @@
       }
     },
     "headers": {
-      "accept": "text/event-stream",
       "content-type": "application/json"
     },
     "method": "POST",
     "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent"
   },
   "response": {
-    "body": null,
     "headers": {
-      "alt-svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000",
-      "content-disposition": "attachment",
-      "content-type": "text/event-stream",
-      "date": "Fri, 29 May 2026 22:25:36 GMT",
-      "server": "scaffolding on HTTPServer2",
-      "server-timing": "gfet4t7; dur=2370",
-      "transfer-encoding": "chunked",
-      "vary": "Referer",
-      "x-content-type-options": "nosniff",
-      "x-frame-options": "SAMEORIGIN",
-      "x-xss-protection": "0"
+      "content-type": "text/event-stream"
     },
+    "lengths": [
+      570,
+      394,
+      455,
+      452,
+      413,
+      468,
+      393,
+      1373,
+      427
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"**Calculating the mathematical product**\\n\\nI am multiplying fifteen by three by breaking it down into ten times three plus five times three, yielding thirty plus fifteen, which equals forty-five.\\n\\n\",\"thought\": true}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"totalTokenCount\": 160,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 128,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"XNEma4XaOIWb_uMPy9OGoQI\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"**Approach:** \"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 4,\"totalTokenCount\": 273,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 237,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"XNEma4XaOIWb_uMPy9OGoQI\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\\nTo solve 15 * 3, I can break the number 15 down into its tens and ones (\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 29,\"totalTokenCount\": 298,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 237,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"XNEma4XaOIWb_uMPy9OGoQI\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"10 and 5), multiply each by 3, and add them together. \\n* 10 * 3 = 30\\n\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 60,\"totalTokenCount\": 329,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 237,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"XNEma4XaOIWb_uMPy9OGoQI\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"* 5 * 3 = 15\\n* 30 + 15 = 45\\n\\n\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 84,\"totalTokenCount\": 353,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 237,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"XNEma4XaOIWb_uMPy9OGoQI\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"(Alternatively, I can just use repeated addition: 15 + 15 + 15 = 45).\\n\\n**Answer:**\\n\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 115,\"totalTokenCount\": 384,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 237,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"XNEma4XaOIWb_uMPy9OGoQI\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"15 * 3 = 45\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 124,\"totalTokenCount\": 393,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 237,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"XNEma4XaOIWb_uMPy9OGoQI\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"EoEICv4HAVjVB3tc11iHQgzMMlXFiR7Nl6vUqysY24Jfx4UoKiqMtY0Z1/Hnb21EuOXBAfXKj923zOgnUbaOci9Myuu4CV7uLm1QzDMoKa0IvhVX/aPt4+0z3hWIzeilG66eAeUK7xFQWwxx4tNdZAvfxTkM4Gr4aS14YCI7MsJBh19iaqQ6npEjJuqN1HJIvXhkBmLiIN/SyVx02dp7r4KgrP92Y+6eRpiLiN8PRfVgIHqOqMbauZytHIPGX3wxba/0+lVettczpAUcn8q8Fbll0Fe2EOV5IVVwkdtu5hgYU/JsooGslkEwB/wlec9VVehjqanWEmQXBmcqSLOpdB/YIvPsjchG/v1thfF5n/m9daRL/HEhv+ryhCoa2fasv2jqWF23KU3ks678ZBSX440viRM3JcMrUYYVJmoMNzowJlFbt8VUSIghjaJmuKCRdnM61XjN0CJ2rSR4u+SxJPkfw1VahY045dInYpMU8N4fkXZrK3jqhj2V2dMLkCYyAiRC3XF0h+6b4Zo8Cw//gLIToRpodkKTOZRLIZ9JlzFmq2xHX9Wcp7aPJPoEB8dYXndriEoWT/Kl7ZRcdqP6nwQdgGeC/SaISVAq2GvPCVLpUe31GaxmjIuaeIEOR2E6H+8FWxT8V5zXomdJGck9TtWYQw0PlsA6eXbyBFWVWtezzULxlSTRtAJz/vJ526qkz3wxGuTCVGLPq2qgoK7A2+wrHi0nSJeqncdfUcoHxuUqvYI+lgo8V3faJwFxPwe913AH5QPgG5hUC4BDVzE2Vxl7jNYv8CGkuPd6ZlRPUMlQbaQnV8gWFMXg3qPm0VgfIiAKB9xBpTUYrRHMrYqFwSZReBFK8eUXDEQKpOz7tsEYrqMJZNIc0QCynzYg5A/U0WWw3DkNXCSHnc5pF/xG50LKJhtbN5Zw1BAs4igeqkU9KJuz0cwrOjpuYTjCBA0If6qizf21eUxso7BO6LPsHO8YtfdF0tsxvZvZqeTAPKPZiwRPqYLOXTG9/K9NbqSPh+kAd1yPtloFuj7fM1ta1awNf3isohS0NllOsOK5LJbfOz87UangijWsQfffg3RddvJGLrKnbIlFeUOBOBCkUo9entMBBEZP9p/AEm6mF32PACuRBLs/pbnT4QS+GKz4wHgHseoOue0/jxftkzOr4Drqnv/OuElUtXAY4/PIjWXfMrAv4bU8HPdnuHN4KOvEnjTDx6l8csZodR5wbi9lK9nPrx9MY9fLzvdKqKNDxReDYZIvXH1lWvQeTXKNslyC3HXw2usTNu9WgY2fzIpSv+I3N0qhhlh5ir0ZYS9i8kqZ592Qgu4wBdozuK4Jd/S6ssPxivoxe9h+eJXF7A7Xz8CMqfk=\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 124,\"totalTokenCount\": 393,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 237,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"XNEma4XaOIWb_uMPy9OGoQI\"}\r\n\r\n",
+    "sha256": "5fe4411c5303d623e246fa0b44eb1ca9139021733f0bc4fd9735d09bf1985697",
     "status": 200
   },
-  "streaming": true
+  "transport": "finch"
 }

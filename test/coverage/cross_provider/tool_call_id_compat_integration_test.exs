@@ -5,17 +5,13 @@ defmodule ReqLLM.Coverage.CrossProvider.ToolCallIdCompatIntegrationTest do
   @moduletag :integration
   @moduletag timeout: 300_000
 
-  @openai_model System.get_env("REQ_LLM_COMPAT_OPENAI_MODEL") || "openai:gpt-4o"
-  @anthropic_model_env System.get_env("REQ_LLM_COMPAT_ANTHROPIC_MODEL")
-  @anthropic_model @anthropic_model_env || "anthropic:missing-live-model"
+  @recording ReqLLM.Test.Env.fixtures_mode() == :record
+  @openai_model System.get_env("REQ_LLM_COMPAT_OPENAI_MODEL") || "openai:gpt-4o-mini"
+  @anthropic_model System.get_env("REQ_LLM_COMPAT_ANTHROPIC_MODEL") ||
+                     "anthropic:claude-haiku-4-5-20251001"
 
-  @live_ready ReqLLM.Test.Env.fixtures_mode() == :record and
-                is_binary(@openai_model) and @openai_model != "" and
-                is_binary(@anthropic_model_env) and @anthropic_model_env != ""
-
-  if not @live_ready do
-    @moduletag skip:
-                 "Run with REQ_LLM_FIXTURES_MODE=record and set REQ_LLM_COMPAT_ANTHROPIC_MODEL"
+  if @recording and System.get_env("REQ_LLM_COMPAT_ANTHROPIC_MODEL") in [nil, ""] do
+    @moduletag skip: "Set REQ_LLM_COMPAT_ANTHROPIC_MODEL before recording"
   end
 
   @tag provider: "openai"
@@ -123,10 +119,18 @@ defmodule ReqLLM.Coverage.CrossProvider.ToolCallIdCompatIntegrationTest do
 
   defp recorded_canonical_json(model_spec, fixture_name) do
     {:ok, model} = ReqLLM.model(model_spec)
-    path = ReqLLM.Test.FixturePath.file(model, fixture_name)
+
+    path =
+      if @recording do
+        root = System.fetch_env!("REQ_LLM_FIXTURE_RECORD_ROOT")
+        ReqLLM.Test.FixturePath.file_under(root, model, fixture_name)
+      else
+        ReqLLM.Test.Fixtures.replay_file(model, fixture_name)
+      end
+
     transcript = ReqLLM.Test.VCR.load!(path)
 
-    Map.get(transcript.request, "canonical_json", %{})
+    transcript.request.canonical_json
   end
 
   defp anthropic_tool_ids(body) do

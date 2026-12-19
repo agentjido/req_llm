@@ -24,6 +24,9 @@ defmodule ReqLLM.ProviderTest.Evaluation do
         @spec_name spec
 
         describe spec do
+          if spec in Application.compile_env!(:req_llm, :sample_evaluate_models),
+            do: @describetag(:architecture)
+
           @describetag model: spec |> String.split(":", parts: 2) |> List.last()
 
           @tag CompatibilityScenario.tag!(:evaluate_basic)

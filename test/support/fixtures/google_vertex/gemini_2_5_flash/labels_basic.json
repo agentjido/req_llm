@@ -1,10 +1,11 @@
 {
-  "model_spec": "google_vertex:gemini-2.5-flash",
+  "format": "reqllm-wire-2",
   "provider": "google_vertex",
+  "model_spec": "google_vertex:gemini-2.5-flash",
+  "captured_at": "2026-04-10T13:47:33Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJTYXkgaGVsbG8gaW4gb25lIHdvcmQuIn1dLCJyb2xlIjoidXNlciJ9XSwiZ2VuZXJhdGlvbkNvbmZpZyI6eyJjYW5kaWRhdGVDb3VudCI6MSwibWF4T3V0cHV0VG9rZW5zIjo2NTUzNn0sImxhYmVscyI6eyJlbnZpcm9ubWVudCI6InRlc3QiLCJ0ZWFtIjoiZW5naW5lZXJpbmciLCJ1c2VfY2FzZSI6ImNvdmVyYWdlX3Rlc3QifX0="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -27,93 +28,20 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.17"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://aiplatform.googleapis.com/v1/projects/gen-lang-client-0275659966/locations/global/publishers/google/models/gemini-2.5-flash:generateContent"
+    "method": "POST",
+    "url": "https://aiplatform.googleapis.com/v1/projects/req-llm-fixture-project/locations/global/publishers/google/models/gemini-2.5-flash:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "avgLogprobs": -42.804420471191406,
-          "content": {
-            "parts": [
-              {
-                "text": "Hello"
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP"
-        }
-      ],
-      "createTime": "2026-04-10T13:47:32.380209Z",
-      "modelVersion": "gemini-2.5-flash",
-      "responseId": "dP_YabGaF-X2itYPv7TLgA8",
-      "usageMetadata": {
-        "candidatesTokenCount": 1,
-        "candidatesTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 1
-          }
-        ],
-        "promptTokenCount": 6,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 6
-          }
-        ],
-        "thoughtsTokenCount": 130,
-        "totalTokenCount": 137,
-        "trafficType": "ON_DEMAND"
-      }
-    },
+    "raw": "{\"candidates\":[{\"avgLogprobs\":-42.804420471191406,\"content\":{\"parts\":[{\"text\":\"Hello\"}],\"role\":\"model\"},\"finishReason\":\"STOP\"}],\"createTime\":\"2026-04-10T13:47:32.380209Z\",\"modelVersion\":\"gemini-2.5-flash\",\"responseId\":\"dP_YabGaF-X2itYPv7TLgA8\",\"usageMetadata\":{\"candidatesTokenCount\":1,\"candidatesTokensDetails\":[{\"modality\":\"TEXT\",\"tokenCount\":1}],\"promptTokenCount\":6,\"promptTokensDetails\":[{\"modality\":\"TEXT\",\"tokenCount\":6}],\"thoughtsTokenCount\":130,\"totalTokenCount\":137,\"trafficType\":\"ON_DEMAND\"}}",
+    "sha256": "78b298e6491b35166c317dbb86b4c56856ced10d4f5cfd44901ee34efa645598",
+    "status": 200,
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 10 Apr 2026 13:47:33 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
-    "status": 200
+    "lengths": [
+      503
+    ]
   }
 }

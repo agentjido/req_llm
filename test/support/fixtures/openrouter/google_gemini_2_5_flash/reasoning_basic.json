@@ -1,7 +1,15 @@
 {
+  "format": "reqllm-wire-2",
+  "provider": "openrouter",
+  "model_spec": "openrouter:google/gemini-2.5-flash",
+  "captured_at": "2025-11-02T17:36:04Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDQ4LCJtZXNzYWdlcyI6W3siY29udGVudCI6IlNvbHZlIDEyKjcgYW5kIHNob3cgeW91ciBpbnRlcm5hbCB0aGlua2luZyAoYnJpZWYpLiIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6Imdvb2dsZS9nZW1pbmktMi41LWZsYXNoIiwibiI6MSwicmVhc29uaW5nX2VmZm9ydCI6ImxvdyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MS4wfQ=="
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions",
+    "headers": {
+      "content-type": "application/json"
     },
     "canonical_json": {
       "max_tokens": 2048,
@@ -17,99 +25,17 @@
       "seed": 42,
       "stream": false,
       "temperature": 1.0
-    },
-    "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.15"
-      ]
-    },
-    "method": "post",
-    "url": "https://openrouter.ai/api/v1/chat/completions"
+    }
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "**Answer:** 84\n\n**Internal Thinking:**\n\n1.  **Break down 12:** I think of 12 as 10 + 2.\n2.  **Multiply parts by 7:**\n    *   10 * 7 = 70\n    *   2 * 7 = 14\n3.  **Add the results:** 70 + 14 = 84",
-            "reasoning": "**Recalling Multiplication Facts**\n\nI've zeroed in on the core request: the user wants to see the internal process for \"12 * 7\". I can access that multiplication fact directly, but I am also trying to build out a response which includes different methods of solving, just in case the value being requested is more obscure. I am currently considering a breakdown approach to increase the overall usefulness of the response.\n\n\n**Modeling Distributive Property**\n\nI'm now deep in the process of formulating the answer. I plan to state the answer directly at first, then I'll use the distributive property as the main approach, outlining the steps in a clear sequence. I'm also considering adding an alternative approach as a bonus to the final response, to show flexibility.\n\n\n",
-            "reasoning_details": [
-              {
-                "format": "unknown",
-                "index": 0,
-                "text": "**Recalling Multiplication Facts**\n\nI've zeroed in on the core request: the user wants to see the internal process for \"12 * 7\". I can access that multiplication fact directly, but I am also trying to build out a response which includes different methods of solving, just in case the value being requested is more obscure. I am currently considering a breakdown approach to increase the overall usefulness of the response.\n\n\n**Modeling Distributive Property**\n\nI'm now deep in the process of formulating the answer. I plan to state the answer directly at first, then I'll use the distributive property as the main approach, outlining the steps in a clear sequence. I'm also considering adding an alternative approach as a bonus to the final response, to show flexibility.\n\n\n",
-                "type": "reasoning.text"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "STOP"
-        }
-      ],
-      "created": 1762104963,
-      "id": "gen-1762104963-yv7k024qqQg04QItc3Nr",
-      "model": "google/gemini-2.5-flash",
-      "object": "chat.completion",
-      "provider": "Google",
-      "usage": {
-        "completion_tokens": 393,
-        "completion_tokens_details": {
-          "image_tokens": 0,
-          "reasoning_tokens": 301
-        },
-        "prompt_tokens": 14,
-        "prompt_tokens_details": {
-          "cached_tokens": 0
-        },
-        "total_tokens": 407
-      }
-    },
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"logprobs\":null,\"message\":{\"content\":\"**Answer:** 84\\n\\n**Internal Thinking:**\\n\\n1.  **Break down 12:** I think of 12 as 10 + 2.\\n2.  **Multiply parts by 7:**\\n    *   10 * 7 = 70\\n    *   2 * 7 = 14\\n3.  **Add the results:** 70 + 14 = 84\",\"reasoning\":\"**Recalling Multiplication Facts**\\n\\nI've zeroed in on the core request: the user wants to see the internal process for \\\"12 * 7\\\". I can access that multiplication fact directly, but I am also trying to build out a response which includes different methods of solving, just in case the value being requested is more obscure. I am currently considering a breakdown approach to increase the overall usefulness of the response.\\n\\n\\n**Modeling Distributive Property**\\n\\nI'm now deep in the process of formulating the answer. I plan to state the answer directly at first, then I'll use the distributive property as the main approach, outlining the steps in a clear sequence. I'm also considering adding an alternative approach as a bonus to the final response, to show flexibility.\\n\\n\\n\",\"reasoning_details\":[{\"format\":\"unknown\",\"index\":0,\"text\":\"**Recalling Multiplication Facts**\\n\\nI've zeroed in on the core request: the user wants to see the internal process for \\\"12 * 7\\\". I can access that multiplication fact directly, but I am also trying to build out a response which includes different methods of solving, just in case the value being requested is more obscure. I am currently considering a breakdown approach to increase the overall usefulness of the response.\\n\\n\\n**Modeling Distributive Property**\\n\\nI'm now deep in the process of formulating the answer. I plan to state the answer directly at first, then I'll use the distributive property as the main approach, outlining the steps in a clear sequence. I'm also considering adding an alternative approach as a bonus to the final response, to show flexibility.\\n\\n\\n\",\"type\":\"reasoning.text\"}],\"refusal\":null,\"role\":\"assistant\"},\"native_finish_reason\":\"STOP\"}],\"created\":1762104963,\"id\":\"gen-1762104963-yv7k024qqQg04QItc3Nr\",\"model\":\"google/gemini-2.5-flash\",\"object\":\"chat.completion\",\"provider\":\"Google\",\"usage\":{\"completion_tokens\":393,\"completion_tokens_details\":{\"image_tokens\":0,\"reasoning_tokens\":301},\"prompt_tokens\":14,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":407}}",
+    "sha256": "42b106044eafc7c1a5bd3e3fdca2bdbc414d197e59e59b1a8a74a13458eff4e2",
+    "status": 200,
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "cf-ray": [
-        "998564531dba10df-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sun, 02 Nov 2025 17:36:04 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ]
+      "content-type": "application/json"
     },
-    "status": 200
+    "lengths": [
+      2359
+    ]
   }
 }

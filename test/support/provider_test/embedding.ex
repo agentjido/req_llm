@@ -45,6 +45,7 @@ defmodule ReqLLM.ProviderTest.Embedding do
 
         describe "#{model_spec}" do
           @tag category: :embedding
+          if model_spec == "openai:text-embedding-3-small", do: @tag(:architecture)
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:embed_basic)
           test "basic embedding generation" do
             dbug(
@@ -112,6 +113,7 @@ defmodule ReqLLM.ProviderTest.Embedding do
           end
 
           @tag category: :embedding
+          if model_spec == "openai:text-embedding-3-small", do: @tag(:architecture)
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:embed_batch)
           test "batch embedding generation" do
             dbug(
