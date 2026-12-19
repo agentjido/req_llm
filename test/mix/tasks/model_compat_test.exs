@@ -39,6 +39,16 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
       assert ModelCompat.scenarios_for_opts([capability: "ocr"], :ocr) == ["ocr_basic"]
     end
 
+    test "only selects supported decision inputs for each provider" do
+      assert ModelCompat.scenarios_for_opts([capability: "evaluate"], :evaluate, :openrouter) ==
+               ~w(evaluate_basic evaluate_negative evaluate_mixed)
+
+      for provider <- [:openai, :google] do
+        assert ModelCompat.scenarios_for_opts([capability: "evaluate"], :evaluate, provider) ==
+                 ~w(evaluate_basic evaluate_negative evaluate_mixed evaluate_image)
+      end
+    end
+
     test "expands provider-specific capability groups" do
       assert ModelCompat.scenarios_for_opts([capability: "grounding"], :text) == [
                "grounding_basic",
@@ -196,7 +206,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     test "skips models whose fixtures cover no complete scenario contract" do
       specs = [
         {:openai, "gpt-4o-mini"},
-        {:openai, "gpt-6-luna"}
+        {:openai, "text-embedding-3-small"}
       ]
 
       assert ModelCompat.coverage_specs(specs, "openai:*", []) == [{:openai, "gpt-4o-mini"}]
@@ -229,7 +239,13 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     end
 
     test "returns no scenarios for models with only special-purpose fixtures" do
-      assert ModelCompat.available_scenarios_for(:openai, "gpt-6-luna", :text) == []
+      assert ModelCompat.available_scenarios_for(:openai, "text-embedding-3-small", :text) == []
+
+      assert "embed_basic" in ModelCompat.available_scenarios_for(
+               :openai,
+               "text-embedding-3-small",
+               :embedding
+             )
     end
   end
 
@@ -250,10 +266,10 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     test "reports a planning failure without running the suite" do
       {result, output} =
         ExUnit.CaptureIO.with_io(fn ->
-          ModelCompat.no_replay_scenarios_result(:openai, "gpt-6-luna", :text)
+          ModelCompat.no_replay_scenarios_result(:openai, "text-embedding-3-small", :text)
         end)
 
-      assert output =~ "Skipping openai:gpt-6-luna (text)"
+      assert output =~ "Skipping openai:text-embedding-3-small (text)"
 
       assert result.status == :fail
       assert result.total == 0

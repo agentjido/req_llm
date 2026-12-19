@@ -1,0 +1,47 @@
+{
+  "captured_at": "2026-12-19T14:56:04.950874Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5.2-pro-2025-12-11",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Write a very long story about dragons and adventures",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 50,
+      "model": "gpt-5.2-pro-2025-12-11",
+      "reasoning": {
+        "effort": "high"
+      },
+      "stream": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      3888
+    ],
+    "raw": "{\n  \"id\": \"resp_0ed0a9b34bb103e3006b269afa037c87d18b837a8edfbdf897\",\n  \"object\": \"response\",\n  \"created_at\": 1797692154,\n  \"status\": \"incomplete\",\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": null,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": {\n    \"reason\": \"max_output_tokens\"\n  },\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 50,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-5.2-pro-2025-12-11\",\n  \"moderation\": null,\n  \"output\": [\n    {\n      \"id\": \"rs_0ed0a9b34bb103e3006b269b04c6c487d19284ab9fbc040cc8\",\n      \"type\": \"reasoning\",\n      \"content\": [],\n      \"encrypted_content\": \"gAAAAABrJpsE_8LPxkGCL9WG7Zpb7hl6BFwU-Z7x_-D_38Y5X6S3Xr5ykywX1cP1SuCSZHm378PSKvPXj7z6ZlDJfufX9gBmCiRKOh9B_o3I60enSxa0roUNE7evyYHJKm7qdMNwRedTspd728GCmB6pVVuNBJdTGGDnLGgOZB-7rI2jVz3btASw8MLxkhFTqsC01USzZXTwOT5yLnxRzfzNfavrXl8PHmg0UJnbTb52onCRpHlFRMEKkwsC9BP3Bv1-cvS6NlevIWLun3aMojmlcIpUDZrbKuj_l13GOzbqihvH27CES7PmLfLRJo9QBV3nJ3Hy_PS-2kTU-MFUvdw8bBsBuMK98VXyESITlDwRN4R1Io9q_W2clPWHeQkooNlcF_hJtSEE0E5pIDY0Rp-n2YEnZOKW8fbUdYvmhZrluP1LsZEwRUKvauBfA3R7s7u3yupeo9EjEhy0OxVQngosQtQdVkHF9IuhlpdKEsFeTm49iCRrkNwFq7zV9NYrmw-dWwHcqorvl_2ZFiiLB4bmtbZhNsBscBkDzvnWgd0qsGeDSh7NLmahAOBIGkO3c3Bf4SqSUSKBe6rtj6lGKqDdpNvHU_lyIEVFOk5gt7F3D0IDlq1LugIw4Qi_PtWZW2ozL3Q8qe9FrehffWA9TFRwptH2bXTOBfm6rwZCXiBjjUrDt53E4vWuqy0VXUyeXHVUAX2_-if9uUJkW_PciNVJ3oyIQARor-H3dt6hs7m_IaOkXBHbFYSamjYgsnYQgchoBmojads6L9AyMGUbpyTQs-PwU4gM1K-B5bxVqurOtnVS5uWf8v1O1n8IYq7wTyDJDdYm9sYKlsMtpFp2FNImVVDJctGPD-9FCPHDFlWg1gxYnT-qWsfJQfwpDSKnpmqRhlYdIVCgVloj8fYQZQM_uWl3KigWzMOpID_o6Ov5MXoLBu_HhY9JiqH3uDdmJkyQVAyR7n2WIjGl5u-sHRjgpNweaFvbrp282L_6FyPd6oj-E1t7O-H-LjfwSpXIUk6X1Tmwbi4V501A2lQjl5iVNoxC6DU8gxdtSUVttKwmFn_x63cUgsSlG-v9tX61U521OksccUzCfs3KBb5KhLxAEIQreQlY3IeqvG_hGSmvPCIQWtkZDOzlGSBJTo0A8pzVjCTaGMZKUjeGDUbVxOaR9fNDg-Sucy9Zr3KuTwfqCE8y5vZkdZ8tLvOeTLQvXfaNfqsnPo32Nw9Fgd1gEQXD-6rqMzbnnSsE0vJwol0wbUxJP8P0KUlz_1xOe9B8omSx-Ow3egQXUi6OeoBB5aK2J5SoMKUMRwt6mfFQdw1OGtnNVdsYQhtMpr4w8_WBH6QTOHg5bZmk2By7HDMZtEbJIP_yzKYAMuokI8ejiHLzDnTo_JglL7JWjuXZZwumO4rtL269QqLIRGoVFaBsbUeY5R-ZyceEmJkrzIsKgtJyzPwccsmdyHZeWzeYBeqT3Vj2HtyoLXM9QBckKsGOtMKuKHyiOMFEo6IoMM-jguRGDzwTm5_kBXmh0BtLjQBBVzS1FZIs9b_oladS2Ebf21QY4Rks8U7Z9ZJvK3O01fE0R5tjgir3F1EkbMvhCTayK83ExhdVm2SzpX4AbHO0WmTRlI9stwnUqLdIvu6-c2CQyCyixeL9WyAUyjj41y1IcKo7X_j11gAgvdSgWIeou43G3K614ukQ4F05YvDoAwrq_r0J1LbNNzmMRmZJdyOfnRRDxdKIS5vrFxVE978ET1NoPYFO0ZCRKqSt5a1lI39G-bUSYaePGKI=\",\n      \"summary\": []\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"24h\",\n  \"reasoning\": {\n    \"context\": \"current_turn\",\n    \"effort\": \"high\",\n    \"mode\": \"pro\",\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [],\n  \"top_logprobs\": 0,\n  \"top_p\": 0.98,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 15,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 50,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 50\n    },\n    \"total_tokens\": 65\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "5f24010404756d35a3cba6ffaa80fbd47c39102d512274c55dd29487571ac076",
+    "status": 200
+  },
+  "transport": "req"
+}

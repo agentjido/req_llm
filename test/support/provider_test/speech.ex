@@ -6,6 +6,8 @@ defmodule ReqLLM.ProviderTest.Speech do
   replay for raw binary audio responses.
   """
 
+  import ExUnit.Assertions
+
   defmacro __using__(opts) do
     provider = Keyword.fetch!(opts, :provider)
 
@@ -44,12 +46,7 @@ defmodule ReqLLM.ProviderTest.Speech do
                 )
               )
 
-            assert is_binary(result.audio)
-            assert byte_size(result.audio) > 100
-            assert is_binary(result.format) and result.format != ""
-
-            assert is_binary(result.media_type) and
-                     String.starts_with?(result.media_type, "audio/")
+            ReqLLM.ProviderTest.Speech.assert_mp3(result)
           end
 
           @tag category: :speech
@@ -69,14 +66,23 @@ defmodule ReqLLM.ProviderTest.Speech do
               )
 
             assert %ReqLLM.Speech.DetailedResult{} = detailed
-            assert is_binary(detailed.result.audio)
-            assert byte_size(detailed.result.audio) > 100
+            ReqLLM.ProviderTest.Speech.assert_mp3(detailed.result)
             assert detailed.call_metadata.provider == @provider
             assert detailed.call_metadata.status in 200..299
           end
         end
       end
     end
+  end
+
+  @doc false
+  def assert_mp3(result) do
+    assert result.format == "mp3"
+    assert result.media_type == "audio/mpeg"
+    assert is_binary(result.audio) and byte_size(result.audio) > 100
+
+    assert match?(<<"ID3", _::binary>>, result.audio) or
+             match?(<<0x7FF::11, _::bitstring>>, result.audio)
   end
 
   @doc false

@@ -1,0 +1,83 @@
+{
+  "captured_at": "2026-12-19T15:04:53.699320Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5.4-pro",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Generate a software engineer profile",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 5000,
+      "model": "gpt-5.4-pro",
+      "reasoning": {
+        "effort": "high"
+      },
+      "stream": false,
+      "tool_choice": {
+        "name": "structured_output",
+        "type": "function"
+      },
+      "tools": [
+        {
+          "description": "Generate structured output matching the provided schema",
+          "name": "structured_output",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "age": {
+                "description": "Person's age in years",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "name": {
+                "description": "Person's full name",
+                "type": "string"
+              },
+              "occupation": {
+                "description": "Person's job or profession",
+                "type": "string"
+              }
+            },
+            "required": [
+              "age",
+              "name",
+              "occupation"
+            ],
+            "type": "object"
+          },
+          "strict": true,
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      8990
+    ],
+    "raw": "{\n  \"id\": \"resp_0283fb8e0e2a9795006b269ce6c9c487d1ba48109744f659e1\",\n  \"object\": \"response\",\n  \"created_at\": 1797692646,\n  \"status\": \"completed\",\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797692693,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 5000,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-5.4-pro-2026-03-05\",\n  \"moderation\": null,\n  \"output\": [\n    {\n      \"id\": \"rs_0283fb8e0e2a9795006b269d155ca887d1b7c07063e99c4607\",\n      \"type\": \"reasoning\",\n      \"content\": [],\n      \"encrypted_content\": \"gAAAAABrJp0VaEoABCFPig14qbanf_6qwa3WMWCKgj9Fo0TrFiC4vo4x_65_eoPJ2ZOnXqwqtnCSYTaJkCFgVR1wT3gN6r3Lpw4wPH7IAreaOLFFV0g-qp-P0W6e463jTb21gxoeyFG-Q8zM-jILJ1KaBTXGqMXSLShQ--LcbINaHMNzXwEuIA4kD42M5PmbdAg-rIKcT2V4NSi2eUD6JeUOsrtFjmMIsmPUx2pveH2KrH2m4uQGomTZ0rbnnBzFxv7hCcMsjpRhUPv_zpVojt7vmKHlD2C6A1zwIXyOCq2OhKnIWwRaBj3vaezVZLBJGaV2QMswt1O0FivCIfDq6IHN5RClU4qiHNpiJ443guIA49gKRTCyrQR5U8QC6wEf0SAN-ihQD1LqCss0kJ96zdwyzYVyZIDcWYISweR0Ke9kn6EXXoTH2yhFCba19oy1NYB9A2xtIdcj58iqsF_2olK-5EfAagl5MwWzXDgBE0f44v_vqUeZ1BfwV5GkdC_a585C3C33BZI6_MrZykH1OVpD9aOG31ptc6orSr9Z0yihXwjkkMpoT97cJhPXX4FDjyIMV-BHUnE8mGMcov4jg1_xfhf8O6X6txEyUMjq7r7WqrLr55o0iBK5PD_Od7Z53I9JEdZju0_roHh4b6Auii-kbpIHPDbq2wrdezrs9wXp2jV_IAqaPkMKxCQ9Fdy9IFcxY-tV-ZWm5URJixG-j_qn4A4vl6qpA-tjsr2g9FLlx8678WItczJ8GPpSrTADqQJVNde4XvWkCq2tu9gDKfpatIK7wmMusc2j11amowFPWQm6RDO1YRISu1hxvZZ9oDmdBFaIihz3XZ96OBtnBybVrE5kKBSWoFdIcmPVfChjggvdQpO8toeABOXlALsVrxUgz6W0mDmPGFJfXZMfQWmudRoBuwOaKjnw-A1xA5TnIcBTOgug7YYb7yCEzpfu7bS5RSJV6Oaif55srSgQcA_6gH1Dp0atwcDgKSdTuYcgFxQA2VBmUC1akIVs97z8cm7izrBZ4dVfucR876o7t890hdOA3Bn0K8OkwxK7YsB5p8_kKjfW3n9ilkUF7uvltb2ziT-7dLiBQNwflEPCIobGch1swyp8ThgaQhVCFLOwJZvbIfB_xeD_2AH9K1IHUgZ1WBm2OMe9xgrxIsfk51CsdNyZT9HRlv9Z3hYX7T-NL5kjw7vo4FaXKIr2vX0JEeehwt89EipGaHdgYHsnT2PrACqDKdGbD0ZL6LybVxZpkSTz0U1KYd8MVh-jIyMHQTr_Z2Ut8PoTCBrmYbzGyU1KlaUJubs3gZYXV5PBJRwhmLpOW2gSLi_Nk30Wa9nFpT_i6NzeuzbdJ7aHbvi2tTwQaTrxh7WFTwWpWMl5XqiljKu0HhGf0xclrqqDiSPqhC_BiGUi7hJCbAQ55qUhn0PEXu9Igd3I9lm175MbeQSEE9ID4fTL8fwh5O-MZexp8TQXN1fXnps9sGlTTp0ZB6aYIeTYR-6P059a2IGk4hGmX2l2Ir-zP73JJv760QL1Xxtryhji3qAPpWOu4Jvui_FpWTPkKc0N6839a0eYrHxzinrPeZ8-WHTHJIkQ1Kygmtt_ImddW33dfimIUhawRWrq7sheXzTaJOv_Bqwt0UeX5cUqIPmgDqn7WawkZFkHEDf8Bs1GCoH0hfbzqNclqG26iXUdW3kXDGfQKAmPEgzYlFDPtq3mEX71qqklSS2YGNwNzs4yN1ZNLbA0zKLIIOagBNNDOWtSMboMkFAqfR5jNZctO-sBsggGqCAP_bCiEWUxl3PYRYbSHxPKjiPtld2bgWcLhU2HSbvbWLn-0QgdzMcNlc8S5Kl4Mcvy-qCacMlH2JuQrzZNzrRaDm_3vz-vY89JtinngHYJcasB17EbVWiCoUf-ib3oINHq-nPDCpuzonf4uAjwfKuZ_4UKssZH4wvNf0-U1tlNr_-8BiJKXRrocShV9fl2FdlaSJskkkaP30EE__llkuL79pubijb9yZiB_8F7ai-tLAz3W4qrs8c55GpVW8e3gKAszsN8jHrK8rF82YTfK4Zi6MhLn532sEMQV9e7xnkNU1QWoH0RVo6AZPOCnixdLL2jFgnsNaktfm9-zLB8paGX-5pPxC5DAKSI1DTDNOng2P0SlqtM2JJ923vwXjdriiYs0HXMvAIdL56PY6kS-bfWSnvGFA5gJBPweqvLFEO0j0futjdKZYBKEdP9F9UFWsB345i5HHvhAr495f-ZR66Bv1LAry34yfROVEZVPTvx6vSS9l6jWFwdVJh9sNWqlTV59cQUv5-RbOdjNepQ0dyC1idkwupaK7VVQuCptmEsZOrFnb4M2YyMksGJVmYlgTmWn8xti4GinBA-TBlzACUfdcoQa8hFDRrCQ9rW0ihNWZfbG7cdRtngfSFKEjoVjGkWW7adQnWL3jk4TjjvHw8f2SvgQnT_0aUk33X0JryacNYsfXu3MPzJv5TcR5RnjBTOJXQTRbIcFtBhdxiF0d9bnPU5vTUhwgZfHKwWPJKdOje6HY-mU0KKwXYKrwBK2GNs5AxpWxOosaosZq01bCR-J6U7g3ZypUl_Sn53CtHGRsH-Q57KiZoKqieGOOklriXTvuE_QJxRNfZ0yMRl9C0VKh24KcPJYDyhfKpOVUjj7hZXZO7SkVCdufVsN76UmdQ_uFkW9gciN_WXoJD-2rkZDiUgy1p-E7dT-JGqx56YUy5Z0eTiK6Ss44NbiHQinKmKd6FonC2VJdj5bn7_Xg0fNmvYMhJCWZQKzmI8i5AXasd4x_Nez745FdJ-bamDvdj-qlO8njWS9DhbXCmkgaSw725_nrhBbrzUUlPPpPRpLe8dDGegqyrejXxiDNDkIn79aKjtZd7LaWelN0BCwy3nsxVerE0aaDyKMnoxSD4IkhlbO3MCMRaTePSWrPgJ5-69N5rhDG1WBtQoI0gmTV6VxbmE4e43skM6Lh39ixKLU50DhJuPr3AeeJMzGxv2yTEzVkL3BpHPIz_TDk-C9FrSU0_r9w-IFXTa-ZqrTon6mTF2qjkSD52MIbKdVMGJN3nLM063vtgxgvydd4jUTaUzcg-3z72oD-v5Z0cVCBbDdyprEWxuYpLNcmAE6dfbGVf9YW_Fw2MRhrXVCHBzr5E6V8fClBmlTnipPQgDr4U7sxaFY46VqseexcOLUkCcpqtzKP1EXKwn-OYs62ZhdA6E9Z2FTCcnm7--NBVeSpA_5PWgVOb1j72jD5ybUgnEWRGYCpWyGB0n9PQu2Zp2gR0_AMmWNIrQZx3vnCfAw9xtQ3xIzdiQt7Le_6o3ndDAmYmHDgCRFid11WRb2CwScAOze37uW6eFZVoNE51N0KzR9-gSfQebqlWdQQLBLZKXuRt4lpe_y7Cot2SHj7NZO3OB1bVSgwh9dPM-8JVxh_zas2zkfiMsq0J8ZzZhMvi1P2c4VwWkcL9Jw3safnIjOBYha7EvE76SrSc3BiOMHESiwyHgmVs8naQh8NXEJQPA7wUqCLfaQiWsV7cwOszmWsGTnF8XIBUcUTbUmatocyrMvq3c_VtT_8Ji6B9YIHGAJDwc6dcFIZswqqskKVqhbPKEopjglbL5G4pZiS-ewPIrJOW5CFxzCyp_sj-YmQGHoqNJKRSAdRMe-PlAyPq_ExUf7Q6aTLXXGwGSlgPXK6KayfLHTTA4tHaZk_iaZ338PTeyC2Jz7oW386PdU8fKiPmCBIfzsYCggbxurNv83YFR2jqI81p28F1yGcx8DXWV223Svtk22OON-tESWGjjmrbWWOUaMFLDQsogvJV5BB2T1NtyF4_0lImkW4QD7LQeT8xAA3YCYQLWZmH2zzPsAcbIUWvbDpu7UoCEquUjfAmJJEsDv8grw4EoyUakqp3eBgctgNONSElydwzHk2lE9Hlxc0AwCVyUwmbcPTEFMPXQs3pn9ta5x2t59ZQPUl152dhGPYIlI0np34qA01SLImZnnrxsP450zVLhAwoG-v1GUPnWlZDyFOP26eqFo7Xje7rmLEX5YlhvBofsuF-SQANOoGFL4bPxqPNs9vNzHVYsDNn0NEjro_OEToNMQm4MwP7dpf476Y1m2h2SOj2JlFsqDKWO4-Vm6yU9oHbLTBILnFyWwbRul_BvTl9Un1-iEguX80j9lQSoJ98SCbEQMLqKxsYQos9R9Et5kTJNQ6R02gPVlUzqSUnGxrd-TY5MmRKo6QrohScS40QpVioRvKqNlKI40Yb_lOl6qPTM-Dxh3TgbcsbIa8kdBirC-7wgVLm0jKbbjbN7DuYMahaN42hBchgg1rioEhCR6zW_4W_XXfWSxwyotnNdDsu02HWwtyV-aYnM8R0ssuU3zu2oKjMt0H2PvEvbPJQDs6HOxc3HXrA0i_B_dGtW0-SuFJKy7OJb4TnGRdC2idWkQyu2OPJ54ltSxFeUr1Aq26IHlHdjq0XRZCn4NHl2vOd4eXroR6Wg_3nzXt7n3k79cnVeWEDPhkD3209IneZIBDvN_7f7eV5FsuH6-WQeYE4ptdMXg6laMmLZnOuaipQZYqDf1XalETpLQrW7axYbLDixsPpnagi5iMoPot2I0FjVBO293_B5AwgoVk8lAtJJT0kw_L4Pwm4jtsPDXnr5kNMfDg7WjJM0GAee7pJFEaZhdZMcp6iPmqOBwPDLNhkaXD9indawgO_0riyxvu10i2cooBwkMH28jdEh7doyCXSDLraKID9esHIljmYJhy80QCklSpe4XrZ1i2D0Ce_7TLBY5rNElfEI2QXcwo9oHne-YkL0CGlNaHbOEjEDmjF3sYphQgOHqM8YMUI7dMJoTFDvK9EHaoup2AtMDSEjJkD38dUU_uK1dBNSjNP762SWSmAtZ9cmmx82LOF6nOJIPDFgPt002RqrKLpEv28vCr1A8-2vxp9_ndaUUUI35-sbXWqHePC6mV6eTaziIg0XhE2aavLgOXLgbak8oMj1g6nCtQOLmi6WCLn4m4NonaevuFCuQ2NzNOf4MhKdITDs28aZ-G8bhEqbi4uOV9BA0pljR__7cUYfK4xkWJmmOJY8zW_-cRQF422NoJtk2gFRKNHy9d07x2OqQI6fn3KCtvaY8j5KbzODvcXWZriiDhKq5pyrUOHYTOtxnKr8IMsHwYsant9lpMH4DHgMSFk7919m3voALgs85qqncL0CNs5wUkyE2y13gIu_KhpHYC_ilJBk7337jC-MkpyZYH09KJo0NI-4HUAKCSNCv2DsgIFIHTI2QGoXkMmBZhAZuyotvYRQSQa4fI-v7B_VuaXUwYjSSFxQ52qni7D95gxgkJCTk60CheWW9_I8JlUJMPWQeszNN6MHLNeXvzq_KZOjf7CGq3xNdc4-qRgQWu9zj-I4iHBIGZKzxV3ao2PUGDpUV3hhxD4aqjQIBeZZKx4EmV2cdUvg4T01jzSLbcBS1BMnQ-M4ckDwD44g0Iddqai8V6WDWHoYHduq0tjHnkw35O0Uf-3-UXqrbM8GobwA88fO3Yc7DUbH9jF14WYqNfcwTcnSQOA0udHAdRJh9F_nqzeInPZhC5qU7k3yWlx_MHErq39cfk9LHPJsAQwhSxQ1Ow6IJd3_hzGHrS-YDQOj5OEh0Jvvf4nGVI11gCdW4oIS7weAyTnh14TpcG-vUvTDdImnRbnn-DrNvD7m1zqXlxZ2n2vsSHNyOszoPzTxvWJ_A4iOyYsvZ2VZIcbas7uxes5vew==\",\n      \"summary\": []\n    },\n    {\n      \"id\": \"fc_0283fb8e0e2a9795006b269d155ec887d1a0affb7cce385037\",\n      \"type\": \"function_call\",\n      \"status\": \"completed\",\n      \"arguments\": \"{\\\"name\\\":\\\"Avery Chen\\\",\\\"age\\\":29,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\n      \"call_id\": \"call_BF4IdOKLHePsMVZUL6y8dKlS\",\n      \"name\": \"structured_output\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"24h\",\n  \"reasoning\": {\n    \"context\": \"current_turn\",\n    \"effort\": \"high\",\n    \"mode\": \"pro\",\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": {\n    \"type\": \"function\",\n    \"name\": \"structured_output\"\n  },\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [\n    {\n      \"type\": \"function\",\n      \"description\": \"Generate structured output matching the provided schema\",\n      \"name\": \"structured_output\",\n      \"output_schema\": null,\n      \"parameters\": {\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"name\": {\n            \"description\": \"Person's full name\",\n            \"type\": \"string\"\n          },\n          \"age\": {\n            \"description\": \"Person's age in years\",\n            \"minimum\": 1,\n            \"type\": \"integer\"\n          },\n          \"occupation\": {\n            \"description\": \"Person's job or profession\",\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"age\",\n          \"name\",\n          \"occupation\"\n        ],\n        \"type\": \"object\"\n      },\n      \"strict\": true\n    }\n  ],\n  \"top_logprobs\": 0,\n  \"top_p\": 0.98,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 82,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 272,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 240\n    },\n    \"total_tokens\": 354\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "3b8eecafac68594632b01a8c15628dedf72d0d3ad69e6680ae20639bfe290b04",
+    "status": 200
+  },
+  "transport": "req"
+}

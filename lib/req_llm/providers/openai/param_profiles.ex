@@ -15,15 +15,14 @@ defmodule ReqLLM.Providers.OpenAI.ParamProfiles do
       {:rename, :max_tokens, :max_completion_tokens,
        "Renamed :max_tokens to :max_completion_tokens for reasoning models"}
     ],
-    max_completion_tokens: [
-      {:rename, :max_tokens, :max_completion_tokens,
-       "Renamed :max_tokens to :max_completion_tokens for this model"}
-    ],
     no_temperature: [
       {:drop, :temperature, "This model does not support :temperature – dropped"}
     ],
-    temperature_fixed_1: [
-      {:drop, :temperature, "This model only supports temperature=1 (default) – dropped"}
+    chat_latest: [
+      {:rename, :max_tokens, :max_completion_tokens,
+       "Renamed :max_tokens to :max_completion_tokens for this model"},
+      {:drop, :temperature, "This model only supports temperature=1 (default) – dropped"},
+      {:drop, :top_p, "This model does not support :top_p – dropped"}
     ],
     audio_output_chat: [
       {:set_default, :modalities, ["text", "audio"], nil},
@@ -86,14 +85,15 @@ defmodule ReqLLM.Providers.OpenAI.ParamProfiles do
   defp translate_reasoning_effort(:default), do: nil
   defp translate_reasoning_effort(other), do: other
 
+  defp profiles_for(operation, %LLMDB.Model{id: "chat-latest"}, _opts)
+       when operation in [:chat, :object],
+       do: [:chat_latest]
+
   defp profiles_for(:chat, %LLMDB.Model{} = model, opts) do
     []
     |> add_if(reasoning_model?(model), :reasoning)
-    |> add_if(max_completion_tokens_required?(model), :max_completion_tokens)
     |> add_if(no_sampling_params?(model, opts), :no_sampling_params)
     |> add_if(temperature_unsupported?(model), :no_temperature)
-    |> add_if(temperature_fixed_one?(model), :temperature_fixed_1)
-    |> add_if(chat_latest_model?(model), :temperature_fixed_1)
     |> add_if(audio_output_chat_model?(model), :audio_output_chat)
     |> add_if(gpt5_pro_model?(model), :gpt5_pro_reasoning)
     |> Enum.uniq()
@@ -109,10 +109,6 @@ defmodule ReqLLM.Providers.OpenAI.ParamProfiles do
     AdapterHelpers.reasoning_model?(model_name)
   end
 
-  defp max_completion_tokens_required?(%LLMDB.Model{id: "chat-latest"}), do: true
-  defp max_completion_tokens_required?(%LLMDB.Model{}), do: false
-  defp chat_latest_model?(%LLMDB.Model{id: "chat-latest"}), do: true
-  defp chat_latest_model?(%LLMDB.Model{}), do: false
   defp audio_output_chat_model?(%LLMDB.Model{id: "gpt-audio" <> _}), do: true
   defp audio_output_chat_model?(%LLMDB.Model{}), do: false
 
@@ -137,8 +133,6 @@ defmodule ReqLLM.Providers.OpenAI.ParamProfiles do
   defp temperature_unsupported?(%LLMDB.Model{id: model_name}) do
     AdapterHelpers.o_series_model?(model_name)
   end
-
-  defp temperature_fixed_one?(%LLMDB.Model{id: _model_name}), do: false
 
   defp add_if(list, true, item), do: [item | list]
   defp add_if(list, false, _item), do: list

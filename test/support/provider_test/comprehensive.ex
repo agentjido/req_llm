@@ -1,33 +1,15 @@
 defmodule ReqLLM.ProviderTest.Comprehensive do
   @moduledoc """
-  Comprehensive per-model provider tests.
-
-  Consolidates all provider capability testing into up to 9 focused tests per model:
-  1. Basic generate_text (non-streaming)
-  2. Streaming with system context + creative params
-  3. Token limit constraints
-  4. Usage metrics and cost calculations
-  5. Tool calling - multi-tool selection
-  6. Tool calling - no tool when inappropriate
-  7. Object generation (non-streaming) - only for models with object generation support
-  8. Object generation (streaming) - only for models with object generation support
-  9. Reasoning/thinking tokens - only for models with :reasoning capability
-
-  Tests use fixtures for fast, deterministic execution while supporting
-  live API recording with REQ_LLM_FIXTURES_MODE=record.
-
-  ## Usage
-
-      defmodule ReqLLM.Coverage.Anthropic.ComprehensiveTest do
-        use ReqLLM.ProviderTest.Comprehensive, provider: :anthropic
-      end
-
-  This will generate all tests for models selected by ModelMatrix for the provider.
-
-  ## Debug Output
-
-  Set REQ_LLM_DEBUG=1 to enable verbose fixture output during test runs.
+  Generate per-model ExUnit tests with stable scenario tags and fixture names.
+  All providers run the same scenario functions. The catalog controls eligibility.
   """
+
+  import ExUnit.Assertions
+  import ReqLLM.ProviderTest.ComprehensiveAssertions
+  import ReqLLM.Test.Helpers
+
+  alias ReqLLM.{Context, Response, StreamResponse}
+  alias ReqLLM.Test.{CompatibilityScenario, Fixtures}
 
   def supports_object_generation?(model_spec) do
     case ReqLLM.model(model_spec) do
@@ -51,7 +33,6 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
       {:ok, model} ->
         caps = model.capabilities || %{}
 
-        # Must support object generation AND streaming tool calls
         supports_object = supports_object_generation?(model_spec)
         supports_streaming = get_in(caps, [:streaming, :tool_calls]) != false
 
@@ -79,8 +60,15 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
 
   def supports_forced_tool_choice?(model_spec) do
     case ReqLLM.model(model_spec) do
-      {:ok, model} -> get_in(model.capabilities, [:tools, :forced_choice]) != false
-      {:error, _} -> true
+      {:ok, %LLMDB.Model{provider: :anthropic} = model} ->
+        get_in(model.capabilities, [:tools, :forced_choice]) != false and
+          ReqLLM.ModelHelpers.anthropic_thinking_off_type(model) == "disabled"
+
+      {:ok, model} ->
+        get_in(model.capabilities, [:tools, :forced_choice]) != false
+
+      {:error, _} ->
+        true
     end
   end
 
@@ -169,735 +157,425 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
     quote bind_quoted: [provider: provider, integration_scenarios: integration_scenarios] do
       use ExUnit.Case, async: false
 
-      import ExUnit.Case
-      import ReqLLM.Context
-      import ReqLLM.Debug, only: [dbug: 2]
-      import ReqLLM.Test.Helpers
-
-      alias ReqLLM.Test.ModelMatrix
+      alias ReqLLM.ProviderTest.Comprehensive
+      alias ReqLLM.Test.{CompatibilityScenario, ModelMatrix}
 
       @moduletag :coverage
-      @moduletag provider: to_string(provider)
-      @moduletag timeout: 300_000
-
+      @moduletag provider: to_string(provider), timeout: 300_000
       @provider provider
-      @models ModelMatrix.models_for_provider(provider, operation: :text)
       @integration_scenarios integration_scenarios
 
-      for model_spec <- @models do
+      for model_spec <- ModelMatrix.models_for_provider(provider, operation: :text) do
         @model_spec model_spec
 
-        describe "#{model_spec}" do
+        describe model_spec do
           @describetag model: model_spec |> String.split(":", parts: 2) |> List.last()
 
-          @tag ReqLLM.Test.CompatibilityScenario.tag!(:basic)
+          @tag CompatibilityScenario.tag!(:basic)
           test "basic generate_text (non-streaming)" do
-            require Logger
-
-            dbug(
-              fn -> "\n[Comprehensive] model_spec=#{@model_spec}, test=basic_generate" end,
-              component: :test
-            )
-
-            opts =
-              reasoning_overlay(
-                @model_spec,
-                param_bundles().deterministic,
-                2000
-              )
-
-            ReqLLM.generate_text(
-              @model_spec,
-              "Hello world!",
-              fixture_opts(@provider, ReqLLM.Test.CompatibilityScenario.fixture!(:basic), opts)
-            )
-            |> assert_basic_response()
+            Comprehensive.basic(@provider, @model_spec)
           end
 
-          if ReqLLM.ProviderTest.Comprehensive.supports_text_streaming?(model_spec) do
-            @tag ReqLLM.Test.CompatibilityScenario.tag!(:streaming)
+          if CompatibilityScenario.applicable?(:streaming, model_spec) do
+            @tag CompatibilityScenario.tag!(:streaming)
             test "stream_text with system context and creative params" do
-              require Logger
-
-              dbug(
-                fn -> "\n[Comprehensive] model_spec=#{@model_spec}, test=streaming" end,
-                component: :test
-              )
-
-              context =
-                ReqLLM.Context.new([
-                  system("You are a helpful, creative assistant."),
-                  user("Say hello in one short, imaginative sentence.")
-                ])
-
-              opts =
-                reasoning_overlay(@model_spec, @provider, param_bundles(@provider).creative, 2000)
-
-              {:ok, stream_response} =
-                ReqLLM.stream_text(
-                  @model_spec,
-                  context,
-                  fixture_opts(
-                    @provider,
-                    ReqLLM.Test.CompatibilityScenario.fixture!(:streaming),
-                    opts
-                  )
-                )
-
-              assert %ReqLLM.StreamResponse{} = stream_response
-              assert stream_response.stream
-              assert stream_response.metadata_handle
-
-              {:ok, response} = ReqLLM.StreamResponse.to_response(stream_response)
-
-              finish_reason = response.finish_reason
-
-              # Assert response structure without context advancement check
-              # (streaming doesn't auto-append to context)
-              assert %ReqLLM.Response{} = response
-
-              text = ReqLLM.Response.text(response) || ""
-              thinking = ReqLLM.Response.thinking(response) || ""
-              combined = text <> thinking
-
-              assert combined != "",
-                     "Expected text or thinking content, got empty (text: #{inspect(text)}, thinking: #{inspect(thinking)})"
-
-              assert response.message.role == :assistant
-
-              refute is_nil(finish_reason)
-
-              assert_streaming_usage(response.usage)
+              Comprehensive.streaming(@provider, @model_spec)
             end
           end
 
-          @tag ReqLLM.Test.CompatibilityScenario.tag!(:token_limit)
+          @tag CompatibilityScenario.tag!(:token_limit)
           @tag timeout: 600_000
           test "token limit constraints" do
-            opts =
-              param_bundles(@provider).minimal
-              |> Keyword.put(:max_tokens, 100)
-              |> then(&reasoning_overlay(@model_spec, @provider, &1, 3000))
-
-            case ReqLLM.generate_text(
-                   @model_spec,
-                   "Write a very long story about dragons and adventures",
-                   fixture_opts(
-                     @provider,
-                     ReqLLM.Test.CompatibilityScenario.fixture!(:token_limit),
-                     opts
-                   )
-                 ) do
-              {:ok, response} ->
-                assert_basic_response({:ok, response})
-
-                content = combined_content(response)
-
-                if truncated?(response) do
-                  rt = ReqLLM.Response.reasoning_tokens(response)
-                  assert is_number(rt) and rt >= 0
-
-                  if content != "" do
-                    assert String.length(content) > 0,
-                           "Truncated response should have some content or reasoning tokens"
-                  end
-                else
-                  assert_text_length(response, 150)
-                end
-
-              other ->
-                flunk("Expected {:ok, %ReqLLM.Response{}}, got: #{inspect(other)}")
-            end
+            Comprehensive.token_limit(@provider, @model_spec)
           end
 
-          @tag ReqLLM.Test.CompatibilityScenario.tag!(:usage)
+          @tag CompatibilityScenario.tag!(:usage)
           test "usage metrics and cost calculations" do
-            require Logger
-
-            dbug(
-              fn -> "\n[Comprehensive] model_spec=#{@model_spec}, test=usage" end,
-              component: :test
-            )
-
-            max_tokens =
-              cond do
-                ReqLLM.ProviderTest.Comprehensive.supports_reasoning?(@model_spec) ->
-                  500
-
-                match?({:ok, %{model: "gpt-4.1" <> _}}, ReqLLM.model(@model_spec)) ->
-                  16
-
-                match?(
-                  {:ok, %{extra: %{wire: %{protocol: "openai_responses"}}}},
-                  ReqLLM.model(@model_spec)
-                ) ->
-                  200
-
-                true ->
-                  10
-              end
-
-            {:ok, response} =
-              ReqLLM.generate_text(
-                @model_spec,
-                "Hi there!",
-                fixture_opts(
-                  @provider,
-                  ReqLLM.Test.CompatibilityScenario.fixture!(:usage),
-                  Keyword.put(param_bundles().deterministic, :max_tokens, max_tokens)
-                )
-              )
-
-            assert %ReqLLM.Response{} = response
-
-            # For reasoning models, allow empty text if reasoning tokens were used
-            text = ReqLLM.Response.text(response) || ""
-            reasoning_tokens = response.usage.reasoning_tokens || 0
-
-            assert text != "" or reasoning_tokens > 0,
-                   "Expected either text content or reasoning tokens, got neither"
-
-            assert is_map(response.usage)
-
-            assert is_number(response.usage.input_tokens) and response.usage.input_tokens > 0
-            assert is_number(response.usage.output_tokens) and response.usage.output_tokens >= 0
-            assert is_number(response.usage.total_tokens) and response.usage.total_tokens > 0
-            assert is_number(response.usage.cached_tokens) and response.usage.cached_tokens >= 0
-
-            assert is_number(response.usage.reasoning_tokens) and
-                     response.usage.reasoning_tokens >= 0
-
-            assert_usage_cost_fields(response.usage)
+            Comprehensive.usage(@provider, @model_spec)
           end
 
-          @tag ReqLLM.Test.CompatibilityScenario.tag!(:context_append)
+          @tag CompatibilityScenario.tag!(:context_append)
           if :context_append in @integration_scenarios, do: @tag(:integration)
 
           test "context append continues conversation" do
-            ctx = ReqLLM.Context.new([user("Respond with a single word 'Hi'.")])
-
-            opts =
-              param_bundles().deterministic
-              # Required as thinking models like gpt-5-mini or gemini might not fit into the default budget of 50 tokens
-              |> Keyword.put(:max_tokens, 1024)
-
-            {:ok, resp1} =
-              ReqLLM.generate_text(
-                @model_spec,
-                ctx,
-                fixture_opts(
-                  @provider,
-                  ReqLLM.Test.CompatibilityScenario.fixture!(:context_append, 0),
-                  opts
-                )
-              )
-
-            ctx2 = ReqLLM.Context.append(resp1.context, user("Hi again"))
-
-            {:ok, resp2} =
-              ReqLLM.generate_text(
-                @model_spec,
-                ctx2,
-                fixture_opts(
-                  @provider,
-                  ReqLLM.Test.CompatibilityScenario.fixture!(:context_append, 1),
-                  opts
-                )
-              )
-
-            text = ReqLLM.Response.text(resp2) || ""
-            reasoning_tokens = Map.get(resp2.usage || %{}, :reasoning_tokens, 0)
-
-            assert text != "" or reasoning_tokens > 0
-            assert length(resp2.context.messages) >= 4
-            assert List.last(resp2.context.messages) == resp2.message
-            assert resp2.message.role == :assistant
+            Comprehensive.context_append(@provider, @model_spec)
           end
 
-          if ReqLLM.Test.CompatibilityScenario.applicable?(:tool_multi, model_spec) do
-            @tag ReqLLM.Test.CompatibilityScenario.tag!(:tool_multi)
+          if CompatibilityScenario.applicable?(:tool_multi, model_spec) do
+            @tag CompatibilityScenario.tag!(:tool_multi)
             test "tool calling - multi-tool selection" do
-              tools = [
-                ReqLLM.tool(
-                  name: "get_weather",
-                  description: "Get current weather information for a location",
-                  parameter_schema: [
-                    location: [type: :string, required: true],
-                    unit: [type: {:in, ["celsius", "fahrenheit"]}]
-                  ],
-                  callback: fn _args -> {:ok, "Weather data"} end
-                ),
-                ReqLLM.tool(
-                  name: "tell_joke",
-                  description: "Tell a funny joke",
-                  parameter_schema: [
-                    topic: [type: :string, doc: "Topic for the joke"]
-                  ],
-                  callback: fn _args -> {:ok, "Why did the cat cross the road?"} end
-                ),
-                ReqLLM.tool(
-                  name: "get_time",
-                  description: "Get the current time",
-                  parameter_schema: [],
-                  callback: fn _args -> {:ok, "12:00 PM"} end
-                )
-              ]
-
-              base_opts =
-                param_bundles().deterministic
-                |> Keyword.put(:max_tokens, tool_budget_for(@model_spec))
-                |> then(
-                  &reasoning_overlay(
-                    @model_spec,
-                    &1,
-                    tool_budget_for(@model_spec) * 2
-                  )
-                )
-
-              result =
-                ReqLLM.generate_text(
-                  @model_spec,
-                  "What's the weather like in Paris, France?",
-                  fixture_opts(
-                    @provider,
-                    ReqLLM.Test.CompatibilityScenario.fixture!(:tool_multi),
-                    base_opts ++ [tools: tools]
-                  )
-                )
-
-              case result do
-                {:ok, response} ->
-                  assert_basic_response(result)
-
-                  tool_calls = ReqLLM.Response.tool_calls(response)
-
-                  if Enum.empty?(tool_calls) and truncated?(response) do
-                    rt = ReqLLM.Response.reasoning_tokens(response)
-                    assert is_number(rt) and rt >= 0
-                  else
-                    assert_has_tool_call(response)
-                  end
-
-                {:error, _} ->
-                  flunk("Expected successful response with tool call")
-              end
+              Comprehensive.tool_multi(@provider, @model_spec)
             end
+          end
 
-            @tag ReqLLM.Test.CompatibilityScenario.tag!(:tool_round_trip)
+          if CompatibilityScenario.applicable?(:tool_round_trip, model_spec) do
+            @tag CompatibilityScenario.tag!(:tool_round_trip)
             test "tool calling - round trip execution" do
-              tools = [
-                ReqLLM.tool(
-                  name: "add",
-                  description: "Add two integers",
-                  parameter_schema: [
-                    a: [type: :integer, required: true],
-                    b: [type: :integer, required: true]
-                  ],
-                  callback: fn %{a: a, b: b} -> {:ok, a + b} end
-                )
-              ]
-
-              base_opts =
-                param_bundles().deterministic
-                |> Keyword.put(:max_tokens, tool_budget_for(@model_spec))
-
-              tool_choice =
-                cond do
-                  @provider == :meta ->
-                    :auto
-
-                  ReqLLM.ProviderTest.Comprehensive.supports_forced_tool_choice?(@model_spec) ->
-                    %{type: "tool", name: "add"}
-
-                  true ->
-                    "required"
-                end
-
-              {:ok, resp1} =
-                ReqLLM.generate_text(
-                  @model_spec,
-                  "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.",
-                  fixture_opts(
-                    @provider,
-                    ReqLLM.Test.CompatibilityScenario.fixture!(:tool_round_trip, 0),
-                    base_opts ++
-                      [
-                        tools: tools,
-                        tool_choice: tool_choice
-                      ]
-                  )
-                )
-
-              tool_calls = ReqLLM.Response.tool_calls(resp1)
-              assert tool_calls != []
-
-              ctx2 = ReqLLM.Context.execute_and_append_tools(resp1.context, tool_calls, tools)
-
-              {:ok, resp2} =
-                ReqLLM.generate_text(
-                  @model_spec,
-                  ctx2,
-                  fixture_opts(
-                    @provider,
-                    ReqLLM.Test.CompatibilityScenario.fixture!(:tool_round_trip, 1),
-                    base_opts
-                  )
-                )
-
-              text = ReqLLM.Response.text(resp2) || ""
-              assert text != ""
-              assert String.contains?(text, "5")
-              assert Enum.empty?(ReqLLM.Response.tool_calls(resp2))
+              Comprehensive.tool_round_trip(@provider, @model_spec)
             end
+          end
 
-            @tag ReqLLM.Test.CompatibilityScenario.tag!(:tool_none)
+          if CompatibilityScenario.applicable?(:tool_none, model_spec) do
+            @tag CompatibilityScenario.tag!(:tool_none)
             test "tool calling - no tool when inappropriate" do
-              tools = [
-                ReqLLM.tool(
-                  name: "get_weather",
-                  description: "Get current weather information for a location",
-                  parameter_schema: [
-                    location: [type: :string, required: true]
-                  ],
-                  callback: fn _args -> {:ok, "Weather data"} end
-                )
-              ]
-
-              base_opts =
-                param_bundles().deterministic
-                |> Keyword.put(:max_tokens, tool_budget_for(@model_spec))
-                |> then(
-                  &reasoning_overlay(
-                    @model_spec,
-                    &1,
-                    tool_budget_for(@model_spec) * 2
-                  )
-                )
-
-              ReqLLM.generate_text(
-                @model_spec,
-                "Tell me a joke about cats",
-                fixture_opts(
-                  @provider,
-                  ReqLLM.Test.CompatibilityScenario.fixture!(:tool_none),
-                  base_opts ++ [tools: tools]
-                )
-              )
-              |> assert_basic_response()
+              Comprehensive.tool_none(@provider, @model_spec)
             end
           end
 
-          if ReqLLM.Test.CompatibilityScenario.applicable?(:object_basic, model_spec) do
-            @tag ReqLLM.Test.CompatibilityScenario.tag!(:object_basic)
+          if CompatibilityScenario.applicable?(:object_basic, model_spec) do
+            @tag CompatibilityScenario.tag!(:object_basic)
             test "object generation (non-streaming)" do
-              schema = [
-                name: [type: :string, required: true, doc: "Person's full name"],
-                age: [type: :pos_integer, required: true, doc: "Person's age in years"],
-                occupation: [type: :string, doc: "Person's job or profession"]
-              ]
-
-              opts =
-                param_bundles(@provider).deterministic
-                |> Keyword.put(:max_tokens, 500)
-                |> then(&reasoning_overlay(@model_spec, @provider, &1, 500))
-
-              {:ok, response} =
-                ReqLLM.generate_object(
-                  @model_spec,
-                  "Generate a software engineer profile",
-                  schema,
-                  fixture_opts(
-                    @provider,
-                    ReqLLM.Test.CompatibilityScenario.fixture!(:object_basic),
-                    opts
-                  )
-                )
-
-              assert %ReqLLM.Response{} = response
-              object = ReqLLM.Response.object(response)
-              rt = ReqLLM.Response.reasoning_tokens(response)
-
-              cond do
-                is_map(object) and map_size(object) > 0 ->
-                  assert Map.has_key?(object, "name")
-                  assert Map.has_key?(object, "age")
-                  assert is_binary(object["name"])
-                  assert object["name"] != ""
-                  assert is_integer(object["age"])
-                  assert object["age"] > 0
-
-                truncated?(response) ->
-                  assert is_number(rt) and rt >= 0
-
-                is_number(rt) and rt > 0 ->
-                  :ok
-
-                is_map(object) ->
-                  :ok
-
-                true ->
-                  flunk("Expected object or reasoning tokens but got: #{inspect(object)}")
-              end
+              Comprehensive.object_basic(@provider, @model_spec)
             end
           end
 
-          if ReqLLM.Test.CompatibilityScenario.applicable?(:object_streaming, model_spec) do
-            @tag ReqLLM.Test.CompatibilityScenario.tag!(:object_streaming)
+          if CompatibilityScenario.applicable?(:object_streaming, model_spec) do
+            @tag CompatibilityScenario.tag!(:object_streaming)
             test "object generation (streaming)" do
-              schema = [
-                name: [type: :string, required: true, doc: "Person's full name"],
-                age: [type: :pos_integer, required: true, doc: "Person's age in years"],
-                occupation: [type: :string, doc: "Person's job or profession"]
-              ]
-
-              opts =
-                param_bundles(@provider).deterministic
-                |> Keyword.put(:max_tokens, 500)
-                |> then(&reasoning_overlay(@model_spec, @provider, &1, 500))
-
-              {:ok, response} =
-                ReqLLM.stream_object(
-                  @model_spec,
-                  "Generate a software engineer profile",
-                  schema,
-                  fixture_opts(
-                    @provider,
-                    ReqLLM.Test.CompatibilityScenario.fixture!(:object_streaming),
-                    opts
-                  )
-                )
-
-              response =
-                if match?(%ReqLLM.StreamResponse{}, response) do
-                  {:ok, resp} = ReqLLM.StreamResponse.to_response(response)
-                  resp
-                else
-                  response
-                end
-
-              object = ReqLLM.Response.object(response)
-              rt = ReqLLM.Response.reasoning_tokens(response)
-
-              cond do
-                is_map(object) and map_size(object) > 0 ->
-                  assert Map.has_key?(object, "name")
-                  assert Map.has_key?(object, "age")
-                  assert is_binary(object["name"])
-                  assert object["name"] != ""
-                  assert is_integer(object["age"])
-                  assert object["age"] > 0
-
-                truncated?(response) ->
-                  assert is_number(rt) and rt >= 0
-
-                is_number(rt) and rt > 0 ->
-                  :ok
-
-                is_map(object) ->
-                  :ok
-
-                true ->
-                  flunk("Expected object or reasoning tokens but got: #{inspect(object)}")
-              end
+              Comprehensive.object_streaming(@provider, @model_spec)
             end
           end
 
-          if ReqLLM.Test.CompatibilityScenario.applicable?(:reasoning, model_spec) do
-            @tag ReqLLM.Test.CompatibilityScenario.tag!(:reasoning)
+          if CompatibilityScenario.applicable?(:reasoning, model_spec) do
+            @tag CompatibilityScenario.tag!(:reasoning)
             test "reasoning/thinking tokens (non-streaming + streaming)" do
-              dbug(
-                fn -> "\n[Comprehensive] model_spec=#{@model_spec}, test=reasoning" end,
-                component: :test
-              )
-
-              {:ok, model} = ReqLLM.model(@model_spec)
-
-              provider_config = param_bundles(@provider)
-
-              # Bedrock requires max_tokens > budget_tokens (4000 for :low)
-              # Use 5000 to be safe for all providers
-              base_opts =
-                provider_config.deterministic
-                |> Keyword.delete(:temperature)
-                |> Keyword.merge(
-                  max_tokens: 5000,
-                  temperature: 1.0,
-                  reasoning_effort: provider_config.reasoning[:reasoning_effort]
-                )
-
-              prompt = provider_config.reasoning_prompts.basic
-
-              {:ok, response} =
-                ReqLLM.generate_text(
-                  @model_spec,
-                  prompt,
-                  fixture_opts(
-                    @provider,
-                    ReqLLM.Test.CompatibilityScenario.fixture!(:reasoning, 0),
-                    base_opts
-                  )
-                )
-
-              assert %ReqLLM.Response{} = response
-              assert response.message.role == :assistant
-
-              text = ReqLLM.Response.text(response) || ""
-              thinking = ReqLLM.Response.thinking(response) || ""
-              combined = text <> thinking
-              assert combined != ""
-
-              has_thinking_part? =
-                Enum.any?(
-                  response.message.content,
-                  &(&1.type == :thinking and is_binary(&1.text) and &1.text != "")
-                )
-
-              reasoning_tokens = ReqLLM.Response.reasoning_tokens(response)
-
-              # Some reasoning models (like gpt-5-codex) don't expose thinking content
-              # They reason internally but only output final text
-              # Accept responses with: thinking content, reasoning tokens, or just regular text
-              has_any_output = combined != ""
-
-              assert has_thinking_part? or (is_number(reasoning_tokens) and reasoning_tokens > 0) or
-                       has_any_output,
-                     "Expected thinking content, reasoning tokens, or text output; got thinking: #{inspect(thinking)} tokens: #{inspect(reasoning_tokens)} text: #{inspect(text)}"
-
-              last = List.last(response.context.messages)
-              assert last == response.message
-
-              assert_reasoning_details_if_present(response.message)
-
-              if ReqLLM.ProviderTest.Comprehensive.supports_text_streaming?(@model_spec) do
-                context =
-                  ReqLLM.Context.new([
-                    system(provider_config.reasoning_prompts.streaming_system),
-                    user(provider_config.reasoning_prompts.streaming_user)
-                  ])
-
-                stream_opts =
-                  provider_config.creative
-                  |> Keyword.delete(:temperature)
-                  |> Keyword.merge(
-                    max_tokens: 5000,
-                    temperature: 1.0,
-                    reasoning_effort: provider_config.reasoning[:reasoning_effort]
-                  )
-
-                {:ok, stream_response} =
-                  ReqLLM.stream_text(
-                    @model_spec,
-                    context,
-                    fixture_opts(
-                      @provider,
-                      ReqLLM.Test.CompatibilityScenario.fixture!(:reasoning, 1),
-                      stream_opts
-                    )
-                  )
-
-                assert %ReqLLM.StreamResponse{} = stream_response
-                assert stream_response.stream
-                assert stream_response.metadata_handle
-
-                # Collect stream chunks once (streams are single-use)
-                stream_chunks = Enum.to_list(stream_response.stream)
-
-                {thinking_count, reasoning_tokens_stream} =
-                  stream_chunks
-                  |> Enum.reduce({0, 0}, fn chunk, {tc, rt} ->
-                    case chunk.type do
-                      :thinking ->
-                        {tc + 1, rt}
-
-                      :meta ->
-                        usage = chunk.metadata[:usage] || %{}
-                        rt2 = Map.get(usage, :reasoning_tokens, 0)
-                        {tc, max(rt, (is_number(rt2) && rt2) || 0)}
-
-                      _ ->
-                        {tc, rt}
-                    end
-                  end)
-
-                # Build response from collected chunks
-                stream_with_chunks = %{stream_response | stream: stream_chunks}
-                {:ok, response} = ReqLLM.StreamResponse.to_response(stream_with_chunks)
-                rt_final = ReqLLM.Response.reasoning_tokens(response)
-
-                # Adaptive reasoning models (like gpt-5-chat) may choose not to reason
-                # for simple prompts, so also accept text output like non-streaming does
-                streaming_text = ReqLLM.Response.text(response) || ""
-                has_streaming_output = streaming_text != ""
-
-                assert thinking_count > 0 or reasoning_tokens_stream > 0 or rt_final > 0 or
-                         has_streaming_output,
-                       "Expected at least one :thinking chunk, positive reasoning_tokens, or text output; got tc=#{thinking_count} rt_stream=#{reasoning_tokens_stream} rt_final=#{rt_final} text_len=#{String.length(streaming_text)}"
-
-                assert %ReqLLM.Response{} = response
-                assert response.message.role == :assistant
-
-                assert_reasoning_details_if_present(response.message)
-              end
+              Comprehensive.reasoning(@provider, @model_spec)
             end
           end
         end
-      end
-
-      defp assert_usage_cost_fields(usage) do
-        case usage.pricing do
-          %{status: :priced, currency: "USD", total: total} ->
-            assert is_number(usage.input_cost) and usage.input_cost >= 0
-            assert is_number(usage.output_cost) and usage.output_cost >= 0
-            assert is_number(usage.total_cost) and usage.total_cost >= 0
-            assert usage.total_cost == total
-
-          %{status: status} when status in [:priced, :unknown] ->
-            refute Map.has_key?(usage, :input_cost)
-            refute Map.has_key?(usage, :output_cost)
-            refute Map.has_key?(usage, :total_cost)
-
-          other ->
-            flunk("Expected known or unknown pricing, got: #{inspect(other)}")
-        end
-      end
-
-      defp assert_streaming_usage(nil), do: :ok
-
-      defp assert_streaming_usage(usage) when is_map(usage) do
-        assert is_number(usage.input_tokens) and usage.input_tokens > 0
-        assert is_number(usage.output_tokens) and usage.output_tokens >= 0
-        assert is_number(usage.total_tokens) and usage.total_tokens > 0
-        assert is_number(usage.cached_input) and usage.cached_input >= 0
-        assert is_number(usage.reasoning) and usage.reasoning >= 0
-      end
-
-      defp assert_streaming_usage(usage),
-        do: flunk("Expected usage map or nil, got: #{inspect(usage)}")
-
-      defp assert_reasoning_details_if_present(%ReqLLM.Message{reasoning_details: nil}), do: :ok
-      defp assert_reasoning_details_if_present(%ReqLLM.Message{reasoning_details: []}), do: :ok
-
-      defp assert_reasoning_details_if_present(%ReqLLM.Message{reasoning_details: details})
-           when is_list(details) do
-        for {detail, idx} <- Enum.with_index(details) do
-          assert %ReqLLM.Message.ReasoningDetails{} = detail,
-                 "reasoning_details[#{idx}] should be a ReasoningDetails struct, got: #{inspect(detail)}"
-
-          assert is_atom(detail.provider) and not is_nil(detail.provider),
-                 "reasoning_details[#{idx}].provider should be a provider atom, got: #{inspect(detail.provider)}"
-
-          assert is_binary(detail.format) and detail.format != "",
-                 "reasoning_details[#{idx}].format should be a non-empty string, got: #{inspect(detail.format)}"
-
-          assert is_integer(detail.index) and detail.index >= 0,
-                 "reasoning_details[#{idx}].index should be a non-negative integer, got: #{inspect(detail.index)}"
-
-          assert is_boolean(detail.encrypted?),
-                 "reasoning_details[#{idx}].encrypted? should be a boolean, got: #{inspect(detail.encrypted?)}"
-        end
-
-        :ok
       end
     end
+  end
+
+  defp weather_tools do
+    [
+      ReqLLM.tool(
+        name: "get_weather",
+        description: "Get current weather information for a location",
+        parameter_schema: [
+          location: [type: :string, required: true],
+          unit: [type: {:in, ["celsius", "fahrenheit"]}]
+        ],
+        callback: fn _args -> {:ok, "Weather data"} end
+      ),
+      ReqLLM.tool(
+        name: "tell_joke",
+        description: "Tell a funny joke",
+        parameter_schema: [
+          topic: [type: :string, doc: "Topic for the joke"]
+        ],
+        callback: fn _args -> {:ok, "Why did the cat cross the road?"} end
+      ),
+      ReqLLM.tool(
+        name: "get_time",
+        description: "Get the current time",
+        parameter_schema: [],
+        callback: fn _args -> {:ok, "12:00 PM"} end
+      )
+    ]
+  end
+
+  defp unused_tools do
+    [
+      ReqLLM.tool(
+        name: "get_weather",
+        description: "Get current weather information for a location",
+        parameter_schema: [
+          location: [type: :string, required: true]
+        ],
+        callback: fn _args -> {:ok, "Weather data"} end
+      )
+    ]
+  end
+
+  defp addition_tools do
+    [
+      ReqLLM.tool(
+        name: "add",
+        description: "Add two integers",
+        parameter_schema: [
+          a: [type: :integer, required: true],
+          b: [type: :integer, required: true]
+        ],
+        callback: fn %{a: a, b: b} -> {:ok, a + b} end
+      )
+    ]
+  end
+
+  def basic(provider, spec) do
+    opts = reasoning_overlay(spec, param_bundles().deterministic)
+    provider |> text(spec, :basic, "Hello world!", opts) |> assert_complete_text()
+  end
+
+  def streaming(provider, spec) do
+    context =
+      Context.new([
+        Context.system("You are a helpful, creative assistant."),
+        Context.user("Say hello in one short, imaginative sentence.")
+      ])
+
+    opts = reasoning_overlay(spec, param_bundles().creative)
+    response = stream(provider, spec, :streaming, context, opts)
+    if response.usage, do: assert(%{cached_input: _, reasoning: _} = response.usage)
+    assert_complete_text(response)
+  end
+
+  def token_limit(provider, spec) do
+    name = CompatibilityScenario.fixture!(:token_limit)
+    {opts, expected} = token_limit_opts(spec, name)
+    opts = fixture_opts(provider, name, scenario_params(spec, :token_limit, opts))
+    prompt = "Write a very long story about dragons and adventures"
+    spec |> text(prompt, opts) |> assert_limited(Keyword.fetch!(opts, :max_tokens), expected)
+  end
+
+  # Older probes enabled reasoning, which can raise the provider's minimum token budget.
+  defp token_limit_opts(spec, name) do
+    base = param_bundles().minimal
+
+    case Fixtures.replay_path(spec, fixture: name) do
+      :no_fixture ->
+        {base, :length}
+
+      {:fixture, path} ->
+        fixture = read_fixture(path)
+        limit = recorded_budget(fixture, path)
+
+        {opts, expected} =
+          if limit > base[:max_tokens] do
+            {reasoning_overlay(spec, base),
+             recorded_finish(get_in(fixture, ["response", "body"]))}
+          else
+            {base, :length}
+          end
+
+        opts = recorded_thinking(opts, spec, :token_limit, fixture)
+        {Keyword.put(opts, :max_tokens, limit), expected}
+    end
+  end
+
+  # Some legacy recordings finished naturally. Require their actual stop reason on replay.
+  defp recorded_finish(%{"choices" => [%{"finish_reason" => "stop"} | _]}), do: :stop
+  defp recorded_finish(%{"candidates" => [%{"finishReason" => "STOP"} | _]}), do: :stop
+  defp recorded_finish(%{"status" => "completed"}), do: :stop
+  defp recorded_finish(_), do: :length
+
+  def usage(provider, spec) do
+    opts = param_bundles().deterministic
+    provider |> text(spec, :usage, "Hi there!", opts) |> assert_usage_response()
+  end
+
+  def context_append(provider, spec) do
+    opts = param_bundles().deterministic
+    ctx = Context.new([Context.user("Respond with a single word 'Hi'.")])
+    first = text(provider, spec, :context_append, ctx, opts)
+    assert_complete_text(first)
+    next = Context.append(first.context, Context.user("Hi again"))
+    second = text(provider, spec, :context_append, next, opts, 1)
+    assert_complete_text(second)
+    assert second.context.messages == next.messages ++ [second.message]
+  end
+
+  def tool_multi(provider, spec) do
+    prompt = "What's the weather like in Paris, France?"
+    opts = tool_options(spec, weather_tools())
+    response = text(provider, spec, :tool_multi, prompt, opts)
+    assert %{"location" => location} = assert_tool(response, "get_weather")
+    assert is_binary(location) and location =~ ~r/\bParis\b/i
+  end
+
+  def tool_none(provider, spec) do
+    opts = tool_options(spec, unused_tools())
+
+    provider
+    |> text(spec, :tool_none, "Tell me a joke about cats", opts)
+    |> assert_complete_text()
+  end
+
+  defp tool_options(spec, tools) do
+    reasoning_overlay(spec, param_bundles().deterministic) ++ [tools: tools]
+  end
+
+  def tool_round_trip(provider, spec) do
+    tools = addition_tools()
+    base = param_bundles().deterministic
+
+    choice =
+      cond do
+        provider == :meta -> :auto
+        supports_forced_tool_choice?(spec) -> %{type: "tool", name: "add"}
+        provider == :anthropic -> :auto
+        true -> "required"
+      end
+
+    prompt =
+      "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'."
+
+    opts = base ++ [tools: tools, tool_choice: choice]
+    first = text(provider, spec, :tool_round_trip, prompt, opts)
+    assert %{"a" => a, "b" => b} = assert_tool(first, "add")
+    assert Enum.sort([a, b]) === [2, 3]
+    ctx = Context.execute_and_append_tools(first.context, Response.tool_calls(first), tools)
+    provider |> text(spec, :tool_round_trip, ctx, base, 1) |> assert_sum()
+  end
+
+  @profile_prompt "Generate a software engineer profile"
+  @profile_schema [
+    name: [type: :string, required: true, doc: "Person's full name"],
+    age: [type: :pos_integer, required: true, doc: "Person's age in years"],
+    occupation: [type: :string, doc: "Person's job or profession"]
+  ]
+
+  def object_basic(provider, spec) do
+    opts = profile_options(provider, spec, :object_basic)
+
+    assert {:ok, %Response{} = response} =
+             ReqLLM.generate_object(spec, @profile_prompt, @profile_schema, opts)
+
+    if response.usage, do: assert_usage(response.usage)
+    assert_profile(response)
+  end
+
+  def object_streaming(provider, spec) do
+    opts = profile_options(provider, spec, :object_streaming)
+
+    ReqLLM.stream_object(spec, @profile_prompt, @profile_schema, opts)
+    |> finish_stream()
+    |> assert_profile()
+  end
+
+  defp profile_options(provider, spec, scenario) do
+    opts = reasoning_overlay(spec, param_bundles().deterministic)
+    scenario_opts(provider, spec, scenario, opts, 0)
+  end
+
+  def reasoning(provider, spec) do
+    config = param_bundles(provider)
+    prompts = config.reasoning_prompts
+
+    settings = [
+      temperature: 1.0,
+      reasoning_effort: config.reasoning[:reasoning_effort]
+    ]
+
+    opts = Keyword.merge(Keyword.delete(config.deterministic, :temperature), settings)
+    prompt = reasoning_prompt(spec, prompts.basic)
+    response = text(provider, spec, :reasoning, prompt, opts)
+    assert_reasoning(response, ~r/\b84\b/)
+
+    if supports_text_streaming?(spec) do
+      context =
+        Context.new([
+          Context.system(prompts.streaming_system),
+          Context.user(prompts.streaming_user)
+        ])
+
+      opts = Keyword.merge(Keyword.delete(config.creative, :temperature), settings)
+      provider |> stream(spec, :reasoning, context, opts, 1) |> assert_reasoning(~r/\b45\b/)
+    end
+  end
+
+  # Keep the original input for older recordings without asking live models for private reasoning.
+  defp reasoning_prompt(spec, prompt) do
+    legacy = "Solve 12*7 and show your internal thinking (brief)."
+
+    case Fixtures.replay_path(spec, fixture: CompatibilityScenario.fixture!(:reasoning)) do
+      {:fixture, path} ->
+        case read_fixture(path) do
+          %{"format" => _} -> prompt
+          %{"request" => request} -> if Jason.encode!(request) =~ legacy, do: legacy, else: prompt
+        end
+
+      :no_fixture ->
+        prompt
+    end
+  end
+
+  defp scenario_opts(provider, spec, scenario, opts, index) do
+    name = CompatibilityScenario.fixture!(scenario, index)
+
+    {opts, budget} =
+      case Fixtures.replay_path(spec, fixture: name) do
+        {:fixture, path} ->
+          fixture = read_fixture(path)
+          {recorded_thinking(opts, spec, scenario, fixture), recorded_budget(fixture, path)}
+
+        :no_fixture ->
+          {opts, token_budget_for(spec)}
+      end
+
+    opts = scenario_params(spec, scenario, opts)
+    fixture_opts(provider, name, Keyword.put(opts, :max_tokens, budget))
+  end
+
+  # At temperature zero, audio replies can continue until the cap. Streams require PCM16.
+  defp scenario_params("openai:gpt-audio" <> _, scenario, opts) when scenario != :token_limit do
+    opts = Keyword.put(opts, :temperature, 0.7)
+
+    if scenario in [:streaming, :object_streaming] do
+      Keyword.put(opts, :audio, %{voice: "alloy", format: "pcm16"})
+    else
+      opts
+    end
+  end
+
+  defp scenario_params("google:" <> _ = spec, _, opts) do
+    if ReqLLM.Providers.Google.supports_sampling?(ReqLLM.model!(spec)),
+      do: opts,
+      else: Keyword.drop(opts, [:temperature, :top_p])
+  end
+
+  defp scenario_params(_, _, opts), do: opts
+
+  defp read_fixture(path), do: path |> File.read!() |> Jason.decode!()
+
+  # Older Gemini requests distinguished an explicit zero budget from an omitted option.
+  defp recorded_thinking(opts, "google:" <> _, scenario, fixture)
+       when not is_map_key(fixture, "format") do
+    case get_in(fixture, ["request", "canonical_json", "generationConfig", "thinkingConfig"]) do
+      %{"thinkingBudget" => 0} -> merge_provider_options(opts, google_thinking_budget: 0)
+      nil when scenario in [:basic, :token_limit] -> Keyword.delete(opts, :reasoning_effort)
+      _ -> opts
+    end
+  end
+
+  defp recorded_thinking(opts, _, _, _), do: opts
+
+  # The recorded limit is a scenario input. The adapter must still encode it correctly.
+  defp recorded_budget(fixture, path) do
+    body = get_in(fixture, ["request", "canonical_json"])
+
+    limit =
+      body["max_tokens"] || body["max_completion_tokens"] || body["max_output_tokens"] ||
+        get_in(body, ["generationConfig", "maxOutputTokens"]) ||
+        get_in(body, ["inferenceConfig", "maxTokens"])
+
+    assert is_integer(limit) and limit > 0, "Missing or invalid token budget in #{path}"
+    limit
+  end
+
+  defp text(provider, spec, scenario, input, opts, index \\ 0) do
+    text(spec, input, scenario_opts(provider, spec, scenario, opts, index))
+  end
+
+  defp text(spec, input, opts) do
+    assert {:ok, %Response{} = response} = ReqLLM.generate_text(spec, input, opts)
+    assert_assistant_response(response)
+    if response.usage, do: assert_usage(response.usage)
+    response
+  end
+
+  defp stream(provider, spec, scenario, input, opts, index \\ 0) do
+    opts = scenario_opts(provider, spec, scenario, opts, index)
+    ReqLLM.stream_text(spec, input, opts) |> finish_stream()
+  end
+
+  defp finish_stream(result) do
+    assert {:ok, %StreamResponse{} = stream} = result
+    assert stream.stream
+    assert stream.metadata_handle
+    assert {:ok, %Response{} = response} = StreamResponse.to_response(stream)
+    assert response.message.role == :assistant
+    if response.usage, do: assert_usage(response.usage)
+    response
   end
 end

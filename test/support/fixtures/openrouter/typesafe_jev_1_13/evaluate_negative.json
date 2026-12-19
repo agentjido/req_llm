@@ -1,0 +1,35 @@
+{
+  "captured_at": "2026-12-19T16:00:31.994091Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:typesafe/jev-1.13",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "model": "typesafe/jev-1.13",
+      "questions": {
+        "late": {
+          "instructions": "Is the delivery late?",
+          "type": "noul"
+        }
+      },
+      "state": "The delivery arrived early."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/alpha/decisions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      377
+    ],
+    "raw": "{\"model\":\"typesafe/jev-1.13-20260917\",\"answers\":{\"late\":{\"type\":\"noul\",\"noul\":0.01}},\"usage\":{\"input_tokens\":276,\"output_tokens\":20,\"cost\":0.000011592,\"is_byok\":false,\"cost_details\":{\"upstream_inference_cost\":0.000011592,\"upstream_inference_prompt_cost\":0.000011592,\"upstream_inference_completions_cost\":0}},\"id\":\"gen-dec-1797696031-XgiwAt2HE0YPbGxvo8er\",\"provider\":\"TypeSafe\"}",
+    "sha256": "186533da83d7fb51f5b8ef95fb72b182c895acb7a22486413cb507d2c8249c2a",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,0 +1,50 @@
+{
+  "captured_at": "2026-12-19T14:39:04.002992Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-fable-5-2",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Briefly think through your approach, then answer: What is 15*3?",
+          "role": "user"
+        }
+      ],
+      "model": "claude-fable-5-2",
+      "output_config": {
+        "effort": "low"
+      },
+      "stream": true,
+      "system": "You are a careful, step-by-step reasoner.",
+      "thinking": {
+        "display": "summarized",
+        "type": "adaptive"
+      }
+    },
+    "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "lengths": [
+      687,
+      3316,
+      129,
+      127,
+      79,
+      352
+    ],
+    "raw": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-fable-5-2\",\"id\":\"msg_011CiBFpM7jDJfkU6hyYGbE2\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"container\":null,\"stop_reason\":null,\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":46,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":2,\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}          }\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}         }\n\nevent: ping\ndata: {\"type\": \"ping\"}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"Checking the arithmet\"}          }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"ic: 15 times 3\"}  }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\" com\"}          }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"es to\"}              }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\" 45.\"}      }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"\\n\\n\"}             }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"CAQSlAUKEAgkGAI4AUIIdGhpbmtpbmcSDEvvRKhHW6rCgBZClxoM21oMddzok46a5Ur+IjC8zymvrgWT/uYs8wabwqy1G7wJFC2sRVIPbwojhtKwsfkOXH874YFryB/3e/kIFH0qsQSsYFMX7wIqoHA/RCPfA6kflOs6bR7x2oMcWHpmNIThOffaGXvocRUYTZ2xtyU2oQ+4uk9Zw73CHu+tUS6PHWSkSanpwXcvONwvk9eU7LYJaZ1cHVRsUwXuzniLyAiaZW+B8QE0eaWSIaPuxf08jQqWyGqnrgtCsUmTapS6S35hNzPFTmKd+AJ1h9Nrih5JYfgKBcyFcaCgHFATUwS4pCRDaL0eFis3zpZz9yPFQhbhvQV2Bu++W2KtG0Uwn1odaxZHXJW7xPbnfvAQM8M8HiU/0dzeBLXvp0QldjC0DyKUma3WsKjxPX2BEpBkoX7wycyOayv0Wc+mq4F1jHkFgGEbnU1Aoj2lPxgPLMD1y442GGfkHcB9Q/6SXOakf0EqV8bgF+aDWK3rmweiBFk7GjKG1NV4NIhOL82fpPlGSCrgW9ANQNS3mBuXxxcy65PVYik1D1H5CPdN0hLFjUiY5K18azhS/qNbPz0hVG3PxdhX7LY2acCdxtjO+ojRUVI7VzfDLGZJIash1l+YZlFucPfcvRKOjfjgjFDJ6QtjbO2EEa3VvNYiPkgEeniOBsxrG8zLn5kZBy6Bse4BoZUOFOwEF0RhNkpAwxWXwQvwgbydd4tPM7ZcpHNqKObG0e0s/TZoszy3GA2pDFwgDv0cX7FurTchkDRMYxGwhOk40BeC2Rds2vPgqSUjV0S5mdm19nwLAZrIvbGwupnezW/KoK93R5jgV5VJALE8zz3Sjqx0Ve4YAQ==\"}           }\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0            }\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}            }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"**Approach:**\"} }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\" Break \"}      }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"15 into \"}         }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"10 + 5 \"}   }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"and multiply each part by \"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"3.\\n\\n- 10 ×\"}           }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\" 3 = 30\\n-\"}       }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\" 5 × 3 =\"}    }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\" 15\\n- 30 +\"}             }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\" 15 = 45\\n\\n**\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Answer: 45**\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1      }\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"container\":null},\"usage\":{\"input_tokens\":46,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":86,\"output_tokens_details\":{\"thinking_tokens\":10}}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\" }\n\n",
+    "sha256": "fe1bfef408bbe1e2ed8185e279f5308d3e8178b0d5d7ad66b637a3a5e341ae42",
+    "status": 200
+  },
+  "transport": "finch"
+}

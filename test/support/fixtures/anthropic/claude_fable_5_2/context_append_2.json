@@ -1,0 +1,55 @@
+{
+  "captured_at": "2026-12-19T14:39:05.433897Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-fable-5-2",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        },
+        {
+          "content": [
+            {
+              "signature": "CAQSqQUKEAgkGAI4AUIIdGhpbmtpbmcSDBTRd3/k6y3cWR+mqhoMMikjpDLw41CtqFYsIjCm6wc/jD4ESS45h5TmeoX7xKEKL4udcvDZ39Qyyty/y1xRADkbmw6MYB3NkDrl8HUqxgRprBxsx7cnqeIw0sW2kTYtNoeCaJxkb9DQEAWPdIlG+7cF789JBLaGFEiy7OXRgxN0Hs80wXfYE6PdMv1cheL3x0ocFI3aKLOLRFobiEbBTLk93YU5PUoHxGej023wIhsG+liKt6m/gf9ifN60lik4eqR2quEnuU/E862I3fjEiU4j27fhe18IiUh+WpM5NqZiN/hpz4sCtGCuU1QwV1yKesX6bBabzYERz7wD53/yUI+W5dyKtIjO6EOyuo2QMjCpeZJIq+kgnuR87TubN2f3BF4p+ITNtylQhAQi8C1MrK737tZfUhk6hTrQUe4OmTY+9squns50MvpSAwOubirYjbwyF4geQnJBbY9QAi+jvlvlgt/gzwSTdPMW5rY5Z/Z27FXGL9+6+yz5CkvvQgV44o1JwDe2njwzwy6pdkwvqAJMYduTQuhAvNQCsR6emcGhNCg+hIwyhkh4FSRuibUOHEsNTZE+Ec/vPEtmktope8IRNUjtKM8OheQ0CvEKOKu1/QKDWXoa4D0rc2nhfmlE8ipTKObndxmUq2MY4SDTLkVTDgh8xcpUqq6sFAzVaF1QKSGfiRx0T4lrrcmTPSoP85oA21i30f0O/MTfeGZHdvFpsqbJgoVywUGEe+hHl6FDpzW6AMpQoPy7ISUeMAmsT9Xskqpgu0gNUPDj1OlZuXTmWFLY2mA/LXQmHVuCymZ3zj918MuikD5J00hz69CNEwan5ZxkFvsfBLD/pHu2iGlbmpoh9+y8QrvekUJqDgdFgbwO6GAYAQ==",
+              "thinking": "",
+              "type": "thinking"
+            },
+            {
+              "text": "Hi",
+              "type": "text"
+            }
+          ],
+          "role": "assistant"
+        },
+        {
+          "content": "Hi again",
+          "role": "user"
+        }
+      ],
+      "model": "claude-fable-5-2",
+      "stream": false
+    },
+    "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1803
+    ],
+    "raw": "{\"model\":\"claude-fable-5-2\",\"id\":\"msg_011CiBFpVs5sKQ4XgEgHhjqE\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"CAQS6wYKEAgkGAI4AUIIdGhpbmtpbmcSDM6V5EWpeE1+mFpxnRoM/kFMusUws4a9iGV/IjBPEJruu5GbYf9bHfIQuf1TEgh4MEk1wBn2Obqfpx3nooRS+jVIwqkU7GwkD2QAnF4qiAbV/aHVTCvGl2E7SiB2i0l9DIgn9O0NY54APY4k1XLqGBxHnNHgMRSby1rlVoas8jtTv42zYl/Qp9c3irs4FGeXf53E/713jPM4H2V6MuqDqYnEo2fpzNFw4stKmCMf7cnGLLkyJ2xQHE3lcIVE0IJEmct7ISD/gtsAu00QKviJSFS7IHxKFnWHNP+iI1YytzNJZ0DooS+S94Pum2O2sOLJj3eWTbzF6O2zzqb22qkWuNR1mahqYreO0i0J6vD/QsXsUHrq/5qtS3D6p4qmJZUniOKsCNX5rT/ZUbLaKqPD1/QwARfpouwrUeBozAiLE5eZlg6nDLKcdiPGREerflD3bIKR6lCp5iayh19zpbxe203+LBrjlhmG/8Sld64xpugAYzdbz0u37kcdQIboHujLUMo8CY8ccN57G8yez+sQpUPSxBNzRRwKgp1HdRN6z2MV2V+V7ob6CMuq24oCkG9jvA6NE6A6BMhT0g8IPDdTyFNRKROTgooNCTBIjyZQ95KdBWSNwAyr3eAJ+2nedP3M90oDKJp3PVgbDErHB4/m8WYBwydcIsc5xFi6TxH1nHeK75LQuGtxv/6iUTx/MJSaXfqBbyiMq2H9k82IX2RVURXNXFFk8emFtwGv6XCOz17i01aeY3DniaoZaB5302gUoPCXqGjcscEPKa51WJ7qP1oCkdv2d5+0sYFPD9aXl3j/nuWpZ77O2LIARLCz56eGSBqDF4LCq2JhWZWuT42QYTRBHxMNxy7vrUKJwPMDZBpbIdKkLFTQX2NQXsIU47VsNpEBu2864P/ZEhWCV0gX4nMusoDbdtUhvq9iYmgQUxREqe5vbVohAVfSjWEiu5i/cfiQraZ7X2bCPZqGY1JwFQ9wOI5HEZGz211EXiLUM2BE9ZwtyIWYxPHxq6Mhol47LQojzbt7xh71ISx2/ezwu+Jna734bp8tkfBQqxk/mtPom2tmNEvSenigZMTtLv+Ev9YhWfvC9MzZaEJnb72zBeyobvbAGXVH1XNMB52szuNBYh4GgvbKXhgB\"},{\"type\":\"text\",\"text\":\"Hi again! What can I help you with?\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":51,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":69,\"output_tokens_details\":{\"thinking_tokens\":55},\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "f2461a8cfdf2c949d51340eb17cd2105d07e7e8ddadf12cba7b92fbdb89322df",
+    "status": 200
+  },
+  "transport": "req"
+}

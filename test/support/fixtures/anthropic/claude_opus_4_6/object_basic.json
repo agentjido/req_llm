@@ -1,13 +1,11 @@
 {
-  "captured_at": "2026-11-29T21:33:03.590849Z",
+  "captured_at": "2026-12-19T14:39:11.820499Z",
+  "format": "reqllm-wire-2",
   "model_spec": "anthropic:claude-opus-4-6",
   "provider": "anthropic",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoxMjI1LCJtZXNzYWdlcyI6W3siY29udGVudCI6IkdlbmVyYXRlIGEgc29mdHdhcmUgZW5naW5lZXIgcHJvZmlsZSIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImNsYXVkZS1vcHVzLTQtNiIsIm91dHB1dF9jb25maWciOnsiZm9ybWF0Ijp7InNjaGVtYSI6eyJhZGRpdGlvbmFsUHJvcGVydGllcyI6ZmFsc2UsInByb3BlcnRpZXMiOnsiYWdlIjp7ImRlc2NyaXB0aW9uIjoiUGVyc29uJ3MgYWdlIGluIHllYXJzIiwidHlwZSI6ImludGVnZXIifSwibmFtZSI6eyJkZXNjcmlwdGlvbiI6IlBlcnNvbidzIGZ1bGwgbmFtZSIsInR5cGUiOiJzdHJpbmcifSwib2NjdXBhdGlvbiI6eyJkZXNjcmlwdGlvbiI6IlBlcnNvbidzIGpvYiBvciBwcm9mZXNzaW9uIiwidHlwZSI6InN0cmluZyJ9fSwicmVxdWlyZWQiOlsiYWdlIiwibmFtZSIsIm9jY3VwYXRpb24iXSwidHlwZSI6Im9iamVjdCJ9LCJ0eXBlIjoianNvbl9zY2hlbWEifX0sInN0cmVhbSI6ZmFsc2UsInRoaW5raW5nIjp7ImJ1ZGdldF90b2tlbnMiOjEwMjQsInR5cGUiOiJlbmFibGVkIn19"
-    },
     "canonical_json": {
-      "max_tokens": 1225,
+      "max_tokens": 5000,
       "messages": [
         {
           "content": "Generate a software engineer profile",
@@ -50,153 +48,23 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "anthropic-beta": [
-        "interleaved-thinking-2025-05-14"
-      ],
-      "anthropic-version": [
-        "2023-06-01"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.7.5"
-      ],
-      "x-api-key": "[REDACTED:x-api-key]"
+      "anthropic-beta": "interleaved-thinking-2025-05-14",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.anthropic.com/v1/messages"
   },
   "response": {
-    "body": {
-      "container": null,
-      "content": [
-        {
-          "signature": "EqwCCqQBCBQYAipA3lUyt9jVfTOXjNzgzFhU+36baOHNFOMYX7LGAuWjEtRpDfoSjiZio9w8BCPudxsQYHXapYl9RbPz0bLTkLpkgjIPY2xhdWRlLW9wdXMtNC02OABCCHRoaW5raW5nWiQ0NjQwZjE2Mi02ZmUzLTQzZmYtYTk5Mi00ZTZkODU1ODIxOGSaAREKD2NsYXVkZS1vcHVzLTQtNqgBj7Sy2AYSDJIQe8rxKytjDmuafxoMOPpH0P723IGe9/6jIjC4tV9UyTaweeoN97nl90Xg86r41Y6r5yuqcRdbyZ68Yksm/+CBxM7NOd34fxlqWgMqNdwTSg9jkX5kwXMsbc66ELB5V7BPArtkN1+0YYoh6d3e2igjfyHa/7F+GT54yAhWjV2hHQC6GAE=",
-          "thinking": "Generate a software engineer profile.",
-          "type": "thinking"
-        },
-        {
-          "text": "{\"name\":\"Alex Chen\",\"age\":29,\"occupation\":\"Software Engineer\"}",
-          "type": "text"
-        }
-      ],
-      "diagnostics": null,
-      "id": "msg_011ChXwCwKHv7V4LUhHzH3Yr",
-      "model": "claude-opus-4-6",
-      "role": "assistant",
-      "stop_details": null,
-      "stop_reason": "end_turn",
-      "stop_sequence": null,
-      "type": "message",
-      "usage": {
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 0,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 0,
-        "inference_geo": "global",
-        "input_tokens": 262,
-        "output_tokens": 32,
-        "output_tokens_details": {
-          "thinking_tokens": 11
-        },
-        "service_tier": "standard",
-        "speed": "standard"
-      }
-    },
     "headers": {
-      "accept-encoding": [
-        "gzip, identity"
-      ],
-      "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
-      "anthropic-ratelimit-input-tokens-limit": [
-        "10000000"
-      ],
-      "anthropic-ratelimit-input-tokens-remaining": [
-        "10000000"
-      ],
-      "anthropic-ratelimit-input-tokens-reset": [
-        "2026-11-29T21:33:03Z"
-      ],
-      "anthropic-ratelimit-output-tokens-limit": [
-        "2000000"
-      ],
-      "anthropic-ratelimit-output-tokens-remaining": [
-        "2000000"
-      ],
-      "anthropic-ratelimit-output-tokens-reset": [
-        "2026-11-29T21:33:03Z"
-      ],
-      "anthropic-ratelimit-requests-limit": [
-        "10000"
-      ],
-      "anthropic-ratelimit-requests-remaining": [
-        "9999"
-      ],
-      "anthropic-ratelimit-requests-reset": [
-        "2026-11-29T21:33:00Z"
-      ],
-      "anthropic-ratelimit-tokens-limit": [
-        "12000000"
-      ],
-      "anthropic-ratelimit-tokens-remaining": [
-        "12000000"
-      ],
-      "anthropic-ratelimit-tokens-reset": [
-        "2026-11-29T21:33:03Z"
-      ],
-      "anthropic-workspace-id": [
-        "wrkspc_01Drb7r9fQR8pecuP8ReyfwN"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a624ba6d0d377125-TLL"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-security-policy": [
-        "default-src 'none'; frame-ancestors 'none'"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sun, 29 Nov 2026 21:33:03 GMT"
-      ],
-      "request-id": [
-        "req_011ChXwCwDMBrdBEFCpuzfS1"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "server-timing": [
-        "x-originResponse;dur=3135"
-      ],
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "traceresponse": [
-        "00-918c3fe77b5f11a61c3f1fb644df1dc9-8132b6dfc0511827-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-robots-tag": [
-        "none"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1109
+    ],
+    "raw": "{\"model\":\"claude-opus-4-6\",\"id\":\"msg_011CiBFpszrdeQawtz8W1C1V\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"Generate a software engineer profile.\",\"signature\":\"EqwCCqQBCCQYAipA3lUyt9jVfTOXjNzgzFhU+36baOHNFOMYX7LGAuWjEtRpDfoSjiZio9w8BCPudxsQYHXapYl9RbPz0bLTkLpkgjIPY2xhdWRlLW9wdXMtNC02OABCCHRoaW5raW5nWiRhNzE2NTllNy1hOTIyLTRmZjctOTlkZS1mM2JhNjE1ZmFjZTGaAREKD2NsYXVkZS1vcHVzLTQtNqgBj66a2QYSDHitU8zhC0G3NVQMcBoMzmd5gIxUd9gLmWH1IjBNhbuIuFXadxdhp6fK5Aht7HaREXCGRB0varIZe5fSmYOq5wbukr0UWw7hmZWYPyEqNSFFQpp35A/IND3EWY2AW2TCYZrPii9uQejszmaKl1VbdzEJjjxzR7BcD4PTJibdovf63VcHGAE=\"},{\"type\":\"text\",\"text\":\"{\\\"name\\\":\\\"Alex Chen\\\",\\\"age\\\":29,\\\"occupation\\\":\\\"Software Engineer\\\"}\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":262,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":32,\"output_tokens_details\":{\"thinking_tokens\":11},\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "d5258892f715a2b8bb67df4e2346ef46dd7a46ce0719464d4d4dc654239e345f",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

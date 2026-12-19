@@ -1,0 +1,58 @@
+{
+  "captured_at": "2026-12-19T16:19:51.028108Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.1-flash-lite-preview",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Respond with a single word 'Hi'."
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "parts": [
+            {
+              "text": "Hi",
+              "thoughtSignature": "ErcBCrQBAVjVB3uC5F1Aj1VLWF5CMhUXp4tR2nJqMl0qPqpU1GMiR2SCgqQiGPU+ly9aWljxys+6a07MwWq5XhgFAb0NbS7f7LoTfREzS+wAUvY9cdgfuac4+oglWUsuARZ4HfMW0BXT4hu2Bc3lVLw8ptnITOQ4bPMfrDSwAt1EJekfgoKU6ZWdUREKy9L4M5/B3O6uoXH1exQgIuguPQ3dCUWlpM9a2kBgy51Nw6rAGMDBXA6iGdKh"
+            }
+          ],
+          "role": "model"
+        },
+        {
+          "parts": [
+            {
+              "text": "Hi again"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 1024,
+        "temperature": 0.0
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      833
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"Hi\",\n            \"thoughtSignature\": \"ErcBCrQBAVjVB3skZpOfT/zUjwZMyBVbwNN3V5qqtEKDLvAOxTGqy0o2FhBLNQMCl+qXUL5WmVFX3b4hkrfqEDyyzg6SCj+AqOggT6neyJMUEYTmwR1ELmFZW8nePsqWkWHgGK/XBJactqFo1MajUtxn8uz27CbeKdehFIGdPHDZjFfdg56WaYC9K51KqQNYPZVAigw7eBZxWmQTjSzc7dYVIJdK9mKhR9jofVdxr7gmkL6F2K+m8oh0\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 14,\n    \"candidatesTokenCount\": 1,\n    \"totalTokenCount\": 15,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 14\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-flash-lite\",\n  \"responseId\": \"pq4ma42bJIbJ-8YP0Oer4A4\"\n}\n",
+    "sha256": "9e32c1f81060a5358675cfa9c698c7468046354f77f6e3eadd4369816b439f9a",
+    "status": 200
+  },
+  "transport": "req"
+}

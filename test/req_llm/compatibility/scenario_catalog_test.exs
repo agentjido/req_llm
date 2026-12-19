@@ -33,7 +33,7 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
     "rerank" => ~w(rerank_basic),
     "ocr" => ~w(ocr_basic),
     "video" => ~w(video_basic),
-    "evaluate" => ~w(evaluate_basic),
+    "evaluate" => ~w(evaluate_basic evaluate_negative evaluate_mixed evaluate_image),
     "grounding" => ~w(grounding_basic grounding_with_context grounding_streaming),
     "grounding_legacy" => ~w(grounding_legacy),
     "multimodal_tool_result" => ~w(multimodal_tool_result),
@@ -59,7 +59,8 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
     test "represents every scenario once" do
       scenario_ids = Enum.map(ScenarioCatalog.scenarios(), & &1.id)
 
-      assert length(scenario_ids) == 58
+      expected = @capability_scenarios |> Map.values() |> List.flatten()
+      assert Enum.sort(scenario_ids) == Enum.sort(expected)
       assert length(scenario_ids) == MapSet.size(MapSet.new(scenario_ids))
     end
 

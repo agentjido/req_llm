@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-12-19T15:45:57.959639Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.7",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.",
+          "role": "user"
+        },
+        {
+          "content": "",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{\"a\":2,\"b\":3}",
+                "name": "add"
+              },
+              "id": "call-d59e5ff0-27a5-4b41-ab24-522c3d572272-0",
+              "type": "function"
+            }
+          ]
+        },
+        {
+          "content": "5",
+          "name": "add",
+          "role": "tool",
+          "tool_call_id": "call-d59e5ff0-27a5-4b41-ab24-522c3d572272-0"
+        }
+      ],
+      "model": "grok-4.7",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      645
+    ],
+    "raw": "{\"id\":\"bfdb24e2-3a45-9ea0-ac4b-7ba43778fcfe\",\"object\":\"chat.completion\",\"created\":1797695157,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"sum=5\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1325,\"completion_tokens\":3,\"total_tokens\":1344,\"prompt_tokens_details\":{\"text_tokens\":1325,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1152},\"completion_tokens_details\":{\"reasoning_tokens\":16,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":10360000},\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}",
+    "sha256": "b2db95312f9da164d739da8c91a12fac4d0cf697c7ffad08b951856041d25ffb",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,0 +1,41 @@
+{
+  "captured_at": "2026-12-19T14:55:50.709209Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-6.2-sol",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Write a very long story about dragons and adventures",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 50,
+      "model": "gpt-6.2-sol",
+      "stream": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      5422
+    ],
+    "raw": "{\n  \"access_programs\": {\n    \"cyber\": \"standard\"\n  },\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": null,\n  \"created_at\": 1797692149,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"id\": \"resp_000530191218b97d006b269af555ec87d1aeca4e601a63bd2f\",\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": {\n    \"reason\": \"max_output_tokens\"\n  },\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 50,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-6.2-sol\",\n  \"moderation\": null,\n  \"object\": \"response\",\n  \"output\": [\n    {\n      \"content\": [],\n      \"encrypted_content\": \"gAAAAABrJpr28ulkt3DNM5qkjFHYd-jdz2wB4zN232YlCv_ZSgmD5C-ds3rjweeMyo1HdPYIIsC4HbtqEgrJwrUheJJiyIwY0X44vDbTY5su_jSDKZ40jw9WSJU25qtr9Q3SzQwF9q0rUsZFAYCS5-A7DyjkLgXJHgGqvBr7-m4VXMDk34_w6FtzWKY4dNKc5wVccTnmK-PIQtQXsmYuWv76PIXGRN5Y9KGTIzbrobSDlMIoP4L49Epf-gRim9FX6EUV1ydCNIl7VW4rzgfKLPEHjua0odbFyMK8R_1z8kPsfwju4VKnDwlJjTSS8ejAIaX4duUEL6KxuWijRNE51fc_ZNC00Q9CKshOKjxEaEeDC3NQ8uOJNXRiz738cvrCh-cCY4GLKNIz5IgSz4Kx2ATJDn8Cg4Xkq2J9qwJTw5yolTAiRRsjqRbsmYtn03oXp-LpWJV3Sy-XSX71vaSNebfIJs_2S_vsqKf6bSXBaUVEXVfqnKUZunF05sNhO45NZemcr93ZZn5H1EysgrHEZu3D-1_lh2PmV7U4lGuUzOQAYYAL_Gh99Ve-vsj30i1jRkU3joCrBIOZOA_33i4wHsfYsXZ2EraQt-B6ALmQkGEvmlUHm3AhQW_Coj5dtKI0AzPOTZFUCVD3bB2BWS-C_R_Dr0eQiSKl4LYEJaHKXLSBHZ_jLl0IzwHCRm630Ko33Ew0Pt8Y2NzC0IVRQg4W7LJaXldVr8sY42pOM_IC1MnNf97Mjnu3BSDWB85FelsIvwbbYBkoUyjF0-qmuCSpQP5KYUhIo1cjvFjV_a_p6AfqEUf7mQquIMZJGqPodYb7SaURtrl4kYBpKe6h4b-g0NaOcr_WCRdW6Edz7rYbWCX0iN4W3XAsiN8EwhH1fWvVqNT23qCiFFkatw67IUZY4felIJrFM7IHk8Xf1lhsEj1epX826-J5D-PdGsQfFR7BnDRVJvJEQrjY25eXDtZj9MPwUqWcct5aGe5U_SAQPHxNvJnn0CBitPPIhhRH9dChEfG6S4kM6VHh9QdTzurUXfpSM38G9p9UyO3mbm1VPAToXRR_t0kW0ukPkK3_Dq9hyu76elh4QZvOsrpMqVW35NyHC5ShZ3scqirCQEHJChIFjIbWJUP3P1blB05Q7noI_w2p1vnwWnTozO1gZEqztb5GRJtjLbtQvA064GwLIu8ykHHbvV8CEi6tJkdewkZUtYbHI38eB1cRRNRLblsU9Vjhn5VBir_1cWzKHyc4j2AjuBEjeh_3xaFrvI7Q0ZM-eo9oYPzCPBXL-kzkEN5yLBTaIIW2Pnxo08LMIx2ZWchXPOza3s7Pi53wWQtYHSkKLtxIgIFqAL8zaiHDH_aFnjsAoH1TcsouZv0JBNHIi9OhdDiXAj60tmiOREPDtFJyvTFxWU2LV-y5xGz8Pus6ZoY6NIVkJ91xFNTJDoUtHyUeWzZf47bRFtI3WY5Dgji4PvO3q8Wd-mbxlajBi9Ab-QtqswqL9WUcsY-8RfqehB_NNZuHZtvtR0TDa1p8EbU1ZHCcPB_w6yg_bd-aO6ZUmKJKvB2VihIZOiqaxMI8PY5XqXhUvyQL_4DvKcI4s48zWpyAR5mE1r9NtigU_L5UeZu3Gnn8HKYV7dPCRien3WPLPCrk7IvAm-tz8X4EnOBIBLK9QEWTgonfOoBANboNz0kghnIZ5sxwwl2HTbAl4EUp4ebu_5pawC4QnNCvWYVegWDdR1CDR0lrPkR1wq13U1tx2LhlXaAfWlveV5r_ozncXrojTJ7RKNHbxKbV6U0_NeRAcL1YpqbUvS1Uc0QbkdzCRTeyV8CpqsRCKkiOgl0-hVOoRPAqsPN5ynvMTO_hLKXmZlK5gv8a-h7tkCQJTO5rlohNqmfIMR6JI07JSJpEn6vTyMiBeNQRYdLbqx5JuGvq_igiLW-xJIml-RII22H5K5OaGINKqZsZ2U4OOmern0xhtGxIRqL9dvcl4cmv62F5k8EGZU4JcVv_F6_phqWDN5PaMBeZVHnntGF7v9nVVgvJ6zpA-TAt6asFECmUO6Hcp2herocRtXFxhZXpF8HOgrZrKfebJjp2VXtJyxR0BMFpcMnB4uXQl0HKnbGCqJof21Z4NsgwjIImkYULlaEkX6psS2ns7FE2mS2WrkQZbydW6FjrWJlrqOiXeGdCk6iySE7ARtb2Hy7_1NM8Az8OdRlk3NtrlrCdCSFEKi9jbq1Hi2Fms6dBfb2eFRD9GY7fGNbwahXe1t4HWFNo_C04LyviRQVHTeph_2xLCR6ITYgRzP-bCaZIA_IMP4NhrJ_5DtIXEaD-oKIPPtJWsCxDzZdAxcYcWRmvxqcRApu5IOsoePx4gah86bNT1SOV8axsTjQCh6div1tUIRTtkLTTuEIu96RM2-_ihiFKZB3wLrCUUH0KKqKOdWfuq0MCrwslMnz9h3upzgNO9czcuRCUYrqW-Lf-4rsE8oKVrMChnkMaiiLXw9rGF8A6BlM4_e_4GXi6Gs5LjP92qrqGin1iFbpmy6aPUeLCU1ahAGXWSDsWHl-JDL8tDKQrzMdgL2SwQ3Ydy4no2ZAi_5NFkJYoXXlPSsDwfo9ew321Dgir6X7GgucA26TairsoFRx9VAB6Ybc_rt8CWkk5dnp70uVEcsx9Y-LdOoLRdlvwc6aTE-oTFbeLEvVw7EwjMf7ePSWwpeTtCTLRkaw8vwcq5QGG12J1ankIsqwPHZ2NPlShPQMLz1KgElg3Dtr5fBrBAGf3U7-eLSYzkVTCMHsCuzRS7guy3miVCBjWT-y9vpyT4-jKhyiuMVSnFSmV-lczSyTZqua-pZMQ6Oi6vQQZVDrd67rm5bZa7Gc_bpcLx_oPAHJ4glD51FnOFQSzr32_hqSgGCq4PIHZTA9FWPgYfhasi5Q5_dS3fw==\",\n      \"id\": \"rs_000530191218b97d006b269af6443887d1959e04b08cbe64bb\",\n      \"summary\": [],\n      \"type\": \"reasoning\"\n    },\n    {\n      \"content\": [\n        {\n          \"annotations\": [],\n          \"logprobs\": [],\n          \"text\": \"# The Dragon Who Carried the Dawn\",\n          \"type\": \"output_text\"\n        }\n      ],\n      \"id\": \"msg_000530191218b97d006b269af6443487d1b18824e07d5fcf83\",\n      \"phase\": \"final_answer\",\n      \"role\": \"assistant\",\n      \"status\": \"incomplete\",\n      \"type\": \"message\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"24h\",\n  \"reasoning\": {\n    \"context\": \"all_turns\",\n    \"effort\": \"medium\",\n    \"mode\": \"standard\",\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"status\": \"incomplete\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [],\n  \"top_logprobs\": 0,\n  \"top_p\": 1.0,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 15,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 50,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 37\n    },\n    \"total_tokens\": 65\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "6c74f9b9bb28af7838a62fc2ce37547d14e75281a00aa7707fb1b89b396f80df",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,39 +1,11 @@
 {
-  "captured_at": "2026-11-29T21:34:04.889853Z",
-  "chunks": [
-    {
-      "b64": "ZXZlbnQ6IG1lc3NhZ2Vfc3RhcnQKZGF0YTogeyJ0eXBlIjoibWVzc2FnZV9zdGFydCIsIm1lc3NhZ2UiOnsibW9kZWwiOiJjbGF1ZGUtc29ubmV0LTQtNiIsImlkIjoibXNnXzAxMUNoWHdIYTlocmpjamt3OWhlTVhLOCIsInR5cGUiOiJtZXNzYWdlIiwicm9sZSI6ImFzc2lzdGFudCIsImNvbnRlbnQiOltdLCJjb250YWluZXIiOm51bGwsInN0b3BfcmVhc29uIjpudWxsLCJzdG9wX3NlcXVlbmNlIjpudWxsLCJzdG9wX2RldGFpbHMiOm51bGwsInVzYWdlIjp7ImlucHV0X3Rva2VucyI6MjYyLCJjYWNoZV9jcmVhdGlvbl9pbnB1dF90b2tlbnMiOjAsImNhY2hlX3JlYWRfaW5wdXRfdG9rZW5zIjowLCJjYWNoZV9jcmVhdGlvbiI6eyJlcGhlbWVyYWxfNW1faW5wdXRfdG9rZW5zIjowLCJlcGhlbWVyYWxfMWhfaW5wdXRfdG9rZW5zIjowfSwib3V0cHV0X3Rva2VucyI6MSwic2VydmljZV90aWVyIjoic3RhbmRhcmQiLCJpbmZlcmVuY2VfZ2VvIjoiZ2xvYmFsIiwic3BlZWQiOiJzdGFuZGFyZCJ9LCJkaWFnbm9zdGljcyI6bnVsbH0gICB9CgpldmVudDogY29udGVudF9ibG9ja19zdGFydApkYXRhOiB7InR5cGUiOiJjb250ZW50X2Jsb2NrX3N0YXJ0IiwiaW5kZXgiOjAsImNvbnRlbnRfYmxvY2siOnsidHlwZSI6InRoaW5raW5nIiwidGhpbmtpbmciOiIiLCJzaWduYXR1cmUiOiIifSAgICAgICAgICAgfQoKZXZlbnQ6IHBpbmcKZGF0YTogeyJ0eXBlIjogInBpbmcifQoKZXZlbnQ6IGNvbnRlbnRfYmxvY2tfZGVsdGEKZGF0YTogeyJ0eXBlIjoiY29udGVudF9ibG9ja19kZWx0YSIsImluZGV4IjowLCJkZWx0YSI6eyJ0eXBlIjoidGhpbmtpbmdfZGVsdGEiLCJ0aGlua2luZyI6IkdlbmVyYXRlIn0gICAgIH0KCg=="
-    },
-    {
-      "b64": "ZXZlbnQ6IGNvbnRlbnRfYmxvY2tfZGVsdGEKZGF0YTogeyJ0eXBlIjoiY29udGVudF9ibG9ja19kZWx0YSIsImluZGV4IjowLCJkZWx0YSI6eyJ0eXBlIjoidGhpbmtpbmdfZGVsdGEiLCJ0aGlua2luZyI6IiBhIHNvZnR3YXJlIGVuZ2luZWVyIHByb2ZpbGUgaW4ifSAgICAgICAgICB9CgpldmVudDogY29udGVudF9ibG9ja19kZWx0YQpkYXRhOiB7InR5cGUiOiJjb250ZW50X2Jsb2NrX2RlbHRhIiwiaW5kZXgiOjAsImRlbHRhIjp7InR5cGUiOiJ0aGlua2luZ19kZWx0YSIsInRoaW5raW5nIjoiIHZhbGlkIn0gICAgICAgICAgICAgICB9CgpldmVudDogY29udGVudF9ibG9ja19kZWx0YQpkYXRhOiB7InR5cGUiOiJjb250ZW50X2Jsb2NrX2RlbHRhIiwiaW5kZXgiOjAsImRlbHRhIjp7InR5cGUiOiJ0aGlua2luZ19kZWx0YSIsInRoaW5raW5nIjoiIEpTT04uIn0gICAgICAgICAgfQoK"
-    },
-    {
-      "b64": "ZXZlbnQ6IGNvbnRlbnRfYmxvY2tfZGVsdGEKZGF0YTogeyJ0eXBlIjoiY29udGVudF9ibG9ja19kZWx0YSIsImluZGV4IjowLCJkZWx0YSI6eyJ0eXBlIjoic2lnbmF0dXJlX2RlbHRhIiwic2lnbmF0dXJlIjoiRXI0Q0NxZ0JDQlFZQWlwQWd2UGZwMlcrOVNOclc0NzROdnRLMEd6ZEh1M3k3Q0hHZ2NjaEJxSTNzbjRva1MzMFV0Wm9LZHFGNnEweVdzRGIvOEtCaVJvN3hnL0ZKV2xTQzBzYWFqSVJZMnhoZFdSbExYTnZibTVsZEMwMExUWTRBRUlJZEdocGJtdHBibWRhSkRRMk5EQm1NVFl5TFRabVpUTXRORE5tWmkxaE9Ua3lMVFJsTm1RNE5UVTRNakU0WkpvQkV3b1JZMnhoZFdSbExYTnZibTVsZEMwMExUYW9BY3kwc3RnR0VneTFkZEZ5azdjd0JMc0NielFhRERwUk42UFhnUHBnRUtwY1BDSXdsUVVjdEtxWkd5RmtSM2RNSjhhbjZsL3RvZm56cFQ4Y2p1UmpWa3BwNnZBS1dON2psSDNISFZWeXp6V3lVdSswS2tPM1lQdWxCR21lbnl3RkFnWVJaTVpldURuak5ocEcwRDV3U3FmYUtodTZvdVcvWEFGMVZRektVbGZYSGt6RTl0RmdGY0Z4WEI0QnZTRTN1TngxVkxOa2xaSTJHQUU9In19CgpldmVudDogY29udGVudF9ibG9ja19zdG9wCmRhdGE6IHsidHlwZSI6ImNvbnRlbnRfYmxvY2tfc3RvcCIsImluZGV4IjowfQoKZXZlbnQ6IGNvbnRlbnRfYmxvY2tfc3RhcnQKZGF0YTogeyJ0eXBlIjoiY29udGVudF9ibG9ja19zdGFydCIsImluZGV4IjoxLCJjb250ZW50X2Jsb2NrIjp7InR5cGUiOiJ0ZXh0IiwidGV4dCI6IiJ9ICB9CgpldmVudDogY29udGVudF9ibG9ja19kZWx0YQpkYXRhOiB7InR5cGUiOiJjb250ZW50X2Jsb2NrX2RlbHRhIiwiaW5kZXgiOjEsImRlbHRhIjp7InR5cGUiOiJ0ZXh0X2RlbHRhIiwidGV4dCI6IntcIiJ9fQoK"
-    },
-    {
-      "b64": "ZXZlbnQ6IGNvbnRlbnRfYmxvY2tfZGVsdGEKZGF0YTogeyJ0eXBlIjoiY29udGVudF9ibG9ja19kZWx0YSIsImluZGV4IjoxLCJkZWx0YSI6eyJ0eXBlIjoidGV4dF9kZWx0YSIsInRleHQiOiJuYW1lXCI6XCIifSAgICB9Cgo="
-    },
-    {
-      "b64": "ZXZlbnQ6IGNvbnRlbnRfYmxvY2tfZGVsdGEKZGF0YTogeyJ0eXBlIjoiY29udGVudF9ibG9ja19kZWx0YSIsImluZGV4IjoxLCJkZWx0YSI6eyJ0eXBlIjoidGV4dF9kZWx0YSIsInRleHQiOiJNYXJjdXMifSAgICAgICAgfQoK"
-    },
-    {
-      "b64": "ZXZlbnQ6IGNvbnRlbnRfYmxvY2tfZGVsdGEKZGF0YTogeyJ0eXBlIjoiY29udGVudF9ibG9ja19kZWx0YSIsImluZGV4IjoxLCJkZWx0YSI6eyJ0eXBlIjoidGV4dF9kZWx0YSIsInRleHQiOiIgQ2hlblwiLFwiYWdlXCI6MzIifSAgICB9Cgo="
-    },
-    {
-      "b64": "ZXZlbnQ6IGNvbnRlbnRfYmxvY2tfZGVsdGEKZGF0YTogeyJ0eXBlIjoiY29udGVudF9ibG9ja19kZWx0YSIsImluZGV4IjoxLCJkZWx0YSI6eyJ0eXBlIjoidGV4dF9kZWx0YSIsInRleHQiOiIsXCJvY2N1cGF0aW9uXCI6XCJTb2Z0d2FyZSJ9ICAgICAgICAgIH0KCg=="
-    },
-    {
-      "b64": "ZXZlbnQ6IGNvbnRlbnRfYmxvY2tfZGVsdGEKZGF0YTogeyJ0eXBlIjoiY29udGVudF9ibG9ja19kZWx0YSIsImluZGV4IjoxLCJkZWx0YSI6eyJ0eXBlIjoidGV4dF9kZWx0YSIsInRleHQiOiIgRW5naW5lZXJcIn0ifSAgICAgICB9CgpldmVudDogY29udGVudF9ibG9ja19zdG9wCmRhdGE6IHsidHlwZSI6ImNvbnRlbnRfYmxvY2tfc3RvcCIsImluZGV4IjoxICAgICAgICAgICAgfQoKZXZlbnQ6IG1lc3NhZ2VfZGVsdGEKZGF0YTogeyJ0eXBlIjoibWVzc2FnZV9kZWx0YSIsImRlbHRhIjp7InN0b3BfcmVhc29uIjoiZW5kX3R1cm4iLCJzdG9wX3NlcXVlbmNlIjpudWxsLCJzdG9wX2RldGFpbHMiOm51bGwsImNvbnRhaW5lciI6bnVsbH0sInVzYWdlIjp7ImlucHV0X3Rva2VucyI6MjYyLCJjYWNoZV9jcmVhdGlvbl9pbnB1dF90b2tlbnMiOjAsImNhY2hlX3JlYWRfaW5wdXRfdG9rZW5zIjowLCJvdXRwdXRfdG9rZW5zIjozNSwib3V0cHV0X3Rva2Vuc19kZXRhaWxzIjp7InRoaW5raW5nX3Rva2VucyI6MTR9fX0KCmV2ZW50OiBtZXNzYWdlX3N0b3AKZGF0YTogeyJ0eXBlIjoibWVzc2FnZV9zdG9wIiAgICAgICAgICAgICAgfQoK"
-    }
-  ],
+  "captured_at": "2026-12-19T14:35:31.212287Z",
+  "format": "reqllm-wire-2",
   "model_spec": "anthropic:claude-sonnet-4-6",
   "provider": "anthropic",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoxMjI1LCJtZXNzYWdlcyI6W3siY29udGVudCI6IkdlbmVyYXRlIGEgc29mdHdhcmUgZW5naW5lZXIgcHJvZmlsZSIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImNsYXVkZS1zb25uZXQtNC02Iiwib3V0cHV0X2NvbmZpZyI6eyJmb3JtYXQiOnsic2NoZW1hIjp7ImFkZGl0aW9uYWxQcm9wZXJ0aWVzIjpmYWxzZSwicHJvcGVydGllcyI6eyJhZ2UiOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBhZ2UgaW4geWVhcnMiLCJ0eXBlIjoiaW50ZWdlciJ9LCJuYW1lIjp7ImRlc2NyaXB0aW9uIjoiUGVyc29uJ3MgZnVsbCBuYW1lIiwidHlwZSI6InN0cmluZyJ9LCJvY2N1cGF0aW9uIjp7ImRlc2NyaXB0aW9uIjoiUGVyc29uJ3Mgam9iIG9yIHByb2Zlc3Npb24iLCJ0eXBlIjoic3RyaW5nIn19LCJyZXF1aXJlZCI6WyJhZ2UiLCJuYW1lIiwib2NjdXBhdGlvbiJdLCJ0eXBlIjoib2JqZWN0In0sInR5cGUiOiJqc29uX3NjaGVtYSJ9fSwic3RyZWFtIjp0cnVlLCJ0aGlua2luZyI6eyJidWRnZXRfdG9rZW5zIjoxMDI0LCJ0eXBlIjoiZW5hYmxlZCJ9fQ=="
-    },
     "canonical_json": {
-      "max_tokens": 1225,
+      "max_tokens": 5000,
       "messages": [
         {
           "content": "Generate a software engineer profile",
@@ -76,50 +48,31 @@
       }
     },
     "headers": {
-      "accept": "text/event-stream",
       "anthropic-beta": "interleaved-thinking-2025-05-14",
       "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-      "x-api-key": "[REDACTED:x-api-key]"
+      "content-type": "application/json"
     },
     "method": "POST",
     "url": "https://api.anthropic.com/v1/messages"
   },
   "response": {
-    "body": null,
     "headers": {
-      "accept-encoding": "gzip, identity",
-      "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
-      "anthropic-ratelimit-input-tokens-limit": "10000000",
-      "anthropic-ratelimit-input-tokens-remaining": "10000000",
-      "anthropic-ratelimit-input-tokens-reset": "2026-11-29T21:34:03Z",
-      "anthropic-ratelimit-output-tokens-limit": "2000000",
-      "anthropic-ratelimit-output-tokens-remaining": "2000000",
-      "anthropic-ratelimit-output-tokens-reset": "2026-11-29T21:34:03Z",
-      "anthropic-ratelimit-requests-limit": "10000",
-      "anthropic-ratelimit-requests-remaining": "9999",
-      "anthropic-ratelimit-requests-reset": "2026-11-29T21:34:03Z",
-      "anthropic-ratelimit-tokens-limit": "12000000",
-      "anthropic-ratelimit-tokens-remaining": "12000000",
-      "anthropic-ratelimit-tokens-reset": "2026-11-29T21:34:03Z",
-      "anthropic-workspace-id": "wrkspc_01Drb7r9fQR8pecuP8ReyfwN",
-      "cache-control": "no-cache",
-      "cf-cache-status": "DYNAMIC",
-      "cf-ray": "a624bbf5fc3e543c-TLL",
-      "connection": "keep-alive",
-      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
-      "content-type": "text/event-stream; charset=utf-8",
-      "date": "Sun, 29 Nov 2026 21:34:04 GMT",
-      "request-id": "req_011ChXwHa4WBAQHMZujbBoEk",
-      "server": "cloudflare",
-      "server-timing": "x-originResponse;dur=363",
-      "strict-transport-security": "max-age=31536000; includeSubDomains; preload",
-      "traceresponse": "00-7471a98d550325948653fab4ef4da040-84a1ae495a24d642-01",
-      "transfer-encoding": "chunked",
-      "vary": "Accept-Encoding",
-      "x-robots-tag": "none"
+      "content-type": "text/event-stream; charset=utf-8"
     },
+    "lengths": [
+      846,
+      433,
+      890,
+      136,
+      122,
+      135,
+      155,
+      74,
+      375
+    ],
+    "raw": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-6\",\"id\":\"msg_011CiBFYdAw2xuHBVJwGRacb\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"container\":null,\"stop_reason\":null,\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":262,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":1,\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null} }\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}   }\n\nevent: ping\ndata: {\"type\": \"ping\"}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"Generate\"}     }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\" a software engineer profile in\"}    }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\" valid\"}     }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\" JSON.\"}            }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"Er4CCqgBCCQYAipAgvPfp2W+9SNrW474NvtK0GzdHu3y7CHGgcchBqI3sn4okS30UtZoKdqF6q0yWsDb/8KBiRo7xg/FJWlSC0saajIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJGE3MTY1OWU3LWE5MjItNGZmNy05OWRlLWYzYmE2MTVmYWNlMZoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAbKsmtkGEgwR66rrY3oI3+aTd+AaDJZaJ3Ayc6K3XY8PYiIwut+dl9BDFZr+Dl2+pWncaMzfy09sLBTREFw8Rr4inK5EZdWhjBt5dky/2VHTP3oDKkOQjJAKmP4JDl5cAfvealYQ6lVEDIa8CCr3suC/6dsGQcKRzjJh+VNON6sVYNJ/njL51Mfj2PYsJexE9STX5vxThEoYGAE=\"}     }\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0         }\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}         }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"{\\\"\"}  }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"name\\\":\\\"\"}            }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Marcus\"} }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\" Chen\\\",\\\"age\\\":29\"}  }\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\",\\\"occupation\\\":\\\"Software Engineer\\\"}\"}  }\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1 }\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"container\":null},\"usage\":{\"input_tokens\":262,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":35,\"output_tokens_details\":{\"thinking_tokens\":14}}              }\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"         }\n\n",
+    "sha256": "1bf0e75b90f18e6980a0ca77c3dae46e23d032316a2853ce9f1b9e2298bccb20",
     "status": 200
   },
-  "streaming": true
+  "transport": "finch"
 }

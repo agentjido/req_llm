@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-19T15:45:55.979072Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.6",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 50,
+      "messages": [
+        {
+          "content": "Write a very long story about dragons and adventures",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.6",
+      "stream": false,
+      "temperature": 0.5
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      1839
+    ],
+    "raw": "{\"id\":\"d53ecdba-41d8-9fb4-bac2-182eaed46b2e\",\"object\":\"chat.completion\",\"created\":1797695143,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"**The Last Ember of Aetheria**\\n\\nIn the high valleys of Aetheria, where the peaks of the Spine of the World tore the sky into ragged banners of cloud, dragons were not myth. They were memory, law, and weather\",\"reasoning_content\":\"The user requested a very long story about dragons and adventures.\\n\\nPlanning the story structure now. It will feature an original world, a main character, and a long adventure arc.\\n\\nThe story will run several thousand words. It centers on a quest with battles and discoveries. The protagonist may be a young dragon or a knight. The narrative could be told from a dragon's perspective.\\n\\nThe title will be \\\"The Chronicles of the Skyfire Dragons.\\\" The story opens in the ancient land of Eldoria. A young human named Kael befriends a dragon named Zephyr. The narrative will unfold as a continuous multi-chapter tale with rich descriptions and detailed events.\\n\\nThe plot outline now includes specific events: hatching and bonding, training, a village rescue, a mountain journey, encounters with evil dragons or sorcerers, a climactic battle, and resolution. The story will be entirely original and will not copy existing works like Eragon or Game of Thrones.\",\"refusal\":null},\"finish_reason\":\"length\"}],\"usage\":{\"prompt_tokens\":1260,\"completion_tokens\":50,\"total_tokens\":1947,\"prompt_tokens_details\":{\"text_tokens\":1260,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1152},\"completion_tokens_details\":{\"reasoning_tokens\":637,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":49140000},\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}",
+    "sha256": "5c8d534013569ae3db113a452d53a01c3bca675507683fd6870f045c9195df4b",
+    "status": 200
+  },
+  "transport": "req"
+}

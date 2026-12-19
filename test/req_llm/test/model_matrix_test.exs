@@ -11,7 +11,7 @@ defmodule ReqLLM.Test.ModelMatrixTest do
 
       assert "openai:gpt-4o-mini" in specs
       assert "anthropic:claude-3-5-haiku-20241022" in specs
-      assert "google:gemini-2.0-flash" in specs
+      assert "google:gemini-3-flash-preview" in specs
 
       assert specs == Enum.sort(specs)
     end
@@ -214,6 +214,26 @@ defmodule ReqLLM.Test.ModelMatrixTest do
   end
 
   describe "models_for_provider/1" do
+    test "video samples use the same selection and exclusions as other operations" do
+      assert ModelMatrix.models_for_provider(:minimax, operation: :video) ==
+               ~w(minimax:MiniMax-H3 minimax:MiniMax-H3-Highspeed minimax:MiniMax-H3-Lite)
+
+      env = %{
+        "REQ_LLM_MODELS" => "minimax:MiniMax-H3,minimax:MiniMax-H3-Lite,elevenlabs:scribe_v2",
+        "REQ_LLM_EXCLUDE" => "minimax:MiniMax-H3"
+      }
+
+      assert ModelMatrix.selected_specs(operation: :video, env: env) == [
+               "minimax:MiniMax-H3-Lite"
+             ]
+
+      assert ModelMatrix.selected_specs(operation: :transcription, env: env) == [
+               "elevenlabs:scribe_v2"
+             ]
+
+      assert ModelMatrix.selected_specs(operation: :text, env: env) == []
+    end
+
     test "filters to specific provider" do
       specs = ModelMatrix.models_for_provider(:anthropic, @opts)
 

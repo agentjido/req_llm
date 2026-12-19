@@ -1,0 +1,100 @@
+{
+  "captured_at": "2026-12-19T16:23:44.819282Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-helium",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "What's the weather like in Paris, France?"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingLevel": "low"
+        }
+      },
+      "tools": [
+        {
+          "functionDeclarations": [
+            {
+              "description": "Get current weather information for a location",
+              "name": "get_weather",
+              "parametersJsonSchema": {
+                "properties": {
+                  "location": {
+                    "type": "string"
+                  },
+                  "unit": {
+                    "enum": [
+                      "celsius",
+                      "fahrenheit"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "propertyOrdering": [
+                  "location",
+                  "unit"
+                ],
+                "required": [
+                  "location"
+                ],
+                "type": "object"
+              }
+            },
+            {
+              "description": "Tell a funny joke",
+              "name": "tell_joke",
+              "parametersJsonSchema": {
+                "properties": {
+                  "topic": {
+                    "description": "Topic for the joke",
+                    "type": "string"
+                  }
+                },
+                "propertyOrdering": [
+                  "topic"
+                ],
+                "type": "object"
+              }
+            },
+            {
+              "description": "Get the current time",
+              "name": "get_time",
+              "parametersJsonSchema": {
+                "properties": {},
+                "type": "object"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1769
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**Determining Weather Information**\\n\\nThe user is asking for the current weather in Paris, France. To provide an accurate and up-to-date answer, I need to retrieve real-time meteorological data for that specific location, so I will initiate a call to the `get_weather` tool with the argument `location: \\\"Paris, France\\\"`.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"functionCall\": {\n              \"name\": \"get_weather\",\n              \"args\": {\n                \"location\": \"Paris, France\"\n              },\n              \"id\": \"call_14455317210541168298\"\n            },\n            \"thoughtSignature\": \"EqQCCqECAVjVB3tsoWEIjipONmz0eQqtsnbdjpLfg/lZmf1SSorMnxT1RDzpml/JMu1ypl2MbHqITJQ7K55Bw/kQ5HxrhBQrvCoXcmzd+iogZ/WvoBBSAOmgU/lyf3hOk7UysmjzgjTxj6I+yYktl2NOzCAmbP1BzlZWl1h7TFn1IZo8NZW5K6w8zYZL6jR873MYkmHJTGLZykNL0Lv1f40GE+JnEwhrpR3gELDCg20LC+XdrwOA4yAWay3Z+EvZkwrxCHqN3JsFP5wbmHflCsSGPdc9QzAmN6C5cJiVZemR5B3PVEmu8jSTf4OGgbG8+OnXFRt+WesOB8MHSpoaWoKOixhGcfoHl/HMKIzksiywpT/b9P5GL8cOOKB5rOhXGDFkWSaMKA==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0,\n      \"finishMessage\": \"Model generated function call(s).\"\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 199,\n    \"candidatesTokenCount\": 21,\n    \"totalTokenCount\": 253,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 199\n      }\n    ],\n    \"candidatesTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 21\n      }\n    ],\n    \"thoughtsTokenCount\": 33,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-helium\",\n  \"responseId\": \"i68ma__5MojVjMcPicShkA8\"\n}\n",
+    "sha256": "3c3e944fff746bc98f9d860bae1d4c5353fb92059392dd3e6299aec5c37b9812",
+    "status": 200
+  },
+  "transport": "req"
+}

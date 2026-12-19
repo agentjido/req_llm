@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T16:20:36.157936Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3-flash-preview",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJUZWxsIG1lIGEgam9rZSBhYm91dCBjYXRzIn1dLCJyb2xlIjoidXNlciJ9XSwiZ2VuZXJhdGlvbkNvbmZpZyI6eyJtYXhPdXRwdXRUb2tlbnMiOjEzMTA2LCJ0ZW1wZXJhdHVyZSI6MC4wLCJ0aGlua2luZ0NvbmZpZyI6eyJpbmNsdWRlVGhvdWdodHMiOnRydWUsInRoaW5raW5nTGV2ZWwiOiJsb3cifX0sInRvb2xzIjpbeyJmdW5jdGlvbkRlY2xhcmF0aW9ucyI6W3siZGVzY3JpcHRpb24iOiJHZXQgY3VycmVudCB3ZWF0aGVyIGluZm9ybWF0aW9uIGZvciBhIGxvY2F0aW9uIiwibmFtZSI6ImdldF93ZWF0aGVyIiwicGFyYW1ldGVyc0pzb25TY2hlbWEiOnsicHJvcGVydGllcyI6eyJsb2NhdGlvbiI6eyJ0eXBlIjoic3RyaW5nIn19LCJwcm9wZXJ0eU9yZGVyaW5nIjpbImxvY2F0aW9uIl0sInJlcXVpcmVkIjpbImxvY2F0aW9uIl0sInR5cGUiOiJvYmplY3QifX1dfV19"
-    },
     "canonical_json": {
       "contents": [
         {
@@ -17,7 +16,7 @@
         }
       ],
       "generationConfig": {
-        "maxOutputTokens": 13106,
+        "maxOutputTokens": 5000,
         "temperature": 0.0,
         "thinkingConfig": {
           "includeThoughts": true,
@@ -50,92 +49,21 @@
       ]
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "Why was the cat sitting on the computer?\n\nBecause it wanted to keep an eye on the **mouse**!",
-                "thoughtSignature": "EjQKMgEMOdbHHtF9v75gzXkCkF3QwNylbQW53S9C+UH3aVrW1s1Kulw/Pe9uc4EKVjHOwZsF"
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3-flash-preview",
-      "responseId": "fBEaaqPpB--l1MkP7v27oA0",
-      "usageMetadata": {
-        "candidatesTokenCount": 23,
-        "promptTokenCount": 51,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 51
-          }
-        ],
-        "serviceTier": "standard",
-        "totalTokenCount": 74
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:21:48 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=693"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      911
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"Why was the cat sitting on the computer?\\n\\nBecause it wanted to keep an eye on the **mouse**!\",\n            \"thoughtSignature\": \"EqsBCqgBAVjVB3u/SKeNjSUbjxcU6qLto3ZkHNsGRNdWF+Nxs4ujVWjEzvBHR7IRE1CaYtfo6mNLLjYERlK7jc/VLGg4Ks8RNC7k4Ka92rzSRP346WJhP9/Zd3pTOS7Uruqs2AiaS0KN4fYE2XrK5yjZHTAUz+Q7Ws8hA34L4DhmyvWRwk+C6tQ4t6ebzdt3bauKtuqYoYSQORP/vvt5DX8cHyBm5+9sZY8a/VUw\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 51,\n    \"candidatesTokenCount\": 23,\n    \"totalTokenCount\": 74,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 51\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3-flash-preview\",\n  \"responseId\": \"064ma9yLH5-Z_uMPxpyAiA4\"\n}\n",
+    "sha256": "9f28d5b7f75f6851ce9aea44b76fba136c7b6e9fab3c373e3da5a268f876146b",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

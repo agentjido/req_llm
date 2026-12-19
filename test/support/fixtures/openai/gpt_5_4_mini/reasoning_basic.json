@@ -1,0 +1,47 @@
+{
+  "captured_at": "2026-12-19T14:55:58.445829Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5.4-mini",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Calculate 12 * 7. Give the result and a short arithmetic check.",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 5000,
+      "model": "gpt-5.4-mini",
+      "reasoning": {
+        "effort": "low"
+      },
+      "stream": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      5063
+    ],
+    "raw": "{\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797692158,\n  \"created_at\": 1797692157,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"id\": \"resp_0aaaa24d9589073e006b269afd999c87d1a7508a1fbdee9fe1\",\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 5000,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-5.4-mini-2026-03-17\",\n  \"moderation\": null,\n  \"object\": \"response\",\n  \"output\": [\n    {\n      \"content\": [],\n      \"encrypted_content\": \"gAAAAABrJpr9L_uLq5gNfOw-Ln6CaRMl2pVGHImg2IN2GNURobKYUSJb89QBrlH0OCWDGcTzQY19QDTw4JFeQbNWCSqbr961GHtxhDjeY54xaTEFF4NzjijKmawDfpV9vogYPCh9szsS_x_TNJlqIWc8P2E_ML18lfHixwu2R2BDnjF049yFhc2Ku5lXyhQgD1rca-9m1XmKtGkrddvCKhJKnbpkOobIEZNEeLFEX4RCfiR_LdpPzoAdDladLKhrK8KfQX54OmxYKGmLmsfTYWeLFVI2YVfHG2KtVAdRfRH2wWIZ8ybSy7fBOGR_bn6s9f7UZJSDZ8fVMhNLWTub8O8aQ8fUiiJRoJHLI40NDisqE5CU7nJX7s5aBAgC_3KDIW_NKQhsYU-5tPmDNyUYxUajI4X2Yjjx9UgTAqEOoHFx1icnHWEW87HxKqWNjkpF_hLQOAyLLQevQB57mhoMbajv_enx5L5QjUEfQQayyslNSbD9vOaUOxNAxJxHQqJzl41d5gxRNw3_Um-pQi_xb2SoWViUUJAkhe5RGqKRfqvyOmUr0yJTbvCLPVvY8fs8wpd3DBIqAuENjZqfkLf4Jyws-xGUznaAxT0oRH8HoEx2P5CRpqaAr-lzg0-VlSqUib7OiBGOj_FEGY2aZp1zgxUQuSDwnxdx0-dhzObFaPcpY-dATw9J1MA5R6vfX8lYjE61HZuoQuCWkn5Ochh3iqeoS5XCjL8PpTbldvAF7uASHG7rf2BXodrPPNlvO8KY1d5pUgTKoZoW3BDCsNhksBCkavrGWo504HSR9yHT136sB7u8xdjbyCVVH3X0o7CI6qBiwtCJ8hcFjmzf4xKS1h1PPmdlmltKhRvfuwKP8vXaUHoBa_imA75w2d7EEKln0P3pZIjf7zh2KZ8U1-G9K9luKdem_hnvZ_v28TVXMMNeNIR6O0ROqBanuk4fASIzRFFrHMO_6T0v9xerru3NFsLWjrmmyOcf6Ai8ymwHhePBv_SAeqQe9D0BSRjMQZCeptqpwpz-hTT-t8fFhqwYaehuWT6lV_3Lu4WK-o4RLbUxJVb-vEruu9pUKqxqFaG8dpjUXIC3kFj9yvROXEFhEKwupfLXw6Ht9jWelB0TG-l5OSBaQ77gv2pWZlHvyT4dkUb9yGyuODppFb5xtegOqK_wXrFH1pLKWILp5Il7aUGm1xZsPtgElAsFhi0kocc15F9gaFEntbmVpxZRTMgww030fNhRKMVusJ231yA19C49x-KCf3CB2NYdTU7ofQccs8WKkxfNPs5GH6WScpawkmRZ6gEHm0JF4PkrNosqKT3cb_ovj8Bxm2EWUGqywrqqNi2sMag1hrbRo82GFtO37hCvlXBSFXInMOzEtj8EkxktdJWLzYqGEQCs8ztAsgRmyu8Q_D3CBxuHn3XU3B9GOI1eq0it4UfUJraL_fAURgd-nHpxZoE7RcGOT6xQUHTk8EgACLnyKY985duo1cciPI9cand0SkYpoPMoRkynXcsgOYgzIK2p_hzONJluCSHS0kBkBrJRELMgqMmKbINzSYG51JeIcf8F-u4kIKW3ACZVIooMGUa0aYfZus1WvvlDL69evFGFgV3OMB84i8C5QTcerlHrV14CKuO_0r6TCXcK4ZpmyEnWAVMTBcZ4_CZEre3lH2gaikbQlEOH6IwlLwVm7Y9BEOVThFxvDOuNlIdFMTn1qDboofn-CGomUl1wUN9lYvmuqQGVOoR8QfzUemvm5gLrRE_juEMdc2OdoXAke4keK8uq23gXDtY9WZCpvZTgkXtHEiRJ5GJjROkWtWeLF47Fif32dzXUNY5Zo8ixCjO3r48nv_3cWK7AcCrIgLtANoDv7FRhti80o1uKogW05xNTxzlsQAgcOUG0E2FLJ7WqRbioWfSrpTyKWk4AZnN-KuXfrT0KoeecyZQy6iSelrnMB58GH2c1kl46N_g4dCRu3IDAwIwRd9hoCNvGdxsvz-0NIvZ_FiWjo7FdOPKQg1uPk8l9aejI-hIsKzj5Z7VQGuZptcqIi0Nk65iqT_bJS1FhagFWWKQOxh5s1p1Y4iJ8xG_bLzMMVuBo4aWnqXoIdnsjFlKsS631bQ6xJjkIJ3FAJ6dt1aRvrVEWoSMWCXxw-op02AeuIC8FCvsjw7Q0N_wCSEblYwN5UJ_yBbKJJC_IVquUbHUQ3gGa4YX3Qxn9y57vV1sMOe9rVLryton28L6uZvV9G9iFhVBTsOfNY0djOgG9_HqEFZalj5pNEiHdO-L8BJ6rPD5AeMbW27v-3C3e2IBaPXD8HhrH8j2izCNe82hcjMjKNxMw4EjsnnB04laDHWRbmEIDuhUmfcdNgxM6NQhlgPjGvp5EOuEzi7I7duedhXG9qaLwIvruiqfyu0wadmK7UwNX2EwNHS11w_1YGvhtZauJhxQjOIilqGaoI6c153bELmAld3hIJR_k-Ut7ocrr2gLEE68Jbi2J1abn2dJzdiP68LhpKeakVgRkBtYpIOh_1ZP_6KahCyjsU3U4XNiXl3SwgZiXJ6tQv9jNHaQ=\",\n      \"id\": \"rs_0aaaa24d9589073e006b269afdec5087d18d819bb429ebb2f3\",\n      \"summary\": [],\n      \"type\": \"reasoning\"\n    },\n    {\n      \"content\": [\n        {\n          \"annotations\": [],\n          \"logprobs\": [],\n          \"text\": \"12 × 7 = 84\\n\\nArithmetic check: 10 × 7 = 70 and 2 × 7 = 14, so 70 + 14 = 84.\",\n          \"type\": \"output_text\"\n        }\n      ],\n      \"id\": \"msg_0aaaa24d9589073e006b269afdf02c87d1ac70a93c3c8c909d\",\n      \"phase\": \"final_answer\",\n      \"role\": \"assistant\",\n      \"status\": \"completed\",\n      \"type\": \"message\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"24h\",\n  \"reasoning\": {\n    \"context\": \"current_turn\",\n    \"effort\": \"low\",\n    \"mode\": \"standard\",\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"status\": \"completed\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [],\n  \"top_logprobs\": 0,\n  \"top_p\": 0.98,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 22,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 52,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 7\n    },\n    \"total_tokens\": 74\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "c93e7cd777494393e2043169e8a25e2f65b02c8f1f343e53085ee2f116c111da",
+    "status": 200
+  },
+  "transport": "req"
+}

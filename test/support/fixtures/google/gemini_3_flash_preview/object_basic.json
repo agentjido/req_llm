@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T16:21:03.448530Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3-flash-preview",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJHZW5lcmF0ZSBhIHNvZnR3YXJlIGVuZ2luZWVyIHByb2ZpbGUifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7Im1heE91dHB1dFRva2VucyI6NTAwLCJyZXNwb25zZUpzb25TY2hlbWEiOnsiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJwcm9wZXJ0aWVzIjp7ImFnZSI6eyJkZXNjcmlwdGlvbiI6IlBlcnNvbidzIGFnZSBpbiB5ZWFycyIsIm1pbmltdW0iOjEsInR5cGUiOiJpbnRlZ2VyIn0sIm5hbWUiOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBmdWxsIG5hbWUiLCJ0eXBlIjoic3RyaW5nIn0sIm9jY3VwYXRpb24iOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBqb2Igb3IgcHJvZmVzc2lvbiIsInR5cGUiOiJzdHJpbmcifX0sInByb3BlcnR5T3JkZXJpbmciOlsibmFtZSIsImFnZSIsIm9jY3VwYXRpb24iXSwicmVxdWlyZWQiOlsibmFtZSIsImFnZSJdLCJ0eXBlIjoib2JqZWN0In0sInJlc3BvbnNlTWltZVR5cGUiOiJhcHBsaWNhdGlvbi9qc29uIiwidGVtcGVyYXR1cmUiOjAuMCwidGhpbmtpbmdDb25maWciOnsiaW5jbHVkZVRob3VnaHRzIjpmYWxzZSwidGhpbmtpbmdMZXZlbCI6ImxvdyJ9fX0="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -17,7 +16,7 @@
         }
       ],
       "generationConfig": {
-        "maxOutputTokens": 500,
+        "maxOutputTokens": 5000,
         "responseJsonSchema": {
           "additionalProperties": false,
           "properties": {
@@ -55,97 +54,21 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "**Generating a Software Engineer Profile: A Mental Checklist**\n\nAlright, let's get this profile generated. The core task is to produce a valid JSON object representing a software engineer. My constraints are pretty clear, and as an expert, I'll ensure they are met meticulously.\n\nFirst, **valid JSON** is paramount. The output *must* be parseable. Next, **double-quoted strings** are required for all string values. I'll need to remember that scalar values, booleans, and null don't get quotes. Crucially, **no comments** or any form of annotation will be included within the JSON block – that's a strict no-go. I also need to be mindful of **control tokens** like newlines or tabs; the final output must be a single, flat string, no whitespace tricks allowed.\n\nWhile it's not applicable in this specific case, I'll keep in mind that if I were to generate multiple profiles, they would need to be wrapped in a single, **parseable JSON array**. This is just good practice. Furthermore, there's a hard requirement to have **no extra text** surrounding the JSON string. It's got to be pure JSON from start to finish.\n\nThe final and most important constraint is to strictly **follow the provided schema**. The profile requires a `name` (string, required), `age` (integer, required, minimum of 1), and an optional `occupation` (string).\n\nGiven the example data, I can see I need to render the following as JSON:\n\n`{\"name\":\"Jane Doe\",\"age\":28,\"occupation\":\"Software Engineer\"}`\n\nLet me mentally check if this satisfies the constraints:\n\n*   Valid JSON? Yes, of course.\n*   Double-quoted strings? Yes, all strings are double-quoted.\n*   No comments? Yes, it's pure JSON.\n*   No control tokens? Yes, it's a single line.\n*   No extra text? Yes, the output is only JSON.\n*   Follows schema? Yes, all required fields are present and correctly typed.\n\nPerfect. That should be a clean and compliant profile.\n\n\n",
-                "thought": true
-              },
-              {
-                "text": "{\"name\":\"Alex Rivera\",\"age\":29,\"occupation\":\"Senior Software Engineer\"}",
-                "thoughtSignature": "Eo8ICowIAQw51se6nd1fYjYLDoItR77yzTMa/MIKPSxrvcev6NpPslPdEQD0v5tf6NpRvm3gNyUfG5OKvth2+PvVQSzc19pZVoCuwHf6l6d9rFbOQGYhKzs1BxuzRRVLyYcfMP4CqiTtyhTnnJZwFSR8zJIS1BdL09iYowNjvKf03KDjfWUDkevJb4hCgAAttFCoLy6LjYdexZgTS4gls+vOJOUeba8YXFHuffClKRUQFwDRPBUKm2shmEhhQQMDY87GlFKsuTD/t0tPkPwsVvlECrwl/lU+H5VDmrHmulpYgqFMh4YfD+wixb3d9uQjoV4CaddG3KyPJNYa1vfTA1MH58ZajcitpWUFgRuG9LYooM7ycTT45yaBRxl9hdznh9i6OOO+JLt3Kbbij0Id+4cTXVQcU5qN8lw7K3+IRwwoJKWtnrhyaTpKK5kRvA1g1IqX93v1SHnKPMnaDhZqvUCxfYvLMH0ne/1TXNePIJXpbVN0Bhn+Wc2uI4i0syNBVwlI2xU0guuyYlOQES/MIJ79bkHwWzpZzuVeVOB8V28lO80dfcbU7oncLNbPm5xYMmnP4rU0zA6L6FXb4m9QUSfkAXfffDqYIP2zKyv0weihdwfTE2PZPofpnTz49arANYh9MfrIX3KjmthUBlOprPak8YLbsvcht7AuppJH8Gpp7InneWwzMTkM/bfZ9m/4HQ4gRw6OxHu2mVdcChYPpNF5LgvCBUum+iraqWVAz1wQohWPsndf3FxXSVKYMvCDdWVo6s0C1eHZBNQ37X946hRzY7acU6kX2pPnMFStpfQHrxg7RBG/8rs/bNmAQKzr7h2MnrYCs5KQ3UdZTEnNTi9Mf2F3D7CukSYQKmnkX0g5E5tup1SSZro8IE5f3l75pIyf5haOm4IhNdL06ADA0M0KuszU9318YZNu6TBGHre7UxKUUXTKLubd8QNV9wrQUBSPHJlxUVyGvWh7k/Vsuzx/mPt6uFrJrjynuMplFQGRPQsYRQXUYf+lVkNRV33sGDZfIsgA3iIub59tjYMA9ULkWXCeFoD4laozewoEpUkrJz8jVvZRTzs3zS0BYkjfPbt8LxprBx/KORQarYuROiaDeWfIRYfPZbk1oXlYYiflTXBPp7p/hThhYS2vpNZZxKf86+A1npZXeNUzhWPkkiv7/wyUjOr0GgHebRdbb4v05muRovfw5AGTuWXWMeWVqDlTvfffmwLV/16vHaEM70SRKjO1s5V5rhWCj2GQa9u3lN1VJ3m0DAxSNZT1fa0GS6I4a3m38G0j7/Oq4PAtIHrym3/maANK4PDch28fs86WJL5kwDtNQAud8kOGzEjOqiO/wWLu71C6qZzw3fOl3FpGP4nOfHO3UlBgqee4Jfvb8g=="
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3-flash-preview",
-      "responseId": "kxEaasLYM4eb9MoP4Nze4Q0",
-      "usageMetadata": {
-        "candidatesTokenCount": 17,
-        "promptTokenCount": 6,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 6
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 290,
-        "totalTokenCount": 313
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:22:15 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=4112"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      2136
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"{\\\"name\\\":\\\"Alex Rivera\\\",\\\"age\\\":29,\\\"occupation\\\":\\\"Senior Software Engineer\\\"}\",\n            \"thoughtSignature\": \"ErUICrIIAVjVB3v3zGAVAfBdPaltDAlbmyTqiQIF+yrNfs9uORVyZDU2eLhQBmvSTFMLq7flwctr4ugxrgjqpm5cX77S68vsU7x7TgR0FNlgwLjAkdbaoFGqD8rZdAlODLiWap8FqQzu0OPQQSOUjNHLjZ+5gdkVCb4/W9LzbWGHQc9bTd3JeY130GyTupzXqoygsGrSGeNIHVg1Q0juYHUlJUeLGqP7ISUu7kq/2ZN5HXwLRXBzfDX3HzArX+NBARYALubZnn12UwSyXGZAkCEzZWPx6mn6lvEtfR7TRe3/xSjIhPKL34iiWAhQrh+Mw3dTzwAbN4LM5m1gm6j2NalYVAXPNhb4afvVxmLht0AbMlIW2hxjc5+UCQrARQ6N3H0+AikDJXUxJqhKm32JefwQil7Kf7sAYWk0IgOrCWI+KZ7t6Pz/OkkI16xX5+YmBqkJvBMo03ylmLLcBLEVCkPvwFRQ/9uivdz0xCgCsq+v/9AjIgVvXCJeIjnfeMvCxmSqyBzn48nOwvFGoSf8ObloLjYRnvDoEaOXI1/Rrb5vRzm00IxaSelBMybQzCxSLS+Z066QVHg39KJpurjE6HiQA9CNjT2nO9nYOozdgp32B+etEXM3tb8pfO1tBZXct0Q9GLK8bAPJ085Pp+W9AUTOyAXrU0GzuDdlMkKqns4BfoHPf8Mi6Cvi9IlyAus4pyNKHUNS4GI5LaGPrW+RRi9OF3CElHdgEabLleX19qabKiyYWMGrdcbAJCpuUnO+1DG04GkRJ8HPmf9oFHRHOMEn1KanD+hmEn5VOmkXPtcup3aGpuPl1WX6psoS504PT45ZEIyWKUbvAuHs7A7lHhrASV59oSjPnJUszThfC8pO6mSgsssLdJsfddU3vQn2CLf0gLBhxF7tGsrB7dZlHsiyXw42RqB0lDmE0fQlFeC48pMuv5Q5xyQZdbhFUGsQ2sN2AGl7y43kvrKHSbOTAMs/QTAECWaCd+NP7sXdNz+9OMrpPchfka9GJaJDdCLDMmQpYGqXFxOo7PTAt+Ej9Jb4OvG8jDD2+gFdubRj/fKFqgqz102qYJb+eLPp0oqM7jMygiX6tYKFawKwVyFJOrUa5UzbRYLUDv/F2rpiRRbjAdGHMZznr6sqOV48wtUmaGWIvoGJXRhm3weyZt0kKi4RYnq+5g7XAeE+UhhO7LLlAdftZpWvVUk7ReKwnK9bgeSuvOEtPzi4Pebr8oIi7rv9gVF97EY+Z0lgZV0GkVjw6OhTbsXu4m/BCWE0xbOCuIeJj103UkHW06GUC5yA+k0vT+sTTy1c9NzRorXgQvN0MWLUyDLaxSokt3uCjdGu1GApZ4hl5QjZzrmTgQdgtkCe5GLfwkcH+nCM5PN9z3zwSHSCyUikWAqFf9YpoU808rKqA74djrPrZd9LAKBFdPVvQkjm1gaT\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 6,\n    \"candidatesTokenCount\": 17,\n    \"totalTokenCount\": 300,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 6\n      }\n    ],\n    \"thoughtsTokenCount\": 277,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3-flash-preview\",\n  \"responseId\": \"7a4ma_mqLKWujMcPstykkAs\"\n}\n",
+    "sha256": "3543b51c67920ddf2a98a882d2983fdbd44103f9005eb7e6325717a53b0927e5",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

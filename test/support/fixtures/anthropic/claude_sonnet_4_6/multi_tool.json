@@ -1,12 +1,11 @@
 {
+  "captured_at": "2026-12-19T14:37:01.490166Z",
+  "format": "reqllm-wire-2",
   "model_spec": "anthropic:claude-sonnet-4-6",
   "provider": "anthropic",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoxMjgwMCwibWVzc2FnZXMiOlt7ImNvbnRlbnQiOiJXaGF0J3MgdGhlIHdlYXRoZXIgbGlrZSBpbiBQYXJpcywgRnJhbmNlPyIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImNsYXVkZS1zb25uZXQtNC02Iiwic3RyZWFtIjpmYWxzZSwidGhpbmtpbmciOnsiYnVkZ2V0X3Rva2VucyI6MTAyNCwidHlwZSI6ImVuYWJsZWQifSwidG9vbHMiOlt7ImRlc2NyaXB0aW9uIjoiR2V0IGN1cnJlbnQgd2VhdGhlciBpbmZvcm1hdGlvbiBmb3IgYSBsb2NhdGlvbiIsImlucHV0X3NjaGVtYSI6eyJhZGRpdGlvbmFsUHJvcGVydGllcyI6ZmFsc2UsInByb3BlcnRpZXMiOnsibG9jYXRpb24iOnsidHlwZSI6InN0cmluZyJ9LCJ1bml0Ijp7ImVudW0iOlsiY2Vsc2l1cyIsImZhaHJlbmhlaXQiXSwidHlwZSI6InN0cmluZyJ9fSwicmVxdWlyZWQiOlsibG9jYXRpb24iXSwidHlwZSI6Im9iamVjdCJ9LCJuYW1lIjoiZ2V0X3dlYXRoZXIifSx7ImRlc2NyaXB0aW9uIjoiVGVsbCBhIGZ1bm55IGpva2UiLCJpbnB1dF9zY2hlbWEiOnsiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJwcm9wZXJ0aWVzIjp7InRvcGljIjp7ImRlc2NyaXB0aW9uIjoiVG9waWMgZm9yIHRoZSBqb2tlIiwidHlwZSI6InN0cmluZyJ9fSwidHlwZSI6Im9iamVjdCJ9LCJuYW1lIjoidGVsbF9qb2tlIn0seyJkZXNjcmlwdGlvbiI6IkdldCB0aGUgY3VycmVudCB0aW1lIiwiaW5wdXRfc2NoZW1hIjp7InByb3BlcnRpZXMiOnt9LCJ0eXBlIjoib2JqZWN0In0sIm5hbWUiOiJnZXRfdGltZSJ9XX0="
-    },
     "canonical_json": {
-      "max_tokens": 12800,
+      "max_tokens": 5000,
       "messages": [
         {
           "content": "What's the weather like in Paris, France?",
@@ -68,152 +67,23 @@
       ]
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "anthropic-beta": [
-        "interleaved-thinking-2025-05-14,tools-2024-05-16"
-      ],
-      "anthropic-version": [
-        "2023-06-01"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ],
-      "x-api-key": "[REDACTED:x-api-key]"
+      "anthropic-beta": "interleaved-thinking-2025-05-14,tools-2024-05-16",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.anthropic.com/v1/messages"
   },
   "response": {
-    "body": {
-      "content": [
-        {
-          "signature": "ErQCCmUIDhgCKkB3daw44jz8k3Ym2PbT3+FrDdBB8KVX/8zH7h9XxkqGOUfm7WKOAAfiv/PvJnuKDXnNg4KEmaBmKwv3Ke7UKiGaMhFjbGF1ZGUtc29ubmV0LTQtNjgAQgh0aGlua2luZxIMXfSkd0KlnKQHblUtGgzS72iTlDzPLlUjKCwiMPj7K6+8Pj65pNTxBziSEuPExQ9lmpNYqO8HZA5sQ0UpMF7sFcNEKqtTi+s4dugv3yp9Nd4EiOiNp6GvU55tXoasMGQ4MeFiB+wuzLT14ee3R61g2xOf9ige+LV+LNzGcwkKg0CWQOx19vQDdAejn+0c7f6C1a3XzDReOY9/KLz2XGFxCdMquyaUxDR9OBX/McaO7zCZCFEIm7pHiXFuEajATpFUpj2yETIQVlBdvNwYAQ==",
-          "thinking": "The user wants to know the weather in Paris, France. I have all the required parameters to make the API call.",
-          "type": "thinking"
-        },
-        {
-          "caller": {
-            "type": "direct"
-          },
-          "id": "toolu_01UyoDeq8fLyH6JATYNJ8qeu",
-          "input": {
-            "location": "Paris, France"
-          },
-          "name": "get_weather",
-          "type": "tool_use"
-        }
-      ],
-      "id": "msg_01Hm3v6bJLeFpBefwwEhKkhn",
-      "model": "claude-sonnet-4-6",
-      "role": "assistant",
-      "stop_details": null,
-      "stop_reason": "tool_use",
-      "stop_sequence": null,
-      "type": "message",
-      "usage": {
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 0,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 0,
-        "inference_geo": "global",
-        "input_tokens": 743,
-        "output_tokens": 87,
-        "output_tokens_details": {
-          "thinking_tokens": 29
-        },
-        "service_tier": "standard"
-      }
-    },
     "headers": {
-      "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
-      "anthropic-ratelimit-input-tokens-limit": [
-        "800000"
-      ],
-      "anthropic-ratelimit-input-tokens-remaining": [
-        "800000"
-      ],
-      "anthropic-ratelimit-input-tokens-reset": [
-        "2026-05-29T17:49:18Z"
-      ],
-      "anthropic-ratelimit-output-tokens-limit": [
-        "160000"
-      ],
-      "anthropic-ratelimit-output-tokens-remaining": [
-        "160000"
-      ],
-      "anthropic-ratelimit-output-tokens-reset": [
-        "2026-05-29T17:49:19Z"
-      ],
-      "anthropic-ratelimit-requests-limit": [
-        "2000"
-      ],
-      "anthropic-ratelimit-requests-remaining": [
-        "1999"
-      ],
-      "anthropic-ratelimit-requests-reset": [
-        "2026-05-29T17:49:17Z"
-      ],
-      "anthropic-ratelimit-tokens-limit": [
-        "960000"
-      ],
-      "anthropic-ratelimit-tokens-remaining": [
-        "960000"
-      ],
-      "anthropic-ratelimit-tokens-reset": [
-        "2026-05-29T17:49:18Z"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a03755b79b5daf01-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-security-policy": [
-        "default-src 'none'; frame-ancestors 'none'"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 17:49:19 GMT"
-      ],
-      "request-id": [
-        "req_011CbXHJz69obbaQZLyLS3wf"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "traceresponse": [
-        "00-8e46c9f8e14d331240195dc656fe9d4f-307ad23bea63510c-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-robots-tag": [
-        "none"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1341
+    ],
+    "raw": "{\"model\":\"claude-sonnet-4-6\",\"id\":\"msg_011CiBFfLN5ky6b5To7WJzwo\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"The user wants to know the weather in Paris, France. I have all the required parameters to make the function call.\",\"signature\":\"Ev4CCqgBCCQYAipA5Ycv/lbUCCDh9gPDI8n9G1+SMGiJl4bGj1SVRjKXXb9WLEzfotvzBeuTW2qV9oYf7+jjm3y2j7uKnTTmQHjMXjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJGE3MTY1OWU3LWE5MjItNGZmNy05OWRlLWYzYmE2MTVmYWNlMZoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAY2tmtkGEgyMi3C8f4y+9avhlaQaDIJnCcJZmwxGA76sPSIwikGcDKwsW0U6WNCkV+soEExgY5/DE3cQFJts+sDbVf1TPT2xnWCezQcHOq8Ej7pTKoIBWckI6YggFKRRVB09HO9x2AO+kvRagMXBUidOB+0Jc0cSDG90viN00lf/kuJh8UOS6D9HEL+ONtOGDlwTIIbg+FSiHqGFZN9kV193ZpCO1WIrXzduIlLh4OkSvolp7dW0YiHCxo0xHIE3xBxKGHFBwXIcpLfYnJo9EfXI7dptWscHYBgB\"},{\"type\":\"tool_use\",\"id\":\"toolu_01SLU3ahBP8qaNT59xfquP4T\",\"name\":\"get_weather\",\"input\":{\"location\":\"Paris, France\"},\"caller\":{\"type\":\"direct\"}}],\"container\":null,\"stop_reason\":\"tool_use\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":743,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":87,\"output_tokens_details\":{\"thinking_tokens\":29},\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "2f50e73ca4768ad69a50530dc12e77cd1452ef746e35ab357d142b3f8d6ec492",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T14:55:55.886992Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openai:gpt-4o-2024-11-20",
   "provider": "openai",
   "request": {
-    "body": {
-      "b64": "eyJpbnB1dCI6W3siY29udGVudCI6W3sidGV4dCI6IldyaXRlIGEgdmVyeSBsb25nIHN0b3J5IGFib3V0IGRyYWdvbnMgYW5kIGFkdmVudHVyZXMiLCJ0eXBlIjoiaW5wdXRfdGV4dCJ9XSwicm9sZSI6InVzZXIifV0sIm1heF9vdXRwdXRfdG9rZW5zIjoxMDAsIm1vZGVsIjoiZ3B0LTRvLTIwMjQtMTEtMjAiLCJzdHJlYW0iOmZhbHNlfQ=="
-    },
     "canonical_json": {
       "input": [
         {
@@ -17,171 +16,26 @@
           "role": "user"
         }
       ],
-      "max_output_tokens": 100,
+      "max_output_tokens": 50,
       "model": "gpt-4o-2024-11-20",
       "stream": false
     },
     "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.openai.com/v1/responses"
   },
   "response": {
-    "body": {
-      "background": false,
-      "text": {
-        "format": {
-          "type": "text"
-        },
-        "verbosity": "medium"
-      },
-      "moderation": null,
-      "top_logprobs": 0,
-      "previous_response_id": null,
-      "tool_choice": "auto",
-      "service_tier": "default",
-      "status": "incomplete",
-      "tools": [],
-      "id": "resp_080e2c27f1bca4a2006a19e55dbbc48196a38a530c91cfe8f2",
-      "temperature": 1.0,
-      "max_output_tokens": 100,
-      "user": null,
-      "frequency_penalty": 0.0,
-      "error": null,
-      "model": "gpt-4o-2024-11-20",
-      "usage": {
-        "input_tokens": 16,
-        "input_tokens_details": {
-          "cached_tokens": 0
-        },
-        "output_tokens": 100,
-        "output_tokens_details": {
-          "reasoning_tokens": 0
-        },
-        "total_tokens": 116
-      },
-      "safety_identifier": null,
-      "object": "response",
-      "parallel_tool_calls": true,
-      "output": [
-        {
-          "content": [
-            {
-              "annotations": [],
-              "logprobs": [],
-              "text": "### The Chronicles of Elarion: The Dragon and the Flame  \n\n---\n\nIn a land where time flowed like a whisper through ancient woods and over jagged peaks, where the sky burned with the hues of a forgotten sun, there thrived a kingdom called Elarion. Hemmed in by towering mountains to the north and endless dunes to the south, Elarion was a land of magic, mystery, and stories—stories of dragons, tales that fed hearthside conversations and filled the hearts of",
-              "type": "output_text"
-            }
-          ],
-          "id": "msg_080e2c27f1bca4a2006a19e55e184c81969a4a3fe4abb73686",
-          "role": "assistant",
-          "status": "incomplete",
-          "type": "message"
-        }
-      ],
-      "instructions": null,
-      "store": true,
-      "presence_penalty": 0.0,
-      "incomplete_details": {
-        "reason": "max_output_tokens"
-      },
-      "reasoning": {
-        "context": null,
-        "effort": null,
-        "summary": null
-      },
-      "completed_at": null,
-      "truncation": "disabled",
-      "top_p": 1.0,
-      "billing": {
-        "payer": "developer"
-      },
-      "prompt_cache_retention": "in_memory",
-      "metadata": {},
-      "prompt_cache_key": null,
-      "created_at": 1780082013,
-      "max_tool_calls": null
-    },
     "headers": {
-      "access-control-expose-headers": [
-        "X-Request-ID",
-        "CF-Ray",
-        "CF-Ray"
-      ],
-      "alt-svc": [
-        "h3=\":443\"; ma=86400"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a037d1297915c0a8-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 19:13:36 GMT"
-      ],
-      "openai-organization": "[REDACTED:openai-organization]",
-      "openai-processing-ms": [
-        "2303"
-      ],
-      "openai-project": [
-        "proj_j5AhgU4eLMRmsoO9FDg7BRD3"
-      ],
-      "openai-version": [
-        "2020-10-01"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-ratelimit-limit-requests": [
-        "10000"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "2000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "9999"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "1999965"
-      ],
-      "x-ratelimit-reset-requests": [
-        "6ms"
-      ],
-      "x-ratelimit-reset-tokens": [
-        "1ms"
-      ],
-      "x-request-id": [
-        "req_8f8d2466a87c478da345a02a1134ae8f"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      2448
+    ],
+    "raw": "{\n  \"id\": \"resp_0c407900a32bf498006b269afa2b2087d1bf38349363984a4a\",\n  \"object\": \"response\",\n  \"created_at\": 1797692154,\n  \"status\": \"incomplete\",\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": null,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": {\n    \"reason\": \"max_output_tokens\"\n  },\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 50,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-4o-2024-11-20\",\n  \"moderation\": null,\n  \"output\": [\n    {\n      \"id\": \"msg_0c407900a32bf498006b269afa884887d18eaad9a528670fc1\",\n      \"type\": \"message\",\n      \"status\": \"incomplete\",\n      \"content\": [\n        {\n          \"type\": \"output_text\",\n          \"annotations\": [],\n          \"logprobs\": [],\n          \"text\": \"**The Chronicles of Eldarion**\\n\\n---\\n\\nLong ago, in a realm untouched by mortals and hidden beyond mountain peaks that scraped the heavens, there existed a land called Eldarion. This was a place of wonder, where the skies were painted\"\n        }\n      ],\n      \"role\": \"assistant\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"in_memory\",\n  \"reasoning\": {\n    \"context\": null,\n    \"effort\": null,\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [],\n  \"top_logprobs\": 0,\n  \"top_p\": 1.0,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 16,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 50,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 0\n    },\n    \"total_tokens\": 66\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "6bfa9bba47a1b4d04e06b37f024e5c53086b3f9c5827ddaf8b9cb4053b905f2f",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

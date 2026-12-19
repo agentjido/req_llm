@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T14:56:01.939603Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openai:gpt-4o-2024-08-06",
   "provider": "openai",
   "request": {
-    "body": {
-      "b64": "eyJpbnB1dCI6W3siY29udGVudCI6W3sidGV4dCI6IlVzZSB0aGUgYWRkIHRvb2wgdG8gY29tcHV0ZSAyICsgMy4gQWZ0ZXIgdGhlIHRvb2wgcmVzdWx0IGFycml2ZXMsIHJlc3BvbmQgd2l0aCAnc3VtPTx2YWx1ZT4nLiIsInR5cGUiOiJpbnB1dF90ZXh0In1dLCJyb2xlIjoidXNlciJ9LHsiYXJndW1lbnRzIjoie1wiYVwiOjIsXCJiXCI6M30iLCJjYWxsX2lkIjoiY2FsbF93ZFNzZUI3T0VQeEduZzhmYlUxblR5MmEiLCJuYW1lIjoiYWRkIiwidHlwZSI6ImZ1bmN0aW9uX2NhbGwifSx7ImNhbGxfaWQiOiJjYWxsX3dkU3NlQjdPRVB4R25nOGZiVTFuVHkyYSIsIm91dHB1dCI6IjUiLCJ0eXBlIjoiZnVuY3Rpb25fY2FsbF9vdXRwdXQifV0sIm1heF9vdXRwdXRfdG9rZW5zIjoxNjM4LCJtb2RlbCI6ImdwdC00by0yMDI0LTA4LTA2IiwicHJldmlvdXNfcmVzcG9uc2VfaWQiOiJyZXNwXzBhNTczYzk3YWM3ZGU4YTAwMDZhMTllNTNlNWY0MDgxYTJiNDFhYzNkZGQwMzY5MGZkIiwic3RvcmUiOnRydWUsInN0cmVhbSI6ZmFsc2V9"
-    },
     "canonical_json": {
       "input": [
         {
@@ -18,181 +17,38 @@
         },
         {
           "arguments": "{\"a\":2,\"b\":3}",
-          "call_id": "call_wdSseB7OEPxGng8fbU1nTy2a",
+          "call_id": "call_kFfqByebVpNFZcY5SgRQWuzv",
           "name": "add",
           "type": "function_call"
         },
         {
-          "call_id": "call_wdSseB7OEPxGng8fbU1nTy2a",
+          "call_id": "call_kFfqByebVpNFZcY5SgRQWuzv",
           "output": "5",
           "type": "function_call_output"
         }
       ],
-      "max_output_tokens": 1638,
+      "max_output_tokens": 1024,
       "model": "gpt-4o-2024-08-06",
-      "previous_response_id": "resp_0a573c97ac7de8a0006a19e53e5f4081a2b41ac3ddd03690fd",
+      "previous_response_id": "resp_0ba9ce532761ba0d006b269b001b2087d19fa5dd809752aa4b",
       "store": true,
       "stream": false
     },
     "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.openai.com/v1/responses"
   },
   "response": {
-    "body": {
-      "background": false,
-      "text": {
-        "format": {
-          "type": "text"
-        },
-        "verbosity": "medium"
-      },
-      "moderation": null,
-      "top_logprobs": 0,
-      "previous_response_id": "resp_0a573c97ac7de8a0006a19e53e5f4081a2b41ac3ddd03690fd",
-      "tool_choice": "auto",
-      "service_tier": "default",
-      "status": "completed",
-      "tools": [],
-      "id": "resp_0a573c97ac7de8a0006a19e53f915081a29ae93dee8c8ab660",
-      "temperature": 1.0,
-      "max_output_tokens": 1638,
-      "user": null,
-      "frequency_penalty": 0.0,
-      "error": null,
-      "model": "gpt-4o-2024-08-06",
-      "usage": {
-        "input_tokens": 104,
-        "input_tokens_details": {
-          "cached_tokens": 0
-        },
-        "output_tokens": 4,
-        "output_tokens_details": {
-          "reasoning_tokens": 0
-        },
-        "total_tokens": 108
-      },
-      "safety_identifier": null,
-      "object": "response",
-      "parallel_tool_calls": true,
-      "output": [
-        {
-          "content": [
-            {
-              "annotations": [],
-              "logprobs": [],
-              "text": "sum=5",
-              "type": "output_text"
-            }
-          ],
-          "id": "msg_0a573c97ac7de8a0006a19e5433b9c81a2909dfb2234642339",
-          "role": "assistant",
-          "status": "completed",
-          "type": "message"
-        }
-      ],
-      "instructions": null,
-      "store": true,
-      "presence_penalty": 0.0,
-      "incomplete_details": null,
-      "reasoning": {
-        "context": null,
-        "effort": null,
-        "summary": null
-      },
-      "completed_at": 1780081987,
-      "truncation": "disabled",
-      "top_p": 1.0,
-      "billing": {
-        "payer": "developer"
-      },
-      "prompt_cache_retention": "in_memory",
-      "metadata": {},
-      "prompt_cache_key": null,
-      "created_at": 1780081983,
-      "max_tool_calls": null
-    },
     "headers": {
-      "access-control-expose-headers": [
-        "X-Request-ID",
-        "CF-Ray",
-        "CF-Ray"
-      ],
-      "alt-svc": [
-        "h3=\":443\"; ma=86400"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a037d06d0ec1c5db-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 19:13:07 GMT"
-      ],
-      "openai-organization": "[REDACTED:openai-organization]",
-      "openai-processing-ms": [
-        "3888"
-      ],
-      "openai-project": [
-        "proj_j5AhgU4eLMRmsoO9FDg7BRD3"
-      ],
-      "openai-version": [
-        "2020-10-01"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-ratelimit-limit-requests": [
-        "10000"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "2000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "9999"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "1999877"
-      ],
-      "x-ratelimit-reset-requests": [
-        "6ms"
-      ],
-      "x-ratelimit-reset-tokens": [
-        "3ms"
-      ],
-      "x-request-id": [
-        "req_b51f3e58226345cab0238ccf020368d5"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      2242
+    ],
+    "raw": "{\n  \"id\": \"resp_0ba9ce532761ba0d006b269b00ff4887d185357f8248eecc95\",\n  \"object\": \"response\",\n  \"created_at\": 1797692161,\n  \"status\": \"completed\",\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797692161,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 1024,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-4o-2024-08-06\",\n  \"moderation\": null,\n  \"output\": [\n    {\n      \"id\": \"msg_0ba9ce532761ba0d006b269b0158c087d1b948f994f94993f2\",\n      \"type\": \"message\",\n      \"status\": \"completed\",\n      \"content\": [\n        {\n          \"type\": \"output_text\",\n          \"annotations\": [],\n          \"logprobs\": [],\n          \"text\": \"sum=5\"\n        }\n      ],\n      \"role\": \"assistant\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": \"resp_0ba9ce532761ba0d006b269b001b2087d19fa5dd809752aa4b\",\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"in_memory\",\n  \"reasoning\": {\n    \"context\": null,\n    \"effort\": null,\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [],\n  \"top_logprobs\": 0,\n  \"top_p\": 1.0,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 107,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 4,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 0\n    },\n    \"total_tokens\": 111\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "b60b74a58678931fc898fbf19892bcea23defcb70aee3c1332eb3407e1447911",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

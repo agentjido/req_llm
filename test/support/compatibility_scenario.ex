@@ -22,8 +22,9 @@ defmodule ReqLLM.Test.CompatibilityScenario do
   def applicable?(id, model) do
     scenario = ScenarioCatalog.fetch_scenario!(id)
 
-    case scenario.applicability do
-      :model_features -> Enum.all?(scenario.requirements, &supports?(&1, model))
+    case scenario do
+      %{id: "streaming"} -> Comprehensive.supports_text_streaming?(model)
+      %{applicability: :model_features} -> Enum.all?(scenario.requirements, &supports?(&1, model))
       _ -> true
     end
   end

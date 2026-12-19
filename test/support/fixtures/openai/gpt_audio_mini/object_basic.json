@@ -1,0 +1,86 @@
+{
+  "captured_at": "2026-12-19T15:00:18.442626Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-audio-mini",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "audio": {
+        "format": "mp3",
+        "voice": "alloy"
+      },
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "modalities": [
+        "text",
+        "audio"
+      ],
+      "model": "gpt-audio-mini",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.7,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "age",
+                "name",
+                "occupation"
+              ],
+              "type": "object"
+            },
+            "strict": true
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1213
+    ],
+    "raw": "{\n  \"id\": \"chatcmpl-EwqCvGVjGFQNmoYv6I3IyS57q4KLT\",\n  \"object\": \"chat.completion\",\n  \"created\": 1797692417,\n  \"model\": \"gpt-audio-mini-2025-12-15\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": null,\n        \"tool_calls\": [\n          {\n            \"id\": \"call_0tNBxFdvX9tl03KqSRU7jsRl\",\n            \"type\": \"function\",\n            \"function\": {\n              \"name\": \"structured_output\",\n              \"arguments\": \"{  \\n  \\\"name\\\": \\\"Alex Johnson\\\",\\n  \\\"age\\\": 29,\\n  \\\"occupation\\\": \\\"Software Engineer\\\"\\n}\"\n            }\n          }\n        ],\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"finish_reason\": \"stop\"\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": 83,\n    \"completion_tokens\": 26,\n    \"total_tokens\": 109,\n    \"prompt_tokens_details\": {\n      \"cached_tokens\": 0,\n      \"audio_tokens\": 0,\n      \"text_tokens\": 83,\n      \"image_tokens\": 0\n    },\n    \"completion_tokens_details\": {\n      \"reasoning_tokens\": 0,\n      \"audio_tokens\": 0,\n      \"accepted_prediction_tokens\": 0,\n      \"rejected_prediction_tokens\": 0,\n      \"text_tokens\": 26\n    }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": \"fp_ca4708793e\"\n}\n",
+    "sha256": "04f307d9c02cfb231b968868690267f6e21763f966816b0c10c2c9bf981272c8",
+    "status": 200
+  },
+  "transport": "req"
+}

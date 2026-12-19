@@ -1,0 +1,70 @@
+{
+  "captured_at": "2026-12-19T14:36:09.247229Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-sonnet-5-5",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "claude-sonnet-5-5",
+      "output_config": {
+        "effort": "low",
+        "format": {
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "age": {
+                "description": "Person's age in years",
+                "type": "integer"
+              },
+              "name": {
+                "description": "Person's full name",
+                "type": "string"
+              },
+              "occupation": {
+                "description": "Person's job or profession",
+                "type": "string"
+              }
+            },
+            "required": [
+              "age",
+              "name",
+              "occupation"
+            ],
+            "type": "object"
+          },
+          "type": "json_schema"
+        }
+      },
+      "stream": false,
+      "thinking": {
+        "display": "summarized",
+        "type": "adaptive"
+      }
+    },
+    "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      618
+    ],
+    "raw": "{\"model\":\"claude-sonnet-5-5\",\"id\":\"msg_011CiBFbWn3MTeKVAux1Vhtx\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"name\\\":\\\"Priya Raman\\\",\\\"age\\\":32,\\\"occupation\\\":\\\"Software Engineer\\\"}\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":291,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":32,\"output_tokens_details\":{\"thinking_tokens\":0},\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "2fe62acde67904e52810179e4b7b5acaefc77248b48bd1cd05bda4162cee3bc9",
+    "status": 200
+  },
+  "transport": "req"
+}

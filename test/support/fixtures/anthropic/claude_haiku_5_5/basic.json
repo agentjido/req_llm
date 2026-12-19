@@ -1,0 +1,44 @@
+{
+  "captured_at": "2026-12-19T14:35:56.617596Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-haiku-5-5",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "claude-haiku-5-5",
+      "output_config": {
+        "effort": "low"
+      },
+      "stream": false,
+      "thinking": {
+        "display": "summarized",
+        "type": "adaptive"
+      }
+    },
+    "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      574
+    ],
+    "raw": "{\"model\":\"claude-haiku-5-5\",\"id\":\"msg_011CiBFabCfZezudgbJWik99\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Hello! How can I help you today?\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":13,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":13,\"output_tokens_details\":{\"thinking_tokens\":0},\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "4b838c89c221ae25c18b920d61ec7908b0b12ce405347d2c5c1200d6791cd94f",
+    "status": 200
+  },
+  "transport": "req"
+}

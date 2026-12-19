@@ -1,12 +1,11 @@
 {
+  "captured_at": "2026-12-19T14:29:45.327894Z",
+  "format": "reqllm-wire-2",
   "model_spec": "anthropic:claude-haiku-4-5-20251001",
   "provider": "anthropic",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImNsYXVkZS1oYWlrdS00LTUtMjAyNTEwMDEiLCJzdHJlYW0iOmZhbHNlLCJ0aGlua2luZyI6eyJidWRnZXRfdG9rZW5zIjoxMDI0LCJ0eXBlIjoiZW5hYmxlZCJ9fQ=="
-    },
     "canonical_json": {
-      "max_tokens": 2000,
+      "max_tokens": 5000,
       "messages": [
         {
           "content": "Hello world!",
@@ -21,109 +20,23 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "anthropic-beta": [
-        "interleaved-thinking-2025-05-14"
-      ],
-      "anthropic-version": [
-        "2023-06-01"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ],
-      "x-api-key": "[REDACTED:x-api-key]"
+      "anthropic-beta": "interleaved-thinking-2025-05-14",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.anthropic.com/v1/messages"
   },
   "response": {
-    "body": {
-      "content": [
-        {
-          "signature": "EsgCCm0IDhgCKkAg6V1ywS4sAZJ59Lltu507G5e8FC355GQGY5u1KRzfH/mQzndgSVBUWA00CA1gPQe3J9Gp2LRRGlRS1xWGL4RIMhljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxOABCCHRoaW5raW5nEgyaBqLlI8UW/FC+1uQaDGFuOXUMK6AeuVPSxiIwvfnxZA/OXLU/WcMooPmilwrOftPfM/vsdCQgChKzNRCEnb2iqAZk7vQ+vQSP0/RZKogBYSucYKMN+9d8o0tWEQ+BfXYGERGcXq4HoJyL5wHeOMD3kku8ymvXENBTG+aozqJz+8S1ud3VtbyHPShstBlHmweOLgN4TzqgfxifRCDfed3YQqdxAnnyx76aVukA4F0ffyPku8QZ2lly2o9t255t3ugLZ5i+Owf3FB95F0VBR9BgbVwfKaiNFxgB",
-          "thinking": "The user has greeted me with a simple \"Hello world!\" This is a friendly greeting. I should respond warmly and helpfully.",
-          "type": "thinking"
-        },
-        {
-          "text": "Hello! 👋 It's great to meet you. How can I help you today?",
-          "type": "text"
-        }
-      ],
-      "id": "msg_012uLwxh67SxnhCSKJLSk2DF",
-      "model": "claude-haiku-4-5-20251001",
-      "role": "assistant",
-      "stop_details": null,
-      "stop_reason": "end_turn",
-      "stop_sequence": null,
-      "type": "message",
-      "usage": {
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 0,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 0,
-        "inference_geo": "not_available",
-        "input_tokens": 39,
-        "output_tokens": 59,
-        "output_tokens_details": {
-          "thinking_tokens": 33
-        },
-        "service_tier": "standard"
-      }
-    },
     "headers": {
-      "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a03719e65c1826c8-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-security-policy": [
-        "default-src 'none'; frame-ancestors 'none'"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 17:08:30 GMT"
-      ],
-      "request-id": [
-        "req_011CbXECNm7ZL3XcEXWQQDZ8"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "traceresponse": [
-        "00-a54f6c1fbc1328e3f590c1872e5be393-3d68ac2130663e26-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-robots-tag": [
-        "none"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1416
+    ],
+    "raw": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_011CiBF7DPkQm5isFk9u7xWH\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"The user has greeted me with a classic \\\"Hello world!\\\" message. This is a friendly greeting, and I should respond in kind with a warm and helpful greeting.\",\"signature\":\"ErYDCrgBCCQYAipATBelXN+MiyH2XnIylJldognVpnu+IvnybECt5EXnLM0GnTKd82kP6Y0kB6Gtsjlc5KK1vN+VH72RhwGTcrcmbDIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okYTcxNjU5ZTctYTkyMi00ZmY3LTk5ZGUtZjNiYTYxNWZhY2UxmgEbChljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxqAHZqZrZBhIMkTM2G9uEhWSw4vHFGgxofmu7LKwVpuZiCqIiMHmIdYcNvPMAvXuedlb1F7lwbnl+gHWY3vyqACQwW9aG4ufbzyk+FL9+GWsFl8hHziqqAZVYHe9nS1sSnEFRWN5Y2Fz2+WbUIeq+PEo5OUXJIOOJXKILursIxqhTzNHVGczIlJeJMrEuq77uVx7/R4ytTcn4+5U/dXR3bz6uxfnR93ZK2Sq3FLEHvroQ7kfDIbwLpqkPIXjcpk8bfZUqfEGyqFxmXelljto6W+XX4smkTNY4MHB8tThGUlLfJmIQu5ILa7TS9bAPqg+ta0P4lB1CVgShudys08YOI7iIGAE=\"},{\"type\":\"text\",\"text\":\"Hello! 👋 It's nice to meet you. How can I help you today?\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":39,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":65,\"output_tokens_details\":{\"thinking_tokens\":39},\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "e88ea5e1c8a53e968e48306588094410ae3a26c497347fb7aa0f80153605406d",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

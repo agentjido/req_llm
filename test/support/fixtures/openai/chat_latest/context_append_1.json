@@ -1,0 +1,37 @@
+{
+  "captured_at": "2026-12-19T14:57:06.725013Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:chat-latest",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 1024,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        }
+      ],
+      "model": "chat-latest",
+      "seed": 42,
+      "stream": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      762
+    ],
+    "raw": "{\n  \"id\": \"chatcmpl-Ewq9q0B0Nr7Fc8Db79Fu6FZbd6zMB\",\n  \"object\": \"chat.completion\",\n  \"created\": 1797692226,\n  \"model\": \"chat-latest\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": \"Hi\",\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"finish_reason\": \"stop\"\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": 14,\n    \"completion_tokens\": 4,\n    \"total_tokens\": 18,\n    \"prompt_tokens_details\": {\n      \"cached_tokens\": 0,\n      \"audio_tokens\": 0\n    },\n    \"completion_tokens_details\": {\n      \"reasoning_tokens\": 0,\n      \"audio_tokens\": 0,\n      \"accepted_prediction_tokens\": 0,\n      \"rejected_prediction_tokens\": 0\n    }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": null\n}\n",
+    "sha256": "54c447ea718c639a9acb8dca2c81861684c42d0df4f0cc0fbc15b610622d72d5",
+    "status": 200
+  },
+  "transport": "req"
+}

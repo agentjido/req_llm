@@ -4,16 +4,18 @@ defmodule ReqLLM.Streaming.FixturesTest do
   alias ReqLLM.Streaming.Fixtures
   alias ReqLLM.Streaming.Fixtures.HTTPContext
 
-  test "HTTPContext redacts Google authentication headers" do
+  test "HTTPContext redacts provider authentication headers" do
     request =
       Finch.build(:post, "https://generativelanguage.googleapis.com/v1beta/models/gemini", [
         {"X-Goog-Api-Key", "google-auth-secret"},
+        {"Xi-Api-Key", "private-voice-test-secret"},
         {"content-type", "application/json"}
       ])
 
     context = HTTPContext.from_finch_request(request)
 
     assert context.req_headers["x-goog-api-key"] == "[REDACTED:x-goog-api-key]"
+    assert context.req_headers["xi-api-key"] == "[REDACTED:xi-api-key]"
     assert context.req_headers["content-type"] == "application/json"
     refute Jason.encode!(context) =~ "google-auth-secret"
   end

@@ -1,19 +1,9 @@
 {
-  "captured_at": "2026-05-29T22:19:28.705614Z",
-  "chunks": [
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIkEgd2FybSBoZWxsbyBkcmlmdHMgeW91ciB3YXkgbGlrZSBhIGRhbmRlbGlvbiBzZWVkIGNhdWdodCBvbiBhIHN1bW1lciBicmVlemUuIn1dLCJyb2xlIjogIm1vZGVsIn0sImluZGV4IjogMH1dLCJ1c2FnZU1ldGFkYXRhIjogeyJwcm9tcHRUb2tlbkNvdW50IjogMTgsImNhbmRpZGF0ZXNUb2tlbkNvdW50IjogMTYsInRvdGFsVG9rZW5Db3VudCI6IDE1NywicHJvbXB0VG9rZW5zRGV0YWlscyI6IFt7Im1vZGFsaXR5IjogIlRFWFQiLCJ0b2tlbkNvdW50IjogMTh9XSwidGhvdWdodHNUb2tlbkNvdW50IjogMTIzLCJzZXJ2aWNlVGllciI6ICJzdGFuZGFyZCJ9LCJtb2RlbFZlcnNpb24iOiAiZ2VtaW5pLTMuMS1mbGFzaC1saXRlIiwicmVzcG9uc2VJZCI6ICI3eEFhYXBTc05MNmE5TW9QanJtWm1RTSJ9DQoNCg=="
-    },
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIiIsInRob3VnaHRTaWduYXR1cmUiOiAiRXFrRUNxWUVBUXc1MXNkNHgxVk96a08zdlFyVmd6UllPM3pNdVBSaGloT09WQzhCVENEY3p2bDIxKzlFU3dOMDUybDQxTGhPeU9QdzZZQ0tadVdZVDdIYkd4aDFKTnZwTUlpaGR0YUFpT1VKdXdSOHl0dEZ3bkxMbDVxdmNRM0kxbjdRRVZnSmtKOE02d0xOZDYzUFFUVlE4TTBRTmJRcnNIbysydUttOG9ZdFBPcVNhMnhyREpwL2JPeCt5bG5tcnNIM3o0b3pKZjh1d0NBVDI2MjRBTmZNcGhvMXhnTldYRWY2bFRRbVk5eUVrdUhFeXBici9FaXRyTUQ4QlBINVdkbTdaNjg3Ym4wS05jM0wya3R3WlBRWHY3Z2xFakxvdmpZaFR0T01wZnQyaDhjZXl5T09WelRQMEJJRnpUMGhvQ2tsRTF4cnJ3YlE2R2RvejhkdWdXOGU2cGk1QVpCZDk0eWZDNWx1eVVrd1JqT2I5dW92QWY4SFJkMDlFSnR2YXNvazJsMWgzVXlXRUZROEVKRTl2czZOdmVNbUtrRlN1WXZlUE13Q1d3Ky9kbzB0SlFKZWI0Vm1GNk5xQ2p3UkxsYnlSNlR0YUdYN25aZEtMb3BRVkdreG5sRjdQSWkraTNNaFF3Y3BtK2E2d0ZDVDBNUGVKUUFVeWhzYVdkMVlsb0ZTY0ZOUzhSV0M2UHVYYW5ZRlA0Ky9kWlM0L2FZdmczQlRsd2wzMWpxcktvVlZtU3cwVWgzQktKVWxJNVkzT0hUeXdtbzUrVXJTVFpnSXZxQXo1Zy9rWDAzVkV3b3NzckovUEJzQXNMTDZITHpqeldmYU91QUJ3T0RDY3NjcG9wNWEyTllnYUYvaW9NNUxHQmRrSlJXTjRzSlo4UkJHS0VlT1pvWDByVUozZEZrN2I1Sy9uenpUallNb3EwenlhMVdRTkRCQWRzOEN3V1R4N2hGSEtXTnJYbHJzRDlvMUtldjFQQT09In1dLCJyb2xlIjogIm1vZGVsIn0sImZpbmlzaFJlYXNvbiI6ICJTVE9QIiwiaW5kZXgiOiAwfV0sInVzYWdlTWV0YWRhdGEiOiB7InByb21wdFRva2VuQ291bnQiOiAxOCwiY2FuZGlkYXRlc1Rva2VuQ291bnQiOiAxNiwidG90YWxUb2tlbkNvdW50IjogMTU3LCJwcm9tcHRUb2tlbnNEZXRhaWxzIjogW3sibW9kYWxpdHkiOiAiVEVYVCIsInRva2VuQ291bnQiOiAxOH1dLCJ0aG91Z2h0c1Rva2VuQ291bnQiOiAxMjMsInNlcnZpY2VUaWVyIjogInN0YW5kYXJkIn0sIm1vZGVsVmVyc2lvbiI6ICJnZW1pbmktMy4xLWZsYXNoLWxpdGUiLCJyZXNwb25zZUlkIjogIjd4QWFhcFNzTkw2YTlNb1Bqcm1abVFNIn0NCg0K"
-    }
-  ],
+  "captured_at": "2026-12-19T16:18:00.956217Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3.1-flash-lite",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJTYXkgaGVsbG8gaW4gb25lIHNob3J0LCBpbWFnaW5hdGl2ZSBzZW50ZW5jZS4ifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7ImNhbmRpZGF0ZUNvdW50IjoxLCJtYXhPdXRwdXRUb2tlbnMiOjIwMDAsInRlbXBlcmF0dXJlIjowLjksInRoaW5raW5nQ29uZmlnIjp7ImluY2x1ZGVUaG91Z2h0cyI6dHJ1ZSwidGhpbmtpbmdMZXZlbCI6ImxvdyJ9LCJ0b3BQIjowLjh9LCJzeXN0ZW1JbnN0cnVjdGlvbiI6eyJwYXJ0cyI6W3sidGV4dCI6IllvdSBhcmUgYSBoZWxwZnVsLCBjcmVhdGl2ZSBhc3Npc3RhbnQuIn1dfX0="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -26,8 +16,7 @@
         }
       ],
       "generationConfig": {
-        "candidateCount": 1,
-        "maxOutputTokens": 2000,
+        "maxOutputTokens": 5000,
         "temperature": 0.9,
         "thinkingConfig": {
           "includeThoughts": true,
@@ -44,28 +33,22 @@
       }
     },
     "headers": {
-      "accept": "text/event-stream",
       "content-type": "application/json"
     },
     "method": "POST",
     "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent"
   },
   "response": {
-    "body": null,
     "headers": {
-      "alt-svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000",
-      "content-disposition": "attachment",
-      "content-type": "text/event-stream",
-      "date": "Fri, 29 May 2026 22:19:28 GMT",
-      "server": "scaffolding on HTTPServer2",
-      "server-timing": "gfet4t7; dur=960",
-      "transfer-encoding": "chunked",
-      "vary": "Referer",
-      "x-content-type-options": "nosniff",
-      "x-frame-options": "SAMEORIGIN",
-      "x-xss-protection": "0"
+      "content-type": "text/event-stream"
     },
+    "lengths": [
+      457,
+      1354
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"May your day sparkle with the unexpected magic of a thousand hidden sunbeams.\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 18,\"candidatesTokenCount\": 15,\"totalTokenCount\": 155,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 18}],\"thoughtsTokenCount\": 122,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-flash-lite\",\"responseId\": \"OK4ma8ivBeOY_uMP5-_GqAc\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"ErQFCrEFAVjVB3vN5lp9jaz0REjgx070ezb65Y1P1jhOOuZ2B4DnLWEEDvhwG/UNPqIy7NRJ5SiasdXrjFcKfYr7ktEAf1EyCtr8O8fOh+B+iTLambS0ILQ4ZiKPu0lx8aPbtWH/DBvCnqIGXrjxktiVFIU1b9PZgp2sQ0L7CHe0i2TfpmkPi6sjtHFqT5t31nDST1Opf1t63VBBCZJD4xuUqmOfg0Sv5ytLtYcaKig3sf346W5KVWvhrQUO60QieMYmripQoZB8PkbdJUqoVsErhypYNy3JM/CmIV4eVhTJb6xe/5D2DR4ql4GVkdE201f1PooiSl/Zo+5xZoHfSeRdYKPulezgL45wNrP68TibzsmRVKjGILyZkZntEywhRsHu3dh2PYnevKeXTfgTOTpGnAU83ioqDTjht7yGTFhOd+Icj8/ZB4CKvRwzr0ZPBoTq/3e9Zo5QRzVh56CvcMJsWuDhF5e6ENjKSJQLQwWYP2TZQ0Rwf2IE68qXEK65aO1D/uNEtr/p4QnLZPjjo9h+HEBtEY2gyAo3izJCtK66xtPb1+RxFzPraUzWLiNxcdc18LnPfEcUYWlGuf7eVMFSbppuO5g3+p4a6/ElrT4cBFmktsXbKMk1ioo2K9g/UfJcaU4S02W2l2WIYGRvEwp+NXg/7xUAQgEfchJGnomwiF2M9zMgzyUu7AyvNFy2yoKZTK9JCWwuYFIRw45hylaHpnn2ZbzTGOprIQqYxLCkHQPAozBVdS4+ExVHyNykZePEfnyf+VDsOpYb6YSwEiY7tnJhnDxXfhCYGnhyCES8WdNrhEyufyhHyqgyCtl6IQKXiW/swC5g6Q3CcSZQXRTpHYslzs3EDD2ZGz0Z+70iLWTBsmFmQjyPbaatOBad/M+I5qZrZG1imEm0ya9YCsii9r9MY/A=\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 18,\"candidatesTokenCount\": 15,\"totalTokenCount\": 155,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 18}],\"thoughtsTokenCount\": 122,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-flash-lite\",\"responseId\": \"OK4ma8ivBeOY_uMP5-_GqAc\"}\r\n\r\n",
+    "sha256": "70a6e57fc9d578e452a39c46537921095629ecc7c5305716c8558ef6cd671270",
     "status": 200
   },
-  "streaming": true
+  "transport": "finch"
 }

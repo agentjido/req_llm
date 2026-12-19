@@ -1,0 +1,72 @@
+{
+  "captured_at": "2026-12-19T16:19:55.442236Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.1-flash-lite-preview",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Generate a software engineer profile"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 1024,
+        "responseJsonSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "age": {
+              "description": "Person's age in years",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "name": {
+              "description": "Person's full name",
+              "type": "string"
+            },
+            "occupation": {
+              "description": "Person's job or profession",
+              "type": "string"
+            }
+          },
+          "propertyOrdering": [
+            "name",
+            "age",
+            "occupation"
+          ],
+          "required": [
+            "name",
+            "age"
+          ],
+          "type": "object"
+        },
+        "responseMimeType": "application/json",
+        "temperature": 0.0
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:streamGenerateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      367,
+      425,
+      645
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"{\\n  \\\"name\\\": \\\"\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 7,\"totalTokenCount\": 13,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-flash-lite\",\"responseId\": \"qa4ma4DOGq6U_uMPyfTt6Qs\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"Alex Rivera\\\",\\n  \\\"age\\\": 29,\\n  \\\"occupation\\\": \\\"Software Engineer\\\"\\n}\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 30,\"totalTokenCount\": 36,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-flash-lite\",\"responseId\": \"qa4ma4DOGq6U_uMPyfTt6Qs\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"ErcBCrQBAVjVB3tVwIZDMJ/nSxLzCJ2bSs5y4tlysJ2o1HsiZ8Vu9Q1Kdl1zE8x8BWXVQEzGzUsbGdhsZr+PmfwCGBvY38qguLduwUsLWjT3erxtPIpNSvMhgpy9o5f0cBKjomlKLTmbjpbUkmJmfe8o1kQOJsWpBQMIuy3AKm9IXA55ojDy+WONV2z4dvr1fcd9dNhtZ/jlczkTzD1SvyfDNyy9RKWCWOd+epAP+ElWeS8GLIMLA955\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 30,\"totalTokenCount\": 36,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-flash-lite\",\"responseId\": \"qa4ma4DOGq6U_uMPyfTt6Qs\"}\r\n\r\n",
+    "sha256": "09676897bf259bb8886b65135be721d7fc73aad6b4b40c3cc9516d7c2df4b003",
+    "status": 200
+  },
+  "transport": "finch"
+}

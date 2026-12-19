@@ -1,0 +1,44 @@
+{
+  "captured_at": "2026-12-19T14:40:47.759410Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-fable-5",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "claude-fable-5",
+      "output_config": {
+        "effort": "low"
+      },
+      "stream": false,
+      "thinking": {
+        "display": "summarized",
+        "type": "adaptive"
+      }
+    },
+    "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1275
+    ],
+    "raw": "{\"model\":\"claude-fable-5\",\"id\":\"msg_011CiBFwxTgZBznbYPNPw2Tg\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"Just a simple greeting, nothing to work through here.\\n\\n\",\"signature\":\"CAIStQMKwgIIJBgCKkBX3jg9u41F1cVMSEcTYL1GD9ocSadEoOd9jTHTWNEmfhEZbkGDlSSfIvyTLAYK7XqTY7HW6FILqsJVOL6z8O+BMg5jbGF1ZGUtZmFibGUtNTgBQgh0aGlua2luZ1okYTcxNjU5ZTctYTkyMi00ZmY3LTk5ZGUtZjNiYTYxNWZhY2UxmgEQCg5jbGF1ZGUtZmFibGUtNagB766a2QbCAToIBBAAGgwC2ooDTzcFe9IEJq0gATIEEnHPJToEODMjikIEODMjikoEODMjilAAWgTZBeFWYAJoAXAA2gFgChZwcmVmaXhfYmVmb3JlX2Jsb2NrX3YxEiCwie04zsKm0AJ7kXDe8yw+zm0Dt9qiSqOswGN9KjBa/yIAMiDCwBPIapyS4i+Wbz2GF3aPi3pEyQKtzAl7+h4JivtOH0gJEgzdDWAadQC4cxrgXbYaDCDTNQezpZBRH0pvEiIwp9DP4SwaYHmBguJIeoqvr6QbuhEGsnfjruiNuydJJ2uBlOr8NIae/0kAKlt8mqMwKiDvIxItULyF8Dbhpj+NvvqEJm7D+AMoEiIi2fs49S3X0BgB\"},{\"type\":\"text\",\"text\":\"Hello! 👋 How can I help you today?\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":11,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":26,\"output_tokens_details\":{\"thinking_tokens\":9},\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "0f58539d8fa39676975ae6a915876a1252f9d4ad715395bd028345a02821d77c",
+    "status": 200
+  },
+  "transport": "req"
+}

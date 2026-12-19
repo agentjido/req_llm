@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T16:23:29.415049Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-helium",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Hi there!"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1130
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"Hi there! How can I help you today?\",\n            \"thoughtSignature\": \"EpgCCpUCAVjVB3uLqIUc3had7/KaQZQ81J/QlRvML25GjTi8sM3lP2tU62LPZMVda6CbXN+pBz1W6/KMpE56bc6l4uq6VkteElOtIUa19Ajm3K1m0cTeYKkRqu1zODv8ytN0ez6yLP6zO5mVqvFMk7x7n3QrzZlmIEvB/z0+V5S6QnBZqOmiOzTCE7uUxrAD0qwe/HTF7mYfWsR9z8F/zul8PCvetKCFSrVb8sWOR4LcT2rIaGLqlrfDfchrInARf1y+ujfw05uAzeqHu8ljfzt4yzBJZOYrRODeYw+gH0oHga3/IichF4usmk9hIum1uSjQU4qYok/0agjcAsRuByGSjlGeLSvHhml6f1ISMf5VLpl6Od2PCRaAzw==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 37,\n    \"candidatesTokenCount\": 11,\n    \"totalTokenCount\": 71,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 37\n      }\n    ],\n    \"candidatesTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 11\n      }\n    ],\n    \"thoughtsTokenCount\": 23,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-helium\",\n  \"responseId\": \"fK8ma9TKOfS4sOIPmoaRuQg\"\n}\n",
+    "sha256": "d7525a6599068c3c6218519a1dc7d8c5991d6d965c4cf48d141db618794d7f9c",
+    "status": 200
+  },
+  "transport": "req"
+}

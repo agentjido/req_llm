@@ -1,0 +1,52 @@
+{
+  "captured_at": "2026-12-19T15:45:41.919919Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.7",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "You are a careful, step-by-step reasoner.",
+          "role": "system"
+        },
+        {
+          "content": "Briefly think through your approach, then answer: What is 15*3?",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.7",
+      "reasoning_effort": "low",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 1.0,
+      "top_p": 0.8
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      290,
+      259,
+      243,
+      1698,
+      252,
+      576
+    ],
+    "raw": "data: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"I am calculating 15 \",\"role\":\"assistant\"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"times 3.\"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"15\"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" ×\"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" \"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"3\"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" =\"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" \"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"45\"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\".\"}}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"d6802771-b9d5-9234-9cd4-ed081fbd120a\",\"object\":\"chat.completion.chunk\",\"created\":1797695139,\"model\":\"grok-4.7\",\"choices\":[],\"usage\":{\"prompt_tokens\":1284,\"completion_tokens\":8,\"total_tokens\":1431,\"prompt_tokens_details\":{\"text_tokens\":1284,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1152},\"completion_tokens_details\":{\"reasoning_tokens\":139,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":17220000},\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}\n\ndata: [DONE]\n\n",
+    "sha256": "0ae16b6c2caa6e2faba85ae23f7e39dfc2293ef87518f681f5dc8fefce6fbb54",
+    "status": 200
+  },
+  "transport": "finch"
+}

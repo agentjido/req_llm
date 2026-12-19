@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T14:55:52.046586Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openai:gpt-4.1-mini",
   "provider": "openai",
   "request": {
-    "body": {
-      "b64": "eyJpbnB1dCI6W3siY29udGVudCI6W3sidGV4dCI6IlRlbGwgbWUgYSBqb2tlIGFib3V0IGNhdHMiLCJ0eXBlIjoiaW5wdXRfdGV4dCJ9XSwicm9sZSI6InVzZXIifV0sIm1heF9vdXRwdXRfdG9rZW5zIjozMjc2LCJtb2RlbCI6ImdwdC00LjEtbWluaSIsInN0cmVhbSI6ZmFsc2UsInRvb2xzIjpbeyJkZXNjcmlwdGlvbiI6IkdldCBjdXJyZW50IHdlYXRoZXIgaW5mb3JtYXRpb24gZm9yIGEgbG9jYXRpb24iLCJuYW1lIjoiZ2V0X3dlYXRoZXIiLCJwYXJhbWV0ZXJzIjp7ImFkZGl0aW9uYWxQcm9wZXJ0aWVzIjpmYWxzZSwicHJvcGVydGllcyI6eyJsb2NhdGlvbiI6eyJ0eXBlIjoic3RyaW5nIn19LCJ0eXBlIjoib2JqZWN0In0sInN0cmljdCI6ZmFsc2UsInR5cGUiOiJmdW5jdGlvbiJ9XX0="
-    },
     "canonical_json": {
       "input": [
         {
@@ -17,7 +16,7 @@
           "role": "user"
         }
       ],
-      "max_output_tokens": 3276,
+      "max_output_tokens": 1024,
       "model": "gpt-4.1-mini",
       "stream": false,
       "tools": [
@@ -31,6 +30,9 @@
                 "type": "string"
               }
             },
+            "required": [
+              "location"
+            ],
             "type": "object"
           },
           "strict": false,
@@ -39,180 +41,21 @@
       ]
     },
     "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.openai.com/v1/responses"
   },
   "response": {
-    "body": {
-      "background": false,
-      "text": {
-        "format": {
-          "type": "text"
-        },
-        "verbosity": "medium"
-      },
-      "moderation": null,
-      "top_logprobs": 0,
-      "previous_response_id": null,
-      "tool_choice": "auto",
-      "service_tier": "default",
-      "status": "completed",
-      "tools": [
-        {
-          "description": "Get current weather information for a location",
-          "name": "get_weather",
-          "parameters": {
-            "additionalProperties": false,
-            "properties": {
-              "location": {
-                "type": "string"
-              }
-            },
-            "type": "object"
-          },
-          "strict": false,
-          "type": "function"
-        }
-      ],
-      "id": "resp_036631379f3c673d006a19db54a9048195ad43a30926207ba2",
-      "temperature": 1.0,
-      "max_output_tokens": 3276,
-      "user": null,
-      "frequency_penalty": 0.0,
-      "error": null,
-      "model": "gpt-4.1-mini-2025-04-14",
-      "usage": {
-        "input_tokens": 45,
-        "input_tokens_details": {
-          "cached_tokens": 0
-        },
-        "output_tokens": 22,
-        "output_tokens_details": {
-          "reasoning_tokens": 0
-        },
-        "total_tokens": 67
-      },
-      "safety_identifier": null,
-      "object": "response",
-      "parallel_tool_calls": true,
-      "output": [
-        {
-          "content": [
-            {
-              "annotations": [],
-              "logprobs": [],
-              "text": "Why was the cat sitting on the computer?\n\nBecause it wanted to keep an eye on the mouse!",
-              "type": "output_text"
-            }
-          ],
-          "id": "msg_036631379f3c673d006a19db5580f881958ce0dd58c13940fb",
-          "role": "assistant",
-          "status": "completed",
-          "type": "message"
-        }
-      ],
-      "instructions": null,
-      "store": true,
-      "presence_penalty": 0.0,
-      "incomplete_details": null,
-      "reasoning": {
-        "context": null,
-        "effort": null,
-        "summary": null
-      },
-      "completed_at": 1780079445,
-      "truncation": "disabled",
-      "top_p": 1.0,
-      "billing": {
-        "payer": "developer"
-      },
-      "prompt_cache_retention": "in_memory",
-      "metadata": {},
-      "prompt_cache_key": null,
-      "created_at": 1780079444,
-      "max_tool_calls": null
-    },
     "headers": {
-      "access-control-expose-headers": [
-        "X-Request-ID",
-        "CF-Ray",
-        "CF-Ray"
-      ],
-      "alt-svc": [
-        "h3=\":443\"; ma=86400"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a0379270bc377a5f-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 18:30:45 GMT"
-      ],
-      "openai-organization": "[REDACTED:openai-organization]",
-      "openai-processing-ms": [
-        "1330"
-      ],
-      "openai-project": [
-        "proj_j5AhgU4eLMRmsoO9FDg7BRD3"
-      ],
-      "openai-version": [
-        "2020-10-01"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-ratelimit-limit-requests": [
-        "10000"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "10000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "9999"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "9999738"
-      ],
-      "x-ratelimit-reset-requests": [
-        "6ms"
-      ],
-      "x-ratelimit-reset-tokens": [
-        "1ms"
-      ],
-      "x-request-id": [
-        "req_58a5cc8d727c4c2c8010c218a31cf5b4"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      2756
+    ],
+    "raw": "{\n  \"id\": \"resp_0677dce9843db284006b269af6f37487d1be38e341c7000e34\",\n  \"object\": \"response\",\n  \"created_at\": 1797692150,\n  \"status\": \"completed\",\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797692151,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 1024,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-4.1-mini-2025-04-14\",\n  \"moderation\": null,\n  \"output\": [\n    {\n      \"id\": \"msg_0677dce9843db284006b269af761a887d1abf2c25fab3b0e0b\",\n      \"type\": \"message\",\n      \"status\": \"completed\",\n      \"content\": [\n        {\n          \"type\": \"output_text\",\n          \"annotations\": [],\n          \"logprobs\": [],\n          \"text\": \"Sure! Here's a cat joke for you:\\n\\nWhy was the cat sitting on the computer?\\n\\nBecause it wanted to keep an eye on the mouse!\"\n        }\n      ],\n      \"role\": \"assistant\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"in_memory\",\n  \"reasoning\": {\n    \"context\": null,\n    \"effort\": null,\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [\n    {\n      \"type\": \"function\",\n      \"description\": \"Get current weather information for a location\",\n      \"name\": \"get_weather\",\n      \"output_schema\": null,\n      \"parameters\": {\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"location\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"location\"\n        ],\n        \"type\": \"object\"\n      },\n      \"strict\": false\n    }\n  ],\n  \"top_logprobs\": 0,\n  \"top_p\": 1.0,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 45,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 31,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 0\n    },\n    \"total_tokens\": 76\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "96b90186fe831dec6fe5793e25f1a94bfa639feb523a3662c679ffc7f4a736df",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

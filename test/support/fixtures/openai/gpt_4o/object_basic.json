@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T14:55:37.872869Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openai:gpt-4o",
   "provider": "openai",
   "request": {
-    "body": {
-      "b64": "eyJpbnB1dCI6W3siY29udGVudCI6W3sidGV4dCI6IkdlbmVyYXRlIGEgc29mdHdhcmUgZW5naW5lZXIgcHJvZmlsZSIsInR5cGUiOiJpbnB1dF90ZXh0In1dLCJyb2xlIjoidXNlciJ9XSwibWF4X291dHB1dF90b2tlbnMiOjUwMCwibW9kZWwiOiJncHQtNG8iLCJzdHJlYW0iOmZhbHNlLCJ0b29sX2Nob2ljZSI6eyJuYW1lIjoic3RydWN0dXJlZF9vdXRwdXQiLCJ0eXBlIjoiZnVuY3Rpb24ifSwidG9vbHMiOlt7ImRlc2NyaXB0aW9uIjoiR2VuZXJhdGUgc3RydWN0dXJlZCBvdXRwdXQgbWF0Y2hpbmcgdGhlIHByb3ZpZGVkIHNjaGVtYSIsIm5hbWUiOiJzdHJ1Y3R1cmVkX291dHB1dCIsInBhcmFtZXRlcnMiOnsiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJwcm9wZXJ0aWVzIjp7ImFnZSI6eyJkZXNjcmlwdGlvbiI6IlBlcnNvbidzIGFnZSBpbiB5ZWFycyIsIm1pbmltdW0iOjEsInR5cGUiOiJpbnRlZ2VyIn0sIm5hbWUiOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBmdWxsIG5hbWUiLCJ0eXBlIjoic3RyaW5nIn0sIm9jY3VwYXRpb24iOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBqb2Igb3IgcHJvZmVzc2lvbiIsInR5cGUiOiJzdHJpbmcifX0sInJlcXVpcmVkIjpbImFnZSIsIm5hbWUiLCJvY2N1cGF0aW9uIl0sInR5cGUiOiJvYmplY3QifSwic3RyaWN0Ijp0cnVlLCJ0eXBlIjoiZnVuY3Rpb24ifV19"
-    },
     "canonical_json": {
       "input": [
         {
@@ -17,7 +16,7 @@
           "role": "user"
         }
       ],
-      "max_output_tokens": 500,
+      "max_output_tokens": 1024,
       "model": "gpt-4o",
       "stream": false,
       "tool_choice": {
@@ -58,192 +57,21 @@
       ]
     },
     "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.openai.com/v1/responses"
   },
   "response": {
-    "body": {
-      "background": false,
-      "text": {
-        "format": {
-          "type": "text"
-        },
-        "verbosity": "medium"
-      },
-      "moderation": null,
-      "top_logprobs": 0,
-      "previous_response_id": null,
-      "tool_choice": {
-        "name": "structured_output",
-        "type": "function"
-      },
-      "service_tier": "default",
-      "status": "completed",
-      "tools": [
-        {
-          "description": "Generate structured output matching the provided schema",
-          "name": "structured_output",
-          "parameters": {
-            "additionalProperties": false,
-            "properties": {
-              "age": {
-                "description": "Person's age in years",
-                "minimum": 1,
-                "type": "integer"
-              },
-              "name": {
-                "description": "Person's full name",
-                "type": "string"
-              },
-              "occupation": {
-                "description": "Person's job or profession",
-                "type": "string"
-              }
-            },
-            "required": [
-              "age",
-              "name",
-              "occupation"
-            ],
-            "type": "object"
-          },
-          "strict": true,
-          "type": "function"
-        }
-      ],
-      "id": "resp_08a4faa2f3ff78b0006a19da46f61481968d42e0024f43407f",
-      "temperature": 1.0,
-      "max_output_tokens": 500,
-      "user": null,
-      "frequency_penalty": 0.0,
-      "error": null,
-      "model": "gpt-4o-2024-08-06",
-      "usage": {
-        "input_tokens": 87,
-        "input_tokens_details": {
-          "cached_tokens": 0
-        },
-        "output_tokens": 16,
-        "output_tokens_details": {
-          "reasoning_tokens": 0
-        },
-        "total_tokens": 103
-      },
-      "safety_identifier": null,
-      "object": "response",
-      "parallel_tool_calls": true,
-      "output": [
-        {
-          "arguments": "{\"name\":\"Jordan Smith\",\"age\":29,\"occupation\":\"Software Engineer\"}",
-          "call_id": "call_3dhBO3EKU0FT7oxwcWeiCaEC",
-          "id": "fc_08a4faa2f3ff78b0006a19da47a7a08196881fdc6e02b8b5a8",
-          "name": "structured_output",
-          "status": "completed",
-          "type": "function_call"
-        }
-      ],
-      "instructions": null,
-      "store": true,
-      "presence_penalty": 0.0,
-      "incomplete_details": null,
-      "reasoning": {
-        "context": null,
-        "effort": null,
-        "summary": null
-      },
-      "completed_at": 1780079175,
-      "truncation": "disabled",
-      "top_p": 1.0,
-      "billing": {
-        "payer": "developer"
-      },
-      "prompt_cache_retention": "in_memory",
-      "metadata": {},
-      "prompt_cache_key": null,
-      "created_at": 1780079174,
-      "max_tool_calls": null
-    },
     "headers": {
-      "access-control-expose-headers": [
-        "X-Request-ID",
-        "CF-Ray",
-        "CF-Ray"
-      ],
-      "alt-svc": [
-        "h3=\":443\"; ma=86400"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a0378bdb2b0690c6-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 18:26:16 GMT"
-      ],
-      "openai-organization": "[REDACTED:openai-organization]",
-      "openai-processing-ms": [
-        "1205"
-      ],
-      "openai-project": [
-        "proj_j5AhgU4eLMRmsoO9FDg7BRD3"
-      ],
-      "openai-version": [
-        "2020-10-01"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-ratelimit-limit-requests": [
-        "10000"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "2000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "9999"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "1999696"
-      ],
-      "x-ratelimit-reset-requests": [
-        "6ms"
-      ],
-      "x-ratelimit-reset-tokens": [
-        "9ms"
-      ],
-      "x-request-id": [
-        "req_aa2acb138dfb404294dda721ca1d8b4b"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      3045
+    ],
+    "raw": "{\n  \"id\": \"resp_065ba8d861a7904e006b269ae9111c87d1af2ddb787dc0b373\",\n  \"object\": \"response\",\n  \"created_at\": 1797692137,\n  \"status\": \"completed\",\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797692137,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 1024,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-4o-2024-08-06\",\n  \"moderation\": null,\n  \"output\": [\n    {\n      \"id\": \"fc_065ba8d861a7904e006b269ae976d087d18c6c707512d23b72\",\n      \"type\": \"function_call\",\n      \"status\": \"completed\",\n      \"arguments\": \"{\\\"name\\\":\\\"Alex Johnson\\\",\\\"age\\\":28,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\n      \"call_id\": \"call_lFkOEEACxOEVLI9YB7F9RiOH\",\n      \"name\": \"structured_output\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"in_memory\",\n  \"reasoning\": {\n    \"context\": null,\n    \"effort\": null,\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": {\n    \"type\": \"function\",\n    \"name\": \"structured_output\"\n  },\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [\n    {\n      \"type\": \"function\",\n      \"description\": \"Generate structured output matching the provided schema\",\n      \"name\": \"structured_output\",\n      \"output_schema\": null,\n      \"parameters\": {\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"name\": {\n            \"description\": \"Person's full name\",\n            \"type\": \"string\"\n          },\n          \"age\": {\n            \"description\": \"Person's age in years\",\n            \"minimum\": 1,\n            \"type\": \"integer\"\n          },\n          \"occupation\": {\n            \"description\": \"Person's job or profession\",\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"age\",\n          \"name\",\n          \"occupation\"\n        ],\n        \"type\": \"object\"\n      },\n      \"strict\": true\n    }\n  ],\n  \"top_logprobs\": 0,\n  \"top_p\": 1.0,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 87,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 16,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 0\n    },\n    \"total_tokens\": 103\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "83ca3fd90971318a991509a2b4c86eb036ef4d77cacf3d589a26ff4d7bc39840",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

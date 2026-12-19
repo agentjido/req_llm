@@ -1,0 +1,61 @@
+{
+  "captured_at": "2026-12-19T15:45:55.828759Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.7",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "Tell me a joke about cats",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.7",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      775
+    ],
+    "raw": "{\"id\":\"de5a4a5f-cc80-9094-8090-2b6f39247ea5\",\"object\":\"chat.completion\",\"created\":1797695154,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Why was the cat sitting on the computer?\\n\\nBecause it wanted to keep an eye on the mouse.\",\"reasoning_content\":\"Preparing a cat joke.\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1341,\"completion_tokens\":20,\"total_tokens\":1387,\"prompt_tokens_details\":{\"text_tokens\":1341,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1280},\"completion_tokens_details\":{\"reasoning_tokens\":26,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":10380000},\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}",
+    "sha256": "c79dfd90561408be2746586939876a51df4a547c8f03fd6aa13c3d40af449bac",
+    "status": 200
+  },
+  "transport": "req"
+}

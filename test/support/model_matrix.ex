@@ -32,7 +32,7 @@ defmodule ReqLLM.Test.ModelMatrix do
 
       # Get embedding models only
       specs = ModelMatrix.selected_specs(operation: :embedding)
-      # => ["openai:text-embedding-3-small", "google:text-embedding-004", ...]
+      # => ["google:gemini-embedding-2", "openai:text-embedding-3-small", ...]
 
       # Get models for specific provider
       specs = ModelMatrix.models_for_provider(:anthropic)
@@ -40,7 +40,7 @@ defmodule ReqLLM.Test.ModelMatrix do
 
       # Get embedding models for specific provider
       specs = ModelMatrix.models_for_provider(:google, operation: :embedding)
-      # => ["google:text-embedding-004", "google:gemini-embedding-001"]
+      # => ["google:gemini-embedding-2"]
   """
 
   @type operation ::
@@ -84,7 +84,7 @@ defmodule ReqLLM.Test.ModelMatrix do
 
       # Embedding models
       ModelMatrix.selected_specs(operation: :embedding)
-      # => ["openai:text-embedding-3-small", "google:text-embedding-004", ...]
+      # => ["google:gemini-embedding-2", "openai:text-embedding-3-small", ...]
 
       # Pattern-based
       ModelMatrix.selected_specs(env: %{"REQ_LLM_MODELS" => "anthropic:*"})

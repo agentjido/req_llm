@@ -1,0 +1,60 @@
+{
+  "captured_at": "2026-12-19T14:56:06.522666Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5.4-mini-2026-03-17",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "You are a helpful, creative assistant.",
+              "type": "input_text"
+            }
+          ],
+          "role": "system"
+        },
+        {
+          "content": [
+            {
+              "text": "Say hello in one short, imaginative sentence.",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 1024,
+      "model": "gpt-5.4-mini-2026-03-17",
+      "stream": true
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      2522,
+      815,
+      1815,
+      27,
+      1273,
+      983,
+      27,
+      1743
+    ],
+    "raw": "event: response.created\ndata: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"input_transformations\":[],\"id\":\"resp_0671dc81bf24554e006b269b05ec3887d1a36a9c0df936aa52\",\"object\":\"response\",\"created_at\":1797692166,\"completed_at\":null,\"status\":\"in_progress\",\"background\":false,\"frequency_penalty\":0.0,\"presence_penalty\":0.0,\"moderation\":null,\"model\":\"gpt-5.4-mini-2026-03-17\",\"access_programs\":null,\"previous_response_id\":null,\"instructions\":null,\"output\":[],\"error\":null,\"incomplete_details\":null,\"tools\":[],\"tool_choice\":\"auto\",\"parallel_tool_calls\":true,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"top_p\":0.98,\"top_logprobs\":0,\"temperature\":1.0,\"reasoning\":{\"context\":\"current_turn\",\"effort\":\"none\",\"summary\":null,\"mode\":\"standard\"},\"user\":null,\"usage\":null,\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0,\"input_tokens_details\":{\"text_tokens\":0,\"image_tokens\":0},\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0}},\"web_search\":{\"num_requests\":0}},\"safety_identifier\":null,\"store\":true,\"metadata\":{},\"max_output_tokens\":1024,\"max_tool_calls\":null,\"service_tier\":\"auto\",\"truncation\":\"disabled\",\"image\":{\"context_compression\":\"disabled\"}}}\n\nevent: response.in_progress\ndata: {\"type\":\"response.in_progress\",\"sequence_number\":1,\"response\":{\"input_transformations\":[],\"id\":\"resp_0671dc81bf24554e006b269b05ec3887d1a36a9c0df936aa52\",\"object\":\"response\",\"created_at\":1797692166,\"completed_at\":null,\"status\":\"in_progress\",\"background\":false,\"frequency_penalty\":0.0,\"presence_penalty\":0.0,\"moderation\":null,\"model\":\"gpt-5.4-mini-2026-03-17\",\"access_programs\":null,\"previous_response_id\":null,\"instructions\":null,\"output\":[],\"error\":null,\"incomplete_details\":null,\"tools\":[],\"tool_choice\":\"auto\",\"parallel_tool_calls\":true,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"top_p\":0.98,\"top_logprobs\":0,\"temperature\":1.0,\"reasoning\":{\"context\":\"current_turn\",\"effort\":\"none\",\"summary\":null,\"mode\":\"standard\"},\"user\":null,\"usage\":null,\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0,\"input_tokens_details\":{\"text_tokens\":0,\"image_tokens\":0},\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0}},\"web_search\":{\"num_requests\":0}},\"safety_identifier\":null,\"store\":true,\"metadata\":{},\"max_output_tokens\":1024,\"max_tool_calls\":null,\"service_tier\":\"auto\",\"truncation\":\"disabled\",\"image\":{\"context_compression\":\"disabled\"}}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"sequence_number\":2,\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"role\":\"assistant\",\"status\":\"in_progress\",\"content\":[],\"phase\":\"final_answer\"}}\n\nevent: response.content_part.added\ndata: {\"type\":\"response.content_part.added\",\"sequence_number\":3,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"part\":{\"type\":\"output_text\",\"text\":\"\",\"annotations\":[],\"logprobs\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":4,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\"Hello\",\"logprobs\":[],\"obfuscation\":\"ICNKwPIaHyB\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":5,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\",\",\"logprobs\":[],\"obfuscation\":\"fGnAsudc69KeWsn\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":6,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\" like\",\"logprobs\":[],\"obfuscation\":\"kW4oR0qk6ze\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":7,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\" a\",\"logprobs\":[],\"obfuscation\":\"O8PPsbGlWc5tVg\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":8,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\" sun\",\"logprobs\":[],\"obfuscation\":\"qohfKrbHrZ8o\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":9,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\"beam\",\"logprobs\":[],\"obfuscation\":\"tQSeFGqYA2Es\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":10,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\" w\",\"logprobs\":[],\"obfuscation\":\"jjeVHYYaYcGkrV\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":11,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\"alt\",\"logprobs\":[],\"obfuscation\":\"XD9n8jXermY9O\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":12,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\"zing\",\"logprobs\":[],\"obfuscation\":\"9DdDjoPPPQmi\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":13,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\" through\",\"logprobs\":[],\"obfuscation\":\"Q3557Z8s\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":14,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\" a\",\"logprobs\":[],\"obfuscation\":\"8OjHGrypBpx17X\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":15,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\" window\",\"logprobs\":[],\"obfuscation\":\"VkEbyheYm\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"sequence_number\":16,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"delta\":\"!\",\"logprobs\":[],\"obfuscation\":\"VdSmyeH1ZDsq9Zz\"}\n\nevent: response.output_text.done\ndata: {\"type\":\"response.output_text.done\",\"sequence_number\":17,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"text\":\"Hello, like a sunbeam waltzing through a window!\",\"logprobs\":[]}\n\nevent: response.content_part.done\ndata: {\"type\":\"response.content_part.done\",\"sequence_number\":18,\"item_id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"output_index\":0,\"content_index\":0,\"part\":{\"type\":\"output_text\",\"text\":\"Hello, like a sunbeam waltzing through a window!\",\"annotations\":[],\"logprobs\":[]}}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"sequence_number\":19,\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hello, like a sunbeam waltzing through a window!\",\"annotations\":[],\"logprobs\":[]}],\"phase\":\"final_answer\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"sequence_number\":20,\"response\":{\"input_transformations\":[],\"id\":\"resp_0671dc81bf24554e006b269b05ec3887d1a36a9c0df936aa52\",\"object\":\"response\",\"created_at\":1797692166,\"completed_at\":1797692166,\"status\":\"completed\",\"background\":false,\"frequency_penalty\":0.0,\"presence_penalty\":0.0,\"moderation\":null,\"model\":\"gpt-5.4-mini-2026-03-17\",\"access_programs\":null,\"previous_response_id\":null,\"instructions\":null,\"output\":[{\"type\":\"message\",\"id\":\"msg_0671dc81bf24554e006b269b06353c87d1921ab533872863f7\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hello, like a sunbeam waltzing through a window!\",\"annotations\":[],\"logprobs\":[]}],\"phase\":\"final_answer\"}],\"error\":null,\"incomplete_details\":null,\"tools\":[],\"tool_choice\":\"auto\",\"parallel_tool_calls\":true,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"top_p\":0.98,\"top_logprobs\":0,\"temperature\":1.0,\"reasoning\":{\"context\":\"current_turn\",\"effort\":\"none\",\"summary\":null,\"mode\":\"standard\"},\"user\":null,\"usage\":{\"input_tokens\":27,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"cache_write_tokens_details\":{\"ttl_30m_tokens\":0,\"ttl_12h_tokens\":0}},\"output_tokens\":17,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":44},\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0,\"input_tokens_details\":{\"text_tokens\":0,\"image_tokens\":0},\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0}},\"web_search\":{\"num_requests\":0}},\"safety_identifier\":null,\"store\":true,\"metadata\":{},\"max_output_tokens\":1024,\"max_tool_calls\":null,\"service_tier\":\"default\",\"truncation\":\"disabled\",\"image\":{\"context_compression\":\"disabled\"}}}\n\n",
+    "sha256": "540eb87e31b004be9ce9d88baecff3aff72d15d9bfe4b6d26ada8a7f6851d904",
+    "status": 200
+  },
+  "transport": "finch"
+}

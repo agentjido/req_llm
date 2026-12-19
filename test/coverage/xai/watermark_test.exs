@@ -1,11 +1,11 @@
 defmodule ReqLLM.Coverage.XAI.WatermarkTest do
   use ExUnit.Case, async: false
 
-  import ReqLLM.Context
   import ReqLLM.Test.Helpers
 
-  alias ReqLLM.Context
+  alias ReqLLM.ProviderTest.Comprehensive
   alias ReqLLM.Response
+  alias ReqLLM.Test.{CompatibilityScenario, Fixtures}
 
   @moduletag :coverage
   @moduletag provider: "xai"
@@ -14,49 +14,24 @@ defmodule ReqLLM.Coverage.XAI.WatermarkTest do
 
   @model_spec "xai:grok-4.3"
 
-  @tag ReqLLM.Test.CompatibilityScenario.tag!(:basic)
+  if Fixtures.mode() == :record do
+    @moduletag skip: "The comprehensive and web search tests record these four fixtures"
+  end
+
+  @tag CompatibilityScenario.tag!(:basic)
   test "replays watermark metadata from a Chat Completions response" do
-    opts = reasoning_overlay(@model_spec, param_bundles().deterministic, 2000)
-
-    assert {:ok, response} =
-             ReqLLM.generate_text(
-               @model_spec,
-               "Hello world!",
-               fixture_opts(ReqLLM.Test.CompatibilityScenario.fixture!(:basic), opts)
-             )
-
-    assert_watermarked(response)
+    assert_watermark(Comprehensive.basic(:xai, @model_spec), :basic)
   end
 
-  @tag ReqLLM.Test.CompatibilityScenario.tag!(:streaming)
+  @tag CompatibilityScenario.tag!(:streaming)
   test "replays watermark metadata from a streamed Chat Completions response" do
-    context =
-      Context.new([
-        system("You are a helpful, creative assistant."),
-        user("Say hello in one short, imaginative sentence.")
-      ])
-
-    opts = reasoning_overlay(@model_spec, :xai, param_bundles(:xai).creative, 2000)
-
-    assert {:ok, stream_response} =
-             ReqLLM.stream_text(
-               @model_spec,
-               context,
-               fixture_opts(
-                 :xai,
-                 ReqLLM.Test.CompatibilityScenario.fixture!(:streaming),
-                 opts
-               )
-             )
-
-    assert {:ok, response} = ReqLLM.StreamResponse.to_response(stream_response)
-    assert_watermarked(response)
+    assert_watermark(Comprehensive.streaming(:xai, @model_spec), :streaming)
   end
 
-  @tag ReqLLM.Test.CompatibilityScenario.tag!(:web_search_basic)
+  @tag CompatibilityScenario.tag!(:web_search_basic)
   test "replays watermark metadata from a Responses API response" do
     opts =
-      fixture_opts(ReqLLM.Test.CompatibilityScenario.fixture!(:web_search_basic),
+      fixture_opts(CompatibilityScenario.fixture!(:web_search_basic),
         xai_tools: [%{type: "web_search"}]
       )
 
@@ -67,13 +42,13 @@ defmodule ReqLLM.Coverage.XAI.WatermarkTest do
                opts
              )
 
-    assert_watermarked(response)
+    assert_watermark(response, :web_search_basic)
   end
 
-  @tag ReqLLM.Test.CompatibilityScenario.tag!(:web_search_streaming)
+  @tag CompatibilityScenario.tag!(:web_search_streaming)
   test "replays watermark metadata from a streamed Responses API response" do
     opts =
-      fixture_opts(ReqLLM.Test.CompatibilityScenario.fixture!(:web_search_streaming),
+      fixture_opts(CompatibilityScenario.fixture!(:web_search_streaming),
         stream: true,
         xai_tools: [%{type: "web_search"}]
       )
@@ -86,12 +61,18 @@ defmodule ReqLLM.Coverage.XAI.WatermarkTest do
              )
 
     assert {:ok, response} = ReqLLM.StreamResponse.to_response(stream_response)
-    assert_watermarked(response)
+    assert_watermark(response, :web_search_streaming)
   end
 
-  defp assert_watermarked(response) do
-    assert response.provider_meta[:watermarked] == true
-    assert Response.call_metadata(response).provider_metadata[:watermarked] == true
+  defp assert_watermark(response, scenario) do
+    path = Fixtures.replay_file(@model_spec, CompatibilityScenario.fixture!(scenario))
+    fixture = path |> File.read!() |> Jason.decode!()
+    assert [value] = List.wrap(get_in(fixture, ["response", "headers", "x-watermark"]))
+    assert value in ["true", "false"]
+
+    expected = value == "true"
+    assert response.provider_meta[:watermarked] == expected
+    assert Response.call_metadata(response).provider_metadata[:watermarked] == expected
     refute Map.has_key?(response.provider_meta, :headers)
     refute Map.has_key?(response.provider_meta, "headers")
   end

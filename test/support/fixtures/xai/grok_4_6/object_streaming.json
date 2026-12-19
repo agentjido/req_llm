@@ -1,0 +1,80 @@
+{
+  "captured_at": "2026-12-19T15:45:29.172619Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.6",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.6",
+      "parallel_tool_calls": false,
+      "reasoning_effort": "low",
+      "response_format": {
+        "json_schema": {
+          "name": "output_schema",
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "age": {
+                "description": "Person's age in years",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "name": {
+                "description": "Person's full name",
+                "type": "string"
+              },
+              "occupation": {
+                "description": "Person's job or profession",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "age"
+            ],
+            "type": "object"
+          },
+          "strict": true
+        },
+        "type": "json_schema"
+      },
+      "seed": 42,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      290,
+      277,
+      267,
+      976,
+      1965,
+      1482,
+      577
+    ],
+    "raw": "data: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"I need to generate a\",\"role\":\"assistant\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" software engineer profile\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" in JSON format.\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"name\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\\":\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\\"\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Alex\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" Rivera\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\\",\\\"\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"age\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\\":\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"32\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\",\\\"\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"occupation\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\\":\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\\"\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Software\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" Engineer\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\\\"}\"}}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: {\"id\":\"02d5fc23-1d95-931b-94c8-041ee8deb1ae\",\"object\":\"chat.completion.chunk\",\"created\":1797695127,\"model\":\"grok-4.6\",\"choices\":[],\"usage\":{\"prompt_tokens\":1357,\"completion_tokens\":17,\"total_tokens\":1486,\"prompt_tokens_details\":{\"text_tokens\":1357,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1280},\"completion_tokens_details\":{\"reasoning_tokens\":112,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":15680000},\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}\n\ndata: [DONE]\n\n",
+    "sha256": "6a3451eb82c9410e993ab2e64e29b3440f6af669ff714cace6a3e36df02cb273",
+    "status": 200
+  },
+  "transport": "finch"
+}

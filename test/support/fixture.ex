@@ -94,6 +94,9 @@ defmodule ReqLLM.Step.Fixture.Backend do
         |> maybe_put_fixture_canonical_json()
 
       cond do
+        Keyword.has_key?(request.response_steps, :wire_capture) ->
+          request
+
         live?() and Wire.enabled?() ->
           request
           |> Req.Request.put_header("accept-encoding", "identity")
@@ -703,28 +706,13 @@ defmodule ReqLLM.Step.Fixture.Backend do
 
   # Remove sensitive headers that might contain API keys or secrets
   defp sanitize_headers(headers) do
-    sensitive_keys = [
-      "authorization",
-      "x-api-key",
-      "x-goog-api-key",
-      "x-amz-security-token",
-      "anthropic-api-key",
-      "openai-api-key",
-      "x-auth-token",
-      "bearer",
-      "api-key",
-      "access-token",
-      "cookie",
-      "set-cookie",
-      "anthropic-organization-id",
-      "openai-organization"
-    ]
-
     Enum.reduce(headers, %{}, fn {key, value}, acc ->
       normalized_key = String.downcase(to_string(key))
 
       sanitized_value =
-        if normalized_key in sensitive_keys, do: ["[REDACTED:#{normalized_key}]"], else: value
+        if ReqLLM.Streaming.Fixtures.sensitive_header?(normalized_key),
+          do: ["[REDACTED:#{normalized_key}]"],
+          else: value
 
       Map.put(acc, key, sanitized_value)
     end)

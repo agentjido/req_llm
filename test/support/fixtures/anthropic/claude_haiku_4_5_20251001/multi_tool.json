@@ -1,12 +1,11 @@
 {
+  "captured_at": "2026-12-19T14:29:50.804173Z",
+  "format": "reqllm-wire-2",
   "model_spec": "anthropic:claude-haiku-4-5-20251001",
   "provider": "anthropic",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoxMjgwMCwibWVzc2FnZXMiOlt7ImNvbnRlbnQiOiJXaGF0J3MgdGhlIHdlYXRoZXIgbGlrZSBpbiBQYXJpcywgRnJhbmNlPyIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImNsYXVkZS1oYWlrdS00LTUtMjAyNTEwMDEiLCJzdHJlYW0iOmZhbHNlLCJ0aGlua2luZyI6eyJidWRnZXRfdG9rZW5zIjoxMDI0LCJ0eXBlIjoiZW5hYmxlZCJ9LCJ0b29scyI6W3siZGVzY3JpcHRpb24iOiJHZXQgY3VycmVudCB3ZWF0aGVyIGluZm9ybWF0aW9uIGZvciBhIGxvY2F0aW9uIiwiaW5wdXRfc2NoZW1hIjp7ImFkZGl0aW9uYWxQcm9wZXJ0aWVzIjpmYWxzZSwicHJvcGVydGllcyI6eyJsb2NhdGlvbiI6eyJ0eXBlIjoic3RyaW5nIn0sInVuaXQiOnsiZW51bSI6WyJjZWxzaXVzIiwiZmFocmVuaGVpdCJdLCJ0eXBlIjoic3RyaW5nIn19LCJyZXF1aXJlZCI6WyJsb2NhdGlvbiJdLCJ0eXBlIjoib2JqZWN0In0sIm5hbWUiOiJnZXRfd2VhdGhlciJ9LHsiZGVzY3JpcHRpb24iOiJUZWxsIGEgZnVubnkgam9rZSIsImlucHV0X3NjaGVtYSI6eyJhZGRpdGlvbmFsUHJvcGVydGllcyI6ZmFsc2UsInByb3BlcnRpZXMiOnsidG9waWMiOnsiZGVzY3JpcHRpb24iOiJUb3BpYyBmb3IgdGhlIGpva2UiLCJ0eXBlIjoic3RyaW5nIn19LCJ0eXBlIjoib2JqZWN0In0sIm5hbWUiOiJ0ZWxsX2pva2UifSx7ImRlc2NyaXB0aW9uIjoiR2V0IHRoZSBjdXJyZW50IHRpbWUiLCJpbnB1dF9zY2hlbWEiOnsicHJvcGVydGllcyI6e30sInR5cGUiOiJvYmplY3QifSwibmFtZSI6ImdldF90aW1lIn1dfQ=="
-    },
     "canonical_json": {
-      "max_tokens": 12800,
+      "max_tokens": 5000,
       "messages": [
         {
           "content": "What's the weather like in Paris, France?",
@@ -68,152 +67,23 @@
       ]
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "anthropic-beta": [
-        "interleaved-thinking-2025-05-14,tools-2024-05-16"
-      ],
-      "anthropic-version": [
-        "2023-06-01"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ],
-      "x-api-key": "[REDACTED:x-api-key]"
+      "anthropic-beta": "interleaved-thinking-2025-05-14,tools-2024-05-16",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.anthropic.com/v1/messages"
   },
   "response": {
-    "body": {
-      "content": [
-        {
-          "signature": "EuwFCm0IDhgCKkAxqhQfryLy15sDZ2Kzb+mINDX/+rfFpcVjrF7iDO9mKvmZDDgc8mTM/RhtYyMTUR+FgWNRfWpcE5SuZxb5hurVMhljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxOABCCHRoaW5raW5nEgyt6ZqWmEnary6U8Y4aDA3bTCLs36sQ0nK5kiIww39ApxPA6wQd1RcZ8wawBzvhW7q7SbrN0+UlQtVwvAW7oULmo2/9nZ4QNgwQrg02KqwED+bp1rDeQWMH5Vhx1JWy4qnNeNIP/njTjNN77Mtg70qeYPTG3mFHrTa/TOm2otGOJojQt5ebwiVP9+eyVPtNoAZVtF/aKQaYMINdu33Qu/ap0cBtsz7p45Vd8oBERQ7jmyOMltXzxg1CDWPH4st0kf3XXU2fClBmzdmR0th7whA/t9qcpC7bcga4h2r4Hyq2qHc6KxZJ2Ps1/oE8HUdTpuFnYd4ybyiaaX+tI4T4dvG3Otxku2M8YpzpzCddvnrCDrf1LhyWcA7+RtryJUReE2zVuYWPsWq6vJxQ04QtQEO9g3lml/yopuV6e18eObGeMpmhO0WZMGGTCmbTkXNa6TT9At6/sXJ48moB03WsFQB+NMmEeToGggZhHDn/BOtLsb2yIb5kcdVczX1T2FVOxltSLkSBYJ9K+qUP6wrm+LQlOVJFW/1kv0ndn4jyAFWFOHjuk8WDBjgwOp3Vx1ZdBx5XVwhVKbG3K8mBvfVtgNxubIn8GyRP3F+LA15KDnYefVMn+rr0eYJUEXF5h/h8byF3xa+ag1pldcD3vG09s0RaQKYr2Yamxu9BTgeWbkmQM82Ac3wlG16SughAkqCdNV4ihqdxthm7ROwJNYVB2TOWzlbY/Wy6eTh91PXEbLUWW/QGmIN97npDX6LTiuWMoug9BreH/Vrc0YMg73GKEQtRcFe24ScjgHQ2bQD5qkkt9QU4vTxmCcHrsjPkWCemBO5S01vX1FYgk8Hk5hgB",
-          "thinking": "The user is asking about the weather in Paris, France. I have a function called `get_weather` that can help with this. Let me call it with the location \"Paris, France\". The unit parameter is optional, and the user didn't specify a preference, so I can use the default or make a reasonable choice. I'll go with the default by not specifying it, or I could use celsius since Paris is in Europe and typically uses Celsius. Actually, looking at the parameters, unit is optional so I don't need to specify it. Let me just call with the location.",
-          "type": "thinking"
-        },
-        {
-          "caller": {
-            "type": "direct"
-          },
-          "id": "toolu_019JA4gEkucBGeh9WQa4pZDN",
-          "input": {
-            "location": "Paris, France"
-          },
-          "name": "get_weather",
-          "type": "tool_use"
-        }
-      ],
-      "id": "msg_01Xy9RYuc1e3w5QvxDmkxbLi",
-      "model": "claude-haiku-4-5-20251001",
-      "role": "assistant",
-      "stop_details": null,
-      "stop_reason": "tool_use",
-      "stop_sequence": null,
-      "type": "message",
-      "usage": {
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 0,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 0,
-        "inference_geo": "not_available",
-        "input_tokens": 873,
-        "output_tokens": 185,
-        "output_tokens_details": {
-          "thinking_tokens": 127
-        },
-        "service_tier": "standard"
-      }
-    },
     "headers": {
-      "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
-      "anthropic-ratelimit-input-tokens-limit": [
-        "1000000"
-      ],
-      "anthropic-ratelimit-input-tokens-remaining": [
-        "1000000"
-      ],
-      "anthropic-ratelimit-input-tokens-reset": [
-        "2026-05-29T16:30:51Z"
-      ],
-      "anthropic-ratelimit-output-tokens-limit": [
-        "200000"
-      ],
-      "anthropic-ratelimit-output-tokens-remaining": [
-        "200000"
-      ],
-      "anthropic-ratelimit-output-tokens-reset": [
-        "2026-05-29T16:30:52Z"
-      ],
-      "anthropic-ratelimit-requests-limit": [
-        "2000"
-      ],
-      "anthropic-ratelimit-requests-remaining": [
-        "1999"
-      ],
-      "anthropic-ratelimit-requests-reset": [
-        "2026-05-29T16:30:50Z"
-      ],
-      "anthropic-ratelimit-tokens-limit": [
-        "1200000"
-      ],
-      "anthropic-ratelimit-tokens-remaining": [
-        "1200000"
-      ],
-      "anthropic-ratelimit-tokens-reset": [
-        "2026-05-29T16:30:51Z"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a036e2cee98f49a7-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-security-policy": [
-        "default-src 'none'; frame-ancestors 'none'"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 16:30:52 GMT"
-      ],
-      "request-id": [
-        "req_011CbXBL32ayz44FrijVwrmr"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "traceresponse": [
-        "00-fffa5e018cf99b4bf374d1a0a24e4f4c-a52564dd5e27830c-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-robots-tag": [
-        "none"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      2750
+    ],
+    "raw": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_011CiBF7XRTY3PnZ1PzkjXZo\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"The user is asking about the weather in Paris, France. I have a function called `get_weather` that can provide this information. The function takes a required parameter `location` and an optional parameter `unit` (celsius or fahrenheit).\\n\\nThe user specified \\\"Paris, France\\\" as the location. For the unit, they didn't specify a preference. Since Paris is in France and France uses Celsius, I could assume Celsius would be appropriate. However, the instructions say \\\"DO NOT make up values for or ask about optional parameters.\\\" So I should just use the location and not specify the unit parameter, allowing it to use its default.\\n\\nLet me call the get_weather function with location \\\"Paris, France\\\".\",\"signature\":\"EtQHCrgBCCQYAipAoME6knLIUhLam7E5XMuBCb3Z055A3fiHb6cwPf/lSOlXJFRKmHyDpbE3PXnpu8I7qwSdndYK1L8isvooAnq1xjIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okYTcxNjU5ZTctYTkyMi00ZmY3LTk5ZGUtZjNiYTYxNWZhY2UxmgEbChljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxqAHeqZrZBhIMcVSgO3aENT6KeVs6Ggyar7YKbxS8G8/K1L4iMMlfdHxBkv+P7mbjJoidWKisN64bAWZL1sPvRsLYa4NIlTSYx/7x1vnTeCuBm+sfiSrIBdc1lTlnp0hXwuj/aCDqj24+PZRaqvvYLrAQoDOIggy/YrNQ/4ilZP4Yh+MqzGKh8gTadB1YPV9XKWsEfCEqWODtur/8G8x9MsvzESLp3/TfdrY7tadcMFUYqG1ymC9loKGfEvPp9QZ5hF15PgDt1epu3yZGBEIj1xGqOyFUwPycfhO2kOsXb993Z2n2idxui8zLewlt5iZ8OIEwGFbG9XbgrHf0vIpRUqmh5n+QA/PHzDfzOJ+Z2uOLL71G0mrRJLzZqBRYaiY2WuHcadKQmAA5c6Y1kIbUT1IM2Xb4RKqPTXe+x+jPNebxfTFzzl4gBB00CvmSALmoqG3zCyMnd/qmKaZd4F7x2HNyffSYnczZKRNq8qC/XEVamkHCj43qXRpBgZyG7qHm3d1RO4XNigcjx6lkobEpTRrX/TRaFSXEKZBwCmRuBwJHtH2b/hqr91ut18tjSWlVsioae+IuSk0hQK/4Xb9G1x+zuXc44dBMG8qfM0jj181eyvdHA71Ib5VQq/L11rygG9ksEpV9S/4XkxSMNoi122T5+TYT20GIJM54AVyQIHR3EEweyk8PjFDL/GZCAf0Y/wrsHrDhzSzc7MQRgXeEhWdnZ3GG37MYXeujY1DtDpFevksJyFWORtwnNNXkRiLEMwZYl5YuvCdVD5veX1YHh05vJAnJdIUCw40F+kq5qaRu7ua6y9j8so7dPCYOm8VLXOvSNcuBU48eDi/OS4nhZMRJul1xLrKnGtR2uq5W2Uq+A9scUysgLf73iyp0dpNeTW5cH0WBaXj3XyCBRSLL8W7YjcNw9bV04t6UZv47EkkOBmOVfi31uX0l9nU2M94PzERuqD0ajOORdYMIpzU0mFFH+6d0ArGxThkgC8l31iUfTZ0vWBBihsaftuCIJKZWBIbM/DneIbQw3IWFpdd96artmp65eMC9d7TdBkFzROoYAQ==\"},{\"type\":\"tool_use\",\"id\":\"toolu_01Ewi3nYqEjmyt1kGkcA61Lp\",\"name\":\"get_weather\",\"input\":{\"location\":\"Paris, France\"},\"caller\":{\"type\":\"direct\"}}],\"container\":null,\"stop_reason\":\"tool_use\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":873,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":212,\"output_tokens_details\":{\"thinking_tokens\":155},\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "489eba32442295e4efef34b69fed09a55d5ead3075a03d013c2a5a41aba8560d",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

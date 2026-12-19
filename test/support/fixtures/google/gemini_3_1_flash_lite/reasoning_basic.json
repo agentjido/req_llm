@@ -1,16 +1,15 @@
 {
+  "captured_at": "2026-12-19T16:17:57.985188Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3.1-flash-lite",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJTb2x2ZSAxMio3IGFuZCBzaG93IHlvdXIgaW50ZXJuYWwgdGhpbmtpbmcgKGJyaWVmKS4ifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7Im1heE91dHB1dFRva2VucyI6NTAwMCwidGVtcGVyYXR1cmUiOjEuMCwidGhpbmtpbmdDb25maWciOnsiaW5jbHVkZVRob3VnaHRzIjp0cnVlLCJ0aGlua2luZ0xldmVsIjoibG93In19fQ=="
-    },
     "canonical_json": {
       "contents": [
         {
           "parts": [
             {
-              "text": "Solve 12*7 and show your internal thinking (brief)."
+              "text": "Calculate 12 * 7. Give the result and a short arithmetic check."
             }
           ],
           "role": "user"
@@ -26,97 +25,21 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "**My Mental Calculation Process**\n\nOkay, so the task is simple enough: 12 multiplied by 7. I need to briefly show my thinking, which, being a seasoned professional, means I can take a couple of routes. I'm essentially breaking down how I'd approach this calculation.\n\nFirst, I consider the direct route, the rote memory approach. Is 12 * 7 a basic multiplication fact that I instantly recall? If I do, then that's the fastest way to solve the problem.\n\nIf not, it becomes an exercise in applying the distributive property. I’d break down 12 into (10 + 2), and then multiply each part by 7. That would give me (10 * 7) plus (2 * 7), which is 70 plus 14, and that equals 84. It's a quick, mentally manageable sequence. Ultimately, regardless of the method, the goal is to arrive at the solution.\n\n\n",
-                "thought": true
-              },
-              {
-                "text": "**Calculation:** 12 * 7 = 84\n\n**Internal Thinking:**\nI break the 12 into 10 and 2. \n*   First, 10 * 7 = 70.\n*   Then, 2 * 7 = 14.\n*   Finally, 70 + 14 = 84.",
-                "thoughtSignature": "Eu4DCusDAQw51sfo6BKfhH4IDFKAuqAmlIsCPuhtue0strwww0GtvCGqAmAbjxaV0nSyliDLNlnQYudlLXYMGXgU1WQOVaIb5XSRaYrZjTpWaRF+57OZ1khyzzypKYQi7DsV3KQeYjbvQsesl0w3rlPnxan5kZ9QeAETHr/vuh1QEva3TS3+sC4GNB7rbGvSlFmcEdHjPML3nwRwOdwVR6D77CGcR0KIdSGj/00T8EUIvPGPlN79VJONgsl4ep+WYc8DxiqtaiTtVbRGwsG9T95YM7on7HvYpWuubEydrK4O+f+vsYfB9/d4WlNL7gZaY+yW4WiwBe+Hk7Fc7oZFfMI2oKA03SmrW/1FbnScCKfcPlCsGuEY1+CDSRyFFEgIWXeiM1oQMeH/JDC6KxGzO0DsgJuKO5fWW/YVgKPo1AT56C6O/ktz/B1bitnHo+2BSDDdRrfCycunCilRt6tm1WSlCVXrfi67CpiKWVwHCqtoR9KpaMLrsrjQJW1/qaBsBWbKf7rO0HyYQWg/0OyZZiHSPWHQWlUyyb68pdR4BnkFxgLN+pFH49KOoQR2ggYnvdmfkuo7YO2AbraMoxTId6NZPo6kyzIiTkoGV7pEZ9cEIPYdFZ8nwDVzNar6/XKs/R0X2VThmQy9VW3soEOO9Rs="
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3.1-flash-lite",
-      "responseId": "TBIaaqK3GoHD1MkPvJKSmAI",
-      "usageMetadata": {
-        "candidatesTokenCount": 82,
-        "promptTokenCount": 15,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 15
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 153,
-        "totalTokenCount": 250
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:25:19 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=2645"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      2188
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**Mathematical Evaluation and Verification**\\n\\nTo determine the product of 12 and 7, I approached the calculation by breaking the numbers down for mental efficiency. I multiplied the tens digit (10) by 7 to get 70, and then multiplied the units digit (2) by 7 to get 14. Adding these partial products together (70 + 14), I arrived at the final result of 84. To verify this calculation, I can easily perform the inverse operation: dividing the product (84) by one of the original factors (7), which yields 12 ($84 \\\\div 7 = 12$), confirming the accuracy of the original multiplication.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"text\": \"**Result:**\\n12 * 7 = 84\\n\\n**Arithmetic Check:**\\nYou can break 12 down into (10 + 2):\\n10 * 7 = 70\\n2 * 7 = 14\\n70 + 14 = 84\",\n            \"thoughtSignature\": \"EsUECsIEAVjVB3vB3glJ4xcGv1pu+lGmgylyaT/R4KHFgWUenab6vxYC9RYfFf+IixbMhe5R/ZUx6wqOP4fx17I4VLWjcg1B3oV1nXf6jEffIgs7xf40Wuia6wS4jnjc7D9EkHzpSG3onkhlyNrcTZr85XSnPmeRB3XJYUReqUeIi73+BGNWhsQFDiUeq6TKJZLPoOsjooLlEXCdYcXykFwixLf2kziGReH8cSv5YoFjA5ZbGqkuHDs2I0ad3ihe8T+uMDvzfERLP9ATT+vt7kXhBs0532SD5ZylF9jE0i1DKzU0TZxnkaDeZVY8YJ02BsTCV/eXuyoN5aC5qDDAnnod2mjjikw9yLmgHG/mywmH7DEbgYw+A7wYLrSBJDXaTk8vK5jSs4zh83HOPygu/WoYyfRMwV6zKAz3t/2m4OqQMzUkLpfGsV8hSlJhivcgAlGpjVia5zw+8tHf62ha3gPKYC3zoQxwmaPJFZm7j7Euam8wkVg4kVh690BWnxSSwj42x2gaHk3qdCzs63f4weARFmkWxKBvfK0noTaYEzit++pblHbWlOj0qWvJN7abSweehlH9YNpK6c8Y74SVUqnYZmiCRAtuwVrtnZqsHHPyhqlSyBXNNCWucleTj3XPOEEyMh3G5H9niWu0Xiu9lTwPWFPRvMTuLifrmXORousOAcwlAofoxWfeQW3LEtvH5ZKcdZtXteLbu3tvKo2t9TIf42auFlBSeRCC0Iut44jpPCZIWp8S6LS8nz0xEGY1FaAhzIjeDK4=\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 18,\n    \"candidatesTokenCount\": 64,\n    \"totalTokenCount\": 229,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 18\n      }\n    ],\n    \"thoughtsTokenCount\": 147,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-flash-lite\",\n  \"responseId\": \"NK4ma9W0B6bH-8YP0M-_yA4\"\n}\n",
+    "sha256": "9432a5b502f02f1c3be99e2f193a6f18403ac28fd938558f2dffcbec977b143c",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

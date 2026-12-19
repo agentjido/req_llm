@@ -1,0 +1,36 @@
+{
+  "captured_at": "2026-12-19T14:55:51.458015Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:chat-latest",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 50,
+      "messages": [
+        {
+          "content": "Write a very long story about dragons and adventures",
+          "role": "user"
+        }
+      ],
+      "model": "chat-latest",
+      "stream": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      764
+    ],
+    "raw": "{\n  \"id\": \"chatcmpl-Ewq8cwm8U8to2f9SKlErVyYLuM3GK\",\n  \"object\": \"chat.completion\",\n  \"created\": 1797692150,\n  \"model\": \"chat-latest\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": \"\",\n        \"refusal\": null,\n        \"annotations\": []\n      },\n      \"finish_reason\": \"length\"\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": 15,\n    \"completion_tokens\": 50,\n    \"total_tokens\": 65,\n    \"prompt_tokens_details\": {\n      \"cached_tokens\": 0,\n      \"audio_tokens\": 0\n    },\n    \"completion_tokens_details\": {\n      \"reasoning_tokens\": 50,\n      \"audio_tokens\": 0,\n      \"accepted_prediction_tokens\": 0,\n      \"rejected_prediction_tokens\": 0\n    }\n  },\n  \"service_tier\": \"default\",\n  \"system_fingerprint\": null\n}\n",
+    "sha256": "31af420dcb29707253b2a4f9856fab89bbc1d1e380697af5db0e332a55a56411",
+    "status": 200
+  },
+  "transport": "req"
+}

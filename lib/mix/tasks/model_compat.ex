@@ -130,7 +130,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
   end
 
   @doc false
-  def scenarios_for_opts(opts, operation, provider) when is_atom(provider) do
+  def scenarios_for_opts(opts, _operation, provider) when is_atom(provider) do
     scenarios = csv_values(opts[:scenario])
 
     capability_scenarios =
@@ -138,10 +138,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       |> csv_values()
       |> Enum.flat_map(&capability_scenarios!(&1, provider))
 
-    operation_defaults = ScenarioCatalog.operation_defaults(operation, opts[:capability])
-
-    (scenarios ++ capability_scenarios ++ operation_defaults)
-    |> Enum.uniq()
+    Enum.uniq(scenarios ++ capability_scenarios)
   end
 
   @doc false

@@ -1,0 +1,47 @@
+{
+  "captured_at": "2026-12-19T14:59:16.968082Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5.4-pro",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Calculate 12 * 7. Give the result and a short arithmetic check.",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 5000,
+      "model": "gpt-5.4-pro",
+      "reasoning": {
+        "effort": "high"
+      },
+      "stream": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      5168
+    ],
+    "raw": "{\n  \"id\": \"resp_00e647cc427b804d006b269ba630dc87d19a1426781bd8adf4\",\n  \"object\": \"response\",\n  \"created_at\": 1797692326,\n  \"status\": \"completed\",\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797692356,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 5000,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-5.4-pro-2026-03-05\",\n  \"moderation\": null,\n  \"output\": [\n    {\n      \"id\": \"rs_00e647cc427b804d006b269bc4948487d1a6e5b229e0ac64f4\",\n      \"type\": \"reasoning\",\n      \"content\": [],\n      \"encrypted_content\": \"gAAAAABrJpvEuLgzPMQhQCSRuauen4TiurKJUtqaMGTP4VPws74f6OgZwJSjgAa9q09nY9h0tzQWNRyyA6yqZ9MA-TmjK6irWnRjmfzjlceUXjGNp8QTYS-R8qUginOduVRIVqKeO3a9nQFlcdmeTpbslul-f-UaODuIqwJWhply53Qq8aQT4hEU5elMfxsvYqx0e2WNlvksnaI2QhVezAQk9n5PRBPrh7DKZyPRyjV2NBdO80DjE859kC3yec-iL_xG9CppFZHD--zGvk9opjl4EtMkOKNJp34wYbbcInt2MEoTQV-EMNHEnRDngyogtSJ1OjDG5lzJD78Ptt5X-ZvIfenXenxnLPlKfdZ9YfEQMkvm7tz5CqCwiNdhRN_R1cXUwIw3FwBhQhwYfLINLNIACdT0LOZPlOgWusKy1luWyOQXB0mCXughl8x3T0j-nnL3JvkEqnbaKpOWDCl_TUhwZKDY0Sng7EAsKmh7Us1x3MKrfbw4R2I_ZIMHM4igXVx8t5dOBFMu6r34C9QivOzXqDFEuTba4iqqVlpzTcIl5V_bkKHFu_G-hOYbG6hvaok2-uI9NHwCtyBbmx9hGrPeSrr7i_CIs10lNdbBm48BHuly_JY1kJr0PxorZSfazVa4QKFg9E5vRH8ajgZCVfeFz07hx1VguhEbLNIb7bZnd_cecJAfPFGF9O_Jx4YTSz2QAEDpGVnbLWfgPzvK39fxC1Icsp6u6Cj7g2UmivZ8LHEGVw3rJKUYj69LiR9W-mucaixreXKG04IuoK9uv9kMdYddDIRjoMr6J5DMEVLx1BTbaYELZ8nbxBUzEdJFRAlywENSp4SnhoS1rDQ7aRPJpzVpkefFvjZ2qA7JxvsMO7jvhoQWX6T3oKTSxy7UP-KW672NnaGvzOPINomdMu8jMpINIJVl2Zan5KManZKd4i_11ILV4X27uiCTQ8doi8pZpne7sTPVRVTplWsVE2Qa2k9rI5_YvIcvspgS4BONJrnC-wwL5DPhUPVFqCKg9YcezeNzooSStn39EfNhAezlUlcCtBVqCb_zdcNvf-Go7EMng3bmIul24tjKEe_V9M9uFVGo5qeIgUlzl4CbMMJElhK6gqZgVXzNGP9i1nDknOUlhu9xgRtihdh4zi8KN8mMqZnZUo6Hmxar8i5Ccj777ucONgMjhCmagXqukdwZqFzzlMF3rieWksALKMgPZiHU-sBSUq54BeYhclRutaONPG6y11tPx-Nf4eFacqQISL4fozY3v06eFVWD54iEleTY8lVHFMk3nF2jYfJyTEzsMQwkc3S2fk7xQFM9ebaPIzmGh_sP7FjLMFBy0h1KNbhc7swhc80HQTyJEsmUhlrZwAzSG-TzJMjydXrS-zL_qG3HVCxlbQpYoFFeX_I7m8Pv47D0yJKVYeHhCB6QWbmjHvrsiS8iZxAEQDrubgEb-Dwylm7u5eSLqGXWm6MdDMw_zGtLvcCD1RbLJTQ-mUbpeVQYxVxgELe9zpQOI09h7MdbNEAx7iGh13iYvGbv0vUo97wltvHNhMH28pLbd5I8ZzrMSmdwvnDka8SGOouMAw44Zd2jv3BWDHdV66I19luG-Wqe9Qj-2hSeVUblAr0xFipa2uzMetxK7JSygyF-CCyx8ox5yWhlL3pn377ruyePbfYimYoUUisJhTpsPMOaZm-mzFZTAyjZOutGsq4U1i3XGEH4tL22aJiMoPCTF_zz2QXn_0I1SFzHhWR_VvmOR3kRgb6UjagXfsot2G8fNoueCBcLejNcUwp6kvwapYZ4EsYuK16q9HCpimpWJvTZhQk9fd3qe9Gj-dLmhYrbGSOzrbTkJXRSTMNQs8HvNPBfi-rypwfbL1Ko9B8iZ4NHRTucyEkISlCfNRKs59uAa497gmTqUh5ANczE-tHn9g8N7xOy974ylQ9D-31P5bqILY9o7l3Nc9qRHz52chWhM-UTGKARYNpGjJog_LZcZ-nDteakP8kPis3ccWHO1u9PybiOIScZ6u8mI3IxBmvEhamF9vOU7wI1mMl46lXamUoa0JuHtZnXMuh9VgnsaroZyBl3sM_fCD7JUyxgoyRRCYojk7NTv70-qcpUA7hkoPMKKGWZclBEyixV8a576kfcMGkIYstNTP_SkNZI962hPD1dE41hkb_n127qJWGlBWLHcy7JhYglKE8kk0ByU0BLmiMmcESlwqfbjgrPXuJlDzklJWm5QanaMRbIGZ4WSeCEUUzE-l__s1wIg1uMhc6PV2RZ54mlIgbqA1ZAjkx2MxbBdwmu5t2haUCf1IaE7M_txzcyzJQJzwjuTYaHd0owbEBgJA6VIaNnM4EYM_W1SGatIK2cKV1ieX70CSPHySN7kdZtEnIaIppNPzDxBF6qpFhAJ3R7LNKyXidBgxyHoKebUFwxo6qg4cFb_rR1lW6OnoBvmwV5jBHfboTey9QFaw1aOWUtOzfqlWutZWokwz1EI0hf5NMjoR1obUiUM6lDIjeQ9vZ0k-x6SVndkktNEBbwLnUHGDe3lMkqZ2JuQNpY72rKtzoEi6Speit24iOydSwpwcx6NIFOvXgcl10SUzwLpU9YabKcu5gJQC5O5Whf7mbdey4ADXqetG5DhbE4go715Jvm06ts-qGtUKHt5YajMNW8kw==\",\n      \"summary\": []\n    },\n    {\n      \"id\": \"msg_00e647cc427b804d006b269bc495d487d18e08582eeb3f38c0\",\n      \"type\": \"message\",\n      \"status\": \"completed\",\n      \"content\": [\n        {\n          \"type\": \"output_text\",\n          \"annotations\": [],\n          \"logprobs\": [],\n          \"text\": \"12 \\u00d7 7 = 84\\n\\nCheck: 7 \\u00d7 10 = 70 and 7 \\u00d7 2 = 14, so 70 + 14 = 84.\"\n        }\n      ],\n      \"phase\": \"final_answer\",\n      \"role\": \"assistant\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"24h\",\n  \"reasoning\": {\n    \"context\": \"current_turn\",\n    \"effort\": \"high\",\n    \"mode\": \"pro\",\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [],\n  \"top_logprobs\": 0,\n  \"top_p\": 0.98,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 22,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 59,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 15\n    },\n    \"total_tokens\": 81\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "1b400cc42bf791a2333ce49c74e9c51a17e6f5c5458c94e575d1df2e9be0d557",
+    "status": 200
+  },
+  "transport": "req"
+}

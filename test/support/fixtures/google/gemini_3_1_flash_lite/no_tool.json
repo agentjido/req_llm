@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T16:18:06.281201Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3.1-flash-lite",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJUZWxsIG1lIGEgam9rZSBhYm91dCBjYXRzIn1dLCJyb2xlIjoidXNlciJ9XSwiZ2VuZXJhdGlvbkNvbmZpZyI6eyJtYXhPdXRwdXRUb2tlbnMiOjEzMTA2LCJ0ZW1wZXJhdHVyZSI6MC4wLCJ0aGlua2luZ0NvbmZpZyI6eyJpbmNsdWRlVGhvdWdodHMiOnRydWUsInRoaW5raW5nTGV2ZWwiOiJsb3cifX0sInRvb2xzIjpbeyJmdW5jdGlvbkRlY2xhcmF0aW9ucyI6W3siZGVzY3JpcHRpb24iOiJHZXQgY3VycmVudCB3ZWF0aGVyIGluZm9ybWF0aW9uIGZvciBhIGxvY2F0aW9uIiwibmFtZSI6ImdldF93ZWF0aGVyIiwicGFyYW1ldGVyc0pzb25TY2hlbWEiOnsicHJvcGVydGllcyI6eyJsb2NhdGlvbiI6eyJ0eXBlIjoic3RyaW5nIn19LCJwcm9wZXJ0eU9yZGVyaW5nIjpbImxvY2F0aW9uIl0sInJlcXVpcmVkIjpbImxvY2F0aW9uIl0sInR5cGUiOiJvYmplY3QifX1dfV19"
-    },
     "canonical_json": {
       "contents": [
         {
@@ -17,7 +16,7 @@
         }
       ],
       "generationConfig": {
-        "maxOutputTokens": 13106,
+        "maxOutputTokens": 5000,
         "temperature": 0.0,
         "thinkingConfig": {
           "includeThoughts": true,
@@ -50,97 +49,21 @@
       ]
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "Okay, here's my take on that line of reasoning.\n\n**Deconstructing the Joke Request**\n\nRight, let's break this down. A cat joke, got it. The core task is to produce something *funny*, *lighthearted*, and *appropriate* – no dark humor or edgy stuff today, understood. My mind immediately starts sifting through established cat tropes and stereotypes. I’ve got to mine the rich comedic vein of cat behavior to find the right angle.\n\nI immediately consider their classic traits: that air of aloofness, the inherent arrogance we find in them. Then there's their penchant for knocking things off surfaces – that's a goldmine of comedic potential. The \"nine lives\" concept is always good for a pun or a twist. And of course, there's the universally known aversion to water, and the sounds they make, purrs and meows – gotta keep those in mind as potential punchlines or setup points. Now the hunt begins for a creative combination of these elements.\n\n\n",
-                "thought": true
-              },
-              {
-                "text": "Why was the cat sitting on the computer?\n\nBecause he wanted to keep an eye on the mouse!",
-                "thoughtSignature": "ErcDCrQDAQw51sfTZrrY6gKypa6pyVxrHIFf1bszoQ+aVqbijXEvLZdN95FKT01PwIQq+oAhFXcfKSA7KVgpwYrhF+NEIi2PmKsRrGkhR7PJ1oYdEpwfMTHvcC9p4av3UAM9V49eWch33MJSqiTlx4HGm5dQ4lnS7GebUYfTei/u527oMWPsOFK5FpHRs33YjiRftTtPQPJt0jV1sP2PLIu2cTwidkt9NbljDCaG0BvwrqHQNFwan6orIYB/kcMo0PG6dX6oiAFzRDDkw1IlqNe4XCcOlTHcx3VD5CKPz2paLdxwP2h19NjIYTtFLY8aoPkrH+KV7hVwCvtzm4iqulV6MaGkZM1sUP3iFJmRddnpLFXdN2eXS/tX723mw1F4Art/jLQqTC5tuLVuolgTeeEpMT6BaB6WVW5VO+UiihaWVwBWuZD2L/aztNObcWIWr+RiCk1GNEWkI7MmrJ/S0N11MhUOGEGzHsOc45t1CnFKqmfjT9H8w10einhBd83vOJGd1EuJmZQOo7gYg9TGHNUe2MYHXefYEA7DCUfEPoEiZ5b/zz0H5L/T0wxf+adMmuBeN2BxblpKXw=="
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3.1-flash-lite",
-      "responseId": "oBEaasE8_pfUyQ-AnqOQAw",
-      "usageMetadata": {
-        "candidatesTokenCount": 21,
-        "promptTokenCount": 51,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 51
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 118,
-        "totalTokenCount": 190
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:22:26 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=2254"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      2213
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**My Process for Crafting a Feline-Themed Joke**\\n\\nWhen tasked with generating a joke about cats, I immediately began by breaking down the subject into its core comedic tropes and cultural stereotypes. As I surveyed the mental landscape of feline behavior, a few reliable pillars stood out: their notoriously aloof and arrogant demeanor, their inexplicable obsession with cardboard boxes, the mythos of their nine lives, and their universal disdain for water. \\n\\nKnowing that the best humor often stems from relatable observations, I weighed which of these angles would yield the sharpest punchline before ultimately selecting the most resonant direction for the final output.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"text\": \"Why was the cat sitting on the computer?\\n\\nBecause he wanted to keep an eye on the mouse!\",\n            \"thoughtSignature\": \"EqwECqkEAVjVB3vMfmaf4OOhHaKKBToplJ4Y4Cgk8huFuBFDIAPJtz11nUYDC+GCOWc5f3wZo02UuW30vOL3OWScmqf4TeDSfI5xGI/uUrJvDUvvPrWijjOC+IXxG/alOS4kP/BsU63Irl8p8xqNqu9HyYsT9eut+llq8EvJtmHwqsOMV4ad5Qf7xovmZbereeCWgEIqCw3igSr7dgg3HrimvpSj2b9ZHkj6328b2B70tSfwGpiVwoGelIskCsSG8Dj1j7fPzf9MwAo5IZmbgJy1xBcJvOI1TS3FS3cO5Bo9kqFbuNoUAifWVnl3i2WqK45ZhIolZDBwdpp7qZC3npkTI2o2ETWIC4NHubhFWQdzpdw2G6RCMwzN4L1a0lIPhih8Hl2qNbAyo2DBXkL0sTkdWv9fp4LNIbMpvYZ7Q4U6nX0p57FMlRmPs2tMdao46pfCLXuz548DX1dDrCklDBUaxlH9LsayKk99kUTVKi5G83w8lwucNNakgFHdYgihM7erCY0q/rVp4HbFTr5lWP3epuqFg/PXz3wPu3Jj/WjjoOU5N7dWSHx4NLCKDzxETVYewl+EScvmXlHk5Z+fL7jyF6e9EcSsBzqFIv5IBlCmOFC/eA1LrhYVlqVbX7W4vcI6vgiz46/LVOahiLGrGCTxBGuFjapLtzp6Gx9CtiqcwBcWyCvylTNGiP6xPIm8985vT1hWNspzJrt/1owixnRcyj3rIVZ1qbwuA+kTsw==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 51,\n    \"candidatesTokenCount\": 21,\n    \"totalTokenCount\": 188,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 51\n      }\n    ],\n    \"thoughtsTokenCount\": 116,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-flash-lite\",\n  \"responseId\": \"PK4ma6yZGJ3L-8YP16mnuQ4\"\n}\n",
+    "sha256": "2609bbc33c5bd3d5a0c45bdaceff800231ef5f65d729a010f1d4ca233f0e3349",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

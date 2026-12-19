@@ -29,9 +29,6 @@
         },
         {
           "content": "5",
-          "metadata": {
-            "tool_output": 5
-          },
           "name": "add",
           "role": "tool",
           "tool_call_id": "call-f6200711-4dde-4b37-9cd8-07039a69dfab-0"

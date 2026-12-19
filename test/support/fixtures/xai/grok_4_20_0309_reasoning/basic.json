@@ -1,12 +1,11 @@
 {
+  "captured_at": "2026-12-19T15:45:51.338733Z",
+  "format": "reqllm-wire-2",
   "model_spec": "xai:grok-4.20-0309-reasoning",
   "provider": "xai",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfY29tcGxldGlvbl90b2tlbnMiOjIwMDAsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiSGVsbG8gd29ybGQhIiwicm9sZSI6InVzZXIifV0sIm1vZGVsIjoiZ3Jvay00LjIwLTAzMDktcmVhc29uaW5nIiwic2VlZCI6NDIsInN0cmVhbSI6ZmFsc2UsInRlbXBlcmF0dXJlIjowLjB9"
-    },
     "canonical_json": {
-      "max_completion_tokens": 2000,
+      "max_completion_tokens": 5000,
       "messages": [
         {
           "content": "Hello world!",
@@ -19,129 +18,22 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.x.ai/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "message": {
-            "content": "**Hello, world!** 🌍\n\nNice to meet you. What's on your mind today?",
-            "reasoning_content": "The user's message is \"Hello world!\". This is a classic programming greeting, often the first program people write.\n",
-            "refusal": null,
-            "role": "assistant"
-          }
-        }
-      ],
-      "created": 1780103078,
-      "id": "2407849f-f270-9ed4-80c9-ca89ec27fa45",
-      "model": "grok-4.20-0309-reasoning",
-      "object": "chat.completion",
-      "system_fingerprint": "fp_cf6e10526f",
-      "usage": {
-        "completion_tokens": 20,
-        "completion_tokens_details": {
-          "accepted_prediction_tokens": 0,
-          "audio_tokens": 0,
-          "reasoning_tokens": 221,
-          "rejected_prediction_tokens": 0
-        },
-        "cost_in_usd_ticks": 6940500,
-        "num_sources_used": 0,
-        "prompt_tokens": 127,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cached_tokens": 64,
-          "image_tokens": 0,
-          "text_tokens": 127
-        },
-        "total_tokens": 368
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "*"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a039d36bfbed3443-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sat, 30 May 2026 01:04:38 GMT"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000"
-      ],
-      "traceparent": [
-        "00-c3388a72eebd7f9f3e62ec01ff0dfc24-f55b10f10001697c-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "origin, access-control-request-method, access-control-request-headers"
-      ],
-      "x-metrics-e2e-ms": [
-        "1182.5"
-      ],
-      "x-metrics-mean-itl-ms": [
-        "4.0"
-      ],
-      "x-metrics-ttft-ms": [
-        "137.2"
-      ],
-      "x-ratelimit-limit-requests": [
-        "1800"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "10000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "1800"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "10000000"
-      ],
-      "x-request-id": [
-        "2407849f-f270-9ed4-80c9-ca89ec27fa45"
-      ],
-      "x-zero-data-retention": [
-        "false"
-      ]
+      "content-type": "application/json",
+      "x-watermark": "false"
     },
+    "lengths": [
+      896
+    ],
+    "raw": "{\"id\":\"aaa1caab-51bd-9fb0-a62e-3af7dfe0574e\",\"object\":\"chat.completion\",\"created\":1797695149,\"model\":\"grok-4.20-0309-reasoning\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"**Hello, world!** 🌍\\n\\nNice to see the classics still hitting different. What's up?\",\"reasoning_content\":\"The user sent a greeting.\\n\\nConsidering a playful, witty response inspired by classic programming greetings and science fiction references.\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":189,\"completion_tokens\":21,\"total_tokens\":443,\"prompt_tokens_details\":{\"text_tokens\":189,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":128},\"completion_tokens_details\":{\"reasoning_tokens\":233,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":7368500},\"system_fingerprint\":\"fp_1c010265dc\",\"service_tier\":\"default\"}",
+    "sha256": "626f95959f727b95cc6fcd8791be7ccde218076ff28c288bc7cfffa5c899bb66",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

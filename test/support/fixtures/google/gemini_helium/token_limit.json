@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T16:23:22.039131Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-helium",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Write a very long story about dragons and adventures"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 50
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1135
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"MAX_TOKENS\",\n      \"index\": 0,\n      \"continuationToken\": \"AVjVB3uhI2lDYRC73mn+ACBpmH61L+srHHBuyRxKokGQw/pUS/902IV3/msEKK8uZCJ0qrX8HgrTWky2t5syaVqfJwhzxSKyH7+QlAGKqFHAWMOSuc85EaqQIfZSZUkVsrp51JaO8005/8555Xl5d2lCZ8QqsBpSDhq1sPNlQ2MniUERWqNqUreJyPZJfMcG/gabe4li+XQ1II6XPU+fyywHWA8NnQWkTqX4LYuQZkUeo+G4vQdz2sZSBAzsTzxHuhfpaLquUqIRJc19ys40hSqpm3jqar06f+rMBQxR98g74O6RotlBqyPfwoGXa+IS5Qtc//lkx69/AXbdLCBG+ePhN77fT08HRNuizQbw+jqI7OfDQXKirH1jQttW32YWcba4RESUgXiEmSJqD1fFwoaQwAWBWG7CJAu7WOvTlB84vhsKq9FA9pQ7YDsUm+TbMsmwZgYqbqw1SRd7Mwugcjo7DHciRkJj2D5/IGeXNruHP1sGUM6eLEzp8LG63B7t8vjlNjhhtgSHltTSIK5MvTmxDifEZnPAvZFdJ0uvyta6V9JE\"\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 43,\n    \"totalTokenCount\": 93,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 43\n      }\n    ],\n    \"thoughtsTokenCount\": 50,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-helium\",\n  \"responseId\": \"dq8ma_SBCoWb_uMPy9OGoQI\"\n}\n",
+    "sha256": "c9eee3c6b28cd6d357d318f10413ab2616ce65c4dd952b6ee17fb576c51fab00",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,0 +1,73 @@
+{
+  "captured_at": "2026-12-19T16:23:35.960993Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-helium",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Generate a software engineer profile"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000,
+        "responseJsonSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "age": {
+              "description": "Person's age in years",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "name": {
+              "description": "Person's full name",
+              "type": "string"
+            },
+            "occupation": {
+              "description": "Person's job or profession",
+              "type": "string"
+            }
+          },
+          "propertyOrdering": [
+            "name",
+            "age",
+            "occupation"
+          ],
+          "required": [
+            "name",
+            "age"
+          ],
+          "type": "object"
+        },
+        "responseMimeType": "application/json",
+        "thinkingConfig": {
+          "includeThoughts": false,
+          "thinkingLevel": "low"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1007
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"{\\n  \\\"name\\\": \\\"Alex Rivera\\\",\\n  \\\"age\\\": 29,\\n  \\\"occupation\\\": \\\"Software Engineer\\\"\\n}\",\n            \"thoughtSignature\": \"EqgBCqUBAVjVB3uwSklQU8e/IP2X1g2cKIdVeXgRbPJlpO5acv+cmmE5uIX8bvypOLIoMscoS+3n6MpuqZM/RG+hqgV3ecpeol7Y//Bh77sNm7iASwnHW93dC+X3yMjDWCn4rAcGaGmhbSaohkUKyicXcdU/UhIZuE32O7oYwmMmS/wFX++qXr6IBFdUi5p9RXkZ0D/toYKS36vyCKJkgqJoMffKB2jnlKXF\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 271,\n    \"candidatesTokenCount\": 43,\n    \"totalTokenCount\": 314,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 271\n      }\n    ],\n    \"candidatesTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 43\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-helium\",\n  \"responseId\": \"hK8ma9edONmX_uMPv8mS8QE\"\n}\n",
+    "sha256": "86182edb1fedf82d5c71e5cb1eb7a65a90bd1ffa66ed40c0553e5a0b90cfc580",
+    "status": 200
+  },
+  "transport": "req"
+}

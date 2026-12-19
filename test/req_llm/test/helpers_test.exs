@@ -10,28 +10,21 @@ defmodule ReqLLM.Test.HelpersTest do
     extra: %{constraints: %{reasoning_effort: "required"}}
   }
 
-  describe "tool_budget_for/1" do
-    test "calculates correct budget from model limits (regression test for LLMDB integration)" do
-      # This test would have failed with the buggy pattern match that expected
-      # {:ok, {provider, id, model}} instead of {:ok, model}
-
-      # Gemini 2.5 Pro has limits: %{output: 65536, ...}
-      # Expected calculation: max(64, div(65536, 10)) = 6553
-      # Buggy code would return: 150 (default fallback)
-      assert tool_budget_for("google_vertex:gemini-2.5-pro") == 6553
-
-      # Also test another model to ensure it's not hardcoded
-      # Gemini 2.0 Flash has limits: %{output: 8192, ...}
-      # Expected: max(64, div(8192, 10)) = 819
-      assert tool_budget_for("google:gemini-2.0-flash-exp") == 819
+  describe "token_budget_for/1" do
+    test "short prompts use a stable allowance independent of model size and cost" do
+      assert token_budget_for("openai:gpt-4o-mini") == 1024
+      assert token_budget_for("google:gemini-2.0-flash-exp") == 1024
     end
 
-    test "returns default for models without output limits" do
-      # Models without limits[:output] should fall back to cost-based or default
-      # This ensures we don't break existing behavior
-      result = tool_budget_for("openai:gpt-4o-mini")
-      assert is_integer(result)
-      assert result > 0
+    test "allow room for reasoning and a final answer" do
+      assert token_budget_for("google_vertex:gemini-2.5-pro") == 5000
+      assert token_budget_for("anthropic:claude-haiku-4-5-20251001") == 5000
+      assert token_budget_for(@required_reasoning_model) == 5000
+    end
+
+    test "respect a smaller model output limit" do
+      model = Map.put(@required_reasoning_model, :limits, %{output: 2048})
+      assert token_budget_for(model) == 2048
     end
   end
 

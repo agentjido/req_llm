@@ -1,0 +1,76 @@
+{
+  "captured_at": "2026-12-19T16:17:56.033738Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.1-flash-lite",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Generate a software engineer profile"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000,
+        "responseJsonSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "age": {
+              "description": "Person's age in years",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "name": {
+              "description": "Person's full name",
+              "type": "string"
+            },
+            "occupation": {
+              "description": "Person's job or profession",
+              "type": "string"
+            }
+          },
+          "propertyOrdering": [
+            "name",
+            "age",
+            "occupation"
+          ],
+          "required": [
+            "name",
+            "age"
+          ],
+          "type": "object"
+        },
+        "responseMimeType": "application/json",
+        "temperature": 0.0,
+        "thinkingConfig": {
+          "includeThoughts": false,
+          "thinkingLevel": "low"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:streamGenerateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      382,
+      464,
+      1492
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"{\\n  \"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 3,\"totalTokenCount\": 139,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"thoughtsTokenCount\": 130,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-flash-lite\",\"responseId\": \"M64ma7WbEPqSjrEPuI6tgAU\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\\\"name\\\": \\\"Alex Rivera\\\",\\n  \\\"age\\\": 29,\\n  \\\"occupation\\\": \\\"Software Engineer\\\"\\n}\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 30,\"totalTokenCount\": 166,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"thoughtsTokenCount\": 130,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-flash-lite\",\"responseId\": \"M64ma7WbEPqSjrEPuI6tgAU\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"Ep4GCpsGAVjVB3uH7W+pRzOT07cGUuzAdDuWz5wQkS0QiJMM2dgd9nKfIWwXA5SPAW9tiXaaaGsgm962RyE/YHH8eIo4nkvhBtHQqhqv4yO74yE920gtW7viuqsok/vz3hf7fhkoyc30oSQcQN3ZmhtjSsqo/dkdqED+S2DHfRpXJrEQlKj2ak4YmYhaxDKIacySNpr2rbT0+JUuQ55OBDbM0iGKYv19GDGt0YhJFod2b+TpMIBLN18d9GIm9bwO5kBKg7R8uya05BX5/yq4dum9NnsPc7j1RS/8m+J1mWJv1gUYj3po+itHeQrEmfKog77ElSbPEgVg1jN6YJse1HFxnHsPJ5py/0YODHfjCxaAtUIElFfIV6arfWuAOqlvRan75bcDE3fxYhjruOw/v5e3cWHtLuuOPufGYgsWQJH51gaQOvGfvlIMckCyaHAFicUQplozqWh/JusRNK53K/1MImCRnK8urTvYjcEgUUSRzPPhVYtpl4VoLJ3JsrhhgJISu5rl+VMVUQjWcl+UDSqtHVDqSshwPOh9N3jcSZFZXR6anutLK/n0xt4L3HpGOBlPuoH3kboNXwuVI5VXBBVTn6kFU/yobFjlfTugidq+qSgITfUMQzRAhr9HT1IfVI7RA06irJX0ALmKsQtzM+R5XURTYPuUnMIRFq6zAv1ze+dqbrpUAjneqVWNie2JVf9VkJhHxeE5RDjwyy+KnoY9ZV5Qs0Def4BXrAkHrzvvBDaS+10v5InQiZxt3IL/OcIPRvZkohXqTGjH6MrG/SLXzNuj9wZxXcHxD34QnHpVWQCcFpBxfWGbVVAqbvqi6ypEKRbWRK9b2wpwde2B/izm8AycZV9e+whWOZLGiZkf40KIqfmd9NKOYV7yN4b4p1R6kXUbh008qEmV/LeyoZu1wHGId4pbR3vvQAUcD/L5OmcsNr4ezFU8XUB7iae8YRTyaCEVJODBaYWAdtYnJo5vdGiV1RyMLEyzMBfDtNW0dGgVANzlXt+ojGW8bHLSAlGYvsCbFT/aG66f4NGntO4GufKSxsDXkUd6zvaOBAEp\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 30,\"totalTokenCount\": 166,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"thoughtsTokenCount\": 130,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-flash-lite\",\"responseId\": \"M64ma7WbEPqSjrEPuI6tgAU\"}\r\n\r\n",
+    "sha256": "4b0281a2cbe3cdb47d715260fa9706a051a91ea3959d6f1efad2243b4db0f0e4",
+    "status": 200
+  },
+  "transport": "finch"
+}

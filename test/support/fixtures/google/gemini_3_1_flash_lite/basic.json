@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T16:18:03.543405Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3.1-flash-lite",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJIZWxsbyB3b3JsZCEifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7Im1heE91dHB1dFRva2VucyI6MjAwMCwidGVtcGVyYXR1cmUiOjAuMCwidGhpbmtpbmdDb25maWciOnsiaW5jbHVkZVRob3VnaHRzIjp0cnVlLCJ0aGlua2luZ0xldmVsIjoibG93In19fQ=="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -17,7 +16,7 @@
         }
       ],
       "generationConfig": {
-        "maxOutputTokens": 2000,
+        "maxOutputTokens": 5000,
         "temperature": 0.0,
         "thinkingConfig": {
           "includeThoughts": true,
@@ -26,97 +25,21 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "**My Response to \"Hello World!\"**\n\nOkay, so the user's input is a simple \"Hello world!\". Let's break this down. First, I recognize it as a standard greeting, a common starting point. I know it's often used as a test message or a friendly opening. My intent here is clear: acknowledge the greeting, be helpful, and keep things concise but open to further interaction. I don't want to overcomplicate things.\n\nNow, let's consider a few response options. I could go with the simple \"Hello! How can I help you today?\". That's straightforward and gets right to the point. Alternatively, there's a playful approach: \"Hello world! It's great to meet you. What's on your mind?\". It's a bit more engaging and a little more personable. Or, leaning into the programming aspect, I could try \"Hello! Ready to start coding or just saying hi?\". It acknowledges the programming context, if appropriate.\n\nUltimately, I lean toward the friendly and welcoming, but open-ended response. That approach invites further interaction and establishes a positive connection. It will suit any context, therefore, I shall proceed with the **'Hello! How can I help you today?'** response.\n\n\n",
-                "thought": true
-              },
-              {
-                "text": "Hello! It's great to meet you. How can I help you today?",
-                "thoughtSignature": "EvEFCu4FAQw51sf3MCfsIElAqCVVVk1RKVgs3VKLSFo8rk+X4oyuqNsSqyJoaOYPOHWXJ3Ii7DpA9LiLiO/UPHJaOhjh9kMO87+zFKBu/WjmA+9bAu4VR1/j3Z8Ivx85HFIL5lk+gXlrRVr1mx93Qq2kYXLsK0dibLjKmEdS1jLf1Sboqef1zTRwmwmTRPjO1uIt4HH9bvKwMuKE78U9UmqYb76q0Gh4Wwy9WmMt5AuwfSA2NdJYN/fcU9Uns7CevvVWFYOnEUxyhxI7zPIIXXjLSDdVWcpgHzg82SAVMmZt6Wi/+wMPqyTe0veEi+vmUs9hoBRt9kYUwosYpc2h19rEUO40/QKdSBeQfmvTaPbnqj9JKQraJhv6QD7DpOLvtVtns8p94cQprbtFYVUfQoQ5iZQ+evHwUCJp0cYXeNPxrD1DbSPw95B0j1ch7luJv0/m0vlbFYWe6WivAVkS3v92j2Raxo4JkqFzOh0KbDfRKfIXpAdLgBTlwSXWb6VfVl9IhVJmIafiTCa82LCxL8E6ctMQWuQF5+W6FXbeYHby883jjTxGYn+4qxnyVVZ/nVFg5TxbiiOSxsaE1kNFyYZRvAKkrzYzYz1QmB1vBM34mhU+G1Dfq9x7HE2ObHnHJb/nJfWZO8yGpcjqXxuXuKu91cLrZY1KZ6Hl2h2yIagusLoUfgI3hxxWXkHsb2mQ0yAClGSqR1WP2EjoWtzsU636Kf+euDBat/phQnB5/xAVv/fkAHYh5jhd7B4UybzciVzwC6NDIpJUZ1baaIxMg1tB8g6nokG+PHR4FGIn6UqxuZMPdt77UEgJn+4Ec+iBm7iLaq7khSlzSWf5mdTxTixtSChz3NsDjAOlYoC4di81X/yLIaqXSL01NYp/iH7r524wbEjuLJ1dP63CZAZxhXG75H2sUD3GBILeQ8fXw2Q88yO+HAQP+aAm86ogkB8hJZGsQkfsFCuask/s+w4BYGjV6stak+wDtiXsygNT9vnckYu6"
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3.1-flash-lite",
-      "responseId": "WTYaaqnaOrKc-8YPnLuh8Ac",
-      "usageMetadata": {
-        "candidatesTokenCount": 17,
-        "promptTokenCount": 4,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 4
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 194,
-        "totalTokenCount": 215
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Sat, 30 May 2026 00:59:08 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=3001"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      2281
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**My Thought Process on the Greeting**\\n\\nAs I parse the user's input—which is simply \\\"Hello world!\\\"—I immediately recognize it as a standard, universal greeting often employed for initial contact or as a system check. Given that my goal is to be both helpful and conversational, I determine that the best approach is to warmly acknowledge the greeting while leaving the floor open for whatever specific task, problem, or query they wish to bring to the table. I lean toward a concise, welcoming response (such as \\\"Hello! How can I help you today?\\\") that establishes a cooperative tone right from the start.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"text\": \"Hello! How can I help you today?\",\n            \"thoughtSignature\": \"ErwFCrkFAVjVB3vty6Zkahjz4VJehqb8eg6xukVdwOSqudmph6mKaVxWkWD5KycEy13cjb+Rf5F+F5LbAzuHBbUvgocg8ZgqtySzCfq4/C3g5qrY2HRs0DZchBxoUAfGAt+xAk4tWuivZagSmvkvO/gMnL2bv8lKbhAUbnH7e7GYlvPQzVELA30fdi0TInw0ii7cDbL9T7oh1vslPoOLK4ndHGxgn7BxB5xragZPV4IDK7olF3Y7rnvZrINzKBbdTXDr4xOpPbpm20JGZIJKCmzvPjFdp6TvwRAT1LNuKgmIZa2CG4p14wE5+Lp6KOUhE5K0qu+cSuKYSmkH+sOLwbT7Y8FO8760C5fQDHUQgI07wMwSWsLdP6B/rb8XbcXknD3CQ0kZQUnYd05KV8hwcdAvQ/b2CQs9oPhB7Rda03maH+2+DqAZVu1PkdSImbmTqwv9jp+pt7VXmjfroevrtJrQd+gk6SogAbRuRHFscVazVWxH+fTFhwXgQ+YewBwtIQVSBuDIUZOb+A9NgkIcL6V3J4Mbtcb4vd+XO0NNZ2bcct/j6FVkFh8TMd6xJ6P+FRsIyM/4L9xq4Op1VeEwvgJWNp9BiEzm0c64MEacmQWqK3azZbJEFX51Lf4XkuBsjrXlDxyGEAJAw2csLuDwhb9NgX8Bq7sMZjaJYZOKjib0uyP+eTTH4vUB1rjQGvc7BIBnIUa18AcuE9wCtubNpUFm8latpgCBvyWf8CE1ariXC7QyyhuoIpwCsbOg/DoUiaOYeHKIa0kYgP3D45WFySodPs7mcl4/Jlg1WYRM8/ATX+OZYn7vDrezd+ZVAQrDw6MrVmxNEWJqk+g6If851lU4yN3vJFxNkCvN5tVo4gLtuCPl3Nn/CQDMDY1GKvHsX+sFX/7YDPBIMXUaIOlo9Wpl0XYaTGHilqrSXCl5oQ==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 4,\n    \"candidatesTokenCount\": 9,\n    \"totalTokenCount\": 156,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 4\n      }\n    ],\n    \"thoughtsTokenCount\": 143,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-flash-lite\",\n  \"responseId\": \"Oa4ma7OAN_30jrEPyIOFkQ4\"\n}\n",
+    "sha256": "4daa87b58f0e66d4a4b6f65e1d7970fa1c23e483ec20fa682b2f650b176a0e84",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

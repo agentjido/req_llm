@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T15:45:23.217146Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.5",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "Calculate 12 * 7. Give the result and a short arithmetic check.",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.5",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 1.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      782
+    ],
+    "raw": "{\"id\":\"891bdf79-3034-9c1f-83eb-1d36ce9da286\",\"object\":\"chat.completion\",\"created\":1797695122,\"model\":\"grok-4.5\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"**84**\\n\\nCheck: 10×7 = 70, 2×7 = 14; 70 + 14 = 84.\",\"reasoning_content\":\"I will calculate 12 times 7 and provide a short arithmetic check.\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1267,\"completion_tokens\":31,\"total_tokens\":1349,\"prompt_tokens_details\":{\"text_tokens\":1267,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1152},\"completion_tokens_details\":{\"reasoning_tokens\":51,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":10676000},\"system_fingerprint\":\"fp_a39489019fa99b6e\",\"service_tier\":\"default\"}",
+    "sha256": "0a636f0edd60f4d2296fe0a18b63b758033a7bcc0db6e3484441bca79e7b6c17",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -37,9 +37,8 @@ defmodule ReqLLM.Test.Transcript do
 
   def schema, do: @schema
 
-  @sensitive_headers ~w(authorization x-api-key x-goog-api-key api-key cookie set-cookie anthropic-organization-id openai-organization)
   # Use exact matches to avoid false positives (e.g., max_tokens matching "token")
-  @sensitive_json_keys ~w(api_key apikey authorization access_token auth_token bearer_token)
+  @sensitive_json_keys ~w(api_key apikey authorization xi-api-key access_token auth_token bearer_token)
 
   @spec new(keyword()) :: t()
   def new(attrs), do: struct!(__MODULE__, attrs)
@@ -533,7 +532,7 @@ defmodule ReqLLM.Test.Transcript do
   defp sanitize_headers(headers) when is_list(headers) do
     for {k, v} <- headers do
       {k,
-       if(String.downcase(to_string(k)) in @sensitive_headers,
+       if(ReqLLM.Streaming.Fixtures.sensitive_header?(k),
          do: "[REDACTED:#{k}]",
          else: v
        )}

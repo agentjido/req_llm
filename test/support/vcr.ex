@@ -236,11 +236,15 @@ defmodule ReqLLM.Test.VCR do
 
   @doc false
   def replay_into_stream_server(path, pid, model, build) do
-    transcript = load!(path)
+    case load(path) do
+      {:ok, transcript} ->
+        with :ok <- verify_stream(transcript, model, build) do
+          {:ok, task} = feed(transcript, pid)
+          {:ok, task, Map.get(transcript.request, :canonical_json, %{})}
+        end
 
-    with :ok <- verify_stream(transcript, model, build) do
-      {:ok, task} = feed(transcript, pid)
-      {:ok, task, Map.get(transcript.request, :canonical_json, %{})}
+      {:error, _reason} ->
+        {:error, :invalid_fixture}
     end
   end
 

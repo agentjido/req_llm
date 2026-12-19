@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T16:20:17.702595Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3-flash-preview",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJIaSB0aGVyZSEifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7Im1heE91dHB1dFRva2VucyI6NTAwLCJ0ZW1wZXJhdHVyZSI6MC4wfX0="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -17,89 +16,26 @@
         }
       ],
       "generationConfig": {
-        "maxOutputTokens": 500,
+        "maxOutputTokens": 5000,
         "temperature": 0.0
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {},
-          "finishReason": "MAX_TOKENS",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3-flash-preview",
-      "responseId": "dA4aapKpEa3UjMcPhL_66As",
-      "usageMetadata": {
-        "promptTokenCount": 4,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 4
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 6,
-        "totalTokenCount": 10
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:08:52 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=512"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      1224
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"Hello! How can I help you today?\",\n            \"thoughtSignature\": \"Eq4DCqsDAVjVB3vh4VdHCZ/lu4OvAstdHFSyeQk36OsFrOZXJdQAcsRGX+gHLaBEuyq9cv57h0sCl9uKTVTEIFV4Z3n5BCTh6JDRqMVMlW3P013qeqWW3iMad5pNcZCkyTA+52+ar5k6SUTDSBdPyuf/eYfw7N/4fFVgw4el8M+hL007ZDjpH+rIg+tXW6LTrk2uSMw/ZljIjGmibJj7VQ/4l0QREpz1HtuRuMRwLFSDJb/8qhEYiAhyM6wrwxgLq9Rf29SnwW07C8+/nMVuYETMMebw/1pxCdA9D4DdogcgYCFszkHegr2AOIR6f2cCRKFNxi2zsU8Oc32DGgAQcx/nnf0KPdC6DxqF44hgbJ8Pj/tZqonJwxtDHVMu+q7kyuaIFZwdcVGFle/nHN0XWEnlEM1hALZxHs03yDdXrUYbQGiT2qHKXILsDu+398f61qHbezaJeMprMJb4L5Ygwk8H/AtYNI6b4UT7kcGDMqD6uQ02lgYVrqpHMr2s76/yOS+xLgALJkux5oFqaM7UTty578M8huwxQWUVs/FExEwDkmuMiRZoMdYh3R2nE7zfWQ==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 4,\n    \"candidatesTokenCount\": 9,\n    \"totalTokenCount\": 89,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 4\n      }\n    ],\n    \"thoughtsTokenCount\": 76,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3-flash-preview\",\n  \"responseId\": \"wK4ma8eIMsu8jrEP9oLamQk\"\n}\n",
+    "sha256": "58147cae2849dc4693a600dce71bd03d162d8e82a6f2e264a53708431f436d2f",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T16:21:01.652308Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3-flash-preview",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJIZWxsbyB3b3JsZCEifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7Im1heE91dHB1dFRva2VucyI6MjAwMCwidGVtcGVyYXR1cmUiOjAuMCwidGhpbmtpbmdDb25maWciOnsiaW5jbHVkZVRob3VnaHRzIjp0cnVlLCJ0aGlua2luZ0xldmVsIjoibG93In19fQ=="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -17,7 +16,7 @@
         }
       ],
       "generationConfig": {
-        "maxOutputTokens": 2000,
+        "maxOutputTokens": 5000,
         "temperature": 0.0,
         "thinkingConfig": {
           "includeThoughts": true,
@@ -26,97 +25,21 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "**My Initial Response to the User's Input**\n\nOkay, so the user started with \"Hello world!\". Ah, the ubiquitous \"Hello, World!\" It's practically etched into the DNA of programming introductions. Right, so the goal here is to be friendly, welcoming, and helpful. No surprises there. Now, let's consider the options for my response. Option 1, the simple greeting, is always a safe bet: \"Hello! How can I help you today?\". Very direct, to the point, and professional. Good for initial interactions. Then there's Option 2: a bit more playful, programmer-themed \"Hello! Ready to write some code?\". I quite like this; it establishes a connection and sets a collaborative tone. Might be appealing. Finally, there's the more informative Option 3: \"Hello! I am an AI assistant...\". This feels a little more formal, like an introduction of my purpose right away. I'll need to gauge the context before I make a final choice. I am leaning towards the playful one, it resonates with me.\n\n\n",
-                "thought": true
-              },
-              {
-                "text": "Hello! It's great to meet you. How can I help you today?",
-                "thoughtSignature": "ErIDCq8DAQw51scoiE6Um3VS2HxfwEuzaF2EhJRS+HdrYG5eVMHTk1ClubmT+ePfi3RIwQd+RIyVeMS5QMp40cocuW8ZfvPCRurawFymzeiLlWJSIhfF1uWVqPk2jKHFPnr39Ib8ZJqSudvxQ9hZ+YEC3CCCEhV0YhYuiZ7CVDesErFBwBdFMJlnqcTOi8pTd9RFarFjaIYYQZyLoOkbHASt4rj8tc9GLHOUKqLWdZ9QLfhqO2GhVGdtVHkb9dsJAtfkuPxFUgDDvrKv0EkIGElam4K1vqN6huCRCL0q9rwhmNz70Z6H2ibbDq5Y8GWiFsBBoUv/88wagC1U9nDwPiYkl1IND3QHRiTRTNAmF0aRSLKLJ4NuavhCjDkrCKFsSmON0tCVveC5iGVcX8ecexqa099b4DVHLHU/T87Z8UhEYWQtfswh5bEJRwZ27EhMYHGrVbG+CMx1bWTJ+nZH7x2hG2sHHRxPeAqTOEAQy51avxWROdMnK3l5/HUmggYagIzUleNrJGhu0kUGTh5ClrnIQ+tznlPTXmJX15OOif7c1vX7o/tPQAX5xCSYUPFcMBKxqWc="
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3-flash-preview",
-      "responseId": "SzYaasTnFe2Z-8YPqeOA-A4",
-      "usageMetadata": {
-        "candidatesTokenCount": 17,
-        "promptTokenCount": 4,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 4
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 96,
-        "totalTokenCount": 117
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Sat, 30 May 2026 00:58:53 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=2365"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      1885
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**Acknowledging and Responding to the Greeting**\\n\\nWhen the user greeted me with the classic \\\"Hello world!\\\", I immediately recognized it as the quintessential programming test and standard introductory phrase. My thought process centered on adopting a warm, approachable persona, ensuring I respond in a way that is both friendly and genuinely helpful. To execute this, I formulated a simple two-step plan: first, warmly acknowledge the greeting to establish a positive rapport, and second, proactively offer my assistance to facilitate whatever technical or general tasks the user wishes to tackle next.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"text\": \"Hello! It's great to meet you. How can I help you today?\",\n            \"thoughtSignature\": \"EocDCoQDAVjVB3sr/O5zD7Fgc4T4HfWY0CmduPS2hwvZo63s/agy2QaZ/UlD/a8Hmr07H/SEd/uTXAnrlXbZHZqwrQQq47Q217qOccyHlIp7fFrKrLCbq+sra8SNHBgCwPZvrmGLxV9sR+GkxLdTf/VrOlhUuUnyfYLfkhDrgNZ6vCJHxWE8FQp36OfLyoGJz7nbVU34QwxR0E9LpnSvpZF8bWqZg6CzxniqGGgO93jkEHurPIoqiUCVkkwv9RmXMmOmo3eCO0fDV6/1ftPHGBASufIPjo2F/my70uBhUkbbZB3x3IPNute6D9JivBMeYbLuQjFqbQ45COGhdDcvph2vZ8U0qzY6ezAGRTnNQ3MsKsToDn/liNxo0XEfh1nxCBfEnnsiXEb+G4hoFLuOeypa0GY0DgSVMFonAvQud+S1gnYwxVIyNQDWUx8WA6DxCfGkD23/sBk+kFcLNTo9+jFj75QLmltgtf8r7YKXkGfpAbMCb/rDNETYyk0r37X8bJ1ujgKFucVBug==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 4,\n    \"candidatesTokenCount\": 17,\n    \"totalTokenCount\": 74,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 4\n      }\n    ],\n    \"thoughtsTokenCount\": 53,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3-flash-preview\",\n  \"responseId\": \"664ma6P3IvPL-8YPuZzDqAI\"\n}\n",
+    "sha256": "39e91b5d001ba2c1faeabc61bb3846118aefd3a451753351108428124632a0d0",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

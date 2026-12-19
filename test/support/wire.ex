@@ -9,7 +9,8 @@ defmodule ReqLLM.Test.Wire do
   @format "reqllm-wire-2"
   @request_headers ~w(content-type anthropic-version anthropic-beta openai-beta)
   @response_headers ~w(content-type retry-after)
-  @private ~r/(?:\b(?:sk-(?:ant-|or-|proj-)|AIza)[A-Za-z0-9_-]{12,}|bearer\s+\S+|[?&](?:key|api[_-]?key|token|x-amz-signature|signature|sig|access_token)=|"(?:authorization|api[_-]?key|x-api-key|access_token|client_secret|cookie|set-cookie)"\s*:)/i
+  @key_pattern ~r/(?<![A-Za-z0-9_\/-])(?:(?:sk-(?:ant-|or-|proj-)|AIza)[A-Za-z0-9_-]{12,}|(?:sk_|xai-)[A-Za-z0-9_-]{24,})/
+  @private ~r/(?:bearer\s+\S+|[?&](?:key|api[_-]?key|xi-api-key|token|x-amz-signature|signature|sig|access_token)=|"(?:authorization|api[_-]?key|xi?-api-key|access_token|client_secret|cookie|set-cookie)"\s*:)/i
 
   def enabled? do
     System.get_env("REQ_LLM_FIXTURE_FORMAT") == "wire" and
@@ -62,7 +63,9 @@ defmodule ReqLLM.Test.Wire do
   def digest(bytes), do: Base.encode16(:crypto.hash(:sha256, bytes), case: :lower)
 
   defp safe!(bytes) do
-    if Regex.match?(@private, bytes), do: raise("Refusing sensitive fixture content")
+    if Regex.match?(@key_pattern, bytes) or Regex.match?(@private, bytes),
+      do: raise("Refusing sensitive fixture content")
+
     :ok
   end
 
@@ -114,6 +117,20 @@ defmodule ReqLLM.Test.Wire do
     end
   end
 
+  defp response_headers("xai", headers) do
+    selected = select(headers, @response_headers)
+
+    case select(headers, ["x-watermark"]) do
+      %{"x-watermark" => value} when value in ["true", "false"] ->
+        Map.put(selected, "x-watermark", value)
+
+      _ ->
+        selected
+    end
+  end
+
+  defp response_headers(_, headers), do: select(headers, @response_headers)
+
   def http(spec, request, status, headers, chunks, stream?, at \\ DateTime.utc_now()) do
     [provider, _] = String.split(spec, ":", parts: 2)
 
@@ -126,7 +143,7 @@ defmodule ReqLLM.Test.Wire do
     response =
       Map.merge(payload(body), %{
         "status" => status,
-        "headers" => select(headers, @response_headers),
+        "headers" => response_headers(provider, headers),
         "lengths" => Enum.map(chunks, &byte_size/1)
       })
 
@@ -159,7 +176,7 @@ defmodule ReqLLM.Test.Wire do
     {:ok, time, _} = DateTime.from_iso8601(doc["captured_at"])
     body = bytes!(res)
     %{"headers" => headers, "status" => status, "lengths" => lengths} = res
-    true = status in 100..599 and headers == select(headers, @response_headers)
+    true = status in 100..599 and headers == response_headers(provider, headers)
     true = req["headers"] == select(req["headers"], @request_headers)
     safe!(Jason.encode!(req))
     stream? = transport == "finch"
@@ -175,6 +192,8 @@ defmodule ReqLLM.Test.Wire do
 
     if rest != "", do: raise("Incomplete fixture chunk index")
     if stream? and provider == "anthropic", do: complete_messages!(body)
+    if stream? and provider in ["openai", "xai"], do: complete_openai!(req["url"], body)
+    if stream? and provider == "google", do: complete_gemini!(req["url"], body)
     headers = Map.to_list(headers)
 
     Transcript.new(
@@ -192,12 +211,78 @@ defmodule ReqLLM.Test.Wire do
     )
   end
 
+  defp complete_gemini!(url, body) do
+    if String.ends_with?(URI.parse(url).path || "", ":streamGenerateContent") do
+      events = ReqLLM.Streaming.SSE.parse_sse_binary(body)
+
+      complete? =
+        Enum.reduce_while(events, false, fn
+          %{data: %{"error" => _}}, _ ->
+            {:halt, false}
+
+          %{data: %{"candidates" => [_ | _] = candidates}}, _ ->
+            {:cont,
+             Enum.all?(
+               candidates,
+               &match?(%{"finishReason" => s} when is_binary(s) and s != "", &1)
+             )}
+
+          %{data: %{"usageMetadata" => _}}, finished ->
+            {:cont, finished}
+
+          _, _ ->
+            {:halt, false}
+        end)
+
+      unless complete?, do: raise("Incomplete Gemini stream")
+    end
+  end
+
+  defp complete_openai!(url, body) do
+    path = URI.parse(url).path || ""
+    events = ReqLLM.Streaming.SSE.parse_sse_binary(body)
+
+    complete? =
+      cond do
+        String.ends_with?(path, "/chat/completions") ->
+          Enum.any?(events, &match?(%{data: %{"choices" => _}}, &1)) and
+            match?(%{data: "[DONE]"}, List.last(events))
+
+        String.ends_with?(path, "/responses") ->
+          match?([%{data: %{"type" => "response.created"}} | _], events) and
+            match?(
+              %{data: %{"type" => t}} when t in ["response.completed", "response.incomplete"],
+              List.last(events)
+            )
+
+        true ->
+          true
+      end
+
+    if not complete? or Enum.any?(events, &openai_error?/1), do: raise("Incomplete OpenAI stream")
+  end
+
+  defp openai_error?(%{data: %{"error" => error}}) when not is_nil(error), do: true
+  defp openai_error?(%{data: %{"type" => type}}), do: type in ["error", "response.failed"]
+  defp openai_error?(_), do: false
+
   defp complete_messages!(body) do
-    case List.last(ReqLLM.Streaming.SSE.parse_sse_binary(body)) do
-      %{data: %{"type" => "message_stop"}} -> :ok
+    events = ReqLLM.Streaming.SSE.parse_sse_binary(body)
+
+    with [%{data: %{"type" => "message_start"}} | rest] <- events,
+         %{data: %{"type" => "message_stop"}} <- List.last(rest),
+         true <- Enum.any?(rest, &stop_reason?/1),
+         false <- Enum.any?(rest, &match?(%{data: %{"type" => "error"}}, &1)) do
+      :ok
+    else
       _ -> raise "Incomplete Anthropic stream"
     end
   end
+
+  defp stop_reason?(%{data: %{"type" => "message_delta", "delta" => %{"stop_reason" => reason}}}),
+    do: is_binary(reason) and reason != ""
+
+  defp stop_reason?(_), do: false
 
   def verify!(t, spec, req, streaming?) do
     case verify(t, spec, req, streaming?) do

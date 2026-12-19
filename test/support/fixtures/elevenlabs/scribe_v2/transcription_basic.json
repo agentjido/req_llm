@@ -1,0 +1,28 @@
+{
+  "captured_at": "2026-12-19T15:59:43.477127Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "elevenlabs:scribe_v2",
+  "provider": "elevenlabs",
+  "request": {
+    "canonical_json": {
+      "multipart_sha256": "3c6972c11609781609f243e709004fbecb3b48c64be3e7a6486e67c24e904793"
+    },
+    "headers": {
+      "content-type": "multipart/form-data"
+    },
+    "method": "POST",
+    "url": "https://api.elevenlabs.io/v1/speech-to-text"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      359
+    ],
+    "raw": "{\"language_code\":\"eng\",\"language_probability\":1.0,\"text\":\"Hello world\",\"words\":[{\"text\":\"Hello\",\"start\":0.06,\"end\":0.3,\"type\":\"word\",\"logprob\":0.0},{\"text\":\" \",\"start\":0.3,\"end\":0.42,\"type\":\"spacing\",\"logprob\":-0.48},{\"text\":\"world\",\"start\":0.42,\"end\":0.78,\"type\":\"word\",\"logprob\":-0.48}],\"transcription_id\":\"VmQZGE83tDUib2M72Bc1\",\"audio_duration_secs\":0.848}",
+    "sha256": "b54e7732bcdf2f42a4e7693d9cff03c88b262c6b240cc02abe6e10fd45617b17",
+    "status": 200
+  },
+  "transport": "req"
+}

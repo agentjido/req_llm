@@ -1,0 +1,69 @@
+{
+  "captured_at": "2026-12-19T16:24:55.479285Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-helium",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'."
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000
+      },
+      "tools": [
+        {
+          "functionDeclarations": [
+            {
+              "description": "Add two integers",
+              "name": "add",
+              "parametersJsonSchema": {
+                "properties": {
+                  "a": {
+                    "type": "integer"
+                  },
+                  "b": {
+                    "type": "integer"
+                  }
+                },
+                "propertyOrdering": [
+                  "a",
+                  "b"
+                ],
+                "required": [
+                  "a",
+                  "b"
+                ],
+                "type": "object"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1404
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"functionCall\": {\n              \"name\": \"add\",\n              \"args\": {\n                \"a\": 2,\n                \"b\": 3\n              },\n              \"id\": \"call_17965719690104247231\"\n            },\n            \"thoughtSignature\": \"EsYCCsMCAVjVB3s3ziXbKM5zBwMXc7Bgthy6i3Hx18h6IlsBVOKC1AKj9GquS/8Z7olOpaQtOo4kgXt3D65gVUjePBJ7YQb9JPtVgm8ieOS/jc01pwVKwps4IPcHY9wPmSxbn8XnQSFrZOvt1f1exmN1e+lWc/Zkh1AftUjuraIo+QKXgtGImCPVyKkL8vK2/wf9prSRy4sIMWMvR0hdJ8gtPuI5nSqjHsMdkyGrVt7czDqtmwm6XA6/lSOodBbvb5DJD/J3UqJFS07oVus32nXHj2dFSPeXrAQ+lzgOZVFY5AAa/4boD5MiuVe0RKSuRap7w2DviSVdfEukueN+I7nbBey9uxDrbnKYoh3h89QEUeocK6Sc5HShD8ndrARfxMPXUUOAF962T1YZcYm9ixGxehETRpOY0tk8xpt8bheBEvhU95OT31s=\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0,\n      \"finishMessage\": \"Model generated function call(s).\"\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 119,\n    \"candidatesTokenCount\": 19,\n    \"totalTokenCount\": 189,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 119\n      }\n    ],\n    \"candidatesTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 19\n      }\n    ],\n    \"thoughtsTokenCount\": 51,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-helium\",\n  \"responseId\": \"068ma971EsnOjMcP_cL92AY\"\n}\n",
+    "sha256": "035f4efa6cd95d092f82d0cacf47d48f122ed0c33d5f68e728ca141a90a4f58e",
+    "status": 200
+  },
+  "transport": "req"
+}

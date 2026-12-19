@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T16:20:13.380053Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.5-flash-lite",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Respond with a single word 'Hi'."
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      807
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"Hi\",\n            \"thoughtSignature\": \"EqMBCqABAVjVB3sYCFlTd0q28Xecc5eg3PG1mEROWHpxYaKFDwy1Un1AgGfO99kIqXMEo6bKTpm7csMdlhNa2Onw2j86DWTecF98cJjhLBC7rQp8djHhrft+tT6zbK9NemfrgDUTfJu7clnMNh2pDssKhF6TNhS/7e1nmTM0efNcOYNTRCs83VmEYkkBjHw++Z4F2EBsOEbGOWk2pJt6XqUoKyBVxQ==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 9,\n    \"candidatesTokenCount\": 1,\n    \"totalTokenCount\": 10,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 9\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.5-flash-lite\",\n  \"responseId\": \"uq4ma4yFC7Oc_uMPtpOHoAk\"\n}\n",
+    "sha256": "db918e369442c93b85513f40cbd8879f176edb9d4c4fa5f11f168769b2d56235",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,0 +1,48 @@
+{
+  "captured_at": "2026-12-19T15:45:26.580815Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.5",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        },
+        {
+          "content": "Hi",
+          "reasoning_content": "The user requested a single-word response: \"Hi\".",
+          "role": "assistant"
+        },
+        {
+          "content": "Hi again",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.5",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      744
+    ],
+    "raw": "{\"id\":\"3c72863a-5613-904f-a7f7-3c550879dc7c\",\"object\":\"chat.completion\",\"created\":1797695125,\"model\":\"grok-4.5\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hi!\",\"reasoning_content\":\"The user said \\\"Hi again\\\". I previously responded with a single word \\\"Hi\\\".\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1312,\"completion_tokens\":2,\"total_tokens\":1426,\"prompt_tokens_details\":{\"text_tokens\":1312,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1280},\"completion_tokens_details\":{\"reasoning_tokens\":112,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":11320000},\"system_fingerprint\":\"fp_a39489019fa99b6e\",\"service_tier\":\"default\"}",
+    "sha256": "e951bfec7119dd3bc6ce923f04f271d019213016aaee3567779a730bba3abd8d",
+    "status": 200
+  },
+  "transport": "req"
+}

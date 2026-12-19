@@ -69,6 +69,11 @@ mix test test/coverage/openai/speech_test.exs --exclude fixture_reuse
 The `fixture_reuse` tests read the same recording with different return
 options. Run them during replay. Check the number of tests that ran.
 
+For Google embeddings, select `--only scenario:embed_basic --only scenario:embed_batch`
+when you record. Use `--include integration` during replay to test usage with
+the same recording. If you use this flag during recording, ExUnit can run the
+usage test and try to write the same file twice.
+
 ```bash
 REQ_LLM_MODELS=openai:tts-1 REQ_LLM_FIXTURES_MODE=replay \
 REQ_LLM_FIXTURE_REPLAY_ROOT="$stage" \
@@ -87,6 +92,10 @@ A passing chat test gives no evidence for other operations.
 | `test/coverage/openai/speech_test.exs` | Binary audio response, stored once as Base64 |
 | `test/coverage/openai/transcription_test.exs` | Multipart request digest and transcription response |
 | `test/coverage/openai/embedding_test.exs` | Single and batch responses, including usage when available |
+| `test/coverage/google/comprehensive_test.exs` | Gemini JSON responses and SSE chunks. Use `--include integration` for the two conversation turns. |
+| `test/coverage/google/embedding_test.exs` | Single and batch vectors with provider usage when available |
+| `test/coverage/google/evaluation_test.exs` | Gemini Decisions answers, image input, and token counts |
+| `test/coverage/openai/evaluation_test.exs` | OpenAI Decisions answers for text, structured data, and an image |
 | `test/coverage/openrouter/evaluation_test.exs` | Jev decision and probability |
 | `test/coverage/minimax/video_generation_test.exs` | Submission and ordered polls through completion. A placeholder replaces the signed media URL. No media download is required. |
 | `test/req_llm/test/wire_test.exs` | Offline HTTP, SSE, WebSocket, unsigned HTTP/2 frames, and in-process stream checks |
@@ -97,6 +106,21 @@ boundary may change. The file bytes and form fields must still match.
 A recording keeps response IDs, timestamps, and hashes as received. Compare
 the result of the operation across runs. The SHA-256 digest checks each saved
 payload for changes. It can differ between two valid recordings.
+
+Some older fixtures have separate request fields. `body.b64` keeps
+the original stored request. `canonical_json` specifies what the current
+encoder must send. The legacy tool tests expect the signature from the
+first response and the declared parameter order. Gemini 3 grounding tests
+omit the obsolete candidate count. Grok 4 and Grok 3 Mini pass the tool
+result in `content` and omit the duplicate `metadata.tool_output` field.
+These changes preserve the original request bytes and responses. A new
+live recording is necessary to confirm that a provider accepts the updated request.
+
+The offline wire tests parse every fixture file. They check the model path,
+payload digest and chunk sizes of raw recordings. Gemini content streams
+must include a finish reason. A usage event can follow the final candidate.
+The video tests use the same model selection, sampling and exclusions as
+the other coverage tests.
 
 Finch replay restores the recorded chunk boundaries. Responses WebSocket
 replay compares client JSON and sends the original server text messages

@@ -1,12 +1,11 @@
 {
+  "captured_at": "2026-12-19T15:45:39.047266Z",
+  "format": "reqllm-wire-2",
   "model_spec": "xai:grok-4.3",
   "provider": "xai",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfY29tcGxldGlvbl90b2tlbnMiOjEwMjQsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiUmVzcG9uZCB3aXRoIGEgc2luZ2xlIHdvcmQgJ0hpJy4iLCJyb2xlIjoidXNlciJ9LHsiY29udGVudCI6IkhpIiwicmVhc29uaW5nX2NvbnRlbnQiOiJUaGUgdXNlciBzYWlkOiBcIlJlc3BvbmQgd2l0aCBhIHNpbmdsZSB3b3JkICdIaScuXCJcbiIsInJvbGUiOiJhc3Npc3RhbnQifSx7ImNvbnRlbnQiOiJIaSBhZ2FpbiIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6Imdyb2stNC4zIiwic2VlZCI6NDIsInN0cmVhbSI6ZmFsc2UsInRlbXBlcmF0dXJlIjowLjB9"
-    },
     "canonical_json": {
-      "max_completion_tokens": 1024,
+      "max_completion_tokens": 5000,
       "messages": [
         {
           "content": "Respond with a single word 'Hi'.",
@@ -14,7 +13,7 @@
         },
         {
           "content": "Hi",
-          "reasoning_content": "The user said: \"Respond with a single word 'Hi'.\"\n",
+          "reasoning_content": "The user requested a single-word response: \"Hi\".",
           "role": "assistant"
         },
         {
@@ -28,129 +27,22 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.x.ai/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "message": {
-            "content": "Hi",
-            "reasoning_content": "The user said \"Hi again\". Previously, they asked me to respond with a single word 'Hi', and I did.\n",
-            "refusal": null,
-            "role": "assistant"
-          }
-        }
-      ],
-      "created": 1780095564,
-      "id": "f2edc945-0db6-965e-aee7-3ecfb49208f7",
-      "model": "grok-4.3",
-      "object": "chat.completion",
-      "system_fingerprint": "fp_eb3c003fc66c14ed",
-      "usage": {
-        "completion_tokens": 1,
-        "completion_tokens_details": {
-          "accepted_prediction_tokens": 0,
-          "audio_tokens": 0,
-          "reasoning_tokens": 175,
-          "rejected_prediction_tokens": 0
-        },
-        "cost_in_usd_ticks": 7143500,
-        "num_sources_used": 0,
-        "prompt_tokens": 327,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cached_tokens": 128,
-          "image_tokens": 0,
-          "text_tokens": 327
-        },
-        "total_tokens": 503
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "*"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a0391bf96e3273db-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:59:25 GMT"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000"
-      ],
-      "traceparent": [
-        "00-1d82ec46db8991bc630a17da5cacfc92-8fe6995b00025f6d-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "origin, access-control-request-method, access-control-request-headers"
-      ],
-      "x-metrics-e2e-ms": [
-        "1782.4"
-      ],
-      "x-metrics-mean-itl-ms": [
-        "8.6"
-      ],
-      "x-metrics-ttft-ms": [
-        "163.8"
-      ],
-      "x-ratelimit-limit-requests": [
-        "1800"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "10000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "1788"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "9993686"
-      ],
-      "x-request-id": [
-        "f2edc945-0db6-965e-aee7-3ecfb49208f7"
-      ],
-      "x-zero-data-retention": [
-        "false"
-      ]
+      "content-type": "application/json",
+      "x-watermark": "false"
     },
+    "lengths": [
+      716
+    ],
+    "raw": "{\"id\":\"e81c91c1-e0ab-9ab9-bfa3-ec949d6e24a5\",\"object\":\"chat.completion\",\"created\":1797695136,\"model\":\"grok-4.3\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hi again!\",\"reasoning_content\":\"The user is continuing the previous interaction.\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":365,\"completion_tokens\":3,\"total_tokens\":584,\"prompt_tokens_details\":{\"text_tokens\":365,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":128},\"completion_tokens_details\":{\"reasoning_tokens\":216,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":8693500},\"system_fingerprint\":\"fp_eb3c003fc66c14ed\",\"service_tier\":\"default\"}",
+    "sha256": "5096a25d64d3d29e69a64637f4ed27aa4215c7dcb7e9381e4f3c2aea18da7fd6",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

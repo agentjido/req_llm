@@ -1954,6 +1954,9 @@ defmodule ReqLLM.Providers.Google do
   end
 
   @doc false
+  def supports_sampling?(%LLMDB.Model{} = model), do: not modern_gemini_parameters?(model)
+
+  @doc false
   def supports_xhigh_thinking?(%LLMDB.Model{} = model) do
     case supported_thinking_levels(model) do
       [] -> not known_pre_gemini_4?(model)

@@ -1,0 +1,104 @@
+{
+  "captured_at": "2026-12-19T15:03:08.483174Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-audio-1.5",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "audio": {
+        "format": "pcm16",
+        "voice": "alloy"
+      },
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "modalities": [
+        "text",
+        "audio"
+      ],
+      "model": "gpt-audio-1.5",
+      "seed": 42,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.7,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "age",
+                "name",
+                "occupation"
+              ],
+              "type": "object"
+            },
+            "strict": true
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "lengths": [
+      27,
+      446,
+      690,
+      690,
+      690,
+      690,
+      690,
+      690,
+      27,
+      663,
+      690,
+      690,
+      690,
+      27,
+      759,
+      14
+    ],
+    "raw": "data: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"call_VqCvRcIsCuvYJnDCux4CoU0b\",\"type\":\"function\",\"function\":{\"name\":\"structured_output\",\"arguments\":\"\"}}],\"refusal\":null},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"IPp00I1\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"cQRQBeR\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"name\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"2xvabq\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"jNKb8Yq\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" \\\"\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"nXPB7ZK\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"Alex\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"UCLuBS\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" Johnson\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"eR\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\",\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"f49qBWw\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" \\\"\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"AaEd4Et\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"age\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"gsY3J9J\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"3MMpZAh\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" \"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"RgomFPuD2\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"29\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"8HXEcP2F\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\",\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"LwMgTYe08\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" \\\"\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"DCbPC4y\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"occupation\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"FklaRWs\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" \\\"\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"PWOv4ci\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"Software\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"2X\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" Engineer\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"e\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"}\"}}]},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"xUIRWbl\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"usage\":null,\"obfuscation\":\"yc9j4f5V\"}\n\ndata: {\"id\":\"chatcmpl-EwqFftxngEQLLAqFzOQsGZBFls7ew\",\"object\":\"chat.completion.chunk\",\"created\":1797692587,\"model\":\"gpt-audio-1.5\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_9d55025f37\",\"choices\":[],\"usage\":{\"prompt_tokens\":83,\"completion_tokens\":20,\"total_tokens\":103,\"prompt_tokens_details\":{\"cached_tokens\":0,\"audio_tokens\":0,\"text_tokens\":83,\"image_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0,\"text_tokens\":20}},\"obfuscation\":\"jYbBdfelPUB8pft\"}\n\ndata: [DONE]\n\n",
+    "sha256": "b735f297c1a50f99350333f6cd11e5b1f3d6806e0dd680584feef8eeb63208b6",
+    "status": 200
+  },
+  "transport": "finch"
+}

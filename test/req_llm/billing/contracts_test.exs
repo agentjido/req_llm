@@ -149,7 +149,10 @@ defmodule ReqLLM.Billing.ContractsTest do
     Run.append!(dir, "raw.jsonl", attempt, %{
       "kind" => "request",
       "body" => %{"api_key" => "secret", "input_tokens" => false},
-      "headers" => %{"X-Goog-Api-Key" => ["google-auth-secret"]}
+      "headers" => %{
+        "X-Goog-Api-Key" => ["google-auth-secret"],
+        "Xi-Api-Key" => ["private-voice-test-secret"]
+      }
     })
 
     assert_raise ArgumentError, fn -> Run.reserve!(dir, %{}, 1) end
@@ -157,6 +160,7 @@ defmodule ReqLLM.Billing.ContractsTest do
     assert row["body"]["api_key"] == "[REDACTED]"
     assert row["body"]["input_tokens"] == false
     assert row["headers"]["X-Goog-Api-Key"] == "[REDACTED]"
+    assert row["headers"]["Xi-Api-Key"] == "[REDACTED]"
     refute File.read!(Path.join(dir, "raw.jsonl")) =~ "google-auth-secret"
     assert_raise ArgumentError, fn -> Run.create!(dir, []) end
   end

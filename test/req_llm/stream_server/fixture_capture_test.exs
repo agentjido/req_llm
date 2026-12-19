@@ -61,6 +61,33 @@ defmodule ReqLLM.StreamServer.FixtureCaptureTest do
       assert canonical_json == %{}
     end
 
+    test "records the final SSE frame when it arrives after OpenAI usage" do
+      server =
+        start_server(
+          provider_mod: ReqLLM.Providers.OpenAI,
+          model: ReqLLM.model!("openai:chat-latest"),
+          fixture_path: "test/fixture.json",
+          fixture_backend: __MODULE__.Backend
+        )
+
+      StreamServer.set_fixture_context(
+        server,
+        %{url: "https://api.openai.com/v1/chat/completions"},
+        %{}
+      )
+
+      usage =
+        ~s(data: {"choices":[],"usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}}\n\n)
+
+      done = "data: [DONE]\n\n"
+
+      StreamServer.http_event(server, {:data, usage})
+      StreamServer.http_event(server, {:data, done})
+      StreamServer.http_event(server, :done)
+
+      assert [{_, _, _, _, [^usage, ^done]}] = Agent.get(:fixture_calls, & &1)
+    end
+
     test "fixture_path set but no http_context does not save" do
       server =
         start_server(fixture_path: "test/fixture.json", fixture_backend: __MODULE__.Backend)

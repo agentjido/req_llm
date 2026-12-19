@@ -1,0 +1,96 @@
+{
+  "captured_at": "2026-12-19T15:46:05.701055Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.6",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "What's the weather like in Paris, France?",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.6",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                },
+                "unit": {
+                  "enum": [
+                    "celsius",
+                    "fahrenheit"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Tell a funny joke",
+            "name": "tell_joke",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "topic": {
+                  "description": "Topic for the joke",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Get the current time",
+            "name": "get_time",
+            "parameters": {
+              "properties": {},
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      904
+    ],
+    "raw": "{\"id\":\"0e6ad092-59cf-9138-ba24-56e925ca7d7b\",\"object\":\"chat.completion\",\"created\":1797695164,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"Checking the current weather in Paris, France.\",\"tool_calls\":[{\"id\":\"call-1ca1a3a9-a2a4-4d04-9a4e-13bca178614a-0\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"location\\\":\\\"Paris, France\\\",\\\"unit\\\":\\\"celsius\\\"}\"},\"type\":\"function\"}],\"refusal\":null},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":1449,\"completion_tokens\":18,\"total_tokens\":1556,\"prompt_tokens_details\":{\"text_tokens\":1449,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1408},\"completion_tokens_details\":{\"reasoning_tokens\":89,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":14280000},\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}",
+    "sha256": "8dabf98573396445529ddbf96f991c10d044bfd73dd426a6226db012ff5da3de",
+    "status": 200
+  },
+  "transport": "req"
+}

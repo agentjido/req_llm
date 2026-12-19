@@ -1,0 +1,90 @@
+{
+  "captured_at": "2026-12-19T14:57:52.157501Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5.5-pro",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Generate a software engineer profile",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 5000,
+      "model": "gpt-5.5-pro",
+      "reasoning": {
+        "effort": "high"
+      },
+      "stream": true,
+      "tool_choice": {
+        "name": "structured_output",
+        "type": "function"
+      },
+      "tools": [
+        {
+          "description": "Generate structured output matching the provided schema",
+          "name": "structured_output",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "age": {
+                "description": "Person's age in years",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "name": {
+                "description": "Person's full name",
+                "type": "string"
+              },
+              "occupation": {
+                "description": "Person's job or profession",
+                "type": "string"
+              }
+            },
+            "required": [
+              "age",
+              "name",
+              "occupation"
+            ],
+            "type": "object"
+          },
+          "strict": true,
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "lengths": [
+      1441,
+      353,
+      1748,
+      624,
+      292,
+      385,
+      27,
+      2249
+    ],
+    "raw": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_04658e3032cce41c006b269b6c303887d1afc3dc60074fdb4e\",\"object\":\"response\",\"created_at\":1797692268,\"status\":\"in_progress\",\"access_programs\":null,\"background\":false,\"completed_at\":null,\"error\":null,\"frequency_penalty\":0.0,\"image\":{\"context_compression\":\"disabled\"},\"incomplete_details\":null,\"input_transformations\":[],\"instructions\":null,\"max_output_tokens\":5000,\"max_tool_calls\":null,\"model\":\"gpt-5.5-pro-2026-04-23\",\"moderation\":null,\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0.0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"reasoning\":{\"context\":\"current_turn\",\"effort\":\"high\",\"mode\":\"pro\",\"summary\":null},\"safety_identifier\":null,\"service_tier\":\"auto\",\"store\":true,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"tool_choice\":{\"type\":\"function\",\"name\":\"structured_output\"},\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"input_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"output_tokens\":0,\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"total_tokens\":0},\"web_search\":{\"num_requests\":0}},\"tools\":[{\"type\":\"function\",\"description\":\"Generate structured output matching the provided schema\",\"name\":\"structured_output\",\"output_schema\":null,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"name\":{\"description\":\"Person's full name\",\"type\":\"string\"},\"age\":{\"description\":\"Person's age in years\",\"minimum\":1,\"type\":\"integer\"},\"occupation\":{\"description\":\"Person's job or profession\",\"type\":\"string\"}},\"required\":[\"age\",\"name\",\"occupation\"],\"type\":\"object\"},\"strict\":true}],\"top_logprobs\":0,\"top_p\":0.98,\"truncation\":\"disabled\",\"usage\":null,\"user\":null,\"metadata\":{}},\"sequence_number\":0}\n\nevent: response.in_progress\ndata: {\"type\":\"response.in_progress\",\"response\":{\"id\":\"resp_04658e3032cce41c006b269b6c303887d1afc3dc60074fdb4e\",\"object\":\"response\",\"created_at\":1797692268,\"status\":\"in_progress\",\"access_programs\":null,\"background\":false,\"completed_at\":null,\"error\":null,\"frequency_penalty\":0.0,\"image\":{\"context_compression\":\"disabled\"},\"incomplete_details\":null,\"input_transformations\":[],\"instructions\":null,\"max_output_tokens\":5000,\"max_tool_calls\":null,\"model\":\"gpt-5.5-pro-2026-04-23\",\"moderation\":null,\"output\":[],\"parallel_tool_calls\":true,\"presence_penalty\":0.0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"reasoning\":{\"context\":\"current_turn\",\"effort\":\"high\",\"mode\":\"pro\",\"summary\":null},\"safety_identifier\":null,\"service_tier\":\"auto\",\"store\":true,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"tool_choice\":{\"type\":\"function\",\"name\":\"structured_output\"},\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"input_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"output_tokens\":0,\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"total_tokens\":0},\"web_search\":{\"num_requests\":0}},\"tools\":[{\"type\":\"function\",\"description\":\"Generate structured output matching the provided schema\",\"name\":\"structured_output\",\"output_schema\":null,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"name\":{\"description\":\"Person's full name\",\"type\":\"string\"},\"age\":{\"description\":\"Person's age in years\",\"minimum\":1,\"type\":\"integer\"},\"occupation\":{\"description\":\"Person's job or profession\",\"type\":\"string\"}},\"required\":[\"age\",\"name\",\"occupation\"],\"type\":\"object\"},\"strict\":true}],\"top_logprobs\":0,\"top_p\":0.98,\"truncation\":\"disabled\",\"usage\":null,\"user\":null,\"metadata\":{}},\"sequence_number\":1}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"item\":{\"id\":\"fc_04658e3032cce41c006b269b6fff1087d1acb863772f8b8325\",\"type\":\"function_call\",\"status\":\"in_progress\",\"arguments\":\"\",\"call_id\":\"call_fw2IvXzTVnBNZNbQeOmmFGNL\",\"name\":\"structured_output\"},\"output_index\":0,\"sequence_number\":2}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"delta\":\"{\\\"name\\\":\\\"Jordan Lee\\\",\\\"age\\\":29,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"item_id\":\"fc_04658e3032cce41c006b269b6fff1087d1acb863772f8b8325\",\"obfuscation\":\"L\",\"output_index\":0,\"sequence_number\":3}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"arguments\":\"{\\\"name\\\":\\\"Jordan Lee\\\",\\\"age\\\":29,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"item_id\":\"fc_04658e3032cce41c006b269b6fff1087d1acb863772f8b8325\",\"output_index\":0,\"sequence_number\":4}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"id\":\"fc_04658e3032cce41c006b269b6fff1087d1acb863772f8b8325\",\"type\":\"function_call\",\"status\":\"completed\",\"arguments\":\"{\\\"name\\\":\\\"Jordan Lee\\\",\\\"age\\\":29,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"call_id\":\"call_fw2IvXzTVnBNZNbQeOmmFGNL\",\"name\":\"structured_output\"},\"output_index\":0,\"sequence_number\":5}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_04658e3032cce41c006b269b6c303887d1afc3dc60074fdb4e\",\"object\":\"response\",\"created_at\":1797692268,\"status\":\"completed\",\"access_programs\":null,\"background\":false,\"completed_at\":1797692272,\"error\":null,\"frequency_penalty\":0.0,\"image\":{\"context_compression\":\"disabled\"},\"incomplete_details\":null,\"input_transformations\":[],\"instructions\":null,\"max_output_tokens\":5000,\"max_tool_calls\":null,\"model\":\"gpt-5.5-pro-2026-04-23\",\"moderation\":null,\"output\":[{\"id\":\"fc_04658e3032cce41c006b269b6fff1087d1acb863772f8b8325\",\"type\":\"function_call\",\"status\":\"completed\",\"arguments\":\"{\\\"name\\\":\\\"Jordan Lee\\\",\\\"age\\\":29,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"call_id\":\"call_fw2IvXzTVnBNZNbQeOmmFGNL\",\"name\":\"structured_output\"}],\"parallel_tool_calls\":true,\"presence_penalty\":0.0,\"previous_response_id\":null,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"reasoning\":{\"context\":\"current_turn\",\"effort\":\"high\",\"mode\":\"pro\",\"summary\":null},\"safety_identifier\":null,\"service_tier\":\"default\",\"store\":true,\"temperature\":1.0,\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"tool_choice\":{\"type\":\"function\",\"name\":\"structured_output\"},\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"input_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"output_tokens\":0,\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0},\"total_tokens\":0},\"web_search\":{\"num_requests\":0}},\"tools\":[{\"type\":\"function\",\"description\":\"Generate structured output matching the provided schema\",\"name\":\"structured_output\",\"output_schema\":null,\"parameters\":{\"additionalProperties\":false,\"properties\":{\"name\":{\"description\":\"Person's full name\",\"type\":\"string\"},\"age\":{\"description\":\"Person's age in years\",\"minimum\":1,\"type\":\"integer\"},\"occupation\":{\"description\":\"Person's job or profession\",\"type\":\"string\"}},\"required\":[\"age\",\"name\",\"occupation\"],\"type\":\"object\"},\"strict\":true}],\"top_logprobs\":0,\"top_p\":0.98,\"truncation\":\"disabled\",\"usage\":{\"input_tokens\":82,\"input_tokens_details\":{\"cache_write_tokens\":0,\"cache_write_tokens_details\":{\"ttl_12h_tokens\":0,\"ttl_30m_tokens\":0},\"cached_tokens\":0},\"output_tokens\":29,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":111},\"user\":null,\"metadata\":{}},\"sequence_number\":6}\n\n",
+    "sha256": "13586d2222b8d61fd672b071323205ab30e7d1b9267e4e8d81590903875e8148",
+    "status": 200
+  },
+  "transport": "finch"
+}

@@ -1,0 +1,101 @@
+{
+  "captured_at": "2026-12-19T14:56:06.363512Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5.4-mini",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "What's the weather like in Paris, France?",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 5000,
+      "model": "gpt-5.4-mini",
+      "reasoning": {
+        "effort": "low"
+      },
+      "stream": false,
+      "tools": [
+        {
+          "description": "Get current weather information for a location",
+          "name": "get_weather",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "location": {
+                "type": "string"
+              },
+              "unit": {
+                "enum": [
+                  "celsius",
+                  "fahrenheit"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "location"
+            ],
+            "type": "object"
+          },
+          "strict": false,
+          "type": "function"
+        },
+        {
+          "description": "Tell a funny joke",
+          "name": "tell_joke",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "topic": {
+                "description": "Topic for the joke",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "strict": false,
+          "type": "function"
+        },
+        {
+          "description": "Get the current time",
+          "name": "get_time",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {},
+            "type": "object"
+          },
+          "strict": false,
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      6232
+    ],
+    "raw": "{\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797692166,\n  \"created_at\": 1797692165,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"id\": \"resp_08cd3c023b875042006b269b05b1c087d1ab9340e547bc8bb7\",\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 5000,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-5.4-mini-2026-03-17\",\n  \"moderation\": null,\n  \"object\": \"response\",\n  \"output\": [\n    {\n      \"content\": [],\n      \"encrypted_content\": \"gAAAAABrJpsGpwtB-l-_QxuZjVV_1tQF89wlI77S5_tE56astctWKwgjdvV3gVQBVYXv_HpvITjv27MsCfnzFZa77vnjB3whlWAuFYczOVOayVbjAs6ZFqViyYIaQ1l0Kox8Hr6Nt_6SYAmi-dghxjwDKvK_R-wl7psklGB8E6FgeRUKavcCU_rBtSRIAtVD0zuHcSqQHBztilAizHdkuA4Zf7IY_GSwmp7axWX3XqJrydW34U7SLTZGADo9CLZUg-7RyyeYBoUsJfRgRduznt6VTuckqNmXeWTEf41p5x_fWArckkOBjfAbBM8j9NGjK3s5sG_a3EBg_CdrLVL1E6jPJzSxoUbakSkwPtalDetTrKft9rJb7GX3xiRkZFlzzAfHDcf7yaC3Swwb3FZlUatpW6kQkVzswHlct8qkIldhouil7-Q5BgRJqxu8fUfrUSbv1zqZ3cAvziY6q_s1zlj06Y1cat7aolS6kQ6AdMMz3aiaq9wR9lPt2H0VdfIJ_9BETRlfzVRgNQGYdbYg4cAPTLzyEJA9S6wHqexwWfvBBx1JXqPvZTTL1YujEnhl7ENcrwfvbm6gU1a1Gm0We4xd7r4SqGPGw_LaDNq67HYG75v8rupB9i74uIdRNDUXR9S8ipvbnhjA0sw68iufD1pyKy0hfAcuKTVFb7Aad9u9EIZZgOx5ug6KmMnypjkoB4wjMOcGw4IwBr6fSgFyuMSwwrNavHcBRT2dyCzP09Z0RfBiBeI6DRucIe9nqOVRKhewqh9PV0O8hASs6w_HZf_RdNF5O6znVWDWtvdR-o3w6O3K6Bbtb_m0sef6G7klGlZ9_kUHMhLZGM6e-y7hTkVkm5DdUWI1IjkFFjXmGd3ufzSmarZ60ZvYGxRH046hg-NtExXG2NKQDfcUQS4_vMspKk5HnKUIE14WqzhC94aE7xsOIuasRxGCPUPErHLsnqzhBKLVh57u1DBFf7f9iJ6l35BOQ0ssGCF-2bYtqyLQeguosxb_fRAlbS4KweMGsjWJHGAlTw-XQHN2LCfjkKbDl8Pm9GU8QbmhjPAzdxphZpAT8CZwERoyW0UDlcPH38i9XtjvOjxzCDKk-Grqp-5IQBtP5zBAUcR79V79sW8zJXbN6uXuBrP8fvU46L-YHPU7dYg5taklz76R2arBEMLkFZyAsc00-ryZ-V0pNpcKv8WHIVbrlsEQsYDrFGA8YvvNN9caqN8X13S6Y9jxb_OhpvcKQseeas0EFk71JdyjncrXy6xg_uK5XHKNsudyYsIEeCo4xKba3PZPbnD-JdI-A9DO38vEEIimqeiOx-ULCvYeWHAEckTNATIiu265qHtmTGZplWnfMd6djlF8xc7dzSvy41x8HF2gsVm23wLgQTC8mpChDxYNYlUVjetTiw2yznZMHFf65M2A8omSqPSvMAXCt3k0rCX0SyiGFBwInBRQ0O9Qhtw51xmP9uRrCVIKXIlmcST4DieDHibmEP7fV1WXW59SEkqPjD9xT75nSLC9Zl9cB8Rcq9ZEErYuMyW-EaQpWF2otL64eO-dUFB1Zt6XGBw3h2iMekVb-pXl7iLG3xHo8ibqPPNPcxGgg0SARHbrhqfSWUMW3IcaCAYfsJ_AvJmzJNcasUB-lPPb2L-xX28YqqWuhLcSD7jQQm3VJ0uG4K40LF-AxCeo-b5s72nv_jzsO4ECo65rBe8ERsQseCMJpQIHieZf8sf5rMI4xKhexX-p4ZZPYlvz6QDvoxVzeXIq2sePLPuuVEkj5CD5MIKnQWikp6eFuokA4U2pmq0kZeGH-iTlJljdL7EXp38_oe9sajlGFdysP1FXGJpO4zSbuyh-IT8qh4vNOZRgRV-I94N-SGl_ZGuA23D-xs-W0HKUyathmtOvj9gs5Gy4GhWHkD4FK1VFDQlMKPb_PvhzSSV_5lcxL-6LTGj6ZYrw736AiCQt8j6AHaHBZLE2g6PjcPB0lOs1ouHP6yGbc-BGwrIWNA1f4v4btLT8KVx1X2OPYq2pevh1CWsurMVrkbhLMW6YBOTpUgXj1GqizZKJLSfh5RALS2d_8-lDexi-9VTpBa9KMaPQUKdLKWFAaSKX_tJjNXdiEZnMNyO7nzuqOWUTEac3AfteE8jLIpOpG8rL-PN97aFvkR6xJmMWI_nT-_Q9bAqRbXUlodCot8vohXZ29jHmaJfe9UXRmpUOL2JxmK3mDL9vrfoSAXcrGSVhsf4_trYgcpyz0cf6CtaWgZyITyqB7-7L-ngHg2vhYAgUMtFfQqwQQN4abf115YUIom-2aVuaK3oaOArcSdTvThd7DV_Dw50sKMnUWJEVMTB2ID9gsPZ30C8hlSq3NepXIiXQGpA2Wr7Ofa6aUFxksOLNPQ5rWgWyvr2Xhlk_UrRpZ8cCglFG81qhRQsoCjd9mxCWGdQ-7DU43Pq_XFmjApRaSMhvi0YtOiHyhW3buBj-eAEfpX9j0-_fMhKdHZSgqJyUDeMOf96YCss-tI6QFFb7fh32sbmVMRU3ZmioScb5pr0oX-8PJgnQCLgrUB74wzHRZgZlyTZYMVIpr-gyeO8F\",\n      \"id\": \"rs_08cd3c023b875042006b269b060a6087d18e92537dd2fb39f9\",\n      \"summary\": [],\n      \"type\": \"reasoning\"\n    },\n    {\n      \"arguments\": \"{\\\"location\\\":\\\"Paris, France\\\",\\\"unit\\\":\\\"celsius\\\"}\",\n      \"call_id\": \"call_95a2e93db0eb4d83862864ed8be94c75\",\n      \"id\": \"fc_08cd3c023b875042006b269b06167887d18f84a00fa49aa4f7\",\n      \"name\": \"get_weather\",\n      \"status\": \"completed\",\n      \"type\": \"function_call\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"24h\",\n  \"reasoning\": {\n    \"context\": \"current_turn\",\n    \"effort\": \"low\",\n    \"mode\": \"standard\",\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"status\": \"completed\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [\n    {\n      \"description\": \"Get current weather information for a location\",\n      \"name\": \"get_weather\",\n      \"output_schema\": null,\n      \"parameters\": {\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"location\": {\n            \"type\": \"string\"\n          },\n          \"unit\": {\n            \"enum\": [\n              \"celsius\",\n              \"fahrenheit\"\n            ],\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"location\"\n        ],\n        \"type\": \"object\"\n      },\n      \"strict\": false,\n      \"type\": \"function\"\n    },\n    {\n      \"description\": \"Tell a funny joke\",\n      \"name\": \"tell_joke\",\n      \"output_schema\": null,\n      \"parameters\": {\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"topic\": {\n            \"description\": \"Topic for the joke\",\n            \"type\": \"string\"\n          }\n        },\n        \"type\": \"object\"\n      },\n      \"strict\": false,\n      \"type\": \"function\"\n    },\n    {\n      \"description\": \"Get the current time\",\n      \"name\": \"get_time\",\n      \"output_schema\": null,\n      \"parameters\": {\n        \"additionalProperties\": false,\n        \"properties\": {},\n        \"type\": \"object\"\n      },\n      \"strict\": false,\n      \"type\": \"function\"\n    }\n  ],\n  \"top_logprobs\": 0,\n  \"top_p\": 0.98,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 104,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 36,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 9\n    },\n    \"total_tokens\": 140\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "59906d80ae5b78ac6e161c7dab300aee3c4c860d8f9f3e47d5abc25450f1eac4",
+    "status": 200
+  },
+  "transport": "req"
+}

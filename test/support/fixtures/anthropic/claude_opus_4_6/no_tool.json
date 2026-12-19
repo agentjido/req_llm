@@ -1,12 +1,11 @@
 {
+  "captured_at": "2026-12-19T14:39:14.173693Z",
+  "format": "reqllm-wire-2",
   "model_spec": "anthropic:claude-opus-4-6",
   "provider": "anthropic",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyNTYwMCwibWVzc2FnZXMiOlt7ImNvbnRlbnQiOiJUZWxsIG1lIGEgam9rZSBhYm91dCBjYXRzIiwicm9sZSI6InVzZXIifV0sIm1vZGVsIjoiY2xhdWRlLW9wdXMtNC02Iiwic3RyZWFtIjpmYWxzZSwidGhpbmtpbmciOnsiYnVkZ2V0X3Rva2VucyI6MTAyNCwidHlwZSI6ImVuYWJsZWQifSwidG9vbHMiOlt7ImRlc2NyaXB0aW9uIjoiR2V0IGN1cnJlbnQgd2VhdGhlciBpbmZvcm1hdGlvbiBmb3IgYSBsb2NhdGlvbiIsImlucHV0X3NjaGVtYSI6eyJhZGRpdGlvbmFsUHJvcGVydGllcyI6ZmFsc2UsInByb3BlcnRpZXMiOnsibG9jYXRpb24iOnsidHlwZSI6InN0cmluZyJ9fSwicmVxdWlyZWQiOlsibG9jYXRpb24iXSwidHlwZSI6Im9iamVjdCJ9LCJuYW1lIjoiZ2V0X3dlYXRoZXIifV19"
-    },
     "canonical_json": {
-      "max_tokens": 25600,
+      "max_tokens": 5000,
       "messages": [
         {
           "content": "Tell me a joke about cats",
@@ -39,145 +38,23 @@
       ]
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "anthropic-beta": [
-        "interleaved-thinking-2025-05-14,tools-2024-05-16"
-      ],
-      "anthropic-version": [
-        "2023-06-01"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ],
-      "x-api-key": "[REDACTED:x-api-key]"
+      "anthropic-beta": "interleaved-thinking-2025-05-14,tools-2024-05-16",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.anthropic.com/v1/messages"
   },
   "response": {
-    "body": {
-      "content": [
-        {
-          "signature": "EpMCCmMIDhgCKkCgrA8tMFUtPgM3sp3Zjfitrkx7l6LgLYxb3VdPLRm3m6EpZMAIzbaXbxrAQXjLf1p+pOTyoYKjPqqC44yAZ005Mg9jbGF1ZGUtb3B1cy00LTY4AEIIdGhpbmtpbmcSDNtt7kH7wlOsTTyT+RoMie8DMTm8U+660k9rIjDlfDvBc6Vo4vyE/80/jtRiuvrIAvRRHePZnt5rM9Ziuhg/hSUF9PIh5yZCUy5C5f8qXtmAeGMuMoxWzSgBfY2AshpNOyPcBoPbVfV2ziW1+yn3t099QMzRpVnAI9C/BlJFvHMfe0CvzZY8tU581d6JB1dnpPckGhyoFFQ6cgnBo8CYyLh/ayBZXjFatJ1s/TMYAQ==",
-          "thinking": "The user is asking for a joke about cats. This doesn't require any tool calls.",
-          "type": "thinking"
-        },
-        {
-          "text": "Sure! Here's one for you:\n\n**Why don't cats play poker in the jungle?** 🐱\n\nToo many cheetahs! 🐆😄\n\nWould you like to hear another one? 😊",
-          "type": "text"
-        }
-      ],
-      "id": "msg_01XcAYkTTwm9tT1WJDehPnEV",
-      "model": "claude-opus-4-6",
-      "role": "assistant",
-      "stop_details": null,
-      "stop_reason": "end_turn",
-      "stop_sequence": null,
-      "type": "message",
-      "usage": {
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 0,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 0,
-        "inference_geo": "global",
-        "input_tokens": 601,
-        "output_tokens": 80,
-        "output_tokens_details": {
-          "thinking_tokens": 23
-        },
-        "service_tier": "standard"
-      }
-    },
     "headers": {
-      "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
-      "anthropic-ratelimit-input-tokens-limit": [
-        "5000000"
-      ],
-      "anthropic-ratelimit-input-tokens-remaining": [
-        "5000000"
-      ],
-      "anthropic-ratelimit-input-tokens-reset": [
-        "2026-05-29T17:45:28Z"
-      ],
-      "anthropic-ratelimit-output-tokens-limit": [
-        "400000"
-      ],
-      "anthropic-ratelimit-output-tokens-remaining": [
-        "400000"
-      ],
-      "anthropic-ratelimit-output-tokens-reset": [
-        "2026-05-29T17:45:29Z"
-      ],
-      "anthropic-ratelimit-requests-limit": [
-        "2000"
-      ],
-      "anthropic-ratelimit-requests-remaining": [
-        "1999"
-      ],
-      "anthropic-ratelimit-requests-reset": [
-        "2026-05-29T17:45:27Z"
-      ],
-      "anthropic-ratelimit-tokens-limit": [
-        "5400000"
-      ],
-      "anthropic-ratelimit-tokens-remaining": [
-        "5400000"
-      ],
-      "anthropic-ratelimit-tokens-reset": [
-        "2026-05-29T17:45:28Z"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a03750194df52322-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-security-policy": [
-        "default-src 'none'; frame-ancestors 'none'"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 17:45:29 GMT"
-      ],
-      "request-id": [
-        "req_011CbXH229x79HTePX4rmaYT"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "traceresponse": [
-        "00-1dd5075fda420430b3ce3af6ea0f23d4-5fcb850414b95d09-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-robots-tag": [
-        "none"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1276
+    ],
+    "raw": "{\"model\":\"claude-opus-4-6\",\"id\":\"msg_011CiBFq3BkmSykjzEHQiEgu\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"The user is asking for a joke about cats. This doesn't require any tool calls.\",\"signature\":\"EtUCCqQBCCQYAipAoKwPLTBVLT4DN7Kd2Y34ra5Me5ei4C2MW91XTy0Zt5uhKWTACM22l28awEF4y39afqTk8qGCoz6qguOMgGdNOTIPY2xhdWRlLW9wdXMtNC02OABCCHRoaW5raW5nWiRhNzE2NTllNy1hOTIyLTRmZjctOTlkZS1mM2JhNjE1ZmFjZTGaAREKD2NsYXVkZS1vcHVzLTQtNqgBka6a2QYSDIjipY5ohfaJU+x7rhoMVY/hhYMdR8+xarukIjDOcVsItr7sFcfHQ3Oonp+9GfVAtWi+25jmK8uzuqLLrZfp6T+YGOcUdhlrdJhz0aAqXgc5bMgtfyboZfEgXfmPiON/2nBeuA4CziSNt57IJSZuoJluTDIVYD7OPUbgFQU17LEPF7p6C7MbDU4ZM+3XtnXYFphCvFLk+MVc3HrFTxsicx3rXX+n8L4O/kiveSkYAQ==\"},{\"type\":\"text\",\"text\":\"Here's a cat joke for you! 😸\\n\\n**Why don't cats play poker in the jungle?**\\n\\n*Too many cheetahs!* 🐆\\n\\nWant to hear another one? 😄\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":601,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":77,\"output_tokens_details\":{\"thinking_tokens\":23},\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "9d4fc043f1d1e35235a10285e897ebf56830902a6838a065eaa370982acee767",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

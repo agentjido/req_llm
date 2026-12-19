@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T15:45:22.047967Z",
+  "format": "reqllm-wire-2",
   "model_spec": "xai:grok-4.20-0309-non-reasoning",
   "provider": "xai",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfY29tcGxldGlvbl90b2tlbnMiOjEwMjQsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiUmVzcG9uZCB3aXRoIGEgc2luZ2xlIHdvcmQgJ0hpJy4iLCJyb2xlIjoidXNlciJ9LHsiY29udGVudCI6IkhpIiwicm9sZSI6ImFzc2lzdGFudCJ9LHsiY29udGVudCI6IkhpIGFnYWluIiwicm9sZSI6InVzZXIifV0sIm1vZGVsIjoiZ3Jvay00LjIwLTAzMDktbm9uLXJlYXNvbmluZyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_completion_tokens": 1024,
       "messages": [
@@ -27,128 +26,22 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.x.ai/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "message": {
-            "content": "Hi",
-            "refusal": null,
-            "role": "assistant"
-          }
-        }
-      ],
-      "created": 1780095616,
-      "id": "105afd0a-c8e6-9a0f-8725-4d9814449d67",
-      "model": "grok-4.20-0309-non-reasoning",
-      "object": "chat.completion",
-      "system_fingerprint": "fp_8b3f31b605",
-      "usage": {
-        "completion_tokens": 1,
-        "completion_tokens_details": {
-          "accepted_prediction_tokens": 0,
-          "audio_tokens": 0,
-          "reasoning_tokens": 0,
-          "rejected_prediction_tokens": 0
-        },
-        "cost_in_usd_ticks": 1115500,
-        "num_sources_used": 0,
-        "prompt_tokens": 141,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cached_tokens": 64,
-          "image_tokens": 0,
-          "text_tokens": 141
-        },
-        "total_tokens": 142
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "*"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a0391d412da800f8-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:00:16 GMT"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000"
-      ],
-      "traceparent": [
-        "00-ce902a8238373715203fd9622b8e1f39-65469ba10003c633-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "origin, access-control-request-method, access-control-request-headers"
-      ],
-      "x-metrics-e2e-ms": [
-        "387.8"
-      ],
-      "x-metrics-mean-itl-ms": [
-        "17.0"
-      ],
-      "x-metrics-ttft-ms": [
-        "263.8"
-      ],
-      "x-ratelimit-limit-requests": [
-        "1800"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "10000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "1786"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "9997117"
-      ],
-      "x-request-id": [
-        "105afd0a-c8e6-9a0f-8725-4d9814449d67"
-      ],
-      "x-zero-data-retention": [
-        "false"
-      ]
+      "content-type": "application/json",
+      "x-watermark": "false"
     },
+    "lengths": [
+      650
+    ],
+    "raw": "{\"id\":\"53da4076-9b71-934d-9d70-b9bd95542d71\",\"object\":\"chat.completion\",\"created\":1797695121,\"model\":\"grok-4.20-0309-non-reasoning\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hi\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":203,\"completion_tokens\":1,\"total_tokens\":204,\"prompt_tokens_details\":{\"text_tokens\":203,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":128},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":1218500},\"system_fingerprint\":\"fp_f44b1f5251\",\"service_tier\":\"default\"}",
+    "sha256": "93b7a210611c47d752c65dcac6a9eeee799378ab34c801d267064e86fe0fa108",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

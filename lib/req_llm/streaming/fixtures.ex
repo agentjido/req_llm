@@ -1,6 +1,15 @@
 defmodule ReqLLM.Streaming.Fixtures do
   @moduledoc false
 
+  @sensitive_headers ~w(
+    authorization x-api-key xi-api-key x-goog-api-key x-amz-security-token
+    anthropic-api-key openai-api-key x-auth-token bearer api-key access-token
+    cookie set-cookie anthropic-organization-id openai-organization
+  )
+
+  @doc false
+  def sensitive_header?(name), do: String.downcase(to_string(name)) in @sensitive_headers
+
   defmodule HTTPContext do
     @moduledoc """
     Lightweight HTTP context for streaming operations.
@@ -92,27 +101,10 @@ defmodule ReqLLM.Streaming.Fixtures do
     defp normalize_http_method(_), do: :unknown
 
     defp sanitize_headers(headers) when is_map(headers) do
-      sensitive_keys = [
-        "authorization",
-        "x-api-key",
-        "x-goog-api-key",
-        "x-amz-security-token",
-        "anthropic-api-key",
-        "openai-api-key",
-        "x-auth-token",
-        "bearer",
-        "api-key",
-        "access-token",
-        "cookie",
-        "set-cookie",
-        "anthropic-organization-id",
-        "openai-organization"
-      ]
-
       headers
       |> Map.new(fn {k, v} -> {String.downcase(to_string(k)), v} end)
       |> Enum.reduce(%{}, fn {key, value}, acc ->
-        if key in sensitive_keys do
+        if ReqLLM.Streaming.Fixtures.sensitive_header?(key) do
           Map.put(acc, key, "[REDACTED:#{key}]")
         else
           Map.put(acc, key, value)

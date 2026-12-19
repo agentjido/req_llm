@@ -34,6 +34,9 @@
                     "type": "string"
                   }
                 },
+                "propertyOrdering": [
+                  "location"
+                ],
                 "required": [
                   "location"
                 ],

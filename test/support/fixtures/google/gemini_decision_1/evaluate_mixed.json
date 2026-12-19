@@ -1,0 +1,52 @@
+{
+  "captured_at": "2026-12-19T16:23:45.401456Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-decision-1",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "input": "{\"priority\":\"high\",\"ticket\":\"I was charged twice. Please refund the duplicate charge immediately.\"}",
+      "model": "gemini-decision-1",
+      "questions": {
+        "department": {
+          "criteria": {
+            "billing": "Payments and refunds",
+            "support": "Technical issues"
+          },
+          "instructions": "Which team should handle this ticket?",
+          "type": "choice"
+        },
+        "priority": {
+          "criteria": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "instructions": "Rate the stated priority.",
+          "type": "score"
+        },
+        "refund": {
+          "instructions": "Does the customer request a refund?",
+          "type": "noul"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/decisions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      621
+    ],
+    "raw": "{\"answers\":{\"department\":{\"confidence\":0.9959020894696369,\"choice\":\"billing\",\"probabilities\":{\"billing\":0.9959020894696369,\"support\":0.004097910530363146},\"type\":\"choice\"},\"refund\":{\"confidence\":0.9858274276240176,\"noul\":0.9858274276240176,\"type\":\"noul\"},\"priority\":{\"confidence\":0.9918887631632392,\"score\":1.9908248936277586,\"probabilities\":{\"0\":0.0010638695354805402,\"2\":0.9918887631632392,\"1\":0.0070473673012802695},\"legend\":{\"1\":\"medium\",\"0\":\"low\",\"2\":\"high\"},\"type\":\"score\"}},\"usage\":{\"total_tokens\":211,\"total_input_tokens\":211,\"input_tokens_by_modality\":[{\"modality\":\"text\",\"tokens\":211}],\"total_output_tokens\":0}}",
+    "sha256": "03ac091277a23f7bd8b8ff3bd9468e743eaf7f932c18494cad8a6c9f41f78bc5",
+    "status": 200
+  },
+  "transport": "req"
+}

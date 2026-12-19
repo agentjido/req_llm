@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T14:56:34.256074Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openai:gpt-6-astra",
   "provider": "openai",
   "request": {
-    "body": {
-      "b64": "eyJpbmNsdWRlIjpbInJlYXNvbmluZy5lbmNyeXB0ZWRfY29udGVudCJdLCJpbnB1dCI6W3siY29udGVudCI6W3sidGV4dCI6IlJlc3BvbmQgd2l0aCBhIHNpbmdsZSB3b3JkICdIaScuIiwidHlwZSI6ImlucHV0X3RleHQifV0sInJvbGUiOiJ1c2VyIn1dLCJtYXhfb3V0cHV0X3Rva2VucyI6MTAyNCwibW9kZWwiOiJncHQtNi1hc3RyYSIsInN0cmVhbSI6ZmFsc2V9"
-    },
     "canonical_json": {
       "include": [
         "reasoning.encrypted_content"
@@ -20,190 +19,26 @@
           "role": "user"
         }
       ],
-      "max_output_tokens": 1024,
+      "max_output_tokens": 5000,
       "model": "gpt-6-astra",
       "stream": false
     },
     "headers": {
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.7.4"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.openai.com/v1/responses"
   },
   "response": {
-    "body": {
-      "safety_identifier": null,
-      "store": true,
-      "error": null,
-      "created_at": 1788548998,
-      "presence_penalty": 0.0,
-      "status": "completed",
-      "tool_usage": {
-        "image_gen": {
-          "input_tokens": 0,
-          "input_tokens_details": {
-            "image_tokens": 0,
-            "text_tokens": 0
-          },
-          "output_tokens": 0,
-          "output_tokens_details": {
-            "image_tokens": 0,
-            "text_tokens": 0
-          },
-          "total_tokens": 0
-        },
-        "web_search": {
-          "num_requests": 0
-        }
-      },
-      "max_tool_calls": null,
-      "instructions": null,
-      "billing": {
-        "payer": "developer"
-      },
-      "prompt_cache_retention": "24h",
-      "completed_at": 1788548999,
-      "temperature": 1.0,
-      "text": {
-        "format": {
-          "type": "text"
-        },
-        "verbosity": "medium"
-      },
-      "parallel_tool_calls": true,
-      "tool_choice": "auto",
-      "frequency_penalty": 0.0,
-      "top_logprobs": 0,
-      "reasoning": {
-        "context": "all_turns",
-        "effort": "medium",
-        "mode": "standard",
-        "summary": null
-      },
-      "usage": {
-        "input_tokens": 14,
-        "input_tokens_details": {
-          "cache_write_tokens": 0,
-          "cached_tokens": 0
-        },
-        "output_tokens": 5,
-        "output_tokens_details": {
-          "reasoning_tokens": 0
-        },
-        "total_tokens": 19
-      },
-      "access_programs": {
-        "cyber": "standard"
-      },
-      "incomplete_details": null,
-      "model": "gpt-6-astra",
-      "truncation": "disabled",
-      "metadata": {},
-      "service_tier": "default",
-      "id": "resp_0b5b06b6459bed94006a9b1786d8f487d18930a732fd4e15ca",
-      "top_p": 0.98,
-      "user": null,
-      "prompt_cache_key": null,
-      "moderation": null,
-      "object": "response",
-      "background": false,
-      "previous_response_id": null,
-      "max_output_tokens": 1024,
-      "output": [
-        {
-          "content": [
-            {
-              "annotations": [],
-              "logprobs": [],
-              "text": "Hi",
-              "type": "output_text"
-            }
-          ],
-          "id": "msg_0b5b06b6459bed94006a9b178784f487d1a13d9e576b8f5dc4",
-          "phase": "final_answer",
-          "role": "assistant",
-          "status": "completed",
-          "type": "message"
-        }
-      ],
-      "tools": []
-    },
     "headers": {
-      "access-control-expose-headers": [
-        "X-Request-ID",
-        "CF-Ray",
-        "CF-Ray"
-      ],
-      "alt-svc": [
-        "h3=\":443\"; ma=86400"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a35f4aa90f6a0d7b-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-length": [
-        "2073"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 04 Sep 2026 19:09:59 GMT"
-      ],
-      "openai-organization": "[REDACTED:openai-organization]",
-      "openai-processing-ms": [
-        "1061"
-      ],
-      "openai-project": [
-        "proj_j5AhgU4eLMRmsoO9FDg7BRD3"
-      ],
-      "openai-version": [
-        "2020-10-01"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-ratelimit-limit-requests": [
-        "10000"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "4000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "9999"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "4000000"
-      ],
-      "x-ratelimit-reset-requests": [
-        "6ms"
-      ],
-      "x-ratelimit-reset-tokens": [
-        "0s"
-      ],
-      "x-request-id": [
-        "req_3656a4a489974976b07dfce6db543be3"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      2264
+    ],
+    "raw": "{\n  \"access_programs\": {\n    \"cyber\": \"standard\"\n  },\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797692194,\n  \"created_at\": 1797692193,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"id\": \"resp_0447147e386c531f006b269b2136f087d1bba8c98200ded3e6\",\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 5000,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-6-astra\",\n  \"moderation\": null,\n  \"object\": \"response\",\n  \"output\": [\n    {\n      \"content\": [\n        {\n          \"annotations\": [],\n          \"logprobs\": [],\n          \"text\": \"Hi\",\n          \"type\": \"output_text\"\n        }\n      ],\n      \"id\": \"msg_0447147e386c531f006b269b21edd887d19cf8dbbb18f225f8\",\n      \"phase\": \"final_answer\",\n      \"role\": \"assistant\",\n      \"status\": \"completed\",\n      \"type\": \"message\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"24h\",\n  \"reasoning\": {\n    \"context\": \"all_turns\",\n    \"effort\": \"medium\",\n    \"mode\": \"standard\",\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"status\": \"completed\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [],\n  \"top_logprobs\": 0,\n  \"top_p\": 0.98,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 14,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 5,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 0\n    },\n    \"total_tokens\": 19\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "f17c8806e83372319a66c76edfb7bd7cca5078f182d56407159d3059f9c73d6c",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

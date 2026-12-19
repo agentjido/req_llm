@@ -84,6 +84,23 @@ defmodule ReqLLM.Test.WireTest do
              ReqLLM.stream_text(@model, "different", max_tokens: 16, fixture: "stream")
   end
 
+  @tag :tmp_dir
+  test "a damaged stream returns an error without crashing the caller", %{tmp_dir: root} do
+    model = ReqLLM.model!(@model)
+    path = ReqLLM.Test.FixturePath.file_under(root, model, "damaged")
+    File.mkdir_p!(Path.dirname(path))
+
+    original =
+      ReqLLM.Test.FixturePath.file(model, "wire_text_sse") |> File.read!() |> Jason.decode!()
+
+    damaged = put_in(original, ["response", "lengths"], [1])
+    File.write!(path, Jason.encode!(damaged))
+    System.put_env("REQ_LLM_FIXTURE_REPLAY_ROOT", root)
+
+    assert {:error, {:http_streaming_failed, :invalid_fixture}} =
+             ReqLLM.stream_text(@model, @prompt, max_tokens: 16, fixture: "damaged")
+  end
+
   test "tool arguments survive replay without running the tool" do
     tool =
       ReqLLM.tool(
@@ -107,7 +124,7 @@ defmodule ReqLLM.Test.WireTest do
   end
 
   @tag :tmp_dir
-  test "the opt-in recorder captures original bytes before Req decodes JSON", %{tmp_dir: root} do
+  test "the recorder captures the original bytes once after a retry", %{tmp_dir: root} do
     model = ReqLLM.model!(@model)
     source = ReqLLM.Test.FixturePath.file(model, "wire_text") |> Transcript.read!()
     bytes = Transcript.joined_data(source) <> "\n"
@@ -117,12 +134,18 @@ defmodule ReqLLM.Test.WireTest do
     opts = [fixture: "probe", max_tokens: 16, api_key: "fixture-only"]
 
     adapter = fn req ->
-      {req,
-       Req.Response.new(
-         status: 200,
-         headers: [{"content-type", "application/json"}, {"set-cookie", "private"}],
-         body: bytes
-       )}
+      case Req.Request.get_private(req, :req_retry_count, 0) do
+        0 ->
+          {req, Req.Response.new(status: 503, headers: [{"retry-after", "0"}], body: "{}")}
+
+        1 ->
+          {req,
+           Req.Response.new(
+             status: 200,
+             headers: [{"content-type", "application/json"}, {"set-cookie", "private"}],
+             body: bytes
+           )}
+      end
     end
 
     assert {:ok, _} =
@@ -136,6 +159,33 @@ defmodule ReqLLM.Test.WireTest do
     System.put_env("REQ_LLM_FIXTURE_REPLAY_ROOT", root)
     assert {:ok, result} = ReqLLM.generate_text(@model, @prompt, opts)
     assert Response.text(result) == "OK"
+  end
+
+  @tag :tmp_dir
+  test "both speech recorders omit the ElevenLabs credential", %{tmp_dir: root} do
+    System.put_env("REQ_LLM_FIXTURE_RECORD_ROOT", root)
+    System.put_env("REQ_LLM_FIXTURES_MODE", "record")
+    model = ReqLLM.model!("elevenlabs:eleven_flash_v2_5")
+    key = "private-voice-test-secret"
+
+    adapter = fn req ->
+      assert Req.Request.get_header(req, "xi-api-key") == [key]
+      {req, Req.Response.new(status: 200, body: <<255, 1, 2>>)}
+    end
+
+    for format <- ["legacy", "wire"] do
+      System.put_env("REQ_LLM_FIXTURE_FORMAT", format)
+
+      assert {:ok, _} =
+               ReqLLM.speak(model, "Hello",
+                 api_key: key,
+                 fixture: format,
+                 req_http_options: [adapter: adapter]
+               )
+
+      path = ReqLLM.Test.FixturePath.file_under(root, model, format)
+      refute File.read!(path) =~ key
+    end
   end
 
   test "video capture removes expiring links before writing" do
@@ -178,6 +228,78 @@ defmodule ReqLLM.Test.WireTest do
     assert_raise RuntimeError, fn -> Wire.http(@model, req, 200, [], ["data: {}\n\n"], true) end
   end
 
+  test "only xAI recordings retain a boolean watermark header" do
+    req = Wire.request(:post, "https://api.x.ai/v1/chat/completions", [], "{}")
+
+    for value <- ["true", "false"] do
+      headers = [{"X-Watermark", [value]}, {"set-cookie", "private"}]
+      doc = Wire.http("xai:test", req, 200, headers, ["{}"], false)
+      assert Wire.decode!(doc).response_meta.headers == [{"x-watermark", value}]
+      assert Wire.http(@model, req, 200, headers, ["{}"], false)["response"]["headers"] == %{}
+    end
+
+    headers = [{"x-watermark", "private"}]
+    assert Wire.http("xai:test", req, 200, headers, ["{}"], false)["response"]["headers"] == %{}
+  end
+
+  test "OpenAI and xAI streams need the final event for their endpoint" do
+    chat = Wire.request(:post, "https://api.openai.com/v1/chat/completions", [], "{}")
+    responses = Wire.request(:post, "https://api.openai.com/v1/responses", [], "{}")
+    usage = ~s(data: {"choices":[],"usage":{"total_tokens":3}}\n\n)
+    done = "data: [DONE]\n\n"
+    start = ~s(data: {"type":"response.created"}\n\n)
+    stop = ~s(data: {"type":"response.completed"}\n\n)
+
+    for spec <- ["openai:test", "xai:test"],
+        {request, first, last} <- [{chat, usage, done}, {responses, start, stop}] do
+      assert Wire.http(spec, request, 200, [], [first, last], true)
+
+      for chunks <- [[first], [last], [first, ~s(data: {"error":{}}\n\n), last]] do
+        assert_raise RuntimeError, ~r/Incomplete OpenAI stream/, fn ->
+          Wire.http(spec, request, 200, [], chunks, true)
+        end
+      end
+    end
+  end
+
+  test "Gemini streams need a finish reason and must contain no errors" do
+    req = Wire.request(:post, "https://example.test/models/test:streamGenerateContent", [], "{}")
+    part = ~s(data: {"candidates":[{"content":{"parts":[{"text":"OK"}]}}]}\r\n\r\n)
+    stop = ~s(data: {"candidates":[{"finishReason":"STOP"}]}\r\n\r\n)
+    usage = ~s(data: {"usageMetadata":{"totalTokenCount":3}}\r\n\r\n)
+    error = ~s(data: {"error":{"code":429}}\r\n\r\n)
+
+    assert Wire.http("google:test", req, 200, [], [part, stop, usage], true)
+
+    for chunks <- [[part], [part, usage], [part, error, stop], [part, stop, part]] do
+      assert_raise RuntimeError, ~r/Incomplete Gemini stream/, fn ->
+        Wire.http("google:test", req, 200, [], chunks, true)
+      end
+    end
+  end
+
+  test "a final message_stop cannot turn a partial Anthropic stream into a recording" do
+    request = Wire.request(:post, "https://api.anthropic.com/v1/messages", [], "{}")
+    start = ~s(data: {"type":"message_start"}\n\n)
+    error = ~s(data: {"type":"error","error":{"type":"overloaded_error"}}\n\n)
+    delta = ~s(data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\n)
+    stop = ~s(data: {"type":"message_stop"}\n\n)
+
+    no_reason = ~s(data: {"type":"message_delta","delta":{"stop_reason":null}}\n\n)
+
+    for chunks <- [
+          [stop],
+          [delta, stop],
+          [start, stop],
+          [start, no_reason, stop],
+          [start, error, delta, stop]
+        ] do
+      assert_raise RuntimeError, ~r/Incomplete Anthropic stream/, fn ->
+        Wire.http(@model, request, 200, [], chunks, true)
+      end
+    end
+  end
+
   test "multipart boundaries may rotate but the same number of bytes can still change" do
     make = fn boundary, file ->
       Wire.request(
@@ -193,12 +315,25 @@ defmodule ReqLLM.Test.WireTest do
     assert Wire.bytes!(Wire.payload(<<255, 0>>)) == <<255, 0>>
   end
 
+  test "public format names and fragments inside an opaque ID are not credentials" do
+    for text <- ["xai-responses-v1", "token-sk_" <> String.duplicate("e", 48)] do
+      assert Wire.bytes!(Wire.payload(text)) == text
+    end
+  end
+
   @tag :tmp_dir
   test "recording needs a separate root and refuses secrets or replacement", %{tmp_dir: root} do
     path = Path.join(root, "fixture.json")
     assert_raise RuntimeError, fn -> Wire.write!(path, %{}) end
     System.put_env("REQ_LLM_FIXTURE_RECORD_ROOT", root)
     assert_raise RuntimeError, fn -> Wire.payload(~s({"api_key":"hidden"})) end
+    assert_raise RuntimeError, fn -> Wire.payload("xai-" <> String.duplicate("a", 32)) end
+    assert_raise RuntimeError, fn -> Wire.payload("sk_" <> String.duplicate("a", 48)) end
+    assert_raise RuntimeError, fn -> Wire.payload(~s({"Xi-Api-Key":"secret"})) end
+
+    assert_raise RuntimeError, fn ->
+      Wire.request(:get, "https://example.test?xi-api-key=secret", [], nil)
+    end
 
     assert_raise RuntimeError, fn ->
       Wire.request(:get, "https://example.test?api%5Fkey=secret", [], nil)
@@ -312,5 +447,34 @@ defmodule ReqLLM.Test.WireTest do
       WebSocketFixture.create(conn, %{"input" => "next", "previous_response_id" => id})
       assert %{"response" => %{"id" => "two"}} = WebSocketFixture.next(conn)
     end)
+  end
+
+  test "checked-in fixtures contain valid JSON and wire recordings match their paths" do
+    root = ReqLLM.Test.FixturePath.root()
+
+    for path <- Path.wildcard(Path.join(root, "**/*.json")) do
+      validate_file!(path)
+    end
+  end
+
+  defp validate_file!(path) do
+    doc = path |> File.read!() |> Jason.decode!()
+
+    for %{"format" => "reqllm-wire-2"} = item <- List.wrap(doc) do
+      %{"model_spec" => spec, "transport" => transport} = item
+      [provider, id] = String.split(spec, ":", parts: 2)
+
+      directory =
+        Path.join([ReqLLM.Test.FixturePath.root(), provider, ReqLLM.Test.FixturePath.slug(id)])
+
+      true = Path.dirname(path) == directory
+
+      case transport do
+        http when http in ["req", "finch"] -> Wire.decode!(item)
+        _ -> WireSession.decode!(item, spec, transport)
+      end
+    end
+  rescue
+    error -> flunk("Invalid fixture #{Path.relative_to_cwd(path)} (#{inspect(error.__struct__)})")
   end
 end

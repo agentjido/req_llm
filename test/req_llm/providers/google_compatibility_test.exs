@@ -5,6 +5,12 @@ defmodule ReqLLM.Providers.GoogleCompatibilityTest do
   alias ReqLLM.Providers.Google
   alias ReqLLM.Providers.GoogleVertex
 
+  test "sampling support follows the model used for generation" do
+    assert Google.supports_sampling?(ReqLLM.model!("google:gemini-3.1-flash-lite"))
+    refute Google.supports_sampling?(ReqLLM.model!("google:gemini-3.5-flash-lite"))
+    refute Google.supports_sampling?(ReqLLM.model!("google:gemini-helium"))
+  end
+
   test "rejects unsupported options through both Google providers" do
     for provider <- [Google, GoogleVertex],
         id <- ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-helium"],

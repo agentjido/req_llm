@@ -1,0 +1,53 @@
+{
+  "captured_at": "2026-12-19T16:23:24.847989Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-helium",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Say hello in one short, imaginative sentence."
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingLevel": "low"
+        }
+      },
+      "systemInstruction": {
+        "parts": [
+          {
+            "text": "You are a helpful, creative assistant."
+          }
+        ]
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:streamGenerateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      594,
+      503,
+      1849
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"**Crafting an imaginative greeting**\\n\\nI am weaving a touch of cosmic wonder into my initial hello, choosing to imagine myself whispering a digital breeze across your screen from the edge of a distant star to warmly welcome you.\\n\\n\",\"thought\": true}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 56,\"totalTokenCount\": 229,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 56}],\"thoughtsTokenCount\": 173,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-helium\",\"responseId\": \"eq8ma7brBYrW_PUPity40QY\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"A warm hello drifts down to you on a beam of recycled starlight.\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 56,\"candidatesTokenCount\": 16,\"totalTokenCount\": 256,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 56}],\"candidatesTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 16}],\"thoughtsTokenCount\": 184,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-helium\",\"responseId\": \"eq8ma7brBYrW_PUPity40QY\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"EvoHCvcHAVjVB3t8nHP6fM8vDl0kB7meHiqsDbSp4m+1DCSAaGJssZ9ySXbLgAyKclbyYo46KvkZ2NuqwdBFwAPcxPA3aK+6hHDzm3rrCjdECecxyZzbQ+EFqeJ3UfiRYHySiWjlFcI8KZeZLqFbT1k1mC7Hk0kkk7pGuvc052IOS0BniOVqWSvPgWsH8IMnFcA/mGDvicSw2i6S1ufLm6ISj7RfICvkMbfO5BGl63r5CgdH8za8+H1sfiKluJWxb23sLeRNTBKspfh0g+C2lSBnl4y4Q0lmFch84RnBSzewbhFzhqw8+9KsImt/eb0EWAkbE8kE642LSlRWVnljdghu0mOqPFAyYSduTEAKykpIuKqeRhkfJ+RTlo7cBEPnd8h0c1XlOHGlAJejv+DiqqrsTF1miHcvG/NPV8idGgctPDBbzczEHZtz1+8XxrVvRbrpK4rxhFbTIKLD9Z7B3toaddZWr2fOY4fUUwefiAZxial6jV6Zyhjv8SNaHi+hLLE47mgYTf+LkYlYoB/UkNMGTDzcCzKUPXdrk5j2ZqkwAntqkvvAMiURDqdK098tH3NvF0/vosHqTd8Gzg4XplAzjYt7dMOLHJjii4jyTqn8Zq5ityoHYRgq9hefyh6b7cGBFHyT7iZaxDyYj3xes69K/hpZt7BeftTTMEFtUgD4Q9zLzfGBPFOjxEo7r59GUszy8Blqm4SX0DN75nU9EQCIS6gpyZF97jlZhyXFc7vXld00CTHML/qE+9aI47SuaCUqizNABZt+Ae5KFT9PMV/1dnlhqQffJ1c9P2LHrws5488qReK6vnRLHZ/Z3+8kkgyabU1Oz17eKGEaHR6m5iU3w+pwNFBEk3hTICzEedPQcyV34a052EmRCakS50lPlewtbbaycQkMLUGerwNZheRcIiZYLdDYdtEsMHQO1hOgGC1qCWA8lhEIgJH/xm1CR+MEpOU1X/2+H8MSqtTi3TYeQv5yX/CBVc2pU67e1Ld8SciRIf91EGZhvdqdcFcFrbr6npQduoJLyK4j45Zi9MeV7Bqw7eUK2E7jzRMDqomJOtWr55Zuwajr6ku1F5nDMRu6vdmODYVuTUhgbbrBdKqvK+OGZvkHv493qf8kgsQP+YIb5oxfsR2ULbqHix+L21SdsqQ92Y5OBxCIuMzOeEUVqS2dVCar8xS7Y7BFZ0+gEOUi6G4RgOFRAaTCcoCKz4NVyl/iS2u4li4qGbst9kG8J9YEp6vd03qUGLasQxal9hDSiQRiviDfg8C122j8AMjXo8igeYlg7iL+mPWqVUo9aDINfrfuLH2WfE3J4/wzSXqig1njlA4kPFeXdky5HPkYqzOLqBlzXPsq9g==\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 56,\"candidatesTokenCount\": 16,\"totalTokenCount\": 256,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 56}],\"candidatesTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 16}],\"thoughtsTokenCount\": 184,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-helium\",\"responseId\": \"eq8ma7brBYrW_PUPity40QY\"}\r\n\r\n",
+    "sha256": "efa131822891542bb89426f845b4f159ea274bb838a6d6edddaf1e81d1af678f",
+    "status": 200
+  },
+  "transport": "finch"
+}

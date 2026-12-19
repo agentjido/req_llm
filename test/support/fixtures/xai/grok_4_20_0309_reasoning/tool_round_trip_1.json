@@ -1,12 +1,11 @@
 {
+  "captured_at": "2026-12-19T15:45:56.108187Z",
+  "format": "reqllm-wire-2",
   "model_spec": "xai:grok-4.20-0309-reasoning",
   "provider": "xai",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfY29tcGxldGlvbl90b2tlbnMiOjMwMDAsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiVXNlIHRoZSBhZGQgdG9vbCB0byBjb21wdXRlIDIgKyAzLiBBZnRlciB0aGUgdG9vbCByZXN1bHQgYXJyaXZlcywgcmVzcG9uZCB3aXRoICdzdW09PHZhbHVlPicuIiwicm9sZSI6InVzZXIifV0sIm1vZGVsIjoiZ3Jvay00LjIwLTAzMDktcmVhc29uaW5nIiwic2VlZCI6NDIsInN0cmVhbSI6ZmFsc2UsInRlbXBlcmF0dXJlIjowLjAsInRvb2xfY2hvaWNlIjp7Im5hbWUiOiJhZGQiLCJ0eXBlIjoidG9vbCJ9LCJ0b29scyI6W3siZnVuY3Rpb24iOnsiZGVzY3JpcHRpb24iOiJBZGQgdHdvIGludGVnZXJzIiwibmFtZSI6ImFkZCIsInBhcmFtZXRlcnMiOnsiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJwcm9wZXJ0aWVzIjp7ImEiOnsidHlwZSI6ImludGVnZXIifSwiYiI6eyJ0eXBlIjoiaW50ZWdlciJ9fSwicmVxdWlyZWQiOlsiYSIsImIiXSwidHlwZSI6Im9iamVjdCJ9fSwidHlwZSI6ImZ1bmN0aW9uIn1dfQ=="
-    },
     "canonical_json": {
-      "max_completion_tokens": 3000,
+      "max_completion_tokens": 5000,
       "messages": [
         {
           "content": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.",
@@ -48,139 +47,22 @@
       ]
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.x.ai/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "tool_calls",
-          "index": 0,
-          "message": {
-            "content": "",
-            "reasoning_content": "The task is: \"Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.\"\n",
-            "refusal": null,
-            "role": "assistant",
-            "tool_calls": [
-              {
-                "function": {
-                  "arguments": "{\"a\":2,\"b\":3}",
-                  "name": "add"
-                },
-                "id": "call-c13a020d-27a8-4957-a091-dd880b09d6ac-0",
-                "type": "function"
-              }
-            ]
-          }
-        }
-      ],
-      "created": 1780095649,
-      "id": "d964e25c-0623-990b-90de-5166ee4566f8",
-      "model": "grok-4.20-0309-reasoning",
-      "object": "chat.completion",
-      "system_fingerprint": "fp_cf6e10526f",
-      "usage": {
-        "completion_tokens": 14,
-        "completion_tokens_details": {
-          "accepted_prediction_tokens": 0,
-          "audio_tokens": 0,
-          "reasoning_tokens": 152,
-          "rejected_prediction_tokens": 0
-        },
-        "cost_in_usd_ticks": 6465500,
-        "num_sources_used": 0,
-        "prompt_tokens": 239,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cached_tokens": 64,
-          "image_tokens": 0,
-          "text_tokens": 239
-        },
-        "total_tokens": 405
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "*"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a0391e1109861477-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:00:50 GMT"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000"
-      ],
-      "traceparent": [
-        "00-c5e183df75eb95898a0e27157ba632d1-9de7cf690008bb9e-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "origin, access-control-request-method, access-control-request-headers"
-      ],
-      "x-metrics-e2e-ms": [
-        "1068.1"
-      ],
-      "x-metrics-mean-itl-ms": [
-        "4.6"
-      ],
-      "x-metrics-ttft-ms": [
-        "221.8"
-      ],
-      "x-ratelimit-limit-requests": [
-        "1800"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "10000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "1792"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "9996415"
-      ],
-      "x-request-id": [
-        "d964e25c-0623-990b-90de-5166ee4566f8"
-      ],
-      "x-zero-data-retention": [
-        "false"
-      ]
+      "content-type": "application/json",
+      "x-watermark": "false"
     },
+    "lengths": [
+      861
+    ],
+    "raw": "{\"id\":\"ae4e3268-12bb-978f-b5ed-cb75e1fdd5ab\",\"object\":\"chat.completion\",\"created\":1797695155,\"model\":\"grok-4.20-0309-reasoning\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"I will use the add tool to compute 2 + 3.\",\"tool_calls\":[{\"id\":\"call-42b0fec5-a1db-4df7-a705-4428470d8963-0\",\"function\":{\"name\":\"add\",\"arguments\":\"{\\\"a\\\":2,\\\"b\\\":3}\"},\"type\":\"function\"}],\"refusal\":null},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":301,\"completion_tokens\":13,\"total_tokens\":470,\"prompt_tokens_details\":{\"text_tokens\":301,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":128},\"completion_tokens_details\":{\"reasoning_tokens\":156,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":6643500},\"system_fingerprint\":\"fp_1c010265dc\",\"service_tier\":\"default\"}",
+    "sha256": "e2e0b3a47d3b39b9555635cd937bd45b9e7709ad4d414a769d0ea1f2b50b58b6",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

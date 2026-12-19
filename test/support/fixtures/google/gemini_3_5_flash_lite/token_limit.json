@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T16:19:45.716579Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.5-flash-lite",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Write a very long story about dragons and adventures"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 50
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      990
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"### Act I: The Echoes of the Shattered Sky\\n\\nThe world of Aethelgard did not begin with a whisper, but with the roar of a falling star and the blood of the Primordial Wyrm, Py\",\n            \"thoughtSignature\": \"EqQBCqEBAVjVB3vsFD5kzmQyT9VFWox7uqb3X2Kr0V8MzKkG0myIjXPJdYS3yaIXHFjzdi6bzNuMN7gLPd4TG8pyuLe3SFgyBh1Nbbn7LXAeg89pLUmW9SXVrtYXZu7v5D8sNojX0iZSl8uDVu5CMMCSbWHKFA3CkwjRK/RKGB29GZm84iExuUs7o3GdDgGqoIKB50em8StDaVFxMsuuBYPK8QkB8Os=\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"MAX_TOKENS\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 10,\n    \"candidatesTokenCount\": 46,\n    \"totalTokenCount\": 56,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 10\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.5-flash-lite\",\n  \"responseId\": \"oK4ma93QHorW_PUPity40QY\"\n}\n",
+    "sha256": "de66f939e60376a7d859e874aecec905539b6b69dc3e12ccdd3d2711e54e0a0d",
+    "status": 200
+  },
+  "transport": "req"
+}

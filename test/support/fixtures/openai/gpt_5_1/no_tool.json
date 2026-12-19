@@ -1,0 +1,67 @@
+{
+  "captured_at": "2026-12-19T14:55:41.448432Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5.1",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Tell me a joke about cats",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 5000,
+      "model": "gpt-5.1",
+      "reasoning": {
+        "effort": "low"
+      },
+      "stream": false,
+      "tools": [
+        {
+          "description": "Get current weather information for a location",
+          "name": "get_weather",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "location": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "location"
+            ],
+            "type": "object"
+          },
+          "strict": false,
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      4667
+    ],
+    "raw": "{\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797692141,\n  \"created_at\": 1797692140,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"id\": \"resp_07fb753e94a93dc6006b269aec486c87d1b088a59afee76e92\",\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 5000,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-5.1-2025-11-13\",\n  \"moderation\": null,\n  \"object\": \"response\",\n  \"output\": [\n    {\n      \"content\": [],\n      \"encrypted_content\": \"gAAAAABrJprs_D0kpUOHAuNQ_CgceSm_PxPwiZo98ZJ3hkuyh5nZjXHHiGT2wCRLrS86pkAJuFzTPUwl3lYe1nxqnLA3Vhm9ZTAcA96zzbUOmE-J9ecpJLnbFp6_jAHwlvHqZcsvGLef_6k3V-iNBF9bhAtuzcktMz1-6pQ8nCBx1IpHGwaaSuD4YmKwHwN-M_VnKWgpk-3D2f6xqUOnAfvPtbA-DVdpBMnTZCXdsQLYAr5Pxy9oR6oeTHB1I__-usDqhXmoORaYm6HkrP_MzZYCrxcTT-WU0sbayC13eR4i9-k4GmZWYJ9XKmQsfILXxTUGCknpZ7VPV5PRyZ5zA2Fujh2tLPEVAjsXhq3SqbpNeSKjb6O50sFCXQWjgUFMdQrakZvARd0U5Zdrc38UW-8SUYGgSnLTEnoD62fPgwhc-BjM3FYOff84sg5_FfrlJzMqy7doMqr993jKG7yuEHdYZ2Du5nmE0TiyNT9HspTVGA1FNRBOrcXzTD_KRtHZSlvjhfd0-ierNFHY3arzPb3VBEnxASW8yn6tLbAVLfnO2l4Y0euvbi3ex1GYcpkP6LgeZVMv71pKdl9UgXY57_0jrm52RI_LSR1lYWutdOsV7Vm1AAFToHW8HRyYYmlvPMw7QHt0gBzNIFfpo5GbiFclcUMxB2dLR3vMHxl8tHqpsYxuAhkEPrNh1ZOK4J5Ztf6ktGYPYEwA77GQ1cxVfaftxe7RdFxdun3Rc-F14hiuVkUK2o0hDmle8FAwX3UsWxrHBddmNAWGY0FOFev6nTrSPVtbXl5-9y1wfkmLEtQmfFw85TdalcRr3vCfWnyCJD_wdPGIMOgBoJa4p9jFtDhZQxLJDE51iyh-afLPIU75UDoBClJPMYdH21zwPPeTcSLXskgAjbovpBjXUAVxJQtJwLf7UQOK2swpzSYxFDZkQD7JrAdSHm0dcoHliitNQ_mg3PnOCzgu6ccINLx66EOcqU5XfswiHWXnegHD5D_r0R-4NLR6PdFgsHigHDg7G4j4sablCDY-KhA4cLeF6fWNpgi6gEpCQM663LZhw1a-U-184ymoFPk0dd1qCW0aDcn-SKH2TkK5VdQoSXxSD537ngVU5qTo93pnqXv_KzqEVyrjuCFQpXQStdnIcgDH41mHb6D0RZtQvlB8SCbZFAoBIB4Q57Cjk41g6gekjhO036eJnESuxdVPkKW7YKNR7IggB4Jv5cG-2r9aJotGqHtXo0q-eoTDzk8nEymTy9O8s1LSFnGkg3TgVv5jCuLJJLMftld_Acm70nd6DX-lNVYM076s7KF7wvxB7Jkj7SRltZ9gDKWvLp3679iV0yat4comeSYFTlSfnT5TdAriT4wrjxTFGE6UgWUkUn_UlSc5Bkw0ovoLbSXh1GpThmFp7jmuwwDLv4bqv1JvOkfjVT66qYcpwvAXmT8XTv0TYWQdRQ3ZERAie9StVKBMcbfO5dw803d9O9OjodOeZxCLr_nIY8E_g7G2877d-TCftRjdUVp6GJ4b1RyzKgo_0fVDhiQpkVH5VBsHUXV_ACIp3RI8MrnoIGpnl4Q4sdHVMNqupV9aViNmNCiZudJd4dE3q4nrMIrs_q4vR7xRjtd-5061sq8nPVNwbQt-aiOeuI4wrpSh5hQkEB-KAiBqVysrc3CqZAdz4rifFESyOQumndaOBG6TqbqdFtQtxpi8Pg4Ij4E3hWewTIu-njKSphup-rBIX0Ts6o4j\",\n      \"id\": \"rs_07fb753e94a93dc6006b269aec908487d1ba60ab5341b07e89\",\n      \"summary\": [],\n      \"type\": \"reasoning\"\n    },\n    {\n      \"content\": [\n        {\n          \"annotations\": [],\n          \"logprobs\": [],\n          \"text\": \"Why did the cat sit on the computer?\\n\\nBecause it wanted to keep an eye on the mouse.\",\n          \"type\": \"output_text\"\n        }\n      ],\n      \"id\": \"msg_07fb753e94a93dc6006b269aecc44c87d1b09b5dbe3da9c196\",\n      \"role\": \"assistant\",\n      \"status\": \"completed\",\n      \"type\": \"message\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"in_memory\",\n  \"reasoning\": {\n    \"context\": \"current_turn\",\n    \"effort\": \"low\",\n    \"mode\": \"standard\",\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"status\": \"completed\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [\n    {\n      \"description\": \"Get current weather information for a location\",\n      \"name\": \"get_weather\",\n      \"output_schema\": null,\n      \"parameters\": {\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"location\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"location\"\n        ],\n        \"type\": \"object\"\n      },\n      \"strict\": false,\n      \"type\": \"function\"\n    }\n  ],\n  \"top_logprobs\": 0,\n  \"top_p\": 1.0,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 50,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 30,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 4\n    },\n    \"total_tokens\": 80\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "3c975447b9187442801d76578fbc53391b25079b62e9c92716cb6c16ce0c32cf",
+    "status": 200
+  },
+  "transport": "req"
+}

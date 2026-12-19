@@ -41,6 +41,10 @@
                     "type": "string"
                   }
                 },
+                "propertyOrdering": [
+                  "location",
+                  "unit"
+                ],
                 "required": [
                   "location"
                 ],
@@ -57,6 +61,9 @@
                     "type": "string"
                   }
                 },
+                "propertyOrdering": [
+                  "topic"
+                ],
                 "type": "object"
               }
             },

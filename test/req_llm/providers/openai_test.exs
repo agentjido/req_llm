@@ -1248,18 +1248,18 @@ defmodule ReqLLM.Providers.OpenAITest do
       assert warnings == []
     end
 
-    test "translate_options for chat-latest renames max_tokens" do
-      {:ok, model} = ReqLLM.model("openai:chat-latest")
+    test "chat-latest uses completion tokens and omits sampling options for text and objects" do
+      model = ReqLLM.model!("openai:chat-latest")
+      opts = [max_tokens: 50, temperature: 0.7, top_p: 0.8]
 
-      opts = [max_tokens: 1000, temperature: 0.7]
-      {translated_opts, warnings} = OpenAI.translate_options(:chat, model, opts)
-
-      assert translated_opts[:max_completion_tokens] == 1000
-      refute Keyword.has_key?(translated_opts, :temperature)
-      refute Keyword.has_key?(translated_opts, :max_tokens)
-      assert length(warnings) == 2
-      assert Enum.any?(warnings, &(&1 =~ "max_tokens"))
-      assert Enum.any?(warnings, &(&1 =~ "temperature=1"))
+      for operation <- [:chat, :object] do
+        {translated, warnings} = OpenAI.translate_options(operation, model, opts)
+        assert translated == [max_completion_tokens: 50]
+        assert length(warnings) == 3
+        assert Enum.any?(warnings, &(&1 =~ "max_tokens"))
+        assert Enum.any?(warnings, &(&1 =~ "temperature=1"))
+        assert Enum.any?(warnings, &(&1 =~ ":top_p"))
+      end
     end
 
     test "translate_options defaults audio output for gpt-audio chat models" do

@@ -1,16 +1,15 @@
 {
+  "captured_at": "2026-12-19T16:20:09.011425Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3-flash-preview",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJTb2x2ZSAxMio3IGFuZCBzaG93IHlvdXIgaW50ZXJuYWwgdGhpbmtpbmcgKGJyaWVmKS4ifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7Im1heE91dHB1dFRva2VucyI6NTAwMCwidGVtcGVyYXR1cmUiOjEuMCwidGhpbmtpbmdDb25maWciOnsiaW5jbHVkZVRob3VnaHRzIjp0cnVlLCJ0aGlua2luZ0xldmVsIjoibG93In19fQ=="
-    },
     "canonical_json": {
       "contents": [
         {
           "parts": [
             {
-              "text": "Solve 12*7 and show your internal thinking (brief)."
+              "text": "Calculate 12 * 7. Give the result and a short arithmetic check."
             }
           ],
           "role": "user"
@@ -26,97 +25,21 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "**My Approach to a Simple Multiplication Problem**\n\nOkay, so the prompt is to \"Solve 12\\*7\" and, importantly, to show my internal thought process briefly. No problem. Let's see... the problem is straightforward: 12 multiplied by 7. I've got a couple of immediate approaches I could use here. First, I could use the distributive property, which is generally a solid way to break down these kinds of problems, especially mentally. Alternatively, I could just try to recall the answer outright through mental math or memorization. Given the constraint, the distributive property seems the more suitable and transparent route.\n\nSo, here's how I'll do it. I'll take 12 and break it into 10 and 2. Then, step by step, I'll multiply each part by 7. First: $10 \\times 7$. That's easy; that gives me 70. Next: $2 \\times 7$. That's 14. Finally, I'll add those results together: $70 + 14$. That sums to 84.\n\n\n",
-                "thought": true
-              },
-              {
-                "text": "**Internal Thinking:**\n*   Break 12 into 10 and 2 ($12 = 10 + 2$).\n*   Multiply $10 \\times 7 = 70$.\n*   Multiply $2 \\times 7 = 14$.\n*   Add the results: $70 + 14 = 84$.\n\n**Answer:**\n12 * 7 = **84**",
-                "thoughtSignature": "Es0DCsoDAQw51sdD7tYBznjX8SerdxiEiM+LKkRAYFWAKFyyrWz+aHi/OpQTIWzajEblf9pZO2Sl+pzgR56iRCbxyyT+oCUCV3ym3m4sO1tHAPgbToW22CUbKbFrDypNtBNbCljMlvU32rejKVtqxUNvj9i/bZq/nH0G3OKH0Dx/iAgitdSLbD/1/uDbRwzdSbwZEKeEl8K6xAdgvRHtgkTl3WfvntM9ZIGxBQ9ZaX9uyKloZ/FSfz62L58aoqRfiJXLu/TqZBtRLRzw0V8HN5mXPnQ/+4e8hzoRmePvGNlfe3cFWuxfqDdCnSO9PoV8VTa6az8KYoqJ7nH0iMul49GpLuomT/HDrXS7s3zEsttyH56oZA5N7hg3d+4YiKI7T8x/XbvjSG7O62Tfae7JMUXmIpmWH35msEZzvIgyRfVvZORwH4tz9e+I8iHYrd11ZLRQnPQR6EJBDJLZWCQPPLfN7C2HsYXdoVT44rBT2ARlF55/CefgVqOC3vilxLtYDgJH6dCz7ZAqAqKXz0N68kjYHJ0AvStjwC9sLhz54dZUgYukQk8K83jsFQSzyRJuNXdN98LbO7NcEDrBhA7OAjybawLsLkK79Bh3TjSq9XY="
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3-flash-preview",
-      "responseId": "PxIaapWwFdnB1MkP6vbQ6Q0",
-      "usageMetadata": {
-        "candidatesTokenCount": 94,
-        "promptTokenCount": 15,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 15
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 165,
-        "totalTokenCount": 274
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:25:06 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=2808"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      2642
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**Calculation and Verification of $12 \\\\times 7$**\\n\\nI approached the task by first determining the product of $12$ and $7$, which gives $84$, while keeping in mind the need to provide a concise arithmetic verification. To ensure accuracy, I considered a few potential checking methods—ranging from division ($84 \\\\div 7 = 12$) and doubling ($12 \\\\times 8 = 96$ minus $12$) to simply reversing the factors ($7 \\\\times 12$). Ultimately, I settled on the distributive property as the cleanest and most direct validation: breaking the multiplication down into $(10 \\\\times 7) + (2 \\\\times 7)$, which yields $70 + 14 = 84$. This confirmed my initial result with absolute certainty.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"text\": \"**Result:** 84\\n\\n**Arithmetic Check:**\\nTo verify, you can break 12 into 10 and 2:\\n*   $10 \\\\times 7 = 70$\\n*   $2 \\\\times 7 = 14$\\n*   $70 + 14 = 84$\",\n            \"thoughtSignature\": \"Er8GCrwGAVjVB3unUk40WPngHj+RSvurhsVmqLCphs+EGsUu8LcC+J3Dlf4IOUyBi/gDLkPZadelXpTJcEs2qbolEyeHOv4wxTCyzj9Q3yA++c7oPBPFW1wUx22nqgqLvonkA4NWVy/4e9jxhZNDIS6vsR5SNYiwycgimk/E7WkmcuOLph1dCIjMEHgf7WF/mIiazYcCpfdXNrOQsgL7beQKOce5umCoOKCfyCOMNFdbBqGsEX+2DkxPADHZc0VeF5P+ad6NsC9h1nSeVrnmzJM80tkQUNfNz9Ku/uJF0+yGY9NA55dKxYzJpntn7PyPWD6NDAQot2Z67zRMiZGHQmDg7/uv0Y+OF/XD5b7MpFjBprPIfRmNJrwSQVMAkjOrTR++hdn9i9B15JJpyCkuCbFsmtcVAZAWIU+l9IZXVVMsJDMvn0AisQ8S0xCnzHPJwsuczOKyQAvjO1o8RGcJh9RodTQ/XHuh13vbIQP0Ibs4+QtGAO2+I2tZJsTptwQWQTbm3mhh0G/dz0KEhko66ciM6dnA87sBbyTsU9oABOBW45BTFSoApxWoI2JGN7MaWNaWX3C9Je0+/OlUo4o8S+bIrPkMSSD//9mUYsXTwpQQjR6Z9cwjxOqxRr9Q0EARpNVwB0+ZJmcTKWu/0Rj5O0I3GFV15K3QOrKbwhO0yUJ/6LRN0kbiBrjgC4rife5pC1QqTDjb3jJCcQRDGS+V9Zd4E37d2w5g6N2Nbyt6Ctx9DYKUEaOYIr+qJ40svTG8nCiCXy/sEFp2x2B78INszW4pXwf716eXYj+3QxTyowqrmMVD6QiWoZI78N+d+b/LuoYvYFIhkWEV0VoYcWiex82MiciPANBFNVIkkkcVLy1LYuhZzN7u4Na9WGAQ7iJHjei5SR5OmesQBeZkZTkwpOR5ASyQcD0+YEMChoCkR5rZd2DOsmxpkF25xteGOv+uhV/igcfvI+c4P23zIxa9pDR9sOfGJ31lK5AfCEvDwN8vZNp0KROr/CplctB6umUOffLKMlZFnK1t2yjex6Zbc/eWqYKoJrvyRGc9hcHrZDRnSKcIwyrpQ3dKNoIHsrU2IATul5b+xWeVQFumxc+pcqwp\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 18,\n    \"candidatesTokenCount\": 73,\n    \"totalTokenCount\": 362,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 18\n      }\n    ],\n    \"thoughtsTokenCount\": 271,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3-flash-preview\",\n  \"responseId\": \"tq4ma8fJE_ni_uMPzfyf0QU\"\n}\n",
+    "sha256": "f6076f8d6e4982c2b1429f7709ea4ac6065066dcda38cf90fc48db659695254f",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

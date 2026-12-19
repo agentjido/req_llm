@@ -33,7 +33,6 @@
         }
       ],
       "generationConfig": {
-        "candidateCount": 1,
         "maxOutputTokens": 65536
       },
       "tools": [

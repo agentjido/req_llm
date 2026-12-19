@@ -1,0 +1,71 @@
+{
+  "captured_at": "2026-12-19T15:45:54.377775Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.7",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.7",
+      "parallel_tool_calls": false,
+      "reasoning_effort": "low",
+      "response_format": {
+        "json_schema": {
+          "name": "output_schema",
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "age": {
+                "description": "Person's age in years",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "name": {
+                "description": "Person's full name",
+                "type": "string"
+              },
+              "occupation": {
+                "description": "Person's job or profession",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "age"
+            ],
+            "type": "object"
+          },
+          "strict": true
+        },
+        "type": "json_schema"
+      },
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      830
+    ],
+    "raw": "{\"id\":\"332911f3-aa3d-938e-b5ee-b05ef7f8e261\",\"object\":\"chat.completion\",\"created\":1797695152,\"model\":\"grok-4.7\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"name\\\":\\\"Alex Rivera\\\",\\\"age\\\":32,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"reasoning_content\":\"Generating a software engineer profile in JSON format with name, age, and occupation fields.\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1357,\"completion_tokens\":17,\"total_tokens\":1454,\"prompt_tokens_details\":{\"text_tokens\":1357,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1280},\"completion_tokens_details\":{\"reasoning_tokens\":80,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":13760000},\"system_fingerprint\":\"fp_f434a5e7933eba9f\",\"service_tier\":\"default\"}",
+    "sha256": "463de669e481806bea39076b5535cc567a8f17fb70d25052665b6b14686e63a4",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,12 +1,11 @@
 {
+  "captured_at": "2026-12-19T14:34:17.155664Z",
+  "format": "reqllm-wire-2",
   "model_spec": "anthropic:claude-haiku-4-5-20251001",
   "provider": "anthropic",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoxMDI0LCJtZXNzYWdlcyI6W3siY29udGVudCI6IlJlc3BvbmQgd2l0aCBhIHNpbmdsZSB3b3JkICdIaScuIiwicm9sZSI6InVzZXIifV0sIm1vZGVsIjoiY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMSIsInN0cmVhbSI6ZmFsc2UsInRlbXBlcmF0dXJlIjowLjB9"
-    },
     "canonical_json": {
-      "max_tokens": 1024,
+      "max_tokens": 5000,
       "messages": [
         {
           "content": "Respond with a single word 'Hi'.",
@@ -18,134 +17,22 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "anthropic-version": [
-        "2023-06-01"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ],
-      "x-api-key": "[REDACTED:x-api-key]"
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.anthropic.com/v1/messages"
   },
   "response": {
-    "body": {
-      "content": [
-        {
-          "text": "Hi",
-          "type": "text"
-        }
-      ],
-      "id": "msg_01CFmBopV3TEnxZSzoSYWGbr",
-      "model": "claude-haiku-4-5-20251001",
-      "role": "assistant",
-      "stop_details": null,
-      "stop_reason": "end_turn",
-      "stop_sequence": null,
-      "type": "message",
-      "usage": {
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 0,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 0,
-        "inference_geo": "not_available",
-        "input_tokens": 17,
-        "output_tokens": 4,
-        "service_tier": "standard"
-      }
-    },
     "headers": {
-      "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
-      "anthropic-ratelimit-input-tokens-limit": [
-        "1000000"
-      ],
-      "anthropic-ratelimit-input-tokens-remaining": [
-        "1000000"
-      ],
-      "anthropic-ratelimit-input-tokens-reset": [
-        "2026-05-29T16:30:50Z"
-      ],
-      "anthropic-ratelimit-output-tokens-limit": [
-        "200000"
-      ],
-      "anthropic-ratelimit-output-tokens-remaining": [
-        "200000"
-      ],
-      "anthropic-ratelimit-output-tokens-reset": [
-        "2026-05-29T16:30:50Z"
-      ],
-      "anthropic-ratelimit-requests-limit": [
-        "2000"
-      ],
-      "anthropic-ratelimit-requests-remaining": [
-        "1999"
-      ],
-      "anthropic-ratelimit-requests-reset": [
-        "2026-05-29T16:30:49Z"
-      ],
-      "anthropic-ratelimit-tokens-limit": [
-        "1200000"
-      ],
-      "anthropic-ratelimit-tokens-remaining": [
-        "1200000"
-      ],
-      "anthropic-ratelimit-tokens-reset": [
-        "2026-05-29T16:30:50Z"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a036e2c84c41c474-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-security-policy": [
-        "default-src 'none'; frame-ancestors 'none'"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 16:30:50 GMT"
-      ],
-      "request-id": [
-        "req_011CbXBKxVz289qNJnXnhKqU"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "traceresponse": [
-        "00-76feb2e29129a90bf9e6566176122e8a-f8da3a948c500f02-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-robots-tag": [
-        "none"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      513
+    ],
+    "raw": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_011CiBFTHuAe2da8PzZAYiVV\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Hi\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":17,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":4,\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "eee9a37d39b32dcdaa5efee8ee44f7445510c31e13db4810aa5f40fbb48950a8",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

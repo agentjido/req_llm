@@ -1,0 +1,37 @@
+{
+  "captured_at": "2026-12-19T14:49:54.000429Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-fable-5-2",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Write a very long story about dragons and adventures",
+          "role": "user"
+        }
+      ],
+      "model": "claude-fable-5-2",
+      "stream": false
+    },
+    "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1656
+    ],
+    "raw": "{\"model\":\"claude-fable-5-2\",\"id\":\"msg_011CiBGeKemQDamxbgwtpzdA\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"CAQSqAYKEwgkGAI4AUIIdGhpbmtpbmfgAQESDPmPGYqgdyIXlA6OrhoMPABWTnPkG/uvoKTNIjCxucURza7ZHYe9qgUBf0B/krl1j1uy9NyLMuHROxBz7MM2ahwlnh36Aar1QhFuOIMqwgUsWARRlKHfgc74gRmp7EweVmwHjIPX3NiOdXM4CfB/04hZIOYCWCY4jOxTdhyn0Ruy7rDC6N1/kDUrmacbvtf6bofCxNFXjW8Cu4M8A1Iu/M1slx4I1kluFs3b3kxOvqzl9XQHJ3jBD0CBlcZklsh950wTh06SaY1sQthqYmnLxtZIVe6FkrCrLtiy9pAfWYhr7mCUvQYdOlohg++/FmOo+fT1L+dHn8rvK7gw3ifFrc8RBhzOHJx+Z3uphhLUAU0cA9gky5ZTdGIcdV97rPxBSid8YRrzZ/ioTaxp1Tca8DfukMhzwk2EZJQeNaZvbr4FCWLATmYetBx2I243SuBU//5ijoHuUgBuH+r0i0DUvWdX2NZ1vFQDg3/h9nVw76Y7iD77COOlT/4E0rGsZ5EemZUqHVe2zrDAe14kyrcVUE63braceiD/XV9jrUBXFwPad+992gVIBlD+eqcJHllB5jn2+5cnztLlONE0uXoRg30rA2yTQ8lmfZcjsCbym/hOrXKNSxCffyB4Ia9kV4msqELSdEZKmUDv1y6JQ9bWjwzu70PSe76mjIZTD3yZJZ7yGrNk89lXzd1SMBO3JjlPEsZJtsEa3nKYL/Iby/zgFDbLMIfncLsF/znLlJothZ6kZPvoj2CNnSB5iRGG5LzlmGPkJHzVXolC/2zL/cAOz4woAFN8f3/1U3+qyeK8/IdTShRBT3gkl1mpiceFk50eW4wvcgUFo8cbS3KPoPKcP+k4o2P7Pq5tNMbzGapvuXPP2NqqXcKFgQZd5KKVlMg7pKZJJVznHMN79vQr/3BFp/Wmyt52u0lHnuLMJQSQajZgebowdiO+2DYeX5KXF3MRK25C20I0sSFClkbYWqzR1FXS843zxjYEmG8pga9dSgd/pMWl7YrfOZxPWa936hiK0I1ubK0aWTwMV3NtosZSQvZiGAE=\"}],\"container\":null,\"stop_reason\":\"max_tokens\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":22,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":50,\"output_tokens_details\":{\"thinking_tokens\":50},\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "8f3a1f7dfe7aaecad3d8e26a5b19f3efffa88ca20821b7eddba467be386ee106",
+    "status": 200
+  },
+  "transport": "req"
+}

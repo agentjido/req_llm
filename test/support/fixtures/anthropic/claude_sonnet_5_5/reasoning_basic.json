@@ -1,0 +1,44 @@
+{
+  "captured_at": "2026-12-19T14:37:29.066256Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-sonnet-5-5",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Calculate 12 * 7. Give the result and a short arithmetic check.",
+          "role": "user"
+        }
+      ],
+      "model": "claude-sonnet-5-5",
+      "output_config": {
+        "effort": "low"
+      },
+      "stream": false,
+      "thinking": {
+        "display": "summarized",
+        "type": "adaptive"
+      }
+    },
+    "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      681
+    ],
+    "raw": "{\"model\":\"claude-sonnet-5-5\",\"id\":\"msg_011CiBFhNCmVed2pPMzvo4MC\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"**12 × 7 = 84**\\n\\n**Check:**\\n- Split 12 into 10 + 2: (10 × 7) + (2 × 7) = 70 + 14 = 84 ✓\\n- Reverse with division: 84 ÷ 7 = 12 ✓\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":33,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":90,\"output_tokens_details\":{\"thinking_tokens\":0},\"service_tier\":\"standard\",\"inference_geo\":\"global\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "94e01f1c9ced548fbb44009cc8540f2d3c9846f710b8ba7edbce165a6892eac6",
+    "status": 200
+  },
+  "transport": "req"
+}

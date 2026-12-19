@@ -938,8 +938,15 @@ defmodule ReqLLM.Providers.OpenRouter do
   @impl ReqLLM.Provider
   def decode_response({req, resp} = args) do
     case req.options[:operation] do
-      :evaluate -> decode_evaluation_response(req, resp)
-      _ -> decode_chat_response(args)
+      :evaluate ->
+        decode_evaluation_response(req, resp)
+
+      nil
+      when req.private.req_llm_model.execution.evaluate.wire_protocol == "openrouter_decisions" ->
+        decode_evaluation_response(req, resp)
+
+      _ ->
+        decode_chat_response(args)
     end
   end
 

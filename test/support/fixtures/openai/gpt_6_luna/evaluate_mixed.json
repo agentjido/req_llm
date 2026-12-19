@@ -1,0 +1,67 @@
+{
+  "captured_at": "2026-12-19T16:01:00.812106Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-6-luna",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "input": "{\"priority\":\"high\",\"ticket\":\"I was charged twice. Please refund the duplicate charge immediately.\"}",
+      "model": "gpt-6-luna",
+      "questions": [
+        {
+          "choices": [
+            {
+              "description": "Payments and refunds",
+              "value": "billing"
+            },
+            {
+              "description": "Technical issues",
+              "value": "support"
+            }
+          ],
+          "instructions": "Which team should handle this ticket?",
+          "name": "department",
+          "type": "choice"
+        },
+        {
+          "instructions": "Rate the stated priority.",
+          "levels": [
+            {
+              "label": "low"
+            },
+            {
+              "label": "medium"
+            },
+            {
+              "label": "high"
+            }
+          ],
+          "name": "priority",
+          "type": "score"
+        },
+        {
+          "instructions": "Does the customer request a refund?",
+          "name": "refund",
+          "type": "predicate"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/decisions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      654
+    ],
+    "raw": "{\"model\":\"gpt-6-luna\",\"answers\":[{\"type\":\"choice\",\"name\":\"department\",\"choice\":\"billing\",\"probabilities\":[{\"value\":\"billing\",\"probability\":1.0},{\"value\":\"support\",\"probability\":0.0}],\"confidence\":1.0},{\"type\":\"score\",\"name\":\"priority\",\"score\":2.0,\"probabilities\":[{\"value\":0,\"label\":\"low\",\"probability\":0.0},{\"value\":1,\"label\":\"medium\",\"probability\":0.0},{\"value\":2,\"label\":\"high\",\"probability\":1.0}],\"confidence\":1.0},{\"type\":\"predicate\",\"name\":\"refund\",\"probability\":1.0}],\"usage\":{\"input_tokens\":392,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0},\"output_tokens\":0,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":392}}",
+    "sha256": "3286b330cfdd5c4c4a9ecd6629e7fda17b5398bd4d589a46b75e7906c337f106",
+    "status": 200
+  },
+  "transport": "req"
+}

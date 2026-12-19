@@ -1,0 +1,71 @@
+{
+  "captured_at": "2026-12-19T15:46:02.110905Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.6",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.6",
+      "parallel_tool_calls": false,
+      "reasoning_effort": "low",
+      "response_format": {
+        "json_schema": {
+          "name": "output_schema",
+          "schema": {
+            "additionalProperties": false,
+            "properties": {
+              "age": {
+                "description": "Person's age in years",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "name": {
+                "description": "Person's full name",
+                "type": "string"
+              },
+              "occupation": {
+                "description": "Person's job or profession",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "age"
+            ],
+            "type": "object"
+          },
+          "strict": true
+        },
+        "type": "json_schema"
+      },
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      821
+    ],
+    "raw": "{\"id\":\"382fb877-b512-902b-b796-d994b92594aa\",\"object\":\"chat.completion\",\"created\":1797695160,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"name\\\":\\\"Alex Rivera\\\",\\\"age\\\":32,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"reasoning_content\":\"I will generate a software engineer profile as JSON matching the specified schema.\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1357,\"completion_tokens\":17,\"total_tokens\":1564,\"prompt_tokens_details\":{\"text_tokens\":1357,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1280},\"completion_tokens_details\":{\"reasoning_tokens\":190,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":20360000},\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}",
+    "sha256": "66cefd69a55440561751a7fc0334726cb22c3a9c130058df4b29c492c9ce94bd",
+    "status": 200
+  },
+  "transport": "req"
+}

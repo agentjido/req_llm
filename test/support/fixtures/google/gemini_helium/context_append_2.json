@@ -1,0 +1,57 @@
+{
+  "captured_at": "2026-12-19T16:23:18.096070Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-helium",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Respond with a single word 'Hi'."
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "parts": [
+            {
+              "text": "Hi",
+              "thoughtSignature": "EqgCCqUCAVjVB3sGDj3B00A8ouzjfZ6WUZfTJpqu1XWYe2Fw0I4WjqSPRhE7nYMeJJ2dcp4aWqO7o/1h5e2y0Q2gETlGK3fgwbEWjkgGYGpc/VsF5Cpr6SZs1b1e2ktSPzKhvncmifxn8j5XOxk6i2kLQpjgpt51fdcMDW/c9pYtPofDBXsP5BGHeuoqfYdk0s+gaSIdWJJBvM+ffGuDat7ZDdDba+Jtom8b9O6pAXzSREzu0HdIE9rCVUFmoIhcenSj3+YFlIS6Tnj2luDTy/QKaC2v2rvvk6D1hhR9RwIYV2pri6l2mWZk2kL8XUtB7mKcF62cPlRJsfbALzwpo0VF+eDeDlaeJGdqqAj7cZJcVDNl1Wh9HRvEGkIteIWkhPDVdDGxTNVZ/Do="
+            }
+          ],
+          "role": "model"
+        },
+        {
+          "parts": [
+            {
+              "text": "Hi again"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1067
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"Hi again! How can I help you today?\",\n            \"thoughtSignature\": \"EukBCuYBAVjVB3vr/rTMOqEKyi8QtEY/88avzqEqF207N1Gxtpv0Ohbzr/4ushKOHVcqi+qtKDWKhVkRRZ7mCHkbQHSLrEyQj2EXex2pOBEc7ac/a58D/b5Ksy4cRWKTxAf23xRfEjbjaffI96RKhfz8SHpyfBDX6wSSMWZTnQJgwA5TS9TYtxsU/lR8+UVTmKaGwiKOaBYn0rH16spmTGxUUPeIbvaYdW4rQkDt/HwPcG47M4R5C9QGreC+VTqxuV6DF83/hpuhi3ODnNH7n7e50dvgG/Zas0UE/I8PX5RitIj8545xZw0ARCc=\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 91,\n    \"candidatesTokenCount\": 11,\n    \"totalTokenCount\": 116,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 91\n      }\n    ],\n    \"candidatesTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 11\n      }\n    ],\n    \"thoughtsTokenCount\": 14,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-helium\",\n  \"responseId\": \"c68ma7X8F_ub_uMP7dyxmAs\"\n}\n",
+    "sha256": "251975314ccabf566932adab3a1ed30eed90f0fe63d2c83610c3b879884636d2",
+    "status": 200
+  },
+  "transport": "req"
+}

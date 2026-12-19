@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T16:20:11.588854Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3-flash-preview",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJSZXNwb25kIHdpdGggYSBzaW5nbGUgd29yZCAnSGknLiJ9XSwicm9sZSI6InVzZXIifV0sImdlbmVyYXRpb25Db25maWciOnsibWF4T3V0cHV0VG9rZW5zIjoxMDI0LCJ0ZW1wZXJhdHVyZSI6MC4wfX0="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -17,98 +16,26 @@
         }
       ],
       "generationConfig": {
-        "maxOutputTokens": 1024,
+        "maxOutputTokens": 5000,
         "temperature": 0.0
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "Hi",
-                "thoughtSignature": "Er0BCroBAQw51scuc9DXKbapzQDYbPzY7/RNypjethcEHQQcYZ/bDAztX4+mg2dXEN61yBIFc2X9ye0+t3QS8zV24gRQFxQBIsQYZIk3ZuEhsnzN5vwm7aSv7dd3kJv3vHcMV97k/DJsKbTmSY07szZNfhPH/4efneG2VUWI5BslTsNhkHZfVeVjyqx5VX3G0WM0EmbpHcgQTc7OnVPDEPtW/raZC1bGI9G9ZaoGSoQXUIRoD17y3eWikdoq1r1J"
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3-flash-preview",
-      "responseId": "0xAaapHxL8u01MkPidWzUQ",
-      "usageMetadata": {
-        "candidatesTokenCount": 1,
-        "promptTokenCount": 9,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 9
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 39,
-        "totalTokenCount": 49
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:19:00 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=955"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      1002
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"Hi\",\n            \"thoughtSignature\": \"Ep4CCpsCAVjVB3tvA772HLlylqCj2ebcLpkqeJElHxF2XNobKy8bUe5/auvcinskEEtMobCjosxYlg0FKM5r3KX7Sx1HcyqMVIYI2R3XIHf3YCcukFndYMczF8ttNJOep65gWL/KwzQbv3evyKIreIBSbxmj4B5oielKGgLYPlI9HQJbCiy3ILh2o3AWYNIHM6HhXOW5SzrIuH5mmhEBzgHDx5l2n2GW2dUp2GkvzPe8zEppA6/KwWYEztTLW6vYhDmDqVnzlHOl6z1phbuUQhNdphJPR99u4CQHG/ZvUJxvUH0O4eBvVmLrVBDqfNIVJrTFdCV1n6eS9iJVh7upUzDt/RzEPFiRioj9fPR88MUWxPIjFtLHqSh2syT5wUdWCg==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 9,\n    \"candidatesTokenCount\": 1,\n    \"totalTokenCount\": 46,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 9\n      }\n    ],\n    \"thoughtsTokenCount\": 36,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3-flash-preview\",\n  \"responseId\": \"uq4ma97lLpT4jrEP3aOxqQ4\"\n}\n",
+    "sha256": "37bba5834d3aa4f31f2377fa0d053ef251a15208ff3cf5d7c83695371760fb89",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

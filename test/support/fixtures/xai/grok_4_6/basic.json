@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T15:46:00.461391Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "xai:grok-4.6",
+  "provider": "xai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 5000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "grok-4.6",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.x.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json",
+      "x-watermark": "false"
+    },
+    "lengths": [
+      812
+    ],
+    "raw": "{\"id\":\"a7eead8a-b657-9f1b-aa70-e01be1a8e09d\",\"object\":\"chat.completion\",\"created\":1797695158,\"model\":\"grok-4.6\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello world — good to meet you. How can I help today?\",\"reasoning_content\":\"The user sent a greeting, likely referencing the classic \\\"Hello World\\\" programming example.\",\"refusal\":null},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1254,\"completion_tokens\":14,\"total_tokens\":1329,\"prompt_tokens_details\":{\"text_tokens\":1254,\"audio_tokens\":0,\"image_tokens\":0,\"cached_tokens\":1152},\"completion_tokens_details\":{\"reasoning_tokens\":61,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"num_sources_used\":0,\"cost_in_usd_ticks\":12300000},\"system_fingerprint\":\"fp_165c91cd45003b45\",\"service_tier\":\"default\"}",
+    "sha256": "16b238e76ab457442b1610294d2ac784c3e37f5f2bafeca4936d4e5dbf7583e6",
+    "status": 200
+  },
+  "transport": "req"
+}

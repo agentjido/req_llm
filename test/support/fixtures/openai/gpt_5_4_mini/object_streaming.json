@@ -1,0 +1,87 @@
+{
+  "captured_at": "2026-12-19T14:55:57.502023Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5.4-mini",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "include": [
+        "reasoning.encrypted_content"
+      ],
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Generate a software engineer profile",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 5000,
+      "model": "gpt-5.4-mini",
+      "reasoning": {
+        "effort": "low"
+      },
+      "stream": true,
+      "tool_choice": {
+        "name": "structured_output",
+        "type": "function"
+      },
+      "tools": [
+        {
+          "description": "Generate structured output matching the provided schema",
+          "name": "structured_output",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "age": {
+                "description": "Person's age in years",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "name": {
+                "description": "Person's full name",
+                "type": "string"
+              },
+              "occupation": {
+                "description": "Person's job or profession",
+                "type": "string"
+              }
+            },
+            "required": [
+              "age",
+              "name",
+              "occupation"
+            ],
+            "type": "object"
+          },
+          "strict": true,
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      3552,
+      1327,
+      2765,
+      689,
+      2291
+    ],
+    "raw": "event: response.created\ndata: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"input_transformations\":[],\"id\":\"resp_0effa0461cac4f17006b269afcf66087d19fe5a1ffa16dba21\",\"object\":\"response\",\"created_at\":1797692157,\"completed_at\":null,\"status\":\"in_progress\",\"background\":false,\"frequency_penalty\":0.0,\"presence_penalty\":0.0,\"moderation\":null,\"model\":\"gpt-5.4-mini-2026-03-17\",\"access_programs\":null,\"previous_response_id\":null,\"instructions\":null,\"output\":[],\"error\":null,\"incomplete_details\":null,\"tools\":[{\"type\":\"function\",\"name\":\"structured_output\",\"description\":\"Generate structured output matching the provided schema\",\"parameters\":{\"additionalProperties\":false,\"properties\":{\"name\":{\"description\":\"Person's full name\",\"type\":\"string\"},\"age\":{\"description\":\"Person's age in years\",\"minimum\":1,\"type\":\"integer\"},\"occupation\":{\"description\":\"Person's job or profession\",\"type\":\"string\"}},\"required\":[\"age\",\"name\",\"occupation\"],\"type\":\"object\"},\"output_schema\":null,\"strict\":true}],\"tool_choice\":{\"type\":\"function\",\"name\":\"structured_output\"},\"parallel_tool_calls\":true,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"top_p\":0.98,\"top_logprobs\":0,\"temperature\":1.0,\"reasoning\":{\"effort\":\"low\",\"context\":\"current_turn\",\"summary\":null,\"mode\":\"standard\"},\"user\":null,\"usage\":null,\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0,\"input_tokens_details\":{\"text_tokens\":0,\"image_tokens\":0},\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0}},\"web_search\":{\"num_requests\":0}},\"safety_identifier\":null,\"store\":true,\"metadata\":{},\"max_output_tokens\":5000,\"max_tool_calls\":null,\"service_tier\":\"auto\",\"truncation\":\"disabled\",\"image\":{\"context_compression\":\"disabled\"}}}\n\nevent: response.in_progress\ndata: {\"type\":\"response.in_progress\",\"sequence_number\":1,\"response\":{\"input_transformations\":[],\"id\":\"resp_0effa0461cac4f17006b269afcf66087d19fe5a1ffa16dba21\",\"object\":\"response\",\"created_at\":1797692157,\"completed_at\":null,\"status\":\"in_progress\",\"background\":false,\"frequency_penalty\":0.0,\"presence_penalty\":0.0,\"moderation\":null,\"model\":\"gpt-5.4-mini-2026-03-17\",\"access_programs\":null,\"previous_response_id\":null,\"instructions\":null,\"output\":[],\"error\":null,\"incomplete_details\":null,\"tools\":[{\"type\":\"function\",\"name\":\"structured_output\",\"description\":\"Generate structured output matching the provided schema\",\"parameters\":{\"additionalProperties\":false,\"properties\":{\"name\":{\"description\":\"Person's full name\",\"type\":\"string\"},\"age\":{\"description\":\"Person's age in years\",\"minimum\":1,\"type\":\"integer\"},\"occupation\":{\"description\":\"Person's job or profession\",\"type\":\"string\"}},\"required\":[\"age\",\"name\",\"occupation\"],\"type\":\"object\"},\"output_schema\":null,\"strict\":true}],\"tool_choice\":{\"type\":\"function\",\"name\":\"structured_output\"},\"parallel_tool_calls\":true,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"top_p\":0.98,\"top_logprobs\":0,\"temperature\":1.0,\"reasoning\":{\"effort\":\"low\",\"context\":\"current_turn\",\"summary\":null,\"mode\":\"standard\"},\"user\":null,\"usage\":null,\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0,\"input_tokens_details\":{\"text_tokens\":0,\"image_tokens\":0},\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0}},\"web_search\":{\"num_requests\":0}},\"safety_identifier\":null,\"store\":true,\"metadata\":{},\"max_output_tokens\":5000,\"max_tool_calls\":null,\"service_tier\":\"auto\",\"truncation\":\"disabled\",\"image\":{\"context_compression\":\"disabled\"}}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"sequence_number\":2,\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"call_id\":\"call_5d83da5f18b94bc0904cb832870bf126\",\"name\":\"structured_output\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":3,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"{\\\"\",\"obfuscation\":\"5xL4GUObHW6MPX\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":4,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"name\",\"obfuscation\":\"8Wu7BFqTtvjS\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":5,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"\\\":\\\"\",\"obfuscation\":\"YTwsNZB3eWRx8\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":6,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"Alex\",\"obfuscation\":\"TzvVLNd9kbir\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":7,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\" Morgan\",\"obfuscation\":\"rEPRU0Arv\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":8,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"\\\",\\\"\",\"obfuscation\":\"fIgEw3UX5kUdx\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":9,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"age\",\"obfuscation\":\"x6f2cySFy7uKK\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":10,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"\\\":\",\"obfuscation\":\"cvxiD3cI3yWbb4\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":11,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"32\",\"obfuscation\":\"4P6g6BFe2ENHJd\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":12,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\",\\\"\",\"obfuscation\":\"yuYIfoKItripNP\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":13,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"occupation\",\"obfuscation\":\"UhCJ5j\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":14,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"\\\":\\\"\",\"obfuscation\":\"lCrYWkupFVh0k\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":15,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"Software\",\"obfuscation\":\"YetH1jhH\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":16,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\" Engineer\",\"obfuscation\":\"vdQhpv4\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":17,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"delta\":\"\\\"}\",\"obfuscation\":\"CsthktLlqYyDil\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"sequence_number\":18,\"item_id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"output_index\":0,\"arguments\":\"{\\\"name\\\":\\\"Alex Morgan\\\",\\\"age\\\":32,\\\"occupation\\\":\\\"Software Engineer\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"sequence_number\":19,\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"call_id\":\"call_5d83da5f18b94bc0904cb832870bf126\",\"name\":\"structured_output\",\"arguments\":\"{\\\"name\\\":\\\"Alex Morgan\\\",\\\"age\\\":32,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"sequence_number\":20,\"response\":{\"input_transformations\":[],\"id\":\"resp_0effa0461cac4f17006b269afcf66087d19fe5a1ffa16dba21\",\"object\":\"response\",\"created_at\":1797692157,\"completed_at\":1797692157,\"status\":\"completed\",\"background\":false,\"frequency_penalty\":0.0,\"presence_penalty\":0.0,\"moderation\":null,\"model\":\"gpt-5.4-mini-2026-03-17\",\"access_programs\":null,\"previous_response_id\":null,\"instructions\":null,\"output\":[{\"type\":\"function_call\",\"id\":\"fc_0effa0461cac4f17006b269afd284887d1b4b4c500b32c703b\",\"call_id\":\"call_5d83da5f18b94bc0904cb832870bf126\",\"name\":\"structured_output\",\"arguments\":\"{\\\"name\\\":\\\"Alex Morgan\\\",\\\"age\\\":32,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"status\":\"completed\"}],\"error\":null,\"incomplete_details\":null,\"tools\":[{\"type\":\"function\",\"name\":\"structured_output\",\"description\":\"Generate structured output matching the provided schema\",\"parameters\":{\"additionalProperties\":false,\"properties\":{\"name\":{\"description\":\"Person's full name\",\"type\":\"string\"},\"age\":{\"description\":\"Person's age in years\",\"minimum\":1,\"type\":\"integer\"},\"occupation\":{\"description\":\"Person's job or profession\",\"type\":\"string\"}},\"required\":[\"age\",\"name\",\"occupation\"],\"type\":\"object\"},\"output_schema\":null,\"strict\":true}],\"tool_choice\":{\"type\":\"function\",\"name\":\"structured_output\"},\"parallel_tool_calls\":true,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"top_p\":0.98,\"top_logprobs\":0,\"temperature\":1.0,\"reasoning\":{\"effort\":\"low\",\"context\":\"current_turn\",\"summary\":null,\"mode\":\"standard\"},\"user\":null,\"usage\":{\"input_tokens\":82,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"cache_write_tokens_details\":{\"ttl_30m_tokens\":0,\"ttl_12h_tokens\":0}},\"output_tokens\":29,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":111},\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0,\"input_tokens_details\":{\"text_tokens\":0,\"image_tokens\":0},\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0}},\"web_search\":{\"num_requests\":0}},\"safety_identifier\":null,\"store\":true,\"metadata\":{},\"max_output_tokens\":5000,\"max_tool_calls\":null,\"service_tier\":\"default\",\"truncation\":\"disabled\",\"image\":{\"context_compression\":\"disabled\"}}}\n\n",
+    "sha256": "8b26f0ea5608140e9791e4258dc832e797955b5b2243b1a84ecdf8be9368d16a",
+    "status": 200
+  },
+  "transport": "finch"
+}
