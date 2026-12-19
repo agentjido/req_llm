@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:47:45.400259Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:mistralai/mistral-large-4-0",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "mistralai/mistral-large-4-0",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2007
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655665-0CaiWksTlyFtIuNRya49\",\"object\":\"chat.completion\",\"created\":1797655665,\"model\":\"mistralai/mistral-large-4-0\",\"provider\":\"Mistral\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 How can I help you today?\",\"refusal\":null,\"reasoning\":\"The user said \\\"Hello world!\\\" which is a simple greeting. I should respond in a friendly, helpful manner. Since this is a very open-ended greeting, I can respond with a warm welcome and ask how I can help them today. I should keep it concise but welcoming.\\n\\nLet me craft a response:\\n- Acknowledge the greeting\\n- Offer assistance\\n- Keep it friendly and professional\\n\\nSomething like: \\\"Hello! 👋 How can I help you today?\\\" or \\\"Hi there! Welcome! What can I do for you today?\\\"\\n\\nI'll go with something warm and open-ended.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user said \\\"Hello world!\\\" which is a simple greeting. I should respond in a friendly, helpful manner. Since this is a very open-ended greeting, I can respond with a warm welcome and ask how I can help them today. I should keep it concise but welcoming.\\n\\nLet me craft a response:\\n- Acknowledge the greeting\\n- Offer assistance\\n- Keep it friendly and professional\\n\\nSomething like: \\\"Hello! 👋 How can I help you today?\\\" or \\\"Hi there! Welcome! What can I do for you today?\\\"\\n\\nI'll go with something warm and open-ended.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":18,\"completion_tokens\":136,\"total_tokens\":154,\"cost\":0.0002982,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0002982,\"upstream_inference_prompt_cost\":0.0000126,\"upstream_inference_completions_cost\":0.0002856},\"completion_tokens_details\":{\"reasoning_tokens\":122,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "d3ab15125fd4abc724cab70ce71729f3ab1862054043b81c71e9b53c4532f0c6",
+    "status": 200
+  },
+  "transport": "req"
+}

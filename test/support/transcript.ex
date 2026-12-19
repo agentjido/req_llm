@@ -137,6 +137,20 @@ defmodule ReqLLM.Test.Transcript do
   end
 
   @spec to_map(t()) :: map()
+  def to_map(%__MODULE__{response_meta: %{wire: true}} = t) do
+    request = Map.new(t.request, fn {key, value} -> {to_string(key), value} end)
+
+    ReqLLM.Test.Wire.http(
+      t.model_spec,
+      request,
+      t.response_meta.status,
+      t.response_meta.headers,
+      data_chunks(t),
+      streaming?(t),
+      t.captured_at
+    )
+  end
+
   def to_map(%__MODULE__{} = t) do
     if streaming?(t) do
       to_streaming_format(t)
@@ -239,6 +253,11 @@ defmodule ReqLLM.Test.Transcript do
   def from_map(m), do: from_map(m, nil)
 
   @spec from_map(map(), Path.t() | nil) :: t()
+  def from_map(%{"format" => "reqllm-wire-2"} = doc, _path), do: ReqLLM.Test.Wire.decode!(doc)
+
+  def from_map(%{"format" => "reqllm-wire-" <> _}, _path),
+    do: raise(ArgumentError, "Unsupported fixture format")
+
   def from_map(m, path) do
     cond do
       has_chunks?(m) ->

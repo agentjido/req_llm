@@ -55,6 +55,7 @@ defmodule ReqLLM.ProviderTest.Speech do
           @tag category: :speech
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:speech_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()
+          @tag :fixture_reuse
           test "detailed speech generation reuses the provider fixture" do
             {:ok, detailed} =
               ReqLLM.speak_detailed(

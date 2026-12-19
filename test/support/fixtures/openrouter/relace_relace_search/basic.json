@@ -1,0 +1,39 @@
+{
+  "captured_at": "2026-12-19T04:46:14.153162Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:relace/relace-search",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "relace/relace-search",
+      "n": 1,
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      867
+    ],
+    "raw": "{\"id\":\"gen-1797655574-ecqPDxXj9s7LAkP3wSt3\",\"object\":\"chat.completion\",\"created\":1797655574,\"model\":\"relace/relace-search\",\"provider\":\"Relace\",\"system_fingerprint\":\"vllm-0.26.0-75b21d46\",\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello world! It's great to meet you! How can I help you today?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":18,\"total_tokens\":29,\"cost\":0.000065,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000065,\"upstream_inference_prompt_cost\":0.000011,\"upstream_inference_completions_cost\":0.000054},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "f7690cf907969b4e38c05dac48ff4516f7d5b0da779d3a7e385c282cd2db9121",
+    "status": 200
+  },
+  "transport": "req"
+}

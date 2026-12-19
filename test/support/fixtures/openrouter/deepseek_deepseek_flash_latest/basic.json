@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:46:30.323913Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:~deepseek/deepseek-flash-latest",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "~deepseek/deepseek-flash-latest",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1360
+    ],
+    "raw": "{\"id\":\"gen-1797655590-tTHuqbEySG4xbIC9loOM\",\"object\":\"chat.completion\",\"created\":1797655590,\"model\":\"deepseek/deepseek-v4.1-flash-1214\",\"provider\":\"Morph\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 Welcome — great to see you.\\n\\nWhat can I help you with today? Whether it's writing, coding, answering questions, brainstorming, or just chatting, I'm here for it.\",\"refusal\":null,\"reasoning\":\"The user just said \\\"Hello world!\\\" — a classic greeting. I should respond warmly and briefly, maybe offer help. Keep it simple and friendly.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user just said \\\"Hello world!\\\" — a classic greeting. I should respond warmly and briefly, maybe offer help. Keep it simple and friendly.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":33,\"completion_tokens\":73,\"total_tokens\":106,\"cost\":0.000034125,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000034125,\"upstream_inference_prompt_cost\":0.000003465,\"upstream_inference_completions_cost\":0.00003066},\"completion_tokens_details\":{\"reasoning_tokens\":34,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "0b06ffa6a4ffa8c2dd90bf1db2b0b0d6064dcf258b1f8f45de7f772ca2afc3de",
+    "status": 200
+  },
+  "transport": "req"
+}

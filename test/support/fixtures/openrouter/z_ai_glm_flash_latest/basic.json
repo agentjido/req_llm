@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:45:59.995851Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:~z-ai/glm-flash-latest",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "~z-ai/glm-flash-latest",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1192
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655560-RC0kJW4HyapHmCzK67yb\",\"object\":\"chat.completion\",\"created\":1797655560,\"model\":\"z-ai/glm-5.3-flash\",\"provider\":\"Ionstream\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 Welcome! How can I help you today? Whether you have questions, need help with a project, or just want to chat, I'm here for it.\",\"refusal\":null,\"reasoning\":\"A friendly greeting. Respond warmly and briefly, maybe ask what they'd like to do.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"A friendly greeting. Respond warmly and briefly, maybe ask what they'd like to do.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":15,\"completion_tokens\":56,\"total_tokens\":71,\"cost\":0.0000145,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0000145,\"upstream_inference_prompt_cost\":0.0000033,\"upstream_inference_completions_cost\":0.0000112},\"completion_tokens_details\":{\"reasoning_tokens\":19,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "1c74d43e7032a00fa7d6cc102e8e59fb9761a965429dd6864cb4a1414ff1867a",
+    "status": 200
+  },
+  "transport": "req"
+}

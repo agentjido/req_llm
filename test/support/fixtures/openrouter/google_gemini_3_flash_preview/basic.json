@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:48:31.360109Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:google/gemini-3-flash-preview",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6Imdvb2dsZS9nZW1pbmktMy1mbGFzaC1wcmV2aWV3IiwibiI6MSwicmVhc29uaW5nX2VmZm9ydCI6ImxvdyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,117 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! It’s great to meet you. How can I help you today?",
-            "reasoning": null,
-            "reasoning_details": [
-              {
-                "data": "AY89a18FhjCp4a9Opb5B9/lbhNnrddkqe2FYdyoB8ZDgty9A8ang3TGNq22NxuyGW13UmV0KMBmJbzY3WB0Q1TSDozzT1pLmkG+lY5WKERacKAodbfbxgqxb1+jDTow7CtABFEUU1PSftbH7FAIII+FHd0f4WqOUwby796qXcjtkooOYFzf3NdryczBpc4diOjiF99fjWgpnQQe0z2/BgQGO8pZAe9I6JZcHKNsczm7xid0rH9pv1w4gfkcfkPFZiHxLyHVlK5cBYfLeuI7cMEOvASTu/kLwJoouQUydiWPOrZPEMQrCRvWSe2VuGKEcV5TN5kFpn6u5IkqVgM/xglZP2y7a7okK5n/4ESBCixY2b0jSgRlYhb8r2qwoJkJr9H5vZkHwcnuL0tMfecDYJgKNG5MfXImbVrGPE9PyUiHhOXDuwV6RF1r63X69OrmtRxiSlfvqnCkIoIruPimg/7XXyCO8RHB9eiGrpmF+79diyJuulhPwWjGPTuRI",
-                "format": "google-gemini-v1",
-                "index": 0,
-                "type": "reasoning.encrypted"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "STOP"
-        }
-      ],
-      "created": 1780100135,
-      "id": "gen-1780100135-V1QTsprufUtwdYnjMmly",
-      "model": "google/gemini-3-flash-preview-20251217",
-      "object": "chat.completion",
-      "provider": "Google",
-      "service_tier": "provisioned",
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 81,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 64
-        },
-        "cost": 2.445e-4,
-        "cost_details": {
-          "upstream_inference_completions_cost": 2.43e-4,
-          "upstream_inference_cost": 2.445e-4,
-          "upstream_inference_prompt_cost": 1.5e-6
-        },
-        "is_byok": false,
-        "prompt_tokens": 3,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 84
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a0398b950f4a78af-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sat, 30 May 2026 00:15:36 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780100135-V1QTsprufUtwdYnjMmly"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1611
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655711-qXqY8q17UIhSf9Y9yFHi\",\"object\":\"chat.completion\",\"created\":1797655711,\"model\":\"google/gemini-3-flash-preview\",\"provider\":\"Google\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"STOP\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! It's great to meet you. How can I help you today?\",\"refusal\":null,\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a1+Hq7pKPEeJt918OR0V4atvNNIYK/dlHkBBUch07aVmmmzNf26xYjIZuF0miyDq3DhAckiu8sa0SSthAHeUOUm/to1kQifkmtOD6FdBTUTgwYug1xOdlfPjBflfIPBEbR5aGJ3yicXHcfwJIGlUsdoj+xkeURUrBLG49X0pI8+pazVeXw6t/CzYcuXCxXJykzfblfT0VpAuvHgaXAzmeIGQ0sA5lpTakjlva6og4X0BV8bAkl3pgTcvHa8ge7gVntOE+VBw+CuQlItLrepkpg8rSfpTM6ABDai2TuwCSprTjGqfoPWbc43TjSrfiDOgG0MWwoYbAPwE0U28xN2NiJ633feTkrNiNjREo/IGP96tq9zarELeq0LELRNRQSxZzzYS+0PtwAAYvcbk3CcwjDBuvbuFEtUMvDdKxmat/HXuFoye97LCGpsUUyEHtxY1NsKm5QEi1DuKh13+/ZkT3xlDiw/XL0tYkfNBAqys8unOqqkkqayr2BPWarvcK4iOW6ueJq+m72XiVg==.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLWZsYXNoLXByZXZpZXctMjAyNTEyMTd8Z29vZ2xlLXZlcnRleC9nbG9iYWwifQ\",\"format\":\"google-gemini-v1\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":62,\"total_tokens\":65,\"cost\":0.0001875,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0001875,\"upstream_inference_prompt_cost\":0.0000015,\"upstream_inference_completions_cost\":0.000186},\"completion_tokens_details\":{\"reasoning_tokens\":45,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "0ee963e66a39c792dead912a5172d4b0ba98027d1ddd237aac30a81f99adea4a",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

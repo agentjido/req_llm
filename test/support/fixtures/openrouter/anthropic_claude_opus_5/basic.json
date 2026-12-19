@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:53:47.743704Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:anthropic/claude-opus-5",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "anthropic/claude-opus-5",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2358
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797656027-otdGq25E3YTiy6YXek94\",\"object\":\"chat.completion\",\"created\":1797656027,\"model\":\"anthropic/claude-opus-5\",\"provider\":\"Claude Platform on AWS\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"end_turn\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 The classic first program greeting — always a good place to start.\\n\\nWhat can I help you with today? Whether it's coding, writing, answering questions, or just chatting, I'm happy to dive in.\",\"refusal\":null,\"reasoning\":\"The user just sent a casual \\\"Hello world!\\\", a playful nod to the programmer's classic first program. I'll reply warmly and keep it conversational.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user just sent a casual \\\"Hello world!\\\", a playful nod to the programmer's classic first program. I'll reply warmly and keep it conversational.\\n\\n\",\"format\":\"anthropic-claude-v1\",\"index\":0,\"signature\":\"CAIS3gQK9gIIJBgCKkAfhAy/3ZvkTDv2R0rxsl4udyoPizfuV9ItmBahneJ7Wu6kFHV8XflXIq5QzUXerUBw19jzzw5AK6L6Za4YwWGMMg1jbGF1ZGUtb3B1cy01OAFCCHRoaW5raW5nUhRNWUNST19NT0RFTF9IRURHRUhPR1okNGMwZjA0NmYtMjVmZC00NWZiLWJmYjMtYTA4YThlMjQ5Y2E3eh51cHJvZl8wMTFDaUFVZEtmTnNHQWl4ZUhqZllZUkyaAQ8KDWNsYXVkZS1vcHVzLTWoAd2bmNkGwgE6CAQQABoMAtqKA083BXvSBCatIAEyBBJxzyU6BDgzI4pCBDgzI4pKBDgzI4pQAFoE2QXhVmACaAFwANoBYAoWcHJlZml4X2JlZm9yZV9ibG9ja192MRIgsIntOM7CptACe5Fw3vMsPs5tA7faokqjrMBjfSowWv8iADIgwsATyGqckuIvlm89hhd2j4t6RMkCrcwJe/oeCYr7Th9ICRIM6ptVkU2GuB5cmhMDGgzGcLUbyw0BqIS6/uAiMO7ci0bdKniEwL8veJHEPBi5RKAS6ugUMjgBqaW6uD97+NBwg6ZhZYsPCN8faBFeNSqUAeqG3ZtHg4qSVrSks/caZIsiKBadFDuX59KHmDTCQ7wjVn7+t/trAKLfweCJ+ot7m/974U8Mu1DGCbunbcSv1wzOMROeSCvzQj6BPkwtexjSN+QgXGBYTMBiNjLdgBdKnWnOJRHK1JaH6RILWCtZ/486Vqdc9Y6g9PQM9/kedQDcwxYx67GCD8sys7jlcROd+ktu6SMYAQ==.eyJlbmRwb2ludF9zbHVnIjoiYW50aHJvcGljL2NsYXVkZS1vcHVzLTUtMjAyNjA3MjN8Y2xhdWRlLW9uLWF3cyJ9\"}]}}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":113,\"total_tokens\":124,\"cost\":0.00288,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00288,\"upstream_inference_prompt_cost\":0.000055,\"upstream_inference_completions_cost\":0.002825},\"completion_tokens_details\":{\"reasoning_tokens\":46,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "9a05494991215623ececc791e24ee7bd446362d34a5437318811e38f307491a2",
+    "status": 200
+  },
+  "transport": "req"
+}

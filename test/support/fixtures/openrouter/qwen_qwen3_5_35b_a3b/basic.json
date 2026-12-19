@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:46:34.117980Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:qwen/qwen3.5-35b-a3b",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6InF3ZW4vcXdlbjMuNS0zNWItYTNiIiwibiI6MSwicmVhc29uaW5nX2VmZm9ydCI6ImxvdyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,117 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! 👋 How can I help you today?",
-            "reasoning": "Thinking Process:\n\n1.  **Analyze the Input:**\n    *   Input: \"Hello world!\"\n    *   Intent: Greeting, test message, or starting a conversation.\n    *   Tone: Friendly, casual.\n\n2.  **Determine the Appropriate Response:**\n    *   Acknowledge the greeting.\n    *   Offer assistance.\n    *   Keep it concise and friendly.\n    *   Match the tone (casual but helpful).\n\n3.  **Draft Potential Responses:**\n    *   *Option 1:* Hello! How can I help you today?\n    *   *Option 2:* Hi there! Welcome. What's on your mind?\n    *   *Option 3:* Hello world! Ready to chat.\n    *   *Option 4:* Greetings! How's it going?\n\n4.  **Select the Best Response:**\n    *   Option 1 is standard and clear.\n    *   Option 2 is warm.\n    *   Option 3 is a bit too meta (echoing \"world\").\n    *   Option 4 is good.\n    *   Let's go with a friendly greeting + offer of help.\n\n5.  **Final Polish:** \"Hello! How can I help you today?\" or \"Hi there! How's it going?\"\n    *   Let's make it slightly more engaging. \"Hello! How can I assist you today?\"\n\n6.  **Final Output Generation:** (Keep it simple)\n    \"Hello! How can I help you today?\" or \"Hi there! 👋 How can I assist you?\"\n\n    *Decision:* \"Hello! How can I help you today?\" (Classic, effective). Or maybe add an emoji for friendliness. \"Hello! 👋 How can I help you today?\"\n\n    *Refinement:* Since the user said \"Hello world!\", a playful echo might be nice, but standard assistance is safer. Let's stick to friendly assistance.\n\n    *Final Choice:* \"Hello! 👋 How can I help you today?\"\n\n7.  **Output:** (Wait, I need to make sure I don't overthink. Just a simple greeting back.)\n\n    \"Hello! How can I help you today?\"\n\n    *Self-Correction:* Keep it natural.\n\n    \"Hello! 👋 How's it going? Is there anything I can help you with?\"\n\n    *Final Decision:* Simple and direct.\n\n    \"Hello! How can I help you today?\"\n\n    (Wait, I am an AI. I should be helpful.)\n\n    \"Hello! 👋 How can I assist you today?\"\n\n    Let's go with that.cw",
-            "reasoning_details": [
-              {
-                "format": "unknown",
-                "index": 0,
-                "text": "Thinking Process:\n\n1.  **Analyze the Input:**\n    *   Input: \"Hello world!\"\n    *   Intent: Greeting, test message, or starting a conversation.\n    *   Tone: Friendly, casual.\n\n2.  **Determine the Appropriate Response:**\n    *   Acknowledge the greeting.\n    *   Offer assistance.\n    *   Keep it concise and friendly.\n    *   Match the tone (casual but helpful).\n\n3.  **Draft Potential Responses:**\n    *   *Option 1:* Hello! How can I help you today?\n    *   *Option 2:* Hi there! Welcome. What's on your mind?\n    *   *Option 3:* Hello world! Ready to chat.\n    *   *Option 4:* Greetings! How's it going?\n\n4.  **Select the Best Response:**\n    *   Option 1 is standard and clear.\n    *   Option 2 is warm.\n    *   Option 3 is a bit too meta (echoing \"world\").\n    *   Option 4 is good.\n    *   Let's go with a friendly greeting + offer of help.\n\n5.  **Final Polish:** \"Hello! How can I help you today?\" or \"Hi there! How's it going?\"\n    *   Let's make it slightly more engaging. \"Hello! How can I assist you today?\"\n\n6.  **Final Output Generation:** (Keep it simple)\n    \"Hello! How can I help you today?\" or \"Hi there! 👋 How can I assist you?\"\n\n    *Decision:* \"Hello! How can I help you today?\" (Classic, effective). Or maybe add an emoji for friendliness. \"Hello! 👋 How can I help you today?\"\n\n    *Refinement:* Since the user said \"Hello world!\", a playful echo might be nice, but standard assistance is safer. Let's stick to friendly assistance.\n\n    *Final Choice:* \"Hello! 👋 How can I help you today?\"\n\n7.  **Output:** (Wait, I need to make sure I don't overthink. Just a simple greeting back.)\n\n    \"Hello! How can I help you today?\"\n\n    *Self-Correction:* Keep it natural.\n\n    \"Hello! 👋 How's it going? Is there anything I can help you with?\"\n\n    *Final Decision:* Simple and direct.\n\n    \"Hello! How can I help you today?\"\n\n    (Wait, I am an AI. I should be helpful.)\n\n    \"Hello! 👋 How can I assist you today?\"\n\n    Let's go with that.cw",
-                "type": "reasoning.text"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780098057,
-      "id": "gen-1780098057-1ArYTYLBnLhD2r5B1YVi",
-      "model": "qwen/qwen3.5-35b-a3b-20260224",
-      "object": "chat.completion",
-      "provider": "Alibaba",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 587,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 571
-        },
-        "cost": 7.652125e-4,
-        "cost_details": {
-          "upstream_inference_completions_cost": 7.631e-4,
-          "upstream_inference_cost": 7.652125e-4,
-          "upstream_inference_prompt_cost": 2.1125e-6
-        },
-        "is_byok": false,
-        "prompt_tokens": 13,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 600
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a03958dc3ec31f93-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:40:58 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780098057-1ArYTYLBnLhD2r5B1YVi"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      5571
+    ],
+    "raw": "\n         \n\n         \n\n         \n\n         \n{\"id\":\"gen-1797655594-kUvzWhTXiWJH7kdZLGee\",\"object\":\"chat.completion\",\"created\":1797655594,\"model\":\"qwen/qwen3.5-35b-a3b\",\"provider\":\"DeepInfra\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"\\n\\nHello! 👋 How can I help you today?\",\"refusal\":null,\"reasoning\":\"Thinking Process:\\n\\n1.  **Analyze the Request:**\\n    *   Input: \\\"Hello world!\\\"\\n    *   Intent: Greeting, test message, or starting a conversation.\\n    *   Tone: Friendly, helpful, casual.\\n\\n2.  **Determine the appropriate response:**\\n    *   Acknowledge the greeting.\\n    *   Offer assistance.\\n    *   Keep it concise but engaging.\\n\\n3.  **Drafting options:**\\n    *   Option 1 (Simple): Hello! How can I help you?\\n    *   Option 2 (Friendly): Hi there! Hello world to you too! What's on your mind?\\n    *   Option 3 (Playful): Hello world! 🌍 Ready to explore something new?\\n\\n4.  **Selecting the best option:** Option 2 or 3 is good. Let's go with a friendly, helpful greeting.\\n\\n5.  **Final Polish:** \\\"Hello! How can I help you today?\\\" or \\\"Hello there! 👋 How's it going?\\\"\\n\\n    Let's choose a balanced, friendly response.\\n\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\\n6.  **Final Output Generation:** (Matches the selected response)\\n    \\\"Hello! 👋 How can I help you today?\\\" or similar.\\n\\n    *Self-Correction:* Since the user said \\\"Hello world!\\\", a playful nod to that phrase might be nice.\\n    \\\"Hello world! 🌍 How can I assist you today?\\\"\\n\\n    Let's keep it simple and direct.\\n\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\\n    *Wait, I am an AI.* I should respond naturally.\\n\\n    \\\"Hello! 👋 How's it going? Is there something specific you'd like to chat about or work on?\\\"\\n\\n    *Decision:* Keep it warm and open.\\n\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\\n    *Refining:* \\\"Hello! 👋 How's it going? What can I do for you today?\\\"\\n\\n    *Final Choice:* \\\"Hello! 👋 How can I help you today?\\\" (Simple and effective).\\n    Actually, let's add a bit more warmth. \\\"Hello there! 👋 How's your day going? Anything I can help you with?\\\"\\n\\n    Okay, let's go with: \\\"Hello! 👋 How can I help you today?\\\" (Standard, safe, friendly).\\n\\n    *Wait, one more thought:* The user might be testing if I'm working.\\n    \\\"Hello! I'm here and ready to help. What's on your mind?\\\"\\n\\n    Let's combine friendliness and utility.\\n\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\\n    (Wait, I should check if there are any specific constraints. No.)\\n\\n    Okay, final decision:\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Thinking Process:\\n\\n1.  **Analyze the Request:**\\n    *   Input: \\\"Hello world!\\\"\\n    *   Intent: Greeting, test message, or starting a conversation.\\n    *   Tone: Friendly, helpful, casual.\\n\\n2.  **Determine the appropriate response:**\\n    *   Acknowledge the greeting.\\n    *   Offer assistance.\\n    *   Keep it concise but engaging.\\n\\n3.  **Drafting options:**\\n    *   Option 1 (Simple): Hello! How can I help you?\\n    *   Option 2 (Friendly): Hi there! Hello world to you too! What's on your mind?\\n    *   Option 3 (Playful): Hello world! 🌍 Ready to explore something new?\\n\\n4.  **Selecting the best option:** Option 2 or 3 is good. Let's go with a friendly, helpful greeting.\\n\\n5.  **Final Polish:** \\\"Hello! How can I help you today?\\\" or \\\"Hello there! 👋 How's it going?\\\"\\n\\n    Let's choose a balanced, friendly response.\\n\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\\n6.  **Final Output Generation:** (Matches the selected response)\\n    \\\"Hello! 👋 How can I help you today?\\\" or similar.\\n\\n    *Self-Correction:* Since the user said \\\"Hello world!\\\", a playful nod to that phrase might be nice.\\n    \\\"Hello world! 🌍 How can I assist you today?\\\"\\n\\n    Let's keep it simple and direct.\\n\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\\n    *Wait, I am an AI.* I should respond naturally.\\n\\n    \\\"Hello! 👋 How's it going? Is there something specific you'd like to chat about or work on?\\\"\\n\\n    *Decision:* Keep it warm and open.\\n\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\\n    *Refining:* \\\"Hello! 👋 How's it going? What can I do for you today?\\\"\\n\\n    *Final Choice:* \\\"Hello! 👋 How can I help you today?\\\" (Simple and effective).\\n    Actually, let's add a bit more warmth. \\\"Hello there! 👋 How's your day going? Anything I can help you with?\\\"\\n\\n    Okay, let's go with: \\\"Hello! 👋 How can I help you today?\\\" (Standard, safe, friendly).\\n\\n    *Wait, one more thought:* The user might be testing if I'm working.\\n    \\\"Hello! I'm here and ready to help. What's on your mind?\\\"\\n\\n    Let's combine friendliness and utility.\\n\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\\n    (Wait, I should check if there are any specific constraints. No.)\\n\\n    Okay, final decision:\\n    \\\"Hello! 👋 How can I help you today?\\\"\\n\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":13,\"completion_tokens\":634,\"total_tokens\":647,\"cost\":0.00063582,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00063582,\"upstream_inference_prompt_cost\":0.00000182,\"upstream_inference_completions_cost\":0.000634},\"completion_tokens_details\":{\"reasoning_tokens\":604,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "3f0c5d5f2a8a32e6cde5f9a5f0e26eb2149ea86841655826d39bad2f43767c0b",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

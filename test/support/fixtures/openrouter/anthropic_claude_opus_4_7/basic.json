@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:53:47.751611Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:anthropic/claude-opus-4.7",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "anthropic/claude-opus-4.7",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      864
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797656027-5FgT4vrTbnRyshpC5lnP\",\"object\":\"chat.completion\",\"created\":1797656027,\"model\":\"anthropic/claude-opus-4.7\",\"provider\":\"Claude Platform on AWS\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"end_turn\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 How can I help you today?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":16,\"completion_tokens\":19,\"total_tokens\":35,\"cost\":0.000555,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000555,\"upstream_inference_prompt_cost\":0.00008,\"upstream_inference_completions_cost\":0.000475},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "7ec56575f3200b9e5b76d79b2e99712916c5db1824dd0329bc39ee2391594f9d",
+    "status": 200
+  },
+  "transport": "req"
+}

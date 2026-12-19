@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:47:43.789097Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:openai/gpt-5.1-codex-mini",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "openai/gpt-5.1-codex-mini",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      3833
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655663-yKjuPIeMvB9gV9VUqEpU\",\"object\":\"chat.completion\",\"created\":1797655663,\"model\":\"openai/gpt-5.1-codex-mini\",\"provider\":\"Azure\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I assist you today?\",\"refusal\":null,\"reasoning\":\"**Crafting a simple response**\\n\\nI need to respond, and it seems like a simple greeting is all that’s needed here. Maybe something friendly and inviting to make communication warm and welcoming. I should keep it concise but also thoughtful to set a positive tone for the conversation. Just a friendly reminder that a simple greeting can make all the difference in fostering connection! Now, let's think of a nice way to say this.\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"**Crafting a simple response**\\n\\nI need to respond, and it seems like a simple greeting is all that’s needed here. Maybe something friendly and inviting to make communication warm and welcoming. I should keep it concise but also thoughtful to set a positive tone for the conversation. Just a friendly reminder that a simple greeting can make all the difference in fostering connection! Now, let's think of a nice way to say this.\",\"format\":\"openai-responses-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"gAAAAABrJgxxSic7awv18ewVdYuSA7wOjhpk01ToMAnZwlbFyH3FJWH7_rhBOJT86T0lRPlybrwElwyY5hQAUMwDsI5RXajbBA8_tdTg6uQVI0DqKo4tsRdkH8u22yuv_2w7XYmGfpjvYOfqz2FuWPVQlTqFZ4_WbM1C2IyBbU8cqLMcNgnJ36gBY84VHR6jzAssNKcd6FwSVMnG9iGVY210ss23pH-dGteQqTmEmzQxw1IJBmZCbwjyZDMalV-mUhWgXF3vk1cZU8zZGVCwsZkuvSrn5h7X0JW5fW000Lq9S-xRQX4vmSApAuUk3J-EL_dbK0coIgt6AWitfO3mT0aHX1n_8Fze8FAcsRLoW7Xk4FKSZEarDAM_EmzxFbCjjvMKtf3cXOfsG4rM2tEPwMXDnUV1jvxpS37kXuwYOqGf7MTWc-wACHY2NZasd5nD0euOjNXnEzXRexmpWOzPuXEfDAJwOfW2I1I7QryrFMnDD-_80A4tRFUMymZ1mNaeHRc0NxYDp31IbWqlUED6pDj84p2i_pxDMZfMk3LjNNjBfHyxC2qg7ozAqXlL8B5EBEGMCIAfxCdegD8f25UQhtG-_ULjH9MpVV_kOyq2g-TYokejLjyRjOrkPKg0R7PdqR_oXLidoVaG5PPqk2K_PGNo73pZ5TxbIKYD-Ux3CtvsvMSPfI7qrX_aeZRIF6W8jmW2T9pwYM5CFJbOCo4yzfAJ-7UbU7ZNS3Xs4N7uBRmOMcm6VyC4zc64A922r7MyiR7fSr7W1jkhDN1pGA2Ivx6sHsT6rRs_d-HZFSublzd0bFfgLU89nH_JISGf8KvwPLvx4ZuF9xmpI7UTALqUvCTYqP1F132-HBealT1v6O3tPk65UwyjCsYu_-Hvb7aIy7yiL9lNoZrvXsTBKCjM1p9jd5tuM5RedgT_8NyrfUrmkrsgBUxKmOEhy0yaq5x3GBgIZomycXBQstJE6od1fBoWp0k0k5waOTX217HkpAR3O46FHl0pv_cRRlgYChbgZSaoAo5qMgiJoPoLi-HBJ69hhCVrB3tKPz-C9o2FZjSY3mnKqLsMq_utrDxFcb9cI43pC2mSogLdoTElkhnQWl_rPrtw7xGmv247Qqi_cHcSw2wlY3E4x5JTiz7WBMfT6JgzbZGxmnKYedeVozi81Bt9g-1WloWaCK-sIOyhHQJUCWv_weagv1oTvi810LP2znlmVRVJS1dOac_6aEf9dvibUv0QpgZkW5oDqWl1WR1VJRiJJyia5ldMQ6N03Zo2kW5HVEDik6FWhX6wpZT-jAe85-u0co9A9DpTwArssoA0UHrVzG7CDb8MjRiDeCZbb-VzZ8AGu0ZVtUb5QEQhQKAyVarHWG3ceqZ1DCon5PfHwJPRafhl2H-sOL2ARUJUatMS9zGC5PvlpQ0tYEY8eKQN-XKKfGzDZgWF3npnaLjphCmBC_nFSrHhOpWSHnMJNkpOghwqSV7I_DlYj6GCqHiAnm7bxW-JiGiK9MPlRCsrWWzKXU6-MVJagAPknB613YbPVrxtxxhx8RV22fKN9Jh-Pa7v-23uJUln29fmL-DbVSevv5slOttj3U0jXMiKDdiwgKSXcYHZV_QZK8XOWnA3iWtbzxyRewTCTh_3l_3EkUOTSr1x9pZGZYsWC3vJ_8-szmpziu-ERT1cm-Knani76mRyeSfRMUwM2I2B7lMsgo8DNGSHhqTyC4qfSlFyBqsPDOb2sd5Vn5Iq9dq6JL9f4G8dkl_6y8Me51cux4v0Vmxhcc5VnVo=.eyJlbmRwb2ludF9zbHVnIjoib3BlbmFpL2dwdC01LjEtY29kZXgtbWluaS0yMDI1MTExM3xhenVyZSJ9\",\"format\":\"azure-openai-responses-v1\",\"id\":\"rs_04cc5f9b59270299016b260c707c4c87d197093363934a53df\",\"index\":1}]}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":25,\"total_tokens\":34,\"cost\":0.00005225,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00005225,\"upstream_inference_prompt_cost\":0.00000225,\"upstream_inference_completions_cost\":0.00005},\"completion_tokens_details\":{\"reasoning_tokens\":109,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "975e32b467ace24d3649a62799d73f60498e417438bedb936fee7ad2fb931392",
+    "status": 200
+  },
+  "transport": "req"
+}

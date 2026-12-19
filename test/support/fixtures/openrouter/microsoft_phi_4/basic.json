@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:45:31.630628Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:microsoft/phi-4",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjo1MCwibWVzc2FnZXMiOlt7ImNvbnRlbnQiOiJIZWxsbyB3b3JsZCEiLCJyb2xlIjoidXNlciJ9XSwibW9kZWwiOiJtaWNyb3NvZnQvcGhpLTQiLCJuIjoxLCJzZWVkIjo0Miwic3RyZWFtIjpmYWxzZSwidGVtcGVyYXR1cmUiOjAuMH0="
-    },
     "canonical_json": {
       "max_tokens": 50,
       "messages": [
@@ -20,109 +19,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! How can I assist you today? If you have any questions or need information on a specific topic, feel free to ask.",
-            "reasoning": null,
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780100220,
-      "id": "gen-1780100220-d6EznSNuIZzXlUXpqejn",
-      "model": "microsoft/phi-4",
-      "object": "chat.completion",
-      "provider": "NextBit",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 28,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 0
-        },
-        "cost": 4.57e-6,
-        "cost_details": {
-          "upstream_inference_completions_cost": 3.92e-6,
-          "upstream_inference_cost": 4.57e-6,
-          "upstream_inference_prompt_cost": 6.5e-7
-        },
-        "is_byok": false,
-        "prompt_tokens": 10,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 38
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a0398da76be2fca8-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sat, 30 May 2026 00:17:00 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780100220-d6EznSNuIZzXlUXpqejn"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      902
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655531-H960WZmqhBX9s0HwHD6P\",\"object\":\"chat.completion\",\"created\":1797655531,\"model\":\"microsoft/phi-4\",\"provider\":\"DeepInfra\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I assist you today? If you have any questions or need information, feel free to ask.\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":24,\"total_tokens\":34,\"cost\":0.00000406,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00000406,\"upstream_inference_prompt_cost\":7e-7,\"upstream_inference_completions_cost\":0.00000336},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "e8b8d0abc650bffb33e434f2ff56753bb4af44d5d88d8c5d74c2e54e435e834f",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

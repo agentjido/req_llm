@@ -1,8 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:48:25.760241Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:anthropic/claude-opus-4.1",
+  "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjo1MCwibWVzc2FnZXMiOlt7ImNvbnRlbnQiOiJIZWxsbyB3b3JsZCEiLCJyb2xlIjoidXNlciJ9XSwibW9kZWwiOiJhbnRocm9waWMvY2xhdWRlLW9wdXMtNC4xIiwibiI6MSwic2VlZCI6NDIsInN0cmVhbSI6ZmFsc2UsInRlbXBlcmF0dXJlIjowLjB9"
-    },
     "canonical_json": {
       "max_tokens": 50,
       "messages": [
@@ -18,82 +19,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.15"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! Welcome! It's great to meet you. How are you doing today? Is there anything you'd like to chat about or any way I can help you?",
-            "reasoning": null,
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1762104944,
-      "id": "gen-1762104944-tegHtbnlkW1KbEpvj4lj",
-      "model": "anthropic/claude-opus-4.1",
-      "object": "chat.completion",
-      "provider": "Google",
-      "usage": {
-        "completion_tokens": 37,
-        "prompt_tokens": 10,
-        "total_tokens": 47
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "cf-ray": [
-        "998563e1a96a72eb-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sun, 02 Nov 2025 17:35:46 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      955
+    ],
+    "raw": "\n         \n\n         \n{\"id\":\"gen-1797655705-scO5S7RjgBhrpUDmcmor\",\"object\":\"chat.completion\",\"created\":1797655705,\"model\":\"anthropic/claude-opus-4.1\",\"provider\":\"Amazon Bedrock\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"end_turn\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! Welcome! It's great to meet you. How are you doing today? Is there anything I can help you with or would you just like to chat?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":36,\"total_tokens\":46,\"cost\":0.00285,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00285,\"upstream_inference_prompt_cost\":0.00015,\"upstream_inference_completions_cost\":0.0027},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "751e363cd9de7eebcbba52e5e7366020877d109c3fcf7baca98a1b7e4cfe0b3f",
     "status": 200
-  }
+  },
+  "transport": "req"
 }

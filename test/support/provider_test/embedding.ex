@@ -76,6 +76,7 @@ defmodule ReqLLM.ProviderTest.Embedding do
 
           @tag category: :embedding
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:embed_usage)
+          @tag :fixture_reuse
           test "return_usage includes token counts" do
             dbug(
               fn -> "\n[Embedding] model_spec=#{@model_spec}, test=embed_basic_usage" end,

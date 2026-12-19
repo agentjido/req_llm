@@ -496,7 +496,7 @@ provider-native feature and are not consulted by request routing.
 | `qwen/qwen3.5-35b-a3b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | missing or stale evidence |
 | `qwen/qwen3.5-397b-a17b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | missing or stale evidence |
 | `qwen/qwen3.5-9b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | missing or stale evidence |
-| `qwen/qwen3.5-flash-02-23` | `text` | `openrouter.unrecorded_text` | text → text | Unsupported | 0/5 | 2026-05-29T23:42:04Z | basic failed at provider_drift |
+| `qwen/qwen3.5-flash-02-23` | `text` | `openrouter.chat_completions` | text → text | Unsupported | 0/5 | 2026-05-29T23:42:04Z | basic failed at provider_drift |
 | `qwen/qwen3.5-plus-02-15` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | missing or stale evidence |
 | `qwen/qwen3.5-plus-20260420` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | missing or stale evidence |
 | `qwen/qwen3.6-27b` | `text` | `openrouter.chat_completions` | text → text | Experimental | 0/5 | 2026-05-29T23:42:04Z | missing or stale evidence |

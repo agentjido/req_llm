@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:48:19.927602Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:baidu/ernie-light-dt-1.0-intl",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "baidu/ernie-light-dt-1.0-intl",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      851
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655700-7dEoARvSWcDv48y1GO1D\",\"object\":\"chat.completion\",\"created\":1797655700,\"model\":\"baidu/ernie-light-dt-1.0-intl\",\"provider\":\"Baidu\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 How can I help you today?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":15,\"completion_tokens\":13,\"total_tokens\":28,\"cost\":0.00006817,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00006817,\"upstream_inference_prompt_cost\":0.00001695,\"upstream_inference_completions_cost\":0.00005122},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "e1f1f9dc047c3843ab2389a6eba4a7399f7dc3f4783b99d0743d1e121bf21451",
+    "status": 200
+  },
+  "transport": "req"
+}

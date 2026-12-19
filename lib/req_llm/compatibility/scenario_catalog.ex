@@ -62,6 +62,7 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
     %{id: :rerank, test_file: "rerank_test.exs"},
     %{id: :ocr, test_file: "ocr_test.exs"},
     %{id: :video, test_file: "video_generation_test.exs"},
+    %{id: :evaluate, test_file: "evaluation_test.exs"},
     %{id: :all, test_file: :provider_directory}
   ]
 
@@ -81,6 +82,7 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
     %{id: "rerank", operation: :rerank},
     %{id: "ocr", operation: :ocr},
     %{id: "video", operation: :video},
+    %{id: "evaluate", operation: :evaluate},
     %{id: "grounding", operation: :text},
     %{id: "grounding_legacy", operation: :text},
     %{id: "multimodal_tool_result", operation: :text},
@@ -272,9 +274,8 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
                       {"ocr_basic", "ocr",
                        input_modalities: [:document], requirements: [:ocr], proof: :declared},
                       {"video_basic", "video",
-                       output_modalities: [:video],
-                       requirements: [:video_generation],
-                       proof: :declared},
+                       output_modalities: [:video], requirements: [:video_generation]},
+                      {"evaluate_basic", "evaluate", output_modalities: [:structured_object]},
                       {"grounding_basic", "grounding",
                        requirements: [:grounding], applicability: :focused, providers: [:google]},
                       {"grounding_with_context", "grounding",

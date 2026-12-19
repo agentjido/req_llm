@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:48:52.676907Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:~google/gemini-flash-latest",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "~google/gemini-flash-latest",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1254
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655732-5sNgxks0io9jUuuwK94v\",\"object\":\"chat.completion\",\"created\":1797655732,\"model\":\"google/gemini-helium\",\"provider\":\"Google\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"STOP\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I help you today?\",\"refusal\":null,\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a18spNhTuQtkWfSVej4yD0uIK2u5kkigYCfdo9YAO1orxnlouhEQ2w8eEM48zDLgazMUtQdoyz55xoUHgJgxcBCfxyywrI8P7/NcQXYKTAPjpOCrxTbCYAGSidcHjfVEUjQrvP8g2gXKm0j7R1SgbPmnGAusvFeBKj9K+9uPAiRUPFTI+Kct8RKXb5VMyUVrY/5xeU1USIH4OnEJqu2hD7Q=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS1oZWxpdW0tMjAyNjEyMTh8Z29vZ2xlLXZlcnRleC9nbG9iYWwifQ\",\"format\":\"google-gemini-v1\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":37,\"completion_tokens\":10,\"total_tokens\":47,\"cost\":0.0001305,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0001305,\"upstream_inference_prompt_cost\":0.0000555,\"upstream_inference_completions_cost\":0.000075},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "77ce60c391d785d7b646b2f52644411c385048d8bf7aaa79c42f434c99abbe3c",
+    "status": 200
+  },
+  "transport": "req"
+}

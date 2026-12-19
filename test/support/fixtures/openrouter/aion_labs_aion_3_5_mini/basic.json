@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:47:24.807338Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:aion-labs/aion-3.5-mini",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "aion-labs/aion-3.5-mini",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1384
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655644-AM4rSs1pUCqih8CP3O05\",\"object\":\"chat.completion\",\"created\":1797655644,\"model\":\"aion-labs/aion-3.5-mini\",\"provider\":\"AionLabs\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I assist you today? Whether you have a question, need help with a task, or just want to chat, I'm here to help. What would you like to do?\",\"refusal\":null,\"reasoning\":\"The user says \\\"Hello world!\\\" Let me outline the response:\\n1. Greet the user back.\\n2. Offer assistance.\\n\\nNow, I will produce the response starting with the  tag.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user says \\\"Hello world!\\\" Let me outline the response:\\n1. Greet the user back.\\n2. Offer assistance.\\n\\nNow, I will produce the response starting with the  tag.\\n\\n\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":8,\"completion_tokens\":85,\"total_tokens\":93,\"cost\":0.0001246,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0001246,\"upstream_inference_prompt_cost\":0.0000056,\"upstream_inference_completions_cost\":0.000119},\"completion_tokens_details\":{\"reasoning_tokens\":42,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "dcf621721e190b8f7883969169ba0b4f0576e10185949666081c8651be025058",
+    "status": 200
+  },
+  "transport": "req"
+}

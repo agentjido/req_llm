@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:46:33.472633Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:deepseek/deepseek-v4-flash-vision-exp",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash-vision-exp",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1175
+    ],
+    "raw": "{\"id\":\"gen-1797655593-QBqwBArN61K6HFtwEbxO\",\"object\":\"chat.completion\",\"created\":1797655593,\"model\":\"deepseek/deepseek-v4-flash-vision-exp\",\"provider\":\"DeepInfra\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I help you today?\",\"refusal\":null,\"reasoning\":\"We need answer to user \\\"Hello world!\\\" likely greeting. Need respond friendly. Could mention hello. Keep concise.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"We need answer to user \\\"Hello world!\\\" likely greeting. Need respond friendly. Could mention hello. Keep concise.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":86,\"completion_tokens\":34,\"total_tokens\":120,\"cost\":0.0000405328,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0000405328,\"upstream_inference_prompt_cost\":0.0000185416,\"upstream_inference_completions_cost\":0.0000219912},\"completion_tokens_details\":{\"reasoning_tokens\":23,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "000994c16a1b4425775b7f84e24b0b32c8213622745908ed0c84a7a1c7477a4c",
+    "status": 200
+  },
+  "transport": "req"
+}

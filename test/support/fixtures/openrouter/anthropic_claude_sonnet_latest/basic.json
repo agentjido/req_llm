@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:48:49.245332Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:~anthropic/claude-sonnet-latest",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "~anthropic/claude-sonnet-latest",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      896
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655729-TAAjpUA8hxxQWA8BbQIs\",\"object\":\"chat.completion\",\"created\":1797655729,\"model\":\"anthropic/claude-sonnet-5.5\",\"provider\":\"Claude Platform on AWS\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"end_turn\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello, world! 👋 It's nice to meet you. How can I help you today?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":13,\"completion_tokens\":28,\"total_tokens\":41,\"cost\":0.000306,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000306,\"upstream_inference_prompt_cost\":0.000026,\"upstream_inference_completions_cost\":0.00028},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "63a99218bf8beee1542beed916b5fdf853c894f210bd59dcb2229fea93d6ffd3",
+    "status": 200
+  },
+  "transport": "req"
+}

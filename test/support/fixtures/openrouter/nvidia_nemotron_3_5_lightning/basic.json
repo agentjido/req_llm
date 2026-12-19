@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:45:50.705651Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:nvidia/nemotron-3.5-lightning",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "nvidia/nemotron-3.5-lightning",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2083
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655550-5larnVoY7IokHnAgakSD\",\"object\":\"chat.completion\",\"created\":1797655550,\"model\":\"nvidia/nemotron-3.5-lightning\",\"provider\":\"Fireworks\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I help you today?\",\"refusal\":null,\"reasoning\":\"Here's a thinking process:\\n\\n1.  **Analyze User Input:** The user said \\\"Hello world!\\\"\\n2.  **Identify Intent:** This is a standard greeting/test message, often used to check if the AI is working.\\n3.  **Determine Response:** I should respond politely and simply, matching the greeting. \\\"Hello! How can I help you today?\\\" or similar.\\n4.  **Formulate Output:** Keep it concise and friendly. No complex reasoning needed.\\n   - Output: \\\"Hello! How can I help you today?\\\" or just \\\"Hello world! How can I assist you?\\\"\\n   - I'll go with a standard, helpful response.✅\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Here's a thinking process:\\n\\n1.  **Analyze User Input:** The user said \\\"Hello world!\\\"\\n2.  **Identify Intent:** This is a standard greeting/test message, often used to check if the AI is working.\\n3.  **Determine Response:** I should respond politely and simply, matching the greeting. \\\"Hello! How can I help you today?\\\" or similar.\\n4.  **Formulate Output:** Keep it concise and friendly. No complex reasoning needed.\\n   - Output: \\\"Hello! How can I help you today?\\\" or just \\\"Hello world! How can I assist you?\\\"\\n   - I'll go with a standard, helpful response.✅\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":19,\"completion_tokens\":153,\"total_tokens\":172,\"cost\":0.000015775,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000015775,\"upstream_inference_prompt_cost\":4.75e-7,\"upstream_inference_completions_cost\":0.0000153},\"completion_tokens_details\":{\"reasoning_tokens\":141,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "6df14c92b60e3041efec50d846768cc53bdcfa35c9c008d4f01e57823443e807",
+    "status": 200
+  },
+  "transport": "req"
+}

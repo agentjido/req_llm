@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:47:13.741444Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:z-ai/glm-4.6v",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6InotYWkvZ2xtLTQuNnYiLCJuIjoxLCJyZWFzb25pbmdfZWZmb3J0IjoibG93Iiwic2VlZCI6NDIsInN0cmVhbSI6ZmFsc2UsInRlbXBlcmF0dXJlIjowLjB9"
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,117 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! How can I assist you today?",
-            "reasoning": "The user has just said \"Hello world!\". This is a classic greeting, often used as a simple test or a way to start a conversation. I should respond in a friendly and welcoming manner. I can acknowledge their greeting and perhaps offer some assistance or ask how I can help them today. It's important to be approachable and open-ended to encourage further interaction. I'll keep the response concise and positive.",
-            "reasoning_details": [
-              {
-                "format": "unknown",
-                "index": 0,
-                "text": "The user has just said \"Hello world!\". This is a classic greeting, often used as a simple test or a way to start a conversation. I should respond in a friendly and welcoming manner. I can acknowledge their greeting and perhaps offer some assistance or ask how I can help them today. It's important to be approachable and open-ended to encourage further interaction. I'll keep the response concise and positive.",
-                "type": "reasoning.text"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780098215,
-      "id": "gen-1780098215-5wmM4OwhJtbS16DFZxm0",
-      "model": "z-ai/glm-4.6-20251208",
-      "object": "chat.completion",
-      "provider": "Z.AI",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 95,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 82
-        },
-        "cost": 8.72e-5,
-        "cost_details": {
-          "upstream_inference_completions_cost": 8.55e-5,
-          "upstream_inference_cost": 8.72e-5,
-          "upstream_inference_prompt_cost": 1.7e-6
-        },
-        "is_byok": false,
-        "prompt_tokens": 9,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 4,
-          "video_tokens": 0
-        },
-        "total_tokens": 104
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a0395cb48e5a223d-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:43:37 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780098215-5wmM4OwhJtbS16DFZxm0"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1958
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655633-yQtIiaduZPkJjm7JYbJ8\",\"object\":\"chat.completion\",\"created\":1797655633,\"model\":\"z-ai/glm-4.6v\",\"provider\":\"Z.AI\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! It's nice to meet you. I'm GLM, a large language model trained by Zhipu AI. How can I help you today? Whether you have questions, need information, or just want to chat, I'm here to assist you.\",\"refusal\":null,\"reasoning\":\"The user has greeted me with \\\"Hello world!\\\". This is a common, friendly greeting, often used as a simple test or a way to start a conversation. I should respond in a similarly friendly and welcoming manner. I can acknowledge their greeting, introduce myself briefly, and offer assistance. This will make the interaction feel natural and open-ended, encouraging them to continue the conversation. I'll keep the tone warm and approachable.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user has greeted me with \\\"Hello world!\\\". This is a common, friendly greeting, often used as a simple test or a way to start a conversation. I should respond in a similarly friendly and welcoming manner. I can acknowledge their greeting, introduce myself briefly, and offer assistance. This will make the interaction feel natural and open-ended, encouraging them to continue the conversation. I'll keep the tone warm and approachable.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":142,\"total_tokens\":151,\"cost\":0.0001295,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":4,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0001295,\"upstream_inference_prompt_cost\":0.0000017,\"upstream_inference_completions_cost\":0.0001278},\"completion_tokens_details\":{\"reasoning_tokens\":85,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "f147cfc53af4d44de8067853aca89d3a0e46f5f9aaa26ce6e704803fa3690a38",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

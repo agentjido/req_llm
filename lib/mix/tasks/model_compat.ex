@@ -61,7 +61,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       --available        List all models from models.dev API registry (no implementation filter)
       --support-tiers    Annotate --available output with evidence-derived support tiers
       --sample           Further reduce to sample subset (see :sample_* config or fallback)
-      --type TYPE        Operation type: text, embedding, image, speech, transcription, rerank, ocr, or all
+      --type TYPE        Operation type: text, embedding, image, speech, transcription, rerank, ocr, video, evaluate, or all
       --record           Re-record fixtures (live API calls)
       --record-all       Force re-record all fixtures (ignores state)
       --update-state     Update generated compatibility state during replay checks
@@ -955,6 +955,10 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     Application.get_env(:req_llm, :sample_ocr_models, [])
   end
 
+  defp default_specs_for_operation(operation) when operation in [:evaluate, :video] do
+    Application.get_env(:req_llm, ReqLLM.ModelOperation.config_key(operation), [])
+  end
+
   defp default_specs_for_operation(:all) do
     Application.get_env(:req_llm, :sample_text_models, []) ++
       Application.get_env(:req_llm, :sample_embedding_models, []) ++
@@ -962,7 +966,8 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       Application.get_env(:req_llm, :sample_speech_models, []) ++
       Application.get_env(:req_llm, :sample_transcription_models, []) ++
       Application.get_env(:req_llm, :sample_rerank_models, []) ++
-      Application.get_env(:req_llm, :sample_ocr_models, [])
+      Application.get_env(:req_llm, :sample_ocr_models, []) ++
+      default_specs_for_operation(:evaluate) ++ default_specs_for_operation(:video)
   end
 
   defp parse_spec_tuple(spec) when is_binary(spec) do
@@ -1066,7 +1071,17 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     cfg =
       case operation do
         operation
-        when operation in [:text, :embedding, :image, :speech, :transcription, :rerank, :ocr] ->
+        when operation in [
+               :text,
+               :embedding,
+               :image,
+               :speech,
+               :transcription,
+               :rerank,
+               :ocr,
+               :video,
+               :evaluate
+             ] ->
           Application.get_env(:req_llm, ReqLLM.ModelOperation.config_key(operation), [])
 
         :all ->

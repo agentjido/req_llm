@@ -1,0 +1,39 @@
+{
+  "captured_at": "2026-12-19T04:45:31.406258Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:inference-net/schematron-v2-small",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "inference-net/schematron-v2-small",
+      "n": 1,
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      861
+    ],
+    "raw": "{\"id\":\"gen-1797655531-eXSrv5h91gYzTCtoXYLp\",\"object\":\"chat.completion\",\"created\":1797655531,\"model\":\"inference-net/schematron-v2-small\",\"provider\":\"InferenceNet\",\"system_fingerprint\":\"inference.net\",\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"{\\n  \\\"message\\\": \\\"Hello world!\\\"\\n}\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":38,\"completion_tokens\":15,\"total_tokens\":53,\"cost\":0.00000535,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00000535,\"upstream_inference_prompt_cost\":0.0000019,\"upstream_inference_completions_cost\":0.00000345},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "10a41e132d2d362f60607c550be70fb9969d94b1ec391819718274a61b215e42",
+    "status": 200
+  },
+  "transport": "req"
+}

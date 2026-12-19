@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:46:01.516035Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:~deepseek/deepseek-v4-flash-latest",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "~deepseek/deepseek-v4-flash-latest",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2497
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655561-6xVvmpWLmQVmN9tRTx3m\",\"object\":\"chat.completion\",\"created\":1797655561,\"model\":\"deepseek/deepseek-v4-flash-0731\",\"provider\":\"CoreWeave\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 \\n\\nGreat to see you! I'm DeepSeek, your friendly AI assistant. I'm here to help with anything you need - whether it's answering questions, brainstorming ideas, writing, coding, or just having a chat.\\n\\nWhat can I do for you today? Feel free to ask me anything! 😊\",\"refusal\":null,\"reasoning\":\"Okay, the user just said \\\"Hello world!\\\" which is a very common and simple greeting. This is likely a first interaction, so the goal is to be friendly, welcoming, and open-ended to encourage further conversation.\\n\\nI should respond with a warm greeting and a brief introduction of myself to set the tone. Then, I can ask an open-ended question to invite the user to share what they need help with. Keeping it light and positive is key.\\n\\nI'll start with a cheerful \\\"Hello!\\\" and introduce myself as DeepSeek. I'll mention my capabilities briefly to show I'm ready to help. Finally, I'll ask what I can do for them today to keep the conversation flowing.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Okay, the user just said \\\"Hello world!\\\" which is a very common and simple greeting. This is likely a first interaction, so the goal is to be friendly, welcoming, and open-ended to encourage further conversation.\\n\\nI should respond with a warm greeting and a brief introduction of myself to set the tone. Then, I can ask an open-ended question to invite the user to share what they need help with. Keeping it light and positive is key.\\n\\nI'll start with a cheerful \\\"Hello!\\\" and introduce myself as DeepSeek. I'll mention my capabilities briefly to show I'm ready to help. Finally, I'll ask what I can do for them today to keep the conversation flowing.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":209,\"total_tokens\":216,\"cost\":0.00003804,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00003804,\"upstream_inference_prompt_cost\":4.2e-7,\"upstream_inference_completions_cost\":0.00003762},\"completion_tokens_details\":{\"reasoning_tokens\":144,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "deeb18d8cfc04f314aa63089ec38f33dc7d335a18ba8d391174025a8029a8069",
+    "status": 200
+  },
+  "transport": "req"
+}

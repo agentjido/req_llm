@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:53:49.170506Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:google/gemini-4-argon",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-4-argon",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1251
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797656029-OrrnxV6JxWxE4cZ9KSq7\",\"object\":\"chat.completion\",\"created\":1797656029,\"model\":\"google/gemini-4-argon\",\"provider\":\"Google\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"STOP\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I help you today?\",\"refusal\":null,\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"AY89a194u+BpL+/oNnmHTY8BpoMZqv/5X4xuMxykZIP/AtsjliXAOGihTa0RQUW1tzSaMW1J8HeqdGx+Cx3Kfckm6zfqOttfzCjYX7jc+GECA48LLIu8Nq+YFInhj3ECgfBGUMoBo7sUdtAuuJ0SDRb9C63DRYKdOlzO8pqUglzY0Pl7m8UxCESnPlzFPx5YPW0JGsOBJ9feT9ZlT80ClwAFZg==.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWFyZ29uLTIwMjYxMDEzfGdvb2dsZS12ZXJ0ZXgvZ2xvYmFsIn0\",\"format\":\"google-gemini-v1\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":37,\"completion_tokens\":10,\"total_tokens\":47,\"cost\":0.000348,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000348,\"upstream_inference_prompt_cost\":0.000148,\"upstream_inference_completions_cost\":0.0002},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "d9e2061126e2298bcf3a0da326efc3f7ad81898c7b609d4424982238ee9febdd",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:47:34.562666Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:qwen/qwen3.5-plus-20260420",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6InF3ZW4vcXdlbjMuNS1wbHVzLTIwMjYwNDIwIiwibiI6MSwicmVhc29uaW5nX2VmZm9ydCI6ImxvdyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,117 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! 👋 How can I assist you today?",
-            "reasoning": "Here's a thinking process:\n\n1.  **Analyze User Input:**\n   - User says: \"Hello world!\"\n   - This is a standard greeting, often used as a test or introductory message in programming and general communication.\n\n2.  **Identify Intent:**\n   - The user is likely just saying hello, testing the system, or starting a conversation.\n   - No specific question or task is provided.\n\n3.  **Determine Response Strategy:**\n   - Acknowledge the greeting warmly.\n   - Keep it friendly and open-ended.\n   - Offer assistance to encourage further interaction.\n   - Match the tone (casual, positive).\n\n4.  **Draft Response (Mental):**\n   - \"Hello! 👋 How can I assist you today?\"\n   - \"Hi there! Welcome! What can I help you with?\"\n   - \"Hello world to you too! 😊 How can I help you today?\"\n\n5.  **Refine Response:**\n   - Keep it concise, friendly, and professional.\n   - Add a touch of personality if appropriate, but stay helpful.\n   - Final version: \"Hello! 👋 How can I assist you today?\"\n\n6.  **Self-Correction/Verification:**\n   - Does it match the user's tone? Yes.\n   - Is it open-ended? Yes.\n   - Does it invite further interaction? Yes.\n   - No overcomplication needed for a simple greeting.\n\n   All good. Proceed.✅",
-            "reasoning_details": [
-              {
-                "format": "unknown",
-                "index": 0,
-                "text": "Here's a thinking process:\n\n1.  **Analyze User Input:**\n   - User says: \"Hello world!\"\n   - This is a standard greeting, often used as a test or introductory message in programming and general communication.\n\n2.  **Identify Intent:**\n   - The user is likely just saying hello, testing the system, or starting a conversation.\n   - No specific question or task is provided.\n\n3.  **Determine Response Strategy:**\n   - Acknowledge the greeting warmly.\n   - Keep it friendly and open-ended.\n   - Offer assistance to encourage further interaction.\n   - Match the tone (casual, positive).\n\n4.  **Draft Response (Mental):**\n   - \"Hello! 👋 How can I assist you today?\"\n   - \"Hi there! Welcome! What can I help you with?\"\n   - \"Hello world to you too! 😊 How can I help you today?\"\n\n5.  **Refine Response:**\n   - Keep it concise, friendly, and professional.\n   - Add a touch of personality if appropriate, but stay helpful.\n   - Final version: \"Hello! 👋 How can I assist you today?\"\n\n6.  **Self-Correction/Verification:**\n   - Does it match the user's tone? Yes.\n   - Is it open-ended? Yes.\n   - Does it invite further interaction? Yes.\n   - No overcomplication needed for a simple greeting.\n\n   All good. Proceed.✅",
-                "type": "reasoning.text"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780098085,
-      "id": "gen-1780098085-tTFZnsqnA4aLUYdp4uS4",
-      "model": "qwen/qwen3.5-plus-20260420",
-      "object": "chat.completion",
-      "provider": "Alibaba",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 338,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 322
-        },
-        "cost": 6.123e-4,
-        "cost_details": {
-          "upstream_inference_completions_cost": 6.084e-4,
-          "upstream_inference_cost": 6.123e-4,
-          "upstream_inference_prompt_cost": 3.9e-6
-        },
-        "is_byok": false,
-        "prompt_tokens": 13,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 351
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a039598d2e92fa23-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:41:26 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780098085-tTFZnsqnA4aLUYdp4uS4"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      3808
+    ],
+    "raw": "\n         \n\n         \n{\"id\":\"gen-1797655654-jBQmGNWVKA4trzAMGvaj\",\"object\":\"chat.completion\",\"created\":1797655654,\"model\":\"qwen/qwen3.5-plus-20260420\",\"provider\":\"Alibaba\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 How can I help you today? Whether you have a question, need help with a project, or just want to chat, I'm here for you! 😊\",\"refusal\":null,\"reasoning\":\"Here's a thinking process:\\n\\n1.  **Analyze User Input:**\\n   - User says: \\\"Hello world!\\\"\\n   - This is a standard greeting, often used as a test or initial message in programming contexts, but here it's just a friendly greeting.\\n\\n2.  **Identify Intent:**\\n   - The user is greeting me.\\n   - No specific question or task is provided.\\n   - Expected response: Friendly, welcoming, and open-ended to encourage further interaction.\\n\\n3.  **Determine Response Strategy:**\\n   - Acknowledge the greeting\\n   - Respond warmly\\n   - Offer assistance\\n   - Keep it concise\\n\\n4.  **Draft Response (Mental):**\\n   Hello! 👋 How can I assist you today? Whether you have a question, need help with a project, or just want to chat, I'm here for you!\\n\\n5.  **Refine Response:**\\n   - Check tone: Friendly, professional, helpful\\n   - Check length: Concise\\n   - Check relevance: Matches the greeting\\n   - Add a touch of personality if appropriate, but keep it standard for AI\\n\\n   Final version: \\\"Hello! 👋 How can I help you today? Whether you're looking for answers, need help with a project, or just want to chat, I'm here for you!\\\"\\n\\n6.  **Self-Correction/Verification during thought:**\\n   - Is it too generic? It's appropriate for a first interaction.\\n   - Does it invite further conversation? Yes.\\n   - Matches AI assistant standards? Yes.\\n\\n   All good. Proceed.✅\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Here's a thinking process:\\n\\n1.  **Analyze User Input:**\\n   - User says: \\\"Hello world!\\\"\\n   - This is a standard greeting, often used as a test or initial message in programming contexts, but here it's just a friendly greeting.\\n\\n2.  **Identify Intent:**\\n   - The user is greeting me.\\n   - No specific question or task is provided.\\n   - Expected response: Friendly, welcoming, and open-ended to encourage further interaction.\\n\\n3.  **Determine Response Strategy:**\\n   - Acknowledge the greeting\\n   - Respond warmly\\n   - Offer assistance\\n   - Keep it concise\\n\\n4.  **Draft Response (Mental):**\\n   Hello! 👋 How can I assist you today? Whether you have a question, need help with a project, or just want to chat, I'm here for you!\\n\\n5.  **Refine Response:**\\n   - Check tone: Friendly, professional, helpful\\n   - Check length: Concise\\n   - Check relevance: Matches the greeting\\n   - Add a touch of personality if appropriate, but keep it standard for AI\\n\\n   Final version: \\\"Hello! 👋 How can I help you today? Whether you're looking for answers, need help with a project, or just want to chat, I'm here for you!\\\"\\n\\n6.  **Self-Correction/Verification during thought:**\\n   - Is it too generic? It's appropriate for a first interaction.\\n   - Does it invite further conversation? Yes.\\n   - Matches AI assistant standards? Yes.\\n\\n   All good. Proceed.✅\\n\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":13,\"completion_tokens\":381,\"total_tokens\":394,\"cost\":0.0006897,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0006897,\"upstream_inference_prompt_cost\":0.0000039,\"upstream_inference_completions_cost\":0.0006858},\"completion_tokens_details\":{\"reasoning_tokens\":339,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "c5b5ebd2cd21efaece684fd68cb256f16c702a2fb5ad14d8e895233d6e585bde",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:47:24.172396Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:z-ai/glm-5.3",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2660
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655644-1kOhwLBwKb1cLUj1FYMa\",\"object\":\"chat.completion\",\"created\":1797655644,\"model\":\"z-ai/glm-5.3\",\"provider\":\"Makora\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! I'm GLM, trained by Z.ai. How can I help you today? Feel free to ask any questions or share topics you'd like to discuss.\",\"refusal\":null,\"reasoning\":\"Let me analyze this greeting and consider how to respond appropriately.\\n\\nThe user has sent a classic \\\"Hello world!\\\" message, which is often used as a first test message in programming contexts, but here it seems to be a simple greeting. I should respond in a warm and welcoming manner.\\n\\nI'll acknowledge their greeting and create a positive, open atmosphere for conversation. It would be good to offer assistance while keeping the tone natural and approachable.\\n\\nSince this is an initial interaction, I should keep my response concise yet inviting. A warm greeting followed by an offer to help would be appropriate. I want to make them feel welcome to share more about what they need help with.\\n\\nLet me craft a response that's both professional and personable, ensuring it sets a positive tone for our conversation.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Let me analyze this greeting and consider how to respond appropriately.\\n\\nThe user has sent a classic \\\"Hello world!\\\" message, which is often used as a first test message in programming contexts, but here it seems to be a simple greeting. I should respond in a warm and welcoming manner.\\n\\nI'll acknowledge their greeting and create a positive, open atmosphere for conversation. It would be good to offer assistance while keeping the tone natural and approachable.\\n\\nSince this is an initial interaction, I should keep my response concise yet inviting. A warm greeting followed by an offer to help would be appropriate. I want to make them feel welcome to share more about what they need help with.\\n\\nLet me craft a response that's both professional and personable, ensuring it sets a positive tone for our conversation.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":15,\"completion_tokens\":193,\"total_tokens\":208,\"cost\":0.0003624,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0003624,\"upstream_inference_prompt_cost\":0.000015,\"upstream_inference_completions_cost\":0.0003474},\"completion_tokens_details\":{\"reasoning_tokens\":158,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "6857a3ee1b7f7fefbce8036d2b9c43e0c0f3b68e0d119ca25e5bf6b4f8bd5c84",
+    "status": 200
+  },
+  "transport": "req"
+}

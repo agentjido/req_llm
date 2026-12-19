@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:53:42.278111Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:meta/muse-wonder",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "meta/muse-wonder",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      3911
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797656022-NTaaHo0bRyII2n4kLtBx\",\"object\":\"chat.completion\",\"created\":1797656022,\"model\":\"meta/muse-wonder\",\"provider\":\"Meta\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello world! 👋\\n\\nNice to meet you — I'm Muse Wonder. How can I help you today?\",\"refusal\":null,\"reasoning\":null,\"reasoning_details\":[{\"type\":\"reasoning.encrypted\",\"data\":\"Q-PaDgGipJWA6LoxB8c3WVpPqeF5G8luPLqy4Y7WJAPSwr4Fq_eSWd2ZZaFrDRfARCUCYqT_XfmNaOjEnLRnL_FRZh-cVmQTVdVxTVsrtTwOWzMYdtxRSkwEp8xH3VHNAsOkGW1kb9NSFqAaWt1mfK9Rizeb5idzVVmObkneBIm-oZGrMN2YvS-oFoQNgxtTQGeVI2T7mUAW2KT41StSsGy8HXsKYPLS_IJjicp2KY8MQUlyYZDmfsMXwqWwXTMhYFc1Fb4M3B3Tk7_ssx5pYY5AJPHDXDN2L2VyQsP1ZQJTH1tcKOXc8Cw6Sp3z_UnY2DFd3MLN2je3jGXl34IaXFQnkY1aN3B8MWVy6i3xB8-8rCK4f18uuE96iBstgt5s4LEl22gB_7sdZC0TzYa5IHEMGempuxY74mKXK4BnHwEdnM3pnqR_vUuSNrJ6pDa-hj9CJKbZFyVFOJTaN33fcumg3PeMC1OHu2AN8EQzQbc1FIDX8vO6tsIbkNC3qpth38yvGvWEI0LHX23n4wk1OhoNs94rja9S_gB7u0bL6k6ChIG97T3zauGgftzVgQiNpes-UDMwGr6W1AIKiGDBYZf9WT-oIvSwYfcilbKPlYzQ3AKcj9YXQwmeKGiQI3Go0y3VCV09i_ygkgpC-RvXgof6AVXHQu7tAzNW6Qn1tjBQtGhTLLX1LaFKoxhbaIsGY3zkx-QHl9CyqM3B4VGlTDOK793lPUpzwCrmKJ3_gBtXpKcfEE88qD5LAw818TpIIY9vvo11ApbpMkS5y_sZvhSm_ONIK3I4XL6ZJq8VtV9Kltc5sW26C1Iy9M5War03dpDfwNW79rP9dtaL4zVYpnatuSxFyFyrrp_kTx9QEsAPuy5lzMdEAnfHPsi1eJgLjQczeWHo8b4cEcvq7skO-eRU5raD_nrTzv8fOG8kckgACghidHXFjq9SxdFieq7fvGPwbMMsz0fYwzSpeBOs4C9YY-Xderavk1s9pc-9L0ZNnshf2PpEnwYz7EjS1dOGhPfpAw3uREG3jHyGh7oliS8ZuGsMEMJoeKEauyqTVcx9W0eDhhCa0Xh7lUS0HnYhChNOo9gIj-MkIi_RXKixv4qq2MRW8HCy-slsd0r0_sPQYVApAbwCJ285XrJzqbGtQsJuk5cTl_Dw6Ht-j7SnnXw5tO66vJwZlDB5Fps6no9MjUzXZ9iZR9Z50AqCsQXq9AoePlJxz9EdwkwrFcJtoEx0KdIV3eXgRSTV64u04ocXq5qwEu3-z07EWys-LP8OQP2t208E78G6OhkpyhpDNBa00sf9wZ8-zMi6jtJhpvCdM3INIhrbWbggdpjJthEHBWLBTtbDNTqvWK-ihgUp550T5tEO47sWCRJ95MDBa3cWCV3e28wRy27ihDcE_w_obuJYuCOztwrBfk0P1MbwY0ZDqLJwLYAJOjOdNj7MvS9MmmF-sJYbAdgVyglPH5d0bAMXSunb-4sTSnTDOc40uUF2XA6KxlREIbLVUoG2QGPQ1XrguPiHSoC3vKHGjry3UaLsZ0DCC4lJ_PQTiIUe1T0TpZYK3z9hJBXb7aaL_D2uHhitnieAzOM5C7xkPTobQz6CN84qL1gUYdD4wUoIkJ99fo-i85fAhNR3eDv9C18t9NoiWRtpe3VHJPMQsaUKfQb0mb0li43TW-EXn6ie7I6IlKs00vIDFfOq-tlXv4uzhV-3s_fStb5EQwgOf3u6hUPWRV5KPyGHZMGWY2ZYwdHDIiUnN0YAgdAIfQP-zyXA4ya08llF1S-wqVctyQLgPoVvl2jVCSaiuNughAOoDmC8wvI6FG8tfHyxWiGGGCGVv4dcm6qUPoiLKgercWNat5W6_UJprNlZT3TyE7utc4cJvpLjoC8eaTZr5I2fpJShWoZo3NBaaE8ysjLt0RTE36bBPVUzcO4fm6B5tL5zdGxrxzVKi1HAREYbwm5adLX5bTW3dktm-YxfsBSnHpmW8wITRvyCweIPWcv6KiQy42pi3hAUpufsjbYvJYxnNVxPLelzQOJLD0DFB6BZiLTacBkhtQn3CKmIyzyDQsH5DetHcz3PuCsthf6ZtTyh-qbzFobNlyS-v71fib0Rcn4sXa1mloU9iRq7yMjU3wnKNWxHADFihINX_bXQ6jIMwoa88fL3gRh3cV82uKZAdvPWN5AbGdqCh9PWx8uocw53jN-VgFdOEG5wwrDmzNUaEl1Qc4koSsinswPLHfnyGZGV8EuL__eQfbfVwhaILqIwxnYkv3itZuZjR2J9gHA7neFRWNegWj9q8EAgOt_9w_9HvxxOTsUjIoHEk0-ghvsBvN6VQvkOXSIKq260ABsW6Aqg3vCI5Nj_HTmDMhaVLLy9-lZp2Tmx5qraApPWX8Ud-07F_Kf9KP1ridXk2-t4ffr23bjnJ5NR8JWkqfaG55TYckTjBLQMtx_fUyD_dutKlBJQU-AZogqpeWWnCrQYKfd1SuB3TmTp2C4Um82TFIXGUlK4NLeBFPBqgyHuoFk_Jt49KxAHJjjLWMDYpjBtUq-mpJOJ6XwjRcABBetVXIDr1Bd_cOoVWdBOw-4Bigbk2aivOjiLCRVTLRgjFPk632qGGoq5hGi5k2q-3UOcYnvcZBmvEjklV8CL9GEMvB02S2w8zApg32bX7AhWq8qWHixVcWamxwJo-EHNFHat4Rpj5YPjucJUBu5JCwGV4Gj6Kf5SssntiezWvTXPH6zss7VGMiSA40hBiixfm1xMl--v8O22xDDYbk8cRRbKmdCCATfwi2H3ll7xguc1wX4.eyJlbmRwb2ludF9zbHVnIjoibWV0YS9tdXNlLXdvbmRlci0yMDI2MTAxMnxtZXRhIn0\",\"format\":\"unknown\",\"id\":\"rs_6b260dd774f74a1c9ebf4a3f:rs_01a28ca6101e74979d1ddc227c77c848\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":13,\"completion_tokens\":173,\"total_tokens\":186,\"cost\":0.003512,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.003512,\"upstream_inference_prompt_cost\":0.000052,\"upstream_inference_completions_cost\":0.00346},\"completion_tokens_details\":{\"reasoning_tokens\":145,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "cfbdddfcd3871cfd0d5f287a1bdf56f31bd933c3704e94cd4341ff11cc278ce3",
+    "status": 200
+  },
+  "transport": "req"
+}

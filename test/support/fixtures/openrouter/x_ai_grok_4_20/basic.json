@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:47:58.995159Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:x-ai/grok-4.20",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6IngtYWkvZ3Jvay00LjIwIiwibiI6MSwicmVhc29uaW5nX2VmZm9ydCI6ImxvdyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,124 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "**Hello, world!** 🌍\n\nNice to meet you. What's on your mind today?",
-            "reasoning": "First, the user's message is \"Hello world!\". This is a classic programming greeting, often the first output in a new language or system.\n",
-            "reasoning_details": [
-              {
-                "format": "xai-responses-v1",
-                "index": 0,
-                "summary": "First, the user's message is \"Hello world!\". This is a classic programming greeting, often the first output in a new language or system.\n",
-                "type": "reasoning.summary"
-              },
-              {
-                "data": "vd7esbV1w0Gpz8xQs7pTVRjxxDU0Y7RAeXq/IqYJ7vAR9Rv91KIRCtQf9d6ycIiYKt+4Q0p2wSl8gP54smBAGNPnV/PpK2cXXoLNNK2Cu6PwdcC7zMdYtr4nHMTdJP1yvTegbAlPF4zVoiBFeW/socIa4zaTbOUX1JfVnGAhN0egTWKjGg0jrglCH2cZsWGIE9+e8ac6bz1/9QybRqWDG5UTn2wUoP189q1Df+nJpW10eJbADBmAVsL4TtcCtrX2n7DygP5Vpo7CwncqfVWmqAlV/yQTL7G0J64TL8avH1c57mybtRkmBwXnJQj5bDrga2FNZzbzJ2v+mRLqiD1d2sbZJVd34lQsJ7dBm7Cru8Ux80FmhjEBhq21ETDeQ3p6EwwxNThfz2ga+/5ZY0XCt9iXhfra06eLMpP1I2aBW2ZeDk043U/SfikpHtNSuh7OXQfkQ8kz8wRawifHA7rsN/A4LVuhD9tGxvxBsRjqWFOaj+E6IKUHiUuk26Lvd0dwbv/hcmgJH3Pgmzo48jWlWefhTQjRXQyhDsYyuI6i5LTLl+EmNkbvHdKlCsvRuKnzEw8Tc39juCcUymb9p+CHv6C/CtKFvS29KzJRYwH+TKGLq7TxPZKEt5KN5dSXB08/peAvcibIKj0RWY154Bk4GKI2oLkKNejTqoi2mroOkJrTkvmr8E6VH777cbNhnkjQCyOIe+IP+N96utQd6lLdXtAoyLWtR6LB6gx61T9bzGbM1fBT+/t/Y2LnBKFs3CoKviVPlnx4YCXH1tdfGl6d8MqXgzS7eE1A/3zLICFFR8GkzFS/2sVU8fnvXmuJyz5Hs/o3H9hDnTjsamTiZBtHpI7th2rwoJy7Rqx4PVmaDFsk8fIGGN972fjOPVTPqeK3aMTby4o4i05Q2G2PflnhCnswgar8f5qkcRiScyoVWBLNJmsS80Xk6S9EKtwY11eqW/jVGL9W3VyINlR1GwkhWOmc1g1ySxmtHEXGXMCgglEDBh/Vxx3PHyGBXPuM/c7OxIkanUMmdw5nalBr8LaaRRG1/jL4WdgOzhYYMWqJILI8K368RKs6dw",
-                "format": "xai-responses-v1",
-                "id": "rs_7a423527-80d5-91c6-8290-b78b8d4501b6",
-                "index": 1,
-                "type": "reasoning.encrypted"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "completed"
-        }
-      ],
-      "created": 1780100337,
-      "id": "gen-1780100337-wBmqvY6SnQlweAvojB0f",
-      "model": "x-ai/grok-4.20-20260309",
-      "object": "chat.completion",
-      "provider": "xAI",
-      "service_tier": "default",
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 197,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 177
-        },
-        "cost": 5.8405e-4,
-        "cost_details": {
-          "upstream_inference_completions_cost": 4.925e-4,
-          "upstream_inference_cost": 5.8405e-4,
-          "upstream_inference_prompt_cost": 9.155e-5
-        },
-        "is_byok": false,
-        "prompt_tokens": 127,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 64,
-          "video_tokens": 0
-        },
-        "total_tokens": 324
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a03990831af7eac4-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sat, 30 May 2026 00:18:57 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780100337-wBmqvY6SnQlweAvojB0f"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      2172
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655679-G6wqZDOdasdxzeL1oliN\",\"object\":\"chat.completion\",\"created\":1797655679,\"model\":\"x-ai/grok-4.20\",\"provider\":\"xAI\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\",\"message\":{\"role\":\"assistant\",\"content\":\"**Hello, world!** 🌍\\n\\nNice to see the classics still hitting different in 2025. What's up?\",\"refusal\":null,\"reasoning\":\"The user sent a greeting.\\n\\nI'll respond in a friendly, playful way. I'm Grok, an AI built by xAI.\",\"reasoning_details\":[{\"type\":\"reasoning.summary\",\"summary\":\"The user sent a greeting.\\n\\nI'll respond in a friendly, playful way. I'm Grok, an AI built by xAI.\",\"format\":\"unknown\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"YwAh4zR8F/HYg+BsVrqI+6K57mBboxepSXqCprt/zGHDhPoOZdif/aFni/PspkIieDravzeuZSIsz0EWaoiDAXFUaxhNqfC8twTediEUUgefQzmMXaiMgR+X9ODOl58T8XJDpkN4oIPq6mdVIkM2oeAnndC6HGXHhrI8x4uiFh/pTi1f6rMs+rqYaN8BUFy/Pfn8S40scWGd6Dp3E6BpUNrZj/UlW2WfenRiJb5h6/dkXoryq4IX6blA9Y8FiqtT4tLGlPXC/p0xQ5XOY+AHSDck4wRXf3xpaJdjeW2f/jo7nINKsxVhnIzKJylFCQS9rusMWt97+BcucI8UNleaRag79Y2Hy1VnahBflvhU1OZHkuZVKWkKIn4/4GP7MMk0xddDrlOON3Hsat+YZqWt8SyC94YiF2Oeb7PbYOLm1MAqHqHGcLh4/OcHDjWvUN5QSO33l7y/Y15+hKguEpO0ME/3RZEs3ItWaTfVDky7RfeipnLC7zoyMoba6OlDKTGn9k6vCDxIx1y1021EH2Il/3pgcunErdd68lqbAvPxK/3ARJMwFOkWUvSjaYKoRdN2XzOBZVb2uTptR3rAagjOtBhhZxBMREuZQm6VZM81lfHSMpkFjI84iCGI2fcC5R4ajfBtjUw0nNo70OnC7O6d3TWDojSDQsr29Zaci8JkD+kvmP07UvRjonj8ZDcRWdo3PZYPJpw9Di31qJG0AE0GIUbG8+TsKZKSAOiTzNZmtVlQCR5/ZrmucQrfNX+i9NqQv1Z0z+EqVe2LAhsDysE.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuMjAtMjAyNjAzMDl8eGFpIn0\",\"format\":\"xai-responses-v1\",\"id\":\"rs_4d2a84e4-7311-976c-8a0e-1f3e0374aef5\",\"index\":1}]}}],\"usage\":{\"prompt_tokens\":189,\"completion_tokens\":218,\"total_tokens\":407,\"cost\":0.00064685,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":128,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00064685,\"upstream_inference_prompt_cost\":0.00010185,\"upstream_inference_completions_cost\":0.000545},\"completion_tokens_details\":{\"reasoning_tokens\":193,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "2a172489b5b522505a93c07c2a232e21997e3d9c91859a76a8facfc83f325e97",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

@@ -19,6 +19,8 @@ defmodule ReqLLM.Test.ModelMatrix do
     - `"transcription"` - Speech-to-text models only
     - `"rerank"` - Reranking models only
     - `"ocr"` - OCR models only
+    - `"evaluate"` - Decision models only
+    - `"video"` - Video models only
   - `REQ_LLM_SAMPLE` - Number of models to sample per provider
   - `REQ_LLM_EXCLUDE` - Models to exclude (space or comma separated)
 
@@ -42,7 +44,16 @@ defmodule ReqLLM.Test.ModelMatrix do
   """
 
   @type operation ::
-          :text | :embedding | :image | :speech | :transcription | :rerank | :ocr | :all
+          :text
+          | :embedding
+          | :image
+          | :speech
+          | :transcription
+          | :rerank
+          | :ocr
+          | :evaluate
+          | :video
+          | :all
   @type opts :: [
           env: %{optional(String.t()) => String.t() | nil},
           registry: module(),

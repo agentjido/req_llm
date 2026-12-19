@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:46:21.139559Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:deepseek/deepseek-v4.1-flash",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4.1-flash",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1490
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655581-JOdh1eaZmGpEW9fI1dKu\",\"object\":\"chat.completion\",\"created\":1797655581,\"model\":\"deepseek/deepseek-v4.1-flash\",\"provider\":\"Relace\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 Great to see you here. What can I help you with today?\",\"refusal\":null,\"reasoning\":\"The user just said \\\"Hello world!\\\" — a classic greeting. I should respond warmly and briefly, maybe with a touch of personality. No need for tools or lengthy analysis. Just a friendly greeting back, and perhaps an invitation to share what they need help with.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user just said \\\"Hello world!\\\" — a classic greeting. I should respond warmly and briefly, maybe with a touch of personality. No need for tools or lengthy analysis. Just a friendly greeting back, and perhaps an invitation to share what they need help with.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":33,\"completion_tokens\":73,\"total_tokens\":106,\"cost\":0.00001955,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00001955,\"upstream_inference_prompt_cost\":0.00000495,\"upstream_inference_completions_cost\":0.0000146},\"completion_tokens_details\":{\"reasoning_tokens\":73,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "b414b83fbc0552892b34de3b83532efccf3e469cb0ed0c604e63ea205a378cf0",
+    "status": 200
+  },
+  "transport": "req"
+}

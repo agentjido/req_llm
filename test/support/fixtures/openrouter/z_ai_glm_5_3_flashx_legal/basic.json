@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:47:19.382588Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:z-ai/glm-5.3-flashx-legal",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3-flashx-legal",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1220
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655639-iYzjr9ILMlEGASE5IIcs\",\"object\":\"chat.completion\",\"created\":1797655639,\"model\":\"z-ai/glm-5.3-flashx-legal\",\"provider\":\"Z.AI\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 Nice to meet you. How can I help you today? Whether you have a question, want to chat, or need help with something specific, I'm here!\",\"refusal\":null,\"reasoning\":\"The user said \\\"Hello world!\\\" - a simple greeting. I should respond warmly and naturally.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user said \\\"Hello world!\\\" - a simple greeting. I should respond warmly and naturally.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":15,\"completion_tokens\":58,\"total_tokens\":73,\"cost\":0.00007805,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00007805,\"upstream_inference_prompt_cost\":0.00000555,\"upstream_inference_completions_cost\":0.0000725},\"completion_tokens_details\":{\"reasoning_tokens\":19,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "4f6d23b8b2d97838312e0ebb3b80a98de914367458d86fb41dde35c554c1b718",
+    "status": 200
+  },
+  "transport": "req"
+}

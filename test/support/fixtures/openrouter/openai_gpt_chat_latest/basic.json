@@ -1,0 +1,39 @@
+{
+  "captured_at": "2026-12-19T04:47:35.243929Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:openai/gpt-chat-latest",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "openai/gpt-chat-latest",
+      "n": 1,
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      853
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655655-2EpnkbtoOXxWcrn3gayo\",\"object\":\"chat.completion\",\"created\":1797655655,\"model\":\"openai/gpt-chat-latest\",\"provider\":\"OpenAI\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello, world! 👋 How can I help you today?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":75,\"completion_tokens\":17,\"total_tokens\":92,\"cost\":0.000885,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000885,\"upstream_inference_prompt_cost\":0.000375,\"upstream_inference_completions_cost\":0.00051},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "d41443e3bf5e9778c77d7f1c151f39716ee0f64b88ba5543aeb660ba2e26c8d1",
+    "status": 200
+  },
+  "transport": "req"
+}

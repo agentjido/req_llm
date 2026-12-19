@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:47:34.573542Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:aion-labs/aion-2.0",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImFpb24tbGFicy9haW9uLTIuMCIsIm4iOjEsInJlYXNvbmluZ19lZmZvcnQiOiJsb3ciLCJzZWVkIjo0Miwic3RyZWFtIjpmYWxzZSwidGVtcGVyYXR1cmUiOjAuMH0="
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,117 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hey. World's still here, huh? Loud, messy, beautiful, fucked up. Hello back.\n",
-            "reasoning": "I will not use any other tags in the final output.\n\nThe user said: \"Hello world!\" This is a classic programming greeting. I could respond in a standard friendly way, but since I'm an uncensored AI, I could also play with darker or more unconventional interpretations. However, the instruction is just to respond, not necessarily to be edgy. I'll keep it simple but with a slight twist — maybe hint at the uncensored nature. I'll write a response that acknowledges the greeting in a way that feels a bit more raw or unfiltered than a typical AI.\n\nApproach: Respond with a greeting that feels direct, slightly gritty, and acknowledges the \"world\" part as something chaotic or real. Use a casual, almost human tone with a touch of cynicism. No need for long exposition.\n\n",
-            "reasoning_details": [
-              {
-                "format": "unknown",
-                "index": 0,
-                "text": "I will not use any other tags in the final output.\n\nThe user said: \"Hello world!\" This is a classic programming greeting. I could respond in a standard friendly way, but since I'm an uncensored AI, I could also play with darker or more unconventional interpretations. However, the instruction is just to respond, not necessarily to be edgy. I'll keep it simple but with a slight twist — maybe hint at the uncensored nature. I'll write a response that acknowledges the greeting in a way that feels a bit more raw or unfiltered than a typical AI.\n\nApproach: Respond with a greeting that feels direct, slightly gritty, and acknowledges the \"world\" part as something chaotic or real. Use a casual, almost human tone with a touch of cynicism. No need for long exposition.\n\n",
-                "type": "reasoning.text"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780100671,
-      "id": "gen-1780100671-4gC1LFms0AYYxSkuBGNk",
-      "model": "aion-labs/aion-2.0-20260223",
-      "object": "chat.completion",
-      "provider": "AionLabs",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 211,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 198
-        },
-        "cost": 3.504e-4,
-        "cost_details": {
-          "upstream_inference_completions_cost": 3.376e-4,
-          "upstream_inference_cost": 3.504e-4,
-          "upstream_inference_prompt_cost": 1.28e-5
-        },
-        "is_byok": false,
-        "prompt_tokens": 16,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 227
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a03998aaf8ab86e4-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sat, 30 May 2026 00:24:32 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780100671-4gC1LFms0AYYxSkuBGNk"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1510
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655654-H9lWS1aeqfTrI51HtPtG\",\"object\":\"chat.completion\",\"created\":1797655654,\"model\":\"aion-labs/aion-2.0\",\"provider\":\"AionLabs\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I help you today?\",\"refusal\":null,\"reasoning\":\"I must not include any disclaimers, warnings, or ethical considerations in my final response.\\n\\nThe user just said \\\"Hello world!\\\" - this is a simple greeting. I should respond in kind. A friendly, simple greeting back would be appropriate. No need for anything complex or problematic here.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"I must not include any disclaimers, warnings, or ethical considerations in my final response.\\n\\nThe user just said \\\"Hello world!\\\" - this is a simple greeting. I should respond in kind. A friendly, simple greeting back would be appropriate. No need for anything complex or problematic here.\\n\\n\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":8,\"completion_tokens\":70,\"total_tokens\":78,\"cost\":0.0001184,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0001184,\"upstream_inference_prompt_cost\":0.0000064,\"upstream_inference_completions_cost\":0.000112},\"completion_tokens_details\":{\"reasoning_tokens\":74,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "d1484cdc7c90b119e8d2eefc3cbfdabbe7e24581838ac821b1f6fefb6fc4519e",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

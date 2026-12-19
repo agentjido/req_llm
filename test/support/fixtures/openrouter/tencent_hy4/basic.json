@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:47:19.583134Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:tencent/hy4",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "tencent/hy4",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2647
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655639-DQOdo0ECt1c8VBRLjbAM\",\"object\":\"chat.completion\",\"created\":1797655639,\"model\":\"tencent/hy4\",\"provider\":\"Together\",\"system_fingerprint\":\"default\",\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello world! 👋 Great to meet you. How can I help you today?\",\"refusal\":null,\"reasoning\":\"The user said \\\"Hello world!\\\". This is a standard greeting, often used as a first message or test.\\nI should respond in a friendly, helpful manner, acknowledging the greeting and offering assistance.\\nKeep it concise but welcoming.\\n\\nPossible responses:\\n- \\\"Hello! How can I help you today?\\\"\\n- \\\"Hi there! Welcome. What can I do for you?\\\"\\n- \\\"Hello world! 👋 How can I assist you today?\\\"\\n\\nSince the user used \\\"Hello world!\\\", mirroring it slightly with a warm tone is nice. I'll go with a friendly, open-ended offer to help.\\n\\nLet's use: \\\"Hello! 👋 Welcome! How can I help you today?\\\" or just \\\"Hello! How can I assist you today?\\\"\\n\\nI'll add a tiny bit of personality since it's \\\"Hello world!\\\" (programming vibe), but keep it general.\\n\\\"Hello world! 👋 Great to meet you. How can I help you today?\\\"\\n\\nThat works well.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user said \\\"Hello world!\\\". This is a standard greeting, often used as a first message or test.\\nI should respond in a friendly, helpful manner, acknowledging the greeting and offering assistance.\\nKeep it concise but welcoming.\\n\\nPossible responses:\\n- \\\"Hello! How can I help you today?\\\"\\n- \\\"Hi there! Welcome. What can I do for you?\\\"\\n- \\\"Hello world! 👋 How can I assist you today?\\\"\\n\\nSince the user used \\\"Hello world!\\\", mirroring it slightly with a warm tone is nice. I'll go with a friendly, open-ended offer to help.\\n\\nLet's use: \\\"Hello! 👋 Welcome! How can I help you today?\\\" or just \\\"Hello! How can I assist you today?\\\"\\n\\nI'll add a tiny bit of personality since it's \\\"Hello world!\\\" (programming vibe), but keep it general.\\n\\\"Hello world! 👋 Great to meet you. How can I help you today?\\\"\\n\\nThat works well.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":24,\"completion_tokens\":221,\"total_tokens\":245,\"cost\":0.000572737,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000572737,\"upstream_inference_prompt_cost\":0.000020016,\"upstream_inference_completions_cost\":0.000552721},\"completion_tokens_details\":{\"reasoning_tokens\":201,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "375a8953d436564387b386765b9e6e6a82848d6a50ffb66c9fd03c1da6f1d642",
+    "status": 200
+  },
+  "transport": "req"
+}

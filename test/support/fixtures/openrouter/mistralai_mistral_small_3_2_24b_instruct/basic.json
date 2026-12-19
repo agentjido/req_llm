@@ -1,8 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:45:33.041436Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:mistralai/mistral-small-3.2-24b-instruct",
+  "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjo1MCwibWVzc2FnZXMiOlt7ImNvbnRlbnQiOiJIZWxsbyB3b3JsZCEiLCJyb2xlIjoidXNlciJ9XSwibW9kZWwiOiJtaXN0cmFsYWkvbWlzdHJhbC1zbWFsbC0zLjItMjRiLWluc3RydWN0IiwibiI6MSwic2VlZCI6NDIsInN0cmVhbSI6ZmFsc2UsInRlbXBlcmF0dXJlIjowLjB9"
-    },
     "canonical_json": {
       "max_tokens": 50,
       "messages": [
@@ -18,83 +19,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.15"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! 😊 How can I assist you today?",
-            "reasoning": null,
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1760547285,
-      "id": "gen-1760547285-dhwVuxQnpkLQkEK1BUBD",
-      "model": "mistralai/mistral-small-3.2-24b-instruct",
-      "object": "chat.completion",
-      "provider": "Chutes",
-      "usage": {
-        "completion_tokens": 13,
-        "prompt_tokens": 561,
-        "prompt_tokens_details": null,
-        "total_tokens": 574
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "cf-ray": [
-        "98f0d715f82f029d-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Wed, 15 Oct 2025 16:54:48 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      898
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655533-bBZ28kbr35125c1ZYsVe\",\"object\":\"chat.completion\",\"created\":1797655533,\"model\":\"mistralai/mistral-small-3.2-24b-instruct\",\"provider\":\"DeepInfra\",\"system_fingerprint\":null,\"service_tier\":\"priority\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 😊 Welcome to the world of AI. How can I assist you today?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":6,\"completion_tokens\":20,\"total_tokens\":26,\"cost\":0.000006675,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000006675,\"upstream_inference_prompt_cost\":6.75e-7,\"upstream_inference_completions_cost\":0.000006},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "e728f51f8363606b374df7c8803470ff2eb7d0f005fc0f134f799cd08c6415dd",
     "status": 200
-  }
+  },
+  "transport": "req"
 }

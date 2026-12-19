@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:45:31.983583Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:mistralai/mistral-nemo",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjo1MCwibWVzc2FnZXMiOlt7ImNvbnRlbnQiOiJIZWxsbyB3b3JsZCEiLCJyb2xlIjoidXNlciJ9XSwibW9kZWwiOiJtaXN0cmFsYWkvbWlzdHJhbC1uZW1vIiwibiI6MSwic2VlZCI6NDIsInN0cmVhbSI6ZmFsc2UsInRlbXBlcmF0dXJlIjowLjB9"
-    },
     "canonical_json": {
       "max_tokens": 50,
       "messages": [
@@ -20,109 +19,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! How can I assist you today?",
-            "reasoning": null,
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780097880,
-      "id": "gen-1780097880-mo0QJGpBhHA1gESDE47j",
-      "model": "mistralai/mistral-nemo",
-      "object": "chat.completion",
-      "provider": "Novita",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 10,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 0
-        },
-        "cost": 2.38e-6,
-        "cost_details": {
-          "upstream_inference_completions_cost": 1.7e-6,
-          "upstream_inference_cost": 2.38e-6,
-          "upstream_inference_prompt_cost": 6.8e-7
-        },
-        "is_byok": false,
-        "prompt_tokens": 17,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 27
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a039548a0bf4fa1b-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:38:01 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780097880-mo0QJGpBhHA1gESDE47j"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      911
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655532-m5lvspFFQOl6IAbBvzKG\",\"object\":\"chat.completion\",\"created\":1797655532,\"model\":\"mistralai/mistral-nemo\",\"provider\":\"Io Net\",\"system_fingerprint\":\"vllm-0.25.1-f7d78ef3\",\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I assist you today? Let me know if you have any questions or just want to chat. 😊\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":6,\"completion_tokens\":27,\"total_tokens\":33,\"cost\":9.78e-7,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":9.78e-7,\"upstream_inference_prompt_cost\":1.68e-7,\"upstream_inference_completions_cost\":8.1e-7},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "b207ba301d80d401123228755b6e6456802eb6c769d78a5a3b9bf737f94a61a5",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

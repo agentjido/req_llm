@@ -53,6 +53,7 @@ defmodule ReqLLM.ProviderTest.Transcription do
           @tag category: :transcription
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:transcription_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()
+          @tag :fixture_reuse
           test "detailed audio transcription reuses the provider fixture" do
             {:ok, detailed} =
               ReqLLM.transcribe_detailed(

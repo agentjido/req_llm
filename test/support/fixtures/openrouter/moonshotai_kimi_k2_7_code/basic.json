@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:48:19.934859Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:moonshotai/kimi-k2.7-code",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "moonshotai/kimi-k2.7-code",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1385
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655700-auAsQlmyH9dep7X5PLPp\",\"object\":\"chat.completion\",\"created\":1797655700,\"model\":\"moonshotai/kimi-k2.7-code\",\"provider\":\"Alibaba\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I help you today?\",\"refusal\":null,\"reasoning\":\"The user said \\\"Hello world!\\\" which is a simple greeting. I should respond in a friendly, helpful manner. Since this is just a greeting with no specific question, I'll keep it brief and open-ended to invite further conversation.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user said \\\"Hello world!\\\" which is a simple greeting. I should respond in a friendly, helpful manner. Since this is just a greeting with no specific question, I'll keep it brief and open-ended to invite further conversation.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":55,\"total_tokens\":66,\"cost\":0.00023045,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00023045,\"upstream_inference_prompt_cost\":0.00001045,\"upstream_inference_completions_cost\":0.00022},\"completion_tokens_details\":{\"reasoning_tokens\":46,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "0ec6ac2d7601b1b2eb618840827f2a7c6955d7f18d107ae34cf2110481397499",
+    "status": 200
+  },
+  "transport": "req"
+}

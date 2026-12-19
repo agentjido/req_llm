@@ -1,0 +1,39 @@
+{
+  "captured_at": "2026-12-19T04:45:48.248628Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:cognitivecomputations/dolphin-mistral-24b-venice-edition",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+      "n": 1,
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1016
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655548-kMqIQFpPYhCUVtDgR9pV\",\"object\":\"chat.completion\",\"created\":1797655548,\"model\":\"cognitivecomputations/dolphin-mistral-24b-venice-edition\",\"provider\":\"Venice\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! It's great to meet you. How can I assist you today? Are you looking for information, help with a specific task, or just want to chat? Let me know how I can be of service.\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":560,\"completion_tokens\":45,\"total_tokens\":605,\"cost\":0.0001525,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0001525,\"upstream_inference_prompt_cost\":0.000112,\"upstream_inference_completions_cost\":0.0000405},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "897ed4edf995c74ca84fa2c27e333ba898d75e6e92f68d48b180013b35d3be63",
+    "status": 200
+  },
+  "transport": "req"
+}

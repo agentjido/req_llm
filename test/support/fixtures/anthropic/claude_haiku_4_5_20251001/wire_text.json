@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-19T04:34:04.546123Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-haiku-4-5-20251001",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 16,
+      "messages": [
+        {
+          "content": "Reply with only the two uppercase letters OK.",
+          "role": "user"
+        }
+      ],
+      "model": "claude-haiku-4-5-20251001",
+      "stream": false
+    },
+    "headers": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      25,
+      488
+    ],
+    "raw": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_011CiATgdthn5cKrYFU7Ney2\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"OK\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":16,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":4,\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "1dc2ba3155dc82ae24678c8a8ae20bdc038e3d8e97389b841f25b8c0b39daeb5",
+    "status": 200
+  },
+  "transport": "req"
+}

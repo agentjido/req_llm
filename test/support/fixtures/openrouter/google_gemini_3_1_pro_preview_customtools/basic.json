@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:53:43.278035Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:google/gemini-3.1-pro-preview-customtools",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6Imdvb2dsZS9nZW1pbmktMy4xLXByby1wcmV2aWV3LWN1c3RvbXRvb2xzIiwibiI6MSwicmVhc29uaW5nX2VmZm9ydCI6ImxvdyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,123 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! How can I help you today?",
-            "reasoning": "**Initiating next steps**\n\nI'm now determining the next step. I'm assessing the best way to move forward given the basic input received. My focus is on effectively progressing from the initial response towards a more complete answer. I'm evaluating what tasks must be done.\n\n\n",
-            "reasoning_details": [
-              {
-                "format": "google-gemini-v1",
-                "index": 0,
-                "text": "**Initiating next steps**\n\nI'm now determining the next step. I'm assessing the best way to move forward given the basic input received. My focus is on effectively progressing from the initial response towards a more complete answer. I'm evaluating what tasks must be done.\n\n\n",
-                "type": "reasoning.text"
-              },
-              {
-                "data": "Ev4ICvsIAQw51sdrybMQKE5bLTL1qFcGnT6fxR3X70KBlyITbXPIgYkhJqg+cAhFA4Sou5zFh2jBCW9U400/+F4Nu9DFpBkoRosNX8whJlVz8bhiLsQi4kcla4cEHTCRk8eD/j3UFTJ31An8orhtFQVlPRMdDrQD9otX6Djz0Ev50h9jO0F7A0NofwHk5qfJGkFVNiWyaWJBxcceMgscCQ+lyvM8+/n6BQAYix8tymTdR84yFfVsOz4QVCJ219+qKxE1oO7asxUfyNrgP//asQP2rU/qzw6M8PGrde9WGug9wFYz4q4IoB27bCT0apCyiI4XB19aPHTgeiBLOfT/37uSIyMF8NCZyP5vOs6YWjaFu85jErlvv5sxaJ0z18QdBNLNvz+I98Ck9gyBJ8Kc1XFmK0brZuyG9OWeG+L0ab7KviUSuM7l98dPeNvrQuwVU3z/Q9kInqscHg7mVKuhlzgubZZfoCU8BdChZoKJPVm91UlJsaNOghnHSWkCC5cZBFJ7eTxg6PrUonFAq7JKpbmIQietTnpHaVZrjK/IudVwp2Zya5ANAo8hYKRPL8LiDxgLQomR/XEkGWS1Uw+QTC9rJPeX6u/hetp8ZrJoAs2bANBBOTq3luenCCdGdUKk6pptLm7Ljgmtt/eKLpKhRQw6AKNz/Exjwcb9MZKlx+/V1kaOW2TqjI511SsXo1hl0DPzkocxVrg8TQ+54Yo+LSBY4oT4UPwn3WpRxKgdijxxjebLc6fEs5PXZ2bTBIoGET8cs3lFTmmYaNEJFr3G5e74hnzsBFHGcwvWEFzzA3UUNI8+FzjZ8b3wjUCDln9lx+8bQXGaswwsKUpIlh4RQSniKPMCFxgrKt4ZE0/fueh60pq4ZDROgt2Yh7NJtqbQEsWmgn4+qNReIQjiPZqFUMk3GNGLK4tkjHuQgcy42xbRmi0S3kt2u8j/nBXvZzQYA/+F6zrTHgNN7RXwQxZbO5Gl1PrflOQwmUaNJ134+cchv+nedoI8wq9WjlV4CwoyMJ2kSVDUum5SqN0LvfuLQCzAbXNn+oZlrwTwHtsxmOkKpbEp+z+l1yTPYFu9kW2zvSHpKKZabneF2KABX9WtRi+YjAc6YrbBmB1/4ndMDqoKFunW1HRWbNouV5tOhd3TWdOnSTvjzspRAwu6Ts7YZ7LkZ93ThP0zoP6zpGveenPEOMlQInYBEfHeCJUKwTULB+kYrM5x1x1E00g5N89ZfL7oIBAvZ8KgMFWstgcclHx4Gtd+wcKz04eEdUn+0MOZSlOrN5Yuah1dHikRvrDi2FnKDAGeioQEdz4ThCa/Ic9GFMS+ZxXVSmh1zdsODK5CCfT1lS/fF7Q+rYcy9wT6JqH3zA18pnW3LuxmzdFSrV0NpsWZ1eGi/BriGI4N6RrvxNoXdOT0y21Q3bna7dwKN8nrNqO06QqerfCK8UpnmIfBuYPH7AFhDIItkJdjplCbkPyLvaBl6102aB/NLcYUxnfYeTQXr9NbDdEaS/rm/V0EKvzj4k/RRZeMbn5doWCcrg==",
-                "format": "google-gemini-v1",
-                "index": 1,
-                "type": "reasoning.encrypted"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "STOP"
-        }
-      ],
-      "created": 1780100151,
-      "id": "gen-1780100151-XzAu3yJgY6vgpEE1CRva",
-      "model": "google/gemini-3.1-pro-preview-customtools-20260219",
-      "object": "chat.completion",
-      "provider": "Google AI Studio",
-      "service_tier": "default",
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 250,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 241
-        },
-        "cost": 0.003008,
-        "cost_details": {
-          "upstream_inference_completions_cost": 0.003,
-          "upstream_inference_cost": 0.003008,
-          "upstream_inference_prompt_cost": 8.0e-6
-        },
-        "is_byok": false,
-        "prompt_tokens": 4,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 254
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a0398bf93cd47b1b-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sat, 30 May 2026 00:15:53 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780100151-XzAu3yJgY6vgpEE1CRva"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      3267
+    ],
+    "raw": "\n         \n\n         \n{\"id\":\"gen-1797656023-hKFTnHhP4neM7N5ANWC9\",\"object\":\"chat.completion\",\"created\":1797656023,\"model\":\"google/gemini-3.1-pro-preview-customtools\",\"provider\":\"Google AI Studio\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"STOP\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello world! 👋 How can I help you today?\",\"refusal\":null,\"reasoning\":\"**Synthesizing a friendly response**\\n\\nRecognizing the classic introductory greeting, I am formulating a welcoming acknowledgment to establish communication, matching the simplicity and warmth of the initial prompt while preparing to assist with any subsequent technical or general inquiries.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"**Synthesizing a friendly response**\\n\\nRecognizing the classic introductory greeting, I am formulating a welcoming acknowledgment to establish communication, matching the simplicity and warmth of the initial prompt while preparing to assist with any subsequent technical or general inquiries.\\n\\n\",\"format\":\"google-gemini-v1\",\"index\":0},{\"type\":\"reasoning.encrypted\",\"data\":\"EtsICtgIAVjVB3tZzfO7JgIc9iS0nx7ZHn+lDN/K6a8eU8P/qIRnE/eK4iUK9oOvnGip5/2k1QHmd+KdjvK5FbaNt8ph0YPRuYQplWhSN7WW/3qCISiKA+bS3b8p7O36Jag4peH4iyLcmleYcIdrqYNXyJnH2s6GPEhAz5T+jcKVNb8gYdADtTOpvGU35mg6UwU2/ozRqL/PRwQ7RaG9Rq66XgukhQa3gS5PQTMfhDoIh53iP9YSh7SpYC6XZK7p4KBYob0ZcAmVJ1JhfOd3HAuQnS3XEOofqHPvVyOurzQg61uM+VngzWIXeff0AXwUXMdQSaWI3P0DhXGVvirX9tAWx7IqcAYnuJSYuiN+bhi7kYJtP07sQ/b2gLbNRz0DwcbfZn2PL1lDamVjCxZKphrwsi0B2/9vIeQuwyrQnjlxYHk7MVKBo3Ql7HsCbkdMXP3lGVAB3Ohnu3Y4qDHTLHib/XxnIVoJrS7Lzld29DcJKAenWGtPTzQY0SOXj7IXDnYWCpJyUmpltUGP0AftdVBC2WSvzyorn8QVfegg9zU53UKU/2VSORWy8hJJlH9+4wrgWmQu2J3qMlSsJ2IEmzg09QXMnJYdgIqjNU8s6wazEPbHEymjz35+/ObrN4ZhT9LLo/cw4u3Wm7UQBSm9jtft9X7+Cb8tIyO4S5Qz9X4p/V8IiXls/2Wf/hBY8N1/A4FPM91W+WLr+rK8EhqvA1eId/qREBeh7OGQEI2IiZKx2hIZKlXNhHPP60FN78lELj4KXIFr8bf1RA3AC0heJ+1Uw1Zdr1kH7uZ4QciT6CwSzCSZbrr9n/WnDZRByRn8ZfnY2sPvHQDfO1xja864wD6+GYyixbII6SDh0KSeWvGivez+vB+mHv8jVQaxBm5KXp0BZbypo8Xv2aL/7OnDCcjINZ9kvL7uoPnGzjbXcmgn1rnsRvcs5zRkT+PAjV9iazPiVbsMBStynVu9E7h/qt1OOt2GlcS2527sfywyxw0SVTjyIQnBGq4tZT5neDAT0BkQcIG4g6PSrVWwO6gCpxGD1rAXSfIkkk7tcIVY4tCI/+i2papJg4kacin3pLxUt5Gsy8nnu4DHp9QNrbn2Ew4HiD8/ZtJycEnh2rJunoOCxThO12Ov0Hs2X45RdX+WQJngMZMzGyr9jh/+NZ7Fz5rfzA2PKb6BvZaZSqS66c7xfZlMabCh7HFGRDgQ+2AOd5A8ZJk05Zwi+NcekRADK5nJex9aFoKxv6wWEM5+1lSfquO1zH+soQ0Ki9jEZwPf5jCDXjmYN6yn5+5W6UAAarVxEKR/XLQKD9Rzhuc0ts+lGRSmMQXYSuo7j53xs5qAwTTy6ErJq9BpDuCxSg6h/0HLajZk7DYMXUsP5+5eiwkPnkiT1Mr2nGKl0Y0tng3VPnttjA218hDMUs5Q7rz3vNAE2oxLg7k/b+E+0KkyjXZVrUFIQePKmulEL86b6h/yl+l+pfR2ctFUGoX+dvc=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS0zLjEtcHJvLXByZXZpZXctY3VzdG9tdG9vbHMtMjAyNjAyMTl8Z29vZ2xlLWFpLXN0dWRpbyJ9\",\"format\":\"google-gemini-v1\",\"index\":1}]}}],\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":212,\"total_tokens\":216,\"cost\":0.002552,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.002552,\"upstream_inference_prompt_cost\":0.000008,\"upstream_inference_completions_cost\":0.002544},\"completion_tokens_details\":{\"reasoning_tokens\":201,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "5483bee54eca020d19d20fbbcb724abb0e02d4e30b48745b04c91391158ac309",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

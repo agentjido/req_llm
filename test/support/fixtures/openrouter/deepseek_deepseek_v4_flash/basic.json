@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:46:01.515987Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:deepseek/deepseek-v4-flash",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImRlZXBzZWVrL2RlZXBzZWVrLXY0LWZsYXNoIiwibiI6MSwicmVhc29uaW5nX2VmZm9ydCI6ImxvdyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,117 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! How can I assist you today?",
-            "reasoning": "We need to respond to \"Hello world!\" The user just said \"Hello world!\" which is a common greeting or test phrase. As an AI, I should respond appropriately. Probably a friendly greeting back, maybe with a bit of humor or acknowledgment. Since it's a simple greeting, I'll respond with a friendly \"Hello! How can I assist you today?\" or something similar. But the user might be testing me. I'll keep it simple and helpful",
-            "reasoning_details": [
-              {
-                "format": "unknown",
-                "index": 0,
-                "text": "We need to respond to \"Hello world!\" The user just said \"Hello world!\" which is a common greeting or test phrase. As an AI, I should respond appropriately. Probably a friendly greeting back, maybe with a bit of humor or acknowledgment. Since it's a simple greeting, I'll respond with a friendly \"Hello! How can I assist you today?\" or something similar. But the user might be testing me. I'll keep it simple and helpful",
-                "type": "reasoning.text"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780097712,
-      "id": "gen-1780097712-b8I818iV4gGPWhU0WXnF",
-      "model": "deepseek/deepseek-v4-flash-20260423",
-      "object": "chat.completion",
-      "provider": "AkashML",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 104,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 105
-        },
-        "cost": 3.01e-5,
-        "cost_details": {
-          "upstream_inference_completions_cost": 2.912e-5,
-          "upstream_inference_cost": 3.01e-5,
-          "upstream_inference_prompt_cost": 9.8e-7
-        },
-        "is_byok": false,
-        "prompt_tokens": 7,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 111
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a039506f3851986a-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:35:12 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780097712-b8I818iV4gGPWhU0WXnF"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1859
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655561-RyG9VLuvOu7qXtU2vPFT\",\"object\":\"chat.completion\",\"created\":1797655561,\"model\":\"deepseek/deepseek-v4-flash\",\"provider\":\"DeepInfra\",\"system_fingerprint\":null,\"service_tier\":\"priority\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I assist you today?\",\"refusal\":null,\"reasoning\":\"We are given a simple greeting: \\\"Hello world!\\\" The user likely expects a response. As an AI assistant, I should respond appropriately. Probably just return a friendly greeting or acknowledge the message. Since it's a classic programming phrase, I could also respond in kind. Let me think: The user said \\\"Hello world!\\\" so I can say \\\"Hello! How can I assist you today?\\\" or something similar. But since it's a straightforward greeting, I'll keep it simple.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"We are given a simple greeting: \\\"Hello world!\\\" The user likely expects a response. As an AI assistant, I should respond appropriately. Probably just return a friendly greeting or acknowledge the message. Since it's a classic programming phrase, I could also respond in kind. Let me think: The user said \\\"Hello world!\\\" so I can say \\\"Hello! How can I assist you today?\\\" or something similar. But since it's a straightforward greeting, I'll keep it simple.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":108,\"total_tokens\":115,\"cost\":0.000030105,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000030105,\"upstream_inference_prompt_cost\":9.45e-7,\"upstream_inference_completions_cost\":0.00002916},\"completion_tokens_details\":{\"reasoning_tokens\":99,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "327da1267e13eae2cff0ce089c9e8418f2e4abe85ade695042f1835549f548ce",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

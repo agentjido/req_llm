@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:53:48.603701Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:sakana/fugu-ultra-v2",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "sakana/fugu-ultra-v2",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1013
+    ],
+    "raw": "\n         \n\n         \n{\"id\":\"gen-1797656028-9EIrxjlUz46QtDzLydv0\",\"object\":\"chat.completion\",\"created\":1797656028,\"model\":\"sakana/fugu-ultra-v2\",\"provider\":\"Sakana AI\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello to you too! 👋\\n\\nI'm fugu-ultra, a worker agent in the Fugu orchestration system. What can I help you with today — a question, some code, writing, analysis, or something else entirely?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":2056,\"completion_tokens\":102,\"total_tokens\":2158,\"cost\":0.01334,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.01334,\"upstream_inference_prompt_cost\":0.01028,\"upstream_inference_completions_cost\":0.00306},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "1c023e1e36d7ce743052703ba4f452d4dbcd99129cbd4149c9cc7c0152777687",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:53:42.014942Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:~moonshotai/kimi-latest",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "~moonshotai/kimi-latest",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      976
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797656022-YIgrflo8zrAt7ooOalL7\",\"object\":\"chat.completion\",\"created\":1797656022,\"model\":\"moonshotai/kimi-k3\",\"provider\":\"Wafer\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 Nice to meet you. How can I help you today?\",\"refusal\":null,\"reasoning\":\"Simple greeting.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Simple greeting.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":89,\"completion_tokens\":32,\"total_tokens\":121,\"cost\":0.00032242,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":64,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00032242,\"upstream_inference_prompt_cost\":0.00001522,\"upstream_inference_completions_cost\":0.0003072},\"completion_tokens_details\":{\"reasoning_tokens\":4,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "dc274b21242cde7b78810ce5732744b9f41a636d1abca3e79cf754049320517a",
+    "status": 200
+  },
+  "transport": "req"
+}

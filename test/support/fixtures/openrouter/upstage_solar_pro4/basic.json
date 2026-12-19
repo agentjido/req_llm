@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:46:33.461939Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:upstage/solar-pro4",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "upstage/solar-pro4",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      3147
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655593-LQt12ioRyOpgiCUJxVZx\",\"object\":\"chat.completion\",\"created\":1797655593,\"model\":\"upstage/solar-pro4\",\"provider\":\"KT\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 How can I help you today? Whether you're just testing things out, working on a project, or have a question in mind, I'm here for you.\",\"refusal\":null,\"reasoning\":\"Here's a thinking process:\\n\\n1. **Analyze User Input:**\\n - User said: \\\"Hello world!\\\"\\n - This is a classic greeting, often used in programming contexts but also just a friendly hello.\\n\\n2. **Identify Intent:**\\n - The user is greeting me.\\n - No specific question or task is provided.\\n - Expected response: A friendly, welcoming reply, possibly acknowledging the classic phrase.\\n\\n3. **Determine Response Strategy:**\\n - Acknowledge the greeting warmly.\\n - Keep it concise.\\n - Offer assistance.\\n - Optionally add a light, friendly touch (maybe a nod to the programming origin if appropriate, but keep it natural).\\n\\n4. **Draft Response (Mental):**\\n Hello! 👋 How can I help you today? Whether you're testing things out, working on a project, or just saying hi, I'm here for you!\\n\\n5. **Refine Response:**\\n - Check tone: Friendly, helpful, appropriate.\\n - Check length: Short and open-ended.\\n - Matches user input style: Yes.\\n\\n Final version matches the draft closely. No overcomplication needed.\\n\\n6.  **Output Generation:** (Proceeds)✅\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Here's a thinking process:\\n\\n1. **Analyze User Input:**\\n - User said: \\\"Hello world!\\\"\\n - This is a classic greeting, often used in programming contexts but also just a friendly hello.\\n\\n2. **Identify Intent:**\\n - The user is greeting me.\\n - No specific question or task is provided.\\n - Expected response: A friendly, welcoming reply, possibly acknowledging the classic phrase.\\n\\n3. **Determine Response Strategy:**\\n - Acknowledge the greeting warmly.\\n - Keep it concise.\\n - Offer assistance.\\n - Optionally add a light, friendly touch (maybe a nod to the programming origin if appropriate, but keep it natural).\\n\\n4. **Draft Response (Mental):**\\n Hello! 👋 How can I help you today? Whether you're testing things out, working on a project, or just saying hi, I'm here for you!\\n\\n5. **Refine Response:**\\n - Check tone: Friendly, helpful, appropriate.\\n - Check length: Short and open-ended.\\n - Matches user input style: Yes.\\n\\n Final version matches the draft closely. No overcomplication needed.\\n\\n6.  **Output Generation:** (Proceeds)✅\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":285,\"total_tokens\":297,\"cost\":0.0003456,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0003456,\"upstream_inference_prompt_cost\":0.0000036,\"upstream_inference_completions_cost\":0.000342},\"completion_tokens_details\":{\"reasoning_tokens\":246,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "ddea287598b0cbf8e6ca6065092bf3c6968a582eeccbd7097866d3eeee33a45e",
+    "status": 200
+  },
+  "transport": "req"
+}

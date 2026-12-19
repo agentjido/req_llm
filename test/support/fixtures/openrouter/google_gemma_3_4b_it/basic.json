@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:45:29.809332Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:google/gemma-3-4b-it",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjo1MCwibWVzc2FnZXMiOlt7ImNvbnRlbnQiOiJIZWxsbyB3b3JsZCEiLCJyb2xlIjoidXNlciJ9XSwibW9kZWwiOiJnb29nbGUvZ2VtbWEtMy00Yi1pdCIsIm4iOjEsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_tokens": 50,
       "messages": [
@@ -20,109 +19,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello there! It's great to hear from you. 😊 \n\nIs there anything you'd like to chat about, or were you just saying hello?",
-            "reasoning": null,
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780098132,
-      "id": "gen-1780098132-5wHEGFN6snVzLXukN7U9",
-      "model": "google/gemma-3-4b-it",
-      "object": "chat.completion",
-      "provider": "DeepInfra",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 34,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 0
-        },
-        "cost": 3.2e-6,
-        "cost_details": {
-          "upstream_inference_completions_cost": 2.72e-6,
-          "upstream_inference_cost": 3.2e-6,
-          "upstream_inference_prompt_cost": 4.8e-7
-        },
-        "is_byok": false,
-        "prompt_tokens": 12,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 46
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a0395aaffe34f51e-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:42:12 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780098132-5wHEGFN6snVzLXukN7U9"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      929
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655529-TbwwEteaEVCebcv0hlcc\",\"object\":\"chat.completion\",\"created\":1797655529,\"model\":\"google/gemma-3-4b-it\",\"provider\":\"DeepInfra\",\"system_fingerprint\":null,\"service_tier\":\"priority\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello there! It's great to hear from you. 😊 \\n\\nIs there anything you'd like to chat about, or were you just saying hello?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":34,\"total_tokens\":46,\"cost\":0.000006,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000006,\"upstream_inference_prompt_cost\":9e-7,\"upstream_inference_completions_cost\":0.0000051},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "cfe6e4a3301b33df1fbe6ca301a37bac19a63c67feacff5c803ea3f21c83b864",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

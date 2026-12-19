@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:53:48.529437Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:openai/gpt-5.6-sol-pro",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "openai/gpt-5.6-sol-pro",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      842
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797656028-rJLIutkhlV1pZHbKpTCG\",\"object\":\"chat.completion\",\"created\":1797656028,\"model\":\"openai/gpt-5.6-sol-pro\",\"provider\":\"OpenAI\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello, world! How can I help?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":1535,\"completion_tokens\":54,\"total_tokens\":1589,\"cost\":0.009295,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.009295,\"upstream_inference_prompt_cost\":0.007675,\"upstream_inference_completions_cost\":0.00162},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "e78aa3b0aa08e003cd4c9abdbeac907444cf02513b76191349374935a48d2131",
+    "status": 200
+  },
+  "transport": "req"
+}

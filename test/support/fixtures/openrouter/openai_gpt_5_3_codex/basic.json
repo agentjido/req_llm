@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:48:52.267905Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:openai/gpt-5.3-codex",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "openai/gpt-5.3-codex",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      859
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655732-gj5aiD1h5ij91TBh2Cy5\",\"object\":\"chat.completion\",\"created\":1797655732,\"model\":\"openai/gpt-5.3-codex\",\"provider\":\"OpenAI\",\"system_fingerprint\":null,\"service_tier\":\"default\",\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello world! 👋  \\nHow can I help you today?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":17,\"total_tokens\":26,\"cost\":0.00025375,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00025375,\"upstream_inference_prompt_cost\":0.00001575,\"upstream_inference_completions_cost\":0.000238},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "9dd508ff1dfc06a7934257a5b452de67c76d3e1349793d460b8b7ed1a4fbf151",
+    "status": 200
+  },
+  "transport": "req"
+}

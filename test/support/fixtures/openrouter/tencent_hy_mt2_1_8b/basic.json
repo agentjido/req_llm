@@ -1,0 +1,39 @@
+{
+  "captured_at": "2026-12-19T04:45:35.570261Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:tencent/hy-mt2-1.8b",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "tencent/hy-mt2-1.8b",
+      "n": 1,
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      894
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655535-U8V5f8zQihsjy9G5PomD\",\"object\":\"chat.completion\",\"created\":1797655535,\"model\":\"tencent/hy-mt2-1.8b\",\"provider\":\"Tencent\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 😊 I'm here and ready to help—what would you like to explore or work on today?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":6,\"completion_tokens\":24,\"total_tokens\":30,\"cost\":0.000004512,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000004512,\"upstream_inference_prompt_cost\":2.64e-7,\"upstream_inference_completions_cost\":0.000004248},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "80f45886d04149a93ba02a582c302396305064e4735b0ff528fe918050df566d",
+    "status": 200
+  },
+  "transport": "req"
+}

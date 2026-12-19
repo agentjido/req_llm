@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:48:24.375705Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:~z-ai/glm-latest",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "~z-ai/glm-latest",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2350
+    ],
+    "raw": "\n         \n\n         \n{\"id\":\"gen-1797655704-zY24YFuf67DsT5OR0R5p\",\"object\":\"chat.completion\",\"created\":1797655704,\"model\":\"z-ai/glm-5.4\",\"provider\":\"Crusoe\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! I'm GLM, trained by Z.ai. How can I help you today? 😊\",\"refusal\":null,\"reasoning\":\"Let me consider how to respond to this greeting appropriately.\\n\\nThe user has initiated contact with a simple \\\"Hello world!\\\" - a classic greeting often used in programming contexts. This could indicate they're testing the system or just being friendly.\\n\\nI should respond warmly and invitingly to encourage further interaction. A straightforward, welcoming response would be most appropriate here. \\n\\nI'll keep my response simple and friendly, while also subtly indicating that I'm ready to help with whatever they need. This creates an open door for them to continue the conversation.\\n\\nThe response should be brief but warm, and I'll add an emoji to make it more approachable and friendly.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Let me consider how to respond to this greeting appropriately.\\n\\nThe user has initiated contact with a simple \\\"Hello world!\\\" - a classic greeting often used in programming contexts. This could indicate they're testing the system or just being friendly.\\n\\nI should respond warmly and invitingly to encourage further interaction. A straightforward, welcoming response would be most appropriate here. \\n\\nI'll keep my response simple and friendly, while also subtly indicating that I'm ready to help with whatever they need. This creates an open door for them to continue the conversation.\\n\\nThe response should be brief but warm, and I'll add an emoji to make it more approachable and friendly.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":15,\"completion_tokens\":152,\"total_tokens\":167,\"cost\":0.0006898,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.0006898,\"upstream_inference_prompt_cost\":0.000021,\"upstream_inference_completions_cost\":0.0006688},\"completion_tokens_details\":{\"reasoning_tokens\":129,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "065874ece19ab89aafe1438b7346927e655c03ed088ecb960c316034921ac15a",
+    "status": 200
+  },
+  "transport": "req"
+}

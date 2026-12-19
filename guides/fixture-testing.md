@@ -48,6 +48,64 @@ mix mc "xai:*" --record
 mix mc "*:*" --record
 ```
 
+### Refresh one raw fixture
+
+The `reqllm-wire-2` format is optional for recording. Replay detects the
+format in each file. You can keep the older recordings alongside new ones.
+The default tests use no live provider calls.
+
+Use public test inputs. Set a cost limit before you start. The next command
+makes a paid request. Use a new directory for each attempt. The recorder
+refuses to overwrite a file or write into the checked-in fixture directory.
+
+```bash
+stage=$(mktemp -d)
+REQ_LLM_MODELS=openai:tts-1 \
+REQ_LLM_FIXTURES_MODE=record REQ_LLM_FIXTURE_FORMAT=wire \
+REQ_LLM_FIXTURE_RECORD_ROOT="$stage" \
+mix test test/coverage/openai/speech_test.exs --exclude fixture_reuse
+```
+
+The `fixture_reuse` tests read the same recording with different return
+options. Run them during replay. Check the number of tests that ran.
+
+```bash
+REQ_LLM_MODELS=openai:tts-1 REQ_LLM_FIXTURES_MODE=replay \
+REQ_LLM_FIXTURE_REPLAY_ROOT="$stage" \
+mix test test/coverage/openai/speech_test.exs
+```
+
+Review the request, response, and finish reason before you copy the selected
+file to the same relative path under `test/support/fixtures/`. Check for
+credentials and private content. The recorder keeps only selected headers
+and rejects common secret patterns. Run the replay again without the staging
+directory. Keep a result for each model, operation, and transport you tested.
+A passing chat test gives no evidence for other operations.
+
+| Test path | What the fixture preserves |
+| --- | --- |
+| `test/coverage/openai/speech_test.exs` | Binary audio response, stored once as Base64 |
+| `test/coverage/openai/transcription_test.exs` | Multipart request digest and transcription response |
+| `test/coverage/openai/embedding_test.exs` | Single and batch responses, including usage when available |
+| `test/coverage/openrouter/evaluation_test.exs` | Jev decision and probability |
+| `test/coverage/minimax/video_generation_test.exs` | Submission and ordered polls through completion. A placeholder replaces the signed media URL. No media download is required. |
+| `test/req_llm/test/wire_test.exs` | Offline HTTP, SSE, WebSocket, unsigned HTTP/2 frames, and in-process stream checks |
+
+HTTP replay checks the model, method, URL, selected headers, and typed JSON
+input. The streaming HTTP context omits the query string. A multipart
+boundary may change. The file bytes and form fields must still match.
+A recording keeps response IDs, timestamps, and hashes as received. Compare
+the result of the operation across runs. The SHA-256 digest checks each saved
+payload for changes. It can differ between two valid recordings.
+
+Finch replay restores the recorded chunk boundaries. Responses WebSocket
+replay compares client JSON and sends the original server text messages
+through a local socket. `ReqLLM.Test.WireSession` also accepts unsigned
+Bedrock frames and canonical `StreamChunk` values. These last two checks
+use local inputs. The Bedrock test sends audio through Nova Sonic and
+reassembles a split reply without an AWS connection. The recorder
+rejects a chunk if replay would change its fields.
+
 ### Testing Model Subsets
 
 ```bash

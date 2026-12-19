@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:45:33.041489Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1084
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655533-LwdgfCeCwlvZcq9irpG8\",\"object\":\"chat.completion\",\"created\":1797655533,\"model\":\"nvidia/nemotron-3-ultra-550b-a55b:free\",\"provider\":\"Nvidia\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I help you today?\",\"refusal\":null,\"reasoning\":\"The user said \\\"Hello world!\\\".\\nThis is a standard greeting.\\nI should respond politely.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user said \\\"Hello world!\\\".\\nThis is a standard greeting.\\nI should respond politely.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":19,\"completion_tokens\":31,\"total_tokens\":50,\"cost\":0,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0,\"upstream_inference_prompt_cost\":0,\"upstream_inference_completions_cost\":0},\"completion_tokens_details\":{\"reasoning_tokens\":20,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "c4f21fd867e68f11b1d448a90c77bd49186ce49d6341bce3a3bcd386e4487db0",
+    "status": 200
+  },
+  "transport": "req"
+}

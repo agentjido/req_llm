@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:47:43.797930Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:deepseek/deepseek-v4-pro-0813",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-pro-0813",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1199
+    ],
+    "raw": "{\"id\":\"gen-1797655663-bDYfkMeSEYTHEienNyD4\",\"object\":\"chat.completion\",\"created\":1797655663,\"model\":\"deepseek/deepseek-v4-pro-0813\",\"provider\":\"CoreWeave\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I help you today?\",\"refusal\":null,\"reasoning\":\"We need answer user. They said \\\"Hello world!\\\" likely greeting. Need respond appropriately. Could be simple. Need maybe ask how can help.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"We need answer user. They said \\\"Hello world!\\\" likely greeting. Need respond appropriately. Could be simple. Need maybe ask how can help.\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":40,\"total_tokens\":47,\"cost\":0.00016729,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00016729,\"upstream_inference_prompt_cost\":0.00000889,\"upstream_inference_completions_cost\":0.0001584},\"completion_tokens_details\":{\"reasoning_tokens\":30,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "2cffc60fdab8f76e3f32c1e77ad26e2a599b4b5443288480d815ec2fb869d467",
+    "status": 200
+  },
+  "transport": "req"
+}

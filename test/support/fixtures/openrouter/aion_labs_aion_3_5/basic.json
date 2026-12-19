@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:48:36.954450Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:aion-labs/aion-3.5",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "aion-labs/aion-3.5",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2065
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655717-VPBHMEBhvpdwEv3lAXNf\",\"object\":\"chat.completion\",\"created\":1797655717,\"model\":\"aion-labs/aion-3.5\",\"provider\":\"AionLabs\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! 👋 I'm here and ready to chat. What's on your mind today? Whether you have questions, need help with something, or just want to have a conversation, I'm all ears.\\n\",\"refusal\":null,\"reasoning\":\"The user just said \\\"Hello world!\\\" Let me analyze this: The user is greeting me. There's no request for anything harmful or unethical here. It's just a simple greeting. I should respond in a friendly, welcoming manner.\\n\\nMy rough outline:\\n1. Greet the user back\\n2. Offer assistance or ask what they'd like to discuss\\n3. Keep it conversational and open-ended\\n\\nThis is a straightforward interaction. I'll respond warmly and invite them to share what's on their mind or what they need help with.\\n\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user just said \\\"Hello world!\\\" Let me analyze this: The user is greeting me. There's no request for anything harmful or unethical here. It's just a simple greeting. I should respond in a friendly, welcoming manner.\\n\\nMy rough outline:\\n1. Greet the user back\\n2. Offer assistance or ask what they'd like to discuss\\n3. Keep it conversational and open-ended\\n\\nThis is a straightforward interaction. I'll respond warmly and invite them to share what's on their mind or what they need help with.\\n\\n\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":8,\"completion_tokens\":154,\"total_tokens\":162,\"cost\":0.000948,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.000948,\"upstream_inference_prompt_cost\":0.000024,\"upstream_inference_completions_cost\":0.000924},\"completion_tokens_details\":{\"reasoning_tokens\":126,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "2e12d223baf2860ef71f843b0352e944fb32f6a81184c399bbb42f55befd7fb6",
+    "status": 200
+  },
+  "transport": "req"
+}

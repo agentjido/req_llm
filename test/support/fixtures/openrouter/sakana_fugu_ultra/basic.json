@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:53:48.542743Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:sakana/fugu-ultra",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "sakana/fugu-ultra",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      848
+    ],
+    "raw": "\n         \n\n         \n{\"id\":\"gen-1797656028-kFefiBkSTy3ViK3e9ICn\",\"object\":\"chat.completion\",\"created\":1797656028,\"model\":\"sakana/fugu-ultra\",\"provider\":\"Sakana AI\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"completed\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello! How can I help you today?\",\"refusal\":null,\"reasoning\":null}}],\"usage\":{\"prompt_tokens\":1339,\"completion_tokens\":30,\"total_tokens\":1369,\"cost\":0.007595,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.007595,\"upstream_inference_prompt_cost\":0.006695,\"upstream_inference_completions_cost\":0.0009},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "1dcc9f3e46cb92b736d91a139d7db8116ca6f46f4d07ef898bec23544fe93de4",
+    "status": 200
+  },
+  "transport": "req"
+}

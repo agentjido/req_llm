@@ -14254,7 +14254,7 @@
       "model": "qwen/qwen3.5-flash-02-23",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.unrecorded_text": {
+        "openrouter.chat_completions": {
           "declaration": "declared",
           "operation": "text",
           "provider": "openrouter",

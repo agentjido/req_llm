@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:46:08.273355Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:qwen/qwen3-32b",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6InF3ZW4vcXdlbjMtMzJiIiwibiI6MSwicmVhc29uaW5nX2VmZm9ydCI6ImxvdyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,117 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! How can I assist you today? 😊",
-            "reasoning": "\nOkay, the user said \"Hello world!\" so I need to respond appropriately. Let me start with a friendly greeting. Maybe \"Hello! How can I assist you today?\" That sounds good. I should keep it open-ended to encourage them to ask questions or share what they need help with. Let me check if there's anything else I need to add. No, that's concise and welcoming. Alright, ready to send.\n",
-            "reasoning_details": [
-              {
-                "format": "unknown",
-                "index": 0,
-                "text": "\nOkay, the user said \"Hello world!\" so I need to respond appropriately. Let me start with a friendly greeting. Maybe \"Hello! How can I assist you today?\" That sounds good. I should keep it open-ended to encourage them to ask questions or share what they need help with. Let me check if there's anything else I need to add. No, that's concise and welcoming. Alright, ready to send.\n",
-                "type": "reasoning.text"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780097931,
-      "id": "gen-1780097931-nqS0UENvWGqsNGNPktOy",
-      "model": "qwen/qwen3-32b-04-28",
-      "object": "chat.completion",
-      "provider": "DeepInfra",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 101,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 97
-        },
-        "cost": 2.924e-5,
-        "cost_details": {
-          "upstream_inference_completions_cost": 2.828e-5,
-          "upstream_inference_cost": 2.924e-5,
-          "upstream_inference_prompt_cost": 9.6e-7
-        },
-        "is_byok": false,
-        "prompt_tokens": 12,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 0,
-          "video_tokens": 0
-        },
-        "total_tokens": 113
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a03955c8ff19e938-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:38:51 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780097931-nqS0UENvWGqsNGNPktOy"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1893
+    ],
+    "raw": "\n         \n\n         \n{\"id\":\"gen-1797655568-RXfK8EzbPe8PscB7nPuA\",\"object\":\"chat.completion\",\"created\":1797655568,\"model\":\"qwen/qwen3-32b\",\"provider\":\"Tenstorrent\",\"system_fingerprint\":\"vllm-0.25.1-058b0ea3\",\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"\\nHello! How can I assist you today? 😊\",\"refusal\":null,\"reasoning\":\"\\nOkay, the user just said \\\"Hello world!\\\" so I need to respond appropriately. Let me think about the best way to reply. Since it's a greeting, I should acknowledge it and offer assistance. Maybe say something like \\\"Hello! How can I assist you today?\\\" That's friendly and opens the door for them to ask questions. I should keep it simple and welcoming. Let me make sure there's no need for any additional information unless they ask. Alright, that should work.\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"\\nOkay, the user just said \\\"Hello world!\\\" so I need to respond appropriately. Let me think about the best way to reply. Since it's a greeting, I should acknowledge it and offer assistance. Maybe say something like \\\"Hello! How can I assist you today?\\\" That's friendly and opens the door for them to ask questions. I should keep it simple and welcoming. Let me make sure there's no need for any additional information unless they ask. Alright, that should work.\\n\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":114,\"total_tokens\":125,\"cost\":0.00004714,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00004714,\"upstream_inference_prompt_cost\":0.00000154,\"upstream_inference_completions_cost\":0.0000456},\"completion_tokens_details\":{\"reasoning_tokens\":116,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "8930a361d2169b926cb2a2dc4d5811d458b9f51d28b83378a81ceedcc558fb4f",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

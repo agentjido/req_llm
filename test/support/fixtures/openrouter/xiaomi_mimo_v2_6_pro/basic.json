@@ -1,0 +1,40 @@
+{
+  "captured_at": "2026-12-19T04:47:13.751873Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openrouter:xiaomi/mimo-v2.6-pro",
+  "provider": "openrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 2000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "xiaomi/mimo-v2.6-pro",
+      "n": 1,
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://openrouter.ai/api/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1260
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655633-NGkh6VOF2PwIgx1WqQB6\",\"object\":\"chat.completion\",\"created\":1797655633,\"model\":\"xiaomi/mimo-v2.6-pro\",\"provider\":\"Xiaomi\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello, world! 🌍\\n\\nWelcome! How can I help you today? Whether it's coding, writing, brainstorming, answering questions, or just having a chat — I'm here for it. 😊\",\"refusal\":null,\"reasoning\":\"The user is just saying \\\"Hello world!\\\" — a classic programming greeting. Let me respond warmly!\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user is just saying \\\"Hello world!\\\" — a classic programming greeting. Let me respond warmly!\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":67,\"total_tokens\":77,\"cost\":0.00006264,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00006264,\"upstream_inference_prompt_cost\":0.00000435,\"upstream_inference_completions_cost\":0.00005829},\"completion_tokens_details\":{\"reasoning_tokens\":22,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "ce58caec4167f50a5e6560e19f0814e3375780decd68ce12e252e80994d585ea",
+    "status": 200
+  },
+  "transport": "req"
+}

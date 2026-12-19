@@ -10,7 +10,7 @@ defmodule ReqLLM.Test.WebSocketFixture do
   import ExUnit.Assertions
 
   alias ReqLLM.OpenAI.Responses
-  alias ReqLLM.Test.Fixtures
+  alias ReqLLM.Test.{Fixtures, Wire, WireSession}
 
   defmodule Replay do
     @moduledoc false
@@ -30,13 +30,19 @@ defmodule ReqLLM.Test.WebSocketFixture do
       def init(state), do: {:ok, state}
 
       @impl true
-      def handle_in({message, _opts}, %{frames: [expected | rest]} = state) do
+      def handle_in({message, [opcode: :text]}, %{frames: [expected | rest]} = state) do
         actual = %{"direction" => "client", "event" => Jason.decode!(message)}
 
         if actual == expected do
           {events, remaining} = Enum.split_while(rest, &(&1["direction"] == "server"))
           if remaining == [], do: send(state.owner, {state.ref, :consumed})
-          messages = Enum.map(events, &{:text, Jason.encode!(&1["event"])})
+
+          messages =
+            Enum.map(
+              events,
+              &{:text, Map.get_lazy(&1, "raw", fn -> Jason.encode!(&1["event"]) end)}
+            )
+
           {:push, messages, %{state | frames: remaining}}
         else
           send(state.owner, {state.ref, {:mismatch, expected, actual}})
@@ -102,8 +108,11 @@ defmodule ReqLLM.Test.WebSocketFixture do
   end
 
   def next(connection) do
-    assert {:ok, event} = Responses.next_event(connection.session, 120_000)
-    capture(connection, "server", event)
+    assert {:ok, bytes} =
+             ReqLLM.Streaming.WebSocketSession.next_message(connection.session.pid, 120_000)
+
+    event = Jason.decode!(bytes)
+    capture(connection, "server", event, bytes)
     refute event["type"] in ["error", "response.failed", "response.steer.failed"], inspect(event)
     event
   end
@@ -116,17 +125,21 @@ defmodule ReqLLM.Test.WebSocketFixture do
       else: until(connection, predicate, [event | events])
   end
 
-  defp capture(connection, direction, event) do
-    Agent.update(connection.capture, &[%{"direction" => direction, "event" => event} | &1])
+  defp capture(connection, direction, event, raw \\ nil) do
+    frame = %{"direction" => direction, "event" => event}
+    frame = if raw, do: Map.put(frame, "raw", raw), else: frame
+    Agent.update(connection.capture, &[frame | &1])
   end
 
-  defp connection_options(:record, _model, _name), do: {[connect_timeout: 15_000], nil, nil}
+  defp connection_options(:record, model, name) do
+    if Wire.enabled?(), do: Fixtures.capture_path(model, fixture: name)
+    {[connect_timeout: 15_000], nil, nil}
+  end
 
   defp connection_options(:replay, model, name) do
     {:fixture, path} = Fixtures.replay_path(model, fixture: name)
 
-    %{"format" => "responses_websocket_v1", "frames" => frames} =
-      path |> File.read!() |> Jason.decode!()
+    frames = read_frames(path, model)
 
     ref = make_ref()
     state = %{frames: frames, owner: self(), ref: ref}
@@ -135,7 +148,46 @@ defmodule ReqLLM.Test.WebSocketFixture do
     {[base_url: "http://127.0.0.1:#{port}/v1", api_key: "fixture-key"], server, ref}
   end
 
+  defp read_frames(path, model) do
+    case path |> File.read!() |> Jason.decode!() do
+      %{"format" => "responses_websocket_v1", "frames" => frames} ->
+        frames
+
+      doc ->
+        doc
+        |> WireSession.decode!(model, "websocket")
+        |> Enum.map(fn {dir, "text", bytes} ->
+          frame = %{"direction" => dir, "event" => Jason.decode!(bytes)}
+          if dir == "server", do: Map.put(frame, "raw", bytes), else: frame
+        end)
+    end
+  end
+
+  defp events(frames), do: Enum.map(frames, &Map.delete(&1, "raw"))
+
   defp finish(:record, model, name, _ref, frames) do
+    if Wire.enabled?() do
+      messages =
+        Enum.map(frames, fn f ->
+          {f["direction"], "text", f["raw"] || Jason.encode!(f["event"])}
+        end)
+
+      path = Fixtures.capture_path(model, fixture: name)
+      Wire.write!(path, WireSession.encode(model, "websocket", messages))
+    else
+      write_legacy(model, name, events(frames))
+    end
+  end
+
+  defp finish(:replay, model, name, ref, frames) do
+    assert_receive {^ref, :consumed}, 1_000
+    refute_received {^ref, {:mismatch, _, _}}
+    refute_received {^ref, {:unexpected_frame, _}}
+    {:fixture, path} = Fixtures.replay_path(model, fixture: name)
+    assert events(frames) == events(read_frames(path, model))
+  end
+
+  defp write_legacy(model, name, frames) do
     path = Fixtures.capture_path(model, fixture: name)
     File.mkdir_p!(Path.dirname(path))
 
@@ -146,14 +198,5 @@ defmodule ReqLLM.Test.WebSocketFixture do
     }
 
     File.write!(path, Jason.encode!(fixture, pretty: true) <> "\n")
-  end
-
-  defp finish(:replay, model, name, ref, frames) do
-    assert_receive {^ref, :consumed}, 1_000
-    refute_received {^ref, {:mismatch, _, _}}
-    refute_received {^ref, {:unexpected_frame, _}}
-    {:fixture, path} = Fixtures.replay_path(model, fixture: name)
-    fixture = path |> File.read!() |> Jason.decode!()
-    assert frames == fixture["frames"]
   end
 end

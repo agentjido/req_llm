@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T04:47:17.964437Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openrouter:minimax/minimax-m2.5",
   "provider": "openrouter",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoyMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IkhlbGxvIHdvcmxkISIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6Im1pbmltYXgvbWluaW1heC1tMi41IiwibiI6MSwicmVhc29uaW5nX2VmZm9ydCI6ImxvdyIsInNlZWQiOjQyLCJzdHJlYW0iOmZhbHNlLCJ0ZW1wZXJhdHVyZSI6MC4wfQ=="
-    },
     "canonical_json": {
       "max_tokens": 2000,
       "messages": [
@@ -21,117 +20,21 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://openrouter.ai/api/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "logprobs": null,
-          "message": {
-            "content": "Hello! 👋\n\nGreat to meet you! How can I help you today? Whether you need assistance with coding, debugging, answering questions, or anything else — I'm here to help!",
-            "reasoning": "The user has simply said \"Hello world!\" - this is a classic greeting in programming and a general friendly hello. I should respond in a warm, friendly way.\n",
-            "reasoning_details": [
-              {
-                "format": "unknown",
-                "index": 0,
-                "text": "The user has simply said \"Hello world!\" - this is a classic greeting in programming and a general friendly hello. I should respond in a warm, friendly way.\n",
-                "type": "reasoning.text"
-              }
-            ],
-            "refusal": null,
-            "role": "assistant"
-          },
-          "native_finish_reason": "stop"
-        }
-      ],
-      "created": 1780098170,
-      "id": "gen-1780098170-SShB82z6fi0OevpZO1SA",
-      "model": "minimax/minimax-m2.5-20260211",
-      "object": "chat.completion",
-      "provider": "Inceptron",
-      "service_tier": null,
-      "system_fingerprint": null,
-      "usage": {
-        "completion_tokens": 74,
-        "completion_tokens_details": {
-          "audio_tokens": 0,
-          "image_tokens": 0,
-          "reasoning_tokens": 40
-        },
-        "cost": 7.308e-5,
-        "cost_details": {
-          "upstream_inference_completions_cost": 6.66e-5,
-          "upstream_inference_cost": 7.308e-5,
-          "upstream_inference_prompt_cost": 6.48e-6
-        },
-        "is_byok": false,
-        "prompt_tokens": 41,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cache_write_tokens": 0,
-          "cached_tokens": 16,
-          "video_tokens": 0
-        },
-        "total_tokens": 115
-      }
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "X-Generation-Id,cf-ray"
-      ],
-      "cf-ray": [
-        "a0395b9efce4a23f-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:42:50 GMT"
-      ],
-      "permissions-policy": [
-        "payment=(self \"https://checkout.stripe.com\" \"https://connect-js.stripe.com\" \"https://js.stripe.com\" \"https://*.js.stripe.com\" \"https://hooks.stripe.com\")"
-      ],
-      "referrer-policy": [
-        "no-referrer, strict-origin-when-cross-origin"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-generation-id": [
-        "gen-1780098170-SShB82z6fi0OevpZO1SA"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1398
+    ],
+    "raw": "\n         \n{\"id\":\"gen-1797655638-i5tlpKD9szZFo9l1zJjM\",\"object\":\"chat.completion\",\"created\":1797655638,\"model\":\"minimax/minimax-m2.5\",\"provider\":\"DigitalOcean\",\"system_fingerprint\":null,\"service_tier\":null,\"choices\":[{\"index\":0,\"logprobs\":null,\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\",\"message\":{\"role\":\"assistant\",\"content\":\"Hello world! 👋\\n\\nGreat to meet you! How can I help you today? Whether you need assistance with coding, answering questions, or just want to chat, I'm here to help!\",\"refusal\":null,\"reasoning\":\"The user has simply said \\\"Hello world!\\\" - this is a classic greeting in programming and a general friendly hello. I should respond in a friendly, welcoming manner.\\n\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user has simply said \\\"Hello world!\\\" - this is a classic greeting in programming and a general friendly hello. I should respond in a friendly, welcoming manner.\\n\",\"format\":\"unknown\",\"index\":0}]}}],\"usage\":{\"prompt_tokens\":41,\"completion_tokens\":75,\"total_tokens\":116,\"cost\":0.00009462,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":32,\"cache_write_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0.00009462,\"upstream_inference_prompt_cost\":0.00000462,\"upstream_inference_completions_cost\":0.00009},\"completion_tokens_details\":{\"reasoning_tokens\":33,\"image_tokens\":0,\"audio_tokens\":0}}}",
+    "sha256": "13b9af8e866b4e66a398a3c67f1ab411e9dcbc9e09ad2bd383e9f6720264ef6d",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

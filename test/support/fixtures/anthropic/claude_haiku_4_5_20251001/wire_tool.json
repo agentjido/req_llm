@@ -1,0 +1,60 @@
+{
+  "captured_at": "2026-12-19T04:34:21.394239Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-haiku-4-5-20251001",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 96,
+      "messages": [
+        {
+          "content": "Call emit_number with n equal to 7.",
+          "role": "user"
+        }
+      ],
+      "model": "claude-haiku-4-5-20251001",
+      "stream": false,
+      "tool_choice": {
+        "name": "emit_number",
+        "type": "tool"
+      },
+      "tools": [
+        {
+          "description": "Return one integer.",
+          "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+              "n": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "n"
+            ],
+            "type": "object"
+          },
+          "name": "emit_number"
+        }
+      ]
+    },
+    "headers": {
+      "anthropic-beta": "tools-2024-05-16",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      609
+    ],
+    "raw": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_011CiAThsjfzfg3hAVwp28fw\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_01E7nbsTDVy3eDWS8HYr7U33\",\"name\":\"emit_number\",\"input\":{\"n\":7},\"caller\":{\"type\":\"direct\"}}],\"container\":null,\"stop_reason\":\"tool_use\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":669,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":33,\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "23b0be254b63d4bfa95f0058670a192b271507c05149dea9219758b0c94f8438",
+    "status": 200
+  },
+  "transport": "req"
+}

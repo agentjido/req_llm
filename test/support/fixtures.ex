@@ -120,6 +120,8 @@ defmodule ReqLLM.Test.Fixtures do
       end
 
     if result do
+      if ReqLLM.Test.Wire.enabled?(), do: ReqLLM.Test.Wire.staging!(result)
+
       model =
         case model_or_spec do
           %LLMDB.Model{} = m ->

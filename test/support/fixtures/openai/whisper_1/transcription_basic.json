@@ -1,148 +1,28 @@
 {
+  "captured_at": "2026-12-19T04:45:22.988886Z",
+  "format": "reqllm-wire-2",
   "model_spec": "openai:whisper-1",
   "provider": "openai",
   "request": {
-    "body": {
-      "b64": "W3sibmFtZSI6ImZpbGUiLCJmaWxlIjp7ImZpbGVuYW1lIjoiYXVkaW8ud2F2IiwiYnl0ZXMiOjMxMjMyLCJjb250ZW50X3R5cGUiOiJhdWRpby93YXYifX0seyJuYW1lIjoibW9kZWwiLCJ2YWx1ZSI6IndoaXNwZXItMSJ9LHsibmFtZSI6InJlc3BvbnNlX2Zvcm1hdCIsInZhbHVlIjoidmVyYm9zZV9qc29uIn0seyJuYW1lIjoibGFuZ3VhZ2UiLCJ2YWx1ZSI6ImVuIn1d"
+    "canonical_json": {
+      "multipart_sha256": "9fc1045b90d01420ea0d8d7de424ec830dca95b05e34a434af39db8649631307"
     },
-    "canonical_json": [
-      {
-        "name": "file",
-        "file": {
-          "filename": "audio.wav",
-          "bytes": 31232,
-          "content_type": "audio/wav"
-        }
-      },
-      {
-        "name": "model",
-        "value": "whisper-1"
-      },
-      {
-        "name": "response_format",
-        "value": "verbose_json"
-      },
-      {
-        "name": "language",
-        "value": "en"
-      }
-    ],
     "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-length": [
-        "31696"
-      ],
-      "content-type": [
-        "multipart/form-data; boundary=b3d3f7357c2cb4ebafadea9389ff7f9b"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "multipart/form-data"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.openai.com/v1/audio/transcriptions"
   },
   "response": {
-    "body": {
-      "duration": 0.8399999737739563,
-      "language": "english",
-      "segments": [
-        {
-          "avg_logprob": -0.6972020864486694,
-          "compression_ratio": 0.6190476417541504,
-          "end": 2.0,
-          "id": 0,
-          "no_speech_prob": 0.013854512944817543,
-          "seek": 0,
-          "start": 0.0,
-          "temperature": 0.0,
-          "text": " Hello, world.",
-          "tokens": [
-            50364,
-            2425,
-            11,
-            1002,
-            13,
-            50464
-          ]
-        }
-      ],
-      "task": "transcribe",
-      "text": "Hello, world.",
-      "usage": {
-        "seconds": 1,
-        "type": "duration"
-      }
-    },
     "headers": {
-      "access-control-expose-headers": [
-        "X-Request-ID",
-        "CF-Ray"
-      ],
-      "alt-svc": [
-        "h3=\":443\"; ma=86400"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a0388bfaaa3c35b5-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 21:21:06 GMT"
-      ],
-      "openai-organization": "[REDACTED:openai-organization]",
-      "openai-processing-ms": [
-        "468"
-      ],
-      "openai-project": [
-        "proj_j5AhgU4eLMRmsoO9FDg7BRD3"
-      ],
-      "openai-version": [
-        "2020-10-01"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "via": [
-        "envoy-router-68c448d87d-pmtn8"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-openai-proxy-wasm": [
-        "v0.1"
-      ],
-      "x-ratelimit-limit-requests": [
-        "7500"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "7499"
-      ],
-      "x-ratelimit-reset-requests": [
-        "8ms"
-      ],
-      "x-request-id": [
-        "req_09f2a183ae3d41a8ac3d1dc07fe48d46"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      380
+    ],
+    "raw": "{\"task\":\"transcribe\",\"language\":\"english\",\"duration\":0.8399999737739563,\"text\":\"Hello, world.\",\"segments\":[{\"id\":0,\"seek\":0,\"start\":0.0,\"end\":2.0,\"text\":\" Hello, world.\",\"tokens\":[50364,2425,11,1002,13,50464],\"temperature\":0.0,\"avg_logprob\":-0.6972020864486694,\"compression_ratio\":0.6190476417541504,\"no_speech_prob\":0.013854512944817543}],\"usage\":{\"type\":\"duration\",\"seconds\":1}}",
+    "sha256": "925b689606fc5ddde57f5148e96c9e68e99b509fb39db48f99bf7019a15885fd",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }
