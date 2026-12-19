@@ -4,7 +4,7 @@ defmodule ReqLLM.Billing.BaselinesTest do
   @moduletag :billing
 
   files =
-    Path.wildcard(Path.join(ReqLLM.Test.FixturePath.root(), "**/billing_*.json"))
+    Path.wildcard(Path.join(ReqLLM.Test.Billing.Audit.baseline_root(), "**/billing_*.json"))
     |> Enum.reject(&String.ends_with?(&1, ".billing.json"))
     |> Enum.filter(&File.exists?(&1 <> ".billing.json"))
 

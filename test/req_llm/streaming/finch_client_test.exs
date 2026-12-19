@@ -439,7 +439,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                )
     end
 
-    test "replays streaming fixtures without building a live request" do
+    test "validates a recorded request and replays its stream without a live call" do
       {:ok, stream_server} = EventStreamServer.start_link()
       {:ok, model} = ReqLLM.model("openrouter:google/gemini-3-flash-preview")
       {:ok, context} = Context.normalize("Hello")
@@ -449,7 +449,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  ReqLLM.Providers.OpenRouter,
                  model,
                  context,
-                 [fixture: "streaming"],
+                 [max_tokens: 512, fixture: "streaming"],
                  stream_server
                )
 

@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T15:43:34.608665Z",
+  "format": "reqllm-wire-2",
   "model_spec": "xai:grok-4.3",
   "provider": "xai",
   "request": {
-    "body": {
-      "b64": "eyJpbnB1dCI6W3siY29udGVudCI6W3sidGV4dCI6IlVzZSB3ZWIgc2VhcmNoIHRvIGZpbmQgb25lIHJlY2VudCBBSSBtb2RlbCBhbm5vdW5jZW1lbnQgYW5kIGNpdGUgdGhlIHNvdXJjZS4iLCJ0eXBlIjoiaW5wdXRfdGV4dCJ9XSwicm9sZSI6InVzZXIifV0sIm1heF9vdXRwdXRfdG9rZW5zIjozMDAwMCwibW9kZWwiOiJncm9rLTQuMyIsInN0cmVhbSI6ZmFsc2UsInRvb2xzIjpbeyJ0eXBlIjoid2ViX3NlYXJjaCJ9XX0="
-    },
     "canonical_json": {
       "input": [
         {
@@ -27,273 +26,22 @@
       ]
     },
     "headers": {
-      "accept-encoding": [
-        "gzip"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.x.ai/v1/responses"
   },
   "response": {
-    "body": {
-      "background": false,
-      "completed_at": 1780096318,
-      "created_at": 1780096318,
-      "error": null,
-      "frequency_penalty": 0.0,
-      "id": "6c4e407e-958e-95b2-bad4-0d3e13ea0409",
-      "incomplete_details": null,
-      "instructions": null,
-      "max_output_tokens": 30000,
-      "max_tool_calls": null,
-      "metadata": {
-        "system_fingerprint": "fp_eb3c003fc66c14ed"
-      },
-      "model": "grok-4.3",
-      "object": "response",
-      "output": [
-        {
-          "id": "rs_6c4e407e-958e-95b2-bad4-0d3e13ea0409",
-          "status": "completed",
-          "summary": [
-            {
-              "text": "The task is: \"Use web search to find one recent AI model announcement and cite the source.\"\n",
-              "type": "summary_text"
-            }
-          ],
-          "type": "reasoning"
-        },
-        {
-          "action": {
-            "query": "recent AI model announcement 2026",
-            "sources": [
-              {
-                "type": "url",
-                "url": "https://blog.google/innovation-and-ai/technology/ai/google-ai-updates-april-2026/"
-              },
-              {
-                "type": "url",
-                "url": "https://www.newline.co/@Dipen/top-10-new-ai-models-to-explore-in-2026--b4ca6fcf"
-              },
-              {
-                "type": "url",
-                "url": "https://blog.bytebytego.com/p/whats-next-in-ai-five-trends-to-watch"
-              },
-              {
-                "type": "url",
-                "url": "https://blog.mean.ceo/new-ai-model-releases-news-april-2026/"
-              },
-              {
-                "type": "url",
-                "url": "https://www.youtube.com/watch?v=U0giyi5-374"
-              }
-            ],
-            "type": "search"
-          },
-          "id": "ws_6c4e407e-958e-95b2-bad4-0d3e13ea0409_call-54c30e66-c5a8-497b-b3e9-cc095ac2406b-0",
-          "status": "completed",
-          "type": "web_search_call"
-        },
-        {
-          "action": {
-            "query": "latest AI model release May 2026",
-            "sources": [
-              {
-                "type": "url",
-                "url": "https://www.digitalapplied.com/blog/ai-model-releases-may-2026-complete-tracker"
-              },
-              {
-                "type": "url",
-                "url": "https://blog.mean.ceo/new-ai-model-releases-news-may-2026/"
-              },
-              {
-                "type": "url",
-                "url": "https://whatllm.org/blog/new-ai-models-may-2026"
-              },
-              {
-                "type": "url",
-                "url": "https://llm-stats.com/llm-updates"
-              },
-              {
-                "type": "url",
-                "url": "https://www.reddit.com/r/ArtificialInteligence/comments/1t2md8o/coming_may_2026/"
-              }
-            ],
-            "type": "search"
-          },
-          "id": "ws_6c4e407e-958e-95b2-bad4-0d3e13ea0409_call-54c30e66-c5a8-497b-b3e9-cc095ac2406b-1",
-          "status": "completed",
-          "type": "web_search_call"
-        },
-        {
-          "id": "tco_6c4e407e-958e-95b2-bad4-0d3e13ea0409_call-54c30e66-c5a8-497b-b3e9-cc095ac2406b-1",
-          "status": "completed",
-          "summary": [],
-          "type": "reasoning"
-        },
-        {
-          "id": "tco_6c4e407e-958e-95b2-bad4-0d3e13ea0409_call-54c30e66-c5a8-497b-b3e9-cc095ac2406b-0",
-          "status": "completed",
-          "summary": [],
-          "type": "reasoning"
-        },
-        {
-          "content": [
-            {
-              "annotations": [
-                {
-                  "end_index": 95,
-                  "start_index": 55,
-                  "title": "1",
-                  "type": "url_citation",
-                  "url": "https://llm-stats.com/llm-updates"
-                }
-              ],
-              "logprobs": [],
-              "text": "**Anthropic released Claude Opus 4.8 on May 28, 2026.**[[1]](https://llm-stats.com/llm-updates)\n\nThis is one of the most recent AI model announcements as of May 29, 2026.",
-              "type": "output_text"
-            }
-          ],
-          "id": "msg_6c4e407e-958e-95b2-bad4-0d3e13ea0409",
-          "role": "assistant",
-          "status": "completed",
-          "type": "message"
-        }
-      ],
-      "parallel_tool_calls": true,
-      "presence_penalty": 0.0,
-      "previous_response_id": null,
-      "prompt_cache_key": null,
-      "reasoning": {
-        "effort": "low",
-        "summary": "detailed"
-      },
-      "safety_identifier": null,
-      "service_tier": "default",
-      "status": "completed",
-      "store": true,
-      "temperature": 0.7,
-      "text": {
-        "format": {
-          "type": "text"
-        }
-      },
-      "tool_choice": "auto",
-      "tools": [
-        {
-          "search_context_size": "medium",
-          "type": "web_search"
-        }
-      ],
-      "top_logprobs": 0,
-      "top_p": 0.95,
-      "truncation": "disabled",
-      "usage": {
-        "context_details": {
-          "input_tokens": 4475,
-          "output_tokens": 351
-        },
-        "cost_in_usd_ticks": 160490000,
-        "input_tokens": 5466,
-        "input_tokens_details": {
-          "cached_tokens": 1920
-        },
-        "num_server_side_tools_used": 2,
-        "num_sources_used": 0,
-        "output_tokens": 493,
-        "output_tokens_details": {
-          "reasoning_tokens": 437
-        },
-        "server_side_tool_usage_details": {
-          "code_interpreter_calls": 0,
-          "document_search_calls": 0,
-          "file_search_calls": 0,
-          "mcp_calls": 0,
-          "web_search_calls": 2,
-          "x_search_calls": 0
-        },
-        "total_tokens": 5959
-      },
-      "user": null
-    },
     "headers": {
-      "access-control-allow-origin": [
-        "*"
-      ],
-      "access-control-expose-headers": [
-        "*"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a0392e459d9ac9c1-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 23:11:58 GMT"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "server-timing": [
-        "cfCacheStatus;desc=\"DYNAMIC\"",
-        "cfEdge;dur=4,cfOrigin;dur=4970"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000"
-      ],
-      "traceparent": [
-        "00-484cda44ffd2cf565a11a739f6a3acbd-04e8056400039ed7-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "origin, access-control-request-method, access-control-request-headers"
-      ],
-      "x-metrics-e2e-ms": [
-        "4939.8"
-      ],
-      "x-metrics-ttft-ms": [
-        "178.9"
-      ],
-      "x-ratelimit-limit-requests": [
-        "1800"
-      ],
-      "x-ratelimit-limit-tokens": [
-        "10000000"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "1800"
-      ],
-      "x-ratelimit-remaining-tokens": [
-        "10000000"
-      ],
-      "x-request-id": [
-        "6c4e407e-958e-95b2-bad4-0d3e13ea0409"
-      ],
-      "x-watermark": [
-        "true"
-      ],
-      "x-zero-data-retention": [
-        "false"
-      ]
+      "content-type": "application/json",
+      "x-watermark": "false"
     },
+    "lengths": [
+      15793
+    ],
+    "raw": "{\"created_at\":1797695007,\"completed_at\":1797695014,\"id\":\"562e1458-5b6b-9bb5-808b-e74d06a68608\",\"max_output_tokens\":30000,\"model\":\"grok-4.3\",\"object\":\"response\",\"output\":[{\"id\":\"rs_562e1458-5b6b-9bb5-808b-e74d06a68608\",\"summary\":[{\"text\":\"I will search for a recent AI model announcement and cite the source.\",\"type\":\"summary_text\"}],\"type\":\"reasoning\",\"status\":\"completed\",\"encrypted_content\":\"odv1VEJecFGNK5WQYujRUO+UZAEhcohOvaHy8Y912p4Ijs4IAupORC2Bcc+InnKyViAwI+AHj6tC3RywkbhBeWjYqQC7A4OYYgqs9nBMFGId+2R4UqnrK4otmDcT3yq62U5ZzXKzdLhgmx2xE8kQBDtxYqOc9RMu/JGnCUHU+dOyRxqDikjZuYobiLEknrzkFobdOnSW4BSisvlAwtjzazs0FwCrUcQ5Xrf2RSzigELXm8c6QeEdxYVpbx9IH1QoWOD2KVe+OEyMO8tQhO60e7aWS1F/47QDimN8a64P+oUB9WSTc4lZdz2IuZL1RDNVpOE9qOYoML4tD2vpY+Wmwd5z6iDg+jB0PYDZdunI4tNj1fAYZYQqEN2oiVgGDzcWurYHWcJjtYDA6E6u11wPhcv9S6NkkmErX418qaxj2v0yCexSysxEJ4bT\"},{\"id\":\"ws_562e1458-5b6b-9bb5-808b-e74d06a68608_call-1a75402d-82ea-4f38-a542-bad1edb43390-0\",\"type\":\"web_search_call\",\"status\":\"completed\",\"action\":{\"type\":\"search\",\"query\":\"recent AI model announcement 2026\",\"sources\":[{\"type\":\"url\",\"url\":\"https://siliconangle.com/2026/12/18/foundation-friday-google-openai-and-meta-release-new-ai-models/\"},{\"type\":\"url\",\"url\":\"https://www.syntorak.com/ai-news/2026-12-19\"},{\"type\":\"url\",\"url\":\"https://digestai.news/models/latest\"},{\"type\":\"url\",\"url\":\"https://agentdex.app/news/2026-12-19/\"},{\"type\":\"url\",\"url\":\"https://ai123.com/official-updates\"}]}},{\"id\":\"ws_562e1458-5b6b-9bb5-808b-e74d06a68608_call-1a75402d-82ea-4f38-a542-bad1edb43390-1\",\"type\":\"web_search_call\",\"status\":\"completed\",\"action\":{\"type\":\"search\",\"query\":\"latest AI model release December 2026\",\"sources\":[{\"type\":\"url\",\"url\":\"https://llmbenchmark.ai/model-updates/2026-12\"},{\"type\":\"url\",\"url\":\"https://siliconangle.com/2026/12/18/foundation-friday-google-openai-and-meta-release-new-ai-models/\"},{\"type\":\"url\",\"url\":\"https://llmbenchmark.ai/model-updates\"},{\"type\":\"url\",\"url\":\"https://www.syntorak.com/ai-news/2026-12-19\"},{\"type\":\"url\",\"url\":\"https://digestai.news/models/latest\"}]}},{\"id\":\"tco_562e1458-5b6b-9bb5-808b-e74d06a68608_call-1a75402d-82ea-4f38-a542-bad1edb43390-0\",\"summary\":[],\"type\":\"reasoning\",\"status\":\"completed\",\"encrypted_content\":\"tco_562e1458-5b6b-9bb5-808b-e74d06a68608_call-1a75402d-82ea-4f38-a542-bad1edb43390-0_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\"},{\"id\":\"tco_562e1458-5b6b-9bb5-808b-e74d06a68608_call-1a75402d-82ea-4f38-a542-bad1edb43390-1\",\"summary\":[],\"type\":\"reasoning\",\"status\":\"completed\",\"encrypted_content\":\"tco_562e1458-5b6b-9bb5-808b-e74d06a68608_call-1a75402d-82ea-4f38-a542-bad1edb43390-1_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\"},{\"id\":\"rs_562e1458-5b6b-9bb5-808b-e74d06a68608\",\"summary\":[],\"type\":\"reasoning\",\"status\":\"completed\",\"encrypted_content\":\"KhfY8AxusRdWLykartJ+d2Sc/aBwf7exjoYD7bq1g9HSgXzpH2QYDOSI7C+2QADYlTFho5S1O6wLsvVhkv0c/Nwi2fTNcHGp0XWcd+GrU6rn4alGSnVYg9DrlOqXW0XsBvv49dEcNnoghoEMQMra9lp7rmiQga5cMoxPsVF+r1U054wOz+caRPrOm7Gkz/flsVIEWOz3HNNzP3DZp9K25bDtveTh1LJaFlOmRsh7Adwh11zi62hEq8CMA5SeP2BEMpQr4mgzoICKw+4AdCsvyHBhfLzXJXCl7BOS3HnFI2xIWrbO0YlEemDHzX8idz8YuAL0qAs31CDzYCFlsE2hfIHQdDAC3S2oqky1KnCuC8Zg48qxRlD6shgCmQhLPRI2CrICKYhBHZoMctJDk7JOWg0dbWYU8qUpAtJGuQPYgK1X4i3wnQwn5BRyl9hWDuEGglWEpql/ubh599D0+oyJT75jZhr9gFkvHcI8XvnZKKeIQJ+J+4S1hdbS+XZx/FHqFugEVcHVC9DvmC4+YD3+PhiNCcrFoVJWAn2VOg/GfF/3+KtyDS5X7+lHAiHLnkbjegDDWoEFwH815tbY9woKC9Tl2hgIdYeXTKNCmitUIgqiUSwcJ4Xo6ePcMyPdgT2RoPsgmDSkuwkOQx6Rq1x8QYCv+dws9agn2oC9Qfu8Utfmchl2oe52hWkwAPeLvm9dmCiSmEOn8pVw3SUsOMlKQgVrfW1qT6/uv8KN6FwcT0tcfcmnj9egJaN2BVwS03YjfsbwD3W3d/DQ8cT0rnZwKbbGVq9oqVMzO+zWqxuqERKKW5W2zQE4U8EtIpmBHRzkurVtV6iNAMfQFF5P5xdy1dwycyd1jrWipVhLvNErHAMO54wwAwFQ6lsBRnISKx1rxZ9yJZssP11eQZPc+NKrgKqcH5YDdRIoKyIlRpJN9WwVS2c7tJWzegDxjqxw3uo8K+ENhzqDyJgv5YoBBsZWnlGYNnz2g0d7vI+PZBHfR54EPoRw6+vVkHItLQ\"},{\"content\":[{\"type\":\"output_text\",\"text\":\"**Google announced Gemini Helium, a new midrange AI model, on December 18, 2026.**[[1]](https://siliconangle.com/2026/12/18/foundation-friday-google-openai-and-meta-release-new-ai-models/)\\n\\nThis release was part of a wave of announcements that day, alongside OpenAI’s GPT-Live-1.2 and Meta’s Muse Glimmer 1.5. Gemini Helium is positioned as a faster, more efficient successor to prior models for high-volume tasks, with strong benchmark performance in automation and coding.[[1]](https://siliconangle.com/2026/12/18/foundation-friday-google-openai-and-meta-release-new-ai-models/)\\n\\nOther recent releases around the same time include Prime Intellect’s INTELLECT-4 (December 19) and various Mistral models (December 17).\",\"logprobs\":[],\"annotations\":[{\"type\":\"url_citation\",\"url\":\"https://siliconangle.com/2026/12/18/foundation-friday-google-openai-and-meta-release-new-ai-models/\",\"start_index\":82,\"end_index\":188,\"title\":\"1\"},{\"type\":\"url_citation\",\"url\":\"https://siliconangle.com/2026/12/18/foundation-friday-google-openai-and-meta-release-new-ai-models/\",\"start_index\":474,\"end_index\":580,\"title\":\"1\"}]}],\"id\":\"msg_562e1458-5b6b-9bb5-808b-e74d06a68608\",\"role\":\"assistant\",\"type\":\"message\",\"status\":\"completed\"}],\"parallel_tool_calls\":true,\"previous_response_id\":null,\"reasoning\":{\"effort\":\"low\",\"summary\":\"detailed\"},\"temperature\":0.7,\"text\":{\"format\":{\"type\":\"text\"}},\"tool_choice\":\"auto\",\"tools\":[{\"type\":\"web_search\",\"search_context_size\":\"medium\"}],\"top_p\":0.95,\"usage\":{\"input_tokens\":7064,\"input_tokens_details\":{\"cached_tokens\":2048},\"output_tokens\":648,\"output_tokens_details\":{\"reasoning_tokens\":464},\"total_tokens\":7712,\"num_sources_used\":0,\"num_server_side_tools_used\":2,\"cost_in_usd_ticks\":182996000,\"server_side_tool_usage_details\":{\"web_search_calls\":2,\"x_search_calls\":0,\"x_posts_fetched\":0,\"x_users_fetched\":0,\"code_interpreter_calls\":0,\"file_search_calls\":0,\"mcp_calls\":0,\"document_search_calls\":0,\"image_generation_calls\":0},\"context_details\":{\"input_tokens\":6011,\"output_tokens\":493}},\"user\":null,\"incomplete_details\":null,\"status\":\"completed\",\"store\":true,\"metadata\":{\"system_fingerprint\":\"fp_eb3c003fc66c14ed\"},\"background\":false,\"service_tier\":\"default\",\"truncation\":\"disabled\",\"top_logprobs\":0,\"presence_penalty\":0.0,\"frequency_penalty\":0.0,\"prompt_cache_key\":null,\"max_tool_calls\":null,\"safety_identifier\":null,\"error\":null,\"instructions\":null}",
+    "sha256": "2ed97cf144bcb43d1b7ec89e8623c3ea5bda55e00cc38891add9fcb0ca79e8d1",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

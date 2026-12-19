@@ -221,6 +221,7 @@ defmodule ReqLLM.Test.TranscriptTest do
             headers: [
               {"authorization", "Bearer sk-secret-key"},
               {"x-api-key", "my-api-key"},
+              {"Xi-Api-Key", "private-voice-test-secret"},
               {"X-Goog-Api-Key", "google-auth-secret"}
             ],
             canonical_json: %{}
@@ -233,6 +234,7 @@ defmodule ReqLLM.Test.TranscriptTest do
       assert is_map(headers)
       assert headers["authorization"] =~ "REDACTED"
       assert headers["x-api-key"] =~ "REDACTED"
+      assert headers["Xi-Api-Key"] =~ "REDACTED"
       assert headers["X-Goog-Api-Key"] =~ "REDACTED"
       refute Jason.encode!(json_map) =~ "google-auth-secret"
     end

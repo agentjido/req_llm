@@ -228,14 +228,18 @@ defmodule ReqLLM.OutputGenerationTest do
       output =
         Output.object(
           [
-            name: [type: :string, required: true],
-            age: [type: :pos_integer, required: true],
-            occupation: [type: :string, required: true]
+            name: [type: :string, required: true, doc: "Person's full name"],
+            age: [type: :pos_integer, required: true, doc: "Person's age in years"],
+            occupation: [type: :string, required: true, doc: "Person's job or profession"]
           ],
-          name: "person"
+          name: "output_schema"
         )
 
-      opts = [output: output, max_tokens: 500, fixture: "object_streaming"]
+      opts = [
+        output: output,
+        max_tokens: ReqLLM.Test.Helpers.token_budget_for("openai:gpt-4o-mini"),
+        fixture: "object_streaming"
+      ]
 
       assert {:ok, partial_response} =
                ReqLLM.stream_text(
@@ -273,9 +277,9 @@ defmodule ReqLLM.OutputGenerationTest do
 
     test "stream_object/4 retains JSON text and its parsed object" do
       schema = [
-        name: [type: :string, required: true],
-        age: [type: :pos_integer, required: true],
-        occupation: [type: :string, required: true]
+        name: [type: :string, required: true, doc: "Person's full name"],
+        age: [type: :pos_integer, required: true, doc: "Person's age in years"],
+        occupation: [type: :string, required: true, doc: "Person's job or profession"]
       ]
 
       assert {:ok, stream} =
@@ -283,7 +287,7 @@ defmodule ReqLLM.OutputGenerationTest do
                  "openai:gpt-4o-mini",
                  "Generate a software engineer profile",
                  schema,
-                 max_tokens: 500,
+                 max_tokens: ReqLLM.Test.Helpers.token_budget_for("openai:gpt-4o-mini"),
                  fixture: "object_streaming"
                )
 

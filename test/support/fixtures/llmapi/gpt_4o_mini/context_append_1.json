@@ -1,11 +1,11 @@
 {
-  "captured_at": "2026-10-09T17:33:18.704351Z",
-  "model_spec": "llmapi:gpt-4o-mini",
+  "format": "reqllm-wire-2",
   "provider": "llmapi",
+  "model_spec": "llmapi:gpt-4o-mini",
+  "captured_at": "2026-10-09T17:33:18.704351Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoxMDI0LCJtZXNzYWdlcyI6W3siY29udGVudCI6IlJlc3BvbmQgd2l0aCBhIHNpbmdsZSB3b3JkICdIaScuIiwicm9sZSI6InVzZXIifV0sIm1vZGVsIjoiZ3B0LTRvLW1pbmkiLCJzZWVkIjo0Miwic3RyZWFtIjpmYWxzZSwidGVtcGVyYXR1cmUiOjAuMH0="
-    },
     "canonical_json": {
       "max_tokens": 1024,
       "messages": [
@@ -20,91 +20,20 @@
       "temperature": 0.0
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.7.4"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.llmapi.ai/v1/chat/completions"
   },
   "response": {
-    "body": {
-      "choices": [
-        {
-          "finish_reason": "stop",
-          "index": 0,
-          "message": {
-            "content": "Hi.",
-            "role": "assistant"
-          }
-        }
-      ],
-      "created": 1791567198,
-      "id": "req_20261009173318_c98b895d",
-      "model": "gpt-4o-mini",
-      "object": "chat.completion",
-      "system_fingerprint": "fp_d310707fb5",
-      "usage": {
-        "completion_tokens": 2,
-        "completion_tokens_details": {
-          "reasoning_tokens": 0
-        },
-        "cost_usd_input": 2.25e-6,
-        "cost_usd_output": 1.2e-6,
-        "prompt_tokens": 15,
-        "prompt_tokens_details": {
-          "audio_tokens": 0,
-          "cached_tokens": 0
-        },
-        "total_tokens": 17
-      }
-    },
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hi.\",\"role\":\"assistant\"}}],\"created\":1791567198,\"id\":\"req_20261009173318_c98b895d\",\"model\":\"gpt-4o-mini\",\"object\":\"chat.completion\",\"system_fingerprint\":\"fp_d310707fb5\",\"usage\":{\"completion_tokens\":2,\"completion_tokens_details\":{\"reasoning_tokens\":0},\"cost_usd_input\":2.25e-06,\"cost_usd_output\":1.2e-06,\"prompt_tokens\":15,\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0},\"total_tokens\":17}}",
+    "sha256": "30a3aa787525fc6915be108fbff555daa8733805cd78e5a77dbef875728e7fb6",
+    "status": 200,
     "headers": {
-      "connection": [
-        "keep-alive"
-      ],
-      "content-length": [
-        "474"
-      ],
-      "content-type": [
-        "application/json; charset=utf-8"
-      ],
-      "date": [
-        "Fri, 09 Oct 2026 17:33:18 GMT"
-      ],
-      "x-llm-fallback-hops": [
-        "1"
-      ],
-      "x-llm-fallback-triggered": [
-        "false"
-      ],
-      "x-llm-served-by": [
-        "openai/gpt-4o-mini"
-      ],
-      "x-provider": [
-        "openai"
-      ],
-      "x-ratelimit-limit-requests": [
-        "30"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "25"
-      ],
-      "x-ratelimit-reset-requests": [
-        "42"
-      ],
-      "x-request-id": [
-        "req_20261009173318_c98b895d"
-      ]
+      "content-type": "application/json; charset=utf-8"
     },
-    "status": 200
-  },
-  "streaming": false
+    "lengths": [
+      470
+    ]
+  }
 }

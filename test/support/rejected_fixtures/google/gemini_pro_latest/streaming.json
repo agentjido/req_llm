@@ -1,0 +1,56 @@
+{
+  "format": "reqllm-wire-2",
+  "provider": "google",
+  "model_spec": "google:gemini-pro-latest",
+  "captured_at": "2026-05-29T22:20:56.347517Z",
+  "transport": "finch",
+  "source": "archived_chunks",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Say hello in one short, imaginative sentence."
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "candidateCount": 1,
+        "maxOutputTokens": 100,
+        "temperature": 0.9,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingBudget": 4096
+        },
+        "topP": 0.8
+      },
+      "systemInstruction": {
+        "parts": [
+          {
+            "text": "You are a helpful, creative assistant."
+          }
+        ]
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:streamGenerateContent"
+  },
+  "response": {
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"Greetings from a\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 18,\"candidatesTokenCount\": 3,\"totalTokenCount\": 114,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 18}],\"thoughtsTokenCount\": 93,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"RhEaapHHLPul1MkPjdq5-AI\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"EqsDCqgDAQw51sdojXaurczxwdt3d6BjTTsQt0URARr3L+hiw565jJkK2WUhnd9ZSU7q5UoeiQAsS73t4s2dysWFjfEznKTLxjPosUJZZ7Fe7APIauptFOQze2rGtbaU2j1In4DDIzWN1lYkVSDZ7SqSEyofqqUomOSVXOjvZWKnzOKnZYsIKsvGoXqeq2bmLiCcbbt8BpsaN7ye16DCqUg0OG04zAzC7p6qCTdWILBap0undwlI/qdXYWkGtwRp6DcxVmk7o+NCEoeUTmXgnqxp96M5l6YAGvVqw/Am1SJkQdqj/wCDNsd2l2auD7RSS9TdTZrnkw/heEF6ef40zV0vR4ES1wyW2cgUopItNzBVibG+IZbZHdWPUqwoA0P4wN66uCL21JfkiuGUGkyFmc4TFdGLHlvnTbiR6LQxZbE2FHQVMH2SyZ0IIQoSqlHnTashClvXAz/f5AkJ3/knJghoFxsEFzyh07ErVf4ooM8XbvcK+EcJx/Vy6Nbc2upcIgSrRCvZkStJz9XCPzZ6wGuUD/nvLCAi8xmE7935LElvS/MCz5zGVoYoRkWrUQ==\"}],\"role\": \"model\"},\"finishReason\": \"MAX_TOKENS\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 18,\"candidatesTokenCount\": 3,\"totalTokenCount\": 114,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 18}],\"thoughtsTokenCount\": 93,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"RhEaapHHLPul1MkPjdq5-AI\"}\r\n\r\n",
+    "sha256": "652cc1bfa781b98e29ea629a357e3e22e3b261b8e25f3c54fc993b4395b43bca",
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      395,
+      1007
+    ]
+  }
+}

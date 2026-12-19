@@ -5,24 +5,58 @@ defmodule ReqLLM.Test.ModelMatrixTest do
 
   @opts [registry: FakeRegistry]
 
-  describe "selected_specs/0 with defaults" do
-    test "returns default models when no env vars set" do
-      specs = ModelMatrix.selected_specs(@opts)
+  test "Google discovery excludes historical text models and keeps exact replay available" do
+    historical =
+      ~w(google:gemini-2.0-flash google:gemini-2.0-flash-exp google:gemini-2.0-flash-lite
+                    google:gemini-2.5-flash google:gemini-2.5-pro)
 
-      assert "openai:gpt-4o-mini" in specs
-      assert "anthropic:claude-3-5-haiku-20241022" in specs
-      assert "google:gemini-2.0-flash" in specs
-
-      assert specs == Enum.sort(specs)
+    google = fn pattern ->
+      ModelMatrix.models_for_provider(:google, env: %{"REQ_LLM_MODELS" => pattern})
     end
 
-    test "returns default models in sorted order" do
-      specs = ModelMatrix.selected_specs(@opts)
-      assert specs == Enum.sort(specs)
+    discovered = google.("google:*")
+    assert "google:gemini-2.5-flash-lite" in discovered
+    assert "google:gemini-pro-latest" in discovered
+    assert Enum.all?(historical, &(&1 not in discovered))
+    assert google.(Enum.join(historical, ",")) == Enum.sort(historical)
+
+    assert google.("google:*,google:gemini-2.5-pro") ==
+             Enum.sort(["google:gemini-2.5-pro" | discovered])
+  end
+
+  describe "selected_specs/0 with defaults" do
+    test "returns the representative text models in sorted order" do
+      assert ModelMatrix.selected_specs() == ~w(
+        amazon_bedrock:cohere.command-r-plus-v1:0
+        anthropic:claude-haiku-4-5-20251001
+        azure:claude-haiku-4-5
+        google:gemini-3.5-flash-lite
+        llmapi:gpt-4o-mini
+        openai:chat-latest
+        openai:gpt-6-luna
+      )
+    end
+
+    test "keeps focused scenarios distinct from the full text suite" do
+      alias ReqLLM.ProviderTest.Comprehensive
+
+      assert Comprehensive.sample?("openai:gpt-6-luna", :tool_round_trip)
+      assert Comprehensive.sample?("azure:claude-haiku-4-5", :object_streaming)
+      refute Comprehensive.sample?("azure:claude-haiku-4-5", :basic)
+      refute Comprehensive.sample?("llmapi:gpt-4o-mini", :tool_round_trip)
     end
   end
 
   describe "selected_specs/0 with REQ_LLM_MODELS=all" do
+    test "filtering historical models precedes sampling" do
+      for pattern <- ["all", "*:*", "google:*"] do
+        env = %{"REQ_LLM_MODELS" => pattern, "REQ_LLM_SAMPLE" => "1"}
+
+        assert ModelMatrix.models_for_provider(:google, [env: env] ++ @opts) ==
+                 ["google:gemini-3-flash-preview"]
+      end
+    end
+
     test "returns all available models" do
       specs = ModelMatrix.selected_specs([env: %{"REQ_LLM_MODELS" => "all"}] ++ @opts)
 
@@ -214,8 +248,35 @@ defmodule ReqLLM.Test.ModelMatrixTest do
   end
 
   describe "models_for_provider/1" do
+    test "video samples use the same selection and exclusions as other operations" do
+      assert ModelMatrix.models_for_provider(:minimax, operation: :video) == [
+               "minimax:MiniMax-H3"
+             ]
+
+      assert ModelMatrix.models_for_provider(:minimax,
+               operation: :video,
+               env: %{"REQ_LLM_MODELS" => "minimax:*"}
+             ) ==
+               ~w(minimax:MiniMax-H3 minimax:MiniMax-H3-Highspeed minimax:MiniMax-H3-Lite)
+
+      env = %{
+        "REQ_LLM_MODELS" => "minimax:MiniMax-H3,minimax:MiniMax-H3-Lite,elevenlabs:scribe_v2",
+        "REQ_LLM_EXCLUDE" => "minimax:MiniMax-H3"
+      }
+
+      assert ModelMatrix.selected_specs(operation: :video, env: env) == [
+               "minimax:MiniMax-H3-Lite"
+             ]
+
+      assert ModelMatrix.selected_specs(operation: :transcription, env: env) == [
+               "elevenlabs:scribe_v2"
+             ]
+
+      assert ModelMatrix.selected_specs(operation: :text, env: env) == []
+    end
+
     test "filters to specific provider" do
-      specs = ModelMatrix.models_for_provider(:anthropic, @opts)
+      specs = ModelMatrix.models_for_provider(:anthropic)
 
       refute Enum.empty?(specs)
       assert Enum.all?(specs, &String.starts_with?(&1, "anthropic:"))

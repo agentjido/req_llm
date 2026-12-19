@@ -6,6 +6,8 @@ defmodule ReqLLM.ProviderTest.Speech do
   replay for raw binary audio responses.
   """
 
+  import ExUnit.Assertions
+
   defmacro __using__(opts) do
     provider = Keyword.fetch!(opts, :provider)
 
@@ -29,6 +31,8 @@ defmodule ReqLLM.ProviderTest.Speech do
         @model_spec model_spec
 
         describe "#{model_spec}" do
+          if model_spec == "elevenlabs:eleven_flash_v2_5", do: @describetag(:architecture)
+
           @tag category: :speech
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:speech_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()
@@ -44,17 +48,13 @@ defmodule ReqLLM.ProviderTest.Speech do
                 )
               )
 
-            assert is_binary(result.audio)
-            assert byte_size(result.audio) > 100
-            assert is_binary(result.format) and result.format != ""
-
-            assert is_binary(result.media_type) and
-                     String.starts_with?(result.media_type, "audio/")
+            ReqLLM.ProviderTest.Speech.assert_mp3(result)
           end
 
           @tag category: :speech
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:speech_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()
+          @tag :fixture_reuse
           test "detailed speech generation reuses the provider fixture" do
             {:ok, detailed} =
               ReqLLM.speak_detailed(
@@ -68,14 +68,23 @@ defmodule ReqLLM.ProviderTest.Speech do
               )
 
             assert %ReqLLM.Speech.DetailedResult{} = detailed
-            assert is_binary(detailed.result.audio)
-            assert byte_size(detailed.result.audio) > 100
+            ReqLLM.ProviderTest.Speech.assert_mp3(detailed.result)
             assert detailed.call_metadata.provider == @provider
             assert detailed.call_metadata.status in 200..299
           end
         end
       end
     end
+  end
+
+  @doc false
+  def assert_mp3(result) do
+    assert result.format == "mp3"
+    assert result.media_type == "audio/mpeg"
+    assert is_binary(result.audio) and byte_size(result.audio) > 100
+
+    assert match?(<<"ID3", _::binary>>, result.audio) or
+             match?(<<0x7FF::11, _::bitstring>>, result.audio)
   end
 
   @doc false

@@ -1,11 +1,11 @@
 {
-  "captured_at": "2026-12-06T11:20:07.485725Z",
-  "model_spec": "amazon_bedrock:eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "format": "reqllm-wire-2",
   "provider": "amazon_bedrock",
+  "model_spec": "amazon_bedrock:eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "captured_at": "2026-12-06T11:20:07.485725Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjo0MDAsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiV2hhdCBpcyB0aGUgd2VhdGhlciBsaWtlIGluIFBhcmlzIHRvZGF5PyIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImV1LmFudGhyb3BpYy5jbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxLXYxOjAiLCJzdHJlYW0iOmZhbHNlfQ=="
-    },
     "canonical_json": {
       "max_tokens": 400,
       "messages": [
@@ -18,76 +18,21 @@
       "stream": false
     },
     "headers": {
-      "anthropic-version": [
-        "2023-06-01"
-      ],
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "host": [
-        "bedrock-runtime.eu-west-1.amazonaws.com"
-      ],
-      "user-agent": [
-        "req/0.7.5"
-      ],
-      "x-amz-content-sha256": [
-        "8432522de22e498f74ef55980d089abeb4ccb60baac3dfeafba91ab1ddd5802e"
-      ],
-      "x-amz-date": [
-        "20261206T112007Z"
-      ],
-      "x-amz-security-token": [
-        "[REDACTED:x-amz-security-token]"
-      ],
-      "x-amzn-bedrock-guardrailidentifier": [
-        "42p9evjbtmhw"
-      ],
-      "x-amzn-bedrock-guardrailversion": [
-        "DRAFT"
-      ]
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://bedrock-runtime.eu-west-1.amazonaws.com/anthropic/v1/messages"
   },
   "response": {
-    "body": {
-      "amazon-bedrock-guardrailAction": "INTERVENED",
-      "content": [
-        {
-          "text": "Guardrail blocked the input.",
-          "type": "text"
-        }
-      ],
-      "id": "bedrock-guardrails-52964e1c",
-      "model": "claude-haiku-4-5-20251001",
-      "role": "assistant",
-      "stop_reason": "end_turn",
-      "stop_sequence": null,
-      "type": "message",
-      "usage": {
-        "input_tokens": 0,
-        "output_tokens": 0
-      }
-    },
+    "raw": "{\"amazon-bedrock-guardrailAction\":\"INTERVENED\",\"content\":[{\"text\":\"Guardrail blocked the input.\",\"type\":\"text\"}],\"id\":\"bedrock-guardrails-52964e1c\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"type\":\"message\",\"usage\":{\"input_tokens\":0,\"output_tokens\":0}}",
+    "sha256": "5ce03c90411c12ac6397e8a14f4d84986e90dc4d64516836db603da3e2b786bc",
+    "status": 200,
     "headers": {
-      "connection": [
-        "keep-alive"
-      ],
-      "content-length": [
-        "311"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sun, 06 Dec 2026 11:20:07 GMT"
-      ],
-      "x-amzn-requestid": [
-        "3107a862-0a82-4211-b802-e02f9e5aae89"
-      ]
+      "content-type": "application/json"
     },
-    "status": 200
-  },
-  "streaming": false
+    "lengths": [
+      311
+    ]
+  }
 }

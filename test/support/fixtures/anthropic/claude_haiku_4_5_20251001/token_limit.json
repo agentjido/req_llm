@@ -1,12 +1,11 @@
 {
+  "captured_at": "2026-12-19T14:49:17.233288Z",
+  "format": "reqllm-wire-2",
   "model_spec": "anthropic:claude-haiku-4-5-20251001",
   "provider": "anthropic",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjozMDAwLCJtZXNzYWdlcyI6W3siY29udGVudCI6IldyaXRlIGEgdmVyeSBsb25nIHN0b3J5IGFib3V0IGRyYWdvbnMgYW5kIGFkdmVudHVyZXMiLCJyb2xlIjoidXNlciJ9XSwibW9kZWwiOiJjbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxIiwic3RyZWFtIjpmYWxzZSwidGhpbmtpbmciOnsiYnVkZ2V0X3Rva2VucyI6MTAyNCwidHlwZSI6ImVuYWJsZWQifX0="
-    },
     "canonical_json": {
-      "max_tokens": 3000,
+      "max_tokens": 50,
       "messages": [
         {
           "content": "Write a very long story about dragons and adventures",
@@ -15,151 +14,25 @@
       ],
       "model": "claude-haiku-4-5-20251001",
       "stream": false,
-      "thinking": {
-        "budget_tokens": 1024,
-        "type": "enabled"
-      }
+      "temperature": 0.5
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "anthropic-beta": [
-        "interleaved-thinking-2025-05-14"
-      ],
-      "anthropic-version": [
-        "2023-06-01"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ],
-      "x-api-key": "[REDACTED:x-api-key]"
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.anthropic.com/v1/messages"
   },
   "response": {
-    "body": {
-      "content": [
-        {
-          "signature": "EtMECm0IDhgCKkDvcsT+SGcHUxcVvA5uQOJOziZCUtuZbAq+ygemjUeFzNQRBv6JWfoPk3wh5yIwZMZLTNp1HBJoOeVWxFbRYfH/MhljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxOABCCHRoaW5raW5nEgwrEMZv61plQQjpnwoaDNex48b6/bihh74lyCIwIfMwEMbBJIfxy4C+HCm6XmguvNzCWgl6YIP3jVpiSqw7kAUGw/51r0kJFd6H39HBKpMD4JpExcN1Fb+v5mCWzEdJ43BYM4tiANT+VPa6QD8k3PfK8GAVe1kmMXwgdL1X4biGJgP/3Hw4P3HiJnIaBEbgSKqKoc7WPegruEz3VKDvAbA7WvbakuvU5HVA8pPp4ZkmDDrBQV4Bo4PZh4daIV6kRU8h8YVE6Z21QUU09ie1tYSq+CW5J+CQImpDkmsPZ1audyY0paoGWFCYLWvRaYM4scXWylAbfipvW4HiiC83A7lvK5druZrqU88dTz94X5JUgLIzuKG4bTh8JdRvMiGeYBrLEfIsX7/LGPENXseTNx4jj4GdBsKFyAZCFOpXzcHcbr0RD5qvj+Rb8tURYB/YBDABYik2lWvbUb5MgLvMKgECUsMkSUjm7doV4kqObXnnatZm7ce+zW6ub8bkYj33BZb+8bdpgZK9qLCkxfdsXc7rw9geW3EbUqc5lQMtg/icCaX/P0ic8CR27OQRGDO5v2oFzpmETsKDVzXwLtskRx9qR7SNBy4wh5WN9jTo7LIyfWnCtbMq+je/TSy5s1VWGx5pkRgB",
-          "thinking": "The user wants a very long story about dragons and adventures. I should create an engaging, detailed narrative with:\n- Multiple characters\n- A compelling plot with conflicts and resolutions\n- Dragon encounters and characteristics\n- Various settings and adventures\n- Good pacing and dialogue\n- An interesting beginning, middle, and end\n\nLet me write a substantial fantasy adventure story.",
-          "type": "thinking"
-        },
-        {
-          "text": "# The Chronicles of Drakemoor: The Quest for the Starfire Dragon\n\n## Part One: The Call to Adventure\n\nThe tavern smelled of stale mead and old smoke. Kael Ironforge sat in the corner, nursing a cup of something that might have been ale in better days, watching the crowd of adventurers, merchants, and mercenaries shuffle through the Copper Swan's darkened interior. Outside, the streets of Thornhaven were packed with the evening crowd—merchants closing their stalls, beggars calling out for copper coins, and children weaving between the throng in games of chase.\n\nBut Kael saw none of this anymore. Not since the day, three months ago, when he'd watched the dragon burn his village to ash.\n\nHe was a man of thirty-seven years, with broad shoulders that had once been comfortable carrying a sword, though now they seemed to carry only the weight of grief. His hair had been black as a raven's wing before the fire. Now, a thick streak of white ran from his left temple, a ghost of the flames that had nearly claimed him. A scar twisted down the right side of his face—a parting gift from the dragon's claws.\n\nThornhaven was the largest city in the realm, a sprawling metropolis built into the side of the Argentum Mountains. Here, one could find almost anything for the right price: rare spices from the Southern Wastes, silks from the Eastern Kingdoms, and adventurers. Hundreds of them. The city had three major adventurer's guilds and a dozen smaller ones, all vying for the most lucrative contracts.\n\nKael had come to Thornhaven with a single purpose.\n\n\"Mind if I sit?\"\n\nHe looked up from his drink to see a woman standing beside his table. She was perhaps thirty, with skin the color of burnt copper and hair braided intricately with silver threads. Her eyes were sharp as a hawk's, taking in his scars with the casual assessment of someone who'd seen violence before.\n\n\"It's a free city,\" Kael said, returning his attention to his cup.\n\nShe sat anyway, dropping herself into the chair across from him with the unselfconscious ease of someone accustomed to making herself at home anywhere. \"Name's Vex Stormborn. I'm a tracker and a hunter. Good with a bow, better with a blade, and best at staying alive.\" She signaled the bartender with a casual wave. \"I also have a very good instinct for people in pain, and you're wearing grief like a second skin.\"\n\n\"I don't need company,\" Kael said flatly.\n\n\"No,\" Vex agreed, accepting a cup from the bartender and taking a long drink. \"But you need help. I can see it in the way you're sitting—like a man trying to remember how to carry himself upright. I see you every evening, same seat, same drink, staring at that piece of paper in your pocket. The one you take out and stare at like it holds the secrets of the gods.\"\n\nKael's hand went reflexively to his pocket, where the parchment rested. It was a wanted poster, of sorts. But instead of a criminal, it bore the image of a dragon. Not just any dragon—the dragon that had destroyed his home.\n\n\"Your village?\" Vex asked gently.\n\nKael nodded slowly. \"Ashbrook. Three months ago. A dragon came down from the mountains during the spring thaw. We call it the Red Death—that's what the old stories called it, anyway. Nobody's seen it in two hundred years. People thought it was a legend.\"\n\nHe took a drink, the cheap ale burning his throat.\n\n\"It wasn't a legend,\" he continued. \"It was real, and it was hungry. Burned the whole village. Took what gold it could carry and went back to the mountains. My wife, my two daughters—they were in the houses when...\" He couldn't finish. He'd learned, over the past three months, that some sentences never end well.\n\nVex was quiet for a moment. \"You're hunting it.\"\n\n\"I'm going to kill it,\" Kael corrected. \"But I need help. I need a team that knows how to survive in the mountains, how to track a creature like that, how to fight it. The merchants' guild offers contracts, but they want proof of death. There's a price on the Red Death—ten thousand gold coins.\"\n\nVex whistled low. \"That's more money than most people see in a lifetime. Enough to buy a manor house, or outfit an entire expedition.\" She leaned back in her chair, studying him thoughtfully. \"You're serious about this. You're really going to hunt it.\"\n\n\"Yes.\"\n\n\"Then I'm in.\"\n\nKael blinked. \"Just like that?\"\n\n\"Just like that. I've been bored as a widow for the last six months. Tracking dragons sounds like a fine way to remedy that boredom. Besides—\" Vex grinned, a fierce expression that transformed her whole face. \"I've never killed a dragon. Always wanted to know what it felt like.\"\n\nOver the course of the next week, their party grew.\n\nGarrett Merlain arrived on a Tuesday morning. He was a mage of considerable reputation, with silver hair and the bearing of someone who'd spent decades in libraries and laboratories rather than taverns. His specialty was draconic magic—the theory and practice of spells that could affect dragons and other creatures of ancient magic. He was expensive, demanding a thousand gold coins upfront just to consider the job, but when Kael showed him the description of the Red Death, something in the mage's expression changed.\n\n\"The Red Death,\" Garrett murmured, his fingers tracing the air as if reading some invisible text. \"Yes, I felt something when you spoke the name. There's a resonance of old magic in those words. Very old. Pre-Ancient Kingdom old.\" He looked at Kael with new interest. \"You're not just chasing a dragon, are you? You're chasing a legend. If this is the Red Death of the old stories—the dragon that supposedly haunted Drakemoor Mountain during the reign of King Aldric—then we're not just talking about slaying a dragon. We're talking about ending something that's been a curse on these lands for millennia.\"\n\n\"Does that change your answer?\" Kael asked.\n\nGarrett smiled. \"No. It makes it worth considerably more than a thousand gold coins. But I'll keep my price if you keep me fed and promise me first access to any magical artifacts we find in the dragon's hoard.\"\n\nTheir fourth member came by Vex's recommendation. Her name was Lyssa, and she was perhaps the most unusual member of their party—a dwarf woman, barely four and a half feet tall, with muscles like iron bands and a love of explosives that bordered on obsessive. She was a demolitions expert and a miner by trade, and when Vex explained what they needed, Lyssa had grinned so widely her beard seemed to split her face.\n\n\"A dragon hunt?\" Lyssa had said, pounding her fist on the table hard enough to make the tavern's glassware rattle. \"My grandfather hunted dragons back in the day. Told stories about it for forty years before he passed. I've been wanting to follow in those footsteps ever since. Count me in. And I'll bring explosives. Lots of them.\"\n\nThat left them one member short. Kael had thought they were complete until the fifth evening of their planning, when a figure materialized in the shadows of the tavern like he'd simply been waiting there all along.\n\nHe was tall and lean, with dark skin and eyes that held the peculiar brightness of someone who could see in the dark. His hair was white, pure white, worn in a long braid down his back. He wore black leather armor decorated with silver patterns that seemed to shift if you looked at them too long. At his side hung two swords, not one, and the way he moved suggested he knew how to use them both.\n\n\"My name is Sendril,\" he said, appearing beside their table without any of them having seen him approach. \"I am of the Twilight Guard, though that order is no more. I have spent the last hundred years searching for the creature that destroyed my home, and its name is the Red Death. I do not require payment. I require only vengeance.\"\n\nThere was a moment of stunned silence.\n\n\"Hundred years?\" Lyssa said slowly. \"You don't look a day over thirty.\"\n\n\"The Twilight Guard had ways of prolonging life,\" Sendril said simply. \"Though they came at a cost. I am not human as you understand it. I am older than your city, older than your kingdoms. But that is not important. What is important is that we have the same enemy, and this time, I will end it.\"\n\nVex and Kael exchanged a look. Without words, they came to an agreement. A man—or not-quite-man—who had been hunting the same dragon for a century was exactly the kind of ally they needed.\n\n\"Welcome to our company,\" Kael said.\n\n## Part Two: The Road North\n\nThey departed Thornhaven on a cold morning, five adventurers riding north toward the Argentum Mountains. The city fell away behind them, replaced by the rolling farmland of the central plains, where shepherds tended their flocks and farmers broke winter's frozen earth. Kael had purchased supplies—food, rope, medical kits, and weapons. Lyssa had requisitioned her explosives, arriving at their meeting point with three large crates that she refused to let anyone else handle. Garrett had gathered spellbooks and component pouches. Vex came with little but the clothes on her back and her weapons.\n\nSendril arrived with nothing but his two swords and a knowledge of the route that surprised them.\n\n\"You know the way to Drakemoor?\" Garrett asked, as they rode.\n\n\"I have walked many routes,\" Sendril said, his horse moving beneath him with an almost supernatural smoothness. \"I have studied the dragon for a century. I know where it dwells, how it hunts, when it sleeps. I know the layout of its lair. All of this I discovered long ago, and then I spent decades preparing. But I needed a team. One man cannot slay such a beast. I required companions with specific skills, and I have found them. You are all precisely who I need.\"\n\n\"That's reassuring and deeply unsettling all at once,\" Vex said from the other side of Kael.\n\nThey traveled for twelve days, the landscape gradually transforming around them. The gentle farmland gave way to rolling hills, then to rocky terrain where twisted trees clung to life in every crevice. The road, which had been a wide merchant's highway, narrowed and became less traveled. They passed fewer and fewer travelers, until eventually they saw no one at all.\n\nOn the eighth day, they encountered their first obstacle.\n\n\"Bandits,\" Vex said quietly, drawing her horse to a halt. The rest of the company stopped with her, following her gaze to where the road ahead curved between two rocky outcroppings. The bandits were poorly concealed, which suggested either arrogance or stupidity.\n\n\"Fifteen of them,\" Lyssa added, squinting. \"Maybe twenty.\"\n\n\"They're looking for easy targets,\" Garrett said. \"Merchants primarily, or travelers with obvious wealth. They don't seem to realize what they're actually facing.\"\n\nSendril drew one of his swords. The blade seemed to drink in the light, becoming darker rather than brighter. \"Then we should disabuse them of that notion.\"\n\n\"No,\" Kael said quietly. They all turned to look at him. \"We're hunting a dragon. I won't kill bandits without cause. We'll go around.\"\n\n\"There is no around,\" Sendril said, gesturing to the rocky terrain on either side of the road. \"The passage ahead is the only way through these mountains for fifty miles in either direction.\"\n\n\"Then we talk to them,\" Kael insisted.\n\nVex laughed, but there was no humor in it. \"Have you met many bandits? They don't respond well to conversation.\"\n\n\"Then we'll try,\" Kael said firmly.\n\nHe rode forward, hands empty, palms open. Behind him, he could feel the tension of the others, feel Sendril's barely-contained impatience. The bandits, seeing a lone rider approaching, called out in rough voices, demanding he dismount and drop his valuables.\n\nKael did neither. He simply stopped his horse about thirty feet from the nearest group of them and shouted, \"I'm looking for information about the Red Death. A dragon. Has anyone here seen it? Heard of it in these mountains?\"\n\nThe bandits exchanged confused glances. Then their leader—a scarred giant of a man with a club the size of a tree trunk—laugh",
-          "type": "text"
-        }
-      ],
-      "id": "msg_01SLtSNJMio47izVSAwfdAL5",
-      "model": "claude-haiku-4-5-20251001",
-      "role": "assistant",
-      "stop_details": null,
-      "stop_reason": "max_tokens",
-      "stop_sequence": null,
-      "type": "message",
-      "usage": {
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 0,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 0,
-        "inference_geo": "not_available",
-        "input_tokens": 45,
-        "output_tokens": 3000,
-        "output_tokens_details": {
-          "thinking_tokens": 80
-        },
-        "service_tier": "standard"
-      }
-    },
     "headers": {
-      "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
-      "anthropic-ratelimit-input-tokens-limit": [
-        "1000000"
-      ],
-      "anthropic-ratelimit-input-tokens-remaining": [
-        "1000000"
-      ],
-      "anthropic-ratelimit-input-tokens-reset": [
-        "2026-05-29T17:08:43Z"
-      ],
-      "anthropic-ratelimit-output-tokens-limit": [
-        "200000"
-      ],
-      "anthropic-ratelimit-output-tokens-remaining": [
-        "200000"
-      ],
-      "anthropic-ratelimit-output-tokens-reset": [
-        "2026-05-29T17:09:16Z"
-      ],
-      "anthropic-ratelimit-requests-limit": [
-        "2000"
-      ],
-      "anthropic-ratelimit-requests-remaining": [
-        "1999"
-      ],
-      "anthropic-ratelimit-requests-reset": [
-        "2026-05-29T17:08:42Z"
-      ],
-      "anthropic-ratelimit-tokens-limit": [
-        "1200000"
-      ],
-      "anthropic-ratelimit-tokens-remaining": [
-        "1200000"
-      ],
-      "anthropic-ratelimit-tokens-reset": [
-        "2026-05-29T17:08:43Z"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a0371a472be46129-ORD"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-security-policy": [
-        "default-src 'none'; frame-ancestors 'none'"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Fri, 29 May 2026 17:09:16 GMT"
-      ],
-      "request-id": [
-        "req_011CbXEDWyWJJGT9wQR64acN"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "set-cookie": "[REDACTED:set-cookie]",
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "traceresponse": [
-        "00-ac3fd93a59c9af664cf12e81a03c5301-2ae15677900648d9-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-robots-tag": [
-        "none"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      714
+    ],
+    "raw": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_011CiBGbbTgwtRLS63x2LEHF\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"# The Dragon Riders of Aethermoor\\n\\n## Part One: The Awakening\\n\\nThe mountains of Aethermoor had stood for ten thousand years, their peaks piercing the clouds like ancient sentinels guarding secrets\"}],\"container\":null,\"stop_reason\":\"max_tokens\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":16,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":50,\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "a94f5855692c465c648bd82debee9160bbb5ea311c5269605e096d330653856c",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

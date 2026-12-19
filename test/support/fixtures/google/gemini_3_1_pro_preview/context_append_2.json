@@ -1,10 +1,11 @@
 {
-  "model_spec": "google:gemini-3.1-pro-preview",
+  "format": "reqllm-wire-2",
   "provider": "google",
+  "model_spec": "google:gemini-3.1-pro-preview",
+  "captured_at": "2026-05-29T22:19:41Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJSZXNwb25kIHdpdGggYSBzaW5nbGUgd29yZCAnSGknLiJ9XSwicm9sZSI6InVzZXIifSx7InBhcnRzIjpbeyJ0ZXh0IjoiSGkiLCJ0aG91Z2h0U2lnbmF0dXJlIjoiRW9rRENvWURBUXc1MXNlazlOWDZMbmhHVGlYdXc1dUxlUWNIemNmTWFEVnQ0azJSVmI2dDdVQmM0UmFrcUp2K216TXBxNnYzemM0ZVZKdUxuVXFhc29KQlF5dEtNclpDNGVzZnVVeWJJNmhsdEpLRjBvYlY5QmhVZUVpaTdNY0F4dU80UitkUDZlZDl6RDBEcGRnR1FqZmZXbThuVzRyYVBieTZ6enBTeWowZE5jQ2EwT1JteWU2TmkxOHRBZ2VkL0lZL1JyRW9MYmtIOEg0QlBnbFdmYlUyd0VTM3cvYjhiNGJZNmE2K3ZyVG9XaE1OUFVwbks3dzdzMWZwUWJTWFBFeE5vT3dESmFYWTQ3Q29Vc3VPRDBZU3ZpZlZaQ3JIWTJlSkNIa0NMY1hSalI3ME1LVGJBcTdlMFZSNU5pVXZPL2RkSVZ1ci9iQkFWOTQwTWZXbFZnZ0hPNXR4TGV2UStxVWhudGluZUxmczNVcmJ2cE9hd0Z5MkdXRFpheFlrRVR1QlQ2YkNhd01ja1BkUGdWVTIzRGduVE8xVEorWDNSdlpEMWNpOG1yQnBqeXBpR1h3dlhSZ2kzbWUyaEIwSFlrZzhYc2hIR0dsY2szbGJnbmR4NFc5YzlUZUdleWhEOWNYbExRdTUrbUN6NG9PNkcxdUpPeVZxSm9jYWRtSkRYUnM2S2dsbmw4eHM3TVdYIn1dLCJyb2xlIjoibW9kZWwifSx7InBhcnRzIjpbeyJ0ZXh0IjoiSGkgYWdhaW4ifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7Im1heE91dHB1dFRva2VucyI6MTAyNCwidGVtcGVyYXR1cmUiOjAuMH19"
-    },
     "canonical_json": {
       "contents": [
         {
@@ -39,93 +40,20 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "Hello! How can I help you today?",
-                "thoughtSignature": "Es8GCswGAQw51scP1JXsXpZoxzqY2me8YONhogWIIQ18e/y9PKIAtE8euG/zO6Cnpo7Io4Sn1/iTFnPkSnnWBPDYC5sTzNZ9zyc6LKnd/EyNJWfkvQzW7XsABqeVrGw5isnGsesJ0Oc85hOSGZmGt0kNEv6/4/Zc1oOEzghAISZxBHBnh8xjpCFoxflsnU1NjKFXRpikx2pguA1413ewppisutj0H/5i72zgbyczA2TrDMZZubxYQcA0QwFJawD1Z44ZfCLLJnRzmKv/MDWPjZ8Qd0aKA1QTb7yz/grGN0nMurY8AC0HJh0v81M9XMiYtVfbpB2fmlZJggLdfX0CxiDoWJmd5akebW764CVwJlQ1Yz/QRQOpZYllTW2xJBmdbnxwS8mSA+Uolfj2PFSML/FAJfMbxYmPjHBWpsZv2DEu2mw4pSCv9/+ByFKwJ4ju/DHnoKXJoEDwvRzxMjA1KabF8zCNYpYRostKfpJJPB4pgtUR1VsAr7HmlAhMi7UiLbdnRY/MXH/cG2ZW0a8SyT+FudHI6orTqwfBwDR/ZVHG4rsqIETI17La/18duff0S6A2Pp0MncK4pbIMXWOpqA5juChgygUZKga8836rRQcbXwtJouZgUq6Zv+uh9EFPlPjJaxXhBXqEFEsYMCUbz53/DgHqWbNILGiXdz+KAzCMBDLHFMuf3VtLoqoVU0th0GiMPj3siWU2J87yRoVtFo0K/OIOG4WyY0zhegW+7fZFq8Rhq3B9OnRE+Q78I/zkE63NHTb0umKPfcmgKUKCoJWUaNVy3y4+8ROXlkvHQQSywryxFl5GG/cT4RufskCW5hR65xbBAZMWnIJgtnumokNJ0947/iigCY0+4Txv4cXOKQtRjgRFPcUVmQdfdv7GJnsEmhJR3sos+Q0brpxnO6qgWnU3d/xNJ2OG0YCeG7My99RGfei7VCTI3N0rPrQPvT2x+LqtKtVftBelAD7kBn/mnpRtaxSjy+3HltzXO220mhHvmIVfb7MNJCzh1Opi91Q2E756LDIaEIWF4D6wpTFt+gzT4rTbwwDn4A2sd7eYAINgOGWBczun1wf4HaJkSCr+smO5qNs+M3a2OTIne/hThJ4MBuIk2iAaRZyZIRZgqA=="
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3.1-pro-preview",
-      "responseId": "-hAaase8HdyM1MkPmq7_6AI",
-      "usageMetadata": {
-        "candidatesTokenCount": 9,
-        "promptTokenCount": 14,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 14
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 197,
-        "totalTokenCount": 220
-      }
-    },
+    "raw": "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello! How can I help you today?\",\"thoughtSignature\":\"Es8GCswGAQw51scP1JXsXpZoxzqY2me8YONhogWIIQ18e/y9PKIAtE8euG/zO6Cnpo7Io4Sn1/iTFnPkSnnWBPDYC5sTzNZ9zyc6LKnd/EyNJWfkvQzW7XsABqeVrGw5isnGsesJ0Oc85hOSGZmGt0kNEv6/4/Zc1oOEzghAISZxBHBnh8xjpCFoxflsnU1NjKFXRpikx2pguA1413ewppisutj0H/5i72zgbyczA2TrDMZZubxYQcA0QwFJawD1Z44ZfCLLJnRzmKv/MDWPjZ8Qd0aKA1QTb7yz/grGN0nMurY8AC0HJh0v81M9XMiYtVfbpB2fmlZJggLdfX0CxiDoWJmd5akebW764CVwJlQ1Yz/QRQOpZYllTW2xJBmdbnxwS8mSA+Uolfj2PFSML/FAJfMbxYmPjHBWpsZv2DEu2mw4pSCv9/+ByFKwJ4ju/DHnoKXJoEDwvRzxMjA1KabF8zCNYpYRostKfpJJPB4pgtUR1VsAr7HmlAhMi7UiLbdnRY/MXH/cG2ZW0a8SyT+FudHI6orTqwfBwDR/ZVHG4rsqIETI17La/18duff0S6A2Pp0MncK4pbIMXWOpqA5juChgygUZKga8836rRQcbXwtJouZgUq6Zv+uh9EFPlPjJaxXhBXqEFEsYMCUbz53/DgHqWbNILGiXdz+KAzCMBDLHFMuf3VtLoqoVU0th0GiMPj3siWU2J87yRoVtFo0K/OIOG4WyY0zhegW+7fZFq8Rhq3B9OnRE+Q78I/zkE63NHTb0umKPfcmgKUKCoJWUaNVy3y4+8ROXlkvHQQSywryxFl5GG/cT4RufskCW5hR65xbBAZMWnIJgtnumokNJ0947/iigCY0+4Txv4cXOKQtRjgRFPcUVmQdfdv7GJnsEmhJR3sos+Q0brpxnO6qgWnU3d/xNJ2OG0YCeG7My99RGfei7VCTI3N0rPrQPvT2x+LqtKtVftBelAD7kBn/mnpRtaxSjy+3HltzXO220mhHvmIVfb7MNJCzh1Opi91Q2E756LDIaEIWF4D6wpTFt+gzT4rTbwwDn4A2sd7eYAINgOGWBczun1wf4HaJkSCr+smO5qNs+M3a2OTIne/hThJ4MBuIk2iAaRZyZIRZgqA==\"}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"gemini-3.1-pro-preview\",\"responseId\":\"-hAaase8HdyM1MkPmq7_6AI\",\"usageMetadata\":{\"candidatesTokenCount\":9,\"promptTokenCount\":14,\"promptTokensDetails\":[{\"modality\":\"TEXT\",\"tokenCount\":14}],\"serviceTier\":\"standard\",\"thoughtsTokenCount\":197,\"totalTokenCount\":220}}",
+    "sha256": "d17328f8ebb975e1a9314f57970d73e8afe8fd1c6e98f2673528140eab3746f9",
+    "status": 200,
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:19:41 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=3396"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
-    "status": 200
-  },
-  "streaming": false
+    "lengths": [
+      1565
+    ]
+  }
 }

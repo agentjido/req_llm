@@ -35,6 +35,14 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
 
   @coverage_directories %{google_vertex: "test/coverage/google_vertex_gemini"}
 
+  @historical_models ~w(
+    google:gemini-2.0-flash
+    google:gemini-2.0-flash-exp
+    google:gemini-2.0-flash-lite
+    google:gemini-2.5-flash
+    google:gemini-2.5-pro
+  )
+
   @operation_routes [
     %{
       provider: :stepfun_ai,
@@ -62,6 +70,7 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
     %{id: :rerank, test_file: "rerank_test.exs"},
     %{id: :ocr, test_file: "ocr_test.exs"},
     %{id: :video, test_file: "video_generation_test.exs"},
+    %{id: :evaluate, test_file: "evaluation_test.exs"},
     %{id: :all, test_file: :provider_directory}
   ]
 
@@ -81,6 +90,7 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
     %{id: "rerank", operation: :rerank},
     %{id: "ocr", operation: :ocr},
     %{id: "video", operation: :video},
+    %{id: "evaluate", operation: :evaluate},
     %{id: "grounding", operation: :text},
     %{id: "grounding_legacy", operation: :text},
     %{id: "multimodal_tool_result", operation: :text},
@@ -272,9 +282,21 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
                       {"ocr_basic", "ocr",
                        input_modalities: [:document], requirements: [:ocr], proof: :declared},
                       {"video_basic", "video",
-                       output_modalities: [:video],
-                       requirements: [:video_generation],
-                       proof: :declared},
+                       output_modalities: [:video], requirements: [:video_generation]},
+                      {"evaluate_basic", "evaluate", output_modalities: [:structured_object]},
+                      {"evaluate_negative", "evaluate",
+                       output_modalities: [:structured_object],
+                       applicability: :focused,
+                       providers: [:openrouter, :openai, :google]},
+                      {"evaluate_mixed", "evaluate",
+                       output_modalities: [:structured_object],
+                       applicability: :focused,
+                       providers: [:openrouter, :openai, :google]},
+                      {"evaluate_image", "evaluate",
+                       input_modalities: [:text, :image],
+                       output_modalities: [:structured_object],
+                       applicability: :focused,
+                       providers: [:openai, :google]},
                       {"grounding_basic", "grounding",
                        requirements: [:grounding], applicability: :focused, providers: [:google]},
                       {"grounding_with_context", "grounding",
@@ -688,6 +710,10 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
   ]
 
   :ok = Validator.validate!(@operations, @capabilities, @scenarios, @routes)
+
+  @doc "Historical fixtures require an explicit model ID in the compatibility suite."
+  @spec historical_model?(String.t()) :: boolean()
+  def historical_model?(spec), do: spec in @historical_models
 
   @doc "Returns operation routing metadata in canonical operation order."
   @spec operations() :: [operation()]

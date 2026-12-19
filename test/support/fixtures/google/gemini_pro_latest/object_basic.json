@@ -1,0 +1,74 @@
+{
+  "captured_at": "2026-12-19T18:04:29.526669Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-pro-latest",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Generate a software engineer profile"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "candidateCount": 1,
+        "maxOutputTokens": 5000,
+        "responseMimeType": "application/json",
+        "responseSchema": {
+          "properties": {
+            "age": {
+              "description": "Person's age in years",
+              "minimum": 1,
+              "type": "INTEGER"
+            },
+            "name": {
+              "description": "Person's full name",
+              "type": "STRING"
+            },
+            "occupation": {
+              "description": "Person's job or profession",
+              "type": "STRING"
+            }
+          },
+          "propertyOrdering": [
+            "name",
+            "age",
+            "occupation"
+          ],
+          "required": [
+            "name",
+            "age"
+          ],
+          "type": "OBJECT"
+        },
+        "temperature": 0.0,
+        "thinkingConfig": {
+          "includeThoughts": false,
+          "thinkingBudget": 4096
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      2281
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"{\\\"name\\\":\\\"Alice Smith\\\",\\\"age\\\":28,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\n            \"thoughtSignature\": \"EqcJCqQJAVjVB3sjeg2xJXoNfKModq7G9/2y2RCHOjOwpuEoNtmN9yqif2KL9cAHAH0ICDfiV7Fdb3laOMAxiiwJW1g+1kfPQWIvpxe0PNb66xpIPKkuMZcJnsHf78oBTQkBB7Wn/d5nIfTVRgd+8diPARznwmpwn/cJREkaZMYNmwpfUHE5BT88jiz87zXjRX82/6tE83bJkbxOaJxYnBYsksi0hKEcqC8x2+6Gj4WtB40UFs5bW00r/3fP4qQaE4ihdWer1v0TrnkFA+MnftSKOC55FJ64NQW9oqA8N9ZKADYLT97gHaJlURMna9GY1+x7zNbeQmrg9HNBc0Pi+Y4JkNxI/rIC9ynPDBPCRuYYZLJpyplQcduesnzqKli7Pn9Tl/0o+gL8PZ4+VauE5lod4XBG3h0jegx9M8l95/TS8sK+yNswS2d8UkYHvXww/VE2EgJNkpWiQp4lQHwFMliIOqL2zk5RGmqD/TARSWz4UGDYoQ10qRM8WhOjRn6uaV8488LBJX/rUb15qSAhiKjbtre1DL4CeEAl8zljr7P0Rj9jO+2Mcn7DNc/2vvMe8X6LJDy5wuU5fEOfJ4fAvjINA3TgJvO6khlfQlP3NAKRi/3V7Fu5Cbr0G61QTUOe3SbKhHlitDtPKajYh8SHj1mQsU0S5dShtxJNaKrpqXRrgGBkQzsuVFBl4OEiDvgYGgmZ4dAMTK6sT0t9r3/AbB7lSrahBN/3b02o9mv1fic3ZTWEdNB84m6xSxc0DZ+56ltvSW5AnALDETAZqLAO2B1tHAafjeee4FPQBZ6S69XkI1W0zaIPt0+IBRYf+tFVCpilH66hwuicHefakXlHVMIOYcpTRYcdkCB44/5cvKAVNu7oDMmEufTEdrQIfQizX+cbNFPAfdwDCjkWhbM95ya4TsuZtRsQVNBrxe6YJWeWq4OTJ20o3ymDKkFFUZWGGLbkYe5gorPF2RemIUOZ6gAPPbK+NzBPPu/flMIca8YyIEZKJweSVfjGadyKf0Yj2qQCnA4kIMH1KG+o8t0TZqgj01B10+x21mI7F7KY1npAw0V0aPeLD5YVzb0u42542BkGSIYQjFepkUznUeQZfHfcQMUFtXEm5eU4k0n7wPP/E8Bk8mHB2H3GL9sIcf9EON2kQQZvNdOFLsCHLSTxov/CENOoz3t5KvtN8S0K+8sXWxopbV7qt1OtLMrVCKVunKgba1J9vZrTTH8M/IBvEpoxJl98X0UBGyoF1wJNgrTaO2gFDeOKVDossvHOuPQ9Fw86+RHhPmGzJJSJxMCrIz9a0fx96TbqNGXumYJDJ9XV6jX3AqWkhEgH/ErnIYaVS5UQPd6ZRXvhrkFGZlnvzkTsAbSBv0NcmQ7eJvCfp0D4FBx067CnKGLTvvwIjHyL9d7QN6nhKkHXzrRRYjRYX8GsTbyeTZw/z2uW2s/KELD5KGqQUoFsmDz89OimrFSA2FLofRaHs8qTmsLe9rYJsg9zT+8P67ic6rCBJQgQPxaXHSEROg3lnzrqi4spZRtfRxdFFoSsaarICgx670zXo9ujM2NEq4c9cYsBrbfatenu3PElQ/JCQcA2\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 6,\n    \"candidatesTokenCount\": 16,\n    \"totalTokenCount\": 294,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 6\n      }\n    ],\n    \"thoughtsTokenCount\": 272,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-pro-preview\",\n  \"responseId\": \"Kccma7eLG5PAsOIPxYaXyQ8\"\n}\n",
+    "sha256": "4fbe6948966444c1563241ff8c87d9eb6b78f645f88d326ca6e5416d67eb336c",
+    "status": 200
+  },
+  "transport": "req"
+}

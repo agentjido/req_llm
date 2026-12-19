@@ -1,0 +1,50 @@
+{
+  "captured_at": "2026-12-19T16:23:46.063630Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-decision-1",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "input": [
+        {
+          "text": "Inspect this image.",
+          "type": "text"
+        },
+        {
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAACXBIWXMAAAABAAAAAQBPJcTWAAABLUlEQVR4nO3RQQ0AIAzAQJbg3zLIuMd6Cpp03ol0dcB2DcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwB2AdVAQL9NxKamgAAAABJRU5ErkJggg==",
+          "mime_type": "image/png",
+          "type": "image"
+        }
+      ],
+      "model": "gemini-decision-1",
+      "questions": {
+        "color": {
+          "criteria": {
+            "blue": "Blue",
+            "green": "Green",
+            "red": "Red"
+          },
+          "instructions": "What is the dominant color of the image?",
+          "type": "choice"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/decisions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      363
+    ],
+    "raw": "{\"answers\":{\"color\":{\"confidence\":0.99972320597468,\"choice\":\"red\",\"probabilities\":{\"green\":0.00011382064123721696,\"red\":0.99972320597468,\"blue\":0.00016297338408271308},\"type\":\"choice\"}},\"usage\":{\"total_tokens\":1192,\"total_input_tokens\":1192,\"input_tokens_by_modality\":[{\"modality\":\"text\",\"tokens\":103},{\"modality\":\"image\",\"tokens\":1089}],\"total_output_tokens\":0}}",
+    "sha256": "72f425f43690a70e3f12e04f981d99497b0bae9bea24251821f6b62240fe7728",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,13 +1,11 @@
 {
-  "captured_at": "2026-11-29T21:32:35.513664Z",
+  "captured_at": "2026-12-19T14:29:48.694500Z",
+  "format": "reqllm-wire-2",
   "model_spec": "anthropic:claude-haiku-4-5-20251001",
   "provider": "anthropic",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfdG9rZW5zIjoxMjI1LCJtZXNzYWdlcyI6W3siY29udGVudCI6IkdlbmVyYXRlIGEgc29mdHdhcmUgZW5naW5lZXIgcHJvZmlsZSIsInJvbGUiOiJ1c2VyIn1dLCJtb2RlbCI6ImNsYXVkZS1oYWlrdS00LTUtMjAyNTEwMDEiLCJvdXRwdXRfY29uZmlnIjp7ImZvcm1hdCI6eyJzY2hlbWEiOnsiYWRkaXRpb25hbFByb3BlcnRpZXMiOmZhbHNlLCJwcm9wZXJ0aWVzIjp7ImFnZSI6eyJkZXNjcmlwdGlvbiI6IlBlcnNvbidzIGFnZSBpbiB5ZWFycyIsInR5cGUiOiJpbnRlZ2VyIn0sIm5hbWUiOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBmdWxsIG5hbWUiLCJ0eXBlIjoic3RyaW5nIn0sIm9jY3VwYXRpb24iOnsiZGVzY3JpcHRpb24iOiJQZXJzb24ncyBqb2Igb3IgcHJvZmVzc2lvbiIsInR5cGUiOiJzdHJpbmcifX0sInJlcXVpcmVkIjpbImFnZSIsIm5hbWUiLCJvY2N1cGF0aW9uIl0sInR5cGUiOiJvYmplY3QifSwidHlwZSI6Impzb25fc2NoZW1hIn19LCJzdHJlYW0iOmZhbHNlLCJ0aGlua2luZyI6eyJidWRnZXRfdG9rZW5zIjoxMDI0LCJ0eXBlIjoiZW5hYmxlZCJ9fQ=="
-    },
     "canonical_json": {
-      "max_tokens": 1225,
+      "max_tokens": 5000,
       "messages": [
         {
           "content": "Generate a software engineer profile",
@@ -50,153 +48,23 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "anthropic-beta": [
-        "interleaved-thinking-2025-05-14"
-      ],
-      "anthropic-version": [
-        "2023-06-01"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.7.5"
-      ],
-      "x-api-key": "[REDACTED:x-api-key]"
+      "anthropic-beta": "interleaved-thinking-2025-05-14",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://api.anthropic.com/v1/messages"
   },
   "response": {
-    "body": {
-      "container": null,
-      "content": [
-        {
-          "signature": "EvEFCrgBCBQYAipAMYkUVLwpA7YxypkdSy/j5nZmcJxmZwxXzP0Gd01MV3jYqEmCMZwgvaJL6g02VY5COKOq386hNELNdv0T9IBitzIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okNDY0MGYxNjItNmZlMy00M2ZmLWE5OTItNGU2ZDg1NTgyMThkmgEbChljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxqAHzs7LYBhIMR4qbkY2Uj1+NblFeGgytuJcth388vefO1uIiMJD2XH0k9nR+91xfiSAe4QICxW6mUmRlAlTFcc3B6JQ0TuOF8U4+fQxf4DQefUVRLirlA/zWNttRQGoOCiDsH1Kh4sNcVlhYnwUu2RWFchR9eaKOcZDXnVzfiRNigYC6j/PlTMH6E/5gESLpmbecs4mwiPhNk/ukW7xWxVCnQhC6S5MVYX5dhtPYqi/0Uu8VUEkoiiSsp5m1Jd/iNBugfTYZIOCg+qwYZv6xtJWT7GW6YGvOH2+aNY4+OIePHcJlrS8jj7C4tElk+WUGNhP4my6y+wmBeOi4hfqYwjf1BxCSmHvlkqDwZ60uN5+1dR/YJpbPx/apXF1IzTPEDA6olNvpsRYj1qOPDCLQSA19Tt5jLgNhrx5DBmCeXtWfQfZIE1N0s8RKckWzKkYcC4LmvnwiVLrAZAJ4rcjsCV1st7S7KBoGGdRUFFLOvhPTNHhd3CE0/4sYOfF8U+Ci2msEEuzUYjMy9BM69deXLirWoFBmwhMcZig82gl/CSLQzg51VvkL/Gamy70z+MDPcfkhz2qUP4KCT09IBzOvhmVDJYq44dmJQV0WYqHGGsbE6VNKLU6zuevM5qSB5nXoCtch8BZraXb8f85s/Pz8+CwCnW0EE0oMqHJ0rebm/Z7Cya/GJQtemQ5FxZeTwD/e68VGm0DUxxbCM20jO1GnDhbJi/NVfRA3iLPzOiqEjMXJAJ3zZB5nfUgbGzgCGAE=",
-          "thinking": "The user wants me to generate a software engineer profile that matches the JSON schema provided. The schema requires three properties: name, age, and occupation. All three are required fields.\n\nLet me create a valid JSON response:\n- name: a full name for a software engineer\n- age: an integer representing their age\n- occupation: should be \"Software Engineer\" or similar\n\nI need to make sure it's valid JSON on a single line without any markdown formatting or newlines.",
-          "type": "thinking"
-        },
-        {
-          "text": "{\"name\": \"Alex Chen\", \"age\": 32, \"occupation\": \"Software Engineer\"}",
-          "type": "text"
-        }
-      ],
-      "diagnostics": null,
-      "id": "msg_011ChXwAJyCpTPW8nGdZaCS3",
-      "model": "claude-haiku-4-5-20251001",
-      "role": "assistant",
-      "stop_details": null,
-      "stop_reason": "end_turn",
-      "stop_sequence": null,
-      "type": "message",
-      "usage": {
-        "cache_creation": {
-          "ephemeral_1h_input_tokens": 0,
-          "ephemeral_5m_input_tokens": 0
-        },
-        "cache_creation_input_tokens": 0,
-        "cache_read_input_tokens": 0,
-        "inference_geo": "not_available",
-        "input_tokens": 262,
-        "output_tokens": 130,
-        "output_tokens_details": {
-          "thinking_tokens": 104
-        },
-        "service_tier": "standard",
-        "speed": "standard"
-      }
-    },
     "headers": {
-      "accept-encoding": [
-        "gzip, identity"
-      ],
-      "anthropic-organization-id": "[REDACTED:anthropic-organization-id]",
-      "anthropic-ratelimit-input-tokens-limit": [
-        "10000000"
-      ],
-      "anthropic-ratelimit-input-tokens-remaining": [
-        "10000000"
-      ],
-      "anthropic-ratelimit-input-tokens-reset": [
-        "2026-11-29T21:32:34Z"
-      ],
-      "anthropic-ratelimit-output-tokens-limit": [
-        "2000000"
-      ],
-      "anthropic-ratelimit-output-tokens-remaining": [
-        "2000000"
-      ],
-      "anthropic-ratelimit-output-tokens-reset": [
-        "2026-11-29T21:32:35Z"
-      ],
-      "anthropic-ratelimit-requests-limit": [
-        "10000"
-      ],
-      "anthropic-ratelimit-requests-remaining": [
-        "9999"
-      ],
-      "anthropic-ratelimit-requests-reset": [
-        "2026-11-29T21:32:24Z"
-      ],
-      "anthropic-ratelimit-tokens-limit": [
-        "12000000"
-      ],
-      "anthropic-ratelimit-tokens-remaining": [
-        "12000000"
-      ],
-      "anthropic-ratelimit-tokens-reset": [
-        "2026-11-29T21:32:34Z"
-      ],
-      "anthropic-workspace-id": [
-        "wrkspc_01Drb7r9fQR8pecuP8ReyfwN"
-      ],
-      "cf-cache-status": [
-        "DYNAMIC"
-      ],
-      "cf-ray": [
-        "a624b98e3947c7fb-TLL"
-      ],
-      "connection": [
-        "keep-alive"
-      ],
-      "content-security-policy": [
-        "default-src 'none'; frame-ancestors 'none'"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Sun, 29 Nov 2026 21:32:35 GMT"
-      ],
-      "request-id": [
-        "req_011ChXwAJpHZqDGbaNJ3GxyX"
-      ],
-      "server": [
-        "cloudflare"
-      ],
-      "server-timing": [
-        "x-originResponse;dur=10650"
-      ],
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "traceresponse": [
-        "00-cac9586d135ef4d5e2c5e8c52631e4a5-7788057a5dbf7715-01"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Accept-Encoding"
-      ],
-      "x-robots-tag": [
-        "none"
-      ]
+      "content-type": "application/json"
     },
+    "lengths": [
+      1895
+    ],
+    "raw": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_011CiBF7GyJYj6Pm42ULrS8d\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"I need to generate a software engineer profile that matches the JSON schema provided. The schema requires:\\n- name (string)\\n- age (integer)\\n- occupation (string)\\n\\nAll three fields are required. I'll create a realistic software engineer profile.\\n\\nLet me create a valid JSON response without any markdown formatting, just the raw JSON on a single line.\",\"signature\":\"EvkECrgBCCQYAipAJzH2AX6+vuyC764zy9GJ3M0DvvpjphJ6p+caZ6CqmUPHBs4NMkW8AMAXBllVwvDdyVzW1lhTb65qMV6FfmsP/zIZY2xhdWRlLWhhaWt1LTQtNS0yMDI1MTAwMTgAQgh0aGlua2luZ1okYTcxNjU5ZTctYTkyMi00ZmY3LTk5ZGUtZjNiYTYxNWZhY2UxmgEbChljbGF1ZGUtaGFpa3UtNC01LTIwMjUxMDAxqAHcqZrZBhIMznJWzuxvInMcoPmMGgxDBsVEzg27r0SfdCoiMP1slvgMq87BXwvOr5K+8UHWkL8+quWyIHf/6rtoqLLAm5V67P5rEth81rRvmlcXGyrtAh3CB2QMywfWniJdJOMJuizZTlhWq7epv4GdJfhSxnOML1Raj3W3Xh7+A5O3yYdhsmpcejyu42drpLNGKhtwRUcOq/CCCliPg9SDwWQ4H1lbJ1Z3hY+tuqFErHM14N6fmpXPX0rYsgzk0bfEhXyzAm1/ZiFzr28B5aORGN2q1zJYZOpVFrYU8UeIkz+RY34vA+AI4j94204/R44ArzI+9pxjywa1xkd90vchhL9/HPOoggiQuykvyMZo1Pxj96+Rr+x4YaPNfllIzc3lj5QVtD+dnNz/xmPYpOxNDRUSzFYaNbPwfrPpcqanchEGpY84/I1kgIQNTpkqOCjaVuvL/hlsMLbHtu1Ia04wW2T3ogjfKYoLj55h01lkxtIKryi3tePbH6yoPxGTqq70Sa+GeWN/KP2qi97htrpCVaO6wCO/D/tg5s5vr8ORhCpW5W9UhYGf8Zy+Ldq/dTq/UCxVzNVjO28HgjI+lR0VJMBdGAE=\"},{\"type\":\"text\",\"text\":\"{\\\"name\\\": \\\"Alex Chen\\\", \\\"age\\\": 28, \\\"occupation\\\": \\\"Software Engineer\\\"}\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":262,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":106,\"output_tokens_details\":{\"thinking_tokens\":80},\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "dcb86d85f5f2d588bf812a604a0cc57447b461ab3e5aeaef91c28a0b368be65a",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

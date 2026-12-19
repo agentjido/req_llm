@@ -1,0 +1,85 @@
+{
+  "captured_at": "2026-12-19T18:54:43.286721Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-4o-mini",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Use add to sum 1 and 2.",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "arguments": "{\"a\":1,\"b\":2}",
+          "call_id": "functions.add:0",
+          "name": "add",
+          "type": "function_call"
+        },
+        {
+          "call_id": "functions.add:0",
+          "output": "3",
+          "type": "function_call_output"
+        },
+        {
+          "content": [
+            {
+              "text": "Reply with OK if the tool result was 3.",
+              "type": "input_text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "max_output_tokens": 48,
+      "model": "gpt-4o-mini",
+      "stream": false,
+      "tools": [
+        {
+          "description": "Add two numbers",
+          "name": "add",
+          "parameters": {
+            "additionalProperties": false,
+            "properties": {
+              "a": {
+                "type": "integer"
+              },
+              "b": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "a",
+              "b"
+            ],
+            "type": "object"
+          },
+          "strict": false,
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/responses"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2651
+    ],
+    "raw": "{\n  \"id\": \"resp_0ea355e1afc08d39006b26d2f23ccc87d1a678c0e2d671f8a3\",\n  \"object\": \"response\",\n  \"created_at\": 1797706482,\n  \"status\": \"completed\",\n  \"access_programs\": null,\n  \"background\": false,\n  \"billing\": {\n    \"payer\": \"developer\"\n  },\n  \"completed_at\": 1797706483,\n  \"error\": null,\n  \"frequency_penalty\": 0.0,\n  \"image\": {\n    \"context_compression\": \"disabled\"\n  },\n  \"incomplete_details\": null,\n  \"input_transformations\": [],\n  \"instructions\": null,\n  \"max_output_tokens\": 48,\n  \"max_tool_calls\": null,\n  \"model\": \"gpt-4o-mini-2024-07-18\",\n  \"moderation\": null,\n  \"output\": [\n    {\n      \"id\": \"msg_0ea355e1afc08d39006b26d2f2d06087d1b066059bf2870c27\",\n      \"type\": \"message\",\n      \"status\": \"completed\",\n      \"content\": [\n        {\n          \"type\": \"output_text\",\n          \"annotations\": [],\n          \"logprobs\": [],\n          \"text\": \"OK\"\n        }\n      ],\n      \"role\": \"assistant\"\n    }\n  ],\n  \"parallel_tool_calls\": true,\n  \"presence_penalty\": 0.0,\n  \"previous_response_id\": null,\n  \"prompt_cache_key\": null,\n  \"prompt_cache_retention\": \"in_memory\",\n  \"reasoning\": {\n    \"context\": null,\n    \"effort\": null,\n    \"summary\": null\n  },\n  \"safety_identifier\": null,\n  \"service_tier\": \"default\",\n  \"store\": true,\n  \"temperature\": 1.0,\n  \"text\": {\n    \"format\": {\n      \"type\": \"text\"\n    },\n    \"verbosity\": \"medium\"\n  },\n  \"tool_choice\": \"auto\",\n  \"tool_usage\": {\n    \"image_gen\": {\n      \"input_tokens\": 0,\n      \"input_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"output_tokens\": 0,\n      \"output_tokens_details\": {\n        \"image_tokens\": 0,\n        \"text_tokens\": 0\n      },\n      \"total_tokens\": 0\n    },\n    \"web_search\": {\n      \"num_requests\": 0\n    }\n  },\n  \"tools\": [\n    {\n      \"type\": \"function\",\n      \"description\": \"Add two numbers\",\n      \"name\": \"add\",\n      \"output_schema\": null,\n      \"parameters\": {\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"a\": {\n            \"type\": \"integer\"\n          },\n          \"b\": {\n            \"type\": \"integer\"\n          }\n        },\n        \"required\": [\n          \"a\",\n          \"b\"\n        ],\n        \"type\": \"object\"\n      },\n      \"strict\": false\n    }\n  ],\n  \"top_logprobs\": 0,\n  \"top_p\": 1.0,\n  \"truncation\": \"disabled\",\n  \"usage\": {\n    \"input_tokens\": 89,\n    \"input_tokens_details\": {\n      \"cache_write_tokens\": 0,\n      \"cache_write_tokens_details\": {\n        \"ttl_12h_tokens\": 0,\n        \"ttl_30m_tokens\": 0\n      },\n      \"cached_tokens\": 0\n    },\n    \"output_tokens\": 3,\n    \"output_tokens_details\": {\n      \"reasoning_tokens\": 0\n    },\n    \"total_tokens\": 92\n  },\n  \"user\": null,\n  \"metadata\": {}\n}",
+    "sha256": "e6f4016810782654dfbfe624d9ba1f9644d710a9b0f681745cddfb7aaa95ede4",
+    "status": 200
+  },
+  "transport": "req"
+}

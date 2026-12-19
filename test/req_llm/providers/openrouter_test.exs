@@ -1130,25 +1130,13 @@ defmodule ReqLLM.Providers.OpenRouterTest do
 
   describe "reasoning_details support" do
     test "extracts reasoning_details as ReasoningDetails structs from non-streaming response" do
-      fixture_path =
-        Path.join([
-          __DIR__,
-          "..",
-          "..",
-          "support",
-          "fixtures",
-          "openrouter",
-          "google_gemini_2_5_flash",
-          "reasoning_basic.json"
-        ])
-
-      fixture = File.read!(fixture_path) |> Jason.decode!()
+      body = recorded_reasoning_body()
 
       req = Req.new()
 
       resp = %Req.Response{
         status: 200,
-        body: fixture["response"]["body"]
+        body: body
       }
 
       {^req, decoded_resp} = OpenRouter.decode_response({req, resp})
@@ -1309,22 +1297,10 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       # This is the key integration test: decode -> encode -> verify preservation
 
       # Step 1: Decode a response with reasoning_details
-      fixture_path =
-        Path.join([
-          __DIR__,
-          "..",
-          "..",
-          "support",
-          "fixtures",
-          "openrouter",
-          "google_gemini_2_5_flash",
-          "reasoning_basic.json"
-        ])
-
-      fixture = File.read!(fixture_path) |> Jason.decode!()
+      body = recorded_reasoning_body()
 
       req = Req.new()
-      resp = %Req.Response{status: 200, body: fixture["response"]["body"]}
+      resp = %Req.Response{status: 200, body: body}
 
       {^req, decoded_resp} = OpenRouter.decode_response({req, resp})
       first_response = decoded_resp.body
@@ -1363,7 +1339,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       assert assistant_message["reasoning_details"] != nil
 
       original_details =
-        fixture["response"]["body"]["choices"]
+        body["choices"]
         |> List.first()
         |> get_in(["message", "reasoning_details"])
 
@@ -1426,19 +1402,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
     end
 
     test "reasoning_details attached to last context message, not duplicated" do
-      fixture_path =
-        Path.join([
-          __DIR__,
-          "..",
-          "..",
-          "support",
-          "fixtures",
-          "openrouter",
-          "google_gemini_2_5_flash",
-          "reasoning_basic.json"
-        ])
-
-      fixture = File.read!(fixture_path) |> Jason.decode!()
+      body = recorded_reasoning_body()
 
       context = %ReqLLM.Context{
         messages: [
@@ -1453,7 +1417,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
         options: [context: context, model: "google/gemini-2.5-flash", stream: false]
       }
 
-      resp = %Req.Response{status: 200, body: fixture["response"]["body"]}
+      resp = %Req.Response{status: 200, body: body}
 
       {^req, decoded_resp} = OpenRouter.decode_response({req, resp})
       response = decoded_resp.body
@@ -1559,5 +1523,12 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       assert detail["signature_encrypted"] == true
       assert detail["text"] == "Reasoning text"
     end
+  end
+
+  defp recorded_reasoning_body do
+    "openrouter:google/gemini-2.5-flash"
+    |> ReqLLM.Test.FixturePath.file("reasoning_basic")
+    |> ReqLLM.Test.VCR.load!()
+    |> ReqLLM.Test.VCR.replay_response_body()
   end
 end

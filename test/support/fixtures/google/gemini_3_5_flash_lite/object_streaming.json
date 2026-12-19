@@ -1,0 +1,74 @@
+{
+  "captured_at": "2026-12-19T16:20:05.100850Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.5-flash-lite",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Generate a software engineer profile"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000,
+        "responseJsonSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "age": {
+              "description": "Person's age in years",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "name": {
+              "description": "Person's full name",
+              "type": "string"
+            },
+            "occupation": {
+              "description": "Person's job or profession",
+              "type": "string"
+            }
+          },
+          "propertyOrdering": [
+            "name",
+            "age",
+            "occupation"
+          ],
+          "required": [
+            "name",
+            "age"
+          ],
+          "type": "object"
+        },
+        "responseMimeType": "application/json",
+        "thinkingConfig": {
+          "includeThoughts": false,
+          "thinkingLevel": "low"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      439,
+      621
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"{\\n  \\\"name\\\": \\\"Jane Doe\\\",\\n  \\\"age\\\": 28,\\n  \\\"occupation\\\": \\\"Software Engineer\\\"\\n}\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 30,\"totalTokenCount\": 36,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"tK4ma4-LIJGZ_uMP7Ne1sQk\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"EqQBCqEBAVjVB3vBAVSoU9Nw5VOEgjka54tAuwezKunwzXrZwJDViV0L7hNvtlmNe5ETyHmvcstTXDa24Y5XXFBO+VkzrZnBKuUz7nGNVw1o5xt0dipEM+OWdN8wXuD9C9Ut4teUPCjA6um869k2sJA47GjU/jSiZEMhypDZkFOvTTgo4m06POTDIFUUiIeHXeCnI9LrgwBQU1wKQf5Ucrj3FRlRwbo=\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 30,\"totalTokenCount\": 36,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"tK4ma4-LIJGZ_uMP7Ne1sQk\"}\r\n\r\n",
+    "sha256": "298780639ffc5b374a07b1448fee6dff6db1cb2d59407f332bad82169e674ab2",
+    "status": 200
+  },
+  "transport": "finch"
+}

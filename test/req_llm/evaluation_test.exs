@@ -203,6 +203,13 @@ defmodule ReqLLM.EvaluationTest do
                req_http_options: [plug: {Req.Test, __MODULE__.OpenRouterSuccess}]
              )
 
+    assert {:ok, decoded} =
+             Response.decode_response(
+               result.provider_meta.raw_response,
+               "openrouter:typesafe/jev-1.13"
+             )
+
+    assert decoded.object == result.object
     assert result.id == "gen-jev-test"
     assert result.model == "typesafe/jev-1.13"
     assert result.object["department"]["choice"] == "billing"

@@ -1,10 +1,9 @@
 {
+  "captured_at": "2026-12-19T18:03:57.065210Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-pro-latest",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJIZWxsbyB3b3JsZCEifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7ImNhbmRpZGF0ZUNvdW50IjoxLCJtYXhPdXRwdXRUb2tlbnMiOjUwLCJ0ZW1wZXJhdHVyZSI6MC4wfX0="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -18,97 +17,30 @@
       ],
       "generationConfig": {
         "candidateCount": 1,
-        "maxOutputTokens": 50,
-        "temperature": 0.0
+        "maxOutputTokens": 5000,
+        "temperature": 0.0,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingBudget": 4096
+        }
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "Hello",
-                "thoughtSignature": "EoUCCoICAQw51sd0A1tRWCgNShAdwPbQ5RJ/fqtS5c8JeGuV7f6x6Ts03ApY/146vPiwvEQTApjGw1EObA4K7K1dhJ/cm7hkvgzk0p12WcAYoPzmiPdZyckIbqXlDjyXvAEsFUmNFnFzQUux9OdBmXcf7ZTy+6LXsgQFUPpJUpkMzfNMdLKcmN9P+timECxr9k10WI9yDJ++Mx4xPu43Sbi7Vc9oi94E9jidD3k6BnTvrEnO6qGCvzVY/CHsIBbV8Efoipob5AkRxpvG+BANSxG2ZV3N/VoYH74VRmSjJGpIZ0Q6eeqH5BEmEeGmdiQ/WqSiaWxUGBLtMxFR/3Sob3KHbsUNMo+K"
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "MAX_TOKENS",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3.1-pro-preview",
-      "responseId": "qTYaarmCMa6W-8YPxp-a8QM",
-      "usageMetadata": {
-        "promptTokenCount": 4,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 4
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 45,
-        "totalTokenCount": 49
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Sat, 30 May 2026 01:00:27 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=1771"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      2911
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**Initial Assessment and Response Formulation**\\n\\nWhen I received the user's input—a classic \\\"Hello world!\\\"—my immediate internal process recognized it as the standard introductory greeting, often used as a preliminary test in technical contexts. I determined that my goal should be to respond with an appropriate blend of friendliness, technical awareness, and readiness to assist. Rather than overcomplicating the interaction, I formulated a response that playfully acknowledges the programming reference while instantly pivoting to how I can be of service to an expert user.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"text\": \"Hello! How can I help you today?\",\n            \"thoughtSignature\": \"EqwJCqkJAVjVB3tGKsX/KbPtsgbjqBuKtzoeCGAnY29B0BD3UjVVEZgIRIpqRJwTN/Nn+E4PdoLRtu284PrnWXd0u6viD2g3VS0VIaE4/rQXtRJTAmgiFTWAI+p8dEuh3j5ip1wsQMN7zdW34CyvuZ6RziuTxBhpH5Z1ZrBrTrVlG1mmlkNLzIh610CCAvz+h5QEtUgM0L+GRqo3cmVvpDdYy67K+Z3cb+b7AQuy7PnMhepzwwfaJxmEUuJfvuf3Azo1IL2HmoF6/23STGQ9NARl37zJpqOgN3OcWZUC/6Ulp7TyRdCshcOtakq9ZHBGIn91QEeoHFp2Z5GSbCltBkhXJRnNG1hRnU1WmqtHgr05V5qmns4aLkFjRxxD95tODI2iLmIQiPjWxvvjqsUcYakCZeiTIOCx4M/4oOvCD3Qr7C7uaeI5vD3jKS0cpfeAuxhBvW79gcqYjpq39VgpUWHgx7/ypLooxSbId0JVUxriduAQN3cRg5vGwBkJGRElFrCk5E+ps3viiTIIrZBYRBF9Mi+2bmlolpzFrV65LpJKGCr+ksi3s2zuaeHfL1pkfknpaS8Dox5gCLFY5x9ufkFKE+AXyhpJwnkXo90XqTOFHRRMc6DW7UStItrWPCuER3XmeVj81SEZHkc51Ed/kMoADgYOA/IgBh0vfTr5s1gZpbm2o2gunH/ogFQUU9sgpqatstLOhfS1Opavr7a88fVLJHA1CjMYayfS00U95gMRTAv7LVv4f43fEvGLc2eUqLB/KgPQVydFtA/F/5z73Y+kHx2n8CbdPgGAEUbB/adOyJ/x/7QPcFHlkPQb9t5d9ss6FLzP4tBTdV2a/TdyuQbDEHJv1TOq7/2ln8SGNw1AAjPvhhv3B2jwqpiLgJLIUC4FFN1vuctAxdacHhxSf7aBJso6+i+gvQIE2UldzpEONDEhHU3WGFekRcoGLlffJJDV/O9VN6o7S9HmEk0ZaycWc6y1SpNqzp7Vhn8ApTZzoHzyM4aHrm3SXvgBXK/N2eQrhYaKjDLm3x0OTy/bhYmaK/CS97EvbePtns6zu69AUP4SP3zfrvqe67ghyIMqUnZZXqtls6wQPtd20pdScP8fG9zKZv4ADglJJgiMOCLnYiHBgklSUNojCsxKmjuy5oZywTWkuavQ4TY1cUbLsuY/lDWpYl85B47j/3Kp1DX0g3MqBRk8RgbGqqwmU9gb58YLo/7D3LX9pNLfdYkvEE4LOqGNIk5/7MSyJeCMSpcC0et9/kZRoShccir5ZOEhMec/lgiXy0u/b45UKlgLbn+tKJUhddI/crvKvHu08qhbIK1b67uDbAQP3SnoQXDEN6oUB6J38ZUxGzB939kq9l982cmH2fXNa2PzQo2IU23NIVXlGzpyKfojx07g9fLFzI7s4bj2Ts84E2LENEMZAqjMKm/UYG4VSNMwyPQpXryUG9jznKopNp2hd4dZjDYwWlOVZszXwXBLpe0e8XsoAT4RUqVG1sZ9CdSKB/3lTyjSPQsjaiW84gCR3w4r8itdWd1xzJgqsYblpwZvtiO1r3dFDXO8qGFZzFNe9aEeqiaxs/VgV/n4tfczq7goD70=\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 4,\n    \"candidatesTokenCount\": 9,\n    \"totalTokenCount\": 291,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 4\n      }\n    ],\n    \"thoughtsTokenCount\": 278,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-pro-preview\",\n  \"responseId\": \"CMcma-LdD8TV_uMP2aT2yA0\"\n}\n",
+    "sha256": "dde8697c21f373f51463997cba812262000fac2c3f7f52938c82d3aa8054aa4d",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

@@ -1,0 +1,36 @@
+{
+  "captured_at": "2026-12-19T16:01:01.003033Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-6-luna",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "input": "The delivery arrived early.",
+      "model": "gpt-6-luna",
+      "questions": [
+        {
+          "instructions": "Is the delivery late?",
+          "name": "late",
+          "type": "predicate"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/decisions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      266
+    ],
+    "raw": "{\"model\":\"gpt-6-luna\",\"answers\":[{\"type\":\"predicate\",\"name\":\"late\",\"probability\":0.0}],\"usage\":{\"input_tokens\":158,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0},\"output_tokens\":0,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":158}}",
+    "sha256": "25dfcfbe447785f6dad370089f4d3803e589bf40383c52508c71299df7a8d671",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,0 +1,285 @@
+[
+  {
+    "captured_at": "2026-12-19T04:48:05.358717Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [],
+    "request": {
+      "canonical_json": {
+        "content": [
+          {
+            "text": "A red ball bouncing on a beach at sunset",
+            "type": "text"
+          }
+        ],
+        "duration": 4,
+        "model": "MiniMax-H3",
+        "ratio": "16:9",
+        "resolution": "768P"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "url": "https://api.minimax.io/v2/video_generation"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        29
+      ],
+      "raw": "{\"task_id\":\"475556302700666\"}",
+      "sha256": "fec1bfa3d146cf69a314c68b7047a7e4679c1d838854952c9e5c8280883404bd",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-19T04:48:15.526127Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://api.minimax.io/v2/query/video_generation/475556302700666"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        205
+      ],
+      "raw": "{\"task\":{\"id\":\"475556302700666\",\"model\":\"MiniMax-H3\",\"status\":\"running\",\"created_at\":1797655685,\"updated_at\":1797655685,\"resolution\":\"768P\",\"duration\":4,\"usage\":{},\"ratio\":\"16:9\",\"task_type\":\"generation\"}}",
+      "sha256": "9d71820306736327d0e238b945cc16bc60d532ad3869a88b52289e3723b79659",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-19T04:48:25.758028Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://api.minimax.io/v2/query/video_generation/475556302700666"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        205
+      ],
+      "raw": "{\"task\":{\"id\":\"475556302700666\",\"model\":\"MiniMax-H3\",\"status\":\"running\",\"created_at\":1797655685,\"updated_at\":1797655685,\"resolution\":\"768P\",\"duration\":4,\"usage\":{},\"ratio\":\"16:9\",\"task_type\":\"generation\"}}",
+      "sha256": "9d71820306736327d0e238b945cc16bc60d532ad3869a88b52289e3723b79659",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-19T04:48:36.235582Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://api.minimax.io/v2/query/video_generation/475556302700666"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        205
+      ],
+      "raw": "{\"task\":{\"id\":\"475556302700666\",\"model\":\"MiniMax-H3\",\"status\":\"running\",\"created_at\":1797655685,\"updated_at\":1797655710,\"resolution\":\"768P\",\"duration\":4,\"usage\":{},\"ratio\":\"16:9\",\"task_type\":\"generation\"}}",
+      "sha256": "af9044111d511f4be18932252680c1e12579729ca671fbced9a6be6b8ad7c045",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-19T04:48:46.625367Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://api.minimax.io/v2/query/video_generation/475556302700666"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        205
+      ],
+      "raw": "{\"task\":{\"id\":\"475556302700666\",\"model\":\"MiniMax-H3\",\"status\":\"running\",\"created_at\":1797655685,\"updated_at\":1797655710,\"resolution\":\"768P\",\"duration\":4,\"usage\":{},\"ratio\":\"16:9\",\"task_type\":\"generation\"}}",
+      "sha256": "af9044111d511f4be18932252680c1e12579729ca671fbced9a6be6b8ad7c045",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-19T04:48:57.001257Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://api.minimax.io/v2/query/video_generation/475556302700666"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        205
+      ],
+      "raw": "{\"task\":{\"id\":\"475556302700666\",\"model\":\"MiniMax-H3\",\"status\":\"running\",\"created_at\":1797655685,\"updated_at\":1797655710,\"resolution\":\"768P\",\"duration\":4,\"usage\":{},\"ratio\":\"16:9\",\"task_type\":\"generation\"}}",
+      "sha256": "af9044111d511f4be18932252680c1e12579729ca671fbced9a6be6b8ad7c045",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-19T04:49:07.549313Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://api.minimax.io/v2/query/video_generation/475556302700666"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        205
+      ],
+      "raw": "{\"task\":{\"id\":\"475556302700666\",\"model\":\"MiniMax-H3\",\"status\":\"running\",\"created_at\":1797655685,\"updated_at\":1797655710,\"resolution\":\"768P\",\"duration\":4,\"usage\":{},\"ratio\":\"16:9\",\"task_type\":\"generation\"}}",
+      "sha256": "af9044111d511f4be18932252680c1e12579729ca671fbced9a6be6b8ad7c045",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-19T04:49:17.955040Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://api.minimax.io/v2/query/video_generation/475556302700666"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        205
+      ],
+      "raw": "{\"task\":{\"id\":\"475556302700666\",\"model\":\"MiniMax-H3\",\"status\":\"running\",\"created_at\":1797655685,\"updated_at\":1797655710,\"resolution\":\"768P\",\"duration\":4,\"usage\":{},\"ratio\":\"16:9\",\"task_type\":\"generation\"}}",
+      "sha256": "af9044111d511f4be18932252680c1e12579729ca671fbced9a6be6b8ad7c045",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-19T04:49:28.448926Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://api.minimax.io/v2/query/video_generation/475556302700666"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        205
+      ],
+      "raw": "{\"task\":{\"id\":\"475556302700666\",\"model\":\"MiniMax-H3\",\"status\":\"running\",\"created_at\":1797655685,\"updated_at\":1797655710,\"resolution\":\"768P\",\"duration\":4,\"usage\":{},\"ratio\":\"16:9\",\"task_type\":\"generation\"}}",
+      "sha256": "af9044111d511f4be18932252680c1e12579729ca671fbced9a6be6b8ad7c045",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-19T04:49:46.987468Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "minimax:MiniMax-H3",
+    "provider": "minimax",
+    "redacted": [
+      "/task/content/url"
+    ],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://api.minimax.io/v2/query/video_generation/475556302700666"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        404
+      ],
+      "raw": "{\"task\":{\"id\":\"475556302700666\",\"model\":\"MiniMax-H3\",\"status\":\"succeeded\",\"created_at\":1797655685,\"updated_at\":1797655786,\"content\":{\"url\":\"https://fixture.invalid/video.mp4\"},\"resolution\":\"768P\",\"duration\":4,\"usage\":{\"total_seconds\":4,\"input_seconds\":0,\"output_seconds\":4,\"input_image_count\":0,\"total_tokens\":130196,\"prompt_tokens\":0,\"completion_tokens\":130196},\"ratio\":\"16:9\",\"task_type\":\"generation\"}}",
+      "sha256": "f96a72db8d3afe8bd751830dafc7df1d055c21ddd888c877cb8ed6c0c559e114",
+      "status": 200
+    },
+    "transport": "req"
+  }
+]

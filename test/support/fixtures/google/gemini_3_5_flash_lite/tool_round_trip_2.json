@@ -1,0 +1,68 @@
+{
+  "captured_at": "2026-12-19T16:20:18.824364Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.5-flash-lite",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'."
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "parts": [
+            {
+              "functionCall": {
+                "args": {
+                  "a": 2,
+                  "b": 3
+                },
+                "name": "add"
+              },
+              "thoughtSignature": "EqQBCqEBAVjVB3uJJIZtfMihAnowTyQMte2RCApUaNgMilI82kcd3kQ80X8KG82M/dTiq9kVkusKiz4egT6FR3SrnaP3Qi9dWV6MwWEQhIeKcrCqkSkGkF8SNTsSTx+uNDedZtj+Gfw/pp/WTX7i4d3jlGXLN0+hUPvWi30se9y+k7ns1uQq7pe9DcZVQSSaeu90g2oeniRQR4zOTRn0yXe5IjkCbJg="
+            }
+          ],
+          "role": "model"
+        },
+        {
+          "parts": [
+            {
+              "functionResponse": {
+                "name": "add",
+                "response": {
+                  "content": "5"
+                }
+              }
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      812
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"sum=5\",\n            \"thoughtSignature\": \"EqQBCqEBAVjVB3vKk2AX2FlTr/NLxZ5KecmsqVn95Ty2DAiMT/gFtZA0Rl2lY2J/ZDCuc5NPPzwtKSgJsz8dCunan+v20BiocULpyiED9UVR+xEuASemZ33mmb29h9+UfkpAbFGqx5YclDfSt7PzTD3K0y4oc3zgv/iQ7s7WTgiJZARC/VgDJ5HqGBGLf70gAabA3EnqrnhwfZbHJTzljpX337ysZ8g=\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 55,\n    \"candidatesTokenCount\": 3,\n    \"totalTokenCount\": 58,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 55\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.5-flash-lite\",\n  \"responseId\": \"wq4ma-adGOef_uMP0JjT0Q0\"\n}\n",
+    "sha256": "f1b6811843065dd541bf9913dfe51d8cc6e88b056abcc767b0161c042286e107",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -29,6 +29,8 @@ defmodule ReqLLM.ProviderTest.ImageGeneration do
         @model_spec model_spec
 
         describe "#{model_spec}" do
+          if model_spec == "xai:grok-imagine-image", do: @describetag(:architecture)
+
           @tag category: :image
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:image_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()
@@ -74,8 +76,11 @@ defmodule ReqLLM.ProviderTest.ImageGeneration do
                   fixture_opts(
                     @provider,
                     ReqLLM.Test.CompatibilityScenario.fixture!(:image_streaming),
-                    ReqLLM.ProviderTest.ImageGeneration.provider_opts(@provider) ++
-                      [partial_images: 2, quality: :low, size: "1024x1024"]
+                    Keyword.merge(ReqLLM.ProviderTest.ImageGeneration.provider_opts(@provider),
+                      partial_images: 2,
+                      quality: :low,
+                      size: "1024x1024"
+                    )
                   )
                 )
 
@@ -102,7 +107,13 @@ defmodule ReqLLM.ProviderTest.ImageGeneration do
               refute Map.has_key?(final.metadata, :stream_only?)
               assert final.content_part.type == :image
               assert byte_size(final.content_part.data) > 0
-              assert final.content_part.media_type == "image/png"
+
+              if @provider == :openai do
+                assert final.content_part.media_type == "image/jpeg"
+                assert <<0xFF, 0xD8, 0xFF, _::binary>> = final.content_part.data
+              else
+                assert final.content_part.media_type == "image/png"
+              end
 
               assert [terminal] =
                        Enum.filter(chunks, &(&1.type == :meta and &1.metadata[:terminal?]))
@@ -134,6 +145,8 @@ defmodule ReqLLM.ProviderTest.ImageGeneration do
   @azure_fixture_base_url "https://fixture.openai.azure.com/openai/v1"
 
   @doc false
+  def provider_opts(:openai), do: [quality: :low, size: "1024x1024", output_format: :jpeg]
+
   def provider_opts(:azure) do
     opts =
       case ReqLLM.Test.Env.fixtures_mode() do

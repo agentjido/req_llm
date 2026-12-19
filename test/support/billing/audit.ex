@@ -124,7 +124,9 @@ defmodule ReqLLM.Test.Billing.Audit do
 
   defp meter_matches?(meter, id), do: is_binary(id) and String.starts_with?(id, "token." <> meter)
 
-  def promote!(dir, ids, destination \\ ReqLLM.Test.FixturePath.root()) do
+  def baseline_root, do: Path.expand("baselines", __DIR__)
+
+  def promote!(dir, ids, destination \\ baseline_root()) do
     manifest = Run.load!(dir)
 
     unless manifest["origin"] == "live",

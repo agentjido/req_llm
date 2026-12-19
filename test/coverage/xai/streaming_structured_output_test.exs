@@ -137,37 +137,26 @@ defmodule ReqLLM.Coverage.XAI.StreamingStructuredOutputTest do
   describe "error handling in streaming" do
     @tag ReqLLM.Test.CompatibilityScenario.tag!(:streaming_error_handling)
 
-    test "handles interrupted stream gracefully" do
+    test "reports a length stop for a truncated object" do
       opts =
         fixture_opts(
           ReqLLM.Test.CompatibilityScenario.fixture!(:streaming_error_handling),
           param_bundles().deterministic
-          |> Keyword.put(:max_tokens, 10)
+          |> Keyword.delete(:max_tokens)
+          |> Keyword.put(:max_completion_tokens, 10)
         )
 
-      result =
-        ReqLLM.stream_object(
-          "xai:grok-4.3",
-          "Generate a very detailed software engineer profile with extensive background",
-          @schema,
-          opts
-        )
+      assert {:ok, stream} =
+               ReqLLM.stream_object(
+                 "xai:grok-4.3",
+                 "Generate a very detailed software engineer profile with extensive background",
+                 @schema,
+                 opts
+               )
 
-      case result do
-        {:ok, stream_response} ->
-          {:ok, response} = ReqLLM.StreamResponse.to_response(stream_response)
-          rt = ReqLLM.Response.reasoning_tokens(response)
-
-          if truncated?(response) do
-            assert is_number(rt) and rt >= 0
-          else
-            object = ReqLLM.Response.object(response)
-            assert is_map(object) or (is_number(rt) and rt > 0)
-          end
-
-        {:error, _error} ->
-          :ok
-      end
+      assert {:ok, response} = ReqLLM.StreamResponse.to_response(stream)
+      assert response.finish_reason == :length
+      assert response.usage.output_tokens in 1..10
     end
   end
 end

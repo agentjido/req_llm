@@ -6,6 +6,7 @@ defmodule ReqLLM.Step.Fixture.Backend do
   Use via the fixture: option in ReqLLM.generate_text/3 and related functions.
   """
 
+  alias ReqLLM.Test.Wire
   import ReqLLM.Debug, only: [dbug: 2]
 
   require Logger
@@ -92,34 +93,62 @@ defmodule ReqLLM.Step.Fixture.Backend do
         |> Req.Request.put_private(:llm_fixture_model, model)
         |> maybe_put_fixture_canonical_json()
 
-      if live?() do
-        ReqLLM.Test.Billing.Capture.buffered_started(path, request)
-
-        dbug(
-          fn -> "[Fixture] RECORD mode - will save to #{Path.relative_to_cwd(path)}" end,
-          component: :fixtures
-        )
-
-        Logger.debug("Fixture RECORD mode - will save to #{Path.relative_to_cwd(path)}")
-
-        request = maybe_insert_credential_fallback_handler(request, path, model)
-
-        # For streaming, fixture saving is handled in StreamServer callback
-        # For non-streaming, save fixture BEFORE decoding to capture raw response
-        if real_time_streaming?(request) do
-          Logger.debug("Fixture streaming request - saving handled in StreamServer")
+      cond do
+        Keyword.has_key?(request.response_steps, :wire_capture) ->
           request
-        else
-          Logger.debug("Fixture non-streaming request - inserting save step")
-          insert_save_step(request)
-        end
-      else
-        Logger.debug("Fixture REPLAY mode - loading from #{Path.relative_to_cwd(path)}")
-        {:ok, response} = handle_replay(path, model, request)
-        Logger.debug("Fixture loaded successfully, status=#{response.status}")
 
-        request = Req.Request.put_private(request, :llm_fixture_replay, true)
-        {request, response}
+        live?() and Wire.enabled?() ->
+          request
+          |> Req.Request.put_header("accept-encoding", "identity")
+          |> Req.Request.prepend_response_steps(
+            wire_capture: fn {req, res} ->
+              if res.status in 200..299 do
+                doc =
+                  Wire.http(
+                    LLMDB.Model.spec(model),
+                    Wire.request(req),
+                    res.status,
+                    res.headers,
+                    [res.body],
+                    false
+                  )
+
+                Wire.write!(path, doc)
+              end
+
+              {req, res}
+            end
+          )
+
+        live?() ->
+          ReqLLM.Test.Billing.Capture.buffered_started(path, request)
+
+          dbug(
+            fn -> "[Fixture] RECORD mode - will save to #{Path.relative_to_cwd(path)}" end,
+            component: :fixtures
+          )
+
+          Logger.debug("Fixture RECORD mode - will save to #{Path.relative_to_cwd(path)}")
+
+          request = maybe_insert_credential_fallback_handler(request, path, model)
+
+          # For streaming, fixture saving is handled in StreamServer callback
+          # For non-streaming, save fixture BEFORE decoding to capture raw response
+          if real_time_streaming?(request) do
+            Logger.debug("Fixture streaming request - saving handled in StreamServer")
+            request
+          else
+            Logger.debug("Fixture non-streaming request - inserting save step")
+            insert_save_step(request)
+          end
+
+        true ->
+          Logger.debug("Fixture REPLAY mode - loading from #{Path.relative_to_cwd(path)}")
+          {:ok, response} = handle_replay(path, model, request)
+          Logger.debug("Fixture loaded successfully, status=#{response.status}")
+
+          request = Req.Request.put_private(request, :llm_fixture_replay, true)
+          {request, response}
       end
     end
   end
@@ -198,6 +227,16 @@ defmodule ReqLLM.Step.Fixture.Backend do
     end
 
     case ReqLLM.Test.VCR.load(path) do
+      {:ok, %{response_meta: %{wire: true}} = transcript} ->
+        Wire.verify!(transcript, LLMDB.Model.spec(model), Wire.request(request), false)
+
+        {:ok,
+         Req.Response.new(
+           status: ReqLLM.Test.VCR.status(transcript),
+           headers: ReqLLM.Test.VCR.headers(transcript),
+           body: ReqLLM.Test.VCR.replay_body(transcript)
+         )}
+
       {:ok, transcript} ->
         verify_replay_request!(transcript, request, path)
 
@@ -604,36 +643,54 @@ defmodule ReqLLM.Step.Fixture.Backend do
       headers: headers
     }
 
-    if chunks in [nil, []] do
-      raise "Fixture save failed for #{Path.relative_to_cwd(path)}: no chunks provided"
-    else
-      {:ok, collector} = ReqLLM.Test.ChunkCollector.start_link()
-
-      Enum.each(chunks, fn chunk ->
-        binary = if is_binary(chunk), do: chunk, else: inspect(chunk)
-        ReqLLM.Test.ChunkCollector.add_chunk(collector, binary)
-      end)
-
-      case ReqLLM.Test.VCR.record(path,
-             provider: model.provider,
-             model: model_spec,
-             request: request_meta,
-             response: response_meta,
-             collector: collector
-           ) do
-        :ok ->
-          dbug(
-            fn -> "[Fixture] Saved successfully (streaming) → #{Path.relative_to_cwd(path)}" end,
-            component: :fixtures
+    cond do
+      Wire.enabled?() ->
+        req =
+          Wire.request(
+            request_meta.method,
+            request_meta.url,
+            request_meta.headers,
+            Jason.encode!(request_meta.canonical_json)
           )
 
-          Logger.debug("Saved Transcript fixture (chunks) → #{Path.relative_to_cwd(path)}")
+        Wire.write!(
+          path,
+          Wire.http(LLMDB.Model.spec(model), req, response_meta.status, headers, chunks, true)
+        )
 
-        {:error, reason} ->
-          dbug(fn -> "[Fixture] ERROR saving: #{inspect(reason)}" end, component: :fixtures)
-          Logger.error("Fixture save failed: #{inspect(reason)}")
-          raise "Fixture save failed for #{Path.relative_to_cwd(path)}: #{inspect(reason)}"
-      end
+      chunks in [nil, []] ->
+        raise "Fixture save failed for #{Path.relative_to_cwd(path)}: no chunks provided"
+
+      true ->
+        {:ok, collector} = ReqLLM.Test.ChunkCollector.start_link()
+
+        Enum.each(chunks, fn chunk ->
+          binary = if is_binary(chunk), do: chunk, else: inspect(chunk)
+          ReqLLM.Test.ChunkCollector.add_chunk(collector, binary)
+        end)
+
+        case ReqLLM.Test.VCR.record(path,
+               provider: model.provider,
+               model: model_spec,
+               request: request_meta,
+               response: response_meta,
+               collector: collector
+             ) do
+          :ok ->
+            dbug(
+              fn ->
+                "[Fixture] Saved successfully (streaming) → #{Path.relative_to_cwd(path)}"
+              end,
+              component: :fixtures
+            )
+
+            Logger.debug("Saved Transcript fixture (chunks) → #{Path.relative_to_cwd(path)}")
+
+          {:error, reason} ->
+            dbug(fn -> "[Fixture] ERROR saving: #{inspect(reason)}" end, component: :fixtures)
+            Logger.error("Fixture save failed: #{inspect(reason)}")
+            raise "Fixture save failed for #{Path.relative_to_cwd(path)}: #{inspect(reason)}"
+        end
     end
   end
 
@@ -649,28 +706,13 @@ defmodule ReqLLM.Step.Fixture.Backend do
 
   # Remove sensitive headers that might contain API keys or secrets
   defp sanitize_headers(headers) do
-    sensitive_keys = [
-      "authorization",
-      "x-api-key",
-      "x-goog-api-key",
-      "x-amz-security-token",
-      "anthropic-api-key",
-      "openai-api-key",
-      "x-auth-token",
-      "bearer",
-      "api-key",
-      "access-token",
-      "cookie",
-      "set-cookie",
-      "anthropic-organization-id",
-      "openai-organization"
-    ]
-
     Enum.reduce(headers, %{}, fn {key, value}, acc ->
       normalized_key = String.downcase(to_string(key))
 
       sanitized_value =
-        if normalized_key in sensitive_keys, do: ["[REDACTED:#{normalized_key}]"], else: value
+        if ReqLLM.Streaming.Fixtures.sensitive_header?(normalized_key),
+          do: ["[REDACTED:#{normalized_key}]"],
+          else: value
 
       Map.put(acc, key, sanitized_value)
     end)

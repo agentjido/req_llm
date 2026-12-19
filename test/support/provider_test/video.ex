@@ -1,57 +1,47 @@
 defmodule ReqLLM.ProviderTest.Video do
   @moduledoc """
-  Video generation provider coverage tests.
-
-  The suite accepts an explicit `:models` option because video generation
-  support currently targets provider-hosted models that may not be listed
-  under the provider's catalog entry yet.
-
-  Video generation is asynchronous: the coverage test submits a task, waits
-  for it to complete, and asserts the returned download URL.
+  A video scenario covers submission and every poll for the selected model.
   """
 
   defmacro __using__(opts) do
     provider = Keyword.fetch!(opts, :provider)
-    models = Keyword.get(opts, :models, [])
 
-    quote bind_quoted: [provider: provider, models: models] do
+    quote bind_quoted: [provider: provider] do
       use ExUnit.Case, async: false
-
-      import ExUnit.Case
-      import ReqLLM.Test.Helpers
-
       @moduletag :coverage
-      @moduletag category: :video
-      @moduletag provider: provider
-      @moduletag timeout: 300_000
+      @moduletag category: :video, provider: provider, timeout: 300_000
+      @models ReqLLM.Test.ModelMatrix.models_for_provider(provider, operation: :video)
 
-      @provider provider
-      @models models
+      for spec <- @models do
+        @model ReqLLM.model!(spec)
+        if spec == "minimax:MiniMax-H3", do: @tag(:architecture)
+        @tag model: @model.id
+        @tag ReqLLM.Test.CompatibilityScenario.tag!(:video_basic)
+        test "#{spec} submits a video and polls until completion" do
+          name = ReqLLM.Test.CompatibilityScenario.fixture!(:video_basic)
 
-      for model_spec <- @models do
-        @model_spec model_spec
-
-        describe "#{inspect(model_spec)}" do
-          @tag category: :video
-          @tag ReqLLM.Test.CompatibilityScenario.tag!(:video_basic)
-          test "basic video generation" do
+          ReqLLM.Test.VideoFixture.run(@model, name, fn opts, interval ->
             {:ok, task} =
-              ReqLLM.Video.generate_video(
-                @model_spec,
+              ReqLLM.generate_video(
+                @model,
                 [prompt: "A red ball bouncing on a beach at sunset"],
-                duration: 4,
-                resolution: "768P",
-                ratio: "16:9"
+                [duration: 4, resolution: "768P", ratio: "16:9"] ++ opts
               )
 
-            assert is_binary(task.task_id)
+            assert is_binary(task.task_id) and task.task_id != ""
 
             {:ok, completed} =
-              ReqLLM.Video.wait_video(@model_spec, task.task_id, timeout: 240_000)
+              ReqLLM.wait_video(
+                @model,
+                task.task_id,
+                [timeout: 240_000, poll_interval: interval] ++ opts
+              )
 
+            assert completed.task_id == task.task_id
             assert completed.status == :succeeded
-            assert is_binary(completed.url)
-          end
+            assert %URI{scheme: "https", host: host} = URI.parse(completed.url)
+            assert is_binary(host) and host != ""
+          end)
         end
       end
     end

@@ -1,0 +1,44 @@
+{
+  "captured_at": "2026-12-19T16:20:08.995459Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.5-flash-lite",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Calculate 12 * 7. Give the result and a short arithmetic check."
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingLevel": "low"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      961
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**Result:**\\n12 * 7 = **84**\\n\\n**Arithmetic Check:**\\nYou can check this by breaking 12 down into (10 + 2):\\n* 10 * 7 = 70\\n* 2 * 7 = 14\\n* 70 + 14 = 84\",\n            \"thoughtSignature\": \"EqMBCqABAVjVB3vHRXxQp2wCZXsHXMztBKXVpUD+Qk3FfrwbQlgpjdGMvFfEhMm9drno3iJkqgQtXaZaCLH70dAzAjexCEZWPn1QliyL+9I1K0LF+Wal/mEUsbFOpq5fOulovzv+Mk+BpceP947DekbiGc3JWYaZQR+bTKXawxskD8Xh7xRd1tRZpkqEZ/7XXkcPa8rZSybiCS6o5QPvH+55WBCwxQ==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 18,\n    \"candidatesTokenCount\": 74,\n    \"totalTokenCount\": 92,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 18\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.5-flash-lite\",\n  \"responseId\": \"ta4ma5bkCviV_uMPrLqP0Q4\"\n}\n",
+    "sha256": "2ba04f942d8d0c54c0e72ad0e11f5b62ea2a023c8fd49582b5ccdc367b18ea48",
+    "status": 200
+  },
+  "transport": "req"
+}

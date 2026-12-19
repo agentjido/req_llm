@@ -31,6 +31,8 @@ defmodule ReqLLM.ProviderTest.Transcription do
         @model_spec model_spec
 
         describe "#{model_spec}" do
+          if model_spec == "openrouter:elevenlabs/scribe-v2", do: @describetag(:architecture)
+
           @tag category: :transcription
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:transcription_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()
@@ -46,13 +48,13 @@ defmodule ReqLLM.ProviderTest.Transcription do
                 )
               )
 
-            assert is_binary(result.text)
-            assert result.text != ""
+            assert result.text =~ ~r/\bhello\W+world\b/i
           end
 
           @tag category: :transcription
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:transcription_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()
+          @tag :fixture_reuse
           test "detailed audio transcription reuses the provider fixture" do
             {:ok, detailed} =
               ReqLLM.transcribe_detailed(
@@ -66,9 +68,17 @@ defmodule ReqLLM.ProviderTest.Transcription do
               )
 
             assert %ReqLLM.Transcription.DetailedResult{} = detailed
-            assert is_binary(detailed.result.text)
-            assert detailed.result.text != ""
+            assert detailed.result.text =~ ~r/\bhello\W+world\b/i
             assert detailed.call_metadata.provider == @provider
+            assert is_binary(detailed.call_metadata.model) and detailed.call_metadata.model != ""
+
+            if @provider == :elevenlabs do
+              assert detailed.result.language == "eng"
+              assert [%{start_second: start, end_second: finish} | _] = detailed.result.segments
+              assert is_number(start) and is_number(finish) and start >= 0 and start < finish
+              duration = detailed.result.duration_in_seconds
+              assert is_number(duration) and duration >= finish
+            end
           end
         end
       end

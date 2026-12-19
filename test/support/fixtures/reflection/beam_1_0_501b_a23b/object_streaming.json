@@ -1,43 +1,11 @@
 {
-  "captured_at": "2026-10-14T21:09:13.337919Z",
-  "chunks": [
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyb2xlIjoiYXNzaXN0YW50In0sImZpbmlzaF9yZWFzb24iOm51bGx9XSwiY3JlYXRlZCI6MTc5MjAxMjE1NCwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJ1c2FnZSI6bnVsbCwib2JmdXNjYXRpb24iOiJRaElEa1F0In0KCmRhdGE6IHsiaWQiOiJjaGF0Y21wbC1mZjk1ZjQ1Zi1hNDliLTQzYTgtYmY2ZS03NWEzMTBlMzQwMTAiLCJjaG9pY2VzIjpbeyJpbmRleCI6MCwiZGVsdGEiOnsicmVhc29uaW5nX2NvbnRlbnQiOiJUaGUifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dLCJjcmVhdGVkIjoxNzkyMDEyMTU0LCJtb2RlbCI6IkJlYW0tMS4wLTUwMUItQTIzQiIsIm9iamVjdCI6ImNoYXQuY29tcGxldGlvbi5jaHVuayIsInVzYWdlIjpudWxsLCJvYmZ1c2NhdGlvbiI6Inhac0hEU1FKX1hoQXJJSzFRdlpLa2t6R0VBRFZ6VzhqajBYT3dpYnFmWmJGOV80YWRISGNEdE9DaXRSVUNBQW8ifQoK"
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiB1c2VyIGlzIGFza2luZyBtZSB0byBcIlJldHVybiBncmVldGluZyBzZXQgdG8gaGVsbG8uXCIgVGhpcyBzZWVtcyJ9LCJmaW5pc2hfcmVhc29uIjpudWxsfV0sImNyZWF0ZWQiOjE3OTIwMTIxNTQsIm1vZGVsIjoiQmVhbS0xLjAtNTAxQi1BMjNCIiwib2JqZWN0IjoiY2hhdC5jb21wbGV0aW9uLmNodW5rIiwidXNhZ2UiOm51bGwsIm9iZnVzY2F0aW9uIjoiSCJ9CgpkYXRhOiB7ImlkIjoiY2hhdGNtcGwtZmY5NWY0NWYtYTQ5Yi00M2E4LWJmNmUtNzVhMzEwZTM0MDEwIiwiY2hvaWNlcyI6W3siaW5kZXgiOjAsImRlbHRhIjp7InJlYXNvbmluZ19jb250ZW50IjoiIGxpa2UgYSBzaW1wbGUgaW5zdHJ1Y3Rpb24sIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XSwiY3JlYXRlZCI6MTc5MjAxMjE1NCwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJ1c2FnZSI6bnVsbCwib2JmdXNjYXRpb24iOiJnMFJhOTRteWlzT1RjVTRLbHBXMDFYVXpUYThoUVA4U2o3MGlGNktsIn0KCg=="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiBwb3NzaWJseSByZWxhdGVkIHRvIGEgc3BlY2lmaWMgZm9ybWF0IG9yIHZhcmlhYmxlIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XSwiY3JlYXRlZCI6MTc5MjAxMjE1NCwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJ1c2FnZSI6bnVsbCwib2JmdXNjYXRpb24iOiJ6d08tMHhPOEdHSFVyMHF0WSJ9CgpkYXRhOiB7ImlkIjoiY2hhdGNtcGwtZmY5NWY0NWYtYTQ5Yi00M2E4LWJmNmUtNzVhMzEwZTM0MDEwIiwiY2hvaWNlcyI6W3siaW5kZXgiOjAsImRlbHRhIjp7InJlYXNvbmluZ19jb250ZW50IjoiLiBMZXQgbWUganVzdCByZXNwb25kIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XSwiY3JlYXRlZCI6MTc5MjAxMjE1NCwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJ1c2FnZSI6bnVsbCwib2JmdXNjYXRpb24iOiIzOEt1OXRybkd0MnFzTHRYZ0xQSm5OdXpPbG9MVVBBbTBQNjl2dzBZeWw5bVJpIn0KCg=="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiB3aXRoIGEgZ3JlZXRpbmcgc2V0IHRvIGhlbGxvLCBvciBhY2tub3dsZWRnZSJ9LCJmaW5pc2hfcmVhc29uIjpudWxsfV0sImNyZWF0ZWQiOjE3OTIwMTIxNTQsIm1vZGVsIjoiQmVhbS0xLjAtNTAxQi1BMjNCIiwib2JqZWN0IjoiY2hhdC5jb21wbGV0aW9uLmNodW5rIiwidXNhZ2UiOm51bGwsIm9iZnVzY2F0aW9uIjoiQTExbk5VeHo4OHV6TVc0Qk1ISEdlNiJ9Cgo="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiBpdC4gVGhlIHBocmFzaW5nIFwiUmV0dXJuIGdyZWV0aW5nIHNldCB0byBoZWxsb1wiIGlzIGEifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dLCJjcmVhdGVkIjoxNzkyMDEyMTU0LCJtb2RlbCI6IkJlYW0tMS4wLTUwMUItQTIzQiIsIm9iamVjdCI6ImNoYXQuY29tcGxldGlvbi5jaHVuayIsInVzYWdlIjpudWxsLCJvYmZ1c2NhdGlvbiI6ImpOTVNQQ2UyQ3hkOCJ9Cgo="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiBiaXQgdW51c3VhbC4gSXQgY291bGQgbWVhbiB0aGV5IHdhbnQgbWUifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dLCJjcmVhdGVkIjoxNzkyMDEyMTU0LCJtb2RlbCI6IkJlYW0tMS4wLTUwMUItQTIzQiIsIm9iamVjdCI6ImNoYXQuY29tcGxldGlvbi5jaHVuayIsInVzYWdlIjpudWxsLCJvYmZ1c2NhdGlvbiI6ImxQMS16QVhrTThZTEdrSEFya1BINUZVQzBfNyJ9Cgo="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiB0byBvdXRwdXQgc29tZXRoaW5nIGxpa2UgXCJncmVldGluZyA9IGhlbGxvXCIgb3IganVzdCBzYXkifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dLCJjcmVhdGVkIjoxNzkyMDEyMTU0LCJtb2RlbCI6IkJlYW0tMS4wLTUwMUItQTIzQiIsIm9iamVjdCI6ImNoYXQuY29tcGxldGlvbi5jaHVuayIsInVzYWdlIjpudWxsLCJvYmZ1c2NhdGlvbiI6ImJOdGtZZ19uMCJ9Cgo="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiBoZWxsby4gSSdsbCBqdXN0IHByb3ZpZGUgYSBjbGVhciJ9LCJmaW5pc2hfcmVhc29uIjpudWxsfV0sImNyZWF0ZWQiOjE3OTIwMTIxNTQsIm1vZGVsIjoiQmVhbS0xLjAtNTAxQi1BMjNCIiwib2JqZWN0IjoiY2hhdC5jb21wbGV0aW9uLmNodW5rIiwidXNhZ2UiOm51bGwsIm9iZnVzY2F0aW9uIjoiWWxSbnZPM1ZVeUFqd2xHaGRqQk5UelljT2cxMHB0Z2ZYYiJ9Cgo="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiByZXNwb25zZS4ifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dLCJjcmVhdGVkIjoxNzkyMDEyMTU0LCJtb2RlbCI6IkJlYW0tMS4wLTUwMUItQTIzQiIsIm9iamVjdCI6ImNoYXQuY29tcGxldGlvbi5jaHVuayIsInVzYWdlIjpudWxsLCJvYmZ1c2NhdGlvbiI6ImdLdEc5TnBMbWFLaTJSX1RobGpUckhqUFE1NVhtMkJDOGxzcEV1NDVDclBaN2pDUVowTEFOMk9XdCJ9CgpkYXRhOiB7ImlkIjoiY2hhdGNtcGwtZmY5NWY0NWYtYTQ5Yi00M2E4LWJmNmUtNzVhMzEwZTM0MDEwIiwiY2hvaWNlcyI6W3siaW5kZXgiOjAsImRlbHRhIjp7ImNvbnRlbnQiOiJ7XCJncmVldGluZ1wiOiJ9LCJmaW5pc2hfcmVhc29uIjpudWxsfV0sImNyZWF0ZWQiOjE3OTIwMTIxNTQsIm1vZGVsIjoiQmVhbS0xLjAtNTAxQi1BMjNCIiwib2JqZWN0IjoiY2hhdC5jb21wbGV0aW9uLmNodW5rIiwidXNhZ2UiOm51bGwsIm9iZnVzY2F0aW9uIjoibFpZS1Q4cXRVV1REdEtpWkxNci1PMzEtY2NsbjJFRDhId3ktek1YbVZBOGNGNHNqVzc5Y0lHWmpkMVZSdnFTIn0KCg=="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLWZmOTVmNDVmLWE0OWItNDNhOC1iZjZlLTc1YTMxMGUzNDAxMCIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJjb250ZW50IjoiIFwiaGVsbG9cIn0ifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dLCJjcmVhdGVkIjoxNzkyMDEyMTU0LCJtb2RlbCI6IkJlYW0tMS4wLTUwMUItQTIzQiIsIm9iamVjdCI6ImNoYXQuY29tcGxldGlvbi5jaHVuayIsInVzYWdlIjpudWxsLCJvYmZ1c2NhdGlvbiI6IkVkaEtGdXdtYjNYcjBqdUxKaTYxVDFBNjIyVEtVSXBNaTliZER3dmVfampFS1RwQU1lcHpMbzRNb05VczFxS2x4aiJ9CgpkYXRhOiB7ImlkIjoiY2hhdGNtcGwtZmY5NWY0NWYtYTQ5Yi00M2E4LWJmNmUtNzVhMzEwZTM0MDEwIiwiY2hvaWNlcyI6W3siaW5kZXgiOjAsImRlbHRhIjp7fSwiZmluaXNoX3JlYXNvbiI6InN0b3AifV0sImNyZWF0ZWQiOjE3OTIwMTIxNTQsIm1vZGVsIjoiQmVhbS0xLjAtNTAxQi1BMjNCIiwib2JqZWN0IjoiY2hhdC5jb21wbGV0aW9uLmNodW5rIiwidXNhZ2UiOm51bGwsIm9iZnVzY2F0aW9uIjoic2lCaEJDOEFKb0RlNW9WMGJWZVVaSzRPdGJfUWJrd0FtRmlYbkhsaFlBNlNrZmtqZTZ4YWZNZjF1dDY1WVBaOEhvNWhKSEkwYUF3MnhfT0RaOXBUbVJ2In0KCmRhdGE6IHsiaWQiOiJjaGF0Y21wbC1mZjk1ZjQ1Zi1hNDliLTQzYTgtYmY2ZS03NWEzMTBlMzQwMTAiLCJjaG9pY2VzIjpbXSwiY3JlYXRlZCI6MTc5MjAxMjE1NCwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJ1c2FnZSI6eyJwcm9tcHRfdG9rZW5zIjo1MCwiY29tcGxldGlvbl90b2tlbnMiOjEwNSwidG90YWxfdG9rZW5zIjoxNTUsImNvbXBsZXRpb25fdG9rZW5zX2RldGFpbHMiOnsicmVhc29uaW5nX3Rva2VucyI6OTZ9fSwib2JmdXNjYXRpb24iOiJXaVdKYkVhUjViQXphYVI1X042T3AifQoKZGF0YTogW0RPTkVdCgo="
-    }
-  ],
-  "model_spec": "reflection:Beam-1.0-501B-A23B",
+  "format": "reqllm-wire-2",
   "provider": "reflection",
+  "model_spec": "reflection:Beam-1.0-501B-A23B",
+  "captured_at": "2026-10-14T21:09:13.337919Z",
+  "transport": "finch",
+  "source": "archived_chunks",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfY29tcGxldGlvbl90b2tlbnMiOjIwNDgsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiUmV0dXJuIGdyZWV0aW5nIHNldCB0byBoZWxsby4iLCJyb2xlIjoidXNlciJ9XSwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJyZWFzb25pbmdfZWZmb3J0IjoibG93IiwicmVzcG9uc2VfZm9ybWF0Ijp7Impzb25fc2NoZW1hIjp7Im5hbWUiOiJzdHJ1Y3R1cmVkX291dHB1dCIsInNjaGVtYSI6eyJhZGRpdGlvbmFsUHJvcGVydGllcyI6ZmFsc2UsInByb3BlcnRpZXMiOnsiZ3JlZXRpbmciOnsidHlwZSI6InN0cmluZyJ9fSwicmVxdWlyZWQiOlsiZ3JlZXRpbmciXSwidHlwZSI6Im9iamVjdCJ9fSwidHlwZSI6Impzb25fc2NoZW1hIn0sInN0cmVhbSI6dHJ1ZSwic3RyZWFtX29wdGlvbnMiOnsiaW5jbHVkZV91c2FnZSI6dHJ1ZX19"
-    },
     "canonical_json": {
       "max_completion_tokens": 2048,
       "messages": [
@@ -72,43 +40,29 @@
       }
     },
     "headers": {
-      "accept": "text/event-stream",
-      "authorization": "[REDACTED:authorization]",
       "content-type": "application/json"
     },
     "method": "POST",
     "url": "https://api.reflection.ai/openai/v1/chat/completions"
   },
   "response": {
-    "body": null,
+    "raw": "data: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"QhIDkQt\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"The\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"xZsHDSQJ_XhArIK1QvZKkkzGEADVzW8jj0XOwibqfZbF9_4adHHcDtOCitRUCAAo\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" user is asking me to \\\"Return greeting set to hello.\\\" This seems\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"H\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" like a simple instruction,\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"g0Ra94myisOTcU4KlpW01XUzTa8hQP8Sj70iF6Kl\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" possibly related to a specific format or variable\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"zwO-0xO8GGHUr0qtY\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\". Let me just respond\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"38Ku9trnGt2qsLtXgLPJnNuzOloLUPAm0P69vw0Yyl9mRi\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" with a greeting set to hello, or acknowledge\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"A11nNUxz88uzMW4BMHHGe6\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" it. The phrasing \\\"Return greeting set to hello\\\" is a\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"jNMSPCe2Cxd8\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" bit unusual. It could mean they want me\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"lP1-zAXkM8YLGkHArkPH5FUC0_7\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" to output something like \\\"greeting = hello\\\" or just say\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"bNtkYg_n0\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" hello. I'll just provide a clear\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"YlRnvO3VUyAjwlGhdjBNTzYcOg10ptgfXb\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" response.\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"gKtG9NpLmaKi2R_ThljTrHjPQ55Xm2BC8lspEu45CrPZ7jCQZ0LAN2OWt\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"greeting\\\":\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"lZYKT8qtUWTDtKiZLMr-O31-ccln2ED8Hwy-zMXmVA8cF4sjW79cIGZjd1VRvqS\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" \\\"hello\\\"}\"},\"finish_reason\":null}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"EdhKFuwmb3Xr0juLJi61T1A622TKUIpMi9bdDwve_jjEKTpAMepzLo4MoNUs1qKlxj\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"siBhBC8AJoDe5oV0bVeUZK4Otb_QbkwAmFiXnHlhYA6Skfkje6xafMf1ut65YPZ8Ho5hJHI0aAw2x_ODZ9pTmRv\"}\n\ndata: {\"id\":\"chatcmpl-ff95f45f-a49b-43a8-bf6e-75a310e34010\",\"choices\":[],\"created\":1792012154,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":{\"prompt_tokens\":50,\"completion_tokens\":105,\"total_tokens\":155,\"completion_tokens_details\":{\"reasoning_tokens\":96}},\"obfuscation\":\"WiWJbEaR5bAzaaR5_N6Op\"}\n\ndata: [DONE]\n\n",
+    "sha256": "474cfe9efb9add34c8156f738dee657a68f33eb8a991f87439f890ea65f598dd",
+    "status": 200,
     "headers": {
-      "cache-control": "no-cache",
-      "cf-cache-status": "DYNAMIC",
-      "cf-ray": "a4a990531b8ce80e-ORD",
-      "connection": "keep-alive",
-      "content-type": "text/event-stream",
-      "date": "Wed, 14 Oct 2026 21:09:13 GMT",
-      "reflection-data-retention": "standard",
-      "server": "cloudflare",
-      "strict-transport-security": "max-age=86400",
-      "transfer-encoding": "chunked",
-      "vary": "Origin",
-      "x-content-type-options": "nosniff",
-      "x-ratelimit-limit-requests": "30",
-      "x-ratelimit-limit-requests-day": "20000",
-      "x-ratelimit-limit-tokens": "2500000",
-      "x-ratelimit-limit-tokens-day": "100000000",
-      "x-ratelimit-remaining-requests": "29",
-      "x-ratelimit-remaining-requests-day": "19987",
-      "x-ratelimit-remaining-tokens": "2499895",
-      "x-ratelimit-remaining-tokens-day": "99998896",
-      "x-ratelimit-reset-requests": "2s",
-      "x-ratelimit-reset-requests-day": "10247.084s",
-      "x-ratelimit-reset-tokens": "0.003s",
-      "x-ratelimit-reset-tokens-day": "10247.084s",
-      "x-request-id": "3c597616-3f38-46ea-87b0-58df9adf9bdb"
+      "content-type": "text/event-stream"
     },
-    "status": 200
-  },
-  "streaming": true
+    "lengths": [
+      576,
+      640,
+      640,
+      320,
+      320,
+      320,
+      320,
+      320,
+      640,
+      974
+    ]
+  }
 }

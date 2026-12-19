@@ -4,6 +4,7 @@ defmodule ReqLLM.Test.ModelMatrix do
 
   Test-only module that replaces tier-based selection with explicit
   configuration and flexible environment variable patterns.
+  Defaults and wildcards omit historical models. Name their exact IDs to replay them.
 
   ## Environment Variables
 
@@ -19,6 +20,8 @@ defmodule ReqLLM.Test.ModelMatrix do
     - `"transcription"` - Speech-to-text models only
     - `"rerank"` - Reranking models only
     - `"ocr"` - OCR models only
+    - `"evaluate"` - Decision models only
+    - `"video"` - Video models only
   - `REQ_LLM_SAMPLE` - Number of models to sample per provider
   - `REQ_LLM_EXCLUDE` - Models to exclude (space or comma separated)
 
@@ -30,7 +33,7 @@ defmodule ReqLLM.Test.ModelMatrix do
 
       # Get embedding models only
       specs = ModelMatrix.selected_specs(operation: :embedding)
-      # => ["openai:text-embedding-3-small", "google:text-embedding-004", ...]
+      # => ["google:gemini-embedding-2", "openai:text-embedding-3-small", ...]
 
       # Get models for specific provider
       specs = ModelMatrix.models_for_provider(:anthropic)
@@ -38,11 +41,22 @@ defmodule ReqLLM.Test.ModelMatrix do
 
       # Get embedding models for specific provider
       specs = ModelMatrix.models_for_provider(:google, operation: :embedding)
-      # => ["google:text-embedding-004", "google:gemini-embedding-001"]
+      # => ["google:gemini-embedding-2"]
   """
 
+  alias ReqLLM.Compatibility.ScenarioCatalog
+
   @type operation ::
-          :text | :embedding | :image | :speech | :transcription | :rerank | :ocr | :all
+          :text
+          | :embedding
+          | :image
+          | :speech
+          | :transcription
+          | :rerank
+          | :ocr
+          | :evaluate
+          | :video
+          | :all
   @type opts :: [
           env: %{optional(String.t()) => String.t() | nil},
           registry: module(),
@@ -73,7 +87,7 @@ defmodule ReqLLM.Test.ModelMatrix do
 
       # Embedding models
       ModelMatrix.selected_specs(operation: :embedding)
-      # => ["openai:text-embedding-3-small", "google:text-embedding-004", ...]
+      # => ["google:gemini-embedding-2", "openai:text-embedding-3-small", ...]
 
       # Pattern-based
       ModelMatrix.selected_specs(env: %{"REQ_LLM_MODELS" => "anthropic:*"})
@@ -134,7 +148,7 @@ defmodule ReqLLM.Test.ModelMatrix do
         all_model_specs(registry)
 
       nil ->
-        default_model_specs(operation, registry)
+        default_model_specs(operation, registry) |> current_specs()
 
       pattern_str ->
         resolve_patterns(pattern_str, registry)
@@ -155,6 +169,7 @@ defmodule ReqLLM.Test.ModelMatrix do
     case String.split(pattern, ":", parts: 2) do
       [provider, "*"] ->
         expand_provider_wildcard(String.to_atom(provider), registry)
+        |> current_specs()
 
       [_provider, _model] ->
         [pattern]
@@ -177,8 +192,10 @@ defmodule ReqLLM.Test.ModelMatrix do
   end
 
   defp all_model_specs(registry) do
-    allowed_model_specs(registry)
+    allowed_model_specs(registry) |> current_specs()
   end
+
+  defp current_specs(specs), do: Enum.reject(specs, &ScenarioCatalog.historical_model?/1)
 
   defp allowed_model_specs(nil) do
     LLMDB.providers()
@@ -262,28 +279,13 @@ defmodule ReqLLM.Test.ModelMatrix do
   defp auto_pick_from_allowed(registry) do
     per_provider = Application.get_env(:req_llm, :test_sample_per_provider, 1)
 
-    resolve_allowed_specs(registry)
+    all_model_specs(registry)
     |> Enum.group_by(&extract_provider/1)
     |> Enum.flat_map(fn {_provider, specs} ->
       specs
       |> Enum.sort()
       |> Enum.take(per_provider)
     end)
-  end
-
-  defp resolve_allowed_specs(nil) do
-    allowed_model_specs(nil) |> Enum.sort()
-  end
-
-  defp resolve_allowed_specs(registry) do
-    registry.list_providers()
-    |> Enum.flat_map(fn provider ->
-      case registry.list_models(provider) do
-        {:ok, models} -> Enum.map(models, &"#{provider}:#{&1.id}")
-        {:error, _} -> []
-      end
-    end)
-    |> Enum.sort()
   end
 
   defp maybe_sample(specs, nil), do: specs

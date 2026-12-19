@@ -1,0 +1,76 @@
+{
+  "captured_at": "2026-12-19T18:04:10.549911Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.1-pro-preview",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Generate a software engineer profile"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000,
+        "responseJsonSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "age": {
+              "description": "Person's age in years",
+              "minimum": 1,
+              "type": "integer"
+            },
+            "name": {
+              "description": "Person's full name",
+              "type": "string"
+            },
+            "occupation": {
+              "description": "Person's job or profession",
+              "type": "string"
+            }
+          },
+          "propertyOrdering": [
+            "name",
+            "age",
+            "occupation"
+          ],
+          "required": [
+            "name",
+            "age"
+          ],
+          "type": "object"
+        },
+        "responseMimeType": "application/json",
+        "temperature": 0.0,
+        "thinkingConfig": {
+          "includeThoughts": false,
+          "thinkingLevel": "low"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:streamGenerateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      441,
+      391,
+      1897
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"{\\\"name\\\":\\\"Alice Smith\\\",\\\"age\\\":28,\\\"occupation\\\":\\\"Software\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 14,\"totalTokenCount\": 240,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"thoughtsTokenCount\": 220,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"F8cma836A4Wa_uMPidf3qA8\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \" Engineer\\\"}\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 16,\"totalTokenCount\": 242,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"thoughtsTokenCount\": 220,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"F8cma836A4Wa_uMPidf3qA8\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"EswICskIAVjVB3synnXY8zmT6WpBo+i2yax5NqJu34GTrMW5UNQcFJJCEMOdZ6RivILFlKfMD0I8+uG3ILydOAY0fbdq6jT5tJ/IRX3AZ7N+aWoV/WWO6/cSMgV/Uf8bdc/EA2hA+lasptL5jxYvCGp14N874QXlomhvtFxMxwsjap13FIsPXSln8W8B2ZpODvoR29bfcowBwNhWlSoSSIzKFKmVxY9hE4l3UcJYbxpofTnCMleXzF1caELS2FZuFULhy+0pqBaRRY3pF2fLXzCIJFqL5XMFuhCXCVGopzbpOfexXsLsZqwvcJyw7gKLRkTrPzSG3ejNeYCQRjnwNeRdo9FRFvfI9sdjaAsBKo4aOBSmimavBzBjbbNKhQ0l327Z7zgkzJnEvaJMjt+f7N/DF9Zn2JzOY0vjHBSZCw074fh5sdj4jiDHBC+JzWA1kR+LxjINgw5ZlHq3e+HXjQaVywiNTFJ2YsfwXNJIkxvOG8pU0CpERBv66dmlO9XqSy+dJk77HjDLS85UAlD+DE5tWpeRYI7uSg1qHAWtjKWd7h9X2OxotbaaPYy625vNCMdtRd7fFoTjhuiian6hvSSb5LzsgJflEpW3n086Dm7DGxXwMm1twHXLTXKi28+N2GmWJyLFVKc8jLverpwaHxt/IDi+wawcIMSsRVrXOhGwkTsPzDq6ZeyPaoYtHD0ulQM2o92kyIXO7uiuFXkQoSoUc3H+kysbt/qMKp7grA/HkNO7Cx00k6mc1z/kOqU/hLJf9WrSjcZsE2yJmZ71sRbmzC++QRQjg7e1Kwo7BGDUh9ANaOR+SGID6s5wDTSSDAOIkWj+zRC8j1pzlcT3wQiCPkSP6KEsyMWwII2nb11jfzbyXVp8LNt4FCM0N2DjTF15KX5E2/i0bexHsN0S5gJeXkefn8SWbIUCbXYmA3Qcb1oz6s632wkBGd/L6t8O8n6xT8yAtPsIoWVnEZWITWbsooPageub1GfCPfmjenait7xzjfTOZ6/MKd05N+LBnU8Bk11ozvvH7Bm7pnNFQgNLfebfqpREkoEPmLsv4IYkQtj3HnrnrklZYI3g3pVNSvLZCCMXTaLxfUuiLCTG7806FV/Sdm+wtG/VCoCprLxPehnvu0z1SSBMV9iViV6Rh4FyoyGbocPS7xEy/iUqoiS+C4o4hiT7EfEkTKAF3JEBGALTPOAJKY1SUFNgWdzSzCgkTikkj3r9uJ39Cf0RZ4m086YHruXFtc5SCdRDFHqdKcojr9AM8rDNJNxRaeUxXClAm3uSJJSo0Z6OAtnoKmP39ZSnwc+H9asIx3lMoV39fsgUz2SoAouK6mafwMY9JbPsyyEVMOJDKzug+fIQSndBE5U7XUzmSZtvWXRjRalRz20QBPy3r2/56v5qU0V1ymOHUVZ6KHETsV5gZSTGlZJmOOX51TjJRZ6lsP/82y4Chb0JS+4ytZ3cf4DH5kI=\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 16,\"totalTokenCount\": 242,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"thoughtsTokenCount\": 220,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"F8cma836A4Wa_uMPidf3qA8\"}\r\n\r\n",
+    "sha256": "e0b27848526949f516de1dbba526191e319d5bda9d4e0412b80e1921e9030a05",
+    "status": 200
+  },
+  "transport": "finch"
+}

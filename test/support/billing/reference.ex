@@ -37,6 +37,15 @@ defmodule ReqLLM.Test.Billing.Reference do
       %{"status" => "unknown", "reason" => Exception.message(error), "line_items" => []}
   end
 
+  def response_body(%{"format" => "reqllm-wire-2", "transport" => transport, "response" => res}) do
+    body = ReqLLM.Test.Wire.bytes!(res)
+
+    case transport do
+      "req" -> Jason.decode!(body)
+      "finch" -> body |> sse_events() |> combine_events()
+    end
+  end
+
   def response_body(%{"streaming" => false, "response" => %{"body" => body}}), do: body
 
   def response_body(%{"chunks" => chunks}) do

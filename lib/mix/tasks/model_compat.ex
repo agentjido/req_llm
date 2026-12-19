@@ -28,7 +28,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
   - Broad replay runs test active models with fixtures and complete scenario contracts
   - Broad replay skips models whose fixtures only serve focused or special-purpose tests
   - Broad replay reports models without fixtures as untested and does not run retired models
-  - Recording and exact model specs keep the full requested selection
+  - Broad replay and recording omit historical models. An exact model ID selects them explicitly.
 
   ## Usage
 
@@ -61,7 +61,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       --available        List all models from models.dev API registry (no implementation filter)
       --support-tiers    Annotate --available output with evidence-derived support tiers
       --sample           Further reduce to sample subset (see :sample_* config or fallback)
-      --type TYPE        Operation type: text, embedding, image, speech, transcription, rerank, ocr, or all
+      --type TYPE        Operation type: text, embedding, image, speech, transcription, rerank, ocr, video, evaluate, or all
       --record           Re-record fixtures (live API calls)
       --record-all       Force re-record all fixtures (ignores state)
       --update-state     Update generated compatibility state during replay checks
@@ -130,7 +130,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
   end
 
   @doc false
-  def scenarios_for_opts(opts, operation, provider) when is_atom(provider) do
+  def scenarios_for_opts(opts, _operation, provider) when is_atom(provider) do
     scenarios = csv_values(opts[:scenario])
 
     capability_scenarios =
@@ -138,10 +138,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       |> csv_values()
       |> Enum.flat_map(&capability_scenarios!(&1, provider))
 
-    operation_defaults = ScenarioCatalog.operation_defaults(operation, opts[:capability])
-
-    (scenarios ++ capability_scenarios ++ operation_defaults)
-    |> Enum.uniq()
+    Enum.uniq(scenarios ++ capability_scenarios)
   end
 
   @doc false
@@ -188,7 +185,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
         [provider, model_id] = String.split(spec, ":", parts: 2),
         has_fixtures?(provider, model_id),
         into: %{},
-        do: {spec, status}
+        do: {spec, if(ScenarioCatalog.historical_model?(spec), do: "excluded", else: status)}
   end
 
   defp run_coverage(model_spec, opts) when is_binary(model_spec) do
@@ -653,17 +650,25 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
 
   @doc false
   def coverage_specs(specs, model_spec, opts, now \\ DateTime.utc_now()) do
-    if recording?(opts) or exact_model_spec?(model_spec) do
-      specs
-    else
-      operation = parse_operation_type(opts[:type])
+    cond do
+      exact_model_spec?(model_spec) ->
+        specs
 
-      Enum.filter(specs, fn {provider, model_id} ->
-        replayable_model?(provider, model_id, now) and
-          replayable_scenarios?(provider, model_id, operation, opts)
-      end)
+      recording?(opts) ->
+        Enum.reject(specs, &historical_model?/1)
+
+      true ->
+        operation = parse_operation_type(opts[:type])
+
+        Enum.filter(specs, fn {provider, model_id} = pair ->
+          not historical_model?(pair) and replayable_model?(provider, model_id, now) and
+            replayable_scenarios?(provider, model_id, operation, opts)
+        end)
     end
   end
+
+  defp historical_model?({provider, id}),
+    do: ScenarioCatalog.historical_model?("#{provider}:#{id}")
 
   defp replayable_scenarios?(_provider, _model_id, :all, _opts), do: true
 
@@ -955,6 +960,10 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     Application.get_env(:req_llm, :sample_ocr_models, [])
   end
 
+  defp default_specs_for_operation(operation) when operation in [:evaluate, :video] do
+    Application.get_env(:req_llm, ReqLLM.ModelOperation.config_key(operation), [])
+  end
+
   defp default_specs_for_operation(:all) do
     Application.get_env(:req_llm, :sample_text_models, []) ++
       Application.get_env(:req_llm, :sample_embedding_models, []) ++
@@ -962,7 +971,8 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
       Application.get_env(:req_llm, :sample_speech_models, []) ++
       Application.get_env(:req_llm, :sample_transcription_models, []) ++
       Application.get_env(:req_llm, :sample_rerank_models, []) ++
-      Application.get_env(:req_llm, :sample_ocr_models, [])
+      Application.get_env(:req_llm, :sample_ocr_models, []) ++
+      default_specs_for_operation(:evaluate) ++ default_specs_for_operation(:video)
   end
 
   defp parse_spec_tuple(spec) when is_binary(spec) do
@@ -1066,7 +1076,17 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     cfg =
       case operation do
         operation
-        when operation in [:text, :embedding, :image, :speech, :transcription, :rerank, :ocr] ->
+        when operation in [
+               :text,
+               :embedding,
+               :image,
+               :speech,
+               :transcription,
+               :rerank,
+               :ocr,
+               :video,
+               :evaluate
+             ] ->
           Application.get_env(:req_llm, ReqLLM.ModelOperation.config_key(operation), [])
 
         :all ->
@@ -1076,6 +1096,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     sample_specs =
       if cfg == [] do
         current_candidates
+        |> Enum.reject(&historical_model?/1)
         |> Enum.group_by(fn {p, _m} -> p end)
         |> Enum.flat_map(fn {_provider, models} ->
           models

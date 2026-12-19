@@ -39,6 +39,16 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
       assert ModelCompat.scenarios_for_opts([capability: "ocr"], :ocr) == ["ocr_basic"]
     end
 
+    test "only selects supported decision inputs for each provider" do
+      assert ModelCompat.scenarios_for_opts([capability: "evaluate"], :evaluate, :openrouter) ==
+               ~w(evaluate_basic evaluate_negative evaluate_mixed)
+
+      for provider <- [:openai, :google] do
+        assert ModelCompat.scenarios_for_opts([capability: "evaluate"], :evaluate, provider) ==
+                 ~w(evaluate_basic evaluate_negative evaluate_mixed evaluate_image)
+      end
+    end
+
     test "expands provider-specific capability groups" do
       assert ModelCompat.scenarios_for_opts([capability: "grounding"], :text) == [
                "grounding_basic",
@@ -135,38 +145,68 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     end
   end
 
+  defp fixture_names!(dir, model, names) do
+    path = Path.join([dir, "test/support/fixtures", model])
+    File.mkdir_p!(path)
+    for name <- names, do: File.touch!(Path.join(path, name <> ".json"))
+  end
+
   describe "coverage_specs/3" do
+    test "excludes historical Google models from broad replay and recording" do
+      historical =
+        for id <-
+              ~w(gemini-2.0-flash gemini-2.0-flash-exp gemini-2.0-flash-lite gemini-2.5-flash gemini-2.5-pro),
+            do: {:google, id}
+
+      active = [{:google, "gemini-3.5-flash-lite"}, {:google, "gemini-pro-latest"}]
+
+      for opts <- [[], [update_state: true], [record: true], [record_all: true]] do
+        assert ModelCompat.coverage_specs(historical ++ active, "google:*", opts) == active
+        assert ModelCompat.coverage_specs(historical, "*:*", opts) == []
+      end
+
+      for {:google, id} = pair <- historical do
+        assert ModelCompat.coverage_specs([pair], "google:#{id}", []) == [pair]
+      end
+    end
+
     test "keeps non-retired models with fixtures for broad replay" do
       specs = [
-        {:google, "gemini-2.0-flash"},
-        {:google, "gemini-2.5-flash"},
+        {:google, "gemini-3.1-flash-lite-preview"},
+        {:google, "gemini-3.5-flash-lite"},
         {:google, "gemini-3.8-flash"}
       ]
 
       assert ModelCompat.coverage_specs(specs, "google:*", [], ~U[2026-10-15 00:00:00Z]) == [
-               {:google, "gemini-2.5-flash"}
+               {:google, "gemini-3.5-flash-lite"}
              ]
     end
 
-    test "broad replay excludes models starting on their retirement date" do
-      specs = [{:minimax, "MiniMax-M2.5"}, {:minimax, "MiniMax-M2.5-highspeed"}]
-      opts = [scenario: "basic"]
+    @tag :tmp_dir
+    test "broad replay excludes models starting on their retirement date", %{tmp_dir: dir} do
+      fixture_names!(dir, "minimax/minimax_m2_5", ~w(basic))
+      fixture_names!(dir, "minimax/minimax_m2_5_highspeed", ~w(basic))
 
-      assert ModelCompat.coverage_specs(
-               specs,
-               "minimax:MiniMax-M2.5*",
-               opts,
-               ~U[2026-11-17 23:59:59Z]
-             ) ==
-               specs
+      File.cd!(dir, fn ->
+        specs = [{:minimax, "MiniMax-M2.5"}, {:minimax, "MiniMax-M2.5-highspeed"}]
+        opts = [scenario: "basic"]
 
-      assert ModelCompat.coverage_specs(
-               specs,
-               "minimax:MiniMax-M2.5*",
-               opts,
-               ~U[2026-11-18 00:00:00Z]
-             ) ==
-               []
+        assert ModelCompat.coverage_specs(
+                 specs,
+                 "minimax:MiniMax-M2.5*",
+                 opts,
+                 ~U[2026-11-17 23:59:59Z]
+               ) ==
+                 specs
+
+        assert ModelCompat.coverage_specs(
+                 specs,
+                 "minimax:MiniMax-M2.5*",
+                 opts,
+                 ~U[2026-11-18 00:00:00Z]
+               ) ==
+                 []
+      end)
     end
 
     test "exact replay and both recording modes still select models past their retirement date" do
@@ -184,9 +224,9 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
       assert ModelCompat.coverage_specs(specs, "google:gemini-3.8-flash", []) == specs
     end
 
-    test "keeps all selections during recording" do
+    test "keeps other models during recording even when they lack fixtures" do
       specs = [
-        {:google, "gemini-2.0-flash"},
+        {:google, "gemini-3.5-flash-lite"},
         {:google, "gemini-3.8-flash"}
       ]
 
@@ -196,7 +236,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     test "skips models whose fixtures cover no complete scenario contract" do
       specs = [
         {:openai, "gpt-4o-mini"},
-        {:openai, "gpt-6-luna"}
+        {:openai, "text-embedding-3-small"}
       ]
 
       assert ModelCompat.coverage_specs(specs, "openai:*", []) == [{:openai, "gpt-4o-mini"}]
@@ -206,34 +246,72 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
 
     test "filters broad replay when state updates are enabled" do
       specs = [
-        {:google, "gemini-2.5-flash"},
+        {:google, "gemini-3.5-flash-lite"},
         {:google, "gemini-3.8-flash"}
       ]
 
       now = ~U[2026-10-15 00:00:00Z]
 
       assert ModelCompat.coverage_specs(specs, "google:*", [update_state: true], now) == [
-               {:google, "gemini-2.5-flash"}
+               {:google, "gemini-3.5-flash-lite"}
              ]
     end
   end
 
   describe "available_scenarios_for/3" do
-    test "returns only scenarios with complete fixture contracts" do
-      scenarios =
-        ModelCompat.available_scenarios_for(:google, "gemini-pro-latest", :text)
+    test "all three Gemini Pro routes have complete text recordings" do
+      expected = ~w(
+        basic usage token_limit context_append streaming
+        tool_none tool_multi tool_round_trip object_basic object_streaming reasoning
+      )
 
-      assert scenarios == ["basic", "usage", "token_limit", "context_append", "streaming"]
-      refute "object_basic" in scenarios
-      refute "reasoning" in scenarios
+      for model <- ~w(gemini-pro-latest gemini-3.1-pro-preview gemini-3.1-pro-preview-customtools) do
+        assert ModelCompat.available_scenarios_for(:google, model, :text) == expected
+      end
+    end
+
+    @tag :tmp_dir
+    test "returns only scenarios with complete fixture contracts", %{tmp_dir: dir} do
+      fixture_names!(
+        dir,
+        "google/gemini_2_0_flash_exp",
+        ~w(basic usage streaming no_tool multi_tool reasoning_basic context_append_1)
+      )
+
+      File.cd!(dir, fn ->
+        scenarios =
+          ModelCompat.available_scenarios_for(:google, "gemini-2.0-flash-exp", :text)
+
+        assert scenarios == ~w(basic usage streaming tool_none tool_multi)
+        refute "object_basic" in scenarios
+        refute "reasoning" in scenarios
+      end)
     end
 
     test "returns no scenarios for models with only special-purpose fixtures" do
-      assert ModelCompat.available_scenarios_for(:openai, "gpt-6-luna", :text) == []
+      assert ModelCompat.available_scenarios_for(:openai, "text-embedding-3-small", :text) == []
+
+      assert "embed_basic" in ModelCompat.available_scenarios_for(
+               :openai,
+               "text-embedding-3-small",
+               :embedding
+             )
     end
   end
 
   describe "missing_replay_scenarios/3" do
+    test "keeps rejected recordings out of compatibility results" do
+      assert ModelCompat.missing_replay_scenarios(:google, "gemini-2.0-flash-exp", [
+               "basic",
+               "token_limit"
+             ]) == ["basic", "token_limit"]
+
+      assert ModelCompat.missing_replay_scenarios(:openai, "gpt-4o-mini", [
+               "basic",
+               "token_limit"
+             ]) == ["token_limit"]
+    end
+
     test "rejects a scenario whose fixture contract belongs to a different StepFun model" do
       assert ModelCompat.missing_replay_scenarios(
                :stepfun_ai,
@@ -250,10 +328,10 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
     test "reports a planning failure without running the suite" do
       {result, output} =
         ExUnit.CaptureIO.with_io(fn ->
-          ModelCompat.no_replay_scenarios_result(:openai, "gpt-6-luna", :text)
+          ModelCompat.no_replay_scenarios_result(:openai, "text-embedding-3-small", :text)
         end)
 
-      assert output =~ "Skipping openai:gpt-6-luna (text)"
+      assert output =~ "Skipping openai:text-embedding-3-small (text)"
 
       assert result.status == :fail
       assert result.total == 0
@@ -479,28 +557,41 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
       refute output =~ "Coverage:"
     end
 
+    test "historical fixtures cannot inflate active coverage or hide a failed explicit check" do
+      models = [{:google, "gemini-2.5-pro"}, {:google, "gemini-pro-latest"}]
+      statuses = %{"google:gemini-2.5-pro" => "pass"}
+      results = [result(:google, "gemini-2.5-pro", :fail, error: "missing turn")]
+
+      output =
+        capture_io(fn -> assert Report.enhanced(models, results, statuses, 0, @now) == :error end)
+
+      assert output =~ ~r/HISTORICAL \(1\).*gemini-2\.5-pro.*missing turn/s
+      assert output =~ "Summary: 0/1 active models tested"
+      assert output =~ "Overall Coverage: 0/1 active models passing"
+    end
+
     test "an explicit run takes precedence over saved passes and excludes retired models from totals" do
       models = [
-        {:google, "gemini-2.0-flash"},
-        {:google, "gemini-2.5-flash"},
+        {:google, "gemini-3.1-flash-lite-preview"},
+        {:google, "gemini-2.5-flash-lite"},
         {:openai, "gpt-4o-mini"},
         {:openai, "missing"}
       ]
 
       results = [
-        result(:google, "gemini-2.0-flash", :pass),
-        result(:google, "gemini-2.5-flash", :fail, error: "wrong usage"),
+        result(:google, "gemini-3.1-flash-lite-preview", :pass),
+        result(:google, "gemini-2.5-flash-lite", :fail, error: "wrong usage"),
         result(:openai, "gpt-4o-mini", :pass, fixtures: ["basic"], last_checked: "2026-10-14")
       ]
 
       output =
         capture_io(fn ->
-          statuses = %{"google:gemini-2.5-flash" => "pass"}
+          statuses = %{"google:gemini-2.5-flash-lite" => "pass"}
           assert Report.enhanced(models, results, statuses, 500, @now) == :error
         end)
 
-      assert output =~ ~r/FAILING FIXTURES \(1\).*gemini-2\.5-flash.*wrong usage/s
-      assert output =~ ~r/RETIRED \(1\).*gemini-2\.0-flash/s
+      assert output =~ ~r/FAILING FIXTURES \(1\).*gemini-2\.5-flash-lite.*wrong usage/s
+      assert output =~ ~r/RETIRED \(1\).*gemini-3\.1-flash-lite-preview/s
       assert output =~ ~r/UNTESTED \(1\).*missing/s
       assert output =~ "fixtures: 1 (basic) | last tested: 2026-10-14"
       assert output =~ "Overall Coverage: 1/3 active models passing (33.3%)"

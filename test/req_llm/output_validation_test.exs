@@ -349,11 +349,11 @@ defmodule ReqLLM.OutputValidationTest do
       output =
         Output.object(
           [
-            name: [type: :string, required: true],
-            age: [type: :pos_integer, required: true],
-            occupation: [type: :string, required: true]
+            name: [type: :string, required: true, doc: "Person's full name"],
+            age: [type: :pos_integer, required: true, doc: "Person's age in years"],
+            occupation: [type: :string, required: true, doc: "Person's job or profession"]
           ],
-          name: "person"
+          name: "output_schema"
         )
 
       assert {:ok, stream_response} =
@@ -362,7 +362,7 @@ defmodule ReqLLM.OutputValidationTest do
                  "Generate a software engineer profile",
                  output: output,
                  output_validation: :strict,
-                 max_tokens: 500,
+                 max_tokens: ReqLLM.Test.Helpers.token_budget_for("openai:gpt-4o-mini"),
                  fixture: "object_streaming"
                )
 

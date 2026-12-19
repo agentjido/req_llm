@@ -1,7 +1,7 @@
 defmodule Mix.Tasks.ReqLlm.ModelCompat.Report do
   @moduledoc false
 
-  alias ReqLLM.Compatibility.Evidence
+  alias ReqLLM.Compatibility.{Evidence, ScenarioCatalog}
 
   @typep statuses :: %{optional(String.t()) => String.t()}
   @typep model_key :: {atom(), String.t()}
@@ -127,6 +127,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat.Report do
 
         group =
           cond do
+            ScenarioCatalog.historical_model?(spec) -> :historical
             model && LLMDB.Model.retired?(model, now) -> :retired
             result && result.status == :pass -> :passing
             result -> :failing
@@ -144,7 +145,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat.Report do
 
     active =
       rows
-      |> Enum.reject(&(&1.group == :retired))
+      |> Enum.filter(&active?/1)
       |> MapSet.new(&{&1.provider, &1.id})
 
     passing =
@@ -167,6 +168,8 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat.Report do
     outcome(results)
   end
 
+  defp active?(row), do: row.group not in [:historical, :retired]
+
   defp print_provider(provider, entries, now) do
     Mix.shell().info(
       IO.ANSI.cyan() <>
@@ -184,6 +187,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat.Report do
           passing: "PASSING FIXTURES",
           failing: "FAILING FIXTURES",
           untested: "UNTESTED",
+          historical: "HISTORICAL",
           retired: "RETIRED"
         ],
         rows = Map.get(groups, group, []),
@@ -198,7 +202,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat.Report do
       Mix.shell().info("")
     end
 
-    active = length(entries) - length(Map.get(groups, :retired, []))
+    active = Enum.count(entries, &active?/1)
     passing = length(Map.get(groups, :passing, []))
 
     if active > 0 do
@@ -212,6 +216,8 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat.Report do
     Mix.shell().info("")
   end
 
+  defp marker(:historical, nil), do: {"○", IO.ANSI.faint()}
+  defp marker(:historical, result), do: marker(:retired, result)
   defp marker(:retired, %{status: :pass}), do: marker(:passing, nil)
   defp marker(:retired, %{status: :fail}), do: marker(:failing, nil)
   defp marker(:retired, _), do: {"❌", IO.ANSI.faint()}

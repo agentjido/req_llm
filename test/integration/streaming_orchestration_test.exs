@@ -141,6 +141,7 @@ defmodule ReqLLM.Integration.StreamingOrchestrationTest do
           ReqLLM.Providers.OpenRouter,
           model,
           Context.new([Context.user("Hello")]),
+          max_tokens: 512,
           fixture: "streaming"
         )
 
@@ -165,6 +166,7 @@ defmodule ReqLLM.Integration.StreamingOrchestrationTest do
           ReqLLM.Providers.OpenRouter,
           model,
           Context.new([Context.user("Hello")]),
+          max_tokens: 512,
           fixture: "streaming",
           completion_cleanup_after: 20
         )
@@ -185,6 +187,7 @@ defmodule ReqLLM.Integration.StreamingOrchestrationTest do
           ReqLLM.Providers.OpenRouter,
           model,
           Context.new([Context.user("Hello")]),
+          max_tokens: 512,
           fixture: "streaming",
           completion_cleanup_after: 1_000
         )
@@ -210,6 +213,7 @@ defmodule ReqLLM.Integration.StreamingOrchestrationTest do
           ReqLLM.Providers.OpenRouter,
           model,
           Context.new([Context.user("Hello")]),
+          max_tokens: 512,
           fixture: "streaming"
         )
 
@@ -229,6 +233,7 @@ defmodule ReqLLM.Integration.StreamingOrchestrationTest do
           ReqLLM.Providers.OpenRouter,
           model,
           Context.new([Context.user("Hello")]),
+          max_tokens: 512,
           fixture: "streaming"
         )
 

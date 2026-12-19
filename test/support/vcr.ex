@@ -231,8 +231,33 @@ defmodule ReqLLM.Test.VCR do
   """
   @spec replay_into_stream_server(Path.t(), pid()) :: {:ok, pid()}
   def replay_into_stream_server(path, stream_server_pid) do
-    transcript = load!(path)
+    feed(load!(path), stream_server_pid)
+  end
 
+  @doc false
+  def replay_into_stream_server(path, pid, model, build) do
+    case load(path) do
+      {:ok, transcript} ->
+        with :ok <- verify_stream(transcript, model, build) do
+          {:ok, task} = feed(transcript, pid)
+          {:ok, task, Map.get(transcript.request, :canonical_json, %{})}
+        end
+
+      {:error, _reason} ->
+        {:error, :invalid_fixture}
+    end
+  end
+
+  defp verify_stream(%{response_meta: %{wire: true}} = transcript, model, build) do
+    with {:ok, finch, context, _} <- build.() do
+      req = ReqLLM.Test.Wire.request(context.method, context.url, finch.headers, finch.body)
+      ReqLLM.Test.Wire.verify(transcript, LLMDB.Model.spec(model), req, true)
+    end
+  end
+
+  defp verify_stream(_transcript, _model, _build), do: :ok
+
+  defp feed(transcript, stream_server_pid) do
     task =
       Task.async(fn ->
         feed_transcript_to_server(stream_server_pid, transcript)

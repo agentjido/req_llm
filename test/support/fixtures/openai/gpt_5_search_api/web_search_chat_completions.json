@@ -1,0 +1,36 @@
+{
+  "captured_at": "2026-12-19T18:46:06.210984Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-5-search-api",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "messages": [
+        {
+          "content": "Use web search to find one recent AI model announcement and cite the source.",
+          "role": "user"
+        }
+      ],
+      "model": "gpt-5-search-api",
+      "stream": false,
+      "web_search_options": {}
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1709
+    ],
+    "raw": "{\n  \"id\": \"chatcmpl-119eae6d-8dd6-4503-9c28-a6cd55a8f01c\",\n  \"object\": \"chat.completion\",\n  \"created\": 1797705966,\n  \"model\": \"gpt-5-search-api-2025-10-14\",\n  \"choices\": [\n    {\n      \"index\": 0,\n      \"message\": {\n        \"role\": \"assistant\",\n        \"content\": \"Here’s one recent AI model announcement:\\n\\nOpenAI introduced **GPT-Live-1.2**, a model that enables full-duplex video during voice conversations. Key features include: responding to video input while speaking, better understanding of verbal instructions in noisy settings or when multiple people are talking, and enhanced accuracy over previous audio-processing algorithms. The model is available via both ChatGPT and OpenAI’s API. ([siliconangle.com](https://siliconangle.com/2026/12/18/google-openai-and-meta-release-new-ai-models/?utm_source=openai))\",\n        \"refusal\": null,\n        \"annotations\": [\n          {\n            \"type\": \"url_citation\",\n            \"url_citation\": {\n              \"end_index\": 552,\n              \"start_index\": 431,\n              \"title\": \"Google, OpenAI and Meta release new AI models - SiliconANGLE\",\n              \"url\": \"https://siliconangle.com/2026/12/18/google-openai-and-meta-release-new-ai-models/?utm_source=openai\"\n            }\n          }\n        ]\n      },\n      \"finish_reason\": \"stop\"\n    }\n  ],\n  \"usage\": {\n    \"prompt_tokens\": 16713,\n    \"completion_tokens\": 118,\n    \"total_tokens\": 16831,\n    \"prompt_tokens_details\": {\n      \"cached_tokens\": 0,\n      \"audio_tokens\": 0\n    },\n    \"completion_tokens_details\": {\n      \"reasoning_tokens\": 0,\n      \"audio_tokens\": 0,\n      \"accepted_prediction_tokens\": 0,\n      \"rejected_prediction_tokens\": 0\n    }\n  },\n  \"system_fingerprint\": null\n}\n",
+    "sha256": "6c2e25c39b8c699d46c9193f97308b49d5bfc1c60b5434586268399ce12ebbf9",
+    "status": 200
+  },
+  "transport": "req"
+}

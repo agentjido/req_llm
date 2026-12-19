@@ -1,31 +1,11 @@
 {
-  "captured_at": "2026-10-14T21:09:18.256739Z",
-  "chunks": [
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLTNkNzllZDQxLWNhYWUtNDZmZS1hZDI3LWVkZTgzMDEyYjllOSIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyb2xlIjoiYXNzaXN0YW50In0sImZpbmlzaF9yZWFzb24iOm51bGx9XSwiY3JlYXRlZCI6MTc5MjAxMjE1OSwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJ1c2FnZSI6bnVsbCwib2JmdXNjYXRpb24iOiIxMnVvQld0In0KCmRhdGE6IHsiaWQiOiJjaGF0Y21wbC0zZDc5ZWQ0MS1jYWFlLTQ2ZmUtYWQyNy1lZGU4MzAxMmI5ZTkiLCJjaG9pY2VzIjpbeyJpbmRleCI6MCwiZGVsdGEiOnsicmVhc29uaW5nX2NvbnRlbnQiOiJUaGUifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dLCJjcmVhdGVkIjoxNzkyMDEyMTU5LCJtb2RlbCI6IkJlYW0tMS4wLTUwMUItQTIzQiIsIm9iamVjdCI6ImNoYXQuY29tcGxldGlvbi5jaHVuayIsInVzYWdlIjpudWxsLCJvYmZ1c2NhdGlvbiI6ImRWbjJEM1piY3VGTVpLX2hfVnFrZ0tnNXBidjNXRzBpN0hkdnZmZW9GMWJ4VFYxaXYwSFh1SEFLUnhRNWdKbFMifQoK"
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLTNkNzllZDQxLWNhYWUtNDZmZS1hZDI3LWVkZTgzMDEyYjllOSIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiB1c2VyIGFza3MifSwiZmluaXNoX3JlYXNvbiI6bnVsbH1dLCJjcmVhdGVkIjoxNzkyMDEyMTU5LCJtb2RlbCI6IkJlYW0tMS4wLTUwMUItQTIzQiIsIm9iamVjdCI6ImNoYXQuY29tcGxldGlvbi5jaHVuayIsInVzYWdlIjpudWxsLCJvYmZ1c2NhdGlvbiI6InFtRl96YU4xb0JCcWhSc1NzNjlnTUd6dGQxQ0RwaVBPZlFBM0lPZUkxYThNZDNlRjZXNzFQa1pKWiJ9Cgo="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLTNkNzllZDQxLWNhYWUtNDZmZS1hZDI3LWVkZTgzMDEyYjllOSIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiBcIldoYXQgaXMgMyArIDU/IEFuc3dlciB3aXRoIG9uZSBudW1iZXIuXCIgVGhpcyBpcyJ9LCJmaW5pc2hfcmVhc29uIjpudWxsfV0sImNyZWF0ZWQiOjE3OTIwMTIxNTksIm1vZGVsIjoiQmVhbS0xLjAtNTAxQi1BMjNCIiwib2JqZWN0IjoiY2hhdC5jb21wbGV0aW9uLmNodW5rIiwidXNhZ2UiOm51bGwsIm9iZnVzY2F0aW9uIjoicTQzRGtZb290SDNHMmN0cyJ9Cgo="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLTNkNzllZDQxLWNhYWUtNDZmZS1hZDI3LWVkZTgzMDEyYjllOSIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiBzaW1wbGUgYXJpdGhtZXRpYy4gMys1PTguIE5lZWQgdG8gYW5zd2VyIHdpdGggb25lIG51bWJlci4gU2hvdWxkIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XSwiY3JlYXRlZCI6MTc5MjAxMjE1OSwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJ1c2FnZSI6bnVsbCwib2JmdXNjYXRpb24iOiJIRCJ9Cgo="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLTNkNzllZDQxLWNhYWUtNDZmZS1hZDI3LWVkZTgzMDEyYjllOSIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJyZWFzb25pbmdfY29udGVudCI6IiBiZSBqdXN0IFwiOFwiLiBFbnN1cmUgbm8gZXh0cmEuIn0sImZpbmlzaF9yZWFzb24iOm51bGx9XSwiY3JlYXRlZCI6MTc5MjAxMjE1OSwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJ1c2FnZSI6bnVsbCwib2JmdXNjYXRpb24iOiJWZGg0bG1QTVFqVm90YmtLemRMaEhoZlNpUVNFRG9Ec0hnNCJ9Cgo="
-    },
-    {
-      "b64": "ZGF0YTogeyJpZCI6ImNoYXRjbXBsLTNkNzllZDQxLWNhYWUtNDZmZS1hZDI3LWVkZTgzMDEyYjllOSIsImNob2ljZXMiOlt7ImluZGV4IjowLCJkZWx0YSI6eyJjb250ZW50IjoiOCJ9LCJmaW5pc2hfcmVhc29uIjpudWxsfV0sImNyZWF0ZWQiOjE3OTIwMTIxNTksIm1vZGVsIjoiQmVhbS0xLjAtNTAxQi1BMjNCIiwib2JqZWN0IjoiY2hhdC5jb21wbGV0aW9uLmNodW5rIiwidXNhZ2UiOm51bGwsIm9iZnVzY2F0aW9uIjoiZEk2YjdESENHcHh4dGl0OWlNRXAyU1QxaVBVUF91ZGliTldxalpHWTJjc0I2Mm9WcnBtNU1WenZPRkt2N2R1cW1YTVRNZWYzdTB5eCJ9CgpkYXRhOiB7ImlkIjoiY2hhdGNtcGwtM2Q3OWVkNDEtY2FhZS00NmZlLWFkMjctZWRlODMwMTJiOWU5IiwiY2hvaWNlcyI6W3siaW5kZXgiOjAsImRlbHRhIjp7fSwiZmluaXNoX3JlYXNvbiI6InN0b3AifV0sImNyZWF0ZWQiOjE3OTIwMTIxNTksIm1vZGVsIjoiQmVhbS0xLjAtNTAxQi1BMjNCIiwib2JqZWN0IjoiY2hhdC5jb21wbGV0aW9uLmNodW5rIiwidXNhZ2UiOm51bGwsIm9iZnVzY2F0aW9uIjoiRHN1NzhEbFk3M2k4OXVjM05JUUF4QnVCdlMwakRQS253ZUJDX0RYVmt0SFFHZDFyUE1VblJGWG1TOFd1U29oQTJsWVUtcGdhcjY4SjdiNlNEa1EyYkdmIn0KCmRhdGE6IHsiaWQiOiJjaGF0Y21wbC0zZDc5ZWQ0MS1jYWFlLTQ2ZmUtYWQyNy1lZGU4MzAxMmI5ZTkiLCJjaG9pY2VzIjpbXSwiY3JlYXRlZCI6MTc5MjAxMjE1OSwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJvYmplY3QiOiJjaGF0LmNvbXBsZXRpb24uY2h1bmsiLCJ1c2FnZSI6eyJwcm9tcHRfdG9rZW5zIjo1NywiY29tcGxldGlvbl90b2tlbnMiOjU3LCJ0b3RhbF90b2tlbnMiOjExNCwiY29tcGxldGlvbl90b2tlbnNfZGV0YWlscyI6eyJyZWFzb25pbmdfdG9rZW5zIjo0OH19LCJvYmZ1c2NhdGlvbiI6InBhOWNqS0JhYmQybE5fSVhKX0h5bW0ifQoKZGF0YTogW0RPTkVdCgo="
-    }
-  ],
-  "model_spec": "reflection:Beam-1.0-501B-A23B",
+  "format": "reqllm-wire-2",
   "provider": "reflection",
+  "model_spec": "reflection:Beam-1.0-501B-A23B",
+  "captured_at": "2026-10-14T21:09:18.256739Z",
+  "transport": "finch",
+  "source": "archived_chunks",
   "request": {
-    "body": {
-      "b64": "eyJtYXhfY29tcGxldGlvbl90b2tlbnMiOjIwNDgsIm1lc3NhZ2VzIjpbeyJjb250ZW50IjoiV2hhdCBpcyAzICsgNT8gQW5zd2VyIHdpdGggb25lIG51bWJlci4iLCJyb2xlIjoidXNlciJ9XSwibW9kZWwiOiJCZWFtLTEuMC01MDFCLUEyM0IiLCJyZWFzb25pbmdfZWZmb3J0IjoibG93Iiwic3RyZWFtIjp0cnVlLCJzdHJlYW1fb3B0aW9ucyI6eyJpbmNsdWRlX3VzYWdlIjp0cnVlfX0="
-    },
     "canonical_json": {
       "max_completion_tokens": 2048,
       "messages": [
@@ -42,43 +22,25 @@
       }
     },
     "headers": {
-      "accept": "text/event-stream",
-      "authorization": "[REDACTED:authorization]",
       "content-type": "application/json"
     },
     "method": "POST",
     "url": "https://api.reflection.ai/openai/v1/chat/completions"
   },
   "response": {
-    "body": null,
+    "raw": "data: {\"id\":\"chatcmpl-3d79ed41-caae-46fe-ad27-ede83012b9e9\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"finish_reason\":null}],\"created\":1792012159,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"12uoBWt\"}\n\ndata: {\"id\":\"chatcmpl-3d79ed41-caae-46fe-ad27-ede83012b9e9\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"The\"},\"finish_reason\":null}],\"created\":1792012159,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"dVn2D3ZbcuFMZK_h_VqkgKg5pbv3WG0i7HdvvfeoF1bxTV1iv0HXuHAKRxQ5gJlS\"}\n\ndata: {\"id\":\"chatcmpl-3d79ed41-caae-46fe-ad27-ede83012b9e9\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" user asks\"},\"finish_reason\":null}],\"created\":1792012159,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"qmF_zaN1oBBqhRsSs69gMGztd1CDpiPOfQA3IOeI1a8Md3eF6W71PkZJZ\"}\n\ndata: {\"id\":\"chatcmpl-3d79ed41-caae-46fe-ad27-ede83012b9e9\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" \\\"What is 3 + 5? Answer with one number.\\\" This is\"},\"finish_reason\":null}],\"created\":1792012159,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"q43DkYootH3G2cts\"}\n\ndata: {\"id\":\"chatcmpl-3d79ed41-caae-46fe-ad27-ede83012b9e9\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" simple arithmetic. 3+5=8. Need to answer with one number. Should\"},\"finish_reason\":null}],\"created\":1792012159,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"HD\"}\n\ndata: {\"id\":\"chatcmpl-3d79ed41-caae-46fe-ad27-ede83012b9e9\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\" be just \\\"8\\\". Ensure no extra.\"},\"finish_reason\":null}],\"created\":1792012159,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"Vdh4lmPMQjVotbkKzdLhHhfSiQSEDoDsHg4\"}\n\ndata: {\"id\":\"chatcmpl-3d79ed41-caae-46fe-ad27-ede83012b9e9\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"8\"},\"finish_reason\":null}],\"created\":1792012159,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"dI6b7DHCGpxxtit9iMEp2ST1iPUP_udibNWqjZGY2csB62oVrpm5MVzvOFKv7duqmXMTMef3u0yx\"}\n\ndata: {\"id\":\"chatcmpl-3d79ed41-caae-46fe-ad27-ede83012b9e9\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"created\":1792012159,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":null,\"obfuscation\":\"Dsu78DlY73i89uc3NIQAxBuBvS0jDPKnweBC_DXVktHQGd1rPMUnRFXmS8WuSohA2lYU-pgar68J7b6SDkQ2bGf\"}\n\ndata: {\"id\":\"chatcmpl-3d79ed41-caae-46fe-ad27-ede83012b9e9\",\"choices\":[],\"created\":1792012159,\"model\":\"Beam-1.0-501B-A23B\",\"object\":\"chat.completion.chunk\",\"usage\":{\"prompt_tokens\":57,\"completion_tokens\":57,\"total_tokens\":114,\"completion_tokens_details\":{\"reasoning_tokens\":48}},\"obfuscation\":\"pa9cjKBabd2lN_IXJ_Hymm\"}\n\ndata: [DONE]\n\n",
+    "sha256": "1655238d7c4ffd5f7180323170c5e207ce1133c24a4986797a3947fa4e314545",
+    "status": 200,
     "headers": {
-      "cache-control": "no-cache",
-      "cf-cache-status": "DYNAMIC",
-      "cf-ray": "a4a990730c95ae82-ORD",
-      "connection": "keep-alive",
-      "content-type": "text/event-stream",
-      "date": "Wed, 14 Oct 2026 21:09:18 GMT",
-      "reflection-data-retention": "standard",
-      "server": "cloudflare",
-      "strict-transport-security": "max-age=86400",
-      "transfer-encoding": "chunked",
-      "vary": "Origin",
-      "x-content-type-options": "nosniff",
-      "x-ratelimit-limit-requests": "30",
-      "x-ratelimit-limit-requests-day": "20000",
-      "x-ratelimit-limit-tokens": "2500000",
-      "x-ratelimit-limit-tokens-day": "100000000",
-      "x-ratelimit-remaining-requests": "22",
-      "x-ratelimit-remaining-requests-day": "19978",
-      "x-ratelimit-remaining-tokens": "2499945",
-      "x-ratelimit-remaining-tokens-day": "99997671",
-      "x-ratelimit-reset-requests": "14.933s",
-      "x-ratelimit-reset-requests-day": "10242.016s",
-      "x-ratelimit-reset-tokens": "0.002s",
-      "x-ratelimit-reset-tokens-day": "10242.016s",
-      "x-request-id": "d3108ee3-0501-45ce-a0f6-f68acad3b8e0"
+      "content-type": "text/event-stream"
     },
-    "status": 200
-  },
-  "streaming": true
+    "lengths": [
+      576,
+      320,
+      320,
+      320,
+      320,
+      974
+    ]
+  }
 }

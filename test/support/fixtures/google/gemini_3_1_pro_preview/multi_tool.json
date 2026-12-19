@@ -1,10 +1,11 @@
 {
-  "model_spec": "google:gemini-3.1-pro-preview",
+  "format": "reqllm-wire-2",
   "provider": "google",
+  "model_spec": "google:gemini-3.1-pro-preview",
+  "captured_at": "2026-05-29T22:23:09Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJXaGF0J3MgdGhlIHdlYXRoZXIgbGlrZSBpbiBQYXJpcywgRnJhbmNlPyJ9XSwicm9sZSI6InVzZXIifV0sImdlbmVyYXRpb25Db25maWciOnsibWF4T3V0cHV0VG9rZW5zIjoxMzEwNiwidGVtcGVyYXR1cmUiOjAuMCwidGhpbmtpbmdDb25maWciOnsiaW5jbHVkZVRob3VnaHRzIjp0cnVlLCJ0aGlua2luZ0xldmVsIjoibG93In19LCJ0b29scyI6W3siZnVuY3Rpb25EZWNsYXJhdGlvbnMiOlt7ImRlc2NyaXB0aW9uIjoiR2V0IGN1cnJlbnQgd2VhdGhlciBpbmZvcm1hdGlvbiBmb3IgYSBsb2NhdGlvbiIsIm5hbWUiOiJnZXRfd2VhdGhlciIsInBhcmFtZXRlcnNKc29uU2NoZW1hIjp7InByb3BlcnRpZXMiOnsibG9jYXRpb24iOnsidHlwZSI6InN0cmluZyJ9LCJ1bml0Ijp7ImVudW0iOlsiY2Vsc2l1cyIsImZhaHJlbmhlaXQiXSwidHlwZSI6InN0cmluZyJ9fSwicHJvcGVydHlPcmRlcmluZyI6WyJsb2NhdGlvbiIsInVuaXQiXSwicmVxdWlyZWQiOlsibG9jYXRpb24iXSwidHlwZSI6Im9iamVjdCJ9fSx7ImRlc2NyaXB0aW9uIjoiVGVsbCBhIGZ1bm55IGpva2UiLCJuYW1lIjoidGVsbF9qb2tlIiwicGFyYW1ldGVyc0pzb25TY2hlbWEiOnsicHJvcGVydGllcyI6eyJ0b3BpYyI6eyJkZXNjcmlwdGlvbiI6IlRvcGljIGZvciB0aGUgam9rZSIsInR5cGUiOiJzdHJpbmcifX0sInByb3BlcnR5T3JkZXJpbmciOlsidG9waWMiXSwidHlwZSI6Im9iamVjdCJ9fSx7ImRlc2NyaXB0aW9uIjoiR2V0IHRoZSBjdXJyZW50IHRpbWUiLCJuYW1lIjoiZ2V0X3RpbWUiLCJwYXJhbWV0ZXJzSnNvblNjaGVtYSI6eyJwcm9wZXJ0aWVzIjp7fSwidHlwZSI6Im9iamVjdCJ9fV19XX0="
-    },
     "canonical_json": {
       "contents": [
         {
@@ -82,104 +83,20 @@
       ]
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "**My Approach to the Paris Weather Inquiry**\n\nOkay, so the user wants the current weather in Paris, France. Simple enough. My first thought is: I need to tap into the right tool for the job. The `get_weather` tool is clearly the one designed to retrieve weather information based on location, so that's where I need to focus. Now, to use that tool, I have to figure out what parameters are required. The request is quite straightforward; I need to provide the location. It seems like the obvious choice is to specify `location` as \"Paris, France\". Temperature units haven't been requested, so I'll leave that unspecified since the system will likely default to Celsius, which is standard for France anyway. Finally, I'll package it all into a clean tool call: `get_weather(location=\"Paris, France\")`. Done.\n\n\n",
-                "thought": true
-              },
-              {
-                "functionCall": {
-                  "args": {
-                    "location": "Paris, France"
-                  },
-                  "id": "iiulsdwe",
-                  "name": "get_weather"
-                },
-                "thoughtSignature": "Ev0ECvoEAQw51sfK7af1vDORUczsALuMBK8OwrM5ZggiL5YerAwl5gQDZxJn11kljZzuEPZwhHUmhQ8j0sdqxXYHB5Gj0+bzHYORyN4qwtqxY7aqlF/D2jfKGtQoeE06tF8rp+a+HvlDje+tI6GU4byPb3TgRtB2zZVfKGrLxyT8OpopbMrS5GKQgUc85ChBPzhIH0/u5HcY0n9OvA+jb5ob/GPjA33uAZ3FtqmeqPneqlMlZA+qvcKUCPLVBXdpYlRHREBfrote0we2RGVpDB2WtQsN8UG+gcm85Fu4zGF6W8AQtC8JE1wyIS2K0VapixcjTR7+ZixpHZRPdglFyKx92ELXgzvVVbO6g9WmP3obbegekKuO19hYKchTWwPqV18qsM89J3SXGIiUtyGuCj8IYcBc4t5CUGDSc6oyVyUhfk74E1ehDJVvfye2qkmN3QN2UBnSslDzkmLV+JlNkXHXzUbSaT4OBflKdUHWsMHiNVk37gR8Dc0zBC8kMseQgfS4u7/195aiy5W9llPYJICCz2qsMOjDJuJ/e7+RAJXPDiGqt79LO6bTxtPJeg46g39vsCWgGF40q6irFP94j/EVG75OFuQxd6GP6E2QuU6W3+JmsA+Cv50KBqk40DDFquSQm1lK9MqDMzbsxsDfDdPviel7DUCF2GWKbHjklopSf0O2VfWrco177AjHogi7MlfgLa9/jfmbhsRKK1R0mJcwPkwSPt1LBtcfOIgmGvRliv6AYbjbSCUBbDePTTA7CsvvNJLku6780Gvwuq7YiCSXhL3OW1nD4HE6SmFUv53RMp1MRrRlIZ8dGdalMiz25/mRHM5fTM3P6GwAgSrdpw=="
-              }
-            ],
-            "role": "model"
-          },
-          "finishMessage": "Model generated function call(s).",
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3.1-pro-preview",
-      "responseId": "yhEaaouMLuia9MoPtZmF6QI",
-      "usageMetadata": {
-        "candidatesTokenCount": 18,
-        "promptTokenCount": 145,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 145
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 147,
-        "totalTokenCount": 310
-      }
-    },
+    "raw": "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"**My Approach to the Paris Weather Inquiry**\\n\\nOkay, so the user wants the current weather in Paris, France. Simple enough. My first thought is: I need to tap into the right tool for the job. The `get_weather` tool is clearly the one designed to retrieve weather information based on location, so that's where I need to focus. Now, to use that tool, I have to figure out what parameters are required. The request is quite straightforward; I need to provide the location. It seems like the obvious choice is to specify `location` as \\\"Paris, France\\\". Temperature units haven't been requested, so I'll leave that unspecified since the system will likely default to Celsius, which is standard for France anyway. Finally, I'll package it all into a clean tool call: `get_weather(location=\\\"Paris, France\\\")`. Done.\\n\\n\\n\",\"thought\":true},{\"functionCall\":{\"args\":{\"location\":\"Paris, France\"},\"id\":\"iiulsdwe\",\"name\":\"get_weather\"},\"thoughtSignature\":\"Ev0ECvoEAQw51sfK7af1vDORUczsALuMBK8OwrM5ZggiL5YerAwl5gQDZxJn11kljZzuEPZwhHUmhQ8j0sdqxXYHB5Gj0+bzHYORyN4qwtqxY7aqlF/D2jfKGtQoeE06tF8rp+a+HvlDje+tI6GU4byPb3TgRtB2zZVfKGrLxyT8OpopbMrS5GKQgUc85ChBPzhIH0/u5HcY0n9OvA+jb5ob/GPjA33uAZ3FtqmeqPneqlMlZA+qvcKUCPLVBXdpYlRHREBfrote0we2RGVpDB2WtQsN8UG+gcm85Fu4zGF6W8AQtC8JE1wyIS2K0VapixcjTR7+ZixpHZRPdglFyKx92ELXgzvVVbO6g9WmP3obbegekKuO19hYKchTWwPqV18qsM89J3SXGIiUtyGuCj8IYcBc4t5CUGDSc6oyVyUhfk74E1ehDJVvfye2qkmN3QN2UBnSslDzkmLV+JlNkXHXzUbSaT4OBflKdUHWsMHiNVk37gR8Dc0zBC8kMseQgfS4u7/195aiy5W9llPYJICCz2qsMOjDJuJ/e7+RAJXPDiGqt79LO6bTxtPJeg46g39vsCWgGF40q6irFP94j/EVG75OFuQxd6GP6E2QuU6W3+JmsA+Cv50KBqk40DDFquSQm1lK9MqDMzbsxsDfDdPviel7DUCF2GWKbHjklopSf0O2VfWrco177AjHogi7MlfgLa9/jfmbhsRKK1R0mJcwPkwSPt1LBtcfOIgmGvRliv6AYbjbSCUBbDePTTA7CsvvNJLku6780Gvwuq7YiCSXhL3OW1nD4HE6SmFUv53RMp1MRrRlIZ8dGdalMiz25/mRHM5fTM3P6GwAgSrdpw==\"}],\"role\":\"model\"},\"finishMessage\":\"Model generated function call(s).\",\"finishReason\":\"STOP\",\"index\":0}],\"modelVersion\":\"gemini-3.1-pro-preview\",\"responseId\":\"yhEaaouMLuia9MoPtZmF6QI\",\"usageMetadata\":{\"candidatesTokenCount\":18,\"promptTokenCount\":145,\"promptTokensDetails\":[{\"modality\":\"TEXT\",\"tokenCount\":145}],\"serviceTier\":\"standard\",\"thoughtsTokenCount\":147,\"totalTokenCount\":310}}",
+    "sha256": "11ea0494183e1f450feadd56bed42bb0794cf4f2501fcabf45ebf3b20dbdc2dc",
+    "status": 200,
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:23:09 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=3305"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
-    "status": 200
-  },
-  "streaming": false
+    "lengths": [
+      2233
+    ]
+  }
 }

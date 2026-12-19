@@ -1,0 +1,56 @@
+{
+  "captured_at": "2026-12-19T16:20:10.111658Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.5-flash-lite",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Briefly think through your approach, then answer: What is 15*3?"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingLevel": "low"
+        }
+      },
+      "systemInstruction": {
+        "parts": [
+          {
+            "text": "You are a careful, step-by-step reasoner."
+          }
+        ]
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      405,
+      468,
+      447,
+      416,
+      401,
+      1566
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"**Approach:** \\nTo solve $\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 8,\"totalTokenCount\": 230,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 190,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"ua4ma7_ZBbvejMcPsLq70As\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"15 \\\\times 3$, I can break the number 15 into tens and ones $(10 + 5)$ and multiply each\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 37,\"totalTokenCount\": 259,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 190,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"ua4ma7_ZBbvejMcPsLq70As\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \" part by 3, then add the results together:\\n- $10 \\\\times 3 = 30$\\n\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 63,\"totalTokenCount\": 285,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 190,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"ua4ma7_ZBbvejMcPsLq70As\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"- $5 \\\\times 3 = 15$\\n- $30 + 15 = 4\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 87,\"totalTokenCount\": 309,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 190,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"ua4ma7_ZBbvejMcPsLq70As\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"5$\\n\\n**Answer:**\\n45\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 96,\"totalTokenCount\": 318,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 190,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"ua4ma7_ZBbvejMcPsLq70As\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"EtIGCs8GAVjVB3vqPqbl+3fJsNYjkRTXe4RDKaQqUc72RqGHT1imfkr1587lks1ws7CZH9ZpELK1O9VfZgZFGeQT1xOvNuvCaJOpllIolZRo4uVJfR1sl0ZVHdyxgMD3lApsp08JkNaatSiVPRH7J7yLOw5h95nk3JoRl2GZt7HCQT4hPDxBwwgPKUTJYPAdAvbp4/S+i5ZnRbPgzq2MdJOVRXUUxeFXtD/qNFMwz42RENSrXmRHYmSjyDMjrDgH9cDsDXYE3OnSUwxhd9Sz5jS4MaV8UFCYVg3s5xLWxt+eUIVT01BIgTUfJiIJabfJwvTRDKucTViyKVxm9Q7q56Roo8dQ1G4XsmEr4lXSldcExD0qH2dAQIpAd/a0+GdnryJq20OScBkAfCztIPvwgi71wt1ItLRbvBZTbjEuiaW32PALbEotHjVBcoP48HpGMLXAFvTa4lVWM3ds4jOmdcuXbsGLqKLEVnta8I+3DaYWrtvHc3+U8EHvO9Q4ZalTtmEtpuNPPCrSOboez23C5/FMI49sYL8HtAQx7axbPrWpDM2+3nFyvZHiVJezzdrqftEk2CAaHfHtAi6l+yzOQVN3WQvsc5OZFH219xQGGwzkIp9nhzimwaeGEoupnpraDYgYm5vrkoHeVoNzZI6Lbbo/WpN7RNse0BXHLsd83bqZ+t4deFJ7dkTK8NwlcGToYnfTwgjH9Ff6jMyTHHKAeOoE+h0QMhwL3Q+ALieSyoeoDYMBUQT1xFbDlUXEna3wH2jil1qNbbkYFWpWmxD4LseJ4QwuGrFITcDEPZwTtmjzObjoTQm1kr/HM1PWZCMJG9EXEnLgXBtsYjCKmwv3O0GS903jLPSYryjXKlmsTBSjBS17icf5oSeuXZjFS8ZmEDCz73j/L7p26kDzpuXQwskp1gUeuD/zVpHQqevhnDhGbErE+Z3qT6Vq95U4Sa28uJU/k7biAy3a6niAj7uixFx/p4kXFVekUFY42ugkjxEYGNpg1NqcDphIZGyRViqlrRojz7g/r0xxLkIp4VjZv88w7lpuUh3MqG+QHDBXvfzR3nC3l3Jy6PJBpEpqLPVKJDTvTxgmR78LzudaHnO1FbkLKQ/5UI9/wMN0RA8FnIlyUlDpBQ==\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 32,\"candidatesTokenCount\": 96,\"totalTokenCount\": 318,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 32}],\"thoughtsTokenCount\": 190,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.5-flash-lite\",\"responseId\": \"ua4ma7_ZBbvejMcPsLq70As\"}\r\n\r\n",
+    "sha256": "0e2ad955fb52e9927c8687437c594bf1b4acb81f7dc2aba81ec9237363d53e6c",
+    "status": 200
+  },
+  "transport": "finch"
+}

@@ -37,9 +37,8 @@ defmodule ReqLLM.Test.Transcript do
 
   def schema, do: @schema
 
-  @sensitive_headers ~w(authorization x-api-key x-goog-api-key api-key cookie set-cookie anthropic-organization-id openai-organization)
   # Use exact matches to avoid false positives (e.g., max_tokens matching "token")
-  @sensitive_json_keys ~w(api_key apikey authorization access_token auth_token bearer_token)
+  @sensitive_json_keys ~w(api_key apikey authorization xi-api-key access_token auth_token bearer_token)
 
   @spec new(keyword()) :: t()
   def new(attrs), do: struct!(__MODULE__, attrs)
@@ -137,6 +136,20 @@ defmodule ReqLLM.Test.Transcript do
   end
 
   @spec to_map(t()) :: map()
+  def to_map(%__MODULE__{response_meta: %{wire: true}} = t) do
+    request = Map.new(t.request, fn {key, value} -> {to_string(key), value} end)
+
+    ReqLLM.Test.Wire.http(
+      t.model_spec,
+      request,
+      t.response_meta.status,
+      t.response_meta.headers,
+      data_chunks(t),
+      streaming?(t),
+      t.captured_at
+    )
+  end
+
   def to_map(%__MODULE__{} = t) do
     if streaming?(t) do
       to_streaming_format(t)
@@ -239,6 +252,11 @@ defmodule ReqLLM.Test.Transcript do
   def from_map(m), do: from_map(m, nil)
 
   @spec from_map(map(), Path.t() | nil) :: t()
+  def from_map(%{"format" => "reqllm-wire-2"} = doc, _path), do: ReqLLM.Test.Wire.decode!(doc)
+
+  def from_map(%{"format" => "reqllm-wire-" <> _}, _path),
+    do: raise(ArgumentError, "Unsupported fixture format")
+
   def from_map(m, path) do
     cond do
       has_chunks?(m) ->
@@ -514,7 +532,7 @@ defmodule ReqLLM.Test.Transcript do
   defp sanitize_headers(headers) when is_list(headers) do
     for {k, v} <- headers do
       {k,
-       if(String.downcase(to_string(k)) in @sensitive_headers,
+       if(ReqLLM.Streaming.Fixtures.sensitive_header?(k),
          do: "[REDACTED:#{k}]",
          else: v
        )}

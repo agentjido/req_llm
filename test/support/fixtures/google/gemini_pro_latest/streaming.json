@@ -1,19 +1,9 @@
 {
-  "captured_at": "2026-05-29T22:20:56.347517Z",
-  "chunks": [
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIkdyZWV0aW5ncyBmcm9tIGEifV0sInJvbGUiOiAibW9kZWwifSwiaW5kZXgiOiAwfV0sInVzYWdlTWV0YWRhdGEiOiB7InByb21wdFRva2VuQ291bnQiOiAxOCwiY2FuZGlkYXRlc1Rva2VuQ291bnQiOiAzLCJ0b3RhbFRva2VuQ291bnQiOiAxMTQsInByb21wdFRva2Vuc0RldGFpbHMiOiBbeyJtb2RhbGl0eSI6ICJURVhUIiwidG9rZW5Db3VudCI6IDE4fV0sInRob3VnaHRzVG9rZW5Db3VudCI6IDkzLCJzZXJ2aWNlVGllciI6ICJzdGFuZGFyZCJ9LCJtb2RlbFZlcnNpb24iOiAiZ2VtaW5pLTMuMS1wcm8tcHJldmlldyIsInJlc3BvbnNlSWQiOiAiUmhFYWFwSEhMUHVsMU1rUGpkcTUtQUkifQ0KDQo="
-    },
-    {
-      "b64": "ZGF0YTogeyJjYW5kaWRhdGVzIjogW3siY29udGVudCI6IHsicGFydHMiOiBbeyJ0ZXh0IjogIiIsInRob3VnaHRTaWduYXR1cmUiOiAiRXFzRENxZ0RBUXc1MXNkb2pYYXVyY3p4d2R0M2Q2QmpUVHNRdDBVUkFScjNMK2hpdzU2NWpKa0syV1VobmQ5WlNVN3E1VW9laVFBc1M3M3Q0czJkeXNXRmpmRXpuS1RMeGpQb3NVSlpaN0ZlN0FQSWF1cHRGT1F6ZTJyR3RiYVUyajFJbjREREl6V04xbFlrVlNEWjdTcVNFeW9mcXFVb21PU1ZYT2p2WldLbnpPS25aWXNJS3N2R29YcWVxMmJtTGlDY2JidDhCcHNhTjd5ZTE2RENxVWcwT0cwNHpBekM3cDZxQ1RkV0lMQmFwMHVuZHdsSS9xZFhZV2tHdHdScDZEY3hWbWs3bytOQ0VvZVVUbVhnbnF4cDk2TTVsNllBR3ZWcXcvQW0xU0prUWRxai93Q0ROc2QybDJhdUQ3UlNTOVRkVFpybmt3L2hlRUY2ZWY0MHpWMHZSNEVTMXd5VzJjZ1VvcEl0TnpCVmliRytJWmJaSGRXUFVxd29BMFA0d042NnVDTDIxSmZraXVHVUdreUZtYzRURmRHTEhsdm5UYmlSNkxReFpiRTJGSFFWTUgyU3laMElJUW9TcWxIblRhc2hDbHZYQXovZjVBa0ozL2tuSmdob0Z4c0VGenloMDdFclZmNG9vTThYYnZjSytFY0p4L1Z5Nk5iYzJ1cGNJZ1NyUkN2WmtTdEp6OVhDUHpaNndHdVVEL252TENBaTh4bUU3OTM1TEVsdlMvTUN6NXpHVm9Zb1JrV3JVUT09In1dLCJyb2xlIjogIm1vZGVsIn0sImZpbmlzaFJlYXNvbiI6ICJNQVhfVE9LRU5TIiwiaW5kZXgiOiAwfV0sInVzYWdlTWV0YWRhdGEiOiB7InByb21wdFRva2VuQ291bnQiOiAxOCwiY2FuZGlkYXRlc1Rva2VuQ291bnQiOiAzLCJ0b3RhbFRva2VuQ291bnQiOiAxMTQsInByb21wdFRva2Vuc0RldGFpbHMiOiBbeyJtb2RhbGl0eSI6ICJURVhUIiwidG9rZW5Db3VudCI6IDE4fV0sInRob3VnaHRzVG9rZW5Db3VudCI6IDkzLCJzZXJ2aWNlVGllciI6ICJzdGFuZGFyZCJ9LCJtb2RlbFZlcnNpb24iOiAiZ2VtaW5pLTMuMS1wcm8tcHJldmlldyIsInJlc3BvbnNlSWQiOiAiUmhFYWFwSEhMUHVsMU1rUGpkcTUtQUkifQ0KDQo="
-    }
-  ],
+  "captured_at": "2026-12-19T18:04:23.788581Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-pro-latest",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJTYXkgaGVsbG8gaW4gb25lIHNob3J0LCBpbWFnaW5hdGl2ZSBzZW50ZW5jZS4ifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7ImNhbmRpZGF0ZUNvdW50IjoxLCJtYXhPdXRwdXRUb2tlbnMiOjEwMCwidGVtcGVyYXR1cmUiOjAuOSwidG9wUCI6MC44fSwic3lzdGVtSW5zdHJ1Y3Rpb24iOnsicGFydHMiOlt7InRleHQiOiJZb3UgYXJlIGEgaGVscGZ1bCwgY3JlYXRpdmUgYXNzaXN0YW50LiJ9XX19"
-    },
     "canonical_json": {
       "contents": [
         {
@@ -27,8 +17,12 @@
       ],
       "generationConfig": {
         "candidateCount": 1,
-        "maxOutputTokens": 100,
+        "maxOutputTokens": 5000,
         "temperature": 0.9,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingBudget": 4096
+        },
         "topP": 0.8
       },
       "systemInstruction": {
@@ -40,28 +34,25 @@
       }
     },
     "headers": {
-      "accept": "text/event-stream",
       "content-type": "application/json"
     },
     "method": "POST",
     "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:streamGenerateContent"
   },
   "response": {
-    "body": null,
     "headers": {
-      "alt-svc": "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000",
-      "content-disposition": "attachment",
-      "content-type": "text/event-stream",
-      "date": "Fri, 29 May 2026 22:20:56 GMT",
-      "server": "scaffolding on HTTPServer2",
-      "server-timing": "gfet4t7; dur=1740",
-      "transfer-encoding": "chunked",
-      "vary": "Referer",
-      "x-content-type-options": "nosniff",
-      "x-frame-options": "SAMEORIGIN",
-      "x-xss-protection": "0"
+      "content-type": "text/event-stream"
     },
+    "lengths": [
+      646,
+      688,
+      468,
+      2750,
+      1393
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"**Crafting a cosmic greeting**\\n\\nI am exploring space-themed imagery, weighing the charm of lunar salutations against other celestial metaphors. Settling on a concise, imaginative opening, I am ensuring my hello resonates with wonder before I finalize the brief response.\\n\\n\",\"thought\": true}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 18,\"totalTokenCount\": 122,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 18}],\"thoughtsTokenCount\": 104,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"Iccma8jjCdad_uMP-MjY8Q0\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"**Formulating a whimsical intro**\\n\\nI am browsing through imaginative concepts, discarding lengthy wizard greetings and cozy nature vibes for something punchier. I ultimately favor a playful, surreal opening, choosing a quirky dispatch from a hidden galaxy to instantly capture your attention with a clever twist.\\n\\n\",\"thought\": true}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 18,\"totalTokenCount\": 433,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 18}],\"thoughtsTokenCount\": 415,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"Iccma8jjCdad_uMP-MjY8Q0\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"A warm, stardust-sprinkled hello from the secret galaxy hiding just behind your screen!\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 18,\"candidatesTokenCount\": 20,\"totalTokenCount\": 613,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 18}],\"thoughtsTokenCount\": 575,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"Iccma8jjCdad_uMP-MjY8Q0\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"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\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 18,\"candidatesTokenCount\": 20,\"totalTokenCount\": 613,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 18}],\"thoughtsTokenCount\": 575,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"Iccma8jjCdad_uMP-MjY8Q0\"}\r\n\r\n",
+    "sha256": "ad3a55b2163fb49f352be6d36022eb186b0c0683640e70b2ea588bc7e6efb27f",
     "status": 200
   },
-  "streaming": true
+  "transport": "finch"
 }

@@ -1,16 +1,15 @@
 {
+  "captured_at": "2026-12-19T18:48:08.213819Z",
+  "format": "reqllm-wire-2",
   "model_spec": "google:gemini-3.1-pro-preview-customtools",
   "provider": "google",
   "request": {
-    "body": {
-      "b64": "eyJjb250ZW50cyI6W3sicGFydHMiOlt7InRleHQiOiJTb2x2ZSAxMio3IGFuZCBzaG93IHlvdXIgaW50ZXJuYWwgdGhpbmtpbmcgKGJyaWVmKS4ifV0sInJvbGUiOiJ1c2VyIn1dLCJnZW5lcmF0aW9uQ29uZmlnIjp7Im1heE91dHB1dFRva2VucyI6NTAwMCwidGVtcGVyYXR1cmUiOjEuMCwidGhpbmtpbmdDb25maWciOnsiaW5jbHVkZVRob3VnaHRzIjp0cnVlLCJ0aGlua2luZ0xldmVsIjoibG93In19fQ=="
-    },
     "canonical_json": {
       "contents": [
         {
           "parts": [
             {
-              "text": "Solve 12*7 and show your internal thinking (brief)."
+              "text": "Calculate 12 * 7. Give the result and a short arithmetic check."
             }
           ],
           "role": "user"
@@ -26,97 +25,21 @@
       }
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "accept-encoding": [
-        "gzip"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.5.18"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
-    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview-customtools:generateContent?key=[REDACTED]"
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview-customtools:generateContent"
   },
   "response": {
-    "body": {
-      "candidates": [
-        {
-          "content": {
-            "parts": [
-              {
-                "text": "**Calculating the Answer**\n\nI am now focusing on determining the most appropriate way to clearly state the answer and explain the steps used. I have decided to select one method to demonstrate the calculation, keeping the response concise and easy to understand.\n\n\n",
-                "thought": true
-              },
-              {
-                "text": "**Answer:** 84\n\n**Internal Thinking:**\nTo solve 12 * 7 quickly in my head, I break the number 12 down into easier parts: 10 and 2. \n1. Multiply 10 by 7 to get 70.\n2. Multiply 2 by 7 to get 14.\n3. Add the two results together: 70 + 14 = 84.",
-                "thoughtSignature": "EvwECvkEAQw51seUQcg9HxJBv3xihZ5eyrR8CFGfLvTtzpeL8GfVeYW5qN5KZNy+kA9ELxIEg4bx79AE77WTuAz3Jp9G5MXajZMqn4A6tAz0k6YQWkA7GF9ozX//2Lcoy9ukqn1yNiG/y56tUnjqpOpkGbLRnlG7z51wA4NbeR7dKcCOMlyBlEFnxDLx9m8L1wrd6RydZJX93Gsueq65k2HS8/+QH4byYRbaFI+D8YKKrUWc5RzRpg9Nzwuc54WBVWwDdXBt8Eq2a0xEw0L5iO9zOBTxJmgRiGUqzRNJcHkzzoYznP04K961EuLpl6ybnj3EVDbLmLpACChEOJwICgVuoI5tT5jBbjAFtOiVRgEhX8et9eeF7omDVYPoBxt2u+NFLyhCHsqtSJM4wsitXmpGWc4XUjFaL93BhOV8QNZJLl9tg5mmdN3Ax2jvCS93UZkup/XTJ62Y9Vkjbrg8WkKcDK+Wlvp4Wf9X4v1hD07/6U1GZ8iwwVVatSNXDawY62OsBN3XEVofpf4qcCsBKX3r+bWI8t8ufUlh52qKaFTDa+4EGlxFPcFKW0d3RalCTEvGWq9jCoxUZU0LidJI8APJmnDoVsWxC5EJakNLvOLi/09RjieoEqK/nAre84JofgnGNHnGcQY7bWIRVr/WRRjWZBY7Lq8NWYHHD/q5uDNHto/bpPkrad9JamUjJdyw51bDk9jNe5UifA09ds1Cj9Mr3vQ4K8JX3YebvOEqo+YxDlVyhepfRx2/dDgK+CZyjeWctTtD9n5+8PzXCISVkLyqcNpcldGBsxXXXRos5vRev/nfwXvMZ7oq8RD8z1pigJzTv66o3oTPwIfV2BTw"
-              }
-            ],
-            "role": "model"
-          },
-          "finishReason": "STOP",
-          "index": 0
-        }
-      ],
-      "modelVersion": "gemini-3.1-pro-preview-customtools",
-      "responseId": "aRIaao7gHeTV1MkPrtmGiQM",
-      "usageMetadata": {
-        "candidatesTokenCount": 97,
-        "promptTokenCount": 15,
-        "promptTokensDetails": [
-          {
-            "modality": "TEXT",
-            "tokenCount": 15
-          }
-        ],
-        "serviceTier": "standard",
-        "thoughtsTokenCount": 194,
-        "totalTokenCount": 306
-      }
-    },
     "headers": {
-      "alt-svc": [
-        "h3=\":443\"; ma=2592000,h3-29=\":443\"; ma=2592000"
-      ],
-      "content-type": [
-        "application/json; charset=UTF-8"
-      ],
-      "date": [
-        "Fri, 29 May 2026 22:25:49 GMT"
-      ],
-      "server": [
-        "scaffolding on HTTPServer2"
-      ],
-      "server-timing": [
-        "gfet4t7; dur=3679"
-      ],
-      "transfer-encoding": [
-        "chunked"
-      ],
-      "vary": [
-        "Origin",
-        "X-Origin",
-        "Referer"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-frame-options": [
-        "SAMEORIGIN"
-      ],
-      "x-gemini-service-tier": [
-        "standard"
-      ],
-      "x-xss-protection": [
-        "0"
-      ]
+      "content-type": "application/json; charset=UTF-8"
     },
+    "lengths": [
+      2296
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**Verifying the final arithmetic calculation**\\n\\nI have successfully computed the product and am now validating the outcome through a simple decomposition check, breaking the multiplication down into partial products to ensure absolute accuracy before presenting the finalized result to you.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"text\": \"The result of 12 * 7 is **84**.\\n\\n**Short arithmetic check:**\\nYou can break the number 12 down into 10 and 2:\\n* 10 * 7 = 70\\n* 2 * 7 = 14\\n* 70 + 14 = 84 \\n\\nAlternatively, you can check using division: 84 / 7 = 12.\",\n            \"thoughtSignature\": \"EqIGCp8GAVjVB3sWeS0chh+2mhTCh5nN3ZaHLijuy3Zh50A01ETcLkktm/d+p0JibEBe7L1hPgCl6bJk/TBsSzh3ueNDks1ecZ6HbrPveHrGlQsc3GrlYkohlLyomEydRsdh6IwuziKx7iU2j7u4D/Y97bXGb+KyiVgwgEozBwlRjhIlHklMQQjwm8lEaDuzzyx597Ck3imPkvuN/jWfAXqR5Un0v72/UHNJs8lZ4cmOW+2mZdhYoOinwI4KEYgLPsMCTBmKY6dffYmVO9fZ2TO6tbQ8dlXYBybPNt8gJVsfQhuLrobDLYdVlFLbf/bzHc+rfB4JC6jNTGEbdaHRi/xRpCF2UOihsTEkcSOafjyQDCrlgbGPIOwUhTubcp68unxlekAaTLGQ+8jMoh+dTU5yQMWPZgIvhhH6nvN1vQCWoIbI0MIxc+gbgiNCNhkIfZoJqQyN3nReD43Ng/NTKc45KQ6TW8oI8ePaKgZK4E1d5gE8mIYKV/7Ib8go48jUy9JXprClesCR97ajZrisxcP97dB6HOq8YaGuHncXvexSjDaddl+j+ILQ+POmxZdKF6OyRzmLhwsldSoX2W+aAS1wqOTofWJ4N3btdHktgluB2gWVEY1h4LkBa5HwKcajvzE8ArMo3m9/zqppHjsUxh9g6N1Lyqlnjblww+59FiAsS6Dz4wXbou3TwOLVPIVR9sV/m2fhGSeNY82WO/f/nQaig8s5OwIlwnKy2BVMH49TigTywMKk4bEojbuHSuL0zOnJA3bMDYh0Ef+dcpJhx0i4Wh+yYYMvc2AtX3kgyh8kCBy6tQaKuP1n63borxU1lktgN8JiJxOyPPjP3UctOWkgDNn+SfoYcp0JFk5e4bbTymM6i+ge2ILMsGalOsncqswj9WBlZSAiZOY0THB4xmtcUr9peLecRd58yUOS+V6nsPcKql5IEqflkjTzYectXaf7MiI+QVwmTAEkmh2v2lbMPI9H+uQ44uGmrZMmpvHtsstzFP2etYU0sXla4Hz316dsTNmuvQGKiD7AIkI6BiHbJ3GtJCjJ4HSLEBAMM/lLwtiEZQ==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 18,\n    \"candidatesTokenCount\": 95,\n    \"totalTokenCount\": 341,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 18\n      }\n    ],\n    \"thoughtsTokenCount\": 228,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-pro-preview-customtools\",\n  \"responseId\": \"ZNEma_jUDbfBsOIP0-7X8AU\"\n}\n",
+    "sha256": "2e7cf6c5318507a4ee6924cb5d2eda7238378d77eaf7d4ee06d2e66248b03a36",
     "status": 200
   },
-  "streaming": false
+  "transport": "req"
 }

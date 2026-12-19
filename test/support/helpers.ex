@@ -441,150 +441,41 @@ defmodule ReqLLM.Test.Helpers do
         temperature: 1.0
       ],
       reasoning_prompts: %{
-        basic: "Solve 12*7 and show your internal thinking (brief).",
+        basic: "Calculate 12 * 7. Give the result and a short arithmetic check.",
         streaming_system: "You are a careful, step-by-step reasoner.",
         streaming_user: "Briefly think through your approach, then answer: What is 15*3?"
       }
     }
   end
 
-  @doc """
-  Calculate dynamic token budget for tool testing based on model metadata.
-
-  Derives budget from:
-  1. `max_output_tokens` - Uses 10% of maximum
-  2. Cost data - Higher budgets for cheaper models
-  3. Default fallback - 150 tokens
-
-  ## Examples
-
-      iex> tool_budget_for("openai:gpt-4o")
-      409
-
-      iex> tool_budget_for("google:gemini-2.0-flash")
-      819
-  """
-  def tool_budget_for(model_spec) do
-    case ReqLLM.model(model_spec) do
-      {:ok, model} ->
-        cond do
-          is_map(model.limits) and is_integer(model.limits[:output]) and model.limits[:output] > 0 ->
-            max(64, div(model.limits[:output], 10))
-
-          is_map(model.cost) and is_number(model.cost[:output]) and model.cost[:output] < 0.001 ->
-            500
-
-          true ->
-            150
-        end
-
-      _ ->
-        150
-    end
+  @doc "Bound new comprehensive requests without scaling their cost with model capacity."
+  def token_budget_for(model_spec) do
+    model = ReqLLM.model!(model_spec)
+    budget = if reasoning_control_model?(model), do: 5000, else: 1024
+    min(budget, model.limits[:output] || budget)
   end
 
-  @doc """
-  Assert that a response has the expected basic structure and context merging.
-
-  Verifies:
-  - Response structure is valid
-  - Text content is present
-  - Context advancement (original messages + new assistant message)
-  """
-  def assert_basic_response({:ok, %Response{} = response}) do
-    response
-    |> assert_response_structure()
-    |> assert_text_content()
-    |> assert_context_advancement()
-  end
-
-  def assert_basic_response(other) do
-    flunk("Expected {:ok, %ReqLLM.Response{}}, got: #{inspect(other)}")
-  end
-
-  @doc """
-  Assert text response length is within expected range.
-  """
-  def assert_text_length(response, min_length) do
-    text = Response.text(response) || ""
-    thinking = Response.thinking(response) || ""
-    combined_length = String.length(text) + String.length(thinking)
-
-    assert combined_length >= min_length,
-           "Expected text or thinking length >= #{min_length}, got #{combined_length} (text: #{String.length(text)}, thinking: #{String.length(thinking)})"
-
+  @doc "Check a buffered assistant response and the context returned with it."
+  def assert_assistant_response(response) do
+    assert_response_structure(response)
+    assert %Message{role: :assistant} = response.message
+    assert_context_advanced(response)
     response
   end
 
-  defp assert_text_content(%Response{message: nil} = response) do
-    flunk("Expected response with message, got nil message")
-    response
+  @doc "Check a completed text generation with no pending tool calls."
+  def assert_basic_response({:ok, response}) do
+    response |> assert_assistant_response() |> assert_complete_text()
   end
 
-  defp assert_text_content(%Response{message: message} = response) do
-    text = Response.text(response) || ""
-    thinking = Response.thinking(response) || ""
+  def assert_basic_response(other), do: flunk("Expected a text response, got #{inspect(other)}")
 
-    assert is_binary(text)
-    assert is_binary(thinking)
-
-    has_tool_calls = is_list(message.tool_calls) and not Enum.empty?(message.tool_calls)
-
-    is_incomplete = response.finish_reason == :length
-
-    combined_length = String.length(text) + String.length(thinking)
-
-    cond do
-      has_tool_calls ->
-        assert combined_length >= 0
-
-      is_incomplete ->
-        assert combined_length >= 0
-
-      true ->
-        assert combined_length > 0,
-               "Expected text or thinking content, got text=#{inspect(text)}, thinking=#{inspect(thinking)}"
-    end
-
-    response
-  end
-
-  defp assert_context_advancement(%Response{context: context, message: message} = response)
-       when not is_nil(message) do
-    assert context.messages != []
-
-    last_message = List.last(context.messages)
-    assert last_message.role == :assistant
-    assert last_message == message
-
-    response
-  end
-
-  defp assert_context_advancement(%Response{} = response) do
-    assert %Context{} = response.context
-    response
-  end
-
-  @doc """
-  Assert that a response contains at least one tool call.
-
-  Verifies:
-  - At least one tool call in message.tool_calls
-  - Tool call has valid structure (id, function with name and arguments)
-  """
-  def assert_has_tool_call(response) do
-    tool_calls = response.message.tool_calls || []
-
-    assert not Enum.empty?(tool_calls),
-           "Expected at least one tool_call in message.tool_calls, got: #{inspect(tool_calls)}"
-
-    Enum.each(tool_calls, fn tool_call ->
-      assert tool_call.id
-      assert tool_call.function
-      assert tool_call.function.name
-      assert tool_call.function.arguments
-    end)
-
+  @doc "Check the final text of either a buffered or a streamed reply."
+  def assert_complete_text(response) do
+    assert response.finish_reason == :stop
+    assert Response.tool_calls(response) == []
+    text = Response.text(response)
+    assert is_binary(text) and String.trim(text) != ""
     response
   end
 

@@ -1,0 +1,70 @@
+{
+  "captured_at": "2026-12-19T18:04:54.270012Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-pro-latest",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Tell me a joke about cats"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "candidateCount": 1,
+        "maxOutputTokens": 5000,
+        "temperature": 0.0,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingBudget": 4096
+        }
+      },
+      "tools": [
+        {
+          "functionDeclarations": [
+            {
+              "description": "Get current weather information for a location",
+              "name": "get_weather",
+              "parametersJsonSchema": {
+                "properties": {
+                  "location": {
+                    "type": "string"
+                  }
+                },
+                "propertyOrdering": [
+                  "location"
+                ],
+                "required": [
+                  "location"
+                ],
+                "type": "object"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      2460
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**Reflecting on the User's Request**\\n\\nAs I processed the user's prompt, I initially parsed through the instructions and the provided thoughts to understand my task. I noted that the user was asking for a joke about cats and even evaluated whether I needed to check the weather using the available `get_weather` tool. Realizing that feline humor has nothing to do with meteorology, I correctly determined that no tool call was necessary. From there, I brainstormed a couple of classic cat jokes—briefly weighing options like a \\\"meowntain\\\" of kittens versus a cat watching a computer mouse—before ultimately deciding on the mouse joke to deliver a quick, lighthearted response.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"text\": \"Why was the cat sitting on the computer? \\n\\nBecause it wanted to keep an eye on the mouse!\",\n            \"thoughtSignature\": \"EuAFCt0FAVjVB3uQDqvO0fLWM/y62ALxHdtKROopyMLCJOM1+7ef3QmSZX4pqOBFIO9v4taxLPn4tSqD9T5YEeg4P+hB+O1/FcFeHCIpSml9y+9dk1JetbJ4d/kBCXfuibBcglw2sBfzLAkbLb/YmvVxS+BjmHAcvCr6lFVLr/WjwqBOWxrxQEW+td1ldy1OrOmUOavrGI1JdRAfobKlE6PaMQWiVlQQVlDyo88QvDgtA+REep+f8yV+dRyC8FzZDtaEGCuCZ0TkTrcScWsN6sYbbricHTPGZXakevl5tuoScE1whon1n6fiB+otkdT8dW91N1ffXnB8q7v7MDy78VuZssHf75JZlmvsN82fm9RHwz7oZWNThRVN9BUWSEjg8OyWX7XgmIaQZhzEzXl4T1enW65QQGm0m0n6rie0rhB7tkV5V+JRNByIyusLyZvO9gQtkided2OdNGnZCHLUo1/XSiWdwvoV8v8xYK/nQpIl+4mYrBGv2RjlyWMaOct/gVxy4EERqv3UDfpZkvXVd+sMKPLvjJzSzR2sUExvCINBDqxWReenTVRTsuo7uZtVB/uz2AT9qAHT3JkP5awHCRHzXmIXHCR+D/Ae4ok57V54UWBZzcEOyHF1FJEEoN8ON/hqyIDcq1jt4dzDVuqNsGW1oVulbxXbphXxt0fS53A8Y9mKY47vMXs4n+pK7graPvPEXzyY8sJWTfRfxyKMXgFiBBcocOpT1O0wAGCPqId5zbHqmaxxObOIm8lS8CqCM7qPXARe/+75UOc2lxLzWR71sunVZ2cUji1nAeuAA2I0Jwz6buU/nIdF0nvYpR+bOcnaZJMzWM8AdlldjurqaN/m8NASeGDN3ImG7Mcn25ary4wGd1Q3zgRex6IiE9m5kNL/9UwW9flceD95jM4tNqPBSEIr9soDgtdlbljOrzvsYXdlLKlEf39nfqPe6XH22dvl36DwplIvv+O5Oc7iM2itjA==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 51,\n    \"candidatesTokenCount\": 21,\n    \"totalTokenCount\": 219,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 51\n      }\n    ],\n    \"thoughtsTokenCount\": 147,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-pro-preview\",\n  \"responseId\": \"Qccma663JrCqsOIP0YTOmQs\"\n}\n",
+    "sha256": "bf131fe32274eb0a978fa2166ded0fc8ea5def731014c8c987495776a03696a2",
+    "status": 200
+  },
+  "transport": "req"
+}

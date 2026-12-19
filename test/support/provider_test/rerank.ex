@@ -29,6 +29,8 @@ defmodule ReqLLM.ProviderTest.Rerank do
         @model_spec model_spec
 
         describe "#{model_spec}" do
+          if model_spec == "cohere:rerank-v3.5", do: @describetag(:architecture)
+
           @tag category: :rerank
           @tag ReqLLM.Test.CompatibilityScenario.tag!(:rerank_basic)
           @tag model: model_spec |> String.split(":", parts: 2) |> List.last()

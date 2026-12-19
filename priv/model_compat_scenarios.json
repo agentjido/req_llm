@@ -1124,7 +1124,7 @@
       "model": "rerank-english-v3.0",
       "provider": "cohere",
       "surfaces": {
-        "cohere.rerank": {
+        "cohere.unrecorded_rerank": {
           "declaration": "declared",
           "operation": "rerank",
           "provider": "cohere",
@@ -1156,7 +1156,7 @@
       "model": "rerank-multilingual-v3.0",
       "provider": "cohere",
       "surfaces": {
-        "cohere.rerank": {
+        "cohere.unrecorded_rerank": {
           "declaration": "declared",
           "operation": "rerank",
           "provider": "cohere",
@@ -1220,7 +1220,7 @@
       "model": "rerank-v4.0-fast",
       "provider": "cohere",
       "surfaces": {
-        "cohere.rerank": {
+        "cohere.unrecorded_rerank": {
           "declaration": "declared",
           "operation": "rerank",
           "provider": "cohere",
@@ -1252,7 +1252,7 @@
       "model": "rerank-v4.0-pro",
       "provider": "cohere",
       "surfaces": {
-        "cohere.rerank": {
+        "cohere.unrecorded_rerank": {
           "declaration": "declared",
           "operation": "rerank",
           "provider": "cohere",
@@ -1316,7 +1316,7 @@
       "model": "eleven_multilingual_v2",
       "provider": "elevenlabs",
       "surfaces": {
-        "elevenlabs.speech": {
+        "elevenlabs.unrecorded_speech": {
           "declaration": "declared",
           "operation": "speech",
           "provider": "elevenlabs",
@@ -1348,7 +1348,7 @@
       "model": "eleven_turbo_v2_5",
       "provider": "elevenlabs",
       "surfaces": {
-        "elevenlabs.speech": {
+        "elevenlabs.unrecorded_speech": {
           "declaration": "declared",
           "operation": "speech",
           "provider": "elevenlabs",
@@ -1380,7 +1380,7 @@
       "model": "eleven_v3",
       "provider": "elevenlabs",
       "surfaces": {
-        "elevenlabs.speech": {
+        "elevenlabs.unrecorded_speech": {
           "declaration": "declared",
           "operation": "speech",
           "provider": "elevenlabs",
@@ -2662,7 +2662,7 @@
       "model": "gemini-3-pro-image",
       "provider": "google",
       "surfaces": {
-        "google.image": {
+        "google.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "google",
@@ -2694,7 +2694,7 @@
       "model": "gemini-3-pro-image-preview",
       "provider": "google",
       "surfaces": {
-        "google.image": {
+        "google.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "google",
@@ -2758,7 +2758,7 @@
       "model": "gemini-3.1-flash-image",
       "provider": "google",
       "surfaces": {
-        "google.image": {
+        "google.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "google",
@@ -2790,7 +2790,7 @@
       "model": "gemini-3.1-flash-image-preview",
       "provider": "google",
       "surfaces": {
-        "google.image": {
+        "google.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "google",
@@ -3582,7 +3582,7 @@
       "model": "gemini-embedding-001",
       "provider": "google",
       "surfaces": {
-        "google.embedding": {
+        "google.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "google",
@@ -3865,7 +3865,7 @@
       "model": "imagen-4.0-fast-generate-001",
       "provider": "google",
       "surfaces": {
-        "google.image": {
+        "google.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "google",
@@ -3897,7 +3897,7 @@
       "model": "imagen-4.0-generate-001",
       "provider": "google",
       "surfaces": {
-        "google.image": {
+        "google.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "google",
@@ -3929,7 +3929,7 @@
       "model": "imagen-4.0-ultra-generate-001",
       "provider": "google",
       "surfaces": {
-        "google.image": {
+        "google.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "google",
@@ -4703,7 +4703,7 @@
       "model": "whisper-large-v3",
       "provider": "groq",
       "surfaces": {
-        "groq.transcription": {
+        "groq.unrecorded_transcription": {
           "declaration": "declared",
           "operation": "transcription",
           "provider": "groq",
@@ -5202,7 +5202,7 @@
       "model": "chatgpt-image-latest",
       "provider": "openai",
       "surfaces": {
-        "openai.image": {
+        "openai.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "openai",
@@ -5488,7 +5488,7 @@
       "model": "gpt-4o-mini-transcribe",
       "provider": "openai",
       "surfaces": {
-        "openai.transcription": {
+        "openai.unrecorded_transcription": {
           "declaration": "declared",
           "operation": "transcription",
           "provider": "openai",
@@ -5520,7 +5520,7 @@
       "model": "gpt-4o-mini-transcribe-2025-03-20",
       "provider": "openai",
       "surfaces": {
-        "openai.transcription": {
+        "openai.unrecorded_transcription": {
           "declaration": "declared",
           "operation": "transcription",
           "provider": "openai",
@@ -5552,7 +5552,7 @@
       "model": "gpt-4o-mini-transcribe-2025-12-15",
       "provider": "openai",
       "surfaces": {
-        "openai.transcription": {
+        "openai.unrecorded_transcription": {
           "declaration": "declared",
           "operation": "transcription",
           "provider": "openai",
@@ -5584,7 +5584,7 @@
       "model": "gpt-4o-mini-tts",
       "provider": "openai",
       "surfaces": {
-        "openai.speech": {
+        "openai.unrecorded_speech": {
           "declaration": "declared",
           "operation": "speech",
           "provider": "openai",
@@ -5616,7 +5616,7 @@
       "model": "gpt-4o-mini-tts-2025-12-15",
       "provider": "openai",
       "surfaces": {
-        "openai.speech": {
+        "openai.unrecorded_speech": {
           "declaration": "declared",
           "operation": "speech",
           "provider": "openai",
@@ -5648,7 +5648,7 @@
       "model": "gpt-4o-transcribe",
       "provider": "openai",
       "surfaces": {
-        "openai.transcription": {
+        "openai.unrecorded_transcription": {
           "declaration": "declared",
           "operation": "transcription",
           "provider": "openai",
@@ -5680,7 +5680,7 @@
       "model": "gpt-4o-transcribe-diarize",
       "provider": "openai",
       "surfaces": {
-        "openai.transcription": {
+        "openai.unrecorded_transcription": {
           "declaration": "declared",
           "operation": "transcription",
           "provider": "openai",
@@ -7128,7 +7128,7 @@
       "model": "gpt-image-1-mini",
       "provider": "openai",
       "surfaces": {
-        "openai.image": {
+        "openai.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "openai",
@@ -7160,7 +7160,7 @@
       "model": "gpt-image-1.5",
       "provider": "openai",
       "surfaces": {
-        "openai.image": {
+        "openai.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "openai",
@@ -7232,7 +7232,7 @@
       "model": "gpt-image-2",
       "provider": "openai",
       "surfaces": {
-        "openai.image": {
+        "openai.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "openai",
@@ -7264,7 +7264,7 @@
       "model": "gpt-image-2-2026-04-21",
       "provider": "openai",
       "surfaces": {
-        "openai.image": {
+        "openai.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "openai",
@@ -7296,7 +7296,7 @@
       "model": "gpt-image-2.5-flare",
       "provider": "openai",
       "surfaces": {
-        "openai.image": {
+        "openai.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "openai",
@@ -7640,7 +7640,7 @@
       "model": "tts-1-1106",
       "provider": "openai",
       "surfaces": {
-        "openai.speech": {
+        "openai.unrecorded_speech": {
           "declaration": "declared",
           "operation": "speech",
           "provider": "openai",
@@ -7672,7 +7672,7 @@
       "model": "tts-1-hd",
       "provider": "openai",
       "surfaces": {
-        "openai.speech": {
+        "openai.unrecorded_speech": {
           "declaration": "declared",
           "operation": "speech",
           "provider": "openai",
@@ -7704,7 +7704,7 @@
       "model": "tts-1-hd-1106",
       "provider": "openai",
       "surfaces": {
-        "openai.speech": {
+        "openai.unrecorded_speech": {
           "declaration": "declared",
           "operation": "speech",
           "provider": "openai",
@@ -8232,7 +8232,7 @@
       "model": "baai/bge-base-en-v1.5",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -8264,7 +8264,7 @@
       "model": "baai/bge-large-en-v1.5",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -8296,7 +8296,7 @@
       "model": "baai/bge-m3",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -9544,7 +9544,7 @@
       "model": "google/gemini-embedding-001",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -9576,7 +9576,7 @@
       "model": "google/gemini-embedding-2-preview",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -10070,7 +10070,7 @@
       "model": "intfloat/e5-base-v2",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -10102,7 +10102,7 @@
       "model": "intfloat/e5-large-v2",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -10134,7 +10134,7 @@
       "model": "intfloat/multilingual-e5-large",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -11000,7 +11000,7 @@
       "model": "mistralai/codestral-embed-2505",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -11250,7 +11250,7 @@
       "model": "mistralai/mistral-embed-2312",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -12156,7 +12156,7 @@
       "model": "nvidia/llama-nemotron-embed-vl-1b-v2:free",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -12592,7 +12592,7 @@
       "model": "openai/text-embedding-3-large",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -12624,7 +12624,7 @@
       "model": "openai/text-embedding-3-small",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -12656,7 +12656,7 @@
       "model": "openai/text-embedding-ada-002",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -12846,7 +12846,7 @@
       "model": "perplexity/pplx-embed-v1-0.6b",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -12878,7 +12878,7 @@
       "model": "perplexity/pplx-embed-v1-4b",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -13724,7 +13724,7 @@
       "model": "qwen/qwen3-embedding-4b",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -13756,7 +13756,7 @@
       "model": "qwen/qwen3-embedding-8b",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -14254,7 +14254,7 @@
       "model": "qwen/qwen3.5-flash-02-23",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.unrecorded_text": {
+        "openrouter.chat_completions": {
           "declaration": "declared",
           "operation": "text",
           "provider": "openrouter",
@@ -14726,7 +14726,7 @@
       "model": "sentence-transformers/all-minilm-l12-v2",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -14758,7 +14758,7 @@
       "model": "sentence-transformers/all-minilm-l6-v2",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -14790,7 +14790,7 @@
       "model": "sentence-transformers/all-mpnet-base-v2",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -14822,7 +14822,7 @@
       "model": "sentence-transformers/multi-qa-mpnet-base-dot-v1",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -14854,7 +14854,7 @@
       "model": "sentence-transformers/paraphrase-minilm-l6-v2",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -14886,7 +14886,7 @@
       "model": "thenlper/gte-base",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -14918,7 +14918,7 @@
       "model": "thenlper/gte-large",
       "provider": "openrouter",
       "surfaces": {
-        "openrouter.embedding": {
+        "openrouter.unrecorded_embedding": {
           "declaration": "declared",
           "operation": "embedding",
           "provider": "openrouter",
@@ -18648,7 +18648,7 @@
       "model": "grok-imagine-image-pro",
       "provider": "xai",
       "surfaces": {
-        "xai.image": {
+        "xai.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "xai",
@@ -18680,7 +18680,7 @@
       "model": "grok-imagine-image-quality",
       "provider": "xai",
       "surfaces": {
-        "xai.image": {
+        "xai.unrecorded_image": {
           "declaration": "declared",
           "operation": "image",
           "provider": "xai",

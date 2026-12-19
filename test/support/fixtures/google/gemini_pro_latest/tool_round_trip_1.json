@@ -1,0 +1,71 @@
+{
+  "captured_at": "2026-12-19T18:04:39.822008Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-pro-latest",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'."
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "candidateCount": 1,
+        "maxOutputTokens": 5000,
+        "temperature": 0.0
+      },
+      "tools": [
+        {
+          "functionDeclarations": [
+            {
+              "description": "Add two integers",
+              "name": "add",
+              "parametersJsonSchema": {
+                "properties": {
+                  "a": {
+                    "type": "integer"
+                  },
+                  "b": {
+                    "type": "integer"
+                  }
+                },
+                "propertyOrdering": [
+                  "a",
+                  "b"
+                ],
+                "required": [
+                  "a",
+                  "b"
+                ],
+                "type": "object"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1706
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"functionCall\": {\n              \"name\": \"add\",\n              \"args\": {\n                \"a\": 2,\n                \"b\": 3\n              },\n              \"id\": \"call_2741642462016620670\"\n            },\n            \"thoughtSignature\": \"EvYECvMEAVjVB3tT4jFT3AYhtrErQU8x9Ero3+NiczS/9Ejb7RNyIindS38zNn0GB7g6uMm/JsNU+8lkg08uZv8zlkpraFgjSGgBpzfCPcgM+Rb/MP9KXI7ccibnDCG6ulB5HdH0Rk21mEk8Sc9mnyV16rsmJncsTuk+aDsw0w5P2qyNyzLoi7ne920Lj7YICBu89y5V25pYDFDSWvQJu3OKHZeTlu+rSW0e19CIEaeyTUk0gJdAVjglD6fnW1vl2TxC80HOqOe9+nV3I6IVIlmbm5GU2lG1XaJKpuiy96LnylN9akpPXUAY2n0n+hTDwojxwvXJg8MfLePKszFWEdw6Mo0rntALEcVees/qoJiRTvUEgqGQxaJuyGX6PN7drHCVxrRsT1M2Ilm7fhaQGCtyMxjBbukXPPpgMI5UU8zXI+RhD/x9pm7sIDjLuBJ7uxAzELVlpsdWEeSx5Mso/mZtfvqMTxf+VvrRyoYgDcmouN3neGUwJXnGLiqTtBPFd4TpN0Cpc6F5TgfkRNBC4QtE3s5bNejF8EmIwE9LZpTA9m6ed37HtfjteYq+271ZuDQZYke6iW5I5dNGHQPtjQXU66ntmHx0oS0mLWdahuxnR8QNU+Cj/l0doOLgW8kHabZEb8NNaROrB+nBAIV6LSu2Og7NwZW1VIPQclAiPj/YgbjcEiOLw6DmM9dW/WJIk1c6JFBQaa1LlItB4RAHkE/joEFYnAsNACSAa3foAjHxKSawVfZHo0xJHMuo9cCbXNw7m8aY3uzqaa4V4Ad6PHhhnUKStuxtxguh3xrJrDZ19/g0Pq7vduZNp9OfKIUOiCGhZStmMtXy\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0,\n      \"finishMessage\": \"Model generated function call(s).\"\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 77,\n    \"candidatesTokenCount\": 16,\n    \"totalTokenCount\": 240,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 77\n      }\n    ],\n    \"thoughtsTokenCount\": 147,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-pro-preview\",\n  \"responseId\": \"NMcma8j_NtfTjMcPv_SC-Aw\"\n}\n",
+    "sha256": "dc4aee24b6c1ccc7fb5b0d63651ae8f9642d9bf2054c6c17eff424431303d537",
+    "status": 200
+  },
+  "transport": "req"
+}

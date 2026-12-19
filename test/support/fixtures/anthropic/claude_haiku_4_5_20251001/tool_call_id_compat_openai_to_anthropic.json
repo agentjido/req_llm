@@ -1,0 +1,89 @@
+{
+  "captured_at": "2026-12-19T18:54:41.967940Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "anthropic:claude-haiku-4-5-20251001",
+  "provider": "anthropic",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 48,
+      "messages": [
+        {
+          "content": "Use add to sum 1 and 2.",
+          "role": "user"
+        },
+        {
+          "content": [
+            {
+              "id": "functions_add_0",
+              "input": {
+                "a": 1,
+                "b": 2
+              },
+              "name": "add",
+              "type": "tool_use"
+            }
+          ],
+          "role": "assistant"
+        },
+        {
+          "content": [
+            {
+              "content": "3",
+              "tool_use_id": "functions_add_0",
+              "type": "tool_result"
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "content": "Reply with OK if the tool result was 3.",
+          "role": "user"
+        }
+      ],
+      "model": "claude-haiku-4-5-20251001",
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "description": "Add two numbers",
+          "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+              "a": {
+                "type": "integer"
+              },
+              "b": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "a",
+              "b"
+            ],
+            "type": "object"
+          },
+          "name": "add"
+        }
+      ]
+    },
+    "headers": {
+      "anthropic-beta": "tools-2024-05-16",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.anthropic.com/v1/messages"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      514
+    ],
+    "raw": "{\"model\":\"claude-haiku-4-5-20251001\",\"id\":\"msg_011CiBbK4PRe4vXU9BhsHBVJ\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"OK\"}],\"container\":null,\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"stop_details\":null,\"usage\":{\"input_tokens\":681,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation\":{\"ephemeral_5m_input_tokens\":0,\"ephemeral_1h_input_tokens\":0},\"output_tokens\":4,\"service_tier\":\"standard\",\"inference_geo\":\"not_available\",\"speed\":\"standard\"},\"diagnostics\":null}",
+    "sha256": "0f15f8ea2255667929976d53ee6b616867a8d54311523abca3437b5c2601fd71",
+    "status": 200
+  },
+  "transport": "req"
+}

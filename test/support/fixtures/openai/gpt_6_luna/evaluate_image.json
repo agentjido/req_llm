@@ -1,0 +1,64 @@
+{
+  "captured_at": "2026-12-19T16:01:34.241560Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-6-luna",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "input": [
+        {
+          "content": [
+            {
+              "text": "Inspect this image.",
+              "type": "input_text"
+            },
+            {
+              "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAACXBIWXMAAAABAAAAAQBPJcTWAAABLUlEQVR4nO3RQQ0AIAzAQJbg3zLIuMd6Cpp03ol0dcB2DcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwBWAOwBmANwBqANQBrANYArAFYA7AGYA3AGoA1AGsA1gCsAVgDsAZgDcAagDUAawDWAKwB2AdVAQL9NxKamgAAAABJRU5ErkJggg==",
+              "type": "input_image"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "gpt-6-luna",
+      "questions": [
+        {
+          "choices": [
+            {
+              "description": "Blue",
+              "value": "blue"
+            },
+            {
+              "description": "Green",
+              "value": "green"
+            },
+            {
+              "description": "Red",
+              "value": "red"
+            }
+          ],
+          "instructions": "What is the dominant color of the image?",
+          "name": "color",
+          "type": "choice"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/decisions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      401
+    ],
+    "raw": "{\"model\":\"gpt-6-luna\",\"answers\":[{\"type\":\"choice\",\"name\":\"color\",\"choice\":\"red\",\"probabilities\":[{\"value\":\"blue\",\"probability\":0.0},{\"value\":\"green\",\"probability\":0.0},{\"value\":\"red\",\"probability\":1.0}],\"confidence\":1.0}],\"usage\":{\"input_tokens\":141,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0},\"output_tokens\":0,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":141}}",
+    "sha256": "3d714b88b20a468bef6ed79de90771849a435fa82a0691f1a01e99059c1cbd12",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -12,6 +12,7 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
     %{id: :rerank, test_file: "rerank_test.exs"},
     %{id: :ocr, test_file: "ocr_test.exs"},
     %{id: :video, test_file: "video_generation_test.exs"},
+    %{id: :evaluate, test_file: "evaluation_test.exs"},
     %{id: :all, test_file: :provider_directory}
   ]
 
@@ -32,6 +33,7 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
     "rerank" => ~w(rerank_basic),
     "ocr" => ~w(ocr_basic),
     "video" => ~w(video_basic),
+    "evaluate" => ~w(evaluate_basic evaluate_negative evaluate_mixed evaluate_image),
     "grounding" => ~w(grounding_basic grounding_with_context grounding_streaming),
     "grounding_legacy" => ~w(grounding_legacy),
     "multimodal_tool_result" => ~w(multimodal_tool_result),
@@ -57,7 +59,8 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
     test "represents every scenario once" do
       scenario_ids = Enum.map(ScenarioCatalog.scenarios(), & &1.id)
 
-      assert length(scenario_ids) == 57
+      expected = @capability_scenarios |> Map.values() |> List.flatten()
+      assert Enum.sort(scenario_ids) == Enum.sort(expected)
       assert length(scenario_ids) == MapSet.size(MapSet.new(scenario_ids))
     end
 
@@ -67,6 +70,8 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
                "context_append_2"
              ]
 
+      assert ScenarioCatalog.baseline_scenarios(:evaluate) == ["evaluate_basic"]
+      assert ScenarioCatalog.baseline_scenarios(:video) == ["video_basic"]
       assert ScenarioCatalog.fixture!(:embed_usage) == "embed_basic"
       assert ScenarioCatalog.fixture!(:multimodal_tool_result, 1) == "multimodal_tool_result_2"
 
@@ -126,7 +131,7 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
 
       providers =
         fixture_root
-        |> Path.join("*/*/basic.json")
+        |> Path.join("*/*/{basic,labels_basic}.json")
         |> Path.wildcard()
         |> Enum.map(&(&1 |> Path.dirname() |> Path.dirname() |> Path.basename()))
         |> Enum.uniq()

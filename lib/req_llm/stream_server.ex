@@ -488,7 +488,9 @@ defmodule ReqLLM.StreamServer do
   def handle_call({:start_stream, plan, context}, _from, state) do
     opts = plan.options
     defer_events? = Keyword.get(opts, :defer_http_events_until_telemetry?, false)
-    streamer_opts = Keyword.delete(opts, :defer_http_events_until_telemetry?)
+
+    streamer_opts =
+      Keyword.drop(opts, [:defer_http_events_until_telemetry?, :completion_cleanup_after])
 
     case start_transport(plan, context, streamer_opts, self()) do
       {:ok, task_pid, cancel, http_context, canonical_json} ->
@@ -1029,6 +1031,7 @@ defmodule ReqLLM.StreamServer do
     finalize_failed_stream(state, {:http_task_failed, reason})
   end
 
+  # A terminal usage event can precede the final HTTP chunks. Save recordings at HTTP completion.
   defp process_data_chunk(chunk, state) do
     state =
       if state.fixture_path && is_binary(chunk) do
@@ -1061,10 +1064,10 @@ defmodule ReqLLM.StreamServer do
       |> reset_stream_idle_timeout(stream_chunks)
 
     new_state =
-      if terminated? do
-        finalize_stream_with_fixture(%{new_state | terminated?: true})
-      else
-        new_state
+      cond do
+        not terminated? -> new_state
+        state.fixture_path != nil -> %{new_state | terminated?: true}
+        true -> finalize_stream_with_fixture(%{new_state | terminated?: true})
       end
 
     new_state = reply_to_waiting_callers(new_state)

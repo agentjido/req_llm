@@ -1,0 +1,68 @@
+{
+  "captured_at": "2026-12-19T16:20:16.638796Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-3.5-flash-lite",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Tell me a joke about cats"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "maxOutputTokens": 5000,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingLevel": "low"
+        }
+      },
+      "tools": [
+        {
+          "functionDeclarations": [
+            {
+              "description": "Get current weather information for a location",
+              "name": "get_weather",
+              "parametersJsonSchema": {
+                "properties": {
+                  "location": {
+                    "type": "string"
+                  }
+                },
+                "propertyOrdering": [
+                  "location"
+                ],
+                "required": [
+                  "location"
+                ],
+                "type": "object"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      870
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"Why don't cats play poker in the jungle?\\n\\nToo many cheetahs!\",\n            \"thoughtSignature\": \"EqMBCqABAVjVB3sANMWUaJwfm5lyJr+2wDDidhJS2CiDuNCdW9TnPZIGGTbS3N6IsIWJoF4W+Fpv+OxDrIcWqHZYWrFVFO0GwVKdJB5IPiTd7e+KOLPW23v1n5Ny/nltyjcbf+pLu6IGUz/Wbjl+1Y96Yq3bCSTtY77c//OtB1rDOaKUAOiSiEsAtVBuQ7vVWVvt0wgpxswWkYJ/23R5UfFAv2DeUw==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 51,\n    \"candidatesTokenCount\": 17,\n    \"totalTokenCount\": 68,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 51\n      }\n    ],\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.5-flash-lite\",\n  \"responseId\": \"wK4ma9uSAqiW_uMP7Iqt6Q4\"\n}\n",
+    "sha256": "04c9ba3cbfc76d0e0f8bfa46d55e1bf3a9ab75afc8b529166717682cc0e361e7",
+    "status": 200
+  },
+  "transport": "req"
+}

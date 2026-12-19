@@ -15,6 +15,10 @@ defmodule ReqLLM.InProcessStreamingTest do
     @impl ReqLLM.Provider
     def attach_in_process_stream(_model, _context, opts) do
       case Keyword.get(opts, :test_mode, :success) do
+        {:fixture, doc} ->
+          {:ok,
+           ReqLLM.Test.WireSession.replay_chunks(doc, "canonical_stream_test:canonical-model")}
+
         :success ->
           {:ok,
            [
@@ -138,6 +142,18 @@ defmodule ReqLLM.InProcessStreamingTest do
     assert usage.input_tokens == 2
     assert usage.output_tokens == 3
     assert usage.total_tokens == 5
+  end
+
+  test "replays canonical fixture chunks through the in-process transport" do
+    chunks = [
+      StreamChunk.text("recorded"),
+      StreamChunk.meta(%{terminal?: true, finish_reason: :stop})
+    ]
+
+    fixture = ReqLLM.Test.WireSession.chunks("canonical_stream_test:canonical-model", chunks)
+    assert {:ok, response} = start_stream(test_mode: {:fixture, fixture})
+    assert StreamResponse.text(response) == "recorded"
+    assert StreamResponse.finish_reason(response) == :stop
   end
 
   test "provider errors use the canonical StreamResponse error path" do

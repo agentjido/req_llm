@@ -108,9 +108,9 @@ Core library contributions modify the foundational components of ReqLLM includin
 mix test
 ```
 
-✅ **All model compatibility tests must pass**
+✅ **The representative architecture tests must pass**
 ```bash
-mix mc "*:*"
+mix test --only architecture
 ```
 
 ✅ **All quality checks must pass**
@@ -135,14 +135,14 @@ for the required checks and the next quality targets.
 
 **Pull Request Checklist:**
 - [ ] All existing tests pass (`mix test`)
-- [ ] All model compatibility tests pass (`mix mc "*:*"`)
+- [ ] Architecture sample passes (`mix test --only architecture`)
 - [ ] Quality checks pass (`mix quality`)
 - [ ] New tests added for new functionality
 - [ ] Documentation updated
 
 ### New Provider Contributions
 
-Adding a new LLM provider requires implementing the `ReqLLM.Provider` behavior and ensuring comprehensive model coverage.
+Adding a new LLM provider requires implementing the `ReqLLM.Provider` behavior and testing each distinct API path.
 
 **Requirements:**
 
@@ -155,19 +155,16 @@ Adding a new LLM provider requires implementing the `ReqLLM.Provider` behavior a
 - Model metadata provided by the `llm_db` dependency (no manual sync needed)
 - All models have proper metadata (capabilities, cost, context length, etc.)
 
-✅ **Fixtures generated for all supported models**
-```bash
-# Generate fixtures for all provider models
-mix mc "your_provider:*" --record
-```
+✅ **Record and replay a representative model for each distinct path**
 
-✅ **Model compatibility tests pass**
-```bash
-# Verify all models pass
-mix mc "your_provider:*"
-```
+Choose the smallest set of models that covers the provider's operations,
+transports and known edge cases. Record with permission and review the
+result. The first command below makes a paid call. The second replays it.
 
-The output should show all models with ✓ status. This is **mandatory** before PR submission.
+```bash
+mix mc "your_provider:specific-model" --scenario basic --record
+mix mc "your_provider:specific-model" --scenario basic
+```
 
 ✅ **Provider-specific tests added**
 - Add tests in `test/req_llm/providers/your_provider_test.exs`
@@ -182,14 +179,14 @@ mix quality
 **Pull Request Checklist:**
 - [ ] Provider module implemented with all callbacks
 - [ ] Model metadata synced and present
-- [ ] Fixtures generated for all models (`mix mc "your_provider:*" --record`)
-- [ ] All model compatibility tests pass (`mix mc "your_provider:*"`)
+- [ ] Each distinct API path has a representative fixture
+- [ ] The selected models and scenarios pass offline
 - [ ] Provider-specific tests added with mocks
 - [ ] Quality checks pass (`mix quality`)
 - [ ] Documentation added (provider-specific guide if needed)
 - [ ] README updated with provider in supported list
 
-**Note:** The responsibility is on the PR author to generate fixtures locally. Reviewers will verify by running `mix mc "your_provider:*"` and expect all models to pass.
+Include the exact replay commands and explain what each model adds to coverage.
 
 ### Provider Feature Extensions
 
@@ -204,11 +201,8 @@ Adding new features to existing providers (e.g., file uploads, PDF support, imag
 
 ✅ **Fixtures generated for new feature**
 ```bash
-# Generate fixtures for affected models
-LIVE=true mix test --only "provider:your_provider" --only "category:relevant_category"
-
-# Or regenerate specific model fixtures
-mix mc "your_provider:specific-model" --record
+# With permission, record the affected scenario
+mix mc "your_provider:specific-model" --scenario your_scenario --record
 ```
 
 ✅ **Tests cover new feature**
@@ -218,8 +212,8 @@ mix mc "your_provider:specific-model" --record
 
 ✅ **Model compatibility maintained**
 ```bash
-# Verify affected models still pass
-mix mc "your_provider:*"
+# Replay the same scenario
+mix mc "your_provider:specific-model" --scenario your_scenario
 ```
 
 ✅ **Quality checks pass**
@@ -276,59 +270,32 @@ ReqLLM uses the following canonical v1.x test layout:
 
 - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
 - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.
-- `test/coverage/`: recorded and live provider coverage, excluded by default; replay with `mix test test/coverage/ --include coverage`.
+- `test/coverage/`: provider tests that replay recorded data by default. Run them with `mix test test/coverage/`.
 - `test/contracts/`: extension contract tests.
 - `test/release/`: release construction tests.
 - `test/support/`: shared test code and fixtures.
 
 Run `mix test` to include existing top-level tests and Mix task tests in `test/mix/`.
 
-`mix test` remains the normal test command. Integration and provider coverage
-tests are opt-in; the default exclusions are defined in `test/test_helper.exs`.
+`mix test` includes offline provider tests. Integration tests require an
+explicit selection. See `test/test_helper.exs` for the default exclusions.
 
 ### Running Tests
 
 ```bash
-# Run all tests with cached fixtures
 mix test
-
-# Run tests against live APIs (regenerate fixtures)
-LIVE=true mix test
-
-# Run specific provider tests
+mix test --only architecture
 mix test --only "provider:anthropic"
-
-# Run specific category tests
-mix test --only "category:core"
-
-# Run model compatibility checks
-mix mc                          # Show fixture status for all models
-mix mc "*:*"                    # Run tests for all models
-mix mc "anthropic:*"           # Run tests for all Anthropic models
-mix mc "openai:gpt-4o"         # Run tests for specific model
-mix mc --sample                # Run tests for sample subset
+mix mc "google:gemini-pro-latest" --scenario basic
 ```
 
 ### Fixture Generation
 
-Fixtures are the backbone of ReqLLM's reliability:
-
-- **Cached by default**: Tests run against cached JSON fixtures
-- **Generated with LIVE=true**: Set `LIVE=true` to hit real APIs and regenerate fixtures
-- **Stored alongside tests**: Fixtures live in `test/.../fixtures/provider/test_name.json`
-- **Required for all new features**: Every new capability must have fixture coverage
-- **Focused for bug fixes**: Start with the affected model and scenario to limit cost and unrelated fixture changes
-
-```bash
-# Generate fixtures for a new test
-LIVE=true mix test test/coverage/your_new_test.exs
-
-# Regenerate all fixtures for a provider
-mix mc "provider:*" --record
-
-# Regenerate fixtures for a specific model
-mix mc "provider:specific-model" --record
-```
+Use the [fixture testing guide](guides/fixture-testing.md) to record one
+scenario in a separate directory. Check for sensitive data before you add a
+file under `test/support/fixtures/<provider>/<model_slug>/`. Replay it without
+credentials. Keep an existing example if it tests a different edge case.
+Use a new recording only when it adds coverage or replaces stale data.
 
 ## Pull Request Process
 
@@ -344,18 +311,13 @@ mix mc "provider:specific-model" --record
    - Run quality checks frequently
 
 3. **Generate/Update Fixtures**
-   ```bash
-   # For new features
-   LIVE=true mix test test/path/to/your_test.exs
-
-   # For new providers
-   mix mc "your_provider:*" --record
-   ```
+   - Record affected provider behavior with permission.
+   - Check the staged input and output. Replay the selected cases offline.
 
 4. **Verify Everything Passes**
    ```bash
    mix test                    # All tests
-   mix mc "*:*"                # Model compatibility (or specific provider pattern)
+   mix test --only architecture # Representative sample
    mix quality                 # Code quality
    ```
 
@@ -372,7 +334,7 @@ mix mc "provider:specific-model" --record
    - Include output from the focused test or model compatibility command
 
 7. **Review Process**
-   - Maintainer will run `mix mc "*:*"` (or provider-specific) to verify fixtures
+   - Maintainers replay the sample and the affected scenarios
    - Maintainer will review code quality and tests
    - Address feedback and update PR
 

@@ -1,10 +1,11 @@
 {
-  "model_spec": "azure:gpt-image-2",
+  "format": "reqllm-wire-2",
   "provider": "azure",
+  "model_spec": "azure:gpt-image-2",
+  "captured_at": "2026-08-10T13:00:47Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "eyJtb2RlbCI6ImdwdC1pbWFnZS0yIiwibiI6MSwib3V0cHV0X2Zvcm1hdCI6InBuZyIsInByb21wdCI6IkEgc2ltcGxlIHJlZCBzcXVhcmUgb24gYSB3aGl0ZSBiYWNrZ3JvdW5kIn0="
-    },
     "canonical_json": {
       "model": "gpt-image-2",
       "n": 1,
@@ -12,82 +13,20 @@
       "prompt": "A simple red square on a white background"
     },
     "headers": {
-      "accept": [
-        "application/json"
-      ],
-      "api-key": "[REDACTED:api-key]",
-      "content-type": [
-        "application/json"
-      ],
-      "user-agent": [
-        "req/0.7.2"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://fixture.openai.azure.com/openai/v1/images/generations"
   },
   "response": {
-    "body": {
-      "background": "opaque",
-      "created": 1786366847,
-      "data": [
-        {
-          "b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAAXNSR0IArs4c6QAAAMplWElmTU0AKgAAAAgABQESAAMAAAABAAEAAAEaAAUAAAABAAAASgEbAAUAAAABAAAAUgEoAAMAAAABAAIAAIdpAAQAAAABAAAAWgAAAAAAAABIAAAAAQAAAEgAAAABAAeQAAAHAAAABDAyMTCRAQAHAAAABAECAwCShgAHAAAAFgAAALSgAAAHAAAABDAxMDCgAQADAAAAAQABAACgAgAEAAAAAQAAAAGgAwAEAAAAAQAAAAEAAAAAQVNDSUkAAABQaWNzdW0gSUQ6IDI5MwPY4mkAAAAJcEhZcwAACxMAAAsTAQCanBgAAAR3aVRYdFhNTDpjb20uYWRvYmUueG1wAAAAAAA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+CiAgIDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+CiAgICAgIDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiCiAgICAgICAgICAgIHhtbG5zOnRpZmY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vdGlmZi8xLjAvIgogICAgICAgICAgICB4bWxuczpleGlmPSJodHRwOi8vbnMuYWRvYmUuY29tL2V4aWYvMS4wLyI+CiAgICAgICAgIDx0aWZmOllSZXNvbHV0aW9uPjcyPC90aWZmOllSZXNvbHV0aW9uPgogICAgICAgICA8dGlmZjpSZXNvbHV0aW9uVW5pdD4yPC90aWZmOlJlc29sdXRpb25Vbml0PgogICAgICAgICA8dGlmZjpYUmVzb2x1dGlvbj43MjwvdGlmZjpYUmVzb2x1dGlvbj4KICAgICAgICAgPHRpZmY6T3JpZW50YXRpb24+MTwvdGlmZjpPcmllbnRhdGlvbj4KICAgICAgICAgPGV4aWY6UGl4ZWxYRGltZW5zaW9uPjE8L2V4aWY6UGl4ZWxYRGltZW5zaW9uPgogICAgICAgICA8ZXhpZjpDb2xvclNwYWNlPjE8L2V4aWY6Q29sb3JTcGFjZT4KICAgICAgICAgPGV4aWY6RXhpZlZlcnNpb24+MDIxMDwvZXhpZjpFeGlmVmVyc2lvbj4KICAgICAgICAgPGV4aWY6Q29tcG9uZW50c0NvbmZpZ3VyYXRpb24+CiAgICAgICAgICAgIDxyZGY6U2VxPgogICAgICAgICAgICAgICA8cmRmOmxpPjE8L3JkZjpsaT4KICAgICAgICAgICAgICAgPHJkZjpsaT4yPC9yZGY6bGk+CiAgICAgICAgICAgICAgIDxyZGY6bGk+MzwvcmRmOmxpPgogICAgICAgICAgICAgICA8cmRmOmxpPjA8L3JkZjpsaT4KICAgICAgICAgICAgPC9yZGY6U2VxPgogICAgICAgICA8L2V4aWY6Q29tcG9uZW50c0NvbmZpZ3VyYXRpb24+CiAgICAgICAgIDxleGlmOkZsYXNoUGl4VmVyc2lvbj4wMTAwPC9leGlmOkZsYXNoUGl4VmVyc2lvbj4KICAgICAgICAgPGV4aWY6VXNlckNvbW1lbnQ+UGljc3VtIElEOiAyOTM8L2V4aWY6VXNlckNvbW1lbnQ+CiAgICAgICAgIDxleGlmOlBpeGVsWURpbWVuc2lvbj4xPC9leGlmOlBpeGVsWURpbWVuc2lvbj4KICAgICAgPC9yZGY6RGVzY3JpcHRpb24+CiAgIDwvcmRmOlJERj4KPC94OnhtcG1ldGE+Ct35oNIAAAAMSURBVAgdY1i4cgsAA+0B/0k9iyIAAAAASUVORK5CYII="
-        }
-      ],
-      "output_format": "png",
-      "quality": "low",
-      "size": "1254x1254",
-      "usage": {
-        "input_tokens": 14,
-        "input_tokens_details": {
-          "image_tokens": 0,
-          "text_tokens": 14
-        },
-        "output_tokens": 229,
-        "output_tokens_details": {
-          "image_tokens": 229,
-          "text_tokens": 0
-        },
-        "total_tokens": 243
-      }
-    },
+    "raw": "{\"background\":\"opaque\",\"created\":1786366847,\"data\":[{\"b64_json\":\"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAAXNSR0IArs4c6QAAAMplWElmTU0AKgAAAAgABQESAAMAAAABAAEAAAEaAAUAAAABAAAASgEbAAUAAAABAAAAUgEoAAMAAAABAAIAAIdpAAQAAAABAAAAWgAAAAAAAABIAAAAAQAAAEgAAAABAAeQAAAHAAAABDAyMTCRAQAHAAAABAECAwCShgAHAAAAFgAAALSgAAAHAAAABDAxMDCgAQADAAAAAQABAACgAgAEAAAAAQAAAAGgAwAEAAAAAQAAAAEAAAAAQVNDSUkAAABQaWNzdW0gSUQ6IDI5MwPY4mkAAAAJcEhZcwAACxMAAAsTAQCanBgAAAR3aVRYdFhNTDpjb20uYWRvYmUueG1wAAAAAAA8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIiB4OnhtcHRrPSJYTVAgQ29yZSA2LjAuMCI+CiAgIDxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyI+CiAgICAgIDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiCiAgICAgICAgICAgIHhtbG5zOnRpZmY9Imh0dHA6Ly9ucy5hZG9iZS5jb20vdGlmZi8xLjAvIgogICAgICAgICAgICB4bWxuczpleGlmPSJodHRwOi8vbnMuYWRvYmUuY29tL2V4aWYvMS4wLyI+CiAgICAgICAgIDx0aWZmOllSZXNvbHV0aW9uPjcyPC90aWZmOllSZXNvbHV0aW9uPgogICAgICAgICA8dGlmZjpSZXNvbHV0aW9uVW5pdD4yPC90aWZmOlJlc29sdXRpb25Vbml0PgogICAgICAgICA8dGlmZjpYUmVzb2x1dGlvbj43MjwvdGlmZjpYUmVzb2x1dGlvbj4KICAgICAgICAgPHRpZmY6T3JpZW50YXRpb24+MTwvdGlmZjpPcmllbnRhdGlvbj4KICAgICAgICAgPGV4aWY6UGl4ZWxYRGltZW5zaW9uPjE8L2V4aWY6UGl4ZWxYRGltZW5zaW9uPgogICAgICAgICA8ZXhpZjpDb2xvclNwYWNlPjE8L2V4aWY6Q29sb3JTcGFjZT4KICAgICAgICAgPGV4aWY6RXhpZlZlcnNpb24+MDIxMDwvZXhpZjpFeGlmVmVyc2lvbj4KICAgICAgICAgPGV4aWY6Q29tcG9uZW50c0NvbmZpZ3VyYXRpb24+CiAgICAgICAgICAgIDxyZGY6U2VxPgogICAgICAgICAgICAgICA8cmRmOmxpPjE8L3JkZjpsaT4KICAgICAgICAgICAgICAgPHJkZjpsaT4yPC9yZGY6bGk+CiAgICAgICAgICAgICAgIDxyZGY6bGk+MzwvcmRmOmxpPgogICAgICAgICAgICAgICA8cmRmOmxpPjA8L3JkZjpsaT4KICAgICAgICAgICAgPC9yZGY6U2VxPgogICAgICAgICA8L2V4aWY6Q29tcG9uZW50c0NvbmZpZ3VyYXRpb24+CiAgICAgICAgIDxleGlmOkZsYXNoUGl4VmVyc2lvbj4wMTAwPC9leGlmOkZsYXNoUGl4VmVyc2lvbj4KICAgICAgICAgPGV4aWY6VXNlckNvbW1lbnQ+UGljc3VtIElEOiAyOTM8L2V4aWY6VXNlckNvbW1lbnQ+CiAgICAgICAgIDxleGlmOlBpeGVsWURpbWVuc2lvbj4xPC9leGlmOlBpeGVsWURpbWVuc2lvbj4KICAgICAgPC9yZGY6RGVzY3JpcHRpb24+CiAgIDwvcmRmOlJERj4KPC94OnhtcG1ldGE+Ct35oNIAAAAMSURBVAgdY1i4cgsAA+0B/0k9iyIAAAAASUVORK5CYII=\"}],\"output_format\":\"png\",\"quality\":\"low\",\"size\":\"1254x1254\",\"usage\":{\"input_tokens\":14,\"input_tokens_details\":{\"image_tokens\":0,\"text_tokens\":14},\"output_tokens\":229,\"output_tokens_details\":{\"image_tokens\":229,\"text_tokens\":0},\"total_tokens\":243}}",
+    "sha256": "e0eb34a11bc1dda77fd5391365dd8b4304fbe74d21db7d8a0b37891c1aa7e8cc",
+    "status": 200,
     "headers": {
-      "apim-request-id": [
-        "b2015c9a-444d-4b05-bbee-5fff99274314"
-      ],
-      "content-length": [
-        "357838"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Mon, 10 Aug 2026 13:00:47 GMT"
-      ],
-      "strict-transport-security": [
-        "max-age=31536000; includeSubDomains; preload"
-      ],
-      "x-content-type-options": [
-        "nosniff"
-      ],
-      "x-ms-deployment-name": [
-        "gpt-image-2"
-      ],
-      "x-ms-region": [
-        "Sweden Central"
-      ],
-      "x-ratelimit-limit-requests": [
-        "6"
-      ],
-      "x-ratelimit-remaining-requests": [
-        "4"
-      ],
-      "x-request-id": [
-        "b2015c9a-444d-4b05-bbee-5fff99274314"
-      ]
+      "content-type": "application/json"
     },
-    "status": 200
-  },
-  "streaming": false
+    "lengths": [
+      2277
+    ]
+  }
 }

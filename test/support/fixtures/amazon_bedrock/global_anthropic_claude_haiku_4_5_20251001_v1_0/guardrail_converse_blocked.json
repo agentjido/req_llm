@@ -1,10 +1,11 @@
 {
-  "model_spec": "amazon_bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "format": "reqllm-wire-2",
   "provider": "amazon_bedrock",
+  "model_spec": "amazon_bedrock:global.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "captured_at": "2026-09-07T20:58:28Z",
+  "transport": "req",
+  "source": "reencoded_json",
   "request": {
-    "body": {
-      "b64": "eyJndWFyZHJhaWxDb25maWciOnsiZ3VhcmRyYWlsSWRlbnRpZmllciI6Imd1YXJkcmFpbDEyMzQiLCJndWFyZHJhaWxWZXJzaW9uIjoiRFJBRlQiLCJ0cmFjZSI6ImVuYWJsZWQifSwiaW5mZXJlbmNlQ29uZmlnIjp7Im1heFRva2VucyI6MTAwfSwibWVzc2FnZXMiOlt7ImNvbnRlbnQiOlt7InRleHQiOiJXaGF0IGlzIHRoZSB3ZWF0aGVyIGxpa2UgaW4gUGFyaXMgdG9kYXk/In1dLCJyb2xlIjoidXNlciJ9XX0="
-    },
     "canonical_json": {
       "guardrailConfig": {
         "guardrailIdentifier": "guardrail1234",
@@ -26,117 +27,20 @@
       ]
     },
     "headers": {
-      "authorization": "[REDACTED:authorization]",
-      "content-type": [
-        "application/json"
-      ],
-      "host": [
-        "bedrock-runtime.us-east-1.amazonaws.com"
-      ],
-      "user-agent": [
-        "req/0.7.4"
-      ],
-      "x-amz-content-sha256": [
-        "2e20d0a1f679d3685b35115b0fab5b5a203469aeb95771f8b7ef669236a6e8bc"
-      ],
-      "x-amz-date": [
-        "20260907T205827Z"
-      ],
-      "x-amz-security-token": [
-        "[REDACTED:x-amz-security-token]"
-      ]
+      "content-type": "application/json"
     },
-    "method": "post",
+    "method": "POST",
     "url": "https://bedrock-runtime.us-east-1.amazonaws.com/model/global.anthropic.claude-haiku-4-5-20251001-v1:0/converse"
   },
   "response": {
-    "body": {
-      "metrics": {
-        "latencyMs": 368
-      },
-      "output": {
-        "message": {
-          "content": [
-            {
-              "text": "Guardrail blocked the input."
-            }
-          ],
-          "role": "assistant"
-        }
-      },
-      "stopReason": "guardrail_intervened",
-      "trace": {
-        "guardrail": {
-          "actionReason": "Guardrail blocked.",
-          "inputAssessment": {
-            "guardrail1234": {
-              "appliedGuardrailDetails": {
-                "guardrailArn": "arn:aws:bedrock:us-east-1:123456789012:guardrail/guardrail1234",
-                "guardrailId": "guardrail1234",
-                "guardrailOrigin": [
-                  "REQUEST"
-                ],
-                "guardrailOwnership": "SELF",
-                "guardrailVersion": "DRAFT"
-              },
-              "invocationMetrics": {
-                "guardrailCoverage": {
-                  "textCharacters": {
-                    "guarded": 40,
-                    "total": 40
-                  }
-                },
-                "guardrailProcessingLatency": 203,
-                "usage": {
-                  "contentPolicyImageUnits": 0,
-                  "contentPolicyUnits": 0,
-                  "contextualGroundingPolicyUnits": 0,
-                  "sensitiveInformationPolicyFreeUnits": 0,
-                  "sensitiveInformationPolicyUnits": 0,
-                  "topicPolicyUnits": 1,
-                  "wordPolicyUnits": 0
-                }
-              },
-              "topicPolicy": {
-                "topics": [
-                  {
-                    "action": "BLOCKED",
-                    "detected": true,
-                    "name": "Weather",
-                    "type": "DENY"
-                  }
-                ]
-              }
-            }
-          },
-          "modelOutput": []
-        }
-      },
-      "usage": {
-        "inputTokens": 0,
-        "outputTokens": 0,
-        "serverToolUsage": {},
-        "totalTokens": 0
-      }
-    },
+    "raw": "{\"metrics\":{\"latencyMs\":368},\"output\":{\"message\":{\"content\":[{\"text\":\"Guardrail blocked the input.\"}],\"role\":\"assistant\"}},\"stopReason\":\"guardrail_intervened\",\"trace\":{\"guardrail\":{\"actionReason\":\"Guardrail blocked.\",\"inputAssessment\":{\"guardrail1234\":{\"appliedGuardrailDetails\":{\"guardrailArn\":\"arn:aws:bedrock:us-east-1:123456789012:guardrail/guardrail1234\",\"guardrailId\":\"guardrail1234\",\"guardrailOrigin\":[\"REQUEST\"],\"guardrailOwnership\":\"SELF\",\"guardrailVersion\":\"DRAFT\"},\"invocationMetrics\":{\"guardrailCoverage\":{\"textCharacters\":{\"guarded\":40,\"total\":40}},\"guardrailProcessingLatency\":203,\"usage\":{\"contentPolicyImageUnits\":0,\"contentPolicyUnits\":0,\"contextualGroundingPolicyUnits\":0,\"sensitiveInformationPolicyFreeUnits\":0,\"sensitiveInformationPolicyUnits\":0,\"topicPolicyUnits\":1,\"wordPolicyUnits\":0}},\"topicPolicy\":{\"topics\":[{\"action\":\"BLOCKED\",\"detected\":true,\"name\":\"Weather\",\"type\":\"DENY\"}]}}},\"modelOutput\":[]}},\"usage\":{\"inputTokens\":0,\"outputTokens\":0,\"serverToolUsage\":{},\"totalTokens\":0}}",
+    "sha256": "d7b70a0be5269ea915bbc131b2a455ebeabfee584b5accc7b11405d22711bc8c",
+    "status": 200,
     "headers": {
-      "connection": [
-        "keep-alive"
-      ],
-      "content-length": [
-        "1002"
-      ],
-      "content-type": [
-        "application/json"
-      ],
-      "date": [
-        "Mon, 07 Sep 2026 20:58:28 GMT"
-      ],
-      "x-amzn-requestid": [
-        "f2077e67-590f-45d4-9ee5-80ecc52988fe"
-      ]
+      "content-type": "application/json"
     },
-    "status": 200
-  },
-  "streaming": false
+    "lengths": [
+      1005
+    ]
+  }
 }

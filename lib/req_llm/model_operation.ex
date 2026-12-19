@@ -1,7 +1,7 @@
 defmodule ReqLLM.ModelOperation do
   @moduledoc false
 
-  @operations ~w(text embedding image speech transcription rerank ocr video all)a
+  @operations ~w(text embedding image speech transcription rerank ocr video evaluate all)a
   @image_providers ~w(openai google xai minimax azure)a
   @speech_providers ~w(openai elevenlabs stepfun stepfun_ai)a
   @transcription_providers ~w(openai groq elevenlabs openrouter stepfun stepfun_ai)a
@@ -37,6 +37,7 @@ defmodule ReqLLM.ModelOperation do
   def supported?(model, :transcription), do: transcription?(model)
   def supported?(model, :rerank), do: rerank?(model)
   def supported?(model, :ocr), do: ocr?(model)
+  def supported?(model, :evaluate), do: capability_truthy?(model, [:evaluate])
   def supported?(model, :video), do: video?(model)
   def supported?(model, :text), do: text?(model)
   def supported?(_model, _operation), do: false
@@ -48,6 +49,7 @@ defmodule ReqLLM.ModelOperation do
   def category(:transcription), do: "transcription"
   def category(:rerank), do: "rerank"
   def category(:ocr), do: "ocr"
+  def category(:evaluate), do: "evaluate"
   def category(:video), do: "video"
   def category(_operation), do: "core"
 
@@ -65,6 +67,7 @@ defmodule ReqLLM.ModelOperation do
       rerank_model?(model) -> "rerank"
       ocr_model?(model) -> "ocr"
       video_model?(model) -> "video"
+      supported?(model, :evaluate) and not text?(model) -> "evaluate"
       true -> "text"
     end
   end

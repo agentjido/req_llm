@@ -1,0 +1,46 @@
+{
+  "format": "reqllm-wire-2",
+  "provider": "google",
+  "model_spec": "google:gemini-2.0-flash-exp",
+  "captured_at": "2025-10-02T20:06:06Z",
+  "transport": "req",
+  "source": "reencoded_json",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Write a very long story about dragons and adventures"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "candidateCount": 1,
+        "maxOutputTokens": 100,
+        "temperature": 0.5,
+        "thinkingConfig": {
+          "thinkingBudget": 0
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent"
+  },
+  "response": {
+    "raw": "{\"candidates\":[{\"avgLogprobs\":-0.41858287849048575,\"content\":{\"parts\":[{\"text\":\"The wind, a raw, teeth-chattering beast, howled through the peaks of the Dragon's Tooth Mountains, a jagged range that clawed at the sky. Here, nestled in a hidden valley warmed by geothermal vents, lived Ignis, a young dragon with scales the color of molten gold and eyes like burning embers. He was, by dragon standards, a runt. His wings were slightly too small, his roar a mere puff of smoke compared to the earth-shattering bellows of\"}],\"role\":\"model\"},\"finishReason\":\"MAX_TOKENS\"}],\"modelVersion\":\"gemini-2.0-flash-exp\",\"responseId\":\"LdveaOOiBqejjMcP6u_B2A8\",\"usageMetadata\":{\"candidatesTokenCount\":101,\"candidatesTokensDetails\":[{\"modality\":\"TEXT\",\"tokenCount\":101}],\"promptTokenCount\":9,\"promptTokensDetails\":[{\"modality\":\"TEXT\",\"tokenCount\":9}],\"totalTokenCount\":110}}",
+    "sha256": "cebc44529b20eb95e98f77e225874648fcd19e89c95d4279ae33f46a3c9650e7",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      858
+    ]
+  }
+}

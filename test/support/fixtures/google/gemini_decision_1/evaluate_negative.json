@@ -1,0 +1,35 @@
+{
+  "captured_at": "2026-12-19T16:23:45.595114Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-decision-1",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "input": "The delivery arrived early.",
+      "model": "gemini-decision-1",
+      "questions": {
+        "late": {
+          "instructions": "Is the delivery late?",
+          "type": "noul"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/decisions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      232
+    ],
+    "raw": "{\"answers\":{\"late\":{\"confidence\":0.9822320988994335,\"noul\":0.01776790110056649,\"type\":\"noul\"}},\"usage\":{\"total_tokens\":92,\"total_input_tokens\":92,\"input_tokens_by_modality\":[{\"modality\":\"text\",\"tokens\":92}],\"total_output_tokens\":0}}",
+    "sha256": "6444988b1bddf1c43c96908ddb9ab19458c3298efffa44f5aef89a86b8a92bbc",
+    "status": 200
+  },
+  "transport": "req"
+}

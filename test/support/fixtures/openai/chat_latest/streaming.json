@@ -1,0 +1,52 @@
+{
+  "captured_at": "2026-12-19T15:03:06.079829Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:chat-latest",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "max_completion_tokens": 1024,
+      "messages": [
+        {
+          "content": "You are a helpful, creative assistant.",
+          "role": "system"
+        },
+        {
+          "content": "Say hello in one short, imaginative sentence.",
+          "role": "user"
+        }
+      ],
+      "model": "chat-latest",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "lengths": [
+      27,
+      302,
+      27,
+      551,
+      27,
+      567,
+      594,
+      594,
+      562,
+      487
+    ],
+    "raw": "data: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"refusal\":null},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"MrjapVcB1tGJgzD\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hello\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"OWWW1ZRHatnh\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\",\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\" fellow\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"PLp8Lg2rJe\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\" st\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"9i5ypG83aPEX4A\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ard\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"iUmqIYtIqDTzD2\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ust\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"bz83hDHvHcvyvE\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\" advent\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"BnKjzcHh7E\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\"urer\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"KettkibmZcfRA\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{\"content\":\"!\"},\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":null,\"obfuscation\":\"nUcIbACbnaD\"}\n\ndata: {\"id\":\"chatcmpl-EwqFdPzgjncH4fdK9Dm8JdWsPbQUZ\",\"object\":\"chat.completion.chunk\",\"created\":1797692585,\"model\":\"chat-latest\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"choices\":[],\"usage\":{\"prompt_tokens\":27,\"completion_tokens\":12,\"total_tokens\":39,\"prompt_tokens_details\":{\"cached_tokens\":0,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0}},\"obfuscation\":\"\"}\n\ndata: [DONE]\n\n",
+    "sha256": "d5fcbf401f0301e8eb4c62f2b1cc3674fe4493b77b902e2bfcc9ac329c86f617",
+    "status": 200
+  },
+  "transport": "finch"
+}
