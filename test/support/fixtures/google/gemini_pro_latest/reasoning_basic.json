@@ -1,0 +1,46 @@
+{
+  "captured_at": "2026-12-19T18:05:00.910581Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-pro-latest",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Calculate 12 * 7. Give the result and a short arithmetic check."
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "candidateCount": 1,
+        "maxOutputTokens": 5000,
+        "temperature": 1.0,
+        "thinkingConfig": {
+          "includeThoughts": true,
+          "thinkingBudget": 4096
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      2515
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"**Calculation of Twelve Times Seven**\\n\\nTo determine the product of 12 and 7, I calculate that $12 \\\\times 7 = 84$. To verify this result quickly and accurately, I can use the distributive property: breaking 12 down into $(10 + 2)$ and multiplying each part by 7 gives $(10 \\\\times 7) + (2 \\\\times 7)$, which translates to $70 + 14 = 84$. Alternatively, dividing the product by either factor ($84 \\\\div 7 = 12$) confirms the calculation is correct.\\n\\n\",\n            \"thought\": true\n          },\n          {\n            \"text\": \"**Result:**\\n12 * 7 = 84\\n\\n**Arithmetic Check:**\\nYou can verify this using the distributive property by breaking 12 down into 10 and 2:\\n(10 + 2) * 7 \\n= (10 * 7) + (2 * 7) \\n= 70 + 14 \\n= 84 \\n\\nAlternatively, using division: \\n84 ÷ 7 = 12\",\n            \"thoughtSignature\": \"EsYGCsMGAVjVB3stAex8rfeOdRZVq2yUSHnZqG7MV7tu6Bim6FFU8r8roeHg8jHZR8HRjw7PNhJZrs7HCPDeDE6bQqUCr8lBIczkdUD4x8O/VV/IWxkbeFaRvviAc50s7HMGfQ5NGfLXQnCQ+8V6NgGuGkmgX2uEa0qTn4JpUiQaX4PECn6EBP/BsRgK2fx17JXiEMXSgk2XZjArovUiUzNfPRrRsyEJaYB3wEtOAPS2dxQJ5GQrLNU/dXCT/fhOpzrsdidTBUUp9LHAmEXWDwcbjmr0I2nV/uUrM4Jy8aoCAyI5sbRFfMCvh4crB17Fr280JY/YqI0ccYxouANrY3ITXQ/fPjLb2zPAMIuA4znpha0EkG9BSSvo+XQgsObTw7lychSPQ4C/yk2Ct6K4kSpYrcPepvlR4prdZHlBNij9QsThs3d38xGE8pYuUVRnMJLWbemCmM+6Mr0cop4ituJuaFyl1LDnV3RIzVPRZfxCoMintV6boPwINr6N/hbEf0MzwFjOZxJRF3CLoKRaviSiVgeYu4dQQs1Enwd+YFo+yWx3SRV4OJf6ne5mObqscGJtOlzy/q6aQFFp78l8gWU9x18wGx+jaflqVm3mu9Rtv/Mj4Nn8aQMT2ETXcgDX3NOJ8Mnr99aC0WD24cIAWtVudonKVzfZ0alYF6SUIqa5dRg/S1JyAuHT+ub2lSlJTbTsLcI7KUTg4XxJKZYB+iCp9/6ssXVGNH3xgu+SQNVRJcu1qXvETl02x+MmzXICLKTptu4DnVdPr3RnpxQVvWtGPyP4dRku9NfEY0wXUW6z1kbAgksOacQT4o7ZmLbvsp6G2+08YtP3P15WTXNqEheAAPqFCDeXFg/HwQOD/CUShVyPQmOPtQXeT2gN1JeKYVvF2mVljzXok2SXHwDWS7n6NfA7tSRyw/WygqiYBiLLqAi8RxQJDiXkcSXA4lQZ03dswpDXn3iN3x+ml3X04frrYB35u6IbG5jq7ZxPIeyhb2S/aqaM+knIpWV4WhzBx/U5WzQPqGSaSyE1kekdV6gChpLHOBPwZW3qM90j1iWZ1Xdo+tPYtzfCs6aaBbrYp2u8kQLUyCH2/VHxzxAET2NWNBltnAXR8A==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 18,\n    \"candidatesTokenCount\": 103,\n    \"totalTokenCount\": 364,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 18\n      }\n    ],\n    \"thoughtsTokenCount\": 243,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-pro-preview\",\n  \"responseId\": \"SMcma-KdA-OY_uMPy6u9-AU\"\n}\n",
+    "sha256": "59563f780e3b027898b843b8843c73f6d8eb23db221bc347e3e73079d27c02ad",
+    "status": 200
+  },
+  "transport": "req"
+}

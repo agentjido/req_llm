@@ -102,6 +102,10 @@ defmodule ReqLLM.Test.ComprehensiveTest do
     Checks.assert_limited(reply, 50)
     Checks.assert_limited(%{empty | usage: %{output_tokens: 49, reasoning_tokens: 49}}, 50)
 
+    for invalid_limit <- [nil, 0, -1, 50.0] do
+      assert_raise ExUnit.AssertionError, fn -> Checks.assert_limited(reply, invalid_limit) end
+    end
+
     for bad <- [
           empty,
           %{reply | message: tool},

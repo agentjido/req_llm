@@ -34,7 +34,9 @@ defmodule ReqLLM.ProviderTest.ComprehensiveAssertions do
     assert Response.tool_calls(response) == []
     assert response.finish_reason == expected
     assert %{output_tokens: output} = response.usage
-    assert is_integer(output) and output in 1..limit
+    assert is_integer(limit) and limit > 0
+    assert is_integer(output) and output > 0
+    assert output <= limit
     text = ReqLLM.Test.Helpers.combined_content(response) |> String.trim()
 
     case expected do

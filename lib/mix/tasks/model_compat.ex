@@ -28,7 +28,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
   - Broad replay runs test active models with fixtures and complete scenario contracts
   - Broad replay skips models whose fixtures only serve focused or special-purpose tests
   - Broad replay reports models without fixtures as untested and does not run retired models
-  - Recording and exact model specs keep the full requested selection
+  - Broad replay and recording omit historical models. An exact model ID selects them explicitly.
 
   ## Usage
 
@@ -185,7 +185,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
         [provider, model_id] = String.split(spec, ":", parts: 2),
         has_fixtures?(provider, model_id),
         into: %{},
-        do: {spec, status}
+        do: {spec, if(ScenarioCatalog.historical_model?(spec), do: "excluded", else: status)}
   end
 
   defp run_coverage(model_spec, opts) when is_binary(model_spec) do
@@ -650,17 +650,25 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
 
   @doc false
   def coverage_specs(specs, model_spec, opts, now \\ DateTime.utc_now()) do
-    if recording?(opts) or exact_model_spec?(model_spec) do
-      specs
-    else
-      operation = parse_operation_type(opts[:type])
+    cond do
+      exact_model_spec?(model_spec) ->
+        specs
 
-      Enum.filter(specs, fn {provider, model_id} ->
-        replayable_model?(provider, model_id, now) and
-          replayable_scenarios?(provider, model_id, operation, opts)
-      end)
+      recording?(opts) ->
+        Enum.reject(specs, &historical_model?/1)
+
+      true ->
+        operation = parse_operation_type(opts[:type])
+
+        Enum.filter(specs, fn {provider, model_id} = pair ->
+          not historical_model?(pair) and replayable_model?(provider, model_id, now) and
+            replayable_scenarios?(provider, model_id, operation, opts)
+        end)
     end
   end
+
+  defp historical_model?({provider, id}),
+    do: ScenarioCatalog.historical_model?("#{provider}:#{id}")
 
   defp replayable_scenarios?(_provider, _model_id, :all, _opts), do: true
 
@@ -1088,6 +1096,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompat do
     sample_specs =
       if cfg == [] do
         current_candidates
+        |> Enum.reject(&historical_model?/1)
         |> Enum.group_by(fn {p, _m} -> p end)
         |> Enum.flat_map(fn {_provider, models} ->
           models

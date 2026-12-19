@@ -1,0 +1,70 @@
+{
+  "captured_at": "2026-12-19T18:04:42.674668Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-pro-latest",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'."
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "parts": [
+            {
+              "functionCall": {
+                "args": {
+                  "a": 2,
+                  "b": 3
+                },
+                "name": "add"
+              },
+              "thoughtSignature": "EvYECvMEAVjVB3tT4jFT3AYhtrErQU8x9Ero3+NiczS/9Ejb7RNyIindS38zNn0GB7g6uMm/JsNU+8lkg08uZv8zlkpraFgjSGgBpzfCPcgM+Rb/MP9KXI7ccibnDCG6ulB5HdH0Rk21mEk8Sc9mnyV16rsmJncsTuk+aDsw0w5P2qyNyzLoi7ne920Lj7YICBu89y5V25pYDFDSWvQJu3OKHZeTlu+rSW0e19CIEaeyTUk0gJdAVjglD6fnW1vl2TxC80HOqOe9+nV3I6IVIlmbm5GU2lG1XaJKpuiy96LnylN9akpPXUAY2n0n+hTDwojxwvXJg8MfLePKszFWEdw6Mo0rntALEcVees/qoJiRTvUEgqGQxaJuyGX6PN7drHCVxrRsT1M2Ilm7fhaQGCtyMxjBbukXPPpgMI5UU8zXI+RhD/x9pm7sIDjLuBJ7uxAzELVlpsdWEeSx5Mso/mZtfvqMTxf+VvrRyoYgDcmouN3neGUwJXnGLiqTtBPFd4TpN0Cpc6F5TgfkRNBC4QtE3s5bNejF8EmIwE9LZpTA9m6ed37HtfjteYq+271ZuDQZYke6iW5I5dNGHQPtjQXU66ntmHx0oS0mLWdahuxnR8QNU+Cj/l0doOLgW8kHabZEb8NNaROrB+nBAIV6LSu2Og7NwZW1VIPQclAiPj/YgbjcEiOLw6DmM9dW/WJIk1c6JFBQaa1LlItB4RAHkE/joEFYnAsNACSAa3foAjHxKSawVfZHo0xJHMuo9cCbXNw7m8aY3uzqaa4V4Ad6PHhhnUKStuxtxguh3xrJrDZ19/g0Pq7vduZNp9OfKIUOiCGhZStmMtXy"
+            }
+          ],
+          "role": "model"
+        },
+        {
+          "parts": [
+            {
+              "functionResponse": {
+                "name": "add",
+                "response": {
+                  "content": "5"
+                }
+              }
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "candidateCount": 1,
+        "maxOutputTokens": 5000,
+        "temperature": 0.0
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:generateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      986
+    ],
+    "raw": "{\n  \"candidates\": [\n    {\n      \"content\": {\n        \"parts\": [\n          {\n            \"text\": \"sum=5\",\n            \"thoughtSignature\": \"EowCCokCAVjVB3vC9rYuOhO2bve3tYbXFJlJBjG0NoqetaWSn068jcrsWcu1+tM+mupLaG8831E+3SEgsSKSfrlwuenIc8+TwFdt5Yctk6tJVFAN/9pliixnsksYR2bWG+D0+STOMZrn/IvcD67q7WmhmoKB30YOSssV5PLGXGhddagwSRBAPow7OZKX2DDSvPJSm04hNDQlmfAzs6cVPdh3wHG9QSF/c8i+0LejjlqWbfVL3qwrUWPkTvr5NnrI/eVhrywF8ePVvxO5mgcDuSpba8r4SQ47LBbaD1G/ZZ1KphPfgEbu2lg5VfeoAbWeIQsOlPEKxVr1FWqG9nw/shG5aUBeP3S8DH/LTZoDzg==\"\n          }\n        ],\n        \"role\": \"model\"\n      },\n      \"finishReason\": \"STOP\",\n      \"index\": 0\n    }\n  ],\n  \"usageMetadata\": {\n    \"promptTokenCount\": 202,\n    \"candidatesTokenCount\": 3,\n    \"totalTokenCount\": 230,\n    \"promptTokensDetails\": [\n      {\n        \"modality\": \"TEXT\",\n        \"tokenCount\": 202\n      }\n    ],\n    \"thoughtsTokenCount\": 25,\n    \"serviceTier\": \"standard\"\n  },\n  \"modelVersion\": \"gemini-3.1-pro-preview\",\n  \"responseId\": \"N8cma8aXOcLH-sAP_6Cy6AE\"\n}\n",
+    "sha256": "b070743d840bc1c447a16c87c9bcf88247f1821b3dcda38b6913359ccdb4a783",
+    "status": 200
+  },
+  "transport": "req"
+}

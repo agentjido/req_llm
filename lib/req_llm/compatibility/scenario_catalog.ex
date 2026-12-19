@@ -35,6 +35,14 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
 
   @coverage_directories %{google_vertex: "test/coverage/google_vertex_gemini"}
 
+  @historical_models ~w(
+    google:gemini-2.0-flash
+    google:gemini-2.0-flash-exp
+    google:gemini-2.0-flash-lite
+    google:gemini-2.5-flash
+    google:gemini-2.5-pro
+  )
+
   @operation_routes [
     %{
       provider: :stepfun_ai,
@@ -702,6 +710,10 @@ defmodule ReqLLM.Compatibility.ScenarioCatalog do
   ]
 
   :ok = Validator.validate!(@operations, @capabilities, @scenarios, @routes)
+
+  @doc "Historical fixtures require an explicit model ID in the compatibility suite."
+  @spec historical_model?(String.t()) :: boolean()
+  def historical_model?(spec), do: spec in @historical_models
 
   @doc "Returns operation routing metadata in canonical operation order."
   @spec operations() :: [operation()]

@@ -9,8 +9,8 @@ defmodule ReqLLM.Test.Wire do
   @format "reqllm-wire-2"
   @request_headers ~w(content-type anthropic-version anthropic-beta openai-beta)
   @response_headers ~w(content-type retry-after)
-  @key_pattern ~r/(?<![A-Za-z0-9_\/-])(?:(?:sk-(?:ant-|or-|proj-)|AIza)[A-Za-z0-9_-]{12,}|(?:sk_|xai-)[A-Za-z0-9_-]{24,})/
-  @private ~r/(?:bearer\s+\S+|[?&](?:key|api[_-]?key|xi-api-key|token|x-amz-signature|signature|sig|access_token)=|"(?:authorization|api[_-]?key|xi?-api-key|access_token|client_secret|cookie|set-cookie)"\s*:)/i
+  @key_pattern ~r/(?<![A-Za-z0-9_\/-])(?:(?:sk-(?:ant-|or-|proj-)|AIza)[A-Za-z0-9_-]{12,}|(?:sk_|xai-|AQ\.)[A-Za-z0-9_-]{24,})/
+  @private ~r/(?:bearer\s+\S+|[?&](?:key|api[_-]?key|xi?-api-key|x-goog-api-key|token|x-amz-signature|signature|sig|access_token)=|"(?:authorization|api[_-]?key|xi?-api-key|x-goog-api-key|access_token|client_secret|cookie|set-cookie)"\s*:)/i
 
   def enabled? do
     System.get_env("REQ_LLM_FIXTURE_FORMAT") == "wire" and

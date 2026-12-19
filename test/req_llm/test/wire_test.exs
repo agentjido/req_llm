@@ -329,10 +329,16 @@ defmodule ReqLLM.Test.WireTest do
     assert_raise RuntimeError, fn -> Wire.payload(~s({"api_key":"hidden"})) end
     assert_raise RuntimeError, fn -> Wire.payload("xai-" <> String.duplicate("a", 32)) end
     assert_raise RuntimeError, fn -> Wire.payload("sk_" <> String.duplicate("a", 48)) end
+    assert_raise RuntimeError, fn -> Wire.payload("AQ." <> String.duplicate("a", 48)) end
+    assert_raise RuntimeError, fn -> Wire.payload(~s({"X-Goog-Api-Key":"secret"})) end
     assert_raise RuntimeError, fn -> Wire.payload(~s({"Xi-Api-Key":"secret"})) end
 
     assert_raise RuntimeError, fn ->
       Wire.request(:get, "https://example.test?xi-api-key=secret", [], nil)
+    end
+
+    assert_raise RuntimeError, fn ->
+      Wire.request(:get, "https://example.test?x-goog-api-key=secret", [], nil)
     end
 
     assert_raise RuntimeError, fn ->

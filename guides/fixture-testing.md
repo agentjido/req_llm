@@ -36,6 +36,28 @@ mix mc "xai:*"
 mix mc --available
 ```
 
+### Historical Google fixtures
+
+The Google text suite keeps five model IDs for regression tests only.
+
+- `gemini-2.0-flash`, `gemini-2.0-flash-exp`, `gemini-2.0-flash-lite`
+- `gemini-2.5-flash`, `gemini-2.5-pro`
+
+Defaults, wildcards and bulk recording omit these IDs. The provider report
+lists them under `HISTORICAL` and excludes them from active coverage.
+`gemini-2.5-flash-lite` remains in the suite. This selection applies only
+to the named Google IDs. It does not change model resolution or Vertex AI.
+
+Use an exact ID for an offline regression check.
+
+```bash
+mix mc "google:gemini-2.5-pro" --scenario basic
+```
+
+An explicit `REQ_LLM_MODELS` list also selects any historical IDs it names.
+Missing recordings still fail a requested scenario. Keep these recordings
+separate from evidence of current provider access.
+
 ### Recording New Fixtures
 
 To test against live APIs and (re)generate fixtures:
@@ -115,6 +137,18 @@ omit the obsolete candidate count. Grok 4 and Grok 3 Mini pass the tool
 result in `content` and omit the duplicate `metadata.tool_output` field.
 These changes preserve the original request bytes and responses. A new
 live recording is necessary to confirm that a provider accepts the updated request.
+
+Keep responses that fail the scenario checks in `test/support/rejected_fixtures/`
+if they show a useful failure. Keep the original bytes and relative path.
+The regression tests replay two truncated Gemini Pro responses and a Gemini
+Flash response that exceeded its token limit. They check the cause of each
+failure. These files do not count as successful model coverage.
+
+By default, `mix mc "google:gemini-pro-latest"` selects scenarios with all
+required files in the regular fixture directory. Use `--scenario basic` to
+require a specific recording. A missing recording fails that check. To
+restore coverage, record and verify a successful response for the same model
+and scenario. Keep the rejected example for the regression test.
 
 The offline wire tests parse every fixture file. They check the model path,
 payload digest and chunk sizes of raw recordings. Gemini content streams

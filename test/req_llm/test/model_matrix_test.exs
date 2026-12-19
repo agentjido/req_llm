@@ -5,6 +5,25 @@ defmodule ReqLLM.Test.ModelMatrixTest do
 
   @opts [registry: FakeRegistry]
 
+  test "Google discovery excludes historical text models and keeps exact replay available" do
+    historical =
+      ~w(google:gemini-2.0-flash google:gemini-2.0-flash-exp google:gemini-2.0-flash-lite
+                    google:gemini-2.5-flash google:gemini-2.5-pro)
+
+    google = fn pattern ->
+      ModelMatrix.models_for_provider(:google, env: %{"REQ_LLM_MODELS" => pattern})
+    end
+
+    discovered = google.("google:*")
+    assert "google:gemini-2.5-flash-lite" in discovered
+    assert "google:gemini-pro-latest" in discovered
+    assert Enum.all?(historical, &(&1 not in discovered))
+    assert google.(Enum.join(historical, ",")) == Enum.sort(historical)
+
+    assert google.("google:*,google:gemini-2.5-pro") ==
+             Enum.sort(["google:gemini-2.5-pro" | discovered])
+  end
+
   describe "selected_specs/0 with defaults" do
     test "returns default models when no env vars set" do
       specs = ModelMatrix.selected_specs(@opts)
@@ -23,6 +42,15 @@ defmodule ReqLLM.Test.ModelMatrixTest do
   end
 
   describe "selected_specs/0 with REQ_LLM_MODELS=all" do
+    test "filtering historical models precedes sampling" do
+      for pattern <- ["all", "*:*", "google:*"] do
+        env = %{"REQ_LLM_MODELS" => pattern, "REQ_LLM_SAMPLE" => "1"}
+
+        assert ModelMatrix.models_for_provider(:google, [env: env] ++ @opts) ==
+                 ["google:gemini-3-flash-preview"]
+      end
+    end
+
     test "returns all available models" do
       specs = ModelMatrix.selected_specs([env: %{"REQ_LLM_MODELS" => "all"}] ++ @opts)
 

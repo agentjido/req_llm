@@ -1,0 +1,76 @@
+{
+  "captured_at": "2026-12-19T18:04:35.299857Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "google:gemini-pro-latest",
+  "provider": "google",
+  "request": {
+    "canonical_json": {
+      "contents": [
+        {
+          "parts": [
+            {
+              "text": "Generate a software engineer profile"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "generationConfig": {
+        "candidateCount": 1,
+        "maxOutputTokens": 5000,
+        "responseMimeType": "application/json",
+        "responseSchema": {
+          "properties": {
+            "age": {
+              "description": "Person's age in years",
+              "minimum": 1,
+              "type": "INTEGER"
+            },
+            "name": {
+              "description": "Person's full name",
+              "type": "STRING"
+            },
+            "occupation": {
+              "description": "Person's job or profession",
+              "type": "STRING"
+            }
+          },
+          "propertyOrdering": [
+            "name",
+            "age",
+            "occupation"
+          ],
+          "required": [
+            "name",
+            "age"
+          ],
+          "type": "OBJECT"
+        },
+        "temperature": 0.0,
+        "thinkingConfig": {
+          "includeThoughts": false,
+          "thinkingBudget": 4096
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:streamGenerateContent"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      406,
+      425,
+      2265
+    ],
+    "raw": "data: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"{\\\"name\\\":\\\"Alice Smith\\\",\\\"\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 6,\"totalTokenCount\": 284,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"thoughtsTokenCount\": 272,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"L8cma4jhCsjV_uMPkNPOuAo\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"age\\\":28,\\\"occupation\\\":\\\"Software Engineer\\\"}\"}],\"role\": \"model\"},\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 16,\"totalTokenCount\": 294,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"thoughtsTokenCount\": 272,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"L8cma4jhCsjV_uMPkNPOuAo\"}\r\n\r\ndata: {\"candidates\": [{\"content\": {\"parts\": [{\"text\": \"\",\"thoughtSignature\": \"EuAKCt0KAVjVB3vbutx0iEycIHkVgDM2PzBxhqrZoJpUVBEcZsRu0k9G8tFC0i1kZTUlfd0YzYDq8e3V/1k+t0jt27BlloaEbK4O9xeNyX9EDn6QbmHXh33xaRzh4n6N/v50mkzdB56WgECraLwJbf9PdHkm4o76GyqWrx71/ykTGtquPd6q8D0Ak9IaKhSic0KY1UIDHbO095dWBg4w9eqMAwJ6iOj0bfHPpJ0K4p4oAD27n92FVSjMPweLy83beBxxnL8vD0fOJ7Cr58sWs1s8BiHXUQe78JZ7FUQzurjF1h5bg96JIpN/SeTv21NhHMO8q4THCdRqwEIQWsG7fDCochq61+UBEGH+tZ0LBfxom53we4jP1oD3s9pteRxXObuZhfWtOlqLXT2NyNPB0Gpp1k3pHscpznSHGM6RX7TvZ1hlsXMSGpYVckdwsY3NeAJVUjI3WDFqkL8O0SQdPfLSICtXjZVFrJuGf6QsfJn5RfEE8DYbLHkiwZ+a0oXPrMDpvZOnbMPiDxpJhHqh9tt8Meo/TmvY6Qg7cQz+OCdO4VUg/Hu67x3xlIrNqBnejDAE7ekZCcNQv+n4SdJLQFwX/XEp8HOrnGPM8UChxpvfMJZhv3TB3YguW5UI2L6RLlEIPec7gccwcZxYdXQIrJblH3SyDVMAIi2qlpWYildFlz+v/gCKqlK4JjkOD1KficO20Yzlja+MmEm4FPAhQOAKLpGI95ZhaOG/ZFfr0nWaZF1oV/0QLkQ0q+wJbcQVTcXmxCR2MFP4XbG+/2Jji1X7wUyfExADfmqmwgePrM1N4CMPYq1C00hrESfsy0czHJ18v6kJ9J1Ja8G2HNNKC5u+r/XCJx+tgSaBN4w/qg9s9cmHQ5J9Zz2Vz7+Vm2CwqGWWIw5OinQsfcuEWyunKut9Qf/PA+von0MSlGe5oTu0rppJy3vS/zF+S0gTkZiQ0I1WmqEnXVJE+t0wpa+UhuF+OUsThpi/BDLbXccub1y0p0EODa/6SMCoKzjVYdqIqoRTWe7smXwF8MfD5TwVPxFYkscgMW/SdrXnN4zT3iEHBIO9kJgBqWuVAlfnSYcl6+5pgs9slIkL5hVUs6AGrzXVI3hrukap8wymD7rBF2zmpJoogprLxWi91UKIluic0XwbJvQQn+km6D1oSRduiySKAVAH/EGskb6Z0tWe+KLZv/9q/P3LstQSXEq20jZ4vbqEkz5xjUguZbAbpK0AyOe280G7IQWrigs53DcjoKYm5xQotIAsy5M3mPVD3z10ZnEhpYP/gXXdYlmIK0gKfA9EcRiycyiCnrmxfTDFEFjs13QW4flIBgkPIukAcarVoKJqewB0KaEwaaKefBOUCSKW8v0rLnUSY4eYhxop9iZXajuUdf4P46pGdyAIetCNq6vPDq/CfJnK4q0WIjHOB+Cz5BMOwRe65KeUqTf4JA0pboz/8a/wxs4ECKLkS0uoj5VgrnHDzz1m7rNdouoIHr4I6ExtDkkkcq2GE8vlsJhWWF1pixfXktmVANjYocfC6EEuEzQALcI4lAwe4YuHs2WN3XdxEKMH6EM5eZShTwMp1s0q+Ey7IL4Z2Hf8E5zw0+UtBcoOqRlSnrjX55vmUBlo9/J1cNHQCRyW/HTN9PzI1BqfZI56EPbL4Fhwh02FY0or03Ugy6/OyF0hXVODkVn3tZUCztMBYChF0gXZRf76AF+ODUyabOuvLvkK4+5yAtHobDRC93IGfqpts1t9rPazBrSssGjWU83zjSL7XlsLzOPqrNY8dJ854zn9HbODjpkh9xoMsH3ZyVGoRcx45ix3yRnhopk1EP5PgRZ/pSBtJKw=\"}],\"role\": \"model\"},\"finishReason\": \"STOP\",\"index\": 0}],\"usageMetadata\": {\"promptTokenCount\": 6,\"candidatesTokenCount\": 16,\"totalTokenCount\": 294,\"promptTokensDetails\": [{\"modality\": \"TEXT\",\"tokenCount\": 6}],\"thoughtsTokenCount\": 272,\"serviceTier\": \"standard\"},\"modelVersion\": \"gemini-3.1-pro-preview\",\"responseId\": \"L8cma4jhCsjV_uMPkNPOuAo\"}\r\n\r\n",
+    "sha256": "ca31decc82af3b2417e7cdd0bbcbe2f8de696a388bb0526da785d0bb33d43bed",
+    "status": 200
+  },
+  "transport": "finch"
+}
