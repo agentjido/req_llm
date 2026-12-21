@@ -557,7 +557,7 @@ defmodule ReqLLM.PlanExecutionParityTest do
       assert parameter =~ ":stream must be a boolean, got:"
     end
 
-    test "finding: the inferred Responses warning is unreachable because model resolution fills the wire first" do
+    test "finding: ordinary missing wire metadata never produces the inferred Responses warning" do
       raw = LLMDB.Model.new!(%{provider: :openai, id: "gpt-5-unregistered"})
 
       assert {:ok, :openai_responses, OpenAI.ResponsesAPI, [@inferred_responses_warning]} =
@@ -567,6 +567,31 @@ defmodule ReqLLM.PlanExecutionParityTest do
       plan = run_buffered(raw, :chat, []).request.private[:req_llm_request_plan]
       assert {plan.surface, plan.warnings} == {:openai_responses, []}
       assert ReqLLM.model!(raw).extra.wire.protocol == "openai_responses"
+    end
+
+    test "finding: string-key wire metadata beside an empty atom-key wire reports the protocol as absent" do
+      model = %{
+        provider: :openai,
+        id: "gpt-5-unregistered",
+        extra: %{"wire" => %{"protocol" => "openai_responses"}, wire: %{}}
+      }
+
+      resolved = ReqLLM.model!(model)
+      assert resolved.extra["wire"] == %{"protocol" => "openai_responses"}
+      assert resolved.extra.wire == %{}
+
+      assert {:ok, diagnostic} = ReqLLM.plan(model, :chat)
+      buffered = run_buffered(model, :chat, []).request.private[:req_llm_request_plan]
+      streamed = run_stream(model, []).finch.private[:req_llm_request_plan]
+
+      assert diagnostic.surface == :openai_responses
+      assert diagnostic.warnings == [@inferred_responses_warning]
+
+      assert {buffered.surface, buffered.warnings} ==
+               {:openai_responses, [@inferred_responses_warning]}
+
+      assert {streamed.surface, streamed.warnings} ==
+               {:openai_responses, [@inferred_responses_warning]}
     end
 
     test "finding: the diagnostic never reports fallbacks, including the gateway" do
