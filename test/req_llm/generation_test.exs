@@ -1171,8 +1171,8 @@ defmodule ReqLLM.GenerationTest do
           req_http_options: [headers: [{"x-req-http-options-probe", "oauth-stream"}]]
         )
 
-      assert headers["authorization"] == "Bearer #{oauth_token}"
-      assert headers["x-req-http-options-probe"] == "oauth-stream"
+      assert headers["authorization"] == ["Bearer #{oauth_token}"]
+      assert headers["x-req-http-options-probe"] == ["oauth-stream"]
     end
   end
 
@@ -1186,8 +1186,8 @@ defmodule ReqLLM.GenerationTest do
           req_http_options: [headers: [{"x-req-http-options-probe", "api-key-stream"}]]
         )
 
-      assert headers["authorization"] == "Bearer #{custom_key}"
-      assert headers["x-req-http-options-probe"] == "api-key-stream"
+      assert headers["authorization"] == ["Bearer #{custom_key}"]
+      assert headers["x-req-http-options-probe"] == ["api-key-stream"]
     end
   end
 
@@ -1198,6 +1198,7 @@ defmodule ReqLLM.GenerationTest do
       )
 
     {:ok, {_address, port}} = ThousandIsland.listener_info(server)
+    on_exit(fn -> Finch.stop_pool(ReqLLM.Finch, "http://127.0.0.1:#{port}") end)
 
     redirect = fn request -> %{request | scheme: :http, host: "127.0.0.1", port: port} end
 
@@ -1213,6 +1214,6 @@ defmodule ReqLLM.GenerationTest do
 
     assert StreamResponse.text(response) == "Hello"
     assert_receive {:captured_stream_request, headers}, 5_000
-    Map.new(headers)
+    Enum.group_by(headers, &elem(&1, 0), &elem(&1, 1))
   end
 end
