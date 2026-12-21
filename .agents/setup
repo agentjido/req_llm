@@ -8,6 +8,8 @@
 # prebuilds the dev and test environments and the Dialyzer PLTs, so the first
 # mix test, mix quality and mix plumbline.ci start warm. A failed project
 # compile or PLT build only warns; a failed dependency compile fails setup.
+# Dependencies compile in parallel partitions, one per CPU, unless
+# MIX_OS_DEPS_COMPILE_PARTITION_COUNT is set.
 # Runs from any directory. Needs network access and sudo. A second run skips
 # the toolchain downloads and rebuilds only what changed.
 # Run .agents/preflight afterwards to check the result.
@@ -103,8 +105,9 @@ timed "hex and rebar" bash -c 'mix local.hex --if-missing --force && mix local.r
 timed "deps.get" mix deps.get --check-locked
 
 echo "Prebuilding the dev and test environments and the Dialyzer PLTs..."
+partitions=${MIX_OS_DEPS_COMPILE_PARTITION_COUNT:-$(nproc)}
 for env in dev test; do
-  timed "deps.compile (${env})" env MIX_ENV="$env" mix deps.compile
+  timed "deps.compile (${env})" env MIX_ENV="$env" MIX_OS_DEPS_COMPILE_PARTITION_COUNT="$partitions" mix deps.compile
   timed "compile (${env})" env MIX_ENV="$env" mix compile ||
     echo "Warning: project compile failed in ${env}; continuing." >&2
 done
