@@ -393,12 +393,55 @@ defmodule ReqLLM.PlanSideEffectsTest do
              } == before
     end
 
-    test "observations do not leave their patterns visible to the global tracer" do
+    test "observations leave the global trace state of the probed functions unchanged" do
+      functions = [{System, :get_env, 1}, {Keyword, :get, 2}]
+
+      state = fn ->
+        Map.new(functions, fn function ->
+          {function,
+           {:erlang.trace_info(function, :traced), :erlang.trace_info(function, :match_spec)}}
+        end)
+      end
+
+      before = state.()
       obs = observe(fn -> System.get_env("X") end)
 
       assert obs.installed.env > 0
-      assert :erlang.trace_info({System, :get_env, 1}, :traced) == {:traced, false}
-      assert :erlang.trace_info({Keyword, :get, 2}, :traced) == {:traced, false}
+      assert state.() == before
+    end
+
+    test "a global trace pattern that exists before the observation is not removed or replaced" do
+      match_spec = [{:_, [], [{:message, :preexisting}]}]
+
+      for function <- [{System, :get_env, 1}, {Keyword, :get, 2}] do
+        assert :erlang.trace_pattern(function, match_spec, [:global]) == 1
+        on_exit(fn -> :erlang.trace_pattern(function, false, [:global]) end)
+      end
+
+      before = %{
+        env:
+          {:erlang.trace_info({System, :get_env, 1}, :traced),
+           :erlang.trace_info({System, :get_env, 1}, :match_spec)},
+        keyword:
+          {:erlang.trace_info({Keyword, :get, 2}, :traced),
+           :erlang.trace_info({Keyword, :get, 2}, :match_spec)}
+      }
+
+      assert {{:traced, :global}, {:match_spec, ^match_spec}} = before.env
+      assert {{:traced, :global}, {:match_spec, ^match_spec}} = before.keyword
+
+      obs = observe(fn -> System.get_env("X") end)
+
+      assert {System, :get_env, ["X"]} in obs.calls
+
+      assert %{
+               env:
+                 {:erlang.trace_info({System, :get_env, 1}, :traced),
+                  :erlang.trace_info({System, :get_env, 1}, :match_spec)},
+               keyword:
+                 {:erlang.trace_info({Keyword, :get, 2}, :traced),
+                  :erlang.trace_info({Keyword, :get, 2}, :match_spec)}
+             } == before
     end
   end
 
@@ -669,7 +712,12 @@ defmodule ReqLLM.PlanSideEffectsTest do
         {category, install(session, patterns, [{:_, [], []}])}
       end)
 
-    key_access = install(session, @key_access_patterns, [{[:"$1", :"$2" | :_], [@key_guard], []}])
+    key_access =
+      install(session, @key_access_patterns, [
+        {[:"$1", :"$2"], [@key_guard], []},
+        {[:"$1", :"$2", :_], [@key_guard], []}
+      ])
+
     Map.put(installed, :config_credential, key_access)
   end
 
