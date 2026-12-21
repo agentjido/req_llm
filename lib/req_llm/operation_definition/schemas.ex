@@ -8,7 +8,7 @@ defmodule ReqLLM.OperationDefinition.Schemas do
   compile time do not depend on the option modules, which depend on them.
   """
   @spec fetch(atom()) :: NimbleOptions.t() | struct()
-  def fetch(:generation), do: ReqLLM.Provider.Options.generation_schema()
+  def fetch(:generation), do: ReqLLM.Generation.schema()
   def fetch(:embedding), do: ReqLLM.Embedding.schema()
   def fetch(:image), do: ReqLLM.Images.schema()
   def fetch(:speech), do: ReqLLM.Speech.schema()
