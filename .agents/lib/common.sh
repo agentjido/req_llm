@@ -142,7 +142,12 @@ test_counts() {
       excluded) excluded=$count ;;
       invalid) invalid=$count ;;
     esac
-  done < <(grep -oE '[0-9]+ [a-z]+' <<<"$line")
+  done < <(sed -E 's#[0-9]+/[0-9]+ passed##' <<<"$line" | grep -oE '[0-9]+ [a-z]+')
+  if [[ $line =~ ([0-9]+)/([0-9]+)\ passed ]]; then
+    passed=${BASH_REMATCH[1]}
+    tests=${BASH_REMATCH[2]}
+    failed=$((tests - passed - skipped - invalid))
+  fi
   [[ -z $tests ]] && tests=$((passed + failed + skipped + invalid))
   [[ $line == Result:* ]] || passed=$((tests - failed - skipped - invalid))
   echo "tests=$tests,passed=$passed,failed=$failed,skipped=$skipped,excluded=$excluded,invalid=$invalid"

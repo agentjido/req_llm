@@ -54,13 +54,13 @@ case "${STUB_MODE:-pass}" in
   legacy) echo "3 tests, 0 failures, 10 excluded" ;;
   fail)
     echo "  1) test anthropic tools (ReqLLM.SampleTest)"
-    echo "Result: 2 passed, 1 failed, 10 excluded"
+    echo "Result: 2/3 passed, 10 excluded"
     exit 7
     ;;
   missing)
     echo "  1) test anthropic tools (ReqLLM.SampleTest)"
     echo "     Run the test once with REQ_LLM_FIXTURES_MODE=record to capture it."
-    echo "Result: 2 passed, 1 failed, 10 excluded"
+    echo "Result: 2/3 passed, 10 excluded"
     exit 2
     ;;
   empty)
@@ -174,6 +174,7 @@ FAIL_RUN=$(latest)
 check "a failed test step keeps its real exit code" test "$RC" -eq 7
 check "failed run JSON says failed" test "$(json_get "$FAIL_RUN/summary.json" status)" = failed
 check "failed step records exit code" test "$(json_get "$FAIL_RUN/summary.json" steps.1.exit_code)" = 7
+check "Elixir 1.20 failure counts are parsed" test "$(json_get "$FAIL_RUN/summary.json" steps.1.counts.failed)/$(json_get "$FAIL_RUN/summary.json" steps.1.counts.tests)" = 1/3
 run .agents/summarize "$FAIL_RUN"
 check "summarize of a failure exits 1" test "$RC" -eq 1
 check "summarize names the first failure and log" grep -q "log: $FAIL_RUN/architecture.log" <<<"$OUT"
@@ -207,6 +208,7 @@ check "full verify runs the contract suites" test "$(grep -c '^mix test --only \
 check "full verify runs quality, compile and plumbline in order" test "$(grep -E '^mix (quality|compile|plumbline)' "$STUB_LOG" | tr '\n' ' ')" = "mix quality mix compile --warnings-as-errors mix plumbline.ci "
 check "plumbline reports a skipped base lock comparison" grep -q "base lock comparison not run" <<<"$(json_get "$FULL_RUN/summary.json" steps.8.note)"
 check "full scope is recorded" test "$(json_get "$FULL_RUN/summary.json" scope)" = full
+check "suite command has no stray spaces" test "$(json_get "$FULL_RUN/summary.json" steps.5.command)" = "mix test"
 
 run env STUB_CHECK_RC=1 .agents/verify
 check "failed compile skips plumbline" test "$(json_get "$(latest)/summary.json" steps.8.status)" = not_run

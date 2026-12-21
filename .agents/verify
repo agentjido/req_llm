@@ -49,7 +49,7 @@ export REQ_LLM_FIXTURES_MODE=replay
 test_step() {
   local name=$1
   shift
-  local display="mix test $*${seed_args[*]:+ ${seed_args[*]}}"
+  local display="mix test${*:+ $*}${seed_args[*]:+ ${seed_args[*]}}"
   if [[ $preflight_ok != passed ]]; then
     skip_step "$name" not_run "$display" "preflight failed"
     return
