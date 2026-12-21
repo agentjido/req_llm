@@ -32,11 +32,19 @@ defmodule ReqLLM.ExternalProviderCallbacksTest do
     def reset, do: :ets.delete_all_objects(@table)
 
     def record(name, args) do
-      :ets.insert(@table, {System.unique_integer([:monotonic]), name, self(), args})
+      initial_call = Process.get(:"$initial_call")
+      :ets.insert(@table, {System.unique_integer([:monotonic]), name, self(), initial_call, args})
+    end
+
+    def initial_calls(name) do
+      for {_seq, ^name, _pid, initial_call, _args} <- :ets.tab2list(@table), do: initial_call
     end
 
     def calls,
-      do: Enum.map(:ets.tab2list(@table), fn {_seq, name, pid, args} -> {name, pid, args} end)
+      do:
+        Enum.map(:ets.tab2list(@table), fn {_seq, name, pid, _initial_call, args} ->
+          {name, pid, args}
+        end)
 
     def names, do: Enum.map(calls(), fn {name, _pid, _args} -> name end)
 
@@ -333,6 +341,11 @@ defmodule ReqLLM.ExternalProviderCallbacksTest do
       refute server == self()
       assert Enum.uniq(Recorder.pids(:translate_options)) == [server]
       assert Enum.uniq(Recorder.pids(:encode_body)) == [server]
+      assert Recorder.pids(:decode_stream_event) == [server, server]
+
+      for callback <- [:attach_stream, :translate_options, :encode_body, :decode_stream_event] do
+        assert Enum.uniq(Recorder.initial_calls(callback)) == [{ReqLLM.StreamServer, :init, 1}]
+      end
     end
 
     test "attach_stream receives the model, context, Finch name and the caller's options unprocessed" do

@@ -16,7 +16,7 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
   alias ReqLLM.StreamResponse
   alias ReqLLM.Test.ProviderRegistration
 
-  @total_timeout 300
+  @total_timeout 1_000
   @model %{provider: :stream_timeout_probe, id: "probe-model"}
 
   defmodule Provider do
@@ -108,7 +108,7 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
     assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} = consume(response)
     elapsed = System.monotonic_time(:millisecond) - started
     assert elapsed >= @total_timeout
-    assert elapsed < 3_000
+    assert elapsed < 10_000
     assert_received {:endpoint_hit, :stall_after_first_chunk}
   end
 
@@ -138,7 +138,7 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
     assert_receive {:endpoint_hit, :finish}, 1_000
   end
 
-  test "a timed-out stream stops its server and task, and its metadata handle waits for cancel" do
+  test "a timed-out stream stops its server and task, and its metadata handle survives at least 500 ms until cancel" do
     redirect = serve(:stall_after_first_chunk)
     baseline = task_count()
     {:links, links_before} = Process.info(self(), :links)
@@ -147,20 +147,24 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
     {:links, links_after} = Process.info(self(), :links)
     started = links_after -- links_before
     server = Enum.find(started, &(initial_call(&1) == {ReqLLM.StreamServer, :init, 1}))
+    handle = response.metadata_handle
     assert is_pid(server)
+    assert Enum.sort(started) == Enum.sort([server, handle])
 
-    assert started == [server, response.metadata_handle] or
-             started == [response.metadata_handle, server]
+    server_ref = Process.monitor(server)
+    handle_ref = Process.monitor(handle)
 
-    assert {:error, %Timeout{kind: :total}} = consume(response)
+    try do
+      assert {:error, %Timeout{kind: :total}} = consume(response)
 
-    assert eventually(fn -> not Process.alive?(server) end)
-    assert eventually(fn -> task_count() <= baseline end)
-    assert Process.alive?(response.metadata_handle)
+      assert_receive {:DOWN, ^server_ref, :process, ^server, _reason}, 5_000
+      assert eventually(fn -> task_count() <= baseline end)
+      refute_receive {:DOWN, ^handle_ref, :process, ^handle, _reason}, 500
+    after
+      response.cancel.()
+    end
 
-    response.cancel.()
-
-    assert eventually(fn -> not Enum.any?(started, &Process.alive?/1) end)
+    assert_receive {:DOWN, ^handle_ref, :process, ^handle, _reason}, 5_000
   end
 
   defp stream(redirect, extra \\ []) do

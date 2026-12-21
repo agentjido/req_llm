@@ -3,9 +3,15 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   Characterizes which planning phases fall inside and outside each operation's
   `total_timeout` deadline today. It records current behavior, not desired behavior.
 
-  Every phase is probed the same way. A hook sleeps for longer than the deadline.
+  Every phase is probed the same way. A hook sleeps for twice as long as the deadline.
   A phase inside the deadline turns the call into a total timeout. A phase outside
   it lets the call finish, because the full budget starts after the hook returns.
+
+  The margins are wide so the cases hold under CPU contention: the deadline is
+  700 ms, a delay is 1.4 s, and an undelayed local request takes milliseconds.
+  When a delay in `attach_stream/4` or `translate_options/3` has already spent the
+  budget, the local endpoint never answers. A completed response cannot then race the
+  expired timer, and the stream must fail promptly instead of one deadline later.
 
   Generation (`generate_text`, `generate_object`) starts its deadline after model
   resolution, provider selection, option normalization and the cache lookup.
@@ -31,8 +37,8 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   alias ReqLLM.Video
   alias ReqLLM.Video.Task, as: VideoTask
 
-  @total_timeout 150
-  @delay 350
+  @total_timeout 700
+  @delay 1_400
   @model %{provider: :deadline_probe, id: "probe-model"}
   @video_model %{provider: :minimax, id: "MiniMax-H3-custom", capabilities: %{video: true}}
   @object_schema [count: [type: :integer, required: true]]
@@ -166,7 +172,16 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     def init(opts), do: opts
 
     @impl Plug
-    def call(conn, _opts) do
+    def call(conn, opts) do
+      respond(Keyword.get(opts, :mode, :finish), conn)
+    end
+
+    defp respond(:silent, conn) do
+      Process.sleep(30_000)
+      conn
+    end
+
+    defp respond(:finish, conn) do
       Hooks.run(:transport)
 
       conn =
@@ -241,13 +256,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   end
 
   describe "streaming deadline" do
-    for {phase, boundary} <- [
-          router: :outside,
-          cache_get: :outside,
-          attach_stream: :inside,
-          translate_options: :inside,
-          transport: :inside
-        ] do
+    for {phase, boundary} <- [router: :outside, cache_get: :outside, transport: :inside] do
       @phase phase
       @boundary boundary
 
@@ -258,6 +267,28 @@ defmodule ReqLLM.DeadlineBoundariesTest do
         result = call(:stream_text, phase)
 
         assert_outcome(@boundary, :stream_text, result)
+        assert_received {:hook, ^phase}
+      end
+    end
+
+    for phase <- [:attach_stream, :translate_options] do
+      @phase phase
+
+      test "stream_text: a delay in #{phase} longer than total_timeout is inside the deadline" do
+        phase = @phase
+        Hooks.configure(self(), [{phase, @delay}])
+
+        {:ok, %StreamResponse{} = response} =
+          with_stream_endpoint(:silent, fn redirect ->
+            ReqLLM.stream_text(@model, "Hello", [{:on_finch_request, redirect} | options()])
+          end)
+
+        returned = System.monotonic_time(:millisecond)
+
+        assert {:stream_error, %Timeout{kind: :total, timeout: @total_timeout}} =
+                 consume(response)
+
+        assert System.monotonic_time(:millisecond) - returned < div(@total_timeout, 2)
         assert_received {:hook, ^phase}
       end
     end
@@ -357,17 +388,19 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     )
   end
 
-  defp call(operation, phase) do
-    opts = [
+  defp options do
+    [
       api_key: "test-key",
       total_timeout: @total_timeout,
       cache: CacheBackend,
       max_retries: 0,
       receive_timeout: 5_000
     ]
+  end
 
+  defp call(operation, phase) do
     model = if phase == :router, do: %Router{}, else: @model
-    run(operation, model, phase, opts)
+    run(operation, model, phase, options())
   end
 
   defp run(:generate_text, model, _phase, opts) do
@@ -391,7 +424,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   end
 
   defp run(:stream_text, model, _phase, opts) do
-    with_stream_endpoint(fn redirect ->
+    with_stream_endpoint(:finish, fn redirect ->
       ReqLLM.stream_text(model, "Hello", [{:on_finch_request, redirect} | opts])
       |> eager()
     end)
@@ -414,10 +447,14 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     Keyword.put(opts, :req_http_options, plug: {Req.Test, __MODULE__})
   end
 
-  defp with_stream_endpoint(fun) do
+  defp with_stream_endpoint(mode, fun) do
     server =
       start_supervised!(
-        {Bandit, plug: {StreamEndpoint, []}, port: 0, ip: {127, 0, 0, 1}},
+        {Bandit,
+         plug: {StreamEndpoint, mode: mode},
+         port: 0,
+         ip: {127, 0, 0, 1},
+         thousand_island_options: [shutdown_timeout: 100]},
         id: make_ref()
       )
 
