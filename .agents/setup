@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
+# Usage: .agents/setup [--help]
+#
+# Prepares an orb: installs ca-certificates, curl, git and unzip with apt,
+# the pinned Erlang/OTP and Elixir under /opt with links in /usr/local/bin,
+# then Hex, Rebar and the locked dependencies. Needs network access and sudo.
+# A second run skips the toolchain downloads when they are installed.
+# Run .agents/preflight afterwards to check the result.
 set -euo pipefail
+source "$(dirname "$0")/lib/common.sh"
+handle_help "$0" "$@"
 
 OTP_VERSION="29.0.3"
 ELIXIR_VERSION="1.20.2"

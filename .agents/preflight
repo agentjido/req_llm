@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Usage: .agents/preflight [--help]
+#
+# Checks offline prerequisites before running tests. It does not start Mix,
+# install anything or contact a network. Each problem prints the exact
+# recovery command.
+#
+# Checks: Erlang, Elixir and Mix on PATH; REQ_LLM_FIXTURES_MODE is replay or
+# unset; LIVE and REQ_LLM_FIXTURE_RECORD_ROOT are unset; sample overrides
+# (REQ_LLM_MODELS, REQ_LLM_SAMPLE, REQ_LLM_EXCLUDE, REQ_LLM_FIXTURE_REPLAY_ROOT,
+# REQ_LLM_INCLUDE_RESPONSES) are unset; every mix.lock package is fetched;
+# recordings exist; tools and mix.lock match the last passing preflight.
+#
+# A pass records the current tools and lockfile digest under .agents/runs/ so
+# resume can flag stale caches later.
+#
+# Exit status: 0 when every required check passes, 1 otherwise.
+set -euo pipefail
+source "$(dirname "$0")/lib/common.sh"
+handle_help "$0" "$@"
+[[ $# -eq 0 ]] || usage_error "unexpected argument: $1"
+
+failures=0
+report() {
+  local level=$1 check=$2 detail=$3 recovery=${4:-}
+  printf '%-4s %-10s %s\n' "$level" "$check" "$detail"
+  [[ -n $recovery ]] && printf '     %-10s fix: %s\n' "" "$recovery"
+  [[ $level == FAIL ]] && failures=$((failures + 1))
+  return 0
+}
+
+missing_tools=""
+for tool in erl elixir mix; do
+  command -v "$tool" >/dev/null || missing_tools+=" $tool"
+done
+if [[ -n $missing_tools ]]; then
+  report FAIL tools "missing:$missing_tools" ".agents/setup"
+  fingerprint=""
+else
+  fingerprint=$(inputs_fingerprint)
+  elixir_version=$(sed -n 's/^elixir=//p' <<<"$fingerprint")
+  otp_version=$(sed -n 's/^otp=//p' <<<"$fingerprint")
+  report ok tools "elixir $elixir_version, otp $otp_version"
+  [[ $elixir_version == 1.20.* ]] ||
+    report warn tools "mix plumbline.ci needs Elixir 1.20; full verify will mark it incomplete" ".agents/setup"
+fi
+
+env_problems=$(fixture_env_problems)
+if [[ -n $env_problems ]]; then
+  while IFS='|' read -r detail recovery; do
+    report FAIL env "$detail" "$recovery"
+  done <<<"$env_problems"
+else
+  report ok env "replay mode, fixture-guide sample, no recording overrides"
+fi
+
+missing_deps=""
+if [[ -f $REPO_ROOT/mix.lock ]]; then
+  while read -r dep; do
+    [[ -d $REPO_ROOT/deps/$dep ]] || missing_deps+=" $dep"
+  done < <(sed -n 's/^  "\([a-z0-9_]*\)": .*/\1/p' "$REPO_ROOT/mix.lock")
+  if [[ -n $missing_deps ]]; then
+    report FAIL deps "not fetched:$missing_deps" "mix deps.get"
+  else
+    report ok deps "all mix.lock packages fetched ($(lock_digest | cut -c1-19))"
+  fi
+else
+  report FAIL deps "mix.lock is missing" "git checkout -- mix.lock"
+fi
+
+recordings=$(git -C "$REPO_ROOT" ls-files -- "$FIXTURE_DIR" | wc -l | tr -d ' ')
+if [[ $recordings -eq 0 ]]; then
+  report FAIL fixtures "no tracked recordings under $FIXTURE_DIR" "git checkout -- $FIXTURE_DIR"
+elif [[ -n $(git -C "$REPO_ROOT" status --porcelain -- "$FIXTURE_DIR") ]]; then
+  report warn fixtures "$recordings tracked recordings; local changes under $FIXTURE_DIR" "git status -- $FIXTURE_DIR"
+else
+  report ok fixtures "$recordings tracked recordings, unchanged"
+fi
+
+stamp=$RUNS_DIR/inputs
+if [[ -n $fingerprint && -f $stamp ]]; then
+  changed=$({ diff <(grep -v '^revision=' "$stamp") <(grep -v '^revision=' <<<"$fingerprint") || true; } | sed -n 's/^> //p' | cut -d= -f1 | tr '\n' ' ')
+  if [[ -n $changed ]]; then
+    report warn caches "changed since last preflight: $changed" "mix deps.get && MIX_ENV=test mix compile"
+  fi
+fi
+
+if [[ $failures -gt 0 ]]; then
+  echo "preflight: failed ($failures problem(s))"
+  exit 1
+fi
+mkdir -p "$RUNS_DIR"
+[[ -n $fingerprint ]] && echo "$fingerprint" >"$stamp"
+echo "preflight: passed"

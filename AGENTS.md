@@ -50,6 +50,25 @@ ReqLLM uses structured key/value tags for precise test filtering:
 - `mix dialyzer` - Run Dialyzer type analysis
 - `mix credo --strict` - Run Credo linting (includes custom rule to enforce no comments in function bodies)
 
+### Agent Commands
+Executables in `.agents/` wrap the commands above for offline runs from a standalone checkout. Each prints details with `--help`. They follow the [fixture guide](guides/fixture-testing.md), not the older `LIVE=true` notes.
+
+- `.agents/setup` - Install the pinned toolchain and locked dependencies (needs network access and sudo)
+- `.agents/resume` - After a restore, report tools, `mix.lock` or revision changes since the last passing preflight
+- `.agents/preflight` - Check tools, fetched dependencies, recordings and fixture settings without starting Mix; rejects record mode, `LIVE`, record roots and sample overrides with the exact fix
+- `.agents/verify --quick` - Preflight and `mix test --only architecture`, with executed case identities, missing recordings and expected rejections
+- `.agents/verify` - Also the three contract suites, `mix test`, `mix quality`, `mix compile --warnings-as-errors` and `mix plumbline.ci`
+- `.agents/benchmark` - Run the #1366 request planning harness; incomplete until that harness exists
+- `.agents/summarize [--json] [<run-dir>]` - Print the verdict and first failure of a saved run, or summary v1 JSON, without rerunning anything
+
+Runs are saved under `.agents/runs/<id>/` (ignored), with one log per step and `summary.json`. A step is passed, failed, incomplete (including an empty test selection) or not_run. `verify` exits with the first failed step's exit code, or 2 when a step is incomplete. `summarize` exits 3 for a pass recorded on another revision, dirty state or lockfile. Test the commands offline with `.agents/test/commands_test.sh`.
+
+```bash
+.agents/verify --quick --seed 0 && .agents/summarize --json
+```
+
+CI still owns integration and provider coverage, which stay opt-in here, the docs build, and the Plumbline base lock comparison when `origin/main` is not fetched.
+
 ## Architecture & Structure
 
 ### Core Structure

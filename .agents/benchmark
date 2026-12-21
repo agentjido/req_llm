@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Usage: .agents/benchmark [--harness PATH] [--help]
+#
+# Runs the offline request planning benchmark from #1366 and saves it as a
+# run with scope benchmark. The harness must compare buffered and streamed
+# requests on identical offline inputs and report warmup, sample count,
+# median planning time and call counts for model resolution, option
+# translation and route selection, with pre-send and per-event work
+# separated. This command only runs and records it.
+#
+# Default harness: bench/request_planning.exs, run with
+# MIX_ENV=test mix run PATH. When the harness is missing the run is
+# incomplete and names the prerequisite.
+#
+# Exit status: 0 passed, the harness exit code when it fails, 2 incomplete.
+set -euo pipefail
+source "$(dirname "$0")/lib/common.sh"
+handle_help "$0" "$@"
+
+harness=bench/request_planning.exs
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --harness)
+      [[ -n ${2:-} ]] || usage_error "--harness needs a path"
+      harness=$2
+      shift
+      ;;
+    *) usage_error "unexpected argument: $1" ;;
+  esac
+  shift
+done
+
+new_run_dir benchmark
+run_step preflight check ".agents/preflight" "$AGENTS_DIR/preflight"
+finish_step preflight ".agents/preflight"
+display="MIX_ENV=test mix run $harness"
+if [[ $STEP_STATUS != passed ]]; then
+  skip_step benchmark not_run "$display" "preflight failed"
+elif [[ ! -f $REPO_ROOT/$harness ]]; then
+  skip_step benchmark incomplete "$display" "missing harness $harness; needs the #1366 planning benchmark"
+else
+  export REQ_LLM_FIXTURES_MODE=replay
+  run_step benchmark check "$display" env MIX_ENV=test mix run "$harness"
+  finish_step benchmark "$display"
+fi
+
+"$AGENTS_DIR/summarize" --json "$RUN_DIR" >"$RUN_DIR/summary.json" || true
+echo
+"$AGENTS_DIR/summarize" "$RUN_DIR" || true
+exit "$(run_exit_code "$RUN_DIR")"

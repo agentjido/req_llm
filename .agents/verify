@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Usage: .agents/verify [--quick] [--seed N] [--help]
+#
+# Runs offline checks in replay mode and saves a run under .agents/runs/<id>/
+# (ignored by Git): meta, steps, one log per step and summary.json.
+#
+# Default (scope full):
+#   preflight, mix test --only architecture --trace,
+#   mix test --only contract:public_api, --only contract:provider_extension,
+#   --only host_contract:true, mix test, mix quality,
+#   mix compile --warnings-as-errors, then mix plumbline.ci with the
+#   origin/main standard.lock as PLUMBLINE_BASE_LOCK when that ref exists.
+# --quick (scope quick): preflight and the architecture sample only.
+# --seed N passes the same ExUnit seed to every mix test step.
+#
+# Integration and recorded provider coverage stay opt-in. A failed preflight
+# stops before Mix starts. Recordings under test/support/fixtures must be
+# unchanged at the end, or the run fails.
+#
+# Exit status: 0 passed; the first failed step's real exit code when a step
+# failed; 2 when a step was incomplete (no tests ran, no result, not run).
+set -euo pipefail
+source "$(dirname "$0")/lib/common.sh"
+handle_help "$0" "$@"
+
+scope=full
+seed_args=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --quick) scope=quick ;;
+    --seed)
+      [[ ${2:-} =~ ^[0-9]+$ ]] || usage_error "--seed needs a number"
+      seed_args=(--seed "$2")
+      shift
+      ;;
+    *) usage_error "unexpected argument: $1" ;;
+  esac
+  shift
+done
+
+new_run_dir "$scope"
+fixtures_before=$(fixture_state)
+
+run_step preflight check ".agents/preflight" "$AGENTS_DIR/preflight"
+finish_step preflight ".agents/preflight"
+preflight_ok=$STEP_STATUS
+export REQ_LLM_FIXTURES_MODE=replay
+
+test_step() {
+  local name=$1
+  shift
+  local display="mix test $*${seed_args[*]:+ ${seed_args[*]}}"
+  if [[ $preflight_ok != passed ]]; then
+    skip_step "$name" not_run "$display" "preflight failed"
+    return
+  fi
+  run_step "$name" test "$display" mix test "$@" "${seed_args[@]}"
+  [[ -z ${seed:-} ]] && seed=$(sed -n 's/^Running ExUnit with seed: \([0-9]*\).*/\1/p' "$RUN_DIR/$STEP_LOG" | head -1)
+  finish_step "$name" "$display" "${STEP_NOTE:-}"
+  STEP_NOTE=""
+}
+
+check_step() {
+  local name=$1 display=$2
+  shift 2
+  if [[ $preflight_ok != passed ]]; then
+    skip_step "$name" not_run "$display" "preflight failed"
+    return
+  fi
+  run_step "$name" check "$display" "$@"
+  finish_step "$name" "$display" "${STEP_NOTE:-}"
+  STEP_NOTE=""
+}
+
+architecture_step() {
+  test_step architecture --only architecture --trace
+  [[ $preflight_ok == passed ]] || return 0
+  executed_cases "$RUN_DIR/architecture.log" >"$RUN_DIR/architecture.cases"
+  local rejections previous added=0 removed=0 note
+  rejections=$(grep -ci 'reject' "$RUN_DIR/architecture.cases" || true)
+  local missing
+  missing=$(grep -c 'REQ_LLM_FIXTURES_MODE=record to capture it' "$RUN_DIR/architecture.log" || true)
+  note="$(wc -l <"$RUN_DIR/architecture.cases" | tr -d ' ') case ids"
+  previous=""
+  local candidate
+  for candidate in "$RUNS_DIR"/*/architecture.cases; do
+    [[ -f $candidate && $candidate != "$RUN_DIR/architecture.cases" ]] && previous=$candidate
+  done
+  if [[ -n $previous ]]; then
+    added=$(comm -13 "$previous" "$RUN_DIR/architecture.cases" | wc -l | tr -d ' ')
+    removed=$(comm -23 "$previous" "$RUN_DIR/architecture.cases" | wc -l | tr -d ' ')
+    note+="; vs $(basename "$(dirname "$previous")"): +$added -$removed"
+  fi
+  local tmp
+  tmp=$(mktemp)
+  awk -F '\037' -v OFS='\037' -v extra=",missing_recordings=$missing,expected_rejections=$rejections,cases_added=$added,cases_removed=$removed" -v note="$note" \
+    '$1 == "architecture" && $7 != "" { $7 = $7 extra; $8 = note } $1 == "architecture" && $7 == "" { $8 = note } { print }' \
+    "$RUN_DIR/steps" >"$tmp"
+  mv "$tmp" "$RUN_DIR/steps"
+}
+
+architecture_step
+
+if [[ $scope == full ]]; then
+  test_step contract_public_api --only contract:public_api
+  test_step contract_provider_extension --only contract:provider_extension
+  test_step host_contract --only host_contract:true
+  test_step suite
+  check_step quality "mix quality" mix quality
+  check_step compile "mix compile --warnings-as-errors" mix compile --warnings-as-errors
+  compile_ok=$STEP_STATUS
+  versions=$(sed -n 's/^elixir=//p' "$RUN_DIR/meta")
+  if [[ $compile_ok != passed ]]; then
+    skip_step plumbline not_run "mix plumbline.ci" "compile did not pass"
+  elif [[ $versions != 1.20.* ]]; then
+    skip_step plumbline incomplete "mix plumbline.ci" "needs Elixir 1.20, found $versions"
+  else
+    base=$(git -C "$REPO_ROOT" merge-base HEAD origin/main 2>/dev/null || true)
+    if [[ -n $base ]] && git -C "$REPO_ROOT" show "$base:test/plumbline/standard.lock" >"$RUN_DIR/base.lock" 2>/dev/null; then
+      export PLUMBLINE_BASE_LOCK=$RUN_DIR/base.lock
+      STEP_NOTE="base lock compared with origin/main merge-base $(cut -c1-7 <<<"$base")"
+    else
+      STEP_NOTE="base lock comparison not run: origin/main unavailable"
+    fi
+    check_step plumbline "mix plumbline.ci" mix plumbline.ci
+  fi
+fi
+
+if [[ $(fixture_state) == "$fixtures_before" ]]; then
+  record_step recordings passed 0 0 "git status --porcelain -- $FIXTURE_DIR" "" "" "unchanged"
+else
+  record_step recordings failed 1 0 "git status --porcelain -- $FIXTURE_DIR" "" "" "recordings changed during the run"
+fi
+echo "seed=${seed:-}" >>"$RUN_DIR/meta"
+
+"$AGENTS_DIR/summarize" --json "$RUN_DIR" >"$RUN_DIR/summary.json" || true
+echo
+"$AGENTS_DIR/summarize" "$RUN_DIR" || true
+exit "$(run_exit_code "$RUN_DIR")"
