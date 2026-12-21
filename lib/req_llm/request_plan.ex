@@ -47,7 +47,7 @@ defmodule ReqLLM.RequestPlan do
          :ok <- validate_operation(operation),
          {merged_opts, input_warnings} <-
            ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
-         {:ok, model} <- resolve_model(model_input),
+         {:ok, model} <- ReqLLM.ModelResolution.resolve_for_plan(model_input),
          :ok <- validate_execution(model, operation),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, namespaced_opts, namespace_warnings} <-
@@ -229,12 +229,6 @@ defmodule ReqLLM.RequestPlan do
     invalid_parameter(
       "request planning supports only :chat and :object operations, got: #{inspect(operation)}"
     )
-  end
-
-  defp resolve_model(model_input) do
-    with {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input) do
-      ReqLLM.model(model)
-    end
   end
 
   defp validate_execution(%LLMDB.Model{catalog_only: true}, _operation) do
