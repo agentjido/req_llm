@@ -1,28 +1,36 @@
 #!/usr/bin/env bash
-# Usage: .agents/benchmark [--harness PATH] [--help]
+# Usage: .agents/benchmark [--runs N] [--cases a,b] [--help]
 #
-# Runs the offline request planning benchmark from #1366 and saves it as a
-# run with scope benchmark. The harness must compare buffered and streamed
-# requests on identical offline inputs and report warmup, sample count,
-# median planning time and call counts for model resolution, option
-# translation and route selection, with pre-send and per-event work
-# separated. This command only runs and records it.
+# Runs the offline request planning baseline from #1366 (bench/planning/run.sh,
+# added by #1393) and saves it as a run with scope benchmark. See
+# bench/planning/README.md for its cases, counters and timing spans.
 #
-# Default harness: bench/request_planning.exs, run with
-# MIX_ENV=test mix run PATH. When the harness is missing the run is
-# incomplete and names the prerequisite.
+# --runs N    timed runs after the harness warmup (harness default 20)
+# --cases a,b only cases whose label contains a fragment (PLAN_CASES)
+#
+# The harness JSON is written to planning_baseline.json in the run directory
+# and its report to benchmark.log. The run is incomplete when the harness is
+# missing, when unprivileged `unshare -rnm` is unavailable, or when the
+# harness exits 3 (counts or timing boundaries not established) or 5 (DNS
+# sink failed). Exit 4 (a DNS lookup) and other errors fail the run.
 #
 # Exit status: 0 passed, the harness exit code when it fails, 2 incomplete.
 set -euo pipefail
 source "$(dirname "$0")/lib/common.sh"
 handle_help "$0" "$@"
 
-harness=bench/request_planning.exs
+harness=bench/planning/run.sh
+runs_args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --harness)
-      [[ -n ${2:-} ]] || usage_error "--harness needs a path"
-      harness=$2
+    --runs)
+      [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || usage_error "--runs needs a positive number"
+      runs_args=("$2")
+      shift
+      ;;
+    --cases)
+      [[ -n ${2:-} ]] || usage_error "--cases needs a list"
+      export PLAN_CASES=$2
       shift
       ;;
     *) usage_error "unexpected argument: $1" ;;
@@ -33,15 +41,23 @@ done
 new_run_dir benchmark
 run_step preflight check ".agents/preflight" "$AGENTS_DIR/preflight"
 finish_step preflight ".agents/preflight"
-display="MIX_ENV=test mix run $harness"
+display="${PLAN_CASES:+PLAN_CASES=$PLAN_CASES }$harness${runs_args[*]:+ ${runs_args[*]}}"
 if [[ $STEP_STATUS != passed ]]; then
   skip_step benchmark not_run "$display" "preflight failed"
-elif [[ ! -f $REPO_ROOT/$harness ]]; then
-  skip_step benchmark incomplete "$display" "missing harness $harness; needs the #1366 planning benchmark"
+elif [[ ! -x $REPO_ROOT/$harness ]]; then
+  skip_step benchmark incomplete "$display" "missing $harness; needs the #1366 planning harness from #1393"
+elif ! unshare -rnm true 2>/dev/null; then
+  skip_step benchmark incomplete "$display" "needs unprivileged unshare -rnm; see bench/planning/README.md"
 else
-  export REQ_LLM_FIXTURES_MODE=replay
-  run_step benchmark check "$display" env MIX_ENV=test mix run "$harness"
-  finish_step benchmark "$display"
+  export REQ_LLM_FIXTURES_MODE=replay PLAN_JSON=$RUN_DIR/planning_baseline.json
+  run_step benchmark check "$display" "$REPO_ROOT/$harness" "${runs_args[@]}"
+  note="result: planning_baseline.json"
+  case "$STEP_RC" in
+    3) STEP_STATUS=incomplete note="counts or timing boundaries not established" ;;
+    5) STEP_STATUS=incomplete note="DNS sink or watcher failed" ;;
+    4) note="the run made a DNS lookup" ;;
+  esac
+  finish_step benchmark "$display" "$note"
 fi
 
 echo complete=true >>"$RUN_DIR/meta"

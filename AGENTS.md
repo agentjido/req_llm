@@ -58,7 +58,7 @@ Executables in `.agents/` wrap the commands above for offline runs from a standa
 - `.agents/preflight` - Check tools, fetched dependencies, recordings and fixture settings without starting Mix; rejects record mode, `LIVE`, record roots and sample overrides with the exact fix
 - `.agents/verify --quick` - Preflight and `mix test --only architecture`, with executed case identities, missing recordings and expected rejections
 - `.agents/verify` - Also the three contract suites, `mix test`, `mix quality`, `mix compile --warnings-as-errors` and `mix plumbline.ci`
-- `.agents/benchmark` - Run the #1366 request planning harness; incomplete until that harness exists
+- `.agents/benchmark [--runs N] [--cases a,b]` - Run the #1366 planning harness `bench/planning/run.sh` (from #1393); incomplete while it is missing or `unshare -rnm` is unavailable
 - `.agents/summarize [--json] [<run-dir>]` - Print the verdict and first failure of a saved run, or summary v1 JSON, without rerunning anything
 
 Runs are saved under `.agents/runs/<id>/` (ignored), with one log per step and `summary.json`. A step is passed, failed, incomplete (including an empty test selection) or not_run. `verify` exits with the first failed step's exit code, or 2 when a step is incomplete. `summarize` exits 3 for a pass recorded on another revision, dirty state or lockfile. Test the commands offline with `.agents/test/commands_test.sh`.

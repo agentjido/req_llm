@@ -77,6 +77,7 @@ echo "elixir $1" >>"$STUB_LOG"
 printf '%s 29.0.3' "${STUB_ELIXIR:-1.20.2}"
 STUB
 printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/erl"
+printf '#!/usr/bin/env bash\nexit "${STUB_UNSHARE_RC:-0}"\n' >"$WORK/bin/unshare"
 chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH" STUB_LOG="$WORK/calls.log"
 unset REQ_LLM_FIXTURES_MODE LIVE REQ_LLM_FIXTURE_RECORD_ROOT REQ_LLM_MODELS REQ_LLM_SAMPLE \
@@ -222,7 +223,32 @@ check "plumbline needs Elixir 1.20" test "$(json_get "$(latest)/summary.json" st
 
 run .agents/benchmark
 check "benchmark without the harness is incomplete" test "$RC" -eq 2
-check "benchmark names the missing prerequisite" grep -q "#1366" <<<"$(json_get "$(latest)/summary.json" steps.1.note)"
+check "benchmark names the missing harness" grep -q "bench/planning/run.sh.*#1393" <<<"$(json_get "$(latest)/summary.json" steps.1.note)"
+mkdir -p bench/planning
+cat >bench/planning/run.sh <<'STUB'
+#!/usr/bin/env bash
+echo "harness runs=${1:-20} cases=${PLAN_CASES:-all} mode=$REQ_LLM_FIXTURES_MODE" >>"$STUB_LOG.bench"
+echo '{}' >"$PLAN_JSON"
+echo "# Planning baseline"
+exit "${STUB_BENCH_RC:-0}"
+STUB
+chmod +x bench/planning/run.sh
+run env STUB_UNSHARE_RC=1 .agents/benchmark
+check "benchmark without namespaces is incomplete" test "$(json_get "$(latest)/summary.json" steps.1.note)" = "needs unprivileged unshare -rnm; see bench/planning/README.md"
+check "benchmark does not start the harness without namespaces" test ! -f "$STUB_LOG.bench"
+run .agents/benchmark --runs 5 --cases embed,openai_chat
+check "benchmark passes with the harness" test "$RC" -eq 0
+check "benchmark passes runs, cases and replay mode" test "$(cat "$STUB_LOG.bench")" = "harness runs=5 cases=embed,openai_chat mode=replay"
+check "benchmark keeps the harness JSON in the run" test -f "$(latest)/planning_baseline.json"
+check "benchmark records the harness command" test "$(json_get "$(latest)/summary.json" steps.1.command)" = "PLAN_CASES=embed,openai_chat bench/planning/run.sh 5"
+run env STUB_BENCH_RC=3 .agents/benchmark
+check "unstable counts are incomplete" test "$RC" -eq 2
+check "incomplete benchmark keeps the harness exit code" test "$(json_get "$(latest)/summary.json" steps.1.exit_code)" = 3
+run env STUB_BENCH_RC=4 .agents/benchmark
+check "a DNS lookup fails with its exit code" test "$RC" -eq 4
+run .agents/benchmark --runs 0
+check "benchmark rejects zero runs" test "$RC" -eq 64
+rm -rf bench
 
 run .agents/resume
 check "resume matches after a passing preflight" grep -q "match the last passing preflight" <<<"$OUT"
