@@ -402,7 +402,9 @@ defmodule ReqLLM.Provider.Options do
     {user_opts, prevalidation_warnings} =
       apply_pre_validation(provider_mod, operation, model, user_opts)
 
-    schema = compose_schema_internal(base_schema_for_operation(operation), provider_schema)
+    schema =
+      compose_schema_internal(base_schema_for_operation(operation), provider_schema(provider_mod))
+
     validated_opts = NimbleOptions.validate!(user_opts, schema)
 
     {provider_options, standard_opts} = Keyword.pop(validated_opts, :provider_options, [])

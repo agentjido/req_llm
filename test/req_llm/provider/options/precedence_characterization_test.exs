@@ -68,9 +68,43 @@ defmodule ReqLLM.Provider.Options.PrecedenceCharacterizationTest do
     def decode_response(response), do: response
   end
 
+  defmodule StatefulSchemaProvider do
+    @behaviour ReqLLM.Provider
+
+    def provider_id, do: :precedence_stateful
+    def default_base_url, do: "https://precedence-stateful.test"
+    def supported_provider_options, do: [:mode]
+
+    def provider_schema do
+      default = if Process.get(:stateful_schema_ready), do: "after", else: "before"
+      NimbleOptions.new!(mode: [type: :string, default: default])
+    end
+
+    def pre_validate_options(_operation, _model, opts) do
+      Process.put(:stateful_schema_ready, true)
+      opts
+    end
+
+    def translate_options(_operation, _model, opts) do
+      send(self(), {:translated, opts})
+      opts
+    end
+
+    def prepare_request(_operation, _model, _context, _opts), do: {:error, :unused}
+    def attach(request, _model, _opts), do: request
+    def encode_body(request), do: request
+    def decode_response(response), do: response
+  end
+
   setup_all do
     assert {:ok, :precedence_probe} = ReqLLM.Providers.register(ProbeProvider)
-    on_exit(fn -> ReqLLM.Providers.unregister(:precedence_probe) end)
+    assert {:ok, :precedence_stateful} = ReqLLM.Providers.register(StatefulSchemaProvider)
+
+    on_exit(fn ->
+      ReqLLM.Providers.unregister(:precedence_probe)
+      ReqLLM.Providers.unregister(:precedence_stateful)
+    end)
+
     :ok
   end
 
@@ -524,6 +558,19 @@ defmodule ReqLLM.Provider.Options.PrecedenceCharacterizationTest do
       assert prepare[:req_http_options] === req_http_options
       assert_received {:processed, {:ok, processed}}
       assert processed[:req_http_options] === req_http_options
+    end
+  end
+
+  describe "provider schemas that change during pre-validation" do
+    test "the schema is read again after pre_validate_options and before validation" do
+      Process.delete(:stateful_schema_ready)
+      model = %LLMDB.Model{provider: :precedence_stateful, id: "m"}
+
+      assert {:ok, processed} = Options.process(StatefulSchemaProvider, :chat, model, [])
+
+      assert_received {:translated, translated}
+      assert translated[:mode] == "after"
+      assert processed[:provider_options] == [mode: "after"]
     end
   end
 end
