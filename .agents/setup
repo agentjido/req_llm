@@ -15,11 +15,12 @@ else
 fi
 
 timed() {
-  local label=$1
+  local label=$1 status=0
   shift
   local started=$SECONDS
-  "$@"
+  "$@" || status=$?
   echo "[setup] ${label}: $((SECONDS - started))s"
+  return "$status"
 }
 
 download() {
@@ -87,9 +88,12 @@ timed "deps.get" mix deps.get
 
 echo "Prebuilding the dev and test environments and the Dialyzer PLTs..."
 for env in dev test; do
-  timed "compile (${env})" env MIX_ENV="$env" mix compile || echo "Warning: project compile failed in ${env}; continuing."
+  timed "deps.compile (${env})" env MIX_ENV="$env" mix deps.compile
+  timed "compile (${env})" env MIX_ENV="$env" mix compile ||
+    echo "Warning: project compile failed in ${env}; continuing." >&2
 done
-timed "dialyzer --plt" env MIX_ENV=dev mix dialyzer --plt || echo "Warning: PLT build failed; continuing."
+timed "dialyzer --plt" env MIX_ENV=dev mix dialyzer --plt ||
+  echo "Warning: PLT build failed; continuing." >&2
 
 echo "Orb setup complete."
 elixir --version
