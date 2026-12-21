@@ -370,7 +370,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     end
 
     test "total_timeout raises a total timeout and closes the connection" do
-      ctx = start_stream(:hold, total_timeout: 150)
+      ctx = start_stream(:hold, total_timeout: 1_000)
 
       assert {:error, %ReqLLM.Error.API.Stream{cause: %ReqLLM.Error.API.Timeout{kind: :total}}} =
                consume(ctx.response)
