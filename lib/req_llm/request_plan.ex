@@ -63,6 +63,7 @@ defmodule ReqLLM.RequestPlan do
          {merged_opts, input_warnings} <-
            ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
          {:ok, model} <- resolve_model(model_input),
+         :ok <- validate_execution(model, operation),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, namespaced_opts, namespace_warnings} <-
            ReqLLM.Provider.Options.Namespace.normalize(
@@ -250,6 +251,20 @@ defmodule ReqLLM.RequestPlan do
       ReqLLM.model(model)
     end
   end
+
+  defp validate_execution(%LLMDB.Model{catalog_only: true}, _operation) do
+    invalid_parameter("the model is catalog-only")
+  end
+
+  defp validate_execution(%LLMDB.Model{execution: %{text: %{supported: false}}}, :chat) do
+    invalid_parameter("the model does not support :chat")
+  end
+
+  defp validate_execution(%LLMDB.Model{execution: %{object: %{supported: false}}}, :object) do
+    invalid_parameter("the model does not support :object")
+  end
+
+  defp validate_execution(_model, _operation), do: :ok
 
   defp resolve_surface(%LLMDB.Model{provider: :openai} = model, provider_module) do
     if provider_module == ReqLLM.Providers.OpenAI do

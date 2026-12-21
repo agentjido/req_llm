@@ -12,6 +12,33 @@ defmodule ReqLLM.PlanTest do
   @sensitive_value "plan-sensitive-value-842"
 
   describe "plan/3" do
+    test "rejects catalog-only models before inferring a route" do
+      model =
+        LLMDB.Model.new!(%{provider: :openai, id: "gpt-6.2-astra-healthcare", catalog_only: true})
+
+      for operation <- [:chat, :object] do
+        assert {:error, error} = ReqLLM.plan(model, operation)
+        assert Exception.message(error) =~ "catalog-only"
+      end
+    end
+
+    test "an explicit wire protocol cannot enable a disabled operation" do
+      for {disabled, allowed, key} <- [{:chat, :object, :text}, {:object, :chat, :object}] do
+        model =
+          LLMDB.Model.new!(%{
+            provider: :openai,
+            id: @sensitive_value,
+            extra: %{wire: %{protocol: "openai_responses"}},
+            execution: %{key => %{supported: false}}
+          })
+
+        assert {:error, error} = ReqLLM.plan(model, disabled, stream: true)
+        assert Exception.message(error) =~ "does not support #{inspect(disabled)}"
+        refute inspect(error) =~ @sensitive_value
+        assert {:ok, %{surface: :openai_responses}} = ReqLLM.plan(model, allowed)
+      end
+    end
+
     test "returns a small serializable OpenAI Responses diagnostic" do
       assert {:ok, diagnostic} =
                ReqLLM.plan("openai:gpt-4o-mini", :chat,
