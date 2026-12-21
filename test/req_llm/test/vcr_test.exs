@@ -339,6 +339,32 @@ defmodule ReqLLM.Test.VCRTest do
     end
   end
 
+  describe "replay_as_stream/3" do
+    test "delivers every recorded frame before stopping the server" do
+      Process.flag(:trap_exit, true)
+      transcript = record_sse_transcript("exhausted", 2_000)
+
+      chunks = Enum.to_list(VCR.replay_as_stream(transcript, ReqLLM.Providers.OpenAI, model()))
+
+      assert Enum.any?(
+               chunks,
+               &match?(%ReqLLM.StreamChunk{type: :meta, metadata: %{terminal?: true}}, &1)
+             )
+
+      refute_receive {:EXIT, _feeder, {_reason, {GenServer, :call, _args}}}, 100
+    end
+
+    test "cancelling early stops the feeder instead of crashing it" do
+      Process.flag(:trap_exit, true)
+      transcript = record_sse_transcript("cancelled", 20_000)
+
+      stream = VCR.replay_as_stream(transcript, ReqLLM.Providers.OpenAI, model())
+
+      assert [_chunk] = Enum.take(stream, 1)
+      refute_receive {:EXIT, _feeder, {_reason, {GenServer, :call, _args}}}, 100
+    end
+  end
+
   describe "status/1" do
     test "extracts status code from transcript" do
       path = Path.join(@fixture_dir, "status.json")
@@ -484,5 +510,42 @@ defmodule ReqLLM.Test.VCRTest do
       transcript = VCR.load!(path)
       assert VCR.replay_body(transcript) == original_body
     end
+  end
+
+  defp model, do: ReqLLM.model!("openai:gpt-4o")
+
+  defp record_sse_transcript(name, trailing_frames) do
+    path = Path.join(@fixture_dir, "#{name}.json")
+    {:ok, collector} = ChunkCollector.start_link()
+
+    payload = %{
+      "id" => "chatcmpl-1",
+      "object" => "chat.completion.chunk",
+      "model" => "gpt-4o",
+      "choices" => [%{"index" => 0, "delta" => %{"content" => "Hi"}, "finish_reason" => nil}]
+    }
+
+    ChunkCollector.add_chunk(collector, "data: #{Jason.encode!(payload)}\n\n")
+    ChunkCollector.add_chunk(collector, "data: [DONE]\n\n")
+
+    for _ <- 1..trailing_frames//1 do
+      ChunkCollector.add_chunk(collector, ": keepalive\n\n")
+    end
+
+    :ok =
+      VCR.record(path,
+        provider: :openai,
+        model: "gpt-4o",
+        request: %{
+          method: "POST",
+          url: "https://api.openai.com/v1/chat/completions",
+          headers: [],
+          canonical_json: %{"model" => "gpt-4o", "stream" => true}
+        },
+        response: %{status: 200, headers: [{"content-type", "text/event-stream"}]},
+        collector: collector
+      )
+
+    VCR.load!(path)
   end
 end

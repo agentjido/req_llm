@@ -390,27 +390,29 @@ defmodule ReqLLM.Test.VCR do
         model: model
       )
 
-    Task.async(fn ->
-      feed_transcript_to_server(server, transcript)
-    end)
-
-    # Return stream from server
     Stream.resource(
-      fn -> server end,
-      fn server ->
+      fn ->
+        {server, Task.async(fn -> feed_transcript_to_server(server, transcript) end), :streaming}
+      end,
+      fn {server, feeder, :streaming} = acc ->
         case StreamServer.next(server, 5_000) do
-          {:ok, chunk} -> {[chunk], server}
-          :halt -> {:halt, server}
+          {:ok, chunk} -> {[chunk], acc}
+          :halt -> {:halt, {server, feeder, :exhausted}}
           {:error, reason} -> raise "Stream error: #{inspect(reason)}"
         end
       end,
-      fn server ->
+      fn {server, feeder, progress} ->
+        finish_feeder(feeder, progress)
+
         if Process.alive?(server) do
           GenServer.stop(server, :normal)
         end
       end
     )
   end
+
+  defp finish_feeder(feeder, :exhausted), do: Task.await(feeder, 5_000)
+  defp finish_feeder(feeder, :streaming), do: Task.shutdown(feeder, :brutal_kill)
 
   defp ensure_directory(path) do
     path |> Path.dirname() |> File.mkdir_p!()
