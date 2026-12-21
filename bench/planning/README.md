@@ -13,7 +13,9 @@ bench/planning/arch_fixture_reads.sh [seed]  # architecture sample fixture reads
 MIX_ENV=dev mix run --no-start bench/planning/compare.exs before.json after.json
 ```
 
-`run.sh` needs `unshare`, `python3` and `bc`, and refuses to run when it cannot create the network namespace. It runs in `MIX_ENV=test` because the scenarios live in `test/support`. Outputs go to `tmp/bench/planning/` (git-ignored): `planning_baseline.log`, `planning_baseline.json`, `planning_baseline.dns.log`. Use `PLAN_CASES=embed,openai_chat` to measure only cases whose label contains one of the fragments, and `PLAN_JSON=path` to choose the JSON path.
+`run.sh` needs a Linux host where an unprivileged user can create user, network and mount namespaces (`unshare -rnm`, no `sudo`), plus `ip`, `mount`, `python3` and `bc`. It refuses to run when it cannot create the namespace. `arch_fixture_reads.sh` also needs `inotifywait` (`inotify-tools`). `run.sh` runs in `MIX_ENV=test` because the scenarios live in `test/support`. Outputs go to `tmp/bench/planning/` (git-ignored): `planning_baseline.log`, `planning_baseline.json`, `planning_baseline.dns.log`. Use `PLAN_CASES=embed,openai_chat` to measure only cases whose label contains one of the fragments, and `PLAN_JSON=path` to choose the JSON path.
+
+Exit codes: `2` when the environment or counter manifest is wrong, `3` when a required timing boundary was not reached or the counts did not stabilize, `4` when the run made a DNS lookup, `5` when the DNS sink or the fixture watcher did not start or died, `6` when the fixture watcher saw no opens.
 
 | File | Role |
 | --- | --- |
@@ -33,7 +35,8 @@ MIX_ENV=dev mix run --no-start bench/planning/compare.exs before.json after.json
 
 - `planning_baseline.exs` stops with exit 2 unless the fixture mode is replay, `LIVE` is unset and no `*_API_KEY`, `AWS_*`, `AZURE_*` or `GOOGLE_*` variable is set. It installs the same fake keys as `test/test_helper.exs`.
 - `offline.sh` unsets provider credentials, sets `REQ_LLM_FIXTURES_MODE=replay`, `REQ_LLM_BILLING_MODE=replay` and `REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK=0`, and runs the command in a network namespace with only loopback.
-- `netlog.sh` points `/etc/resolv.conf` at a local sink. The run fails with exit 4 if the sink saw any hostname.
+- `netlog.sh` points `/etc/resolv.conf` at a local sink. The run fails with exit 4 if the sink saw any hostname. It also fails closed: loopback and mount setup must succeed, the sink must signal that it is listening before the command starts, and the sink must still be alive when the command ends (exit 5 otherwise). The temporary resolver files are removed on exit.
+- `reference_metrics.sh` and `arch_fixture_reads.sh` exit non-zero when `mix` or `inotifywait` fail. `reference_metrics.sh` deletes old graph files before it builds new ones.
 
 ## Metric definitions
 
@@ -59,7 +62,7 @@ A case may be added in later revisions. Do not remove or change an existing case
 
 ### Counters
 
-A counter group is a named set of functions that carry out one decision: `model_resolution`, `provider_selection`, `option_translation`, `route_selection`, `deadline` and `preparation`. `counters.exs` lists the members, which keep the #1366 definitions.
+A counter group is a named set of functions that carry out one decision: `model_resolution`, `provider_selection`, `option_translation`, `route_selection`, `deadline` and `preparation`. `counters.exs` lists the members, which keep the #1366 definitions. Members stay in `groups` for good, even after the function is removed (see below).
 
 - **Call count.** The number of calls to a member, whatever its arity when the manifest says `:_`. It counts local and external calls from all processes, using `:erlang.trace_pattern/3` with `call_count`.
 - **Whole request.** Calls from the public call through the end of the replayed response, including decode and stream consumption.
@@ -76,15 +79,19 @@ All timestamps are Erlang monotonic time from `:erlang.trace/3` with `monotonic_
 | Span | From | To | Includes |
 | --- | --- | --- | --- |
 | `plan_built` | entry of the public call | first return of `RequestPlan.from_resolved/5` or `from_stream/4` | Model resolution and option normalization before the first plan |
-| `pre_provider` | entry of the public call | first call of `Provider.Adapter.prepare_request/5` or `attach_stream/5` | Everything the core does before handing over to the provider |
-| `provider` | that call | return of the `prepared` boundary | Provider `prepare_request` or `attach_stream`: re-resolution, a second plan, `Options.process`, `translate_options`, body encoding, request construction |
-| `pre_transport` | entry of the public call | return of `Runtime.prepare/2` (buffered) or `Adapter.attach_stream/5` (streamed) | The sum of the two spans above. #1366 reported this span as "planning". |
+| `provider_prepare` | first call of `Provider.Adapter.prepare_request/5` | its return | The provider's `prepare_request`: re-resolution, a second plan, `Options.process`, `translate_options`, body encoding. Buffered cases, and the preparation step of object streams. Absent for text streams. |
+| `stream_start` | call of `Streaming.start_planned_stream/2` | first call of `Provider.Adapter.attach_stream/5` | Streamed cases only: validation, deadline, stream server start and everything else the core does before it asks the provider for the Finch request. |
+| `provider_attach` | first call of `Provider.Adapter.attach_stream/5` | its return | Streamed cases only: the provider's `attach_stream` and the Finch request build. |
+| `core` | none | none | `pre_transport` minus the three spans above: resolution, normalization, planning and glue that belongs to neither the provider nor stream start. |
+| `pre_transport` | entry of the public call | return of `Runtime.prepare/2` (buffered) or `Adapter.attach_stream/5` (streamed) | Everything above. #1366 reported this span as "planning". |
 | `end_to_end` | start of the public call | return after replay and decode, untraced | Planning, fixture replay, response decode and, for streams, consuming every event |
 | `diagnostic_plan` | start of `ReqLLM.plan/3` | its return, untraced | Planner only, for OpenAI and Anthropic text and object cases; no provider preparation or stream start |
 
-`pre_transport` includes provider preparation and, for streams, the Finch request build, so it is not planning alone. When a refactor moves work between the core and the provider, `plan_built`, `pre_provider` and `provider` shift while `pre_transport` stays comparable. Report `pre_transport` as the like-for-like figure and the others as diagnostics. `diagnostic_plan` is the only span that measures the planner without the provider; it exists only where `ReqLLM.plan/3` supports the case.
+The spans are measured at the boundaries in `counters.exs` and do not overlap, so a delay lands in the span that owns it wherever it occurs: a delay in `start_planned_stream` appears in `stream_start` for text and object streams alike. The `stream_start` span ends at the provider's `attach_stream` call, so it never absorbs provider time. Required spans are `plan_built`, `provider_prepare` and `pre_transport` for buffered cases, and `plan_built`, `stream_start`, `provider_attach` and `pre_transport` for streamed cases. The run fails with exit 3 if a required boundary event is missing.
 
-Each span reports median, minimum, 90th percentile and maximum over `runs` runs (default 20) after two warm-up runs. Medians moved by 5 to 20 percent between invocations in #1366, so compare timings only against an invocation on the same machine and read the exact counts as the reliable signal. If the `prepared` boundary or any other boundary event does not occur, the case is marked `boundary_missing` and the run fails with exit 3.
+`pre_transport` includes provider preparation and, for streams, the Finch request build, so it is not planning alone. When a refactor moves work between the core and the provider, `plan_built`, `provider_prepare`, `provider_attach` and `core` shift while `pre_transport` stays comparable. Report `pre_transport` as the like-for-like figure and the others as diagnostics. `diagnostic_plan` is the only span that measures the planner without the provider; it exists only where `ReqLLM.plan/3` supports the case.
+
+Each span reports median, minimum, 90th percentile and maximum over `runs` runs (default 20) after two warm-up runs. Medians moved by 5 to 20 percent between invocations in #1366, so compare timings only against an invocation on the same machine and read the exact counts as the reliable signal.
 
 ### Production size and compile graph
 
@@ -96,17 +103,21 @@ Each span reports median, minimum, 90th percentile and maximum over `runs` runs 
 - The same figures for the planning surface: `model_input`, `model_operation`, `provider/adapter`, `provider/options*`, `provider_dispatch`, `request_plan*`, `router*`, `runtime` and `timeout_budget`.
 - `mix xref graph` in `MIX_ENV=dev`: tracked files, compile, export and runtime edges, the cycles over all edges, the cycles over `--label compile-connected`, and the edge count per label from the dot output. `mix plumbline.ci` enforces the compile-connected cycle check.
 
+The planning surface list in `reference_metrics.sh` is fixed so that numbers stay comparable. A refactor that moves planning work into a new module, for example a table of operation definitions, must report that module separately, and say whether its dependencies are compile-time reads of a table or runtime decisions. Compare compile and compile-connected edge counts against the baseline rather than assuming they are unchanged.
+
 ## Keep counters honest when functions move
 
-The counters trace today's function names. A function that is removed or renamed no longer runs, so a naive count falls to zero and looks like a saving. The harness prevents this.
+The counters trace today's function names. A function that is removed or renamed no longer runs, so a naive count falls to zero and looks like a saving. The harness prevents this. It checks the manifest at start and stops with exit 2 when:
 
-1. At start it checks that every `groups` member in `counters.exs` is defined. A member that is missing and not listed under `retired` stops the run with exit 2.
-2. A group with no live member left also stops the run.
-3. A `retired` entry must name successors, and each successor must exist and be listed under `successors`.
+1. a `groups` member is not defined and is not listed under `retired`;
+2. a `retired` entry is not a member of `groups` (retired members stay in `groups`), is listed twice, or names no successor;
+3. a successor named by a `retired` entry is not listed under `successors` in the same group, or does not list the retired member under `replaces`;
+4. a `successors` entry names an unknown group, is not defined, replaces nothing, or replaces something that is not a member of its group;
+5. a group has no live member left.
 
 To consolidate a function:
 
-1. In the pull request that introduces the new function, add it to `successors` in `counters.exs`, before any old path is removed:
+1. In the pull request that introduces the new function, add it to `successors` in `counters.exs`, even while the old function still exists:
 
    ```elixir
    successors: [
@@ -120,7 +131,7 @@ To consolidate a function:
    ```
 
 2. Run `run.sh` and record `frozen` and `successors` counts. Both old and new members now report, so the effect of the change is visible before anything is deleted.
-3. In the pull request that deletes the old function, move its entry from `groups` to `retired`, and keep the successor listed:
+3. In the pull request that deletes the old function, leave it in `groups` and add it to `retired`, naming the successors that took over its work:
 
    ```elixir
    retired: [
@@ -128,13 +139,14 @@ To consolidate a function:
    ]
    ```
 
-4. Do not edit the `groups` lists, `provider_callbacks` or `boundaries` for any other reason. They are the frozen part of the contract, and `frozen_sha256` in the JSON changes if they do. If a boundary function itself moves, add the new function to the candidate list in `boundaries` (the harness uses the first event among the candidates) and keep the old one until it is removed.
+4. Do not edit the `groups` lists or `provider_callbacks` for any other reason. They are the frozen counter definitions: `frozen_sha256` in the JSON covers them, and #1379 must see the same value as the baseline. Adding a successor or retiring a member changes only `manifest_sha256`.
+5. The timing boundaries have their own `boundaries_sha256`. If a boundary function moves, add the new function to its candidate list in `boundaries` (the harness uses the first event among the candidates) and keep the old one until it is removed. `compare.exs` warns when the boundaries differ; compare `pre_transport` and `end_to_end` only in that case.
 
 Counters never replace a behavior check. A function that is consolidated into several helpers still shows up in the name-agnostic totals.
 
 ## Comparing two revisions for #1379
 
-1. Run `run.sh 20` and `reference_metrics.sh` on the baseline revision and on the revision under test, on the same machine and with the same Elixir and OTP versions. Check that `mix.lock` and `frozen_sha256` match.
+1. Run `run.sh 20` and `reference_metrics.sh` on the baseline revision and on the revision under test, on the same machine and with the same Elixir and OTP versions. Check that `mix.lock` and `frozen_sha256` match, and that `boundaries_sha256` matches or that you restrict the timing comparison as described above.
 2. Run `compare.exs` on the two JSON files. Explain every count difference, and keep unrelated changes on `main` out by rebasing or by comparing against the merge base.
 3. Report each number with its source revision and say whether it was measured or taken from an earlier report.
 4. Pair this with the checks #1379 lists: architecture cases and fixture reads (`arch_fixture_reads.sh`), full offline suite, contract tests, `mix quality` and `mix plumbline.ci`.

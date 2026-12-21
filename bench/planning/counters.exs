@@ -61,10 +61,9 @@
       {ReqLLM.RequestPlan, :from_resolved, 5},
       {ReqLLM.RequestPlan, :from_stream, 4}
     ],
-    provider_handoff: [
-      {ReqLLM.Provider.Adapter, :prepare_request, 5},
-      {ReqLLM.Provider.Adapter, :attach_stream, 5}
-    ],
+    provider_prepare: [{ReqLLM.Provider.Adapter, :prepare_request, 5}],
+    stream_start: [{ReqLLM.Streaming, :start_planned_stream, 2}],
+    provider_attach: [{ReqLLM.Provider.Adapter, :attach_stream, 5}],
     prepared: %{
       buffered: [{ReqLLM.Runtime, :prepare, 2}],
       streamed: [{ReqLLM.Provider.Adapter, :attach_stream, 5}]

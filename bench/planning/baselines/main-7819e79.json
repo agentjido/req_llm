@@ -6,8 +6,9 @@
     "successors": [],
     "retired": [],
     "runs": 20,
-    "manifest_sha256": "199ab6636898961c4eff682d9fffff4742e34c05082591bce5be336b6ecdfffa",
-    "frozen_sha256": "698f92a580e8eaba9770d4285865dc4941e8e90093adc06adb9f526eebf9ae4b",
+    "manifest_sha256": "2b5626789729ffb6268a73c61506140314af61ca985901feabba40a1221a5e16",
+    "frozen_sha256": "3aa0c65b78a417c9695aa65e48ab16d51355569a9a747492c38ee1e756d3467a",
+    "boundaries_sha256": "c34e024a5054558aba75dbfdffbad1cf4979fe3a9c9beafabd0b54265346d80e",
     "live_members": 167,
     "production_modules": 359,
     "production_functions": 9776
@@ -111,50 +112,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 5318,
-          "min": 3288,
+        "core": {
+          "max": 202,
+          "min": 154,
           "n": 20,
-          "median": 3782,
-          "p90": 4023
+          "median": 170,
+          "p90": 198
         },
         "pre_transport": {
-          "max": 5544,
-          "min": 3418,
+          "max": 8652,
+          "min": 3426,
           "n": 20,
-          "median": 3923,
-          "p90": 4184
+          "median": 3832,
+          "p90": 4921
         },
         "plan_built": {
-          "max": 217,
-          "min": 121,
+          "max": 158,
+          "min": 111,
           "n": 20,
-          "median": 130,
-          "p90": 156
+          "median": 127,
+          "p90": 147
         },
-        "pre_provider": {
-          "max": 226,
-          "min": 127,
+        "provider_prepare": {
+          "max": 8462,
+          "min": 3263,
           "n": 20,
-          "median": 137,
-          "p90": 163
+          "median": 3655,
+          "p90": 4719
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 7104,
-          "min": 3890,
+          "max": 6198,
+          "min": 4007,
           "n": 20,
-          "median": 4192,
-          "p90": 4577
+          "median": 4259,
+          "p90": 5506
         },
         "diagnostic_plan": {
-          "max": 980,
-          "min": 549,
+          "max": 686,
+          "min": 543,
           "n": 20,
-          "median": 622,
-          "p90": 948
+          "median": 578,
+          "p90": 665
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 5256,
         "pre_transport_min": 1115,
@@ -260,50 +263,58 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 3605,
-          "min": 2238,
-          "n": 20,
-          "median": 2432,
-          "p90": 3323
-        },
-        "pre_transport": {
-          "max": 5567,
-          "min": 3616,
-          "n": 20,
-          "median": 3897,
-          "p90": 4943
-        },
-        "plan_built": {
-          "max": 223,
+        "core": {
+          "max": 218,
           "min": 139,
           "n": 20,
           "median": 155,
-          "p90": 208
+          "p90": 189
         },
-        "pre_provider": {
-          "max": 2008,
-          "min": 1334,
+        "pre_transport": {
+          "max": 4513,
+          "min": 3496,
           "n": 20,
-          "median": 1471,
-          "p90": 1893
+          "median": 3724,
+          "p90": 4278
+        },
+        "plan_built": {
+          "max": 213,
+          "min": 135,
+          "n": 20,
+          "median": 151,
+          "p90": 183
+        },
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1669,
+          "min": 1071,
+          "n": 20,
+          "median": 1236,
+          "p90": 1420
+        },
+        "provider_attach": {
+          "max": 2778,
+          "min": 2147,
+          "n": 20,
+          "median": 2311,
+          "p90": 2636
         },
         "end_to_end": {
-          "max": 4947,
-          "min": 4044,
+          "max": 5280,
+          "min": 3992,
           "n": 20,
-          "median": 4329,
-          "p90": 4620
+          "median": 4456,
+          "p90": 4837
         },
         "diagnostic_plan": {
-          "max": 1011,
-          "min": 580,
+          "max": 2579,
+          "min": 828,
           "n": 20,
-          "median": 735,
-          "p90": 959
+          "median": 916,
+          "p90": 1390
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 5723,
         "pre_transport_min": 938,
@@ -408,50 +419,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 6116,
-          "min": 3865,
+        "core": {
+          "max": 247,
+          "min": 170,
           "n": 20,
-          "median": 4237,
-          "p90": 5205
+          "median": 187,
+          "p90": 229
         },
         "pre_transport": {
-          "max": 6308,
-          "min": 4035,
+          "max": 5841,
+          "min": 3694,
           "n": 20,
-          "median": 4395,
-          "p90": 5358
+          "median": 4043,
+          "p90": 4793
         },
         "plan_built": {
-          "max": 185,
-          "min": 131,
+          "max": 179,
+          "min": 117,
           "n": 20,
-          "median": 146,
-          "p90": 179
+          "median": 130,
+          "p90": 151
         },
-        "pre_provider": {
-          "max": 196,
-          "min": 141,
+        "provider_prepare": {
+          "max": 5598,
+          "min": 3492,
           "n": 20,
-          "median": 157,
-          "p90": 192
+          "median": 3854,
+          "p90": 4564
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 6360,
-          "min": 4279,
+          "max": 6966,
+          "min": 4408,
           "n": 20,
-          "median": 4692,
-          "p90": 5911
+          "median": 4988,
+          "p90": 6725
         },
         "diagnostic_plan": {
-          "max": 875,
-          "min": 608,
+          "max": 888,
+          "min": 538,
           "n": 20,
-          "median": 731,
-          "p90": 852
+          "median": 636,
+          "p90": 709
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 5538,
         "pre_transport_min": 1139,
@@ -556,50 +569,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 7054,
-          "min": 4412,
+        "core": {
+          "max": 264,
+          "min": 203,
           "n": 20,
-          "median": 4749,
-          "p90": 5127
+          "median": 222,
+          "p90": 251
         },
         "pre_transport": {
-          "max": 7268,
-          "min": 4587,
+          "max": 6953,
+          "min": 4525,
           "n": 20,
-          "median": 4942,
-          "p90": 5339
+          "median": 4781,
+          "p90": 5361
         },
         "plan_built": {
-          "max": 208,
-          "min": 157,
+          "max": 203,
+          "min": 155,
           "n": 20,
-          "median": 172,
-          "p90": 204
+          "median": 168,
+          "p90": 195
         },
-        "pre_provider": {
-          "max": 242,
-          "min": 164,
+        "provider_prepare": {
+          "max": 6689,
+          "min": 4308,
           "n": 20,
-          "median": 181,
-          "p90": 213
+          "median": 4562,
+          "p90": 5110
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 7028,
-          "min": 5059,
+          "max": 8004,
+          "min": 4983,
           "n": 20,
-          "median": 5546,
-          "p90": 6700
+          "median": 5263,
+          "p90": 6113
         },
         "diagnostic_plan": {
-          "max": 739,
-          "min": 556,
+          "max": 638,
+          "min": 534,
           "n": 20,
-          "median": 609,
-          "p90": 663
+          "median": 574,
+          "p90": 611
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 5753,
         "pre_transport_min": 1401,
@@ -709,50 +724,64 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 14606,
-          "min": 8023,
+        "core": {
+          "max": 330,
+          "min": 184,
           "n": 20,
-          "median": 8854,
-          "p90": 11067
+          "median": 213,
+          "p90": 262
         },
         "pre_transport": {
-          "max": 14761,
-          "min": 8169,
+          "max": 13463,
+          "min": 7513,
           "n": 20,
-          "median": 9029,
-          "p90": 11306
+          "median": 8522,
+          "p90": 11336
         },
         "plan_built": {
-          "max": 232,
-          "min": 140,
+          "max": 264,
+          "min": 131,
           "n": 20,
-          "median": 157,
-          "p90": 211
+          "median": 153,
+          "p90": 186
         },
-        "pre_provider": {
-          "max": 238,
-          "min": 145,
+        "provider_prepare": {
+          "max": 8943,
+          "min": 3750,
           "n": 20,
-          "median": 162,
-          "p90": 217
+          "median": 4498,
+          "p90": 5996
+        },
+        "stream_start": {
+          "max": 1802,
+          "min": 1101,
+          "n": 20,
+          "median": 1385,
+          "p90": 1746
+        },
+        "provider_attach": {
+          "max": 3754,
+          "min": 2259,
+          "n": 20,
+          "median": 2472,
+          "p90": 3357
         },
         "end_to_end": {
-          "max": 11098,
-          "min": 8633,
+          "max": 12202,
+          "min": 8324,
           "n": 20,
-          "median": 8890,
-          "p90": 9308
+          "median": 8742,
+          "p90": 10603
         },
         "diagnostic_plan": {
-          "max": 751,
-          "min": 553,
+          "max": 905,
+          "min": 544,
           "n": 20,
-          "median": 641,
-          "p90": 727
+          "median": 594,
+          "p90": 711
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 7829,
         "pre_transport_min": 2521,
@@ -858,50 +887,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 3154,
-          "min": 1895,
+        "core": {
+          "max": 262,
+          "min": 155,
           "n": 20,
-          "median": 2059,
-          "p90": 2431
+          "median": 183,
+          "p90": 220
         },
         "pre_transport": {
-          "max": 3324,
-          "min": 2031,
+          "max": 3792,
+          "min": 2085,
           "n": 20,
-          "median": 2200,
-          "p90": 2566
+          "median": 2350,
+          "p90": 3163
         },
         "plan_built": {
-          "max": 189,
-          "min": 128,
+          "max": 219,
+          "min": 127,
           "n": 20,
-          "median": 134,
-          "p90": 163
+          "median": 144,
+          "p90": 177
         },
-        "pre_provider": {
-          "max": 195,
-          "min": 134,
+        "provider_prepare": {
+          "max": 3576,
+          "min": 1927,
           "n": 20,
-          "median": 139,
-          "p90": 169
+          "median": 2158,
+          "p90": 2961
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 3525,
-          "min": 2341,
+          "max": 4118,
+          "min": 2338,
           "n": 20,
-          "median": 2708,
-          "p90": 3195
+          "median": 2536,
+          "p90": 3344
         },
         "diagnostic_plan": {
-          "max": 295,
-          "min": 197,
+          "max": 337,
+          "min": 206,
           "n": 20,
-          "median": 254,
-          "p90": 273
+          "median": 239,
+          "p90": 323
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3297,
         "pre_transport_min": 1008,
@@ -1008,52 +1039,60 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 2449,
-          "min": 1476,
+        "core": {
+          "max": 229,
+          "min": 144,
           "n": 20,
-          "median": 1609,
-          "p90": 1815
+          "median": 165,
+          "p90": 196
         },
         "pre_transport": {
-          "max": 4295,
-          "min": 2393,
+          "max": 4542,
+          "min": 2590,
           "n": 20,
-          "median": 2661,
-          "p90": 2949
+          "median": 2730,
+          "p90": 3797
         },
         "plan_built": {
-          "max": 515,
-          "min": 145,
+          "max": 226,
+          "min": 140,
           "n": 20,
-          "median": 170,
-          "p90": 231
+          "median": 159,
+          "p90": 193
         },
-        "pre_provider": {
-          "max": 1847,
-          "min": 917,
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1311,
+          "min": 765,
           "n": 20,
-          "median": 1048,
-          "p90": 1161
+          "median": 886,
+          "p90": 1184
+        },
+        "provider_attach": {
+          "max": 3128,
+          "min": 1510,
+          "n": 20,
+          "median": 1688,
+          "p90": 2455
         },
         "end_to_end": {
-          "max": 3898,
-          "min": 2841,
+          "max": 4170,
+          "min": 2879,
           "n": 20,
-          "median": 2980,
-          "p90": 3143
+          "median": 3144,
+          "p90": 3549
         },
         "diagnostic_plan": {
-          "max": 436,
-          "min": 310,
+          "max": 495,
+          "min": 301,
           "n": 20,
-          "median": 348,
-          "p90": 390
+          "median": 344,
+          "p90": 416
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
-        "whole_request": 5561,
+        "whole_request": 5558,
         "pre_transport_min": 875,
         "pre_transport_max": 875
       }
@@ -1155,50 +1194,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 3475,
-          "min": 1697,
+        "core": {
+          "max": 214,
+          "min": 141,
           "n": 20,
-          "median": 2071,
-          "p90": 2566
+          "median": 162,
+          "p90": 178
         },
         "pre_transport": {
-          "max": 3658,
-          "min": 1821,
+          "max": 2923,
+          "min": 1690,
           "n": 20,
-          "median": 2197,
-          "p90": 2706
+          "median": 2115,
+          "p90": 2631
         },
         "plan_built": {
-          "max": 173,
-          "min": 116,
+          "max": 165,
+          "min": 108,
           "n": 20,
-          "median": 126,
-          "p90": 151
+          "median": 127,
+          "p90": 140
         },
-        "pre_provider": {
-          "max": 183,
-          "min": 123,
+        "provider_prepare": {
+          "max": 2757,
+          "min": 1549,
           "n": 20,
-          "median": 133,
-          "p90": 159
+          "median": 1944,
+          "p90": 2477
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 4374,
-          "min": 2290,
+          "max": 3604,
+          "min": 2752,
           "n": 20,
-          "median": 2612,
-          "p90": 3751
+          "median": 3011,
+          "p90": 3280
         },
         "diagnostic_plan": {
-          "max": 579,
-          "min": 308,
+          "max": 552,
+          "min": 327,
           "n": 20,
-          "median": 341,
-          "p90": 397
+          "median": 377,
+          "p90": 523
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3397,
         "pre_transport_min": 1317,
@@ -1302,50 +1343,58 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 2585,
-          "min": 1462,
+        "core": {
+          "max": 233,
+          "min": 128,
           "n": 20,
-          "median": 1664,
-          "p90": 2263
+          "median": 146,
+          "p90": 176
         },
         "pre_transport": {
-          "max": 4675,
-          "min": 2919,
+          "max": 4153,
+          "min": 2686,
           "n": 20,
-          "median": 3398,
-          "p90": 4401
+          "median": 2948,
+          "p90": 3374
         },
         "plan_built": {
-          "max": 265,
-          "min": 140,
+          "max": 227,
+          "min": 124,
           "n": 20,
-          "median": 160,
-          "p90": 178
+          "median": 142,
+          "p90": 171
         },
-        "pre_provider": {
-          "max": 2304,
-          "min": 1457,
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1910,
+          "min": 1215,
           "n": 20,
-          "median": 1720,
-          "p90": 2167
+          "median": 1348,
+          "p90": 1584
+        },
+        "provider_attach": {
+          "max": 2226,
+          "min": 1256,
+          "n": 20,
+          "median": 1491,
+          "p90": 1632
         },
         "end_to_end": {
-          "max": 6676,
-          "min": 3958,
+          "max": 6904,
+          "min": 3880,
           "n": 20,
-          "median": 4556,
-          "p90": 5146
+          "median": 4258,
+          "p90": 5164
         },
         "diagnostic_plan": {
-          "max": 595,
-          "min": 483,
+          "max": 596,
+          "min": 472,
           "n": 20,
-          "median": 525,
-          "p90": 544
+          "median": 518,
+          "p90": 579
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 11580,
         "pre_transport_min": 1439,
@@ -1449,50 +1498,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 7994,
-          "min": 2042,
+        "core": {
+          "max": 286,
+          "min": 175,
           "n": 20,
-          "median": 2359,
-          "p90": 3257
+          "median": 215,
+          "p90": 236
         },
         "pre_transport": {
-          "max": 8172,
-          "min": 2207,
+          "max": 7963,
+          "min": 2297,
           "n": 20,
-          "median": 2523,
-          "p90": 3469
+          "median": 2506,
+          "p90": 3098
         },
         "plan_built": {
-          "max": 269,
-          "min": 139,
+          "max": 190,
+          "min": 121,
           "n": 20,
-          "median": 158,
-          "p90": 195
+          "median": 161,
+          "p90": 184
         },
-        "pre_provider": {
-          "max": 282,
-          "min": 149,
+        "provider_prepare": {
+          "max": 7727,
+          "min": 2119,
           "n": 20,
-          "median": 167,
-          "p90": 208
+          "median": 2303,
+          "p90": 2876
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 5036,
-          "min": 2711,
+          "max": 4471,
+          "min": 2507,
           "n": 20,
-          "median": 3038,
-          "p90": 4184
+          "median": 2734,
+          "p90": 3465
         },
         "diagnostic_plan": {
-          "max": 710,
-          "min": 396,
+          "max": 467,
+          "min": 330,
           "n": 20,
-          "median": 550,
-          "p90": 648
+          "median": 397,
+          "p90": 439
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3631,
         "pre_transport_min": 1323,
@@ -1596,50 +1647,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 3644,
-          "min": 2163,
+        "core": {
+          "max": 265,
+          "min": 191,
           "n": 20,
-          "median": 2325,
-          "p90": 3051
+          "median": 222,
+          "p90": 256
         },
         "pre_transport": {
-          "max": 3851,
-          "min": 2332,
+          "max": 4575,
+          "min": 2363,
           "n": 20,
-          "median": 2497,
-          "p90": 3302
+          "median": 2990,
+          "p90": 3525
         },
         "plan_built": {
-          "max": 243,
-          "min": 155,
+          "max": 208,
+          "min": 147,
           "n": 20,
-          "median": 168,
-          "p90": 213
+          "median": 171,
+          "p90": 203
         },
-        "pre_provider": {
-          "max": 252,
-          "min": 163,
+        "provider_prepare": {
+          "max": 4384,
+          "min": 2162,
           "n": 20,
-          "median": 176,
-          "p90": 223
+          "median": 2762,
+          "p90": 3288
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 3885,
-          "min": 3076,
+          "max": 5076,
+          "min": 3021,
           "n": 20,
-          "median": 3250,
-          "p90": 3628
+          "median": 3464,
+          "p90": 4605
         },
         "diagnostic_plan": {
-          "max": 507,
-          "min": 326,
+          "max": 804,
+          "min": 357,
           "n": 20,
-          "median": 401,
-          "p90": 461
+          "median": 681,
+          "p90": 731
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3812,
         "pre_transport_min": 1630,
@@ -1747,50 +1800,64 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 6839,
-          "min": 5547,
+        "core": {
+          "max": 315,
+          "min": 234,
           "n": 20,
-          "median": 5974,
-          "p90": 6314
+          "median": 256,
+          "p90": 292
         },
         "pre_transport": {
-          "max": 7043,
-          "min": 5706,
+          "max": 6890,
+          "min": 5315,
           "n": 20,
-          "median": 6145,
-          "p90": 6490
+          "median": 6093,
+          "p90": 6661
         },
         "plan_built": {
-          "max": 236,
-          "min": 137,
+          "max": 210,
+          "min": 151,
           "n": 20,
-          "median": 172,
-          "p90": 207
+          "median": 167,
+          "p90": 203
         },
-        "pre_provider": {
-          "max": 242,
-          "min": 141,
+        "provider_prepare": {
+          "max": 3502,
+          "min": 2612,
           "n": 20,
-          "median": 176,
-          "p90": 214
+          "median": 2903,
+          "p90": 3089
+        },
+        "stream_start": {
+          "max": 1569,
+          "min": 998,
+          "n": 20,
+          "median": 1249,
+          "p90": 1463
+        },
+        "provider_attach": {
+          "max": 2065,
+          "min": 1468,
+          "n": 20,
+          "median": 1671,
+          "p90": 1812
         },
         "end_to_end": {
-          "max": 8865,
-          "min": 6275,
+          "max": 9739,
+          "min": 6562,
           "n": 20,
-          "median": 6796,
-          "p90": 8643
+          "median": 7682,
+          "p90": 8130
         },
         "diagnostic_plan": {
-          "max": 580,
-          "min": 447,
+          "max": 764,
+          "min": 460,
           "n": 20,
-          "median": 485,
-          "p90": 530
+          "median": 518,
+          "p90": 740
         }
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 11348,
         "pre_transport_min": 3218,
@@ -1892,44 +1959,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 2072,
-          "min": 1218,
+        "core": {
+          "max": 189,
+          "min": 147,
           "n": 20,
-          "median": 1338,
-          "p90": 1610
+          "median": 160,
+          "p90": 188
         },
         "pre_transport": {
-          "max": 2248,
-          "min": 1371,
+          "max": 3095,
+          "min": 1353,
           "n": 20,
-          "median": 1505,
-          "p90": 1779
+          "median": 1462,
+          "p90": 1666
         },
         "plan_built": {
-          "max": 203,
-          "min": 119,
+          "max": 155,
+          "min": 118,
           "n": 20,
-          "median": 143,
-          "p90": 171
+          "median": 130,
+          "p90": 149
         },
-        "pre_provider": {
-          "max": 210,
-          "min": 125,
+        "provider_prepare": {
+          "max": 2906,
+          "min": 1201,
           "n": 20,
-          "median": 152,
-          "p90": 184
+          "median": 1303,
+          "p90": 1478
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
           "max": 3178,
-          "min": 1759,
+          "min": 1871,
           "n": 20,
-          "median": 1860,
-          "p90": 2043
+          "median": 1973,
+          "p90": 2077
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3208,
         "pre_transport_min": 1264,
@@ -2029,44 +2098,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 1585,
-          "min": 1183,
+        "core": {
+          "max": 223,
+          "min": 125,
           "n": 20,
-          "median": 1295,
-          "p90": 1525
+          "median": 140,
+          "p90": 192
         },
         "pre_transport": {
-          "max": 2534,
-          "min": 1932,
+          "max": 3114,
+          "min": 1982,
           "n": 20,
-          "median": 2211,
-          "p90": 2455
+          "median": 2134,
+          "p90": 2568
         },
         "plan_built": {
-          "max": 234,
-          "min": 118,
+          "max": 218,
+          "min": 120,
           "n": 20,
-          "median": 132,
-          "p90": 160
+          "median": 135,
+          "p90": 170
         },
-        "pre_provider": {
-          "max": 1118,
-          "min": 720,
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1356,
+          "min": 613,
           "n": 20,
-          "median": 862,
-          "p90": 981
+          "median": 702,
+          "p90": 917
+        },
+        "provider_attach": {
+          "max": 2015,
+          "min": 1187,
+          "n": 20,
+          "median": 1309,
+          "p90": 1528
         },
         "end_to_end": {
-          "max": 3613,
-          "min": 2221,
+          "max": 3059,
+          "min": 2079,
           "n": 20,
-          "median": 2378,
-          "p90": 3259
+          "median": 2326,
+          "p90": 2479
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 6564,
         "pre_transport_min": 1362,
@@ -2168,44 +2245,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 1910,
-          "min": 1136,
+        "core": {
+          "max": 245,
+          "min": 165,
           "n": 20,
-          "median": 1513,
-          "p90": 1768
+          "median": 179,
+          "p90": 209
         },
         "pre_transport": {
-          "max": 2058,
-          "min": 1269,
+          "max": 2334,
+          "min": 1412,
           "n": 20,
-          "median": 1667,
-          "p90": 1921
+          "median": 1610,
+          "p90": 1922
         },
         "plan_built": {
-          "max": 161,
-          "min": 122,
+          "max": 198,
+          "min": 126,
           "n": 20,
-          "median": 136,
-          "p90": 151
+          "median": 139,
+          "p90": 164
         },
-        "pre_provider": {
-          "max": 174,
-          "min": 133,
+        "provider_prepare": {
+          "max": 2088,
+          "min": 1243,
           "n": 20,
-          "median": 146,
-          "p90": 161
+          "median": 1419,
+          "p90": 1742
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 2855,
-          "min": 1970,
+          "max": 2955,
+          "min": 2173,
           "n": 20,
-          "median": 2190,
-          "p90": 2558
+          "median": 2423,
+          "p90": 2766
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3342,
         "pre_transport_min": 1264,
@@ -2307,44 +2386,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 2029,
-          "min": 1230,
+        "core": {
+          "max": 294,
+          "min": 185,
           "n": 20,
-          "median": 1509,
-          "p90": 1703
+          "median": 217,
+          "p90": 256
         },
         "pre_transport": {
-          "max": 2312,
-          "min": 1393,
+          "max": 2506,
+          "min": 1456,
           "n": 20,
-          "median": 1709,
-          "p90": 1880
+          "median": 1785,
+          "p90": 2420
         },
         "plan_built": {
-          "max": 287,
-          "min": 146,
+          "max": 249,
+          "min": 153,
           "n": 20,
           "median": 179,
-          "p90": 217
+          "p90": 211
         },
-        "pre_provider": {
-          "max": 299,
-          "min": 154,
+        "provider_prepare": {
+          "max": 2250,
+          "min": 1267,
           "n": 20,
-          "median": 186,
-          "p90": 229
+          "median": 1592,
+          "p90": 2194
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 2731,
-          "min": 1875,
+          "max": 3052,
+          "min": 1877,
           "n": 20,
-          "median": 2123,
-          "p90": 2301
+          "median": 2101,
+          "p90": 2282
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3358,
         "pre_transport_min": 1395,
@@ -2450,44 +2531,58 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 4544,
-          "min": 3147,
+        "core": {
+          "max": 240,
+          "min": 173,
           "n": 20,
-          "median": 3664,
-          "p90": 4168
+          "median": 191,
+          "p90": 218
         },
         "pre_transport": {
-          "max": 4781,
-          "min": 3290,
+          "max": 4850,
+          "min": 3334,
           "n": 20,
-          "median": 3825,
-          "p90": 4356
+          "median": 3576,
+          "p90": 4195
         },
         "plan_built": {
-          "max": 230,
+          "max": 193,
           "min": 133,
           "n": 20,
-          "median": 156,
-          "p90": 184
+          "median": 146,
+          "p90": 176
         },
-        "pre_provider": {
-          "max": 237,
-          "min": 137,
+        "provider_prepare": {
+          "max": 2261,
+          "min": 1191,
           "n": 20,
-          "median": 161,
-          "p90": 189
+          "median": 1378,
+          "p90": 1666
+        },
+        "stream_start": {
+          "max": 950,
+          "min": 583,
+          "n": 20,
+          "median": 646,
+          "p90": 866
+        },
+        "provider_attach": {
+          "max": 1679,
+          "min": 1188,
+          "n": 20,
+          "median": 1331,
+          "p90": 1436
         },
         "end_to_end": {
-          "max": 4823,
-          "min": 3300,
+          "max": 4400,
+          "min": 3390,
           "n": 20,
-          "median": 3617,
-          "p90": 4680
+          "median": 3607,
+          "p90": 3913
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 6377,
         "pre_transport_min": 2568,
@@ -2585,50 +2680,58 @@
       "fixture": "streaming",
       "api": "ReqLLM.stream_text/3",
       "attempts": {
-        "whole": 3,
+        "whole": 2,
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 1704,
-          "min": 845,
+        "core": {
+          "max": 278,
+          "min": 122,
           "n": 20,
-          "median": 952,
-          "p90": 1249
+          "median": 152,
+          "p90": 190
         },
         "pre_transport": {
-          "max": 3545,
-          "min": 2084,
+          "max": 3187,
+          "min": 1955,
           "n": 20,
-          "median": 2413,
-          "p90": 2936
+          "median": 2282,
+          "p90": 2742
         },
         "plan_built": {
-          "max": 224,
-          "min": 126,
+          "max": 273,
+          "min": 119,
           "n": 20,
-          "median": 144,
-          "p90": 167
+          "median": 148,
+          "p90": 185
         },
-        "pre_provider": {
-          "max": 1895,
-          "min": 1221,
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1645,
+          "min": 1030,
           "n": 20,
-          "median": 1432,
-          "p90": 1687
+          "median": 1208,
+          "p90": 1521
+        },
+        "provider_attach": {
+          "max": 1486,
+          "min": 746,
+          "n": 20,
+          "median": 924,
+          "p90": 1276
         },
         "end_to_end": {
-          "max": 4742,
-          "min": 3451,
+          "max": 6278,
+          "min": 3669,
           "n": 20,
-          "median": 3750,
-          "p90": 4048
+          "median": 4828,
+          "p90": 5219
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
-        "whole_request": 13551,
+        "whole_request": 13582,
         "pre_transport_min": 1037,
         "pre_transport_max": 1037
       }
@@ -2734,44 +2837,58 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 5435,
-          "min": 3658,
+        "core": {
+          "max": 304,
+          "min": 196,
           "n": 20,
-          "median": 4459,
-          "p90": 5354
+          "median": 217,
+          "p90": 251
         },
         "pre_transport": {
-          "max": 5690,
-          "min": 3825,
+          "max": 4653,
+          "min": 3620,
           "n": 20,
-          "median": 4665,
-          "p90": 5559
+          "median": 3925,
+          "p90": 4330
         },
         "plan_built": {
-          "max": 265,
-          "min": 162,
+          "max": 255,
+          "min": 149,
           "n": 20,
-          "median": 201,
-          "p90": 230
+          "median": 162,
+          "p90": 204
         },
-        "pre_provider": {
-          "max": 271,
-          "min": 167,
+        "provider_prepare": {
+          "max": 2477,
+          "min": 1848,
           "n": 20,
-          "median": 207,
-          "p90": 236
+          "median": 2016,
+          "p90": 2399
+        },
+        "stream_start": {
+          "max": 800,
+          "min": 577,
+          "n": 20,
+          "median": 665,
+          "p90": 723
+        },
+        "provider_attach": {
+          "max": 1188,
+          "min": 923,
+          "n": 20,
+          "median": 1001,
+          "p90": 1089
         },
         "end_to_end": {
-          "max": 10493,
-          "min": 4054,
+          "max": 10607,
+          "min": 4217,
           "n": 20,
-          "median": 4567,
-          "p90": 5618
+          "median": 4366,
+          "p90": 5057
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 7424,
         "pre_transport_min": 2196,
@@ -2875,44 +2992,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 1885,
-          "min": 1068,
+        "core": {
+          "max": 210,
+          "min": 129,
           "n": 20,
-          "median": 1211,
-          "p90": 1568
+          "median": 144,
+          "p90": 172
         },
         "pre_transport": {
-          "max": 2064,
-          "min": 1196,
+          "max": 1855,
+          "min": 1096,
           "n": 20,
-          "median": 1353,
-          "p90": 1746
+          "median": 1220,
+          "p90": 1456
         },
         "plan_built": {
-          "max": 175,
-          "min": 123,
+          "max": 156,
+          "min": 112,
           "n": 20,
-          "median": 133,
-          "p90": 163
+          "median": 123,
+          "p90": 154
         },
-        "pre_provider": {
-          "max": 188,
-          "min": 128,
+        "provider_prepare": {
+          "max": 1645,
+          "min": 967,
           "n": 20,
-          "median": 138,
-          "p90": 179
+          "median": 1067,
+          "p90": 1320
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 2050,
-          "min": 1446,
+          "max": 2079,
+          "min": 1493,
           "n": 20,
-          "median": 1600,
-          "p90": 1708
+          "median": 1613,
+          "p90": 1676
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 1477,
         "pre_transport_min": 881,
@@ -3014,44 +3133,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 1494,
-          "min": 961,
+        "core": {
+          "max": 184,
+          "min": 114,
           "n": 20,
-          "median": 1036,
-          "p90": 1349
+          "median": 140,
+          "p90": 156
         },
         "pre_transport": {
-          "max": 2546,
-          "min": 1795,
+          "max": 2186,
+          "min": 1552,
           "n": 20,
-          "median": 1909,
-          "p90": 2376
+          "median": 1901,
+          "p90": 2018
         },
         "plan_built": {
-          "max": 187,
-          "min": 129,
+          "max": 181,
+          "min": 111,
           "n": 20,
-          "median": 158,
-          "p90": 185
+          "median": 138,
+          "p90": 153
         },
-        "pre_provider": {
-          "max": 1196,
-          "min": 780,
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 814,
+          "min": 555,
           "n": 20,
-          "median": 873,
-          "p90": 1030
+          "median": 662,
+          "p90": 745
+        },
+        "provider_attach": {
+          "max": 1289,
+          "min": 883,
+          "n": 20,
+          "median": 1073,
+          "p90": 1150
         },
         "end_to_end": {
-          "max": 2526,
-          "min": 1703,
+          "max": 2681,
+          "min": 1706,
           "n": 20,
-          "median": 1910,
-          "p90": 2051
+          "median": 2022,
+          "p90": 2166
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3353,
         "pre_transport_min": 756,
@@ -3150,44 +3277,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 1445,
-          "min": 782,
+        "core": {
+          "max": 255,
+          "min": 171,
           "n": 20,
-          "median": 898,
-          "p90": 1316
+          "median": 187,
+          "p90": 216
         },
         "pre_transport": {
-          "max": 1677,
-          "min": 975,
+          "max": 1701,
+          "min": 919,
           "n": 20,
-          "median": 1105,
-          "p90": 1527
+          "median": 1079,
+          "p90": 1133
         },
         "plan_built": {
-          "max": 225,
-          "min": 157,
+          "max": 227,
+          "min": 149,
           "n": 20,
-          "median": 178,
-          "p90": 205
+          "median": 162,
+          "p90": 190
         },
-        "pre_provider": {
-          "max": 232,
-          "min": 161,
+        "provider_prepare": {
+          "max": 1485,
+          "min": 739,
           "n": 20,
-          "median": 195,
-          "p90": 225
+          "median": 876,
+          "p90": 938
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 1952,
-          "min": 1205,
+          "max": 2429,
+          "min": 1495,
           "n": 20,
-          "median": 1506,
-          "p90": 1910
+          "median": 1923,
+          "p90": 2281
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 2011,
         "pre_transport_min": 632,
@@ -3284,44 +3413,52 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 548,
-          "min": 297,
+        "core": {
+          "max": 358,
+          "min": 166,
           "n": 20,
-          "median": 393,
-          "p90": 444
+          "median": 188,
+          "p90": 263
         },
         "pre_transport": {
-          "max": 1865,
-          "min": 1176,
+          "max": 2404,
+          "min": 1208,
           "n": 20,
-          "median": 1355,
-          "p90": 1579
+          "median": 1354,
+          "p90": 1874
         },
         "plan_built": {
-          "max": 243,
-          "min": 167,
+          "max": 355,
+          "min": 163,
           "n": 20,
-          "median": 193,
-          "p90": 228
+          "median": 185,
+          "p90": 260
         },
-        "pre_provider": {
-          "max": 1317,
-          "min": 879,
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1433,
+          "min": 671,
           "n": 20,
-          "median": 958,
-          "p90": 1198
+          "median": 770,
+          "p90": 1095
+        },
+        "provider_attach": {
+          "max": 743,
+          "min": 318,
+          "n": 20,
+          "median": 381,
+          "p90": 518
         },
         "end_to_end": {
-          "max": 2275,
-          "min": 1536,
+          "max": 7571,
+          "min": 1541,
           "n": 20,
-          "median": 1664,
-          "p90": 1950
+          "median": 1796,
+          "p90": 2258
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3362,
         "pre_transport_min": 484,
@@ -3423,44 +3560,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 2120,
-          "min": 1322,
+        "core": {
+          "max": 1950,
+          "min": 1275,
           "n": 20,
-          "median": 1635,
-          "p90": 1934
+          "median": 1602,
+          "p90": 1657
         },
         "pre_transport": {
-          "max": 3589,
-          "min": 2562,
+          "max": 4584,
+          "min": 2808,
           "n": 20,
-          "median": 3036,
-          "p90": 3501
+          "median": 3354,
+          "p90": 3984
         },
         "plan_built": {
-          "max": 1673,
-          "min": 1202,
+          "max": 1897,
+          "min": 1248,
           "n": 20,
-          "median": 1370,
-          "p90": 1592
+          "median": 1571,
+          "p90": 1627
         },
-        "pre_provider": {
-          "max": 1679,
-          "min": 1207,
+        "provider_prepare": {
+          "max": 2987,
+          "min": 1417,
           "n": 20,
-          "median": 1377,
-          "p90": 1598
+          "median": 1765,
+          "p90": 2085
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 4631,
-          "min": 3192,
+          "max": 4445,
+          "min": 3605,
           "n": 20,
-          "median": 3839,
-          "p90": 4068
+          "median": 4015,
+          "p90": 4278
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 8787,
         "pre_transport_min": 6022,
@@ -3562,44 +3701,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 2640,
-          "min": 1537,
+        "core": {
+          "max": 2656,
+          "min": 1166,
           "n": 20,
-          "median": 1820,
-          "p90": 1982
+          "median": 1292,
+          "p90": 1616
         },
         "pre_transport": {
-          "max": 4515,
-          "min": 2930,
+          "max": 6654,
+          "min": 2691,
           "n": 20,
-          "median": 3160,
-          "p90": 3570
+          "median": 3009,
+          "p90": 3833
         },
         "plan_built": {
-          "max": 1866,
-          "min": 1255,
+          "max": 2603,
+          "min": 1139,
           "n": 20,
-          "median": 1367,
-          "p90": 1582
+          "median": 1264,
+          "p90": 1587
         },
-        "pre_provider": {
-          "max": 1875,
-          "min": 1262,
+        "provider_prepare": {
+          "max": 3998,
+          "min": 1525,
           "n": 20,
-          "median": 1373,
-          "p90": 1588
+          "median": 1720,
+          "p90": 2167
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 6621,
-          "min": 5162,
+          "max": 7301,
+          "min": 5690,
           "n": 20,
-          "median": 5510,
-          "p90": 6142
+          "median": 6382,
+          "p90": 7097
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 8813,
         "pre_transport_min": 6039,
@@ -3694,44 +3835,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 2263,
-          "min": 1449,
+        "core": {
+          "max": 1271,
+          "min": 832,
           "n": 20,
-          "median": 1572,
-          "p90": 1922
+          "median": 959,
+          "p90": 1079
         },
         "pre_transport": {
-          "max": 3813,
-          "min": 2354,
+          "max": 2797,
+          "min": 2070,
           "n": 20,
-          "median": 2535,
-          "p90": 3145
+          "median": 2518,
+          "p90": 2643
         },
         "plan_built": {
-          "max": 1514,
-          "min": 829,
+          "max": 1228,
+          "min": 789,
           "n": 20,
-          "median": 927,
-          "p90": 1090
+          "median": 902,
+          "p90": 1033
         },
-        "pre_provider": {
-          "max": 1550,
-          "min": 866,
+        "provider_prepare": {
+          "max": 1946,
+          "min": 1236,
           "n": 20,
-          "median": 943,
-          "p90": 1107
+          "median": 1510,
+          "p90": 1651
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 3092,
-          "min": 2121,
+          "max": 4081,
+          "min": 2393,
           "n": 20,
-          "median": 2235,
-          "p90": 2569
+          "median": 3226,
+          "p90": 3800
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 3675,
         "pre_transport_min": 681,
@@ -3828,44 +3971,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 623,
-          "min": 348,
+        "core": {
+          "max": 897,
+          "min": 437,
           "n": 20,
-          "median": 417,
-          "p90": 529
+          "median": 598,
+          "p90": 758
         },
         "pre_transport": {
-          "max": 1325,
-          "min": 764,
+          "max": 1286,
+          "min": 829,
           "n": 20,
-          "median": 909,
-          "p90": 1151
+          "median": 1066,
+          "p90": 1161
         },
         "plan_built": {
-          "max": 738,
-          "min": 386,
+          "max": 865,
+          "min": 410,
           "n": 20,
-          "median": 492,
-          "p90": 659
+          "median": 571,
+          "p90": 721
         },
-        "pre_provider": {
-          "max": 748,
-          "min": 395,
+        "provider_prepare": {
+          "max": 546,
+          "min": 346,
           "n": 20,
-          "median": 501,
-          "p90": 672
+          "median": 428,
+          "p90": 510
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 2520,
-          "min": 1648,
+          "max": 2354,
+          "min": 1119,
           "n": 20,
-          "median": 1753,
-          "p90": 1951
+          "median": 1280,
+          "p90": 1397
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 1944,
         "pre_transport_min": 474,
@@ -3960,44 +4105,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 875,
-          "min": 436,
+        "core": {
+          "max": 170,
+          "min": 108,
           "n": 20,
-          "median": 485,
-          "p90": 631
+          "median": 127,
+          "p90": 145
         },
         "pre_transport": {
-          "max": 1047,
-          "min": 539,
+          "max": 916,
+          "min": 481,
           "n": 20,
-          "median": 610,
-          "p90": 783
+          "median": 574,
+          "p90": 764
         },
         "plan_built": {
-          "max": 187,
-          "min": 97,
+          "max": 131,
+          "min": 93,
           "n": 20,
-          "median": 119,
-          "p90": 137
+          "median": 109,
+          "p90": 121
         },
-        "pre_provider": {
-          "max": 193,
-          "min": 101,
+        "provider_prepare": {
+          "max": 787,
+          "min": 369,
           "n": 20,
-          "median": 124,
-          "p90": 142
+          "median": 465,
+          "p90": 611
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 3991,
-          "min": 3254,
+          "max": 4077,
+          "min": 3199,
           "n": 20,
-          "median": 3549,
-          "p90": 3956
+          "median": 3369,
+          "p90": 3512
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 407,
         "pre_transport_min": 269,
@@ -4091,44 +4238,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 516,
-          "min": 263,
+        "core": {
+          "max": 160,
+          "min": 98,
           "n": 20,
-          "median": 354,
-          "p90": 470
+          "median": 121,
+          "p90": 143
         },
         "pre_transport": {
-          "max": 670,
-          "min": 368,
+          "max": 545,
+          "min": 332,
           "n": 20,
-          "median": 492,
-          "p90": 598
+          "median": 421,
+          "p90": 496
         },
         "plan_built": {
-          "max": 158,
-          "min": 93,
+          "max": 140,
+          "min": 84,
           "n": 20,
-          "median": 123,
-          "p90": 148
+          "median": 106,
+          "p90": 116
         },
-        "pre_provider": {
-          "max": 162,
-          "min": 97,
+        "provider_prepare": {
+          "max": 386,
+          "min": 231,
           "n": 20,
-          "median": 128,
-          "p90": 153
+          "median": 305,
+          "p90": 366
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 2920,
-          "min": 1791,
+          "max": 2240,
+          "min": 1194,
           "n": 20,
-          "median": 1989,
-          "p90": 2219
+          "median": 1281,
+          "p90": 1527
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 392,
         "pre_transport_min": 285,
@@ -4228,44 +4377,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 2042,
-          "min": 1025,
+        "core": {
+          "max": 208,
+          "min": 108,
           "n": 20,
-          "median": 1178,
-          "p90": 1678
+          "median": 124,
+          "p90": 169
         },
         "pre_transport": {
-          "max": 2198,
-          "min": 1131,
+          "max": 1997,
+          "min": 1035,
           "n": 20,
-          "median": 1289,
-          "p90": 1805
+          "median": 1266,
+          "p90": 1637
         },
         "plan_built": {
-          "max": 148,
-          "min": 95,
+          "max": 179,
+          "min": 85,
           "n": 20,
-          "median": 104,
-          "p90": 130
+          "median": 96,
+          "p90": 132
         },
-        "pre_provider": {
-          "max": 156,
-          "min": 101,
+        "provider_prepare": {
+          "max": 1832,
+          "min": 923,
           "n": 20,
-          "median": 110,
-          "p90": 138
+          "median": 1137,
+          "p90": 1470
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 5631,
-          "min": 4731,
+          "max": 5167,
+          "min": 4435,
           "n": 20,
-          "median": 5040,
-          "p90": 5291
+          "median": 4777,
+          "p90": 4966
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 4101,
         "pre_transport_min": 576,
@@ -4365,44 +4516,46 @@
         "pre_transport": 2
       },
       "timing_us": {
-        "provider": {
-          "max": 982,
-          "min": 490,
+        "core": {
+          "max": 177,
+          "min": 125,
           "n": 20,
-          "median": 749,
-          "p90": 901
+          "median": 143,
+          "p90": 160
         },
         "pre_transport": {
-          "max": 1142,
-          "min": 612,
+          "max": 1248,
+          "min": 723,
           "n": 20,
-          "median": 889,
-          "p90": 1048
+          "median": 786,
+          "p90": 1074
         },
         "plan_built": {
-          "max": 159,
+          "max": 151,
           "min": 106,
           "n": 20,
-          "median": 128,
-          "p90": 151
+          "median": 120,
+          "p90": 137
         },
-        "pre_provider": {
-          "max": 165,
-          "min": 111,
+        "provider_prepare": {
+          "max": 1090,
+          "min": 586,
           "n": 20,
-          "median": 134,
-          "p90": 157
+          "median": 635,
+          "p90": 922
         },
+        "stream_start": null,
+        "provider_attach": null,
         "end_to_end": {
-          "max": 1514,
-          "min": 815,
+          "max": 1481,
+          "min": 809,
           "n": 20,
-          "median": 1072,
-          "p90": 1394
+          "median": 936,
+          "p90": 1236
         },
         "diagnostic_plan": null
       },
-      "boundary_missing": false,
+      "boundary_missing": [],
       "production_calls": {
         "whole_request": 1183,
         "pre_transport_min": 510,

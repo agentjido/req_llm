@@ -100,11 +100,8 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       otp: System.otp_release(),
       manifest_sha256: sha256(File.read!(@manifest_path)),
       frozen_sha256:
-        sha256(
-          inspect(Map.take(manifest, [:groups, :provider_callbacks, :boundaries]),
-            limit: :infinity
-          )
-        ),
+        sha256(inspect(Map.take(manifest, [:groups, :provider_callbacks]), limit: :infinity)),
+      boundaries_sha256: sha256(inspect(manifest.boundaries, limit: :infinity)),
       live_members: length(members),
       retired: Enum.map(manifest.retired, &describe_retired/1),
       successors: Enum.map(manifest.successors, &describe_successor/1),
@@ -138,11 +135,10 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   end
 
   defp check_manifest!(manifest) do
-    retired = MapSet.new(manifest.retired, &{&1.group, &1.mfa})
-
     errors =
-      missing_member_errors(manifest, retired) ++
-        declared_errors(manifest) ++ empty_group_errors(manifest)
+      missing_member_errors(manifest) ++
+        retired_errors(manifest) ++
+        successor_errors(manifest) ++ empty_group_errors(manifest)
 
     if errors != [] do
       IO.puts(:stderr, "planning baseline: counter manifest does not match the code:")
@@ -150,14 +146,23 @@ defmodule ReqLLM.Bench.PlanningBaseline do
 
       IO.puts(
         :stderr,
-        "A removed function would read as 0 calls. Add its successor to `successors` before removing it, then list it under `retired` (see README.md)."
+        "A removed function would read as 0 calls. Declare its successor under `successors` (with `replaces`) before removing it, keep the old member in `groups`, and list it under `retired` with those successors (see README.md)."
       )
 
       System.halt(2)
     end
   end
 
-  defp missing_member_errors(manifest, retired) do
+  defp frozen_members(manifest, group) do
+    case Keyword.fetch(manifest.groups, group) do
+      {:ok, mfas} -> mfas
+      :error -> []
+    end
+  end
+
+  defp missing_member_errors(manifest) do
+    retired = MapSet.new(manifest.retired, &{&1.group, &1.mfa})
+
     for {group, mfas} <- manifest.groups,
         mfa <- mfas,
         not defined?(mfa),
@@ -166,22 +171,77 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     end
   end
 
-  defp declared_errors(manifest) do
-    successors =
-      for s <- manifest.successors, not defined?(s.mfa) do
-        "#{s.group}: successor #{mfa_str(s.mfa)} (#{s.pr}) is not defined"
+  defp retired_errors(manifest) do
+    successors = Map.new(manifest.successors, &{{&1.group, &1.mfa}, &1})
+
+    duplicates =
+      for {{group, mfa}, n} <- Enum.frequencies_by(manifest.retired, &{&1.group, &1.mfa}),
+          n > 1 do
+        "#{group}: #{mfa_str(mfa)} is listed under `retired` #{n} times"
       end
 
-    successor_set = MapSet.new(manifest.successors, &{&1.group, &1.mfa})
+    entries =
+      for r <- manifest.retired, error <- retired_entry_errors(manifest, successors, r), do: error
 
-    retired =
-      for r <- manifest.retired,
-          s <- r.successors,
-          not MapSet.member?(successor_set, {r.group, s}) do
-        "#{r.group}: retired #{mfa_str(r.mfa)} (#{r.pr}) names successor #{mfa_str(s)} that is not listed under `successors`"
+    duplicates ++ entries
+  end
+
+  defp retired_entry_errors(manifest, successors, r) do
+    label = "#{r.group}: retired #{mfa_str(r.mfa)} (#{r.pr})"
+
+    declared =
+      if r.mfa in frozen_members(manifest, r.group),
+        do: [],
+        else: ["#{label} is not a member of `groups`; keep retired members in `groups`"]
+
+    empty =
+      if r.successors == [],
+        do: ["#{label} names no successor"],
+        else: []
+
+    each =
+      for s <- r.successors, error <- retired_successor_errors(successors, r, label, s), do: error
+
+    declared ++ empty ++ each
+  end
+
+  defp retired_successor_errors(successors, r, label, s) do
+    case Map.fetch(successors, {r.group, s}) do
+      :error ->
+        [
+          "#{label} names successor #{mfa_str(s)} that is not listed under `successors` in group #{r.group}"
+        ]
+
+      {:ok, declared} ->
+        if r.mfa in declared.replaces,
+          do: [],
+          else: ["#{label}: successor #{mfa_str(s)} does not list it under `replaces`"]
+    end
+  end
+
+  defp successor_errors(manifest) do
+    for s <- manifest.successors, error <- successor_entry_errors(manifest, s), do: error
+  end
+
+  defp successor_entry_errors(manifest, s) do
+    label = "#{s.group}: successor #{mfa_str(s.mfa)} (#{s.pr})"
+
+    group =
+      if Keyword.has_key?(manifest.groups, s.group),
+        do: [],
+        else: ["#{label} names an unknown group"]
+
+    defined = if defined?(s.mfa), do: [], else: ["#{label} is not defined"]
+
+    replaces =
+      if s.replaces == [], do: ["#{label} replaces nothing"], else: []
+
+    unknown =
+      for r <- s.replaces, r not in frozen_members(manifest, s.group) do
+        "#{label} replaces #{mfa_str(r)}, which is not a member of group #{s.group}"
       end
 
-    successors ++ retired
+    group ++ defined ++ replaces ++ unknown
   end
 
   defp empty_group_errors(manifest) do
@@ -506,7 +566,9 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     %{
       entry: [{ReqLLM, fun, arity}],
       plan_built: b.plan_built,
-      provider_handoff: b.provider_handoff,
+      provider_prepare: b.provider_prepare,
+      stream_start: b.stream_start,
+      provider_attach: b.provider_attach,
       prepared: b.prepared[mode]
     }
   end
@@ -526,21 +588,54 @@ defmodule ReqLLM.Bench.PlanningBaseline do
 
   defp span_run(c, args, manifest) do
     boundaries = boundary_mfas(manifest, c.mode, c.api)
-    c |> traced(args, boundaries) |> spans(boundaries)
+    c |> traced(args, boundaries) |> spans(boundaries, c.mode)
   end
 
-  defp spans(events, b) do
+  @required_spans %{
+    buffered: [:plan_built_us, :provider_prepare_us, :pre_transport_us],
+    streamed: [:plan_built_us, :stream_start_us, :provider_attach_us, :pre_transport_us]
+  }
+
+  defp spans(events, b, mode) do
     t0 = first_ts(events, :call, b.entry)
     plan = first_ts(events, :return_from, b.plan_built)
-    handoff = first_ts(events, :call, b.provider_handoff)
     prepared = first_ts(events, :return_from, b.prepared)
+    prepare = call_span(events, b.provider_prepare)
+    attach = call_span(events, b.provider_attach)
+    start = first_ts(events, :call, b.stream_start)
+
+    pre_transport = delta(prepared, t0)
+    prepare_us = prepare && prepare_span_us(prepare)
+    start_us = if mode == :streamed, do: delta(attach && elem(attach, 0), start)
+    attach_us = attach && delta(elem(attach, 1), elem(attach, 0))
 
     %{
       plan_built_us: delta(plan, t0),
-      pre_provider_us: delta(handoff, t0),
-      provider_us: delta(prepared, handoff),
-      pre_transport_us: delta(prepared, t0)
+      provider_prepare_us: prepare_us,
+      stream_start_us: start_us,
+      provider_attach_us: attach_us,
+      core_us:
+        pre_transport &&
+          pre_transport - Enum.sum(Enum.reject([prepare_us, start_us, attach_us], &is_nil/1)),
+      pre_transport_us: pre_transport
     }
+    |> mark_required(mode)
+  end
+
+  defp mark_required(spans, mode) do
+    missing = for key <- @required_spans[mode], is_nil(Map.fetch!(spans, key)), do: key
+    Map.put(spans, :missing, missing)
+  end
+
+  defp prepare_span_us({call, return}), do: delta(return, call)
+
+  defp call_span(events, mfas) do
+    with call when not is_nil(call) <- first_ts(events, :call, mfas),
+         return when not is_nil(return) <- first_ts_after(events, :return_from, mfas, call) do
+      {call, return}
+    else
+      _ -> nil
+    end
   end
 
   defp delta(nil, _), do: nil
@@ -604,6 +699,13 @@ defmodule ReqLLM.Bench.PlanningBaseline do
 
   defp first_ts(events, kind, mfas) do
     case Enum.find(events, fn {k, m, _} -> k == kind and m in mfas end) do
+      {_, _, ts} -> ts
+      nil -> nil
+    end
+  end
+
+  defp first_ts_after(events, kind, mfas, ts_min) do
+    case Enum.find(events, fn {k, m, ts} -> k == kind and m in mfas and ts >= ts_min end) do
       {_, _, ts} -> ts
       nil -> nil
     end
@@ -712,13 +814,15 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       attempts: r.attempts,
       timing_us: %{
         plan_built: span_stats(spans, :plan_built_us),
-        pre_provider: span_stats(spans, :pre_provider_us),
-        provider: span_stats(spans, :provider_us),
+        provider_prepare: span_stats(spans, :provider_prepare_us),
+        stream_start: span_stats(spans, :stream_start_us),
+        provider_attach: span_stats(spans, :provider_attach_us),
+        core: span_stats(spans, :core_us),
         pre_transport: span_stats(spans, :pre_transport_us),
         end_to_end: stats(r.totals),
         diagnostic_plan: stats(r.diagnostic)
       },
-      boundary_missing: Enum.any?(spans, &Enum.any?(&1, fn {_k, v} -> is_nil(v) end)),
+      boundary_missing: spans |> Enum.flat_map(& &1.missing) |> Enum.uniq(),
       groups: rows,
       production_calls: %{
         whole_request: r.pass.production_total,
@@ -731,7 +835,11 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   defp print(meta, reports) do
     IO.puts("# Planning baseline (runs=#{meta.runs}, warmup=#{meta.warmup})")
     IO.puts("System: Elixir #{meta.elixir} / OTP #{meta.otp}")
-    IO.puts("Manifest sha256: #{meta.manifest_sha256} (frozen part: #{meta.frozen_sha256})")
+    IO.puts("Manifest sha256: #{meta.manifest_sha256}")
+
+    IO.puts(
+      "Frozen counter sha256: #{meta.frozen_sha256}; boundaries sha256: #{meta.boundaries_sha256}"
+    )
 
     IO.puts(
       "Live counter members: #{meta.live_members}; retired: #{length(meta.retired)}; successors: #{length(meta.successors)}"
@@ -751,13 +859,21 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       )
 
       IO.puts(
-        "before provider handoff (entry -> provider prepare/attach call): " <>
-          stat_str(r.timing_us.pre_provider)
+        "provider prepare_request (callback call -> return): " <>
+          stat_str(r.timing_us.provider_prepare)
       )
 
       IO.puts(
-        "provider preparation (handoff -> request prepared): " <> stat_str(r.timing_us.provider)
+        "stream start (start_planned_stream call -> attach_stream call): " <>
+          stat_str(r.timing_us.stream_start)
       )
+
+      IO.puts(
+        "provider attach_stream (callback call -> return): " <>
+          stat_str(r.timing_us.provider_attach)
+      )
+
+      IO.puts("core (pre-transport minus the three spans above): " <> stat_str(r.timing_us.core))
 
       IO.puts(
         "pre-transport (entry -> request prepared): " <> stat_str(r.timing_us.pre_transport)
@@ -801,7 +917,11 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   end
 
   defp finish(reports) do
-    missing = for r <- reports, r.boundary_missing, do: r.label
+    missing =
+      for r <- reports,
+          r.boundary_missing != [],
+          do: "#{r.label} (#{Enum.join(r.boundary_missing, ", ")})"
+
     unstable = for r <- reports, not r.deterministic, do: r.label
 
     if missing != [] do

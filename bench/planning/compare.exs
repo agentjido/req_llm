@@ -10,6 +10,7 @@ defmodule PlanningCompare do
     print_manifest(before_meta, after_meta)
     print_counts(labels, base, head)
     print_totals(labels, base, head)
+    print_spans(labels, base, head)
     print_missing(base, head)
   end
 
@@ -22,6 +23,12 @@ defmodule PlanningCompare do
     if before_meta["frozen_sha256"] != after_meta["frozen_sha256"] do
       IO.puts(
         "\nWARNING: the frozen counter definitions differ; the comparison is not like with like"
+      )
+    end
+
+    if before_meta["boundaries_sha256"] != after_meta["boundaries_sha256"] do
+      IO.puts(
+        "\nWARNING: the timing boundaries differ; compare only pre_transport and end_to_end"
       )
     end
 
@@ -70,6 +77,26 @@ defmodule PlanningCompare do
           "#{delta(median(b, "plan_built"), median(a, "plan_built"))} | " <>
           "#{delta(median(b, "end_to_end"), median(a, "end_to_end"))} |"
       )
+    end
+  end
+
+  defp print_spans(labels, base, head) do
+    IO.puts(
+      "\n| Case | Provider prepare median us | Stream start median us | " <>
+        "Provider attach median us | Core median us |"
+    )
+
+    IO.puts("| --- | --- | --- | --- | --- |")
+
+    for label <- labels do
+      b = base[label]
+      a = head[label]
+
+      cells =
+        for key <- ["provider_prepare", "stream_start", "provider_attach", "core"],
+            do: delta(median(b, key), median(a, key))
+
+      IO.puts("| #{label} | #{Enum.join(cells, " | ")} |")
     end
   end
 

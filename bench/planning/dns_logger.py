@@ -3,13 +3,19 @@
 
 Used inside an isolated network namespace (see netlog.sh) to record which
 hostnames the test suite tries to reach. Nothing leaves the namespace.
+
+Usage: dns_logger.py <log file> <ready file>
+The ready file is created once the socket is bound, so the caller can tell that
+the sink is listening before it starts the command under test.
 """
 import socket
 import sys
 
 log_path = sys.argv[1]
+ready_path = sys.argv[2]
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 sock.bind(("127.0.0.1", 53))
+open(ready_path, "w").close()
 
 with open(log_path, "a", buffering=1) as log:
     while True:
