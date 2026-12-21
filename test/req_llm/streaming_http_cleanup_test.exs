@@ -96,7 +96,11 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
   defp start_endpoint(mode) do
     server =
       start_supervised!(
-        {Bandit, plug: {Endpoint, owner: self(), mode: mode}, port: 0, ip: {127, 0, 0, 1}}
+        {Bandit,
+         plug: {Endpoint, owner: self(), mode: mode},
+         port: 0,
+         ip: {127, 0, 0, 1},
+         thousand_island_options: [shutdown_timeout: 100]}
       )
 
     {:ok, {_address, port}} = ThousandIsland.listener_info(server)
@@ -132,6 +136,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     servers = live(ReqLLM.StreamServer)
     handles = live(MetadataHandle)
     response = open.(port, opts)
+    on_exit(fn -> StreamResponse.close(response) end)
 
     assert_receive {:sse_request, handler}, 5_000
     [server] = MapSet.to_list(MapSet.difference(live(ReqLLM.StreamServer), servers))
@@ -200,8 +205,16 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
   defp assert_producer_and_server_released(ctx) do
     assert wait_until(fn -> not Process.alive?(ctx.server) end), "StreamServer still alive"
     assert wait_until(fn -> not Process.alive?(ctx.producer) end), "HTTP producer still alive"
-    assert wait_until(fn -> Task.Supervisor.children(ReqLLM.TaskSupervisor) == [] end)
-    assert live(ReqLLM.StreamServer) == MapSet.new()
+
+    assert wait_until(fn ->
+             ctx.producer not in Task.Supervisor.children(ReqLLM.TaskSupervisor)
+           end)
+  end
+
+  defp assert_handle_stays_until_closed(ctx) do
+    assert Process.alive?(ctx.handle)
+    StreamResponse.close(ctx.response)
+    assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
   end
 
   defp assert_connection_released(ctx) do
@@ -219,7 +232,6 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     assert_producer_and_server_released(ctx)
     assert_connection_released(ctx)
     assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
-    assert live(MetadataHandle) == MapSet.new()
   end
 
   describe "a consumer that stops or cancels while the endpoint is still sending" do
@@ -252,24 +264,34 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
       assert_endpoint_saw_close(ctx)
     end
 
-    test "a consumer process that dies mid-stream releases everything" do
+    test "a consumer killed inside its first chunk callback releases the transport but not the handle" do
       ctx = start_stream(:hold)
-      owner = self()
+      parent = self()
 
       consumer =
         spawn(fn ->
-          Enum.take(ctx.response.stream, 1)
-          send(owner, :consumer_has_chunk)
-          Process.sleep(:infinity)
+          Enum.each(ctx.response.stream, fn _chunk ->
+            send(parent, {:in_first_chunk, self()})
+            Process.sleep(:infinity)
+          end)
         end)
 
-      assert_receive :consumer_has_chunk, 5_000
+      on_exit(fn -> Process.exit(consumer, :kill) end)
+      ref = Process.monitor(consumer)
+
+      assert_receive {:in_first_chunk, ^consumer}, 5_000
+      assert Process.alive?(ctx.server)
+      assert Process.alive?(ctx.producer)
+      assert pool_checked_out(ctx.port) == 1
+      refute_received {:sse_closed, _handler, _reason}
+
       Process.exit(consumer, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^consumer, :killed}, 5_000
 
       assert_producer_and_server_released(ctx)
       assert_connection_released(ctx)
       assert_endpoint_saw_close(ctx)
-      StreamResponse.close(ctx.response)
+      assert_handle_stays_until_closed(ctx)
     end
 
     test "a callback that raises in process_stream releases everything" do
@@ -284,28 +306,28 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
       assert_endpoint_saw_close(ctx)
     end
 
-    test "an owner that exits without reading takes the server, producer and connection with it" do
-      parent = self()
+    test "an owner killed without reading takes the server, producer, handle and connection with it" do
+      {ctx, owner, ref} = start_owned_stream(:hold)
 
-      open = fn port, opts ->
-        spawn(fn ->
-          send(parent, {:owner_started, self(), open_stream(port, opts)})
-          Process.sleep(:infinity)
-        end)
-
-        assert_receive {:owner_started, owner, response}, 5_000
-        send(parent, {:owner, owner})
-        response
-      end
-
-      ctx = start_stream(:hold, [], open)
-      assert_receive {:owner, owner}
       Process.exit(owner, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^owner, :killed}, 5_000
 
       assert_producer_and_server_released(ctx)
       assert_connection_released(ctx)
       assert_endpoint_saw_close(ctx)
-      assert wait_until(fn -> live(MetadataHandle) == MapSet.new() end)
+      assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
+    end
+
+    test "an owner that returns normally without reading releases the transport but not the handle" do
+      {ctx, owner, ref} = start_owned_stream(:hold)
+
+      send(owner, :exit_now)
+      assert_receive {:DOWN, ^ref, :process, ^owner, :normal}, 5_000
+
+      assert_producer_and_server_released(ctx)
+      assert_connection_released(ctx)
+      assert_endpoint_saw_close(ctx)
+      assert_handle_stays_until_closed(ctx)
     end
 
     test "an abandoned stream with a live owner is not released until it is closed" do
@@ -393,12 +415,30 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
   defp assert_terminal_state_released(ctx) do
     assert_producer_and_server_released(ctx)
     assert_connection_released(ctx)
+    assert_handle_stays_until_closed(ctx)
+  end
 
-    assert Process.alive?(ctx.handle)
-    assert live(MetadataHandle) == MapSet.new([ctx.handle])
+  defp start_owned_stream(mode) do
+    parent = self()
 
-    StreamResponse.close(ctx.response)
-    assert wait_until(fn -> not Process.alive?(ctx.handle) end)
-    assert live(MetadataHandle) == MapSet.new()
+    open = fn port, opts ->
+      owner =
+        spawn(fn ->
+          send(parent, {:owner_started, self(), open_stream(port, opts)})
+
+          receive do
+            :exit_now -> :ok
+          end
+        end)
+
+      on_exit(fn -> Process.exit(owner, :kill) end)
+      send(parent, {:owner, owner, Process.monitor(owner)})
+      assert_receive {:owner_started, ^owner, response}, 5_000
+      response
+    end
+
+    ctx = start_stream(mode, [], open)
+    assert_receive {:owner, owner, ref}
+    {ctx, owner, ref}
   end
 end

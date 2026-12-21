@@ -126,6 +126,21 @@ defmodule ReqLLM.StreamTransportRecordTest do
     end
   end
 
+  defmodule CountingSession do
+    use GenServer
+
+    def start_link(owner), do: GenServer.start_link(__MODULE__, owner)
+
+    @impl true
+    def init(owner), do: {:ok, owner}
+
+    @impl true
+    def handle_call(:http_fallback?, _from, owner) do
+      send(owner, :fallback_checked)
+      {:reply, true, owner}
+    end
+  end
+
   defmodule InProcessProvider do
     def stream_transport(_model, _opts), do: :in_process
 
@@ -141,13 +156,11 @@ defmodule ReqLLM.StreamTransportRecordTest do
   end
 
   setup context do
-    System.put_env("OPENAI_API_KEY", "test-key-12345")
     Application.put_env(:req_llm, :stream_transport_record_owner, self())
     previous_adapter = Application.fetch_env(:req_llm, :finch_request_adapter)
     Application.put_env(:req_llm, :finch_request_adapter, FinchProbe)
 
     on_exit(fn ->
-      System.delete_env("OPENAI_API_KEY")
       Application.delete_env(:req_llm, :stream_transport_record_owner)
 
       case previous_adapter do
@@ -310,8 +323,9 @@ defmodule ReqLLM.StreamTransportRecordTest do
       WebSocketSession.close(session)
     end
 
-    test "stream_object reuses the preparation plan and records the same sticky-fallback split",
-         %{base_url: base_url} do
+    test "stream_object records the same sticky-fallback split as stream_text", %{
+      base_url: base_url
+    } do
       session = start_session(base_url)
 
       opts =
@@ -322,22 +336,51 @@ defmodule ReqLLM.StreamTransportRecordTest do
 
       schema = [answer: [type: :string, required: true]]
 
+      assert %{plan: :websocket, build: :websocket} = decisions(opts, :object)
+
       assert {:ok, first} = ReqLLM.stream_object("openai:gpt-5", "first", schema, opts)
-      _ = StreamResponse.text(first)
+      assert StreamResponse.text(first) == "over sse"
       assert_receive {:wire, :websocket_frame, %{"type" => "response.create"}}
       assert_receive {:wire, :sse_post, _body}
+      assert_receive {:finch_request, :post, "/v1/responses", %{transport: :finch}}
       assert_telemetry(:websocket)
       assert WebSocketSession.http_fallback?(session)
-      flush_finch_requests()
+
+      assert %{plan: :finch, build: :websocket} = decisions(opts, :object)
+
+      assert {:ok, %{transport: :websocket}} =
+               ReqLLM.plan("openai:gpt-5", :object, Keyword.put(opts, :stream, true))
 
       assert {:ok, second} = ReqLLM.stream_object("openai:gpt-5", "second", schema, opts)
-      _ = StreamResponse.text(second)
+      assert StreamResponse.text(second) == "over sse"
 
       refute_received {:wire, :websocket_frame, _frame}
       assert_receive {:wire, :sse_post, _body}
       assert_receive {:finch_request, :post, "/v1/responses", %{transport: :websocket}}
       assert_telemetry(:finch)
       WebSocketSession.close(session)
+    end
+
+    test "stream_object asks the session about its fallback once and reuses the answer", %{
+      base_url: base_url
+    } do
+      {:ok, session} = CountingSession.start_link(self())
+
+      opts =
+        stream_opts(base_url,
+          openai_stream_transport: :websocket,
+          openai_websocket_session: session
+        )
+
+      schema = [answer: [type: :string, required: true]]
+
+      assert {:ok, response} = ReqLLM.stream_object("openai:gpt-5", "hello", schema, opts)
+      assert StreamResponse.text(response) == "over sse"
+
+      assert_receive :fallback_checked
+      refute_received :fallback_checked
+      assert_receive {:wire, :sse_post, _body}
+      assert_telemetry(:finch)
     end
   end
 
@@ -390,10 +433,10 @@ defmodule ReqLLM.StreamTransportRecordTest do
     ]
   end
 
-  defp decisions(opts) do
+  defp decisions(opts, operation \\ :chat) do
     {:ok, model} = ReqLLM.model("openai:gpt-5")
-    {:ok, plan} = RequestPlan.from_stream(model, :chat, OpenAI, opts)
-    {:ok, built} = RequestPlan.build(model, :chat, Keyword.put(opts, :stream, true))
+    {:ok, plan} = RequestPlan.from_stream(model, operation, OpenAI, opts)
+    {:ok, built} = RequestPlan.build(model, operation, Keyword.put(opts, :stream, true))
     %{plan: plan.transport, build: built.transport}
   end
 
@@ -410,13 +453,5 @@ defmodule ReqLLM.StreamTransportRecordTest do
     assert_receive {:telemetry, :start, ^transport, :stream}
     assert_receive {:telemetry, :stop, ^transport, :stream}
     refute_received {:telemetry, _phase, _other_transport, _mode}
-  end
-
-  defp flush_finch_requests do
-    receive do
-      {:finch_request, _method, _path, _plan} -> flush_finch_requests()
-    after
-      0 -> :ok
-    end
   end
 end
