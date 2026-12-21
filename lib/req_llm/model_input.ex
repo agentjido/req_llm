@@ -28,7 +28,7 @@ defmodule ReqLLM.ModelInput do
     if Keyword.keyword?(tuple_opts) do
       {defaults, ignored} = select_defaults(tuple_opts, operation)
       warnings = ignored_defaults_warnings(operation, ignored, tuple_opts, call_opts)
-      {merge_defaults(defaults, call_opts), warnings}
+      {ReqLLM.Provider.Options.Precedence.merge(defaults, call_opts), warnings}
     else
       {call_opts, invalid_container_warnings(operation, call_opts)}
     end
@@ -82,10 +82,6 @@ defmodule ReqLLM.ModelInput do
     operation
     |> ReqLLM.OperationDefinition.options()
     |> ReqLLM.OperationDefinition.Schemas.fetch()
-  end
-
-  defp merge_defaults(defaults, call_opts) do
-    Keyword.merge(defaults, call_opts)
   end
 
   defp ignored_defaults_warnings(_operation, [], _tuple_opts, _call_opts), do: []
