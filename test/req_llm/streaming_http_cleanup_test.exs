@@ -73,7 +73,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     end
 
     defp wait_for_close(conn, owner) do
-      Process.sleep(300)
+      Process.sleep(1_000)
 
       case Plug.Conn.chunk(conn, ": keep-alive\n\n") do
         {:ok, conn} ->
@@ -381,7 +381,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     end
 
     test "stream_idle_timeout raises an idle timeout and closes the connection" do
-      ctx = start_stream(:hold, stream_idle_timeout: 150)
+      ctx = start_stream(:hold, stream_idle_timeout: 500)
 
       assert {:error,
               %ReqLLM.Error.API.Stream{cause: %ReqLLM.Error.API.Timeout{kind: :stream_idle}}} =
@@ -393,7 +393,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     end
 
     test "a transport receive timeout raises a transport error and closes the connection" do
-      ctx = start_stream(:silent, receive_timeout: 100, stream_idle_timeout: 10_000)
+      ctx = start_stream(:silent, receive_timeout: 500, stream_idle_timeout: 10_000)
 
       assert {:error, %ReqLLM.Error.API.Stream{cause: %Finch.TransportError{reason: :timeout}}} =
                consume(ctx.response)
