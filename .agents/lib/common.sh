@@ -213,6 +213,10 @@ skip_step() {
 }
 
 run_status() {
+  if ! grep -q '^complete=true$' "$1/meta"; then
+    echo incomplete
+    return
+  fi
   awk -F '\037' '
     $2 == "failed" { failed = 1 }
     $2 == "incomplete" || $2 == "not_run" { incomplete = 1 }

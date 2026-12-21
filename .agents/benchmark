@@ -44,6 +44,7 @@ else
   finish_step benchmark "$display"
 fi
 
+echo complete=true >>"$RUN_DIR/meta"
 "$AGENTS_DIR/summarize" --json "$RUN_DIR" >"$RUN_DIR/summary.json" || true
 echo
 "$AGENTS_DIR/summarize" "$RUN_DIR" || true

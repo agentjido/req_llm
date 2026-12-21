@@ -131,7 +131,7 @@ if [[ $(fixture_state) == "$fixtures_before" ]]; then
 else
   record_step recordings failed 1 0 "git status --porcelain -- $FIXTURE_DIR" "" "" "recordings changed during the run"
 fi
-echo "seed=${seed:-}" >>"$RUN_DIR/meta"
+printf 'seed=%s\ncomplete=true\n' "${seed:-}" >>"$RUN_DIR/meta"
 
 "$AGENTS_DIR/summarize" --json "$RUN_DIR" >"$RUN_DIR/summary.json" || true
 echo

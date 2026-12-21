@@ -10,8 +10,8 @@
 # status, exit_code, duration_ms, counts, log (relative to the run directory)
 # and note.
 #
-# Step and run status is passed, failed or incomplete. not_run steps make a
-# run incomplete. A saved pass for another revision, dirty state or lockfile
+# Step and run status is passed, failed or incomplete. not_run steps and a
+# run that never finished make it incomplete. A saved pass for another revision, dirty state or lockfile
 # is reported as stale.
 #
 # Exit status: 0 passed, 1 failed, 2 incomplete, 3 stale pass, 64 usage error.

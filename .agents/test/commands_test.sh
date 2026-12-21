@@ -166,6 +166,11 @@ run .agents/summarize "$PASS_RUN"
 check "summarize of a current pass exits 0" test "$RC" -eq 0
 check "summarize does not start Mix or the VM" test "$(calls)" -eq "$before"
 
+cp -R "$PASS_RUN" "$WORK/unfinished"
+sed -i.bak '/^complete=/d' "$WORK/unfinished/meta"
+run .agents/summarize "$WORK/unfinished"
+check "a run that never finished is incomplete" test "$RC" -eq 2
+
 run env STUB_NARROW=1 .agents/verify --quick
 check "narrowed sample reports removed case identities" test "$(json_get "$(latest)/summary.json" steps.1.counts.cases_removed)" = 1
 
