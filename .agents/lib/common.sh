@@ -61,11 +61,26 @@ git_sha() {
 }
 
 git_dirty() {
-  if [[ -n $(git -C "$REPO_ROOT" status --porcelain --untracked-files=no 2>/dev/null) ]]; then
+  if [[ -n $(git -C "$REPO_ROOT" status --porcelain 2>/dev/null) ]]; then
     echo true
   else
     echo false
   fi
+}
+
+worktree_digest() {
+  local file
+  {
+    git -C "$REPO_ROOT" diff HEAD --binary --no-ext-diff 2>/dev/null
+    while IFS= read -r -d '' file; do
+      printf '%s\0' "$file"
+      sha256 <"$REPO_ROOT/$file"
+    done < <(git -C "$REPO_ROOT" ls-files --others --exclude-standard -z 2>/dev/null)
+  } | sha256
+}
+
+offline_env() {
+  export REQ_LLM_FIXTURES_MODE=replay REQ_LLM_BILLING_MODE=replay REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK=0
 }
 
 tool_versions() {
@@ -96,6 +111,14 @@ fixture_env_problems() {
     replay) ;;
     *) echo "REQ_LLM_FIXTURES_MODE=${REQ_LLM_FIXTURES_MODE} is not replay|unset REQ_LLM_FIXTURES_MODE" ;;
   esac
+  case "${REQ_LLM_BILLING_MODE:-replay}" in
+    replay) ;;
+    *) echo "REQ_LLM_BILLING_MODE=${REQ_LLM_BILLING_MODE} is not replay|unset REQ_LLM_BILLING_MODE" ;;
+  esac
+  case "${REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK:-0}" in
+    0 | false | no | off) ;;
+    *) echo "REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK=${REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK} can use real credentials|unset REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK" ;;
+  esac
   for name in $UNSAFE_ENV; do
     value=${!name:-}
     case "$value" in
@@ -121,6 +144,7 @@ new_run_dir() {
     echo "schema_version=$SCHEMA_VERSION"
     echo "sha=$(git_sha)"
     echo "dirty=$(git_dirty)"
+    echo "worktree=$(worktree_digest)"
     echo "lock_digest=$(lock_digest)"
     echo "elixir=${versions%% *}"
     echo "otp=${versions##* }"

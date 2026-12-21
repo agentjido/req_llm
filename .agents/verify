@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Usage: .agents/verify [--quick] [--seed N] [--help]
 #
-# Runs offline checks in replay mode and saves a run under .agents/runs/<id>/
+# Runs offline checks with REQ_LLM_FIXTURES_MODE=replay, REQ_LLM_BILLING_MODE=replay
+# and REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK=0, and saves a run under .agents/runs/<id>/
 # (ignored by Git): meta, steps, one log per step and summary.json.
 #
 # Default (scope full):
@@ -44,7 +45,7 @@ fixtures_before=$(fixture_state)
 run_step preflight check ".agents/preflight" "$AGENTS_DIR/preflight"
 finish_step preflight ".agents/preflight"
 preflight_ok=$STEP_STATUS
-export REQ_LLM_FIXTURES_MODE=replay
+offline_env
 
 test_step() {
   local name=$1

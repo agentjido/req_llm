@@ -3,12 +3,14 @@
 #
 # Prepares an orb: installs ca-certificates, curl, git and unzip with apt,
 # the pinned Erlang/OTP and Elixir under /opt with links in /usr/local/bin,
-# then Hex, Rebar and the locked dependencies. Needs network access and sudo.
+# then Hex, Rebar and the dependencies in mix.lock (mix deps.get --check-locked
+# fails instead of changing the lock). Needs network access and sudo.
 # A second run skips the toolchain downloads when they are installed.
 # Run .agents/preflight afterwards to check the result.
 set -euo pipefail
 source "$(dirname "$0")/lib/common.sh"
 handle_help "$0" "$@"
+[[ $# -eq 0 ]] || usage_error "unexpected argument: $1"
 
 OTP_VERSION="29.0.3"
 ELIXIR_VERSION="1.20.2"
@@ -80,7 +82,7 @@ done
 echo "Installing Hex, Rebar, and project dependencies..."
 mix local.hex --force
 mix local.rebar --force
-mix deps.get
+mix deps.get --check-locked
 mix deps.compile
 
 echo "Orb setup complete."

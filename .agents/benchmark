@@ -49,7 +49,8 @@ elif [[ ! -x $REPO_ROOT/$harness ]]; then
 elif ! unshare -rnm true 2>/dev/null; then
   skip_step benchmark incomplete "$display" "needs unprivileged unshare -rnm; see bench/planning/README.md"
 else
-  export REQ_LLM_FIXTURES_MODE=replay PLAN_JSON=$RUN_DIR/planning_baseline.json
+  offline_env
+  export PLAN_JSON=$RUN_DIR/planning_baseline.json
   run_step benchmark check "$display" "$REPO_ROOT/$harness" "${runs_args[@]}"
   note="result: planning_baseline.json"
   case "$STEP_RC" in

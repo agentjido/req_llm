@@ -41,7 +41,7 @@ mkdir -p "$WORK/bin"
 cat >"$WORK/bin/mix" <<'STUB'
 #!/usr/bin/env bash
 echo "mix $*" >>"$STUB_LOG"
-echo "${REQ_LLM_FIXTURES_MODE:-unset}" >>"$STUB_LOG.mode"
+echo "${REQ_LLM_FIXTURES_MODE:-unset} ${REQ_LLM_BILLING_MODE:-unset} ${REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK:-unset}" >>"$STUB_LOG.mode"
 [[ $1 == test ]] || exit "${STUB_CHECK_RC:-0}"
 echo "Running ExUnit with seed: 42, max_cases: 1"
 echo "ReqLLM.SampleTest [test/sample_test.exs]"
@@ -78,10 +78,14 @@ printf '%s 29.0.3' "${STUB_ELIXIR:-1.20.2}"
 STUB
 printf '#!/usr/bin/env bash\nexit 0\n' >"$WORK/bin/erl"
 printf '#!/usr/bin/env bash\nexit "${STUB_UNSHARE_RC:-0}"\n' >"$WORK/bin/unshare"
+for privileged in sudo apt-get; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >>"$STUB_LOG"\nexit 1\n' "$privileged" >"$WORK/bin/$privileged"
+done
 chmod +x "$WORK/bin/"*
 export PATH="$WORK/bin:$PATH" STUB_LOG="$WORK/calls.log"
 unset REQ_LLM_FIXTURES_MODE LIVE REQ_LLM_FIXTURE_RECORD_ROOT REQ_LLM_MODELS REQ_LLM_SAMPLE \
-  REQ_LLM_EXCLUDE REQ_LLM_FIXTURE_REPLAY_ROOT REQ_LLM_INCLUDE_RESPONSES REQ_LLM_AGENT_RUNS
+  REQ_LLM_EXCLUDE REQ_LLM_FIXTURE_REPLAY_ROOT REQ_LLM_INCLUDE_RESPONSES REQ_LLM_AGENT_RUNS \
+  REQ_LLM_BILLING_MODE REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK
 
 REPO=$WORK/repo
 mkdir -p "$REPO/.agents" "$REPO/deps/jason" "$REPO/test/support/fixtures/openai"
@@ -111,6 +115,10 @@ for command in setup resume preflight verify benchmark summarize; do
 done
 check "help never starts the VM or Mix" test "$(calls)" -eq 0
 
+run .agents/setup --bogus
+check "setup rejects unknown arguments with 64" test "$RC" -eq 64
+check "setup rejects arguments before sudo or apt" test "$(calls)" -eq 0
+
 run .agents/verify --bogus
 check "verify rejects unknown arguments with 64" test "$RC" -eq 64
 run .agents/verify --seed abc
@@ -119,11 +127,15 @@ run .agents/summarize
 check "summarize without runs is a usage error" test "$RC" -eq 64
 
 for unsafe in REQ_LLM_FIXTURES_MODE=record LIVE=true REQ_LLM_FIXTURE_RECORD_ROOT=/tmp/stage \
+  REQ_LLM_BILLING_MODE=record REQ_LLM_BILLING_MODE=audit REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK=1 \
+  REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK=true \
   REQ_LLM_MODELS=openai:gpt-4o REQ_LLM_SAMPLE=1 REQ_LLM_EXCLUDE=x REQ_LLM_FIXTURE_REPLAY_ROOT=/tmp/x; do
   run env "$unsafe" .agents/preflight
   check "preflight rejects $unsafe" test "$RC" -eq 1
   check "preflight names the fix for $unsafe" grep -q "fix: unset ${unsafe%%=*}" <<<"$OUT"
 done
+run env REQ_LLM_BILLING_MODE=replay REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK=0 .agents/preflight
+check "preflight accepts replay billing and disabled fallback" test "$RC" -eq 0
 check "preflight never starts Mix" test "$(mix_calls)" -eq 0
 
 run env REQ_LLM_FIXTURES_MODE=record .agents/verify --quick
@@ -143,7 +155,7 @@ PASS_RUN=$(latest)
 check "quick pass exits 0" test "$RC" -eq 0
 check "quick pass prints a short verdict" grep -q "quick verify at .*: passed" <<<"$OUT"
 check "seed is passed to mix test" grep -q "^mix test --only architecture --trace --seed 42" "$STUB_LOG"
-check "Mix runs in replay mode" test "$(sort -u "$STUB_LOG.mode")" = replay
+check "Mix runs with replay fixtures and billing and no credential fallback" test "$(sort -u "$STUB_LOG.mode")" = "replay replay 0"
 check "executed tests are counted" test "$(json_get "$PASS_RUN/summary.json" steps.1.counts.tests)" = 3
 check "summary schema_version is 1" test "$(json_get "$PASS_RUN/summary.json" schema_version)" = 1
 check "summary records scope" test "$(json_get "$PASS_RUN/summary.json" scope)" = quick
@@ -171,6 +183,8 @@ cp -R "$PASS_RUN" "$WORK/unfinished"
 sed -i.bak '/^complete=/d' "$WORK/unfinished/meta"
 run .agents/summarize "$WORK/unfinished"
 check "a run that never finished is incomplete" test "$RC" -eq 2
+run .agents/summarize --json "$WORK/unfinished"
+check "an unfinished run is incomplete in JSON" test "$(json_get <(echo "$OUT") status)" = incomplete
 
 run env STUB_NARROW=1 .agents/verify --quick
 check "narrowed sample reports removed case identities" test "$(json_get "$(latest)/summary.json" steps.1.counts.cases_removed)" = 1
@@ -184,7 +198,7 @@ check "Elixir 1.20 failure counts are parsed" test "$(json_get "$FAIL_RUN/summar
 run .agents/summarize "$FAIL_RUN"
 check "summarize of a failure exits 1" test "$RC" -eq 1
 check "summarize names the first failure and log" grep -q "log: $FAIL_RUN/architecture.log" <<<"$OUT"
-check "summarize quotes the first failing test" grep -q "1) test anthropic tools" <<<"$OUT"
+check "summarize leaves raw failure output in the log" bash -c '! grep -q "1) test" <<<"$1"' _ "$OUT"
 
 run env STUB_MODE=missing .agents/verify --quick
 check "missing recording fails" test "$(json_get "$(latest)/summary.json" status)" = failed
@@ -249,6 +263,29 @@ check "a DNS lookup fails with its exit code" test "$RC" -eq 4
 run .agents/benchmark --runs 0
 check "benchmark rejects zero runs" test "$RC" -eq 64
 rm -rf bench
+
+echo "local edit" >>test/support/fixtures/openai/text.json
+run .agents/verify --quick
+DIRTY_RUN=$(latest)
+check "a dirty pass records dirty" test "$(json_get "$DIRTY_RUN/summary.json" dirty)" = true
+run .agents/summarize "$DIRTY_RUN"
+check "a dirty pass is current while the tree is unchanged" test "$RC" -eq 0
+echo "another edit" >>test/support/fixtures/openai/text.json
+run .agents/summarize --json "$DIRTY_RUN"
+check "a different dirty tree makes the pass stale" test "$RC" -eq 3
+check "a different dirty tree is stale in JSON" test "$(json_get <(echo "$OUT") stale)" = true
+git checkout -q -- test/support/fixtures
+
+run .agents/summarize "$PASS_RUN"
+check "the clean pass is current again" test "$RC" -eq 0
+echo "defmodule New do end" >new_source.ex
+run .agents/summarize --json "$PASS_RUN"
+check "a new untracked source file makes a pass stale" test "$RC" -eq 3
+check "a new untracked source file is stale in JSON" test "$(json_get <(echo "$OUT") stale)" = true
+run .agents/summarize --json "$FAIL_RUN"
+check "a stale failed run keeps exit 1" test "$RC" -eq 1
+check "a stale failed run is marked stale" test "$(json_get <(echo "$OUT") stale)" = true
+rm new_source.ex
 
 run .agents/resume
 check "resume matches after a passing preflight" grep -q "match the last passing preflight" <<<"$OUT"

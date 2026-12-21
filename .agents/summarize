@@ -5,16 +5,18 @@
 # run directory it reads the latest run under .agents/runs/.
 #
 # Text output: a one-line verdict, one line per step and the first actionable
-# failure with its local log. --json prints summary v1: schema_version, sha,
-# dirty, lock_digest, tools, scope, seed, status and steps with name, command,
-# status, exit_code, duration_ms, counts, log (relative to the run directory)
-# and note.
+# problem with its local log path; failure output stays in the log. --json
+# prints summary v1: schema_version, sha, dirty, worktree_digest, lock_digest,
+# tools, scope, seed, status, stale and steps with name, command, status,
+# exit_code, duration_ms, counts, log (relative to the run directory) and note.
 #
 # Step and run status is passed, failed or incomplete. not_run steps and a
-# run that never finished make it incomplete. A saved pass for another revision, dirty state or lockfile
-# is reported as stale.
+# run that never finished make it incomplete. A run is stale when the
+# revision, lockfile or working tree (tracked edits and untracked files that
+# Git does not ignore) differs from the checkout now.
 #
 # Exit status: 0 passed, 1 failed, 2 incomplete, 3 stale pass, 64 usage error.
+# A stale failed or incomplete run keeps exit 1 or 2 and has "stale": true.
 set -euo pipefail
 source "$(dirname "$0")/lib/common.sh"
 handle_help "$0" "$@"
@@ -51,13 +53,18 @@ json_string() {
 }
 
 status=$(run_status "$run_dir")
+stale=false
+if [[ $(meta sha) != "$(git_sha)" || $(meta lock_digest) != "$(lock_digest)" || $(meta worktree) != "$(worktree_digest)" ]]; then
+  stale=true
+fi
 
 if $json; then
-  printf '{"schema_version":%s,"sha":%s,"dirty":%s,"lock_digest":%s,' \
-    "$(meta schema_version)" "$(json_string "$(meta sha)")" "$(meta dirty)" "$(json_string "$(meta lock_digest)")"
-  printf '"tools":{"elixir":%s,"otp":%s},"scope":%s,"seed":%s,"status":%s,"steps":[' \
+  printf '{"schema_version":%s,"sha":%s,"dirty":%s,"worktree_digest":%s,"lock_digest":%s,' \
+    "$(meta schema_version)" "$(json_string "$(meta sha)")" "$(meta dirty)" \
+    "$(json_string "sha256:$(meta worktree)")" "$(json_string "$(meta lock_digest)")"
+  printf '"tools":{"elixir":%s,"otp":%s},"scope":%s,"seed":%s,"status":%s,"stale":%s,"steps":[' \
     "$(json_string "$(meta elixir)")" "$(json_string "$(meta otp)")" "$(json_string "$(meta scope)")" \
-    "$(json_string "$(meta seed)")" "$(json_string "$status")"
+    "$(json_string "$(meta seed)")" "$(json_string "$status")" "$stale"
   sep=""
   while IFS=$'\037' read -r name step_status rc duration command log counts note; do
     counts_json=""
@@ -87,17 +94,16 @@ else
     echo "First problem: $name $step_status${rc:+ (exit $rc)}: $command${note:+ ($note)}"
     if [[ -n $log && -f $run_dir/$log ]]; then
       echo "  log: $run_dir/$log"
-      grep -m1 -E '^ +[0-9]+\) test |\*\* \(|^FAIL |^error' "$run_dir/$log" | sed 's/^ */  /' || true
     fi
   fi
 fi
 
+if $stale && ! $json; then
+  echo "stale: recorded for $(meta sha | cut -c1-7) (dirty=$(meta dirty)); the checkout is $(git_sha | cut -c1-7) (dirty=$(git_dirty)) with a different revision, lockfile or working tree. Run it again."
+fi
 case "$status" in
   failed) exit 1 ;;
   incomplete) exit 2 ;;
 esac
-if [[ $(meta sha) != "$(git_sha)" || $(meta dirty) != "$(git_dirty)" || $(meta lock_digest) != "$(lock_digest)" ]]; then
-  $json || echo "stale: this pass was recorded for $(meta sha | cut -c1-7) (dirty=$(meta dirty)); the checkout is $(git_sha | cut -c1-7) (dirty=$(git_dirty)). Run .agents/verify again."
-  exit 3
-fi
+$stale && exit 3
 exit 0

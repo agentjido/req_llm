@@ -5,8 +5,9 @@
 # install anything or contact a network. Each problem prints the exact
 # recovery command.
 #
-# Checks: Erlang, Elixir and Mix on PATH; REQ_LLM_FIXTURES_MODE is replay or
-# unset; LIVE and REQ_LLM_FIXTURE_RECORD_ROOT are unset; sample overrides
+# Checks: Erlang, Elixir and Mix on PATH; REQ_LLM_FIXTURES_MODE and
+# REQ_LLM_BILLING_MODE are replay or unset; REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK
+# is unset or off; LIVE and REQ_LLM_FIXTURE_RECORD_ROOT are unset; sample overrides
 # (REQ_LLM_MODELS, REQ_LLM_SAMPLE, REQ_LLM_EXCLUDE, REQ_LLM_FIXTURE_REPLAY_ROOT,
 # REQ_LLM_INCLUDE_RESPONSES) are unset; every mix.lock package is fetched;
 # recordings exist; tools and mix.lock match the last passing preflight.
@@ -51,7 +52,7 @@ if [[ -n $env_problems ]]; then
     report FAIL env "$detail" "$recovery"
   done <<<"$env_problems"
 else
-  report ok env "replay mode, fixture-guide sample, no recording overrides"
+  report ok env "replay mode, fixture-guide sample, no recording, billing or credential overrides"
 fi
 
 missing_deps=""
