@@ -1,0 +1,98 @@
+defmodule PlanningCompare do
+  def main([before_path, after_path]) do
+    {before_meta, base} = read(before_path)
+    {after_meta, head} = read(after_path)
+    labels = base |> Map.keys() |> Enum.filter(&Map.has_key?(head, &1)) |> Enum.sort()
+
+    IO.puts("# Planning baseline comparison")
+    IO.puts("before: #{before_path}")
+    IO.puts("after: #{after_path}")
+    print_manifest(before_meta, after_meta)
+    print_counts(labels, base, head)
+    print_totals(labels, base, head)
+    print_missing(base, head)
+  end
+
+  defp read(path) do
+    %{"meta" => meta, "cases" => cases} = path |> File.read!() |> Jason.decode!()
+    {meta, Map.new(cases, &{&1["label"], &1})}
+  end
+
+  defp print_manifest(before_meta, after_meta) do
+    if before_meta["frozen_sha256"] != after_meta["frozen_sha256"] do
+      IO.puts(
+        "\nWARNING: the frozen counter definitions differ; the comparison is not like with like"
+      )
+    end
+
+    if before_meta["manifest_sha256"] != after_meta["manifest_sha256"] do
+      IO.puts("\nsuccessors: #{inspect(after_meta["successors"])}")
+      IO.puts("retired: #{inspect(after_meta["retired"])}")
+    end
+  end
+
+  defp print_counts(labels, base, head) do
+    IO.puts(
+      "\n| Case | Group | Pre-transport | Whole request | Frozen, whole | Successors, whole |"
+    )
+
+    IO.puts("| --- | --- | --- | --- | --- | --- |")
+
+    for label <- labels,
+        {b, a} <- Enum.zip(base[label]["groups"], head[label]["groups"]) do
+      IO.puts(
+        "| #{label} | #{b["group"]} | #{delta(b["pre_transport"], a["pre_transport"])} | " <>
+          "#{delta(b["whole"], a["whole"])} | #{delta(b["frozen"], a["frozen"])} | " <>
+          "#{delta(b["successors"], a["successors"])} |"
+      )
+    end
+  end
+
+  defp print_totals(labels, base, head) do
+    IO.puts(
+      "\n| Case | Production calls, pre-transport | Production calls, whole | " <>
+        "Pre-transport median us | Plan built median us | End-to-end median us |"
+    )
+
+    IO.puts("| --- | --- | --- | --- | --- | --- |")
+
+    for label <- labels do
+      b = base[label]
+      a = head[label]
+      bp = b["production_calls"]
+      ap = a["production_calls"]
+
+      IO.puts(
+        "| #{label} | #{delta(bp["pre_transport_min"], ap["pre_transport_min"])} | " <>
+          "#{delta(bp["whole_request"], ap["whole_request"])} | " <>
+          "#{delta(median(b, "pre_transport"), median(a, "pre_transport"))} " <>
+          "#{percent(median(b, "pre_transport"), median(a, "pre_transport"))} | " <>
+          "#{delta(median(b, "plan_built"), median(a, "plan_built"))} | " <>
+          "#{delta(median(b, "end_to_end"), median(a, "end_to_end"))} |"
+      )
+    end
+  end
+
+  defp print_missing(base, head) do
+    only_before = Map.keys(base) -- Map.keys(head)
+    only_after = Map.keys(head) -- Map.keys(base)
+    if only_before != [], do: IO.puts("\nonly in before: #{Enum.join(only_before, ", ")}")
+    if only_after != [], do: IO.puts("\nonly in after: #{Enum.join(only_after, ", ")}")
+  end
+
+  defp median(c, key), do: get_in(c, ["timing_us", key, "median"])
+
+  defp delta(nil, _), do: "n/a"
+  defp delta(_, nil), do: "n/a"
+  defp delta(a, b), do: "#{a} -> #{b} (#{sign(b - a)}#{b - a})"
+
+  defp percent(nil, _), do: ""
+  defp percent(_, nil), do: ""
+  defp percent(0, _), do: ""
+  defp percent(a, b), do: "#{sign(b - a)}#{Float.round((b - a) / a * 100, 1)}%"
+
+  defp sign(n) when n >= 0, do: "+"
+  defp sign(_), do: ""
+end
+
+PlanningCompare.main(System.argv())

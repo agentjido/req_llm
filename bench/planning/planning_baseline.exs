@@ -1,0 +1,819 @@
+defmodule ReqLLM.Bench.PlanningBaseline do
+  @moduledoc """
+  Offline planning baseline for the M1 request planning refactor (agentjido/req_llm#1365).
+
+  Run it through `bench/planning/run.sh`, which enforces replay mode, removes provider keys and
+  isolates the network. See `bench/planning/README.md` for the metric definitions.
+
+  For each case it captures the exact arguments the architecture scenario passes to the public
+  API, then calls that API directly with the recorded fixture, so no request leaves the process.
+  Each case gets warm-up runs, two call-count passes (checked for determinism), one timestamped
+  call trace for pre-transport counts, N timestamped boundary-trace runs, N untraced runs and N
+  untraced `ReqLLM.plan/3` runs where the planner supports the case.
+  """
+
+  alias ReqLLM.ProviderTest.{Comprehensive, Evaluation, ImageGeneration, Speech, Transcription}
+  alias ReqLLM.Test.CompatibilityScenario
+
+  import ReqLLM.Test.Helpers, only: [fixture_opts: 3]
+
+  @runs String.to_integer(System.get_env("PLAN_RUNS", "20"))
+  @warmup String.to_integer(System.get_env("PLAN_WARMUP", "2"))
+  @only System.get_env("PLAN_CASES")
+  @json_path System.get_env("PLAN_JSON")
+  @manifest_path Path.join(__DIR__, "counters.exs")
+  @key_pattern ~r/(_API_KEY|^AWS_|^AZURE_|^GOOGLE_|_ACCESS_KEY_ID|_SECRET_ACCESS_KEY)/
+
+  @text_models [
+    {:openai_responses, :openai, "openai:gpt-6-luna",
+     [:basic, :streaming, :tool_multi, :object_basic, :object_streaming]},
+    {:openai_chat, :openai, "openai:chat-latest", [:basic, :streaming]},
+    {:anthropic_messages, :anthropic, "anthropic:claude-haiku-4-5-20251001",
+     [:basic, :streaming, :tool_multi, :object_basic, :object_streaming]},
+    {:google, :google, "google:gemini-3.5-flash-lite",
+     [:basic, :streaming, :tool_multi, :object_basic, :object_streaming]},
+    {:azure_anthropic, :azure, "azure:claude-haiku-4-5", [:streaming, :object_streaming]},
+    {:bedrock_cohere, :amazon_bedrock, "amazon_bedrock:cohere.command-r-plus-v1:0",
+     [:basic, :streaming]},
+    {:llmapi, :llmapi, "llmapi:gpt-4o-mini", [:basic, :streaming]}
+  ]
+
+  @scenario_api %{
+    basic: {:generate_text, 3, :buffered, :chat},
+    tool_multi: {:generate_text, 3, :buffered, :chat},
+    streaming: {:stream_text, 3, :streamed, :chat},
+    object_basic: {:generate_object, 4, :buffered, :object},
+    object_streaming: {:stream_object, 4, :streamed, :object}
+  }
+
+  def main do
+    guard_offline!()
+    ensure_started()
+    manifest = load_manifest()
+    members = members(manifest)
+    prod = production_mfas()
+    cases = Enum.filter(cases(), &selected?/1)
+    results = for c <- cases, do: measure(c, manifest, members, prod)
+    reports = Enum.map(results, &report_case(&1, Keyword.keys(manifest.groups), members))
+    meta = meta(manifest, members, prod)
+    print(meta, reports)
+    write_json(meta, reports)
+    finish(reports)
+  end
+
+  defp guard_offline! do
+    mode = ReqLLM.Test.Env.fixtures_mode()
+    live = System.get_env("LIVE")
+    keys = for {k, v} <- System.get_env(), v != "", k =~ @key_pattern, do: k
+
+    cond do
+      mode != :replay ->
+        halt!("fixtures mode is #{inspect(mode)}; the baseline is replay-only")
+
+      live not in [nil, "", "0", "false"] ->
+        halt!("LIVE is set; the baseline never runs live")
+
+      keys != [] ->
+        halt!("provider credentials present in the environment: #{Enum.join(keys, ", ")}")
+
+      true ->
+        :ok
+    end
+  end
+
+  defp ensure_started do
+    Application.ensure_all_started(:req_llm)
+    LLMDB.load(custom: Application.get_env(:llm_db, :custom, %{}))
+    ReqLLM.TestSupport.FakeKeys.install!()
+  end
+
+  defp halt!(message) do
+    IO.puts(:stderr, "planning baseline: #{message}")
+    System.halt(2)
+  end
+
+  defp meta(manifest, members, prod) do
+    %{
+      runs: @runs,
+      warmup: @warmup,
+      elixir: System.version(),
+      otp: System.otp_release(),
+      manifest_sha256: sha256(File.read!(@manifest_path)),
+      frozen_sha256:
+        sha256(
+          inspect(Map.take(manifest, [:groups, :provider_callbacks, :boundaries]),
+            limit: :infinity
+          )
+        ),
+      live_members: length(members),
+      retired: Enum.map(manifest.retired, &describe_retired/1),
+      successors: Enum.map(manifest.successors, &describe_successor/1),
+      production_modules: prod |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> length(),
+      production_functions: length(prod)
+    }
+  end
+
+  defp sha256(data), do: :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
+
+  defp describe_retired(r),
+    do: %{
+      group: r.group,
+      mfa: mfa_str(r.mfa),
+      pr: r.pr,
+      successors: Enum.map(r.successors, &mfa_str/1)
+    }
+
+  defp describe_successor(s),
+    do: %{
+      group: s.group,
+      mfa: mfa_str(s.mfa),
+      replaces: Enum.map(s.replaces, &mfa_str/1),
+      pr: s.pr
+    }
+
+  defp load_manifest do
+    {manifest, _} = Code.eval_file(@manifest_path)
+    check_manifest!(manifest)
+    manifest
+  end
+
+  defp check_manifest!(manifest) do
+    retired = MapSet.new(manifest.retired, &{&1.group, &1.mfa})
+
+    errors =
+      missing_member_errors(manifest, retired) ++
+        declared_errors(manifest) ++ empty_group_errors(manifest)
+
+    if errors != [] do
+      IO.puts(:stderr, "planning baseline: counter manifest does not match the code:")
+      Enum.each(errors, &IO.puts(:stderr, "  - " <> &1))
+
+      IO.puts(
+        :stderr,
+        "A removed function would read as 0 calls. Add its successor to `successors` before removing it, then list it under `retired` (see README.md)."
+      )
+
+      System.halt(2)
+    end
+  end
+
+  defp missing_member_errors(manifest, retired) do
+    for {group, mfas} <- manifest.groups,
+        mfa <- mfas,
+        not defined?(mfa),
+        not MapSet.member?(retired, {group, mfa}) do
+      "#{group}: #{mfa_str(mfa)} is not defined and is not listed under `retired`"
+    end
+  end
+
+  defp declared_errors(manifest) do
+    successors =
+      for s <- manifest.successors, not defined?(s.mfa) do
+        "#{s.group}: successor #{mfa_str(s.mfa)} (#{s.pr}) is not defined"
+      end
+
+    successor_set = MapSet.new(manifest.successors, &{&1.group, &1.mfa})
+
+    retired =
+      for r <- manifest.retired,
+          s <- r.successors,
+          not MapSet.member?(successor_set, {r.group, s}) do
+        "#{r.group}: retired #{mfa_str(r.mfa)} (#{r.pr}) names successor #{mfa_str(s)} that is not listed under `successors`"
+      end
+
+    successors ++ retired
+  end
+
+  defp empty_group_errors(manifest) do
+    for {group, _} <- manifest.groups, live_in_group(manifest, group) == [] do
+      "#{group}: no live member left to count"
+    end
+  end
+
+  defp live_in_group(manifest, group) do
+    frozen = for mfa <- Keyword.fetch!(manifest.groups, group), defined?(mfa), do: mfa
+    successors = for s <- manifest.successors, s.group == group, defined?(s.mfa), do: s.mfa
+    frozen ++ successors
+  end
+
+  defp defined?({m, f, a}) do
+    case Code.ensure_loaded(m) do
+      {:module, _} ->
+        Enum.any?(m.module_info(:functions), fn {name, arity} ->
+          name == f and (a == :_ or a == arity)
+        end)
+
+      _ ->
+        false
+    end
+  end
+
+  defp members(manifest) do
+    frozen = for {g, mfas} <- manifest.groups, mfa <- mfas, defined?(mfa), do: {g, :frozen, mfa}
+    successors = for s <- manifest.successors, defined?(s.mfa), do: {s.group, :successor, s.mfa}
+    callbacks = provider_callback_members(manifest)
+    Enum.uniq_by(frozen ++ successors ++ callbacks, fn {g, _, mfa} -> {g, mfa} end)
+  end
+
+  defp provider_callback_members(manifest) do
+    mods = provider_modules()
+
+    for {group, callbacks} <- manifest.provider_callbacks,
+        {callback, arity} <- callbacks,
+        mod <- mods,
+        defined?({mod, callback, arity}) do
+      {group, :provider_callback, {mod, callback, arity}}
+    end
+  end
+
+  defp provider_modules do
+    for id <- ReqLLM.Providers.list(),
+        {:ok, mod} <- [ReqLLM.Providers.get(id)],
+        production_module?(mod),
+        uniq: true,
+        do: mod
+  end
+
+  defp production_module?(mod) do
+    case mod.module_info(:compile)[:source] do
+      source when is_list(source) -> not String.contains?(List.to_string(source), "/test/")
+      _ -> false
+    end
+  end
+
+  defp production_mfas do
+    for app <- [:req_llm, :llm_db],
+        mod <- Application.spec(app, :modules),
+        match?({:module, _}, Code.ensure_loaded(mod)),
+        production_module?(mod),
+        {f, a} <- mod.module_info(:functions),
+        f not in [:module_info, :__info__],
+        do: {mod, f, a}
+  end
+
+  defp cases do
+    text =
+      for {label, provider, spec, scenarios} <- @text_models, scenario <- scenarios do
+        {fun, arity, mode, plan_op} = Map.fetch!(@scenario_api, scenario)
+
+        %{
+          label: "#{label}_#{scenario}",
+          provider: provider,
+          spec: spec,
+          mode: mode,
+          api: {fun, arity},
+          plan_op: if(provider in [:openai, :anthropic], do: plan_op),
+          thunk: fn -> apply(Comprehensive, scenario, [provider, spec]) end
+        }
+      end
+
+    text ++ other_operations()
+  end
+
+  defp other_operations do
+    [
+      op(:embed_single, :openai, "openai:text-embedding-3-small", :buffered, {:embed, 3}, fn ->
+        ReqLLM.embed(
+          "openai:text-embedding-3-small",
+          "Hello world",
+          fixture_opts(:openai, CompatibilityScenario.fixture!(:embed_basic), [])
+        )
+      end),
+      op(:embed_batch, :openai, "openai:text-embedding-3-small", :buffered, {:embed, 3}, fn ->
+        ReqLLM.embed(
+          "openai:text-embedding-3-small",
+          ["Hello world", "How are you?", "Testing embeddings"],
+          fixture_opts(:openai, CompatibilityScenario.fixture!(:embed_batch), [])
+        )
+      end),
+      op(:evaluate_openai, :openai, "openai:gpt-6-luna", :buffered, {:evaluate, 4}, fn ->
+        Evaluation.delivery(
+          :openai,
+          "openai:gpt-6-luna",
+          :evaluate_basic,
+          "The delivery is late."
+        )
+      end),
+      op(:evaluate_google, :google, "google:gemini-decision-1", :buffered, {:evaluate, 4}, fn ->
+        Evaluation.mixed(:google, "google:gemini-decision-1")
+      end),
+      op(
+        :transcribe_openrouter,
+        :openrouter,
+        "openrouter:elevenlabs/scribe-v2",
+        :buffered,
+        {:transcribe, 3},
+        fn ->
+          ReqLLM.transcribe(
+            "openrouter:elevenlabs/scribe-v2",
+            {:binary, Transcription.sample_audio(), "audio/wav"},
+            fixture_opts(:openrouter, CompatibilityScenario.fixture!(:transcription_basic),
+              language: "en"
+            )
+          )
+        end
+      ),
+      op(
+        :speak_elevenlabs,
+        :elevenlabs,
+        "elevenlabs:eleven_flash_v2_5",
+        :buffered,
+        {:speak, 3},
+        fn ->
+          ReqLLM.speak(
+            "elevenlabs:eleven_flash_v2_5",
+            "Hello, this is a short fixture test.",
+            fixture_opts(
+              :elevenlabs,
+              CompatibilityScenario.fixture!(:speech_basic),
+              Speech.options(:elevenlabs)
+            )
+          )
+        end
+      ),
+      op(:image_xai, :xai, "xai:grok-imagine-image", :buffered, {:generate_image, 3}, fn ->
+        ReqLLM.generate_image(
+          "xai:grok-imagine-image",
+          ImageGeneration.prompt(:xai),
+          fixture_opts(
+            :xai,
+            CompatibilityScenario.fixture!(:image_basic),
+            ImageGeneration.provider_opts(:xai)
+          )
+        )
+      end),
+      op(:rerank_cohere, :cohere, "cohere:rerank-v3.5", :buffered, {:rerank, 2}, fn ->
+        ReqLLM.rerank(
+          "cohere:rerank-v3.5",
+          fixture_opts(:cohere, CompatibilityScenario.fixture!(:rerank_basic),
+            query: "capital of the United States",
+            documents: ["Carson City", "Washington, D.C.", "Saipan"],
+            top_n: 2
+          )
+        )
+      end)
+    ]
+  end
+
+  defp op(label, provider, spec, mode, api, thunk) do
+    %{
+      label: Atom.to_string(label),
+      provider: provider,
+      spec: spec,
+      mode: mode,
+      api: api,
+      plan_op: nil,
+      thunk: thunk
+    }
+  end
+
+  defp selected?(%{label: label}) do
+    case @only do
+      nil -> true
+      filter -> filter |> String.split(",", trim: true) |> Enum.any?(&String.contains?(label, &1))
+    end
+  end
+
+  defp measure(c, manifest, members, prod) do
+    IO.puts(:stderr, "measuring #{c.label}")
+    args = capture_args(c)
+    for _ <- 1..@warmup, do: run(c.mode, c.api, args)
+
+    {pass1, whole_stable, whole_attempts, _} =
+      stable(fn -> count_pass(c, args, members, prod) end, &(&1.members == &2.members))
+
+    phase = phase_pass(c, args, manifest, members, prod)
+    spans = for _ <- 1..@runs, do: span_run(c, args, manifest)
+    totals = for _ <- 1..@runs, do: elem(:timer.tc(fn -> run(c.mode, c.api, args) end), 0)
+
+    %{
+      case: c,
+      args_fixture: fixture_of(args),
+      pass: pass1,
+      deterministic: whole_stable and phase.deterministic,
+      attempts: %{whole: whole_attempts, pre_transport: phase.attempts},
+      pre_transport: phase.counts,
+      pre_transport_total: {phase.total, phase.total_max},
+      spans: spans,
+      totals: totals,
+      diagnostic: diagnostic_runs(c, args)
+    }
+  end
+
+  defp stable(fun, same?) do
+    max_attempts = 6
+
+    {last, stable?, attempts, history} =
+      Enum.reduce_while(1..max_attempts, {nil, false, 0, []}, fn n, {prev, _, _, history} ->
+        cur = fun.()
+        history = [cur | history]
+
+        cond do
+          prev != nil and same?.(prev, cur) -> {:halt, {cur, true, n, history}}
+          n == max_attempts -> {:halt, {cur, false, n, history}}
+          true -> {:cont, {cur, false, n, history}}
+        end
+      end)
+
+    {last, stable?, attempts, history}
+  end
+
+  defp fixture_of(args) do
+    args |> List.last() |> then(fn opts -> if Keyword.keyword?(opts), do: opts[:fixture] end)
+  end
+
+  defp run(:buffered, {fun, _arity}, args) do
+    {:ok, _} = apply(ReqLLM, fun, args)
+  end
+
+  defp run(:streamed, {fun, _arity}, args) do
+    {:ok, stream} = apply(ReqLLM, fun, args)
+    {:ok, %ReqLLM.Response{}} = ReqLLM.StreamResponse.to_response(stream)
+  end
+
+  defp start_collector, do: spawn(fn -> collect([]) end)
+
+  defp collect(acc) do
+    receive do
+      {:dump, from} -> send(from, {:dump, Enum.reverse(acc)})
+      msg -> collect([msg | acc])
+    end
+  end
+
+  defp dump(collector) do
+    Process.sleep(100)
+    send(collector, {:dump, self()})
+
+    receive do
+      {:dump, msgs} -> msgs
+    after
+      10_000 -> raise "trace collector did not answer"
+    end
+  end
+
+  defp capture_args(%{api: {fun, arity}} = c) do
+    collector = start_collector()
+    :erlang.trace_pattern({ReqLLM, fun, arity}, true, [:local])
+    :erlang.trace(self(), true, [:call, {:tracer, collector}])
+    c.thunk.()
+    :erlang.trace(self(), false, [:call])
+    :erlang.trace_pattern({ReqLLM, fun, arity}, false, [:local])
+
+    case Enum.find(dump(collector), &match?({:trace, _, :call, {ReqLLM, ^fun, _}}, &1)) do
+      {:trace, _pid, :call, {ReqLLM, _f, args}} -> args
+      nil -> raise "did not capture ReqLLM.#{fun}/#{arity} arguments for #{c.label}"
+    end
+  end
+
+  defp count_pass(c, args, members, prod) do
+    mfas = Enum.map(members, fn {_g, _kind, mfa} -> mfa end)
+    prod_modules = prod |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    for mfa <- mfas, do: :erlang.trace_pattern(mfa, true, [:local, :call_count])
+    for m <- prod_modules, do: :erlang.trace_pattern({m, :_, :_}, true, [:local, :call_count])
+    for mfa <- mfas, do: :erlang.trace_pattern(mfa, :restart, [:local, :call_count])
+    for m <- prod_modules, do: :erlang.trace_pattern({m, :_, :_}, :restart, [:local, :call_count])
+    run(c.mode, c.api, args)
+    Process.sleep(50)
+
+    members_counts =
+      for {g, _kind, {m, f, a} = mfa} <- members, do: {{g, mfa}, member_count(m, f, a)}
+
+    production_total = prod |> Enum.map(fn {m, f, a} -> exact_count(m, f, a) end) |> Enum.sum()
+    for m <- prod_modules, do: :erlang.trace_pattern({m, :_, :_}, false, [:local, :call_count])
+    for mfa <- mfas, do: :erlang.trace_pattern(mfa, false, [:local, :call_count])
+    %{members: Map.new(members_counts), production_total: production_total}
+  end
+
+  defp member_count(m, f, :_) do
+    m.module_info(:functions)
+    |> Enum.filter(fn {name, _} -> name == f end)
+    |> Enum.map(fn {_, a} -> exact_count(m, f, a) end)
+    |> Enum.sum()
+  end
+
+  defp member_count(m, f, a), do: exact_count(m, f, a)
+
+  defp exact_count(m, f, a) do
+    case :erlang.trace_info({m, f, a}, :call_count) do
+      {:call_count, n} when is_integer(n) -> n
+      _ -> 0
+    end
+  end
+
+  defp boundary_mfas(manifest, mode, {fun, arity}) do
+    b = manifest.boundaries
+
+    %{
+      entry: [{ReqLLM, fun, arity}],
+      plan_built: b.plan_built,
+      provider_handoff: b.provider_handoff,
+      prepared: b.prepared[mode]
+    }
+  end
+
+  defp traced(c, args, boundaries) do
+    collector = start_collector()
+    ms = [{:_, [], [{:return_trace}]}]
+    mfas = boundaries |> Map.values() |> List.flatten() |> Enum.uniq()
+    for mfa <- mfas, do: :erlang.trace_pattern(mfa, ms, [:local])
+    :erlang.trace(:all, true, [:call, :monotonic_timestamp, {:tracer, collector}])
+    run(c.mode, c.api, args)
+    Process.sleep(50)
+    :erlang.trace(:all, false, [:call, :monotonic_timestamp])
+    for mfa <- mfas, do: :erlang.trace_pattern(mfa, false, [:local])
+    collector |> dump() |> normalize_events()
+  end
+
+  defp span_run(c, args, manifest) do
+    boundaries = boundary_mfas(manifest, c.mode, c.api)
+    c |> traced(args, boundaries) |> spans(boundaries)
+  end
+
+  defp spans(events, b) do
+    t0 = first_ts(events, :call, b.entry)
+    plan = first_ts(events, :return_from, b.plan_built)
+    handoff = first_ts(events, :call, b.provider_handoff)
+    prepared = first_ts(events, :return_from, b.prepared)
+
+    %{
+      plan_built_us: delta(plan, t0),
+      pre_provider_us: delta(handoff, t0),
+      provider_us: delta(prepared, handoff),
+      pre_transport_us: delta(prepared, t0)
+    }
+  end
+
+  defp delta(nil, _), do: nil
+  defp delta(_, nil), do: nil
+  defp delta(a, b), do: us(a - b)
+
+  defp phase_pass(c, args, manifest, members, prod) do
+    boundaries = boundary_mfas(manifest, c.mode, c.api)
+
+    {last, stable?, attempts, history} =
+      stable(
+        fn -> phase_once(c, args, boundaries, members, prod) end,
+        &(&1.counts == &2.counts)
+      )
+
+    totals = Enum.map(history, & &1.total)
+
+    %{
+      counts: last.counts,
+      total: Enum.min(totals),
+      total_max: Enum.max(totals),
+      deterministic: stable?,
+      attempts: attempts
+    }
+  end
+
+  defp phase_once(c, args, boundaries, members, prod) do
+    prod_modules = prod |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    for m <- prod_modules, do: :erlang.trace_pattern({m, :_, :_}, true, [:local])
+    events = traced(c, args, boundaries)
+    for m <- prod_modules, do: :erlang.trace_pattern({m, :_, :_}, false, [:local])
+    t_prep = first_ts(events, :return_from, boundaries.prepared)
+
+    calls =
+      if t_prep,
+        do: Enum.filter(events, fn {k, _m, ts} -> k == :call and ts <= t_prep end),
+        else: []
+
+    index = Map.new(members, fn {g, _k, mfa} -> {mfa, g} end)
+
+    counts =
+      calls
+      |> Enum.map(fn {_, {m, f, a}, _} -> group_for(index, m, f, a) end)
+      |> Enum.reject(&is_nil/1)
+      |> Enum.frequencies()
+
+    %{counts: counts, total: length(calls)}
+  end
+
+  defp group_for(index, m, f, a), do: Map.get(index, {m, f, a}) || Map.get(index, {m, f, :_})
+
+  defp normalize_events(msgs), do: for(msg <- msgs, event = normalize_event(msg), do: event)
+
+  defp normalize_event({:trace_ts, _pid, :call, {m, f, a}, ts}),
+    do: {:call, {m, f, length(a)}, ts}
+
+  defp normalize_event({:trace_ts, _pid, :return_from, mfa, _ret, ts}),
+    do: {:return_from, mfa, ts}
+
+  defp normalize_event(_), do: nil
+
+  defp first_ts(events, kind, mfas) do
+    case Enum.find(events, fn {k, m, _} -> k == kind and m in mfas end) do
+      {_, _, ts} -> ts
+      nil -> nil
+    end
+  end
+
+  defp us(native), do: System.convert_time_unit(native, :native, :nanosecond) / 1000
+
+  defp diagnostic_runs(%{plan_op: nil}, _args), do: nil
+
+  defp diagnostic_runs(%{plan_op: op, mode: mode}, args) do
+    spec = hd(args)
+
+    opts =
+      List.last(args)
+      |> Keyword.drop([:fixture])
+      |> then(&if(mode == :streamed, do: Keyword.put(&1, :stream, true), else: &1))
+
+    case ReqLLM.plan(spec, op, opts) do
+      {:ok, _} ->
+        for(_ <- 1..@runs, do: elem(:timer.tc(fn -> ReqLLM.plan(spec, op, opts) end), 0))
+
+      {:error, _} ->
+        nil
+    end
+  end
+
+  defp stats(nil), do: nil
+
+  defp stats(list) do
+    list = Enum.reject(list, &is_nil/1)
+
+    if list == [] do
+      nil
+    else
+      sorted = Enum.sort(list)
+      n = length(sorted)
+
+      median =
+        if rem(n, 2) == 1,
+          do: Enum.at(sorted, div(n, 2)),
+          else: (Enum.at(sorted, div(n, 2) - 1) + Enum.at(sorted, div(n, 2))) / 2
+
+      %{
+        median: round(median),
+        min: round(hd(sorted)),
+        p90: round(Enum.at(sorted, min(n - 1, ceil(n * 0.9) - 1))),
+        max: round(List.last(sorted)),
+        n: n
+      }
+    end
+  end
+
+  defp stat_str(nil), do: "n/a"
+  defp stat_str(s), do: "median #{s.median}us min #{s.min} p90 #{s.p90} max #{s.max}"
+
+  defp span_stats(spans, key), do: stats(Enum.map(spans, &Map.fetch!(&1, key)))
+
+  defp group_rows(r, members_groups) do
+    for g <- members_groups do
+      rows = for {{^g, mfa}, n} <- r.pass.members, do: {mfa, n}
+      kinds = Map.new(r.members, fn {gg, kind, mfa} -> {{gg, mfa}, kind} end)
+      total = rows |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+
+      by_kind = fn kind ->
+        rows
+        |> Enum.filter(fn {mfa, _} -> kinds[{g, mfa}] == kind end)
+        |> Enum.map(&elem(&1, 1))
+        |> Enum.sum()
+      end
+
+      detail =
+        rows
+        |> Enum.filter(fn {_, n} -> n > 0 end)
+        |> Enum.sort_by(fn {mfa, _} -> mfa_str(mfa) end)
+        |> Map.new(fn {mfa, n} -> {mfa_str(mfa), n} end)
+
+      %{
+        group: g,
+        whole: total,
+        frozen: by_kind.(:frozen) + by_kind.(:provider_callback),
+        successors: by_kind.(:successor),
+        pre_transport: Map.get(r.pre_transport, g, 0),
+        members: detail
+      }
+    end
+  end
+
+  defp mfa_str({m, f, a}) do
+    mod = m |> inspect() |> String.replace_prefix("ReqLLM.", "")
+    "#{mod}.#{f}/#{if a == :_, do: "*", else: a}"
+  end
+
+  defp report_case(r, group_names, members) do
+    r = Map.put(r, :members, members)
+    spans = r.spans
+    rows = group_rows(r, group_names)
+
+    %{
+      label: r.case.label,
+      provider: r.case.provider,
+      spec: r.case.spec,
+      mode: r.case.mode,
+      api: "ReqLLM.#{elem(r.case.api, 0)}/#{elem(r.case.api, 1)}",
+      fixture: r.args_fixture,
+      deterministic: r.deterministic,
+      attempts: r.attempts,
+      timing_us: %{
+        plan_built: span_stats(spans, :plan_built_us),
+        pre_provider: span_stats(spans, :pre_provider_us),
+        provider: span_stats(spans, :provider_us),
+        pre_transport: span_stats(spans, :pre_transport_us),
+        end_to_end: stats(r.totals),
+        diagnostic_plan: stats(r.diagnostic)
+      },
+      boundary_missing: Enum.any?(spans, &Enum.any?(&1, fn {_k, v} -> is_nil(v) end)),
+      groups: rows,
+      production_calls: %{
+        whole_request: r.pass.production_total,
+        pre_transport_min: elem(r.pre_transport_total, 0),
+        pre_transport_max: elem(r.pre_transport_total, 1)
+      }
+    }
+  end
+
+  defp print(meta, reports) do
+    IO.puts("# Planning baseline (runs=#{meta.runs}, warmup=#{meta.warmup})")
+    IO.puts("System: Elixir #{meta.elixir} / OTP #{meta.otp}")
+    IO.puts("Manifest sha256: #{meta.manifest_sha256} (frozen part: #{meta.frozen_sha256})")
+
+    IO.puts(
+      "Live counter members: #{meta.live_members}; retired: #{length(meta.retired)}; successors: #{length(meta.successors)}"
+    )
+
+    IO.puts(
+      "Production modules traced for name-agnostic totals: #{meta.production_modules} (#{meta.production_functions} functions)"
+    )
+
+    IO.puts("")
+
+    for r <- reports do
+      IO.puts("## #{r.label} #{r.mode} (#{r.spec}, #{r.api}, fixture #{r.fixture})")
+
+      IO.puts(
+        "plan built (entry -> first RequestPlan returned): " <> stat_str(r.timing_us.plan_built)
+      )
+
+      IO.puts(
+        "before provider handoff (entry -> provider prepare/attach call): " <>
+          stat_str(r.timing_us.pre_provider)
+      )
+
+      IO.puts(
+        "provider preparation (handoff -> request prepared): " <> stat_str(r.timing_us.provider)
+      )
+
+      IO.puts(
+        "pre-transport (entry -> request prepared): " <> stat_str(r.timing_us.pre_transport)
+      )
+
+      IO.puts("end-to-end untraced (incl. replay/decode): " <> stat_str(r.timing_us.end_to_end))
+      IO.puts("ReqLLM.plan/3 untraced: " <> stat_str(r.timing_us.diagnostic_plan))
+
+      IO.puts(
+        "named counts stable (two identical consecutive passes): #{r.deterministic}; passes needed: whole request #{r.attempts.whole}, pre-transport #{r.attempts.pre_transport}"
+      )
+
+      IO.puts(
+        "name-agnostic production calls: pre-transport #{r.production_calls.pre_transport_min}..#{r.production_calls.pre_transport_max}, whole request #{r.production_calls.whole_request}"
+      )
+
+      IO.puts("counter groups (pre-transport / whole request; frozen + successors):")
+
+      for g <- r.groups do
+        detail =
+          g.members |> Enum.sort() |> Enum.map_join(", ", fn {name, n} -> "#{name}=#{n}" end)
+
+        IO.puts(
+          "  #{g.group}: #{g.pre_transport} / #{g.whole}  (frozen #{g.frozen} + successors #{g.successors})  [#{detail}]"
+        )
+      end
+
+      IO.puts("")
+    end
+  end
+
+  defp write_json(meta, reports) do
+    if @json_path do
+      File.mkdir_p!(Path.dirname(@json_path))
+
+      File.write!(
+        @json_path,
+        Jason.encode_to_iodata!(%{meta: meta, cases: reports}, pretty: true)
+      )
+    end
+  end
+
+  defp finish(reports) do
+    missing = for r <- reports, r.boundary_missing, do: r.label
+    unstable = for r <- reports, not r.deterministic, do: r.label
+
+    if missing != [] do
+      IO.puts(:stderr, "boundary events not reached for: #{Enum.join(missing, ", ")}")
+    end
+
+    if unstable != [] do
+      IO.puts(:stderr, "counts not deterministic for: #{Enum.join(unstable, ", ")}")
+    end
+
+    if missing != [] or unstable != [], do: System.halt(3)
+  end
+end
+
+ReqLLM.Bench.PlanningBaseline.main()
