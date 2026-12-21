@@ -1,5 +1,21 @@
 #!/usr/bin/env bash
+# Usage: .agents/setup [--help]
+#
+# Prepares an orb: installs ca-certificates, curl, git and unzip with apt when
+# any is missing, the pinned Erlang/OTP and Elixir under /opt with links in
+# /usr/local/bin, then Hex, Rebar and the dependencies in mix.lock (mix
+# deps.get --check-locked fails instead of changing the lock). It then
+# prebuilds the dev and test environments and the Dialyzer PLTs, so the first
+# mix test, mix quality and mix plumbline.ci start warm. A failed project
+# compile or PLT build only warns; a failed dependency compile fails setup.
+# Runs from any directory. Needs network access and sudo. A second run skips
+# the toolchain downloads and rebuilds only what changed.
+# Run .agents/preflight afterwards to check the result.
 set -euo pipefail
+source "$(dirname "$0")/lib/common.sh"
+handle_help "$0" "$@"
+[[ $# -eq 0 ]] || usage_error "unexpected argument: $1"
+cd "$REPO_ROOT"
 
 OTP_VERSION="29.2.1"
 ELIXIR_VERSION="1.20.5"
@@ -84,7 +100,7 @@ done
 
 echo "Installing Hex, Rebar, and project dependencies..."
 timed "hex and rebar" bash -c 'mix local.hex --if-missing --force && mix local.rebar --if-missing --force'
-timed "deps.get" mix deps.get
+timed "deps.get" mix deps.get --check-locked
 
 echo "Prebuilding the dev and test environments and the Dialyzer PLTs..."
 for env in dev test; do
