@@ -124,6 +124,29 @@ defmodule ReqLLM.OperationMatrixTest do
       assert ModelOperation.normalize(nil) == :text
     end
 
+    test "each execution atom maps to one model category" do
+      assert Map.new(@execution_operations, &{&1, ReqLLM.OperationDefinition.category(&1)}) ==
+               %{
+                 chat: :text,
+                 object: :text,
+                 compact: :text,
+                 embedding: :embedding,
+                 image: :image,
+                 speech: :speech,
+                 transcription: :transcription,
+                 rerank: :rerank,
+                 ocr: :ocr,
+                 video: :video,
+                 video_query: :video,
+                 video_upload: :video,
+                 video_retrieve: :video,
+                 evaluate: :evaluate
+               }
+
+      assert ReqLLM.OperationDefinition.operations() == @execution_operations
+      assert ReqLLM.OperationDefinition.categories() == @categories
+    end
+
     test "category names and sample config keys" do
       expected = %{
         text: {"core", :sample_text_models},

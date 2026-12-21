@@ -1,6 +1,8 @@
 defmodule ReqLLM.Provider.Adapter do
   @moduledoc false
 
+  @provider_dispatch_operations ReqLLM.OperationDefinition.provider_dispatch_operations()
+
   @doc """
   Selects the existing provider for an already resolved model. Chat, object,
   rerank, transcription, and evaluation requests can use the catalog gateway fallback;
@@ -13,7 +15,7 @@ defmodule ReqLLM.Provider.Adapter do
   def resolve(model, operation, dispatch_opts \\ [])
 
   def resolve(%LLMDB.Model{} = model, operation, dispatch_opts)
-      when operation in [:chat, :object, :rerank, :transcription, :evaluate] do
+      when operation in @provider_dispatch_operations do
     ReqLLM.ProviderDispatch.get(model, operation, dispatch_opts)
   end
 
