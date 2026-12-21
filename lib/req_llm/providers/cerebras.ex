@@ -35,7 +35,12 @@ defmodule ReqLLM.Providers.Cerebras do
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3]
 
-  @provider_schema []
+  @provider_schema [
+    parallel_tool_calls: [
+      type: :boolean,
+      doc: "Whether the model may request multiple tool calls concurrently"
+    ]
+  ]
 
   @impl ReqLLM.Provider
   def encode_body(request) do
