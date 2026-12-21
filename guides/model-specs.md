@@ -237,6 +237,10 @@ Chat Completions, OpenAI Responses, and Anthropic Messages. Unsupported provider
 surface/transport combinations return normal ReqLLM structured errors without sending a
 request.
 
+The planner rejects models with `catalog_only: true`. It also rejects `:chat` when
+`execution.text.supported` is false and `:object` when `execution.object.supported`
+is false. Inline models can omit execution metadata.
+
 ## Recommended Workflow
 
 ### Use a string when the model is in LLMDB

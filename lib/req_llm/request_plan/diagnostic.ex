@@ -212,6 +212,13 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
   defp sanitize_error(%Parameter{parameter: parameter}) when is_binary(parameter) do
     safe_parameter =
       cond do
+        parameter in [
+          "the model is catalog-only",
+          "the model does not support :chat",
+          "the model does not support :object"
+        ] ->
+          parameter
+
         String.contains?(parameter, "options must be a keyword list") ->
           "options must be a keyword list"
 
