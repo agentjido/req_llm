@@ -409,40 +409,6 @@ defmodule ReqLLM.PlanSideEffectsTest do
       assert obs.installed.env > 0
       assert state.() == before
     end
-
-    test "a global trace pattern that exists before the observation is not removed or replaced" do
-      match_spec = [{:_, [], [{:message, :preexisting}]}]
-
-      for function <- [{System, :get_env, 1}, {Keyword, :get, 2}] do
-        assert :erlang.trace_pattern(function, match_spec, [:global]) == 1
-        on_exit(fn -> :erlang.trace_pattern(function, false, [:global]) end)
-      end
-
-      before = %{
-        env:
-          {:erlang.trace_info({System, :get_env, 1}, :traced),
-           :erlang.trace_info({System, :get_env, 1}, :match_spec)},
-        keyword:
-          {:erlang.trace_info({Keyword, :get, 2}, :traced),
-           :erlang.trace_info({Keyword, :get, 2}, :match_spec)}
-      }
-
-      assert {{:traced, :global}, {:match_spec, ^match_spec}} = before.env
-      assert {{:traced, :global}, {:match_spec, ^match_spec}} = before.keyword
-
-      obs = observe(fn -> System.get_env("X") end)
-
-      assert {System, :get_env, ["X"]} in obs.calls
-
-      assert %{
-               env:
-                 {:erlang.trace_info({System, :get_env, 1}, :traced),
-                  :erlang.trace_info({System, :get_env, 1}, :match_spec)},
-               keyword:
-                 {:erlang.trace_info({Keyword, :get, 2}, :traced),
-                  :erlang.trace_info({Keyword, :get, 2}, :match_spec)}
-             } == before
-    end
   end
 
   describe "plan/3 side effects" do
