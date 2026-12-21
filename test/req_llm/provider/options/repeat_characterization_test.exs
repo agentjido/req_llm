@@ -458,7 +458,7 @@ defmodule ReqLLM.Provider.Options.RepeatCharacterizationTest do
                  Keyword.delete(second, :telemetry_original_opts)
                )
 
-      refute second == first
+      assert Enum.at(without_telemetry(first), 3) == {:on_unsupported, :warn}
 
       expected_second =
         first
