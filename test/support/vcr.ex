@@ -368,13 +368,23 @@ defmodule ReqLLM.Test.VCR do
   Returns a Stream that yields decoded provider response chunks.
   Used by the legacy Step API for compatibility.
 
+  The server and the feeder task start when enumeration begins and are always
+  stopped when it ends. After normal exhaustion the feeder is awaited for
+  `:feeder_timeout` milliseconds (default `5_000`) and the consumer exits if it
+  has not finished; an early halt or failure shuts the feeder down instead.
+
+  ## Options
+
+  - `:feeder` - `(server, transcript -> term)` replacing the default transcript feeder
+  - `:feeder_timeout` - how long to wait for the feeder after the stream is exhausted
+
   ## Examples
 
       {:ok, transcript} = VCR.load("fixtures/stream.json")
       stream = VCR.replay_as_stream(transcript, provider_mod, model)
   """
-  @spec replay_as_stream(Transcript.t(), module(), LLMDB.Model.t()) :: Enumerable.t()
-  def replay_as_stream(%Transcript{} = transcript, provider_mod, model) do
+  @spec replay_as_stream(Transcript.t(), module(), LLMDB.Model.t(), keyword()) :: Enumerable.t()
+  def replay_as_stream(%Transcript{} = transcript, provider_mod, model, opts \\ []) do
     alias ReqLLM.StreamServer
 
     if !Transcript.streaming?(transcript) do
@@ -384,15 +394,13 @@ defmodule ReqLLM.Test.VCR do
       """
     end
 
-    {:ok, server} =
-      StreamServer.start_link(
-        provider_mod: provider_mod,
-        model: model
-      )
+    feeder_fun = Keyword.get(opts, :feeder, &feed_transcript_to_server/2)
+    feeder_timeout = Keyword.get(opts, :feeder_timeout, 5_000)
 
     Stream.resource(
       fn ->
-        {server, Task.async(fn -> feed_transcript_to_server(server, transcript) end), :streaming}
+        {:ok, server} = StreamServer.start_link(provider_mod: provider_mod, model: model)
+        {server, Task.async(fn -> feeder_fun.(server, transcript) end), :streaming}
       end,
       fn {server, feeder, :streaming} = acc ->
         case StreamServer.next(server, 5_000) do
@@ -402,17 +410,32 @@ defmodule ReqLLM.Test.VCR do
         end
       end,
       fn {server, feeder, progress} ->
-        finish_feeder(feeder, progress)
-
-        if Process.alive?(server) do
-          GenServer.stop(server, :normal)
+        try do
+          finish_feeder(feeder, progress, feeder_timeout)
+        after
+          stop_server(server)
         end
       end
     )
   end
 
-  defp finish_feeder(feeder, :exhausted), do: Task.await(feeder, 5_000)
-  defp finish_feeder(feeder, :streaming), do: Task.shutdown(feeder, :brutal_kill)
+  defp finish_feeder(feeder, :exhausted, timeout) do
+    case Task.yield(feeder, timeout) || Task.shutdown(feeder, :brutal_kill) do
+      {:ok, _result} -> :ok
+      {:exit, reason} -> exit(reason)
+      nil -> exit({:timeout, {__MODULE__, :replay_as_stream, [timeout]}})
+    end
+  end
+
+  defp finish_feeder(feeder, :streaming, _timeout), do: Task.shutdown(feeder, :brutal_kill)
+
+  defp stop_server(server) do
+    if Process.alive?(server) do
+      GenServer.stop(server, :normal)
+    end
+  catch
+    :exit, _reason -> :ok
+  end
 
   defp ensure_directory(path) do
     path |> Path.dirname() |> File.mkdir_p!()

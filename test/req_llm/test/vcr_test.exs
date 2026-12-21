@@ -363,6 +363,47 @@ defmodule ReqLLM.Test.VCRTest do
       assert [_chunk] = Enum.take(stream, 1)
       refute_receive {:EXIT, _feeder, {_reason, {GenServer, :call, _args}}}, 100
     end
+
+    test "stops the server and kills a feeder that outlives the stream" do
+      test_pid = self()
+      transcript = record_sse_transcript("late_feeder", 0)
+
+      feeder = fn server, _transcript ->
+        send(test_pid, {:feeder_started, self(), server})
+        ReqLLM.StreamServer.http_event(server, {:status, 200})
+
+        ReqLLM.StreamServer.http_event(
+          server,
+          {:headers, [{"content-type", "text/event-stream"}]}
+        )
+
+        ReqLLM.StreamServer.http_event(server, {:data, "data: [DONE]\n\n"})
+        ReqLLM.StreamServer.http_event(server, :done)
+        Process.sleep(:infinity)
+      end
+
+      stream =
+        VCR.replay_as_stream(transcript, ReqLLM.Providers.OpenAI, model(),
+          feeder: feeder,
+          feeder_timeout: 50
+        )
+
+      assert {:timeout, _} = catch_exit(Enum.to_list(stream))
+      assert_received {:feeder_started, feeder_pid, server_pid}
+      refute Process.alive?(feeder_pid)
+      refute Process.alive?(server_pid)
+    end
+
+    test "starts no server until the stream is enumerated" do
+      transcript = record_sse_transcript("unenumerated", 0)
+      {:links, before} = Process.info(self(), :links)
+
+      stream = VCR.replay_as_stream(transcript, ReqLLM.Providers.OpenAI, model())
+
+      assert Enum.take(stream, 0) == []
+      assert {:links, after_take} = Process.info(self(), :links)
+      assert Enum.sort(after_take) == Enum.sort(before)
+    end
   end
 
   describe "status/1" do
