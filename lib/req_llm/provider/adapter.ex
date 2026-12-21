@@ -1,6 +1,8 @@
 defmodule ReqLLM.Provider.Adapter do
   @moduledoc false
 
+  @planned_requests [{ReqLLM.Providers.OpenAI, :chat}]
+
   @provider_dispatch_operations ReqLLM.OperationDefinition.provider_dispatch_operations()
 
   @doc """
@@ -32,6 +34,24 @@ defmodule ReqLLM.Provider.Adapter do
           {:ok, Req.Request.t()} | {:error, term()}
   def prepare_request(provider_module, operation, model, input, opts) do
     provider_module.prepare_request(operation, model, input, opts)
+  end
+
+  @doc """
+  Prepares a buffered request plan. Only the exact provider module and operation
+  pairs on the allowlist receive the plan itself, through their internal
+  `prepare_planned_request/2`. Every other provider, including a replacement
+  registered under a built-in provider ID or a module that defines a function of
+  the same name, receives `prepare_request/4` with the plan's operation, model,
+  input, and options unchanged.
+  """
+  @spec prepare_planned(ReqLLM.RequestPlan.t(), term()) ::
+          {:ok, Req.Request.t()} | {:error, term()}
+  def prepare_planned(plan, input) do
+    if {plan.provider_module, plan.operation} in @planned_requests do
+      plan.provider_module.prepare_planned_request(plan, input)
+    else
+      prepare_request(plan.provider_module, plan.operation, plan.model, input, plan.options)
+    end
   end
 
   @doc """
