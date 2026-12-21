@@ -459,9 +459,15 @@ defmodule ReqLLM.Provider.Options.RepeatCharacterizationTest do
                )
 
       refute second == first
-      assert without_telemetry(second) |> Enum.sort() == without_telemetry(first) |> Enum.sort()
-      assert without_telemetry(second) != without_telemetry(first)
-      assert List.last(without_telemetry(second)) == {:auth_mode, :api_key}
+
+      expected_second =
+        first
+        |> without_telemetry()
+        |> List.delete({:on_unsupported, :warn})
+        |> List.insert_at(-2, {:on_unsupported, :warn})
+
+      assert List.last(expected_second) == {:auth_mode, :api_key}
+      assert without_telemetry(second) == expected_second
       assert without_telemetry(third) == without_telemetry(second)
     end
 

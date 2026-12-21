@@ -73,9 +73,8 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
       assert first.family == nil
       assert second.family == "openai/gpt"
       assert second.provider_model_id == "openai/gpt-4o"
-      assert Map.has_key?(second.pricing, :merge)
       refute Map.has_key?(first.pricing, :merge)
-      assert second.pricing.components == first.pricing.components
+      assert second.pricing == Map.put(first.pricing, :merge, "merge_by_id")
       assert second == third
     end
 
@@ -399,9 +398,13 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
       {first, second, third} = resolve_three_times("google:gemini-2.5-pro")
 
       assert changed_fields(first, second) == [:family, :pricing, :provider_model_id]
+      assert first.family == nil
+      assert second.family == "gemini-2.5"
+      assert second.provider_model_id == "gemini-2.5-pro"
       assert first.cost == %{input: 1.25, output: 10.0, cache_read: 0.125}
       assert second.cost == first.cost
-      assert second.pricing.components == first.pricing.components
+      refute Map.has_key?(first.pricing, :merge)
+      assert second.pricing == Map.put(first.pricing, :merge, "merge_by_id")
       assert "tool.web_search" in Enum.map(first.pricing.components, & &1.id)
       assert second == third
     end
@@ -653,7 +656,7 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
         ReqLLM.model!(%{provider: :openai})
       end
 
-      assert_raise KeyError, fn -> ReqLLM.model!(42) end
+      assert_raise KeyError, fn -> ReqLLM.model!({:openai, []}) end
     end
   end
 end
