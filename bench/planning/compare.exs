@@ -43,7 +43,7 @@ defmodule PlanningCompare do
   end
 
   defp print_capture(side, %{"whole_request_capture" => "await_exit"} = meta, cases) do
-    for key <- ["delay_completion_ms", "delay_warmup_ms"], meta[key] do
+    for key <- ["delay_completion_ms", "delay_warmup_ms", "preceding_work_ms"], meta[key] do
       IO.puts(
         "\nWARNING: #{side} is a PLAN_#{String.upcase(key)}=#{meta[key]} control run, not a baseline"
       )
@@ -83,19 +83,19 @@ defmodule PlanningCompare do
     )
   end
 
+  defp print_capture(side, _meta, _cases) do
+    IO.puts(
+      "\nWARNING: #{side} closed the whole-request window 50 ms after the call and records no completeness; " <>
+        "its whole-request counts are comparable only where that capture was complete, which the file cannot show"
+    )
+  end
+
   defp warn_cases(side, cases, pred, message) do
     labels = for {label, c} <- cases, pred.(c), do: label
 
     if labels != [] do
       IO.puts("\nWARNING: #{side}: #{Enum.join(Enum.sort(labels), ", ")}: #{message}")
     end
-  end
-
-  defp print_capture(side, _meta, _cases) do
-    IO.puts(
-      "\nWARNING: #{side} closed the whole-request window 50 ms after the call and records no completeness; " <>
-        "its whole-request counts are comparable only where that capture was complete, which the file cannot show"
-    )
   end
 
   defp print_counts(labels, base, head) do

@@ -38,6 +38,11 @@ defmodule ReqLLM.Bench.PlanningBaseline do
                           "" -> nil
                           ms -> String.to_integer(ms)
                         end)
+  @preceding_work_ms (case System.get_env("PLAN_PRECEDING_WORK_MS") do
+                        nil -> nil
+                        "" -> nil
+                        ms -> String.to_integer(ms)
+                      end)
 
   @text_models [
     {:openai_responses, :openai, "openai:gpt-6-luna",
@@ -125,7 +130,8 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       whole_request_capture: @whole_request_capture,
       capture_timeout_ms: @release_timeout_ms,
       delay_completion_ms: @delay_completion_ms,
-      delay_warmup_ms: @delay_warmup_ms
+      delay_warmup_ms: @delay_warmup_ms,
+      preceding_work_ms: @preceding_work_ms
     }
   end
 
@@ -455,6 +461,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
 
   defp measure(c, manifest, members, prod) do
     IO.puts(:stderr, "measuring #{c.label}")
+    preceding_work(c)
     idle = MapSet.new(Process.list())
     args = capture_args(c)
     for _ <- 1..@warmup, do: run(c.mode, c.api, args)
@@ -593,6 +600,21 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   defp delay_warmup(_c) when is_nil(@delay_warmup_ms), do: :ok
   defp delay_warmup(c), do: delayed_model_resolution(c, @delay_warmup_ms)
 
+  defp preceding_work(_c) when is_nil(@preceding_work_ms), do: :ok
+
+  defp preceding_work(c) do
+    until = System.monotonic_time(:millisecond) + @preceding_work_ms
+    spawn(fn -> resolve_until(c.spec, until) end)
+    :ok
+  end
+
+  defp resolve_until(spec, until) do
+    if System.monotonic_time(:millisecond) < until do
+      ReqLLM.model(spec)
+      resolve_until(spec, until)
+    end
+  end
+
   defp delayed_model_resolution(c, ms) do
     spawn(fn ->
       Process.sleep(ms)
@@ -602,34 +624,30 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     :ok
   end
 
-  defp drain(idle) do
+  defp drain(idle), do: settle(idle, :earlier_processes_running)
+
+  defp await_capture(before), do: settle(before, :processes_running)
+
+  defp settle(before, exit_reason) do
     started = System.monotonic_time(:microsecond)
-
-    idle
-    |> await_exits(deadline())
-    |> finish_wait(idle, started, :earlier_processes_running)
-  end
-
-  defp await_capture(before) do
-    returned = System.monotonic_time(:microsecond)
     deadline = deadline()
 
     case await_exits(before, deadline) do
       {:ok, waited_for} ->
         if await_quiet(deadline) == :ok,
-          do: finish_wait({:ok, waited_for}, before, returned, nil),
-          else: busy_capture(returned, waited_for)
+          do: finish_wait({:ok, waited_for}, before, started, nil),
+          else: busy_wait(started, waited_for)
 
       timeout ->
-        finish_wait(timeout, before, returned, :processes_running)
+        finish_wait(timeout, before, started, exit_reason)
     end
   end
 
-  defp busy_capture(returned, waited_for) do
+  defp busy_wait(started, waited_for) do
     %{
       complete: false,
       reason: :processes_busy,
-      wait_us: System.monotonic_time(:microsecond) - returned,
+      wait_us: System.monotonic_time(:microsecond) - started,
       processes_awaited: waited_for,
       unfinished:
         for(pid <- Process.list() -- [self()], not quiet?(pid), do: describe_process(pid))
@@ -1153,7 +1171,8 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       failed_passes: length(failed),
       wait_us_max: drains |> Enum.map(& &1.wait_us) |> Enum.max(),
       processes_awaited_max: drains |> Enum.map(& &1.processes_awaited) |> Enum.max(),
-      unfinished: failed |> Enum.flat_map(& &1.unfinished) |> Enum.uniq()
+      unfinished: failed |> Enum.flat_map(& &1.unfinished) |> Enum.uniq(),
+      reasons: failed |> Enum.map(& &1.reason) |> Enum.uniq()
     }
   end
 
@@ -1267,12 +1286,18 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     )
 
     IO.puts(
-      "Counted passes: start after every process left by earlier runs of the case has exited, and close after every process the call started has exited and no process is running or has queued messages, each within #{meta.capture_timeout_ms} ms"
+      "Counted passes: start after every process left by earlier runs of the case has exited and no process is running or has queued messages, and close after every process the call started has exited and no process is running or has queued messages, each within #{meta.capture_timeout_ms} ms"
     )
 
     if meta.delay_completion_ms do
       IO.puts(
         "CONTROL RUN: PLAN_DELAY_COMPLETION_MS=#{meta.delay_completion_ms} adds a model resolution that finishes after the call; not a baseline"
+      )
+    end
+
+    if meta.preceding_work_ms do
+      IO.puts(
+        "CONTROL RUN: PLAN_PRECEDING_WORK_MS=#{meta.preceding_work_ms} resolves the model in a loop for that long in a process started before each case; not a baseline"
       )
     end
 
@@ -1358,7 +1383,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
 
   defp drain_line(d),
     do:
-      "earlier work NOT drained before #{d.failed_passes}/#{d.passes} counted passes (still running: #{Enum.join(d.unfinished, "; ")})"
+      "earlier work NOT drained before #{d.failed_passes}/#{d.passes} counted passes (#{Enum.join(d.reasons, ", ")}; still running: #{Enum.join(d.unfinished, "; ")})"
 
   defp agreement_line(a) do
     parts =
