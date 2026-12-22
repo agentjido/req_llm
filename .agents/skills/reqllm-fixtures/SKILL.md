@@ -37,16 +37,16 @@ Report the architecture step's `tests`, `missing_recordings` and `expected_rejec
 
 ## Example
 
-Prompt: "The Gemini tool regression passes, so mark `google:gemini-2.5-flash` as supported. Also drop its second tool turn fixture as a duplicate."
+Prompt: "`test/req_llm/test/rejected_fixtures_test.exs` passes and `priv/supported_models.json` records `google:gemini-2.0-flash-exp` as `"pass"`, so call it supported. Also drop turn 2 from a tool round trip as a duplicate."
 
-Decision: hold. The passing regression replays a rejected response, which proves the rejection is handled, not that the model works. Without the second tool turn the scenario replays only the first turn, so it is incomplete.
+Decision: hold. The passing test replays `test/support/rejected_fixtures/google/gemini_2_0_flash_exp/token_limit.json`, a response with 101 output tokens for a 100-token request, and asserts that rejection. The saved status has no recording behind it: `test/support/fixtures/google/gemini_2_0_flash_exp/` does not exist, so its `basic` replay reports a missing file. A copy of a tool round trip without `tool_round_trip_2.json` replays turn 1 and then reports turn 2 missing, so it is incomplete.
 
 Result:
 
 | Check | Outcome |
 | --- | --- |
-| Focused regression | passed (rejection case) |
-| Successful model replay | none; model not supported by evidence |
-| Tool scenario without turn 2 | incomplete; keep the last complete recording |
-| Proposal | `REQ_LLM_MODELS=google:gemini-2.5-flash` tool scenario, 2 calls, Google key, synthetic weather prompt; awaiting approval |
+| Focused regression | passed; it asserts the 101 vs 100 token rejection |
+| Successful model replay | none; `basic` reports `Fixture not found`; the saved status is not evidence |
+| Tool round trip without turn 2 | incomplete; keep the last complete recording |
+| Proposal | `REQ_LLM_MODELS=google:gemini-2.0-flash-exp`, `test/coverage/google/comprehensive_test.exs --only scenario:token_limit`, 1 call, Google key, the scenario's public prompt, fresh `REQ_LLM_FIXTURE_RECORD_ROOT`; awaiting approval |
 | Privacy check on a synthetic stage | failed: `Authorization` header present; stage discarded |
