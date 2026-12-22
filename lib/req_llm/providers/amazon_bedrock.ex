@@ -118,10 +118,11 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   alias ReqLLM.Error
   alias ReqLLM.Error.Invalid.Parameter, as: InvalidParameter
   alias ReqLLM.ModelHelpers
-  alias ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter
   alias ReqLLM.Providers.AmazonBedrock.AWSEventStream
-  alias ReqLLM.Providers.Anthropic
-  alias ReqLLM.Providers.Anthropic.AdapterHelpers
+  alias ReqLLM.Providers.AmazonBedrock.Credentials
+  alias ReqLLM.Providers.AmazonBedrock.Decoding
+  alias ReqLLM.Providers.AmazonBedrock.Headers
+  alias ReqLLM.Providers.AmazonBedrock.OptionTranslation
   alias ReqLLM.Providers.Anthropic.PlatformReasoning
   alias ReqLLM.Step
 
@@ -414,10 +415,10 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     operation = user_opts[:operation] || :chat
 
     # Get AWS credentials
-    {aws_creds, other_opts} = extract_aws_credentials(user_opts, model, operation)
+    {aws_creds, other_opts} = Credentials.extract_aws_credentials(user_opts, model, operation)
 
     # Validate we have necessary AWS credentials
-    validate_aws_credentials!(aws_creds)
+    Credentials.validate_aws_credentials!(aws_creds)
 
     # Process options (validates, normalizes, and calls pre_validate_options)
     opts =
@@ -426,18 +427,22 @@ defmodule ReqLLM.Providers.AmazonBedrock do
         {:error, error} -> raise error
       end
 
-    opts = put_structured_output_mode(opts, get_model_family(model.provider_model_id || model.id))
+    opts =
+      OptionTranslation.put_structured_output_mode(
+        opts,
+        get_model_family(model.provider_model_id || model.id)
+      )
 
     # For Anthropic models: Remove thinking from additional_model_request_fields if it was removed by translate_options
     # This handles the case where thinking is incompatible with forced tool_choice
     opts =
-      maybe_clean_thinking_after_translation(
+      OptionTranslation.maybe_clean_thinking_after_translation(
         opts,
         get_model_family(model.provider_model_id || model.id),
         operation
       )
 
-    region = extract_region(aws_creds)
+    region = Credentials.extract_region(aws_creds)
     endpoint = endpoint(opts)
     base_url = base_url(model, user_opts, endpoint, region)
 
@@ -511,13 +516,13 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     request_with_body =
       updated_request
       |> Req.Request.put_header("content-type", "application/json")
-      |> Req.Request.put_headers(route_headers(endpoint, model_family, opts))
+      |> Req.Request.put_headers(Headers.route_headers(endpoint, model_family, opts))
       |> Map.put(:body, model_body |> ReqLLM.Schema.apply_property_ordering() |> Jason.encode!())
 
     request_with_body
     |> Step.Error.attach()
     |> ReqLLM.Step.Retry.attach(user_opts)
-    |> put_aws_sigv4(aws_creds, endpoint, model_family)
+    |> Credentials.put_aws_sigv4(aws_creds, endpoint, model_family)
     # No longer attach streaming here - it's handled by attach_stream
     |> Req.Request.append_response_steps(llm_decode_response: &decode_response/1)
     |> Step.Usage.attach(model)
@@ -537,8 +542,8 @@ defmodule ReqLLM.Providers.AmazonBedrock do
       raise Error.Invalid.Provider.exception(provider: model.provider)
     end
 
-    {aws_creds, other_opts} = extract_aws_credentials(user_opts, model, :embedding)
-    validate_aws_credentials!(aws_creds)
+    {aws_creds, other_opts} = Credentials.extract_aws_credentials(user_opts, model, :embedding)
+    Credentials.validate_aws_credentials!(aws_creds)
 
     processed_opts =
       case ReqLLM.Provider.Options.process(__MODULE__, :embedding, model, other_opts) do
@@ -546,7 +551,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
         {:error, error} -> raise error
       end
 
-    region = extract_region(aws_creds)
+    region = Credentials.extract_region(aws_creds)
     base_url = base_url(model, user_opts, :runtime, region)
     model_id = model.provider_model_id || model.id
     path_id = path_model_id(model_id, processed_opts)
@@ -579,7 +584,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
         updated_request
         |> Step.Error.attach()
         |> ReqLLM.Step.Retry.attach(user_opts)
-        |> put_aws_sigv4(aws_creds, :runtime, model_family)
+        |> Credentials.put_aws_sigv4(aws_creds, :runtime, model_family)
         |> Req.Request.append_response_steps(llm_decode_embedding: &decode_embedding_response/1)
         |> Step.Usage.attach(model)
         |> ReqLLM.Step.Telemetry.attach(model, user_opts)
@@ -595,10 +600,10 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     operation = opts[:operation] || :chat
 
     # Get AWS credentials
-    {aws_creds, other_opts} = extract_aws_credentials(opts, model, operation)
+    {aws_creds, other_opts} = Credentials.extract_aws_credentials(opts, model, operation)
 
     # Validate we have necessary AWS credentials
-    validate_aws_credentials!(aws_creds)
+    Credentials.validate_aws_credentials!(aws_creds)
 
     translated_opts =
       ReqLLM.Provider.Options.process_stream!(
@@ -622,8 +627,11 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     translated_opts =
       translated_opts
       |> Keyword.put(:use_converse, use_converse)
-      |> put_structured_output_mode(get_model_family(model_id))
-      |> maybe_clean_thinking_after_translation(get_model_family(model_id), operation)
+      |> OptionTranslation.put_structured_output_mode(get_model_family(model_id))
+      |> OptionTranslation.maybe_clean_thinking_after_translation(
+        get_model_family(model_id),
+        operation
+      )
 
     context =
       ReqLLM.ToolCallIdCompat.apply_context(
@@ -659,13 +667,14 @@ defmodule ReqLLM.Providers.AmazonBedrock do
         {"Content-Type", "application/json"},
         {"Accept", stream_accept(translated_opts)},
         {"Host", host}
-      ] ++ route_headers(endpoint, model_family, translated_opts)
+      ] ++ Headers.route_headers(endpoint, model_family, translated_opts)
 
     # Build Finch request (without signature yet)
     finch_request = Finch.build(:post, url, headers, json_body)
 
     # Add AWS Signature V4
-    signed_request = sign_aws_request(finch_request, aws_creds, base_url, endpoint, model_family)
+    signed_request =
+      Credentials.sign_aws_request(finch_request, aws_creds, base_url, endpoint, model_family)
 
     {:ok, signed_request}
   rescue
@@ -707,7 +716,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   @impl ReqLLM.Provider
   def decode_stream_event(%{exception: type, payload: payload}, _model) do
-    [stream_exception_chunk(type, payload)]
+    [Decoding.stream_exception_chunk(type, payload)]
   end
 
   def decode_stream_event(%{data: _} = event, model) do
@@ -719,14 +728,15 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     model_id = model.provider_model_id || model.id
 
     formatter =
-      if converse_event?(event) do
+      if Decoding.converse_event?(event) do
         ReqLLM.Providers.AmazonBedrock.Converse
       else
         model_family = get_model_family(model_id)
         get_formatter_module(model_family)
       end
 
-    decode_formatter_stream_event(formatter, event) ++ guardrail_stream_chunks(event)
+    Decoding.decode_formatter_stream_event(formatter, event) ++
+      Decoding.guardrail_stream_chunks(event)
   end
 
   def decode_stream_event(_data, _model) do
@@ -745,7 +755,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   @impl ReqLLM.Provider
   def decode_stream_event(%{exception: type, payload: payload}, _model, state) do
-    {[stream_exception_chunk(type, payload)], state}
+    {[Decoding.stream_exception_chunk(type, payload)], state}
   end
 
   def decode_stream_event(%{data: %{"choices" => _}} = event, model, state) do
@@ -775,7 +785,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
     {chunks, state} =
       cond do
-        converse_event?(event) ->
+        Decoding.converse_event?(event) ->
           state = state || init_stream_state(model) || %{}
 
           {chunks, converse_state} =
@@ -788,38 +798,14 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
         true ->
           formatter = get_formatter_module(get_model_family(model_id))
-          {decode_formatter_stream_event(formatter, event), state}
+          {Decoding.decode_formatter_stream_event(formatter, event), state}
       end
 
-    {chunks ++ guardrail_stream_chunks(event), state}
+    {chunks ++ Decoding.guardrail_stream_chunks(event), state}
   end
 
   def decode_stream_event(_event, _model, state) do
     {[], state}
-  end
-
-  defp guardrail_stream_chunks(%{"amazon-bedrock-guardrailAction" => action} = event) do
-    meta = %{
-      provider_meta: Map.take(event, ["amazon-bedrock-guardrailAction", "amazon-bedrock-trace"])
-    }
-
-    meta =
-      if action == "INTERVENED", do: Map.put(meta, :finish_reason, :content_filter), else: meta
-
-    [ReqLLM.StreamChunk.meta(meta)]
-  end
-
-  defp guardrail_stream_chunks(_event), do: []
-
-  defp stream_exception_chunk(type, payload) do
-    error =
-      ReqLLM.Error.API.Request.exception(
-        reason: payload["message"],
-        response_body: payload,
-        provider_code: type
-      )
-
-    ReqLLM.StreamChunk.meta(%{finish_reason: :error, error: error, terminal?: true})
   end
 
   @impl ReqLLM.Provider
@@ -857,58 +843,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     if ModelHelpers.adaptive_thinking_required?(model) do
       PlatformReasoning.prepare_adaptive_options(operation, model, opts)
     else
-      {maybe_translate_reasoning_params(model, opts), []}
-    end
-  end
-
-  # Translate reasoning_effort/reasoning_token_budget to Bedrock additionalModelRequestFields
-  # Only for Claude models that support extended thinking
-  defp maybe_translate_reasoning_params(model, opts) do
-    model_id = model.provider_model_id || model.id
-
-    is_claude = String.contains?(model_id, "anthropic.claude")
-
-    has_reasoning =
-      ModelHelpers.reasoning_enabled?(model) or ModelHelpers.adaptive_thinking_required?(model)
-
-    if is_claude and has_reasoning do
-      {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-      {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
-
-      cond do
-        reasoning_budget && is_integer(reasoning_budget) ->
-          PlatformReasoning.add_reasoning_to_additional_fields(opts, reasoning_budget, model)
-
-        reasoning_effort && reasoning_effort != :none ->
-          budget = Anthropic.map_reasoning_effort_to_budget(reasoning_effort)
-
-          opts
-          |> PlatformReasoning.add_reasoning_to_additional_fields(budget, model)
-          |> PlatformReasoning.maybe_add_effort_to_additional_fields(reasoning_effort, model)
-
-        true ->
-          opts
-      end
-    else
-      opts
-    end
-  end
-
-  # Detect whether a streaming event is from the Converse API (camelCase keys)
-  # vs InvokeModel/native API (which uses "type" field with snake_case values).
-  @converse_event_keys ~w(contentBlockDelta contentBlockStart contentBlockStop messageStart messageStop metadata)
-  defp converse_event?(event) when is_map(event) do
-    Enum.any?(@converse_event_keys, &Map.has_key?(event, &1))
-  end
-
-  # Formatters may return a single chunk or a list — one wire event can decode
-  # to content plus trailing metadata (annotations, reasoning details, logprobs).
-  defp decode_formatter_stream_event(formatter, event) do
-    case formatter.parse_stream_chunk(event, %{}) do
-      {:ok, nil} -> []
-      {:ok, chunks} when is_list(chunks) -> chunks
-      {:ok, chunk} -> [chunk]
-      {:error, _} -> []
+      {OptionTranslation.maybe_translate_reasoning_params(model, opts), []}
     end
   end
 
@@ -938,110 +873,6 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   def wrap_response(data), do: data
 
-  @aws_credential_keys [:api_key, :access_key_id, :secret_access_key, :session_token, :region]
-
-  defp extract_aws_credentials(opts, model, operation) do
-    passed_creds =
-      case ReqLLM.Provider.Options.Precedence.resolve(__MODULE__, operation, model, opts) do
-        {:ok, normalized, _warnings} -> passed_aws_credentials(normalized)
-        {:error, error} -> raise error
-      end
-
-    other_opts = Keyword.drop(opts, @aws_credential_keys)
-
-    creds =
-      cond do
-        passed_creds[:api_key] ->
-          %{
-            api_key: passed_creds[:api_key],
-            region: passed_creds[:region] || System.get_env("AWS_REGION") || "us-east-1"
-          }
-
-        passed_creds[:access_key_id] && passed_creds[:secret_access_key] ->
-          AWSAuthAdapter.from_map(passed_creds)
-
-        env_api_key = System.get_env("AWS_BEARER_TOKEN_BEDROCK") ->
-          %{
-            api_key: env_api_key,
-            region: passed_creds[:region] || System.get_env("AWS_REGION") || "us-east-1"
-          }
-
-        true ->
-          with_region(AWSAuthAdapter.from_env(), passed_creds[:region])
-      end
-
-    {creds, other_opts}
-  end
-
-  defp passed_aws_credentials(opts) do
-    Enum.flat_map(@aws_credential_keys, fn key ->
-      case opts[key] || get_in(opts, [:provider_options, key]) do
-        nil -> []
-        value -> [{key, value}]
-      end
-    end)
-  end
-
-  defp with_region(nil, _region), do: nil
-  defp with_region(creds, nil), do: creds
-  defp with_region(creds, region), do: %{creds | region: region}
-
-  defp validate_aws_credentials!(nil) do
-    raise ArgumentError, """
-    AWS credentials required for Bedrock. Please provide either:
-
-    1. API Key (simplest):
-       AWS_BEARER_TOKEN_BEDROCK=... (environment variable)
-       or api_key: "..." (option)
-
-    2. IAM Credentials:
-       AWS_ACCESS_KEY_ID=...
-       AWS_SECRET_ACCESS_KEY=...
-       or access_key_id: "...", secret_access_key: "..."
-    """
-  end
-
-  defp validate_aws_credentials!(%{api_key: api_key}) when is_binary(api_key), do: :ok
-
-  defp validate_aws_credentials!(%{api_key: _}) do
-    raise ArgumentError, "API key must be a non-empty string"
-  end
-
-  defp validate_aws_credentials!(aws_creds) do
-    cond do
-      AWSAuthAdapter.credentials?(aws_creds) and is_nil(Map.get(aws_creds, :access_key_id)) ->
-        raise_missing_aws_credentials!()
-
-      AWSAuthAdapter.credentials?(aws_creds) and is_nil(Map.get(aws_creds, :secret_access_key)) ->
-        raise_missing_aws_credentials!()
-
-      true ->
-        :ok
-    end
-  end
-
-  defp raise_missing_aws_credentials! do
-    raise ArgumentError, """
-    AWS credentials required for Bedrock. Please provide either:
-
-    1. API Key (simplest):
-       AWS_BEARER_TOKEN_BEDROCK=... (environment variable)
-       or api_key: "..." (option)
-
-    2. IAM Credentials:
-       AWS_ACCESS_KEY_ID=...
-       AWS_SECRET_ACCESS_KEY=...
-       or access_key_id: "...", secret_access_key: "..."
-    """
-  end
-
-  defp extract_region(aws_creds) do
-    case aws_creds do
-      %{region: r} when is_binary(r) -> r
-      _ -> "us-east-1"
-    end
-  end
-
   # Cross-region inference profile prefixes.
   # See: https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-support.html
   @region_prefixes ["us", "eu", "ap", "apac", "ca", "au", "jp", "us-gov", "global"]
@@ -1066,68 +897,6 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     end
   end
 
-  defp put_aws_sigv4(request, %{api_key: api_key}, endpoint, model_family)
-       when is_binary(api_key) do
-    {name, value} = api_key_header(api_key, endpoint, model_family)
-    Req.Request.put_header(request, name, value)
-  end
-
-  defp put_aws_sigv4(request, aws_creds, endpoint, _model_family) do
-    if AWSAuthAdapter.credentials?(aws_creds) do
-      AWSAuthAdapter.attach_request(request, credentials: aws_creds, service: service(endpoint))
-    else
-      request
-    end
-  end
-
-  defp sign_aws_request(finch_request, %{api_key: api_key}, _base_url, endpoint, model_family)
-       when is_binary(api_key) do
-    normalized_headers =
-      Enum.map(finch_request.headers, fn {k, v} -> {String.downcase(k), v} end)
-
-    headers = normalized_headers ++ [api_key_header(api_key, endpoint, model_family)]
-    %{finch_request | headers: headers}
-  end
-
-  defp sign_aws_request(finch_request, aws_creds, base_url, endpoint, _model_family) do
-    service = service(endpoint)
-
-    if AWSAuthAdapter.credentials?(aws_creds) do
-      %Finch.Request{
-        method: method,
-        path: path,
-        headers: headers,
-        body: body,
-        query: query
-      } = finch_request
-
-      body_binary =
-        case body do
-          nil -> ""
-          binary when is_binary(binary) -> binary
-        end
-
-      %URI{scheme: scheme, authority: authority} = URI.parse(base_url)
-      url = "#{scheme}://#{authority}#{path}"
-      url = if query && query != "", do: "#{url}?#{query}", else: url
-      headers_map = Map.new(headers, fn {k, v} -> {String.downcase(k), v} end)
-
-      signed_headers =
-        AWSAuthAdapter.sign_authorization_header(
-          aws_creds,
-          String.upcase(to_string(method)),
-          url,
-          service,
-          headers: headers_map,
-          payload: body_binary
-        )
-
-      %{finch_request | headers: signed_headers, body: body_binary}
-    else
-      finch_request
-    end
-  end
-
   defp provider_option(opts, key), do: get_in(opts, [:provider_options, key]) || opts[key]
 
   defp endpoint(opts), do: provider_option(opts, :endpoint) || :runtime
@@ -1139,9 +908,6 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   defp host(:mantle, region), do: "bedrock-mantle.#{region}.api.aws"
   defp host(:runtime, region), do: "bedrock-runtime.#{region}.amazonaws.com"
-
-  defp service(:mantle), do: "bedrock-mantle"
-  defp service(:runtime), do: "bedrock"
 
   @doc false
   def compatible_api?(opts) do
@@ -1274,62 +1040,12 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   defp mantle_openai_v1_model?("xai." <> _rest), do: true
   defp mantle_openai_v1_model?(_model_id), do: false
 
-  defp route_headers(:mantle, model_family, opts), do: compatible_headers(model_family, opts)
-
-  defp route_headers(:runtime, model_family, opts) do
-    if compatible_api?(opts),
-      do: compatible_headers(model_family, opts) ++ guardrail_headers(opts),
-      else: native_headers(model_family, opts)
-  end
-
-  defp compatible_headers("anthropic", opts) do
-    project_header("anthropic-workspace-id", opts) ++
-      ReqLLM.Providers.AmazonBedrock.Anthropic.mantle_headers(opts)
-  end
-
-  defp compatible_headers(_openai, opts), do: project_header("openai-project", opts)
-
-  defp native_headers(:converse, _opts), do: []
-  defp native_headers(_model_family, opts), do: guardrail_headers(opts)
-
   defp put_service_tier(body, _model_family, tier) when tier in [nil, "default"], do: body
 
   defp put_service_tier(body, :converse, tier),
     do: Map.put(body, "serviceTier", %{"type" => tier})
 
   defp put_service_tier(body, _model_family, tier), do: Map.put(body, "service_tier", tier)
-
-  defp guardrail_headers(opts) do
-    case provider_option(opts, :guardrail_identifier) do
-      nil ->
-        []
-
-      identifier ->
-        version =
-          provider_option(opts, :guardrail_version) ||
-            raise ArgumentError, "guardrail_version is required when guardrail_identifier is set"
-
-        [
-          {"x-amzn-bedrock-guardrailidentifier", identifier},
-          {"x-amzn-bedrock-guardrailversion", version}
-        ] ++ trace_header(provider_option(opts, :guardrail_trace))
-    end
-  end
-
-  defp trace_header(nil), do: []
-  defp trace_header(trace), do: [{"x-amzn-bedrock-trace", String.upcase(trace)}]
-
-  defp project_header(name, opts) do
-    case provider_option(opts, :project) do
-      nil -> []
-      project -> [{name, project}]
-    end
-  end
-
-  defp api_key_header(api_key, :mantle, "anthropic"), do: {"x-api-key", api_key}
-
-  defp api_key_header(api_key, _endpoint, _model_family),
-    do: {"authorization", "Bearer #{api_key}"}
 
   defp get_model_family("arn:" <> _), do: nil
 
@@ -1395,7 +1111,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
           ReqLLM.Providers.Anthropic.translate_options(operation, model, opts)
 
         # For Bedrock, move :thinking from top-level to additionalModelRequestFields
-        translated_opts = move_thinking_to_additional_fields(translated_opts)
+        translated_opts = OptionTranslation.move_thinking_to_additional_fields(translated_opts)
 
         {translated_opts, warnings}
 
@@ -1439,9 +1155,6 @@ defmodule ReqLLM.Providers.AmazonBedrock do
         %{mode: :passthrough}
     end
   end
-
-  # Move :thinking from top-level opts to additionalModelRequestFields for Bedrock
-  defp move_thinking_to_additional_fields(opts), do: PlatformReasoning.move_fields(opts)
 
   @impl ReqLLM.Provider
   def encode_body(request) do
@@ -1493,7 +1206,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     # Let the formatter handle model-specific parsing
     case formatter.parse_response(parsed_body, req.options) do
       {:ok, formatted_response} ->
-        formatted_response = apply_guardrail_action(formatted_response, parsed_body)
+        formatted_response = Decoding.apply_guardrail_action(formatted_response, parsed_body)
         {req, %{resp | body: formatted_response}}
 
       {:error, reason} ->
@@ -1509,29 +1222,13 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   def decode_response({req, resp}) do
     err =
       ReqLLM.Error.API.Response.exception(
-        reason: error_reason(resp.status, req.options),
+        reason: Decoding.error_reason(resp.status, req.options),
         status: resp.status,
         response_body: resp.body
       )
 
     {req, err}
   end
-
-  defp apply_guardrail_action(response, %{"amazon-bedrock-guardrailAction" => "INTERVENED"}),
-    do: %{response | finish_reason: :content_filter}
-
-  defp apply_guardrail_action(response, _body), do: response
-
-  # A native request body is the declared model's; Bedrock validates it against
-  # the model the profile serves and says only "schema violations" when they
-  # differ. Converse bodies are model-agnostic, so a 400 there is something else.
-  defp error_reason(400, %{inference_profile_arn: arn, model: model_id, use_converse: false})
-       when is_binary(arn) do
-    "Bedrock API error (the body was built in #{model_id}'s native format and sent through #{arn}; " <>
-      "a 400 here usually means the profile serves another model)"
-  end
-
-  defp error_reason(_status, _options), do: "Bedrock API error"
 
   defp decode_embedding_response({req, %{status: 200} = resp}) do
     if req.private[:llm_fixture_replay] do
@@ -1609,28 +1306,6 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     # and max_tokens > thinking.budget_tokens (4000 for :low effort)
     # See: https://docs.claude.com/en/docs/build-with-claude/extended-thinking
     %{required_temperature: 1.0, min_max_tokens: 4001}
-  end
-
-  defp put_structured_output_mode(opts, "anthropic"),
-    do:
-      Keyword.put(
-        opts,
-        :anthropic_structured_output_mode,
-        AdapterHelpers.structured_output_mode(opts)
-      )
-
-  defp put_structured_output_mode(opts, _model_family),
-    do: Keyword.put(opts, :anthropic_structured_output_mode, :auto)
-
-  # Remove thinking from additional_model_request_fields after Options.process if needed
-  # This is necessary because translate_options can't modify provider_options (they get restored)
-  defp maybe_clean_thinking_after_translation(opts, model_family, operation) do
-    if model_family == "anthropic" do
-      # Delegate to shared PlatformReasoning module
-      PlatformReasoning.maybe_clean_thinking_after_translation(opts, operation)
-    else
-      opts
-    end
   end
 
   defp with_family_formatter(opts, model_id),
