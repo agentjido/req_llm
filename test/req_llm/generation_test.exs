@@ -75,6 +75,32 @@ defmodule ReqLLM.GenerationTest do
     end
   end
 
+  defmodule StreamCaptureEndpoint do
+    @behaviour Plug
+
+    @impl true
+    def init(opts), do: opts
+
+    @impl true
+    def call(conn, opts) do
+      send(Keyword.fetch!(opts, :owner), {:captured_stream_request, conn.req_headers})
+
+      conn =
+        conn
+        |> Plug.Conn.put_resp_content_type("text/event-stream")
+        |> Plug.Conn.send_chunked(200)
+
+      {:ok, conn} =
+        Plug.Conn.chunk(
+          conn,
+          ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":"Hello"}}]}\n\n)
+        )
+
+      {:ok, conn} = Plug.Conn.chunk(conn, "data: [DONE]\n\n")
+      conn
+    end
+  end
+
   defmodule FailingHTTP do
   end
 
@@ -1139,30 +1165,14 @@ defmodule ReqLLM.GenerationTest do
     test "access_token in provider_options takes precedence for stream_text" do
       oauth_token = "oauth-stream-token-#{System.unique_integer([:positive])}"
 
-      Req.Test.stub(ReqLLM.GenerationStreamTestOAuthAccessToken, fn conn ->
-        auth_header = Plug.Conn.get_req_header(conn, "authorization")
-
-        assert auth_header == ["Bearer #{oauth_token}"],
-               "Expected Authorization header to contain OAuth access_token in streaming request"
-
-        sse_body =
-          ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":"Hello"}}]}\n\n) <>
-            "data: [DONE]\n\n"
-
-        conn
-        |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
-        |> Plug.Conn.send_resp(200, sse_body)
-      end)
-
-      {:ok, response} =
-        Generation.stream_text(
-          @chat_model,
-          "Hello",
+      headers =
+        capture_stream_request_headers(
           provider_options: [auth_mode: :oauth, access_token: oauth_token],
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationStreamTestOAuthAccessToken}]
+          req_http_options: [headers: [{"x-req-http-options-probe", "oauth-stream"}]]
         )
 
-      assert %StreamResponse{} = response
+      assert headers["authorization"] == ["Bearer #{oauth_token}"]
+      assert headers["x-req-http-options-probe"] == ["oauth-stream"]
     end
   end
 
@@ -1170,30 +1180,40 @@ defmodule ReqLLM.GenerationTest do
     test "api_key option takes precedence in streaming requests" do
       custom_key = "test-stream-key-#{System.unique_integer([:positive])}"
 
-      Req.Test.stub(ReqLLM.GenerationStreamTestAPIKey, fn conn ->
-        auth_header = Plug.Conn.get_req_header(conn, "authorization")
-
-        assert auth_header == ["Bearer #{custom_key}"],
-               "Expected Authorization header to contain custom api_key in streaming request"
-
-        sse_body =
-          ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":"Hello"}}]}\n\n) <>
-            "data: [DONE]\n\n"
-
-        conn
-        |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
-        |> Plug.Conn.send_resp(200, sse_body)
-      end)
-
-      {:ok, response} =
-        Generation.stream_text(
-          @chat_model,
-          "Hello",
+      headers =
+        capture_stream_request_headers(
           api_key: custom_key,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationStreamTestAPIKey}]
+          req_http_options: [headers: [{"x-req-http-options-probe", "api-key-stream"}]]
         )
 
-      assert %StreamResponse{} = response
+      assert headers["authorization"] == ["Bearer #{custom_key}"]
+      assert headers["x-req-http-options-probe"] == ["api-key-stream"]
     end
+  end
+
+  defp capture_stream_request_headers(opts) do
+    server =
+      start_supervised!(
+        {Bandit, plug: {StreamCaptureEndpoint, owner: self()}, port: 0, ip: {127, 0, 0, 1}}
+      )
+
+    {:ok, {_address, port}} = ThousandIsland.listener_info(server)
+    on_exit(fn -> Finch.stop_pool(ReqLLM.Finch, "http://127.0.0.1:#{port}") end)
+
+    redirect = fn request -> %{request | scheme: :http, host: "127.0.0.1", port: port} end
+
+    assert {:ok, %StreamResponse{} = response} =
+             Generation.stream_text(
+               @chat_model,
+               "Hello",
+               Keyword.merge(
+                 [on_finch_request: redirect, max_retries: 0, receive_timeout: 5_000],
+                 opts
+               )
+             )
+
+    assert StreamResponse.text(response) == "Hello"
+    assert_receive {:captured_stream_request, headers}, 5_000
+    Enum.group_by(headers, &elem(&1, 0), &elem(&1, 1))
   end
 end
