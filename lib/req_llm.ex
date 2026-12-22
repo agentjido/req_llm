@@ -361,7 +361,8 @@ defmodule ReqLLM do
 
   ## Options
 
-    * `:scope` - Restrict results to a specific provider, or use `:all` (default)
+    * `:scope` - Use a provider atom or string, such as `:openai` or `"openai"`.
+      The default is `:all`. An unknown provider returns an empty list.
     * `:prefer` - Preferred provider ordering, forwarded to `LLMDB.Query.candidates/1`
     * `:require` - Required capability filters, forwarded to `LLMDB.Query.candidates/1`
     * `:forbid` - Forbidden capability filters, forwarded to `LLMDB.Query.candidates/1`

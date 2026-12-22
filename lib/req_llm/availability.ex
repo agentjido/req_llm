@@ -23,6 +23,17 @@ defmodule ReqLLM.Availability do
 
   @spec available_models(keyword()) :: [String.t()]
   def available_models(opts \\ []) do
+    case normalize_scope(Keyword.get(opts, :scope, :all)) do
+      {:ok, scope} -> available_in_scope(Keyword.put(opts, :scope, scope))
+      {:error, _reason} -> []
+    end
+  end
+
+  defp normalize_scope(scope) when is_atom(scope), do: {:ok, scope}
+  defp normalize_scope(scope) when is_binary(scope), do: LLMDB.Spec.parse_provider(scope)
+  defp normalize_scope(_scope), do: {:error, :bad_provider}
+
+  defp available_in_scope(opts) do
     configured_providers = configured_providers(opts) |> MapSet.new()
 
     opts
