@@ -16,4 +16,11 @@ defmodule Mix.Tasks.ReqLlm.InstallTest do
         https://github.com/agentjido/req_llm/tree/main/examples
     """)
   end
+
+  test "the task documentation shows the install command" do
+    docs = Mix.Tasks.ReqLlm.Install.Docs.long_doc()
+
+    assert String.starts_with?(docs, Mix.Tasks.ReqLlm.Install.Docs.short_doc())
+    assert docs =~ "```sh\nmix req_llm.install\n```"
+  end
 end

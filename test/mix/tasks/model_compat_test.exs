@@ -102,6 +102,14 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
         ModelCompat.scenarios_for_opts([capability: "unknown"], :text)
       end
     end
+
+    test "defaults to the text operation" do
+      assert ModelCompat.scenarios_for_opts(capability: "core") == [
+               "basic",
+               "usage",
+               "token_limit"
+             ]
+    end
   end
 
   describe "scenarios_for_opts/3" do
@@ -130,6 +138,12 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
                :text,
                :openai
              ) == ["custom_scenario"]
+    end
+
+    test "raises for unknown capabilities" do
+      assert_raise Mix.Error, "Unknown capability group: unknown", fn ->
+        ModelCompat.scenarios_for_opts([capability: "unknown"], :text, :openai)
+      end
     end
   end
 
@@ -256,6 +270,19 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
                {:google, "gemini-3.5-flash-lite"}
              ]
     end
+
+    test "a sample run without a spec is filtered like a broad replay" do
+      specs = [{:google, "gemini-2.5-pro"}, {:openai, "gpt-4o-mini"}, {:openai, "gpt-unknown"}]
+
+      assert ModelCompat.coverage_specs(specs, nil, []) == [{:openai, "gpt-4o-mini"}]
+    end
+
+    test "the all operation keeps recorded models without a text scenario contract" do
+      specs = [{:openai, "text-embedding-3-small"}]
+
+      assert ModelCompat.coverage_specs(specs, "openai:*", []) == []
+      assert ModelCompat.coverage_specs(specs, "openai:*", type: "all") == specs
+    end
   end
 
   describe "available_scenarios_for/3" do
@@ -321,6 +348,14 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
 
       assert ModelCompat.missing_replay_scenarios(:stepfun_ai, "step-3.5-flash", ["basic"]) ==
                []
+    end
+
+    test "reports unknown scenarios and scenarios owned by other providers as missing" do
+      assert ModelCompat.missing_replay_scenarios(:openai, "gpt-4o-mini", [
+               "not_a_scenario",
+               "web_fetch_basic",
+               "basic"
+             ]) == ["not_a_scenario", "web_fetch_basic"]
     end
   end
 
@@ -436,6 +471,18 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
                "scenario:custom_scenario"
              ]
     end
+
+    test "routes catalog-only providers to the shared gateway suite" do
+      expected = [
+        "test",
+        "test/coverage/catalog_gateway/comprehensive_test.exs",
+        "--only",
+        "provider:llmapi"
+      ]
+
+      assert ModelCompat.test_args_for(:llmapi, :text) == expected
+      assert ModelCompat.test_args_for("llmapi", :all) == expected
+    end
   end
 
   describe "parse_exunit_summary/1" do
@@ -495,6 +542,57 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
         )
 
       assert result.fixtures == ["custom"]
+    end
+
+    test "keeps the first two failure lines and the fixtures of every requested scenario" do
+      output = """
+      [Fixture] step: replay without a name
+        1) test basic (CoverageTest)
+           ** (RuntimeError) provider returned no choices
+           code: assert response
+           FAILED scenario basic
+           expected later line
+      1 test, 1 failure
+      """
+
+      result =
+        ModelCompat.parse_test_result(:openai, "gpt-4o-mini", output, 2, [
+          "basic",
+          "usage",
+          "not_a_scenario"
+        ])
+
+      assert result.status == :fail
+      assert {result.passed, result.failed, result.total} == {0, 1, 1}
+
+      assert result.error ==
+               "     ** (RuntimeError) provider returned no choices\n     FAILED scenario basic"
+
+      assert result.fixtures == ["basic", "usage"]
+    end
+
+    test "treats output without an ExUnit summary as one failed test" do
+      output = """
+      == Compilation error in file test/coverage/openai/comprehensive_test.exs ==
+      ** (CompileError) cannot compile module
+      """
+
+      assert ModelCompat.parse_exunit_summary(output) == {0, 1, 1}
+
+      result = ModelCompat.parse_test_result(:openai, "gpt-4o-mini", output, 1, nil)
+
+      assert result.status == :fail
+      assert result.error == "** (CompileError) cannot compile module"
+      assert result.fixtures == []
+    end
+
+    test "truncates long failure text" do
+      output = "** (RuntimeError) " <> String.duplicate("x", 300) <> "\n1 test, 1 failure"
+
+      result = ModelCompat.parse_test_result(:openai, "gpt-4o-mini", output, 2, "basic")
+
+      assert String.length(result.error) == 121
+      assert String.starts_with?(result.error, "** (RuntimeError) xxx")
     end
   end
 

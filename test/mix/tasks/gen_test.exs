@@ -167,6 +167,159 @@ defmodule Mix.Tasks.ReqLlm.GenTest do
     assert output =~ "Available openai models"
   end
 
+  test "streamed text without usage or reasoning reports a streaming summary" do
+    stream = stream([StreamChunk.text("hi")], %{finish_reason: :stop})
+    output = run(["hello", "-l", "info"], {:ok, stream})
+
+    assert output =~ ~s(#{@model} → "hello")
+    assert output =~ ~r/\n\d+ms • streaming\n/
+    refute output =~ "Reasoning:"
+  end
+
+  test "unknown log levels fall back to the normal output" do
+    output = run(~w(hello --no-stream -l chatty), {:ok, response()})
+
+    assert output =~ ~s(#{@model} → "hello")
+    assert output =~ "5→3 tokens"
+    refute output =~ "Response time:"
+  end
+
+  test "JSON banners show the full prompt and debug stats tolerate missing usage" do
+    prompt = String.duplicate("p", 60)
+    result = %{response() | object: %{"name" => "Ada"}, usage: nil}
+    output = run([prompt, "--json", "--no-stream", "-l", "debug"], {:ok, result})
+
+    assert output =~ "Generating object from #{@model}"
+    assert output =~ "Prompt: #{prompt}"
+    assert output =~ "Total tokens: 0"
+    assert output =~ "Estimated cost: Unknown"
+  end
+
+  test "JSON debug stats report an unknown cost for models without pricing" do
+    model = "alibaba:qwen3-asr-flash"
+    result = %{response() | object: %{"name" => "Ada"}}
+
+    output =
+      capture_io(fn ->
+        assert Gen.execute(
+                 ["name", "--model", model, "--json", "--no-stream", "-l", "debug"],
+                 fn _, _ -> {:ok, result} end
+               ) == :ok
+      end)
+
+    assert output =~ "Total tokens: 8"
+    assert output =~ "Estimated cost: Unknown"
+  end
+
+  test "JSON Schema properties map to typed keyword fields" do
+    schema =
+      Jason.encode!(%{
+        "type" => "object",
+        "properties" => %{
+          "label" => %{"type" => "string"},
+          "count" => %{"type" => "integer"},
+          "zero_or_more" => %{"type" => "integer", "minimum" => 0},
+          "price" => %{"type" => "number"},
+          "active" => %{"type" => "boolean"},
+          "meta" => %{"type" => "object"},
+          "anything" => %{"type" => "array"},
+          "ints" => %{"type" => "array", "items" => %{"type" => "integer"}},
+          "floats" => %{"type" => "array", "items" => %{"type" => "number"}},
+          "flags" => %{"type" => "array", "items" => %{"type" => "boolean"}},
+          "maps" => %{"type" => "array", "items" => %{"type" => "object"}},
+          "atoms" => %{"type" => "array", "items" => %{"type" => "atom"}},
+          "custom" => %{"type" => "atom"}
+        }
+      })
+
+    run(["fields", "--json", "--schema", schema], {:error, :offline}, :error)
+    assert_received {_, [_, "fields", fields, []]}
+
+    assert fields[:label][:type] == :string
+    assert fields[:count][:type] == :integer
+    assert fields[:zero_or_more][:type] == :integer
+    assert fields[:price][:type] == :float
+    assert fields[:active][:type] == :boolean
+    assert fields[:meta][:type] == :map
+    assert fields[:anything][:type] == :list
+    assert fields[:ints][:type] == {:list, :integer}
+    assert fields[:floats][:type] == {:list, :float}
+    assert fields[:flags][:type] == {:list, :boolean}
+    assert fields[:maps][:type] == {:list, :map}
+    assert fields[:atoms][:type] == {:list, :atom}
+    assert fields[:custom][:type] == :atom
+    assert fields[:count][:required] == false
+  end
+
+  test "simple schema maps accept list types and fields without a type" do
+    schema =
+      ~s({"tags":{"type":"list:string"},"score":{"type":"number","description":"Score"},"note":{}})
+
+    run(["fields", "--json", "--schema", schema], {:error, :offline}, :error)
+    assert_received {_, [_, "fields", fields, []]}
+
+    assert fields[:tags] == [type: {:list, :string}]
+    assert fields[:score] == [doc: "Score", type: :float]
+    assert fields[:note] == []
+  end
+
+  @tag :tmp_dir
+  test "unreadable or unsupported schema files fall back to the default schema", %{tmp_dir: dir} do
+    yaml = Path.join(dir, "schema.yaml")
+    File.write!(yaml, "name: string")
+    directory = Path.join(dir, "schema.json")
+    File.mkdir_p!(directory)
+
+    for {path, reason} <- [
+          {yaml, ":unsupported_format"},
+          {directory, "{:file_read_error, :eisdir}"}
+        ] do
+      output = run(["name", "--json", "--schema", path], {:error, :offline}, :error)
+      assert output =~ "Failed to load schema (#{reason})"
+      assert_received {_, [_, "name", fields, []]}
+      assert fields[:name][:required]
+    end
+  end
+
+  test "exceptions raised during generation are reported without crashing the task" do
+    raise_with = fn message -> fn _, _ -> raise message end end
+
+    output =
+      capture_io(fn ->
+        assert Gen.execute(["hi", "--model", @model], raise_with.("missing OPENAI_API_KEY")) ==
+                 :error
+      end)
+
+    assert output =~ "Error: API key not found for openai"
+    assert output =~ "export OPENAI_API_KEY=your-api-key"
+
+    output =
+      capture_io(fn ->
+        assert Gen.execute(["hi", "--model", @model], raise_with.("socket closed")) == :error
+      end)
+
+    assert output =~ "Unexpected error: socket closed"
+  end
+
+  test "a not-found error for a provider without catalog models says so" do
+    not_found = fn _, _ ->
+      {:error, ReqLLM.Error.API.Request.exception(reason: "not found", status: 404)}
+    end
+
+    warning =
+      capture_io(:stderr, fn ->
+        output =
+          capture_io(fn ->
+            assert Gen.execute(~w(hi --model nearai:custom-model), not_found) == :error
+          end)
+
+        assert output =~ "API request failed (404): not found"
+        assert output =~ "(No models found for provider nearai)"
+      end)
+
+    assert warning =~ "unverified model: nearai:custom-model"
+  end
+
   defp response do
     %Response{
       id: "test",

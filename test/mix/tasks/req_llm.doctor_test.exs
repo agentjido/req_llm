@@ -73,6 +73,19 @@ defmodule Mix.Tasks.ReqLlm.DoctorTest do
     end
   end
 
+  test "accepts object inspection and rejects other operations" do
+    output =
+      capture_io(fn ->
+        DoctorTask.run(["--model", "openai:gpt-4o-mini", "--operation", "object", "--json"])
+      end)
+
+    assert Jason.decode!(output)["schema_version"] == 1
+
+    assert_raise Mix.Error, "--operation must be chat or object", fn ->
+      DoctorTask.run(["--operation", "embed"])
+    end
+  end
+
   defp restore_app_env(app, key, nil), do: Application.delete_env(app, key)
   defp restore_app_env(app, key, value), do: Application.put_env(app, key, value)
 end
