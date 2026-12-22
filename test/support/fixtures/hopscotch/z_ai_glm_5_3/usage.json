@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-22T05:32:08.571263Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Hi there!",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1447
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hello! I'm GLM, trained by Z.ai. How can I assist you today? Whether you have questions or just want to chat, I'm here to help.\",\"reasoning_content\":\"Let me analyze this greeting and consider how to respond appropriately.\\n\\nThis is a simple, friendly opening message. The user has greeted me with \\\"Hi there!\\\" which is a casual and warm way to start a conversation. I should respond in a manner that matches this friendly tone while maintaining professionalism.\\n\\nI should keep my response welcoming and open-ended, as this is likely the beginning of an interaction. It would be good to introduce myself briefly and express my willingness to help, while also inviting them to share what they need assistance with.\\n\\nThe response should be warm but not overly formal, matching their casual greeting style. I'll keep it concise yet inviting, making them feel comfortable to continue the conversation.\\n\\nLet me craft a response that's friendly, professional, and invites further interaction while being helpful.\",\"role\":\"assistant\"}}],\"created\":1797917528,\"id\":\"000000000000000000000000000013\",\"model\":\"z-ai/glm-5.3\",\"object\":\"chat.completion\",\"request_id\":\"000000000000000000000000000013\",\"usage\":{\"completion_tokens\":193,\"completion_tokens_details\":{\"reasoning_tokens\":157},\"prompt_tokens\":15,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":208},\"provider\":\"z-ai\"}",
+    "sha256": "428e082142da7dbf00c62671655e8829ffaa217e03214840c2a332283ba349e8",
+    "status": 200
+  },
+  "transport": "req"
+}

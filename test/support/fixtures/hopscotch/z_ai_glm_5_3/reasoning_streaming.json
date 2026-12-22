@@ -1,0 +1,74 @@
+{
+  "captured_at": "2026-12-22T05:32:17.167412Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "You are a careful, step-by-step reasoner.",
+          "role": "system"
+        },
+        {
+          "content": "Briefly think through your approach, then answer: What is 15*3?",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 1.0,
+      "top_p": 0.8
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream;charset=UTF-8"
+    },
+    "lengths": [
+      198,
+      205,
+      199,
+      200,
+      226,
+      217,
+      208,
+      205,
+      210,
+      223,
+      215,
+      209,
+      205,
+      206,
+      203,
+      205,
+      196,
+      221,
+      225,
+      232,
+      219,
+      218,
+      217,
+      218,
+      227,
+      218,
+      212,
+      185,
+      376,
+      15
+    ],
+    "raw": "data: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"The\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" user asks\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\": \\\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"Brief\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"ly think through your approach,\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" then answer: What is \"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"15*3?\\\"\\n\\n15\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" × 3 = 45\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\". Simple. Brief\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" approach: multiplication is\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" repeated addition, \"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"15 + 15 + 15 =\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" 45, or 10\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"×3=30 plus\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" 5×3=15\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\", total 45\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\".\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"**Approach:**\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" I can break this\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" into easier pieces — \",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"15 × 3 = (\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"10 × 3) +\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" (5 × 3)\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" = 30 + 15\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\".\\n\\n**Answer:** 15\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" × 3 = **\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"45**\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000008\",\"created\":1797917534,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"finish_reason\":\"stop\",\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}],\"usage\":{\"prompt_tokens\":41,\"completion_tokens\":122,\"total_tokens\":163,\"prompt_tokens_details\":{\"cached_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":71}}}\n\n\ndata: [DONE]\n\n",
+    "sha256": "44846d3e602a960c3e6f84fb35826d315642697abbcecaca57728e2dcf8048f0",
+    "status": 200
+  },
+  "transport": "finch"
+}

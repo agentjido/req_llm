@@ -1,0 +1,64 @@
+{
+  "captured_at": "2026-12-22T05:32:03.388276Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tool_choice": "required",
+      "tools": [
+        {
+          "function": {
+            "description": "Add two integers",
+            "name": "add",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      719
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"content\":\"\",\"reasoning_content\":\"The user wants me to use the add tool to compute 2 + 3, then respond with 'sum=<value>' after the tool result arrives.\",\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"arguments\":\"{\\\"a\\\": 2, \\\"b\\\": 3}\",\"name\":\"add\"},\"id\":\"call_-6979070239635927715\",\"index\":0,\"type\":\"function\"}]}}],\"created\":1797917523,\"id\":\"000000000000000000000000000011\",\"model\":\"z-ai/glm-5.3\",\"object\":\"chat.completion\",\"request_id\":\"000000000000000000000000000011\",\"usage\":{\"completion_tokens\":47,\"completion_tokens_details\":{\"reasoning_tokens\":31},\"prompt_tokens\":193,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":240},\"provider\":\"z-ai\"}",
+    "sha256": "850ab32a3fb452c9f232ec804056f42060134fa2c9bb8395f9f68849959f2b98",
+    "status": 200
+  },
+  "transport": "req"
+}

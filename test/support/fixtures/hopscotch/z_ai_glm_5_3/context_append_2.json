@@ -1,0 +1,46 @@
+{
+  "captured_at": "2026-12-22T05:31:56.738570Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        },
+        {
+          "content": "Hi",
+          "role": "assistant"
+        },
+        {
+          "content": "Hi again",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      886
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hi again! How can I help you today?\",\"reasoning_content\":\"The user said \\\"Hi again\\\" after asking me to respond with a single word 'Hi' in the first turn. Now they're greeting me again casually. This is a simple friendly exchange. I should respond naturally and warmly. There's no instruction constraining me now — the single word instruction was only for the first message.\\n\\nI'll respond with a friendly greeting, perhaps asking how I can help them.\",\"role\":\"assistant\"}}],\"created\":1797917516,\"id\":\"000000000000000000000000000003\",\"model\":\"z-ai/glm-5.3\",\"object\":\"chat.completion\",\"request_id\":\"000000000000000000000000000003\",\"usage\":{\"completion_tokens\":93,\"completion_tokens_details\":{\"reasoning_tokens\":82},\"prompt_tokens\":27,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":120},\"provider\":\"z-ai\"}",
+    "sha256": "651277b8726cc46fd693cf13ada389528663103cf4aa126feea871edcde74373",
+    "status": 200
+  },
+  "transport": "req"
+}

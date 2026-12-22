@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-22T05:31:52.103747Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1721
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hello! 👋 How are you doing today? Is there anything I can help you with?\",\"reasoning_content\":\"The user just said \\\"Hello world!\\\" - a classic greeting, often the first program people write when learning to code, but also just a friendly hello.\\n\\nThis is a simple, casual greeting. There's no complex question, no task, nothing to solve. The appropriate response is a warm, friendly greeting back. I shouldn't overload this with unnecessary information or turn it into a lecture about programming history unless they seem to be indicating something about programming.\\n\\n\\\"Hello world!\\\" could be:\\n1. Just a friendly greeting\\n2. A reference to the classic \\\"Hello, World!\\\" programming tradition\\n3. Someone testing that I work\\n\\nThe best response is short, warm, and inviting. I could acknowledge the programming reference lightly since \\\"Hello world!\\\" is so strongly associated with programming, but I shouldn't assume they're a programmer. A simple, friendly greeting that opens the door for conversation is best.\\n\\nFormat considerations: This should be very short - one or two sentences. No headers, no bullet points, no markdown. Just conversational text. Maybe a light touch of warmth or humor about the classic programming reference could be nice but shouldn't be forced.\",\"role\":\"assistant\"}}],\"created\":1797917512,\"id\":\"000000000000000000000000000001\",\"model\":\"z-ai/glm-5.3\",\"object\":\"chat.completion\",\"request_id\":\"000000000000000000000000000001\",\"usage\":{\"completion_tokens\":252,\"completion_tokens_details\":{\"reasoning_tokens\":232},\"prompt_tokens\":15,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":267},\"provider\":\"z-ai\"}",
+    "sha256": "e27cbb47471ee8f12c54d9c006e64395e19615eba9aebc5fa8b0217ca34b5af4",
+    "status": 200
+  },
+  "transport": "req"
+}
