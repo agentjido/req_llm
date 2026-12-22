@@ -90,11 +90,11 @@ defmodule ReqLLM.GenerationTest do
         |> Plug.Conn.put_resp_content_type("text/event-stream")
         |> Plug.Conn.send_chunked(200)
 
-      {:ok, conn} =
-        Plug.Conn.chunk(
-          conn,
-          ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":"Hello"}}]}\n\n)
-        )
+      conn =
+        Enum.reduce(Keyword.fetch!(opts, :events), conn, fn event, conn ->
+          {:ok, conn} = Plug.Conn.chunk(conn, "data: #{Jason.encode!(event)}\n\n")
+          conn
+        end)
 
       {:ok, conn} = Plug.Conn.chunk(conn, "data: [DONE]\n\n")
       conn
@@ -117,9 +117,6 @@ defmodule ReqLLM.GenerationTest do
   end
 
   defmodule CoerceObjectHTTP do
-  end
-
-  defmodule ObjectStreamHTTP do
   end
 
   defmodule SlowHTTP do
@@ -466,32 +463,23 @@ defmodule ReqLLM.GenerationTest do
   end
 
   describe "stream_text/3 core functionality" do
-    setup do
-      # Stub streaming response with SSE format
-      Req.Test.stub(ReqLLM.GenerationStreamTest, fn conn ->
-        sse_body =
-          ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":"Hello"}}]}\n\n) <>
-            ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"content":" world"}}]}\n\n) <>
-            "data: [DONE]\n\n"
-
-        conn
-        |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
-        |> Plug.Conn.send_resp(200, sse_body)
-      end)
-
-      :ok
-    end
-
     test "returns streaming response" do
+      port = start_stream_endpoint([text_event("Hello"), text_event(" world")])
+
       {:ok, response} =
         Generation.stream_text(
           @chat_model,
           "Tell me a story",
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationStreamTest}]
+          base_url: "http://127.0.0.1:#{port}/v1",
+          api_key: "test-key",
+          max_retries: 0
         )
 
       assert %StreamResponse{} = response
       assert is_function(response.stream)
+      assert {:ok, result} = StreamResponse.to_response(response)
+      assert Response.text(result) == "Hello world"
+      assert_receive {:captured_stream_request, _}
     end
 
     test "replays cached responses as a stream" do
@@ -854,27 +842,34 @@ defmodule ReqLLM.GenerationTest do
 
   describe "stream_object/4" do
     test "returns a streaming response for structured output" do
-      Req.Test.stub(ObjectStreamHTTP, fn conn ->
-        sse_body =
-          ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_123","type":"function","function":{"name":"structured_output","arguments":"{\\"name\\":\\"Ada\\"}"}}]},"finish_reason":null}]}\n\n) <>
-            ~s(data: {"id":"chatcmpl-123","choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\n) <>
-            "data: [DONE]\n\n"
+      call = %{
+        index: 0,
+        id: "call_123",
+        type: "function",
+        function: %{name: "structured_output", arguments: Jason.encode!(%{name: "Ada"})}
+      }
 
-        conn
-        |> Plug.Conn.put_resp_header("content-type", "text/event-stream")
-        |> Plug.Conn.send_resp(200, sse_body)
-      end)
+      port =
+        start_stream_endpoint([
+          %{choices: [%{delta: %{role: "assistant", tool_calls: [call]}, finish_reason: nil}]},
+          %{choices: [%{delta: %{}, finish_reason: "tool_calls"}]}
+        ])
 
       {:ok, response} =
         Generation.stream_object(
           @chat_model,
           "Return a person",
           [name: [type: :string, required: true]],
-          req_http_options: [plug: {Req.Test, ObjectStreamHTTP}]
+          base_url: "http://127.0.0.1:#{port}/v1",
+          api_key: "test-key",
+          max_retries: 0
         )
 
       assert %StreamResponse{} = response
       assert is_function(response.stream)
+      assert {:ok, result} = StreamResponse.to_response(response)
+      assert result.object == %{"name" => "Ada"}
+      assert_receive {:captured_stream_request, _}
     end
 
     test "returns an error for invalid model specs" do
@@ -1191,15 +1186,25 @@ defmodule ReqLLM.GenerationTest do
     end
   end
 
-  defp capture_stream_request_headers(opts) do
+  defp text_event(text) do
+    %{id: "chatcmpl-123", choices: [%{delta: %{content: text}}]}
+  end
+
+  defp start_stream_endpoint(events) do
     server =
       start_supervised!(
-        {Bandit, plug: {StreamCaptureEndpoint, owner: self()}, port: 0, ip: {127, 0, 0, 1}}
+        {Bandit,
+         plug: {StreamCaptureEndpoint, owner: self(), events: events}, port: 0, ip: {127, 0, 0, 1}}
       )
 
     {:ok, {_address, port}} = ThousandIsland.listener_info(server)
     on_exit(fn -> Finch.stop_pool(ReqLLM.Finch, "http://127.0.0.1:#{port}") end)
 
+    port
+  end
+
+  defp capture_stream_request_headers(opts) do
+    port = start_stream_endpoint([text_event("Hello")])
     redirect = fn request -> %{request | scheme: :http, host: "127.0.0.1", port: port} end
 
     assert {:ok, %StreamResponse{} = response} =
