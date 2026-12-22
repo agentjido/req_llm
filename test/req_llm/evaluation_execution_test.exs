@@ -27,16 +27,24 @@ defmodule ReqLLM.EvaluationExecutionTest do
     urgent: %{type: :boolean}
   }
 
-  setup do
+  # Restoring the full catalog after every case can exhaust BEAM literal memory.
+  # Each test installs a fresh, small catalog before it runs.
+  setup_all do
     snapshot = Store.snapshot()
     opts = Store.last_opts()
+
+    on_exit(fn ->
+      if snapshot, do: Store.put!(snapshot, opts), else: Store.clear!()
+    end)
+  end
+
+  setup do
     ReqLLM.Providers.register!(CustomProvider)
     ReqLLM.Providers.register!(GenericProvider)
 
     on_exit(fn ->
       ReqLLM.Providers.unregister(:custom_evaluator)
       ReqLLM.Providers.unregister(:generic_evaluator)
-      if snapshot, do: Store.put!(snapshot, opts), else: Store.clear!()
     end)
 
     providers =
