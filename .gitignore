@@ -47,3 +47,4 @@ playground_config.json
 
 # macOS
 .DS_Store
+/.agents/runs/
