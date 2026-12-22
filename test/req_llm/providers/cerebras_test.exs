@@ -133,6 +133,25 @@ defmodule ReqLLM.Providers.CerebrasTest do
       assert decoded["parallel_tool_calls"] == false
     end
 
+    test "preserves an explicit false value through Finch with flat and nested options" do
+      model = ReqLLM.model!("cerebras:gpt-oss-120b")
+      options = [parallel_tool_calls: false]
+
+      for opts <- [options, [provider_options: options]] do
+        assert {:ok, request} =
+                 Cerebras.attach_stream(
+                   model,
+                   context_fixture(),
+                   [api_key: "test-key"] ++ opts,
+                   ReqLLM.Finch
+                 )
+
+        body = request.body |> IO.iodata_to_binary() |> Jason.decode!()
+        assert body["stream"] == true
+        assert body["parallel_tool_calls"] == false
+      end
+    end
+
     test "accepts parallel_tool_calls in provider_options and encodes it" do
       {:ok, request} =
         Cerebras.prepare_request(:chat, "cerebras:gpt-oss-120b", "hi",

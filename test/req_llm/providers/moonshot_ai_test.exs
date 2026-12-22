@@ -290,6 +290,25 @@ defmodule ReqLLM.Providers.MoonshotAITest do
                "image_url"
     end
 
+    test "sends K2.6 thinking through Finch with flat and nested options" do
+      model = ReqLLM.model!("moonshotai:kimi-k2.6")
+      thinking = [thinking: %{type: :disabled}]
+
+      for opts <- [thinking, [provider_options: thinking]] do
+        assert {:ok, request} =
+                 MoonshotAI.attach_stream(
+                   model,
+                   context_fixture(),
+                   [api_key: "test-key"] ++ opts,
+                   ReqLLM.Finch
+                 )
+
+        body = request.body |> IO.iodata_to_binary() |> Jason.decode!()
+        assert body["stream"] == true
+        assert body["thinking"] == %{"type" => "disabled"}
+      end
+    end
+
     test "builds a streaming body with K3 constraints" do
       assert {:ok, finch_request} =
                MoonshotAI.attach_stream(
