@@ -20,6 +20,21 @@ defmodule ReqLLM.Streaming.WebSocketClient do
         stream_server_pid,
         _finch_name \\ ReqLLM.Finch
       ) do
+    start(provider_mod, model, context, opts, stream_server_pid, fn ->
+      Adapter.attach_websocket_stream(provider_mod, model, context, opts)
+    end)
+  end
+
+  @doc false
+  @spec start_planned_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword(), pid()) ::
+          {:ok, pid(), HTTPContext.t(), map()} | {:error, term()}
+  def start_planned_stream(plan, context, opts, stream_server_pid) do
+    start(plan.provider_module, plan.model, context, opts, stream_server_pid, fn ->
+      Adapter.attach_planned_websocket_stream(plan, context, opts)
+    end)
+  end
+
+  defp start(provider_mod, model, context, opts, stream_server_pid, attach) do
     case maybe_replay_fixture(model, opts) do
       {:fixture, fixture_path} ->
         Debug.dbug(
@@ -33,7 +48,7 @@ defmodule ReqLLM.Streaming.WebSocketClient do
         start_fixture_replay(fixture_path, stream_server_pid, model)
 
       :no_fixture ->
-        with {:ok, config} <- build_stream_request(provider_mod, model, context, opts),
+        with {:ok, config} <- build_stream_request(provider_mod, model, attach),
              {:ok, task_pid} <-
                start_streaming_task(config, stream_server_pid, provider_mod, model, context, opts) do
           {:ok, task_pid, config.http_context, config.canonical_json}
@@ -41,8 +56,8 @@ defmodule ReqLLM.Streaming.WebSocketClient do
     end
   end
 
-  defp build_stream_request(provider_mod, model, context, opts) do
-    case Adapter.attach_websocket_stream(provider_mod, model, context, opts) do
+  defp build_stream_request(provider_mod, model, attach) do
+    case attach.() do
       {:ok, config} ->
         http_context =
           Map.get_lazy(config, :http_context, fn ->

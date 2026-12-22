@@ -730,15 +730,11 @@ defmodule ReqLLM.StreamServer do
          opts,
          stream_server_pid
        ) do
-    finch_name = Keyword.get(opts, :finch_name, ReqLLM.Finch)
-
-    case ReqLLM.Streaming.WebSocketClient.start_stream(
-           plan.provider_module,
-           plan.model,
+    case ReqLLM.Streaming.WebSocketClient.start_planned_stream(
+           plan,
            context,
            opts,
-           stream_server_pid,
-           finch_name
+           stream_server_pid
          ) do
       {:ok, task_pid, http_context, canonical_json} ->
         {:ok, task_pid, nil, http_context, canonical_json}

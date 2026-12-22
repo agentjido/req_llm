@@ -39,6 +39,9 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
       )
     end
 
+    def attach_planned_websocket_stream(_plan, _context, _opts),
+      do: raise("unexpected planned callback")
+
     def attach_websocket_stream(model, context, opts) do
       result(
         opts,
@@ -191,6 +194,21 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
 
     assert Adapter.attach_websocket_stream(CustomProvider, model, context, opts) ===
              CustomProvider.attach_websocket_stream(model, context, opts)
+  end
+
+  test "planned WebSockets keep the optional v1 callback for external providers", %{
+    model: model,
+    context: context
+  } do
+    opts = [provider_options: [custom: make_ref()], temperature: 0.2, temperature: 0.9]
+
+    for provider <- [CustomProvider, MinimalProvider], operation <- [:chat, :object] do
+      {:ok, plan} =
+        ReqLLM.RequestPlan.from_resolved_stream(model, operation, provider, opts, :websocket)
+
+      assert Adapter.attach_planned_websocket_stream(plan, context, opts) ===
+               Adapter.attach_websocket_stream(provider, model, context, opts)
+    end
   end
 
   test "missing optional startup callbacks retain distinct detection behavior", %{

@@ -799,10 +799,20 @@ defmodule ReqLLM.Providers.Anthropic do
 
   @impl ReqLLM.Provider
   def attach_stream(model, context, opts, _finch_name) do
+    attach_messages_stream(nil, model, context, opts)
+  end
+
+  @doc false
+  @spec attach_planned_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+          {:ok, Finch.Request.t()} | {:error, term()}
+  def attach_planned_stream(plan, context, opts, _finch_name) do
+    attach_messages_stream(plan, plan.model, context, opts)
+  end
+
+  defp attach_messages_stream(plan, model, context, opts) do
     operation = opts[:operation] || :chat
 
-    with {:ok, plan} <-
-           ReqLLM.RequestPlan.build(model, operation, Keyword.put(opts, :stream, true)) do
+    with {:ok, plan} <- ReqLLM.RequestPlan.confirm_stream(plan, model, operation, opts) do
       translated_opts =
         ReqLLM.Provider.Options.process_stream!(
           __MODULE__,

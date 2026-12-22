@@ -7,7 +7,6 @@ defmodule ReqLLM.Provider.Adapter do
     {ReqLLM.Providers.Anthropic, :object},
     {ReqLLM.Providers.OpenAI, :object}
   ]
-  @planned_streams [{ReqLLM.Providers.OpenAI, :chat}]
 
   @provider_dispatch_operations ReqLLM.OperationDefinition.provider_dispatch_operations()
 
@@ -43,7 +42,7 @@ defmodule ReqLLM.Provider.Adapter do
   end
 
   @doc """
-  Prepares a buffered request plan. Only the exact provider module and operation
+  Prepares a request plan for a buffered call or stream setup. Only the exact provider module and operation
   pairs on the allowlist receive the plan itself, through their internal
   `prepare_planned_request/2`. Every other provider, including a replacement
   registered under a built-in provider ID or a module that defines a function of
@@ -106,7 +105,7 @@ defmodule ReqLLM.Provider.Adapter do
   @spec attach_planned_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword(), atom()) ::
           {:ok, Finch.Request.t()} | {:error, term()}
   def attach_planned_stream(plan, context, opts, finch_name) do
-    if {plan.provider_module, plan.operation} in @planned_streams do
+    if {plan.provider_module, plan.operation} in @planned_requests do
       plan.provider_module.attach_planned_stream(plan, context, opts, finch_name)
     else
       attach_stream(plan.provider_module, plan.model, context, opts, finch_name)
@@ -125,6 +124,18 @@ defmodule ReqLLM.Provider.Adapter do
       provider_module.attach_in_process_stream(model, context, opts)
     else
       {:error, {:missing_callback, :attach_in_process_stream, 3}}
+    end
+  end
+
+  @doc false
+  @spec attach_planned_websocket_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword()) ::
+          {:ok, map()} | {:error, term()} | false
+  def attach_planned_websocket_stream(plan, context, opts) do
+    if plan.provider_module == ReqLLM.Providers.OpenAI and plan.operation in [:chat, :object] and
+         function_exported?(plan.provider_module, :attach_websocket_stream, 3) do
+      plan.provider_module.attach_planned_websocket_stream(plan, context, opts)
+    else
+      attach_websocket_stream(plan.provider_module, plan.model, context, opts)
     end
   end
 

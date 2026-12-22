@@ -939,11 +939,11 @@ defmodule ReqLLM.Providers.OpenAI do
   @doc false
   @spec attach_planned_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword(), atom()) ::
           {:ok, Finch.Request.t()} | {:error, term()}
-  def attach_planned_stream(%{operation: :chat} = plan, context, opts, finch_name) do
+  def attach_planned_stream(%{operation: op} = plan, context, opts, finch_name)
+      when op in [:chat, :object] do
     if (opts[:operation] || :chat) == plan.operation do
-      with {:ok, model} <- ReqLLM.model(plan.model),
-           {:ok, confirmed} <-
-             ReqLLM.RequestPlan.build_resolved(plan, model, Keyword.put(opts, :stream, true)) do
+      with {:ok, confirmed} <-
+             ReqLLM.RequestPlan.confirm_stream(plan, plan.model, plan.operation, opts) do
         attach_confirmed_stream(confirmed, plan.model, context, opts, finch_name)
       end
     else
@@ -993,10 +993,21 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   def attach_websocket_stream(model, context, opts) do
-    operation = opts[:operation] || :chat
-    plan_opts = opts |> Keyword.put(:stream, true) |> Keyword.put(:stream_transport, :websocket)
+    attach_responses_stream(nil, model, context, opts)
+  end
 
-    case ReqLLM.RequestPlan.build(model, operation, plan_opts) do
+  @doc false
+  @spec attach_planned_websocket_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword()) ::
+          {:ok, map()} | {:error, term()}
+  def attach_planned_websocket_stream(plan, context, opts) do
+    attach_responses_stream(plan, plan.model, context, opts)
+  end
+
+  defp attach_responses_stream(plan, model, context, opts) do
+    operation = opts[:operation] || :chat
+    plan_opts = Keyword.put(opts, :stream_transport, :websocket)
+
+    case ReqLLM.RequestPlan.confirm_stream(plan, model, operation, plan_opts) do
       {:ok, plan} ->
         if function_exported?(plan.api_module, :attach_websocket_stream, 3) do
           case Function.capture(plan.api_module, :attach_websocket_stream, 3).(

@@ -108,6 +108,19 @@ defmodule ReqLLM.RequestPlan do
     end
   end
 
+  @doc false
+  @spec confirm_stream(t() | nil, LLMDB.Model.t(), atom(), keyword()) ::
+          {:ok, t()} | {:error, term()}
+  def confirm_stream(%__MODULE__{operation: operation} = plan, model, operation, opts) do
+    with {:ok, resolved} <- ReqLLM.model(model) do
+      build_resolved(plan, resolved, Keyword.put(opts, :stream, true))
+    end
+  end
+
+  def confirm_stream(_plan, model, operation, opts) do
+    build(model, operation, Keyword.put(opts, :stream, true))
+  end
+
   defp build_plan(model, operation, opts, input_warnings, plan) do
     with :ok <- validate_execution(model, operation),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
