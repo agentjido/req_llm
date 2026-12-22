@@ -1,8 +1,8 @@
 defmodule ReqLLM.Provider.Options.Defaults do
   @moduledoc false
 
-  alias ReqLLM.Provider.Options
   alias ReqLLM.Provider.Options.Namespace
+  alias ReqLLM.Provider.Options.Precedence
 
   @spec merge(module(), atom(), LLMDB.Model.t(), keyword()) ::
           {:ok, keyword(), [String.t()]} | {:error, Exception.t()}
@@ -18,35 +18,39 @@ defmodule ReqLLM.Provider.Options.Defaults do
   end
 
   defp merge_layers(layers, provider_mod, operation, model, opts) do
+    schema_keys = Precedence.schema_keys(provider_mod)
+
     with {:ok, defaults, warnings} <-
            Enum.reduce_while(layers, {:ok, [], []}, fn layer, {:ok, acc, warnings} ->
-             case normalize_layer(layer, provider_mod, operation, model, opts) do
+             case normalize_layer(layer, provider_mod, operation, model, opts, schema_keys) do
                {:ok, values, more_warnings} ->
-                 {:cont, {:ok, Keyword.merge(acc, values), warnings ++ more_warnings}}
+                 {:cont, {:ok, Precedence.merge(acc, values), warnings ++ more_warnings}}
 
                {:error, _} = error ->
                  {:halt, error}
              end
            end),
-         {:ok, explicit} <- Options.normalize_flat_provider_options(provider_mod, opts),
+         {:ok, explicit} <- Precedence.normalize_flat(provider_mod, opts, schema_keys),
          {:ok, explicit_values} <- provider_values(explicit) do
       defaults = Keyword.drop(defaults, Keyword.keys(explicit))
-      values = Keyword.merge(defaults, explicit_values)
+      values = Precedence.merge(defaults, explicit_values)
       {:ok, Keyword.put(explicit, :provider_options, values), warnings}
     end
   end
 
-  defp normalize_layer(nil, _provider_mod, _operation, _model, _opts), do: {:ok, [], []}
+  defp normalize_layer(nil, _provider_mod, _operation, _model, _opts, _schema_keys),
+    do: {:ok, [], []}
 
-  defp normalize_layer(layer, provider_mod, operation, model, opts) do
+  defp normalize_layer(layer, provider_mod, operation, model, opts, schema_keys) do
     with {:ok, normalized, warnings} <-
            Namespace.normalize_explicit(
              provider_mod,
              operation,
              model,
-             Keyword.put(opts, :provider_options, layer)
+             Keyword.put(opts, :provider_options, layer),
+             schema_keys
            ),
-         {:ok, normalized} <- Options.normalize_flat_provider_options(provider_mod, normalized),
+         {:ok, normalized} <- Precedence.normalize_flat(provider_mod, normalized, schema_keys),
          {:ok, values} <- provider_values(normalized) do
       {:ok, values, warnings}
     end

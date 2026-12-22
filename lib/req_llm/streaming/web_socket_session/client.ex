@@ -96,8 +96,15 @@ defmodule ReqLLM.Streaming.WebSocketSession.Client do
   @impl true
   def handle_connect(_conn, state) do
     send(state.owner, {:web_socket_session, self(), :connected})
-    {:ok, state}
+    {:ok, monitor_owner(state)}
   end
+
+  @impl true
+  def handle_info({:DOWN, ref, :process, _owner, _reason}, %{owner_ref: ref} = state) do
+    {:close, state}
+  end
+
+  def handle_info(message, state), do: super(message, state)
 
   @impl true
   def handle_frame(frame, state) do
@@ -123,4 +130,7 @@ defmodule ReqLLM.Streaming.WebSocketSession.Client do
   def handle_cast(:close, state) do
     {:close, state}
   end
+
+  defp monitor_owner(%{owner_ref: _ref} = state), do: state
+  defp monitor_owner(state), do: Map.put(state, :owner_ref, Process.monitor(state.owner))
 end
