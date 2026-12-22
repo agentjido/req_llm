@@ -143,6 +143,69 @@ defmodule ReqLLM.OpenTelemetry.StorageTest do
     assert OpenTelemetry.prune_stale_spans("other-handler", 0) == 1
   end
 
+  test "pattern-shaped IDs attach and detach independently of other listeners" do
+    listener = {:nested, make_ref()}
+    :ok = OpenTelemetry.attach(listener, adapter: Adapter, test_pid: self())
+    on_exit(fn -> OpenTelemetry.detach(listener) end)
+
+    event = [:req_llm, :request, :start]
+    assert Enum.any?(:telemetry.list_handlers(event), &(&1.id == listener))
+
+    for id <- [:_, :"$1", {:nested, :_}, [:nested, :"$2"], [:nested | :_], %{key: :_}] do
+      assert :ok = OpenTelemetry.attach(id, adapter: Adapter, test_pid: self())
+      on_exit(fn -> OpenTelemetry.detach(id) end)
+      assert {:error, :already_exists} = OpenTelemetry.attach(id, adapter: Adapter)
+
+      :telemetry.execute(event, %{}, %{request_id: "pattern-id"})
+      assert OpenTelemetry.prune_stale_spans(id, 0) == 1
+      assert OpenTelemetry.prune_stale_spans(listener, 0) == 1
+      assert :ok = OpenTelemetry.detach(id)
+
+      :telemetry.execute(event, %{}, %{request_id: "after-detach"})
+      assert OpenTelemetry.prune_stale_spans(id, 0) == 0
+      assert OpenTelemetry.prune_stale_spans(listener, 0) == 1
+    end
+  end
+
+  test "overlapping map IDs and a registration key used as an ID remain distinct" do
+    event = [:req_llm, :request, :start]
+    id = %{name: :probe, index: 1}
+    assert :ok = OpenTelemetry.attach(id, adapter: Adapter, test_pid: self())
+    on_exit(fn -> OpenTelemetry.detach(id) end)
+
+    handler =
+      Enum.find(:telemetry.list_handlers(event), fn handler ->
+        is_list(handler.config) and handler.config[:handler_id] == id
+      end)
+
+    assert handler.id != id
+
+    for other <- [%{name: :probe}, handler.id] do
+      assert :ok = OpenTelemetry.attach(other, adapter: Adapter, test_pid: self())
+      on_exit(fn -> OpenTelemetry.detach(other) end)
+      :telemetry.execute(event, %{}, %{request_id: "map-ids"})
+      assert OpenTelemetry.prune_stale_spans(other, 0) == 1
+      assert :ok = OpenTelemetry.detach(other)
+      assert OpenTelemetry.prune_stale_spans(id, 0) == 1
+    end
+
+    :telemetry.execute(event, %{}, %{request_id: "retained"})
+    assert OpenTelemetry.prune_stale_spans(id, 0) == 1
+  end
+
+  test "detaching an absent wildcard cannot remove an unrelated telemetry handler" do
+    event = [:req_llm, :test, :listener]
+    listener = make_ref()
+    :ok = :telemetry.attach(listener, event, &__MODULE__.notify/4, self())
+    on_exit(fn -> :telemetry.detach(listener) end)
+
+    assert :ok = OpenTelemetry.detach(:_)
+    :telemetry.execute(event, %{}, %{})
+    assert_received :notified
+  end
+
+  def notify(_event, _measurements, _metadata, pid), do: send(pid, :notified)
+
   test "ready ETS tables do not require a call to the storage owner" do
     id = "storage-table-hot-path"
     :ok = OpenTelemetry.attach(id, adapter: Adapter, test_pid: self())

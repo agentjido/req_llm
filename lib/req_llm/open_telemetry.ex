@@ -431,6 +431,11 @@ defmodule ReqLLM.OpenTelemetry do
   Content capture additionally requires `telemetry: [payloads: :raw]` on the
   call so the request/response payloads are available to map.
 
+  Use the same handler ID with `detach/1` and `prune_stale_spans/2`. The
+  telemetry registry treats some IDs as ETS patterns. ReqLLM gives those IDs
+  a private registration key so that a wildcard such as `:_` cannot match
+  another listener. The adapter and span storage keep the original ID.
+
   In-flight spans are tracked in a named ETS table keyed by handler id and
   request id. If a `:start` event is observed but no `:stop`/`:exception`
   follows (e.g. the calling process crashed before emission), the entry stays
@@ -443,7 +448,7 @@ defmodule ReqLLM.OpenTelemetry do
       ensure_span_table()
 
       :telemetry.attach_many(
-        handler_id,
+        registration_key(handler_id),
         @events,
         &__MODULE__.handle_event/4,
         config(handler_id, opts)
@@ -459,7 +464,7 @@ defmodule ReqLLM.OpenTelemetry do
   @spec detach(term()) :: :ok
   def detach(handler_id \\ @default_handler_id) do
     ensure_span_table()
-    :telemetry.detach(handler_id)
+    :telemetry.detach(registration_key(handler_id))
     delete_spans(handler_id)
     :ok
   end
@@ -545,6 +550,21 @@ defmodule ReqLLM.OpenTelemetry do
 
     :ok
   end
+
+  defp registration_key(id) do
+    if match?({__MODULE__, :handler, _}, id) or ets_pattern?(id) do
+      {__MODULE__, :handler, :erlang.term_to_binary(id, [:deterministic])}
+    else
+      id
+    end
+  end
+
+  defp ets_pattern?(:_), do: true
+  defp ets_pattern?(id) when is_atom(id), do: Regex.match?(~r/^\$[0-9]+\z/, Atom.to_string(id))
+  defp ets_pattern?(id) when is_map(id), do: true
+  defp ets_pattern?(id) when is_tuple(id), do: id |> Tuple.to_list() |> Enum.any?(&ets_pattern?/1)
+  defp ets_pattern?([head | tail]), do: ets_pattern?(head) or ets_pattern?(tail)
+  defp ets_pattern?(_id), do: false
 
   defp config(handler_id, opts) do
     adapter = Keyword.get(opts, :adapter, @default_adapter)
