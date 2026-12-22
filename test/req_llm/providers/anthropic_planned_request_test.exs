@@ -4,6 +4,7 @@ defmodule ReqLLM.Providers.AnthropicPlannedRequestTest do
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.RequestPlan
   alias ReqLLM.Runtime
+  alias ReqLLM.Test.CallTrace
 
   defmodule DelegatingAnthropic do
     def prepare_request(operation, model, input, opts),
@@ -101,6 +102,37 @@ defmodule ReqLLM.Providers.AnthropicPlannedRequestTest do
     assert comparable(delegated) == comparable(v1)
   end
 
+  test "generate_text hands its plan to Anthropic without building a second plan" do
+    Req.Test.stub(__MODULE__, &stub_message/1)
+
+    {_result, calls} =
+      CallTrace.calls(
+        [
+          {RequestPlan, :build, 3},
+          {RequestPlan, :build_resolved, 3},
+          {Anthropic, :prepare_planned_request, 2},
+          {Anthropic, :prepare_request, 4}
+        ],
+        fn ->
+          assert {:ok, response} =
+                   ReqLLM.generate_text("anthropic:claude-sonnet-4-5", "Hello",
+                     api_key: "test-key",
+                     req_http_options: [plug: {Req.Test, __MODULE__}]
+                   )
+
+          assert ReqLLM.Response.text(response) == "Hi there"
+        end
+      )
+
+    assert [[%RequestPlan{operation: :chat, provider_module: Anthropic}, _input]] =
+             CallTrace.calls_to(calls, Anthropic, :prepare_planned_request)
+
+    assert CallTrace.calls_to(calls, Anthropic, :prepare_request) == []
+    assert CallTrace.calls_to(calls, RequestPlan, :build) == []
+    assert [[_plan, _model, _opts]] = CallTrace.calls_to(calls, RequestPlan, :build_resolved)
+    assert_received {:wire, %{"messages" => [%{"role" => "user"}]}}
+  end
+
   describe "a provider registered as :anthropic" do
     setup do
       on_exit(fn -> ReqLLM.Providers.register(Anthropic) end)
@@ -133,6 +165,21 @@ defmodule ReqLLM.Providers.AnthropicPlannedRequestTest do
       assert planned == v1
       assert {:error, %ReqLLM.Error.Invalid.Parameter{}} = planned
     end
+  end
+
+  defp stub_message(conn) do
+    {:ok, raw, conn} = Plug.Conn.read_body(conn)
+    send(self(), {:wire, Jason.decode!(raw)})
+
+    Req.Test.json(conn, %{
+      "id" => "msg_1",
+      "type" => "message",
+      "role" => "assistant",
+      "model" => "claude-sonnet-4-5",
+      "content" => [%{"type" => "text", "text" => "Hi there"}],
+      "stop_reason" => "end_turn",
+      "usage" => %{"input_tokens" => 5, "output_tokens" => 3}
+    })
   end
 
   defp comparable(%Req.Request{} = request) do

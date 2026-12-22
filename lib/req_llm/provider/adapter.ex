@@ -3,8 +3,11 @@ defmodule ReqLLM.Provider.Adapter do
 
   @planned_requests [
     {ReqLLM.Providers.OpenAI, :chat},
-    {ReqLLM.Providers.Anthropic, :chat}
+    {ReqLLM.Providers.Anthropic, :chat},
+    {ReqLLM.Providers.Anthropic, :object},
+    {ReqLLM.Providers.OpenAI, :object}
   ]
+  @planned_streams [{ReqLLM.Providers.OpenAI, :chat}]
 
   @provider_dispatch_operations ReqLLM.OperationDefinition.provider_dispatch_operations()
 
@@ -90,6 +93,24 @@ defmodule ReqLLM.Provider.Adapter do
           {:ok, Finch.Request.t()} | {:error, term()}
   def attach_stream(provider_module, model, context, opts, finch_name) do
     provider_module.attach_stream(model, context, opts, finch_name)
+  end
+
+  @doc """
+  Builds the Finch request for a planned HTTP stream. Only the exact provider
+  module and operation pairs on the allowlist receive the plan itself, through
+  their internal `attach_planned_stream/4`. Every other provider, including a
+  replacement registered under a built-in provider ID or a module that defines a
+  function of the same name, receives `attach_stream/4` with the plan's model and
+  the given context, options, and Finch name unchanged.
+  """
+  @spec attach_planned_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+          {:ok, Finch.Request.t()} | {:error, term()}
+  def attach_planned_stream(plan, context, opts, finch_name) do
+    if {plan.provider_module, plan.operation} in @planned_streams do
+      plan.provider_module.attach_planned_stream(plan, context, opts, finch_name)
+    else
+      attach_stream(plan.provider_module, plan.model, context, opts, finch_name)
+    end
   end
 
   @doc """

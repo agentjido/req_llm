@@ -75,6 +75,21 @@ defmodule ReqLLM.Streaming.FinchClient do
         stream_server_pid,
         finch_name \\ ReqLLM.Finch
       ) do
+    start(model, opts, stream_server_pid, finch_name, fn ->
+      build_stream_request(provider_mod, model, context, opts, finch_name)
+    end)
+  end
+
+  @doc false
+  @spec start_planned_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword(), pid(), atom()) ::
+          {:ok, pid(), HTTPContext.t(), any()} | {:error, term()}
+  def start_planned_stream(plan, context, opts, stream_server_pid, finch_name) do
+    start(plan.model, opts, stream_server_pid, finch_name, fn ->
+      build_planned_stream_request(plan, context, opts, finch_name)
+    end)
+  end
+
+  defp start(model, opts, stream_server_pid, finch_name, build) do
     case maybe_replay_fixture(model, opts) do
       {:fixture, fixture_path} ->
         Debug.dbug(
@@ -85,13 +100,10 @@ defmodule ReqLLM.Streaming.FinchClient do
           component: :streaming
         )
 
-        start_fixture_replay(fixture_path, stream_server_pid, model, fn ->
-          build_stream_request(provider_mod, model, context, opts, finch_name)
-        end)
+        start_fixture_replay(fixture_path, stream_server_pid, model, build)
 
       :no_fixture ->
-        with {:ok, finch_request, http_context, canonical_json} <-
-               build_stream_request(provider_mod, model, context, opts, finch_name),
+        with {:ok, finch_request, http_context, canonical_json} <- build.(),
              {:ok, task_pid} <-
                start_streaming_task(
                  finch_request,
@@ -108,10 +120,21 @@ defmodule ReqLLM.Streaming.FinchClient do
 
   @doc false
   def build_stream_request(provider_mod, model, context, opts, finch_name) do
+    build_request(opts, finch_name, fn ->
+      Adapter.attach_stream(provider_mod, model, context, opts, finch_name)
+    end)
+  end
+
+  defp build_planned_stream_request(plan, context, opts, finch_name) do
+    build_request(opts, finch_name, fn ->
+      Adapter.attach_planned_stream(plan, context, opts, finch_name)
+    end)
+  end
+
+  defp build_request(opts, finch_name, attach) do
     alias ReqLLM.Streaming.Fixtures
 
-    with {:ok, finch_request} <-
-           Adapter.attach_stream(provider_mod, model, context, opts, finch_name),
+    with {:ok, finch_request} <- attach.(),
          finch_request <- transform_request(finch_request, opts),
          finch_request <- configure_connection_pool(finch_request, opts, finch_name),
          :ok <- validate_http2_body_size(finch_request, finch_name) do
