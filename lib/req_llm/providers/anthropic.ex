@@ -313,7 +313,7 @@ defmodule ReqLLM.Providers.Anthropic do
           Keyword.take(processed_opts, req_keys) ++ [model: get_api_model_id(model)]
         )
         |> attach(model, processed_opts)
-        |> Req.Request.put_private(:req_llm_request_plan, request_plan_metadata(plan))
+        |> Req.Request.put_private(:req_llm_request_plan, ReqLLM.RequestPlan.metadata(plan))
 
       {:ok, request}
     end
@@ -872,7 +872,7 @@ defmodule ReqLLM.Providers.Anthropic do
       finch_request =
         :post
         |> Finch.build(url, all_headers, encoded)
-        |> Finch.Request.put_private(:req_llm_request_plan, request_plan_metadata(plan))
+        |> Finch.Request.put_private(:req_llm_request_plan, ReqLLM.RequestPlan.metadata(plan))
 
       {:ok, finch_request}
     end
@@ -904,23 +904,15 @@ defmodule ReqLLM.Providers.Anthropic do
     ReqLLM.Providers.Anthropic.Response.flush_stream_state(model, state)
   end
 
-  defp request_plan_metadata(plan) do
-    Map.take(plan, [
-      :operation,
-      :provider,
-      :surface,
-      :transport,
-      :provider_module,
-      :api_module,
-      :warnings
-    ])
-  end
+  @doc false
+  @spec path() :: String.t()
+  def path, do: "/v1/messages"
 
   defp request_path(%ReqLLM.RequestPlan{
          surface: :anthropic_messages,
          api_module: __MODULE__
        }),
-       do: "/v1/messages"
+       do: path()
 
   defp request_path(%ReqLLM.RequestPlan{model: model}) do
     raise ReqLLM.Error.Invalid.Provider.exception(provider: model.provider)

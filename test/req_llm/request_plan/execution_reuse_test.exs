@@ -27,6 +27,25 @@ defmodule ReqLLM.RequestPlan.ExecutionReuseTest do
     assert {:ok, %{surface: :openai_responses}} = RequestPlan.build_resolved(plan, changed, [])
   end
 
+  test "preserves an inferred route warning without inferring the same surface twice" do
+    for id <- ["gpt-5", "custom-chat"] do
+      model = %LLMDB.Model{provider: :openai, id: id}
+      {:ok, plan} = RequestPlan.from_resolved(model, :chat, Providers.OpenAI, [], :req)
+      assert [_] = plan.warnings
+
+      {result, calls} =
+        CallTrace.calls(
+          [{RequestPlan, :openai_surface, 1}],
+          fn -> RequestPlan.build_resolved(plan, model, []) end
+        )
+
+      assert result == {:ok, plan}
+      assert calls == []
+      changed = %{model | provider_model_id: "gpt-5"}
+      assert {:ok, %{surface: :openai_responses}} = RequestPlan.build_resolved(plan, changed, [])
+    end
+  end
+
   for {provider, spec, operation, scenario} <- [
         {:openai, "openai:gpt-6-luna", :object, :object_streaming},
         {:anthropic, "anthropic:claude-haiku-4-5-20251001", :object, :object_streaming},

@@ -3,6 +3,9 @@ defmodule ReqLLM.RequestPlan do
 
   alias ReqLLM.Error.Invalid.Parameter
 
+  @responses_inference "Inferred OpenAI Responses because model wire metadata is absent"
+  @chat_inference "Defaulted to OpenAI Chat Completions because model wire metadata is absent"
+
   @enforce_keys [
     :model,
     :operation,
@@ -135,29 +138,20 @@ defmodule ReqLLM.RequestPlan do
            confirmed_surface(plan, model, provider_module),
          {:ok, transport, transport_warnings} <-
            resolve_transport(surface, normalized_opts) do
-      {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: transport,
-         options: if(plan, do: plan.options, else: canonicalize(normalized_opts)),
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: input_warnings ++ namespace_warnings ++ surface_warnings ++ transport_warnings
-       }}
+      options = if plan, do: plan.options, else: canonicalize(normalized_opts)
+      warnings = input_warnings ++ namespace_warnings ++ surface_warnings ++ transport_warnings
+      new(model, operation, provider_module, options, transport, {surface, api_module, warnings})
     end
   end
 
   defp confirmed_surface(
-         %__MODULE__{provider_module: provider, warnings: [], surface: surface} = plan,
+         %__MODULE__{provider_module: provider, warnings: warnings, surface: surface} = plan,
          model,
          provider
        )
-       when surface != :provider do
+       when surface != :provider and warnings in [[], [@responses_inference], [@chat_inference]] do
     if route_identity(plan.model) == route_identity(model) do
-      {:ok, surface, plan.api_module, []}
+      {:ok, surface, plan.api_module, warnings}
     else
       resolve_surface(model, provider)
     end
@@ -197,18 +191,7 @@ defmodule ReqLLM.RequestPlan do
          {:ok, surface, api_module, warnings} <-
            resolve_operation_surface(model, operation, provider_module),
          :ok <- validate_resolved_surface_transport(surface, transport) do
-      {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: transport,
-         options: opts,
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: warnings
-       }}
+      new(model, operation, provider_module, opts, transport, {surface, api_module, warnings})
     end
   end
 
@@ -230,22 +213,38 @@ defmodule ReqLLM.RequestPlan do
   def from_resolved_stream(%LLMDB.Model{} = model, operation, provider_module, opts, transport) do
     with :ok <- validate_options(opts),
          :ok <- validate_resolved_transport(transport) do
-      {surface, api_module, warnings} =
-        stream_surface(model, operation, provider_module)
-
-      {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: transport,
-         options: opts,
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: warnings
-       }}
+      route = stream_surface(model, operation, provider_module)
+      new(model, operation, provider_module, opts, transport, route)
     end
+  end
+
+  defp new(model, operation, provider_module, opts, transport, {surface, api_module, warnings}) do
+    {:ok,
+     %__MODULE__{
+       model: model,
+       operation: operation,
+       provider: model.provider,
+       surface: surface,
+       transport: transport,
+       options: opts,
+       provider_module: provider_module,
+       api_module: api_module,
+       warnings: warnings
+     }}
+  end
+
+  @doc false
+  @spec metadata(t()) :: map()
+  def metadata(%__MODULE__{} = plan) do
+    Map.take(plan, [
+      :operation,
+      :provider,
+      :surface,
+      :transport,
+      :provider_module,
+      :api_module,
+      :warnings
+    ])
   end
 
   @doc false
@@ -382,11 +381,9 @@ defmodule ReqLLM.RequestPlan do
     model_id = model.provider_model_id || model.id
 
     if ReqLLM.Providers.OpenAI.AdapterHelpers.responses_model?(model_id) do
-      {:ok, :openai_responses, ReqLLM.Providers.OpenAI.ResponsesAPI,
-       ["Inferred OpenAI Responses because model wire metadata is absent"]}
+      {:ok, :openai_responses, ReqLLM.Providers.OpenAI.ResponsesAPI, [@responses_inference]}
     else
-      {:ok, :openai_chat_completions, ReqLLM.Providers.OpenAI.ChatAPI,
-       ["Defaulted to OpenAI Chat Completions because model wire metadata is absent"]}
+      {:ok, :openai_chat_completions, ReqLLM.Providers.OpenAI.ChatAPI, [@chat_inference]}
     end
   end
 

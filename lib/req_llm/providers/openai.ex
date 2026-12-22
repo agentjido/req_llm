@@ -376,18 +376,6 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp request_plan_metadata(plan) do
-    Map.take(plan, [
-      :operation,
-      :provider,
-      :surface,
-      :transport,
-      :provider_module,
-      :api_module,
-      :warnings
-    ])
-  end
-
   defp get_timeout_for_operation(:image, opts) do
     Keyword.get(
       opts,
@@ -758,7 +746,7 @@ defmodule ReqLLM.Providers.OpenAI do
             ]
         )
         |> attach.(model, processed_opts)
-        |> Req.Request.put_private(:req_llm_request_plan, request_plan_metadata(plan))
+        |> Req.Request.put_private(:req_llm_request_plan, ReqLLM.RequestPlan.metadata(plan))
 
       {:ok, request}
     end
@@ -984,7 +972,7 @@ defmodule ReqLLM.Providers.OpenAI do
          Finch.Request.put_private(
            request,
            :req_llm_request_plan,
-           request_plan_metadata(plan)
+           ReqLLM.RequestPlan.metadata(plan)
          )}
 
       result ->
@@ -1015,8 +1003,11 @@ defmodule ReqLLM.Providers.OpenAI do
                  context,
                  opts
                ) do
-            {:ok, config} -> {:ok, Map.put(config, :request_plan, request_plan_metadata(plan))}
-            result -> result
+            {:ok, config} ->
+              {:ok, Map.put(config, :request_plan, ReqLLM.RequestPlan.metadata(plan))}
+
+            result ->
+              result
           end
         else
           websocket_surface_error(model, plan.api_module)

@@ -32,19 +32,40 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
           extra: %{wire: %{protocol: @protocol}}
         })
 
-      assert RequestPlan.build(model, @operation, stream: @stream) ==
-               {:ok,
-                %RequestPlan{
-                  model: model,
-                  operation: @operation,
-                  provider: @provider,
-                  surface: @surface,
-                  transport: @transport,
-                  options: [stream: @stream],
-                  provider_module: @provider_module,
-                  api_module: @api_module,
-                  warnings: []
-                }}
+      assert {:ok, selected} = RequestPlan.build(model, @operation, stream: @stream)
+
+      assert selected == %RequestPlan{
+               model: model,
+               operation: @operation,
+               provider: @provider,
+               surface: @surface,
+               transport: @transport,
+               options: [stream: @stream],
+               provider_module: @provider_module,
+               api_module: @api_module,
+               warnings: []
+             }
+
+      assert RequestPlan.from_resolved(
+               model,
+               @operation,
+               @provider_module,
+               [stream: @stream],
+               @transport
+             ) == {:ok, selected}
+
+      if @stream do
+        assert RequestPlan.from_stream(model, @operation, @provider_module, stream: true) ==
+                 {:ok, selected}
+
+        assert RequestPlan.from_resolved_stream(
+                 model,
+                 @operation,
+                 @provider_module,
+                 [stream: true],
+                 @transport
+               ) == {:ok, selected}
+      end
 
       assert ReqLLM.plan(model, @operation, stream: @stream) ==
                {:ok,
