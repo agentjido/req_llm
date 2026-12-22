@@ -143,6 +143,8 @@ check "verify fails on unsafe fixture settings" test "$RC" -eq 1
 check "unsafe settings stop before Mix" test "$(mix_calls)" -eq 0
 check "unsafe run is saved as failed" test "$(json_get "$(latest)/summary.json" status)" = failed
 check "tests after a failed preflight are not_run" test "$(json_get "$(latest)/summary.json" steps.1.status)" = not_run
+run env REQ_LLM_FIXTURES_MODE=record .agents/verify --quick --seed 42
+check "a run stopped by preflight keeps the requested seed" test "$(json_get "$(latest)/summary.json" seed)" = 42
 
 mv deps/jason deps/jason.off
 run .agents/preflight
@@ -286,6 +288,22 @@ run .agents/summarize --json "$FAIL_RUN"
 check "a stale failed run keeps exit 1" test "$RC" -eq 1
 check "a stale failed run is marked stale" test "$(json_get <(echo "$OUT") stale)" = true
 rm new_source.ex
+
+mkdir -p "$WORK/outside" "$WORK/elsewhere"
+echo one >"$WORK/outside/file"
+ln -s "$WORK/outside" linked_dir
+run .agents/verify --quick
+LINK_RUN=$(latest)
+check "an untracked directory symlink is hashed without errors" bash -c '! grep -q "Is a directory" <<<"$1"' _ "$OUT"
+run .agents/summarize "$LINK_RUN"
+check "a pass with an untracked directory symlink is current" test "$RC" -eq 0
+echo two >"$WORK/outside/file"
+run .agents/summarize "$LINK_RUN"
+check "files behind a symlink out of the checkout are not read" test "$RC" -eq 0
+ln -sfn "$WORK/elsewhere" linked_dir
+run .agents/summarize "$LINK_RUN"
+check "a retargeted untracked symlink makes a pass stale" test "$RC" -eq 3
+rm linked_dir
 
 run .agents/resume
 check "resume matches after a passing preflight" grep -q "match the last passing preflight" <<<"$OUT"
