@@ -1,21 +1,14 @@
 defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   @moduledoc false
 
+  alias ReqLLM.Providers.OpenAI.ResponsesAPI.ItemTypes
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ToolEncoder
 
-  @tool_call_atom_keys %{
-    "web_search_call" => :web_search_call,
-    "web_search_preview_call" => :web_search_preview_call,
-    "file_search_call" => :file_search_call,
-    "mcp_call" => :mcp_call,
-    "x_search_call" => :x_search_call
-  }
-  @assistant_phases ["commentary", "final_answer"]
+  @tool_call_atom_keys ItemTypes.tool_call_atom_keys()
+  @assistant_phases ItemTypes.assistant_phases()
   @message_text_types ["output_text", "text", "refusal"]
-  @tool_search_item_types ["tool_search_call", "tool_search_output"]
-  @timing_item_types ~w(reasoning_deadline current_time_reminder clock_call clock_call_output)
-  @full_replay_item_types ["compaction" | @timing_item_types]
-  @replayed_item_types @full_replay_item_types ++ @tool_search_item_types
+  @full_replay_item_types ItemTypes.full_replay_item_types()
+  @replayed_item_types ItemTypes.replayed_item_types()
   @summary_part_separator "\n\n"
 
   defp maybe_put_summary_parts(provider_data, parts) when is_list(parts) and parts != [],

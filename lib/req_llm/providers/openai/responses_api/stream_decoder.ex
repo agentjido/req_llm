@@ -3,26 +3,18 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
 
   alias ReqLLM.Providers.OpenAI.PersistentReasoning
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
+  alias ReqLLM.Providers.OpenAI.ResponsesAPI.ItemTypes
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ToolEncoder
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.Usage
 
   require ReqLLM.Debug, as: Debug
 
-  @tool_call_atom_keys %{
-    "web_search_call" => :web_search_call,
-    "web_search_preview_call" => :web_search_preview_call,
-    "file_search_call" => :file_search_call,
-    "mcp_call" => :mcp_call,
-    "x_search_call" => :x_search_call
-  }
+  @tool_call_atom_keys ItemTypes.tool_call_atom_keys()
   @tool_call_item_reserved_keys ["id", "call_id", "type", "status", :id, :call_id, :type, :status]
-  @assistant_phases ["commentary", "final_answer"]
+  @assistant_phases ItemTypes.assistant_phases()
   @text_delta_events ["response.output_text.delta", "response.refusal.delta"]
-  @tool_search_item_types ["tool_search_call", "tool_search_output"]
-  @timing_item_types ~w(reasoning_deadline current_time_reminder clock_call clock_call_output)
-  @full_replay_item_types ["compaction" | @timing_item_types]
-  @replayed_item_types @full_replay_item_types ++ @tool_search_item_types
+  @replayed_item_types ItemTypes.replayed_item_types()
 
   def decode_single_stream_event(%{data: "[DONE]"}, _model, _state) do
     [ReqLLM.StreamChunk.meta(%{terminal?: true})]

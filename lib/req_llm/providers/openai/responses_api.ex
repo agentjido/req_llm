@@ -82,6 +82,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
 
   alias ReqLLM.Providers.OpenAI.PersistentReasoning
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.InputEncoder
+  alias ReqLLM.Providers.OpenAI.ResponsesAPI.ItemTypes
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ToolEncoder
@@ -91,7 +92,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
 
   @reasoning_encrypted_content_include ["reasoning.encrypted_content"]
   @responses_item_providers [:openai, :openai_codex, :azure, :meta]
-  @tool_search_item_types ["tool_search_call", "tool_search_output"]
+  @tool_search_item_types ItemTypes.tool_search_item_types()
 
   @impl true
   def path, do: "/responses"
