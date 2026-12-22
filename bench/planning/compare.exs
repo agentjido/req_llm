@@ -12,6 +12,7 @@ defmodule PlanningCompare do
     print_totals(labels, base, head)
     print_whole_request(labels, base, head)
     print_spans(labels, base, head)
+    print_lifecycle(labels, base, head)
     print_missing(base, head)
   end
 
@@ -125,6 +126,42 @@ defmodule PlanningCompare do
       IO.puts("| #{label} | #{Enum.join(cells, " | ")} |")
     end
   end
+
+  defp print_lifecycle(labels, base, head) do
+    rows =
+      for label <- labels,
+          b = base[label]["lifecycle"],
+          a = head[label]["lifecycle"],
+          variant <- ["early_exit", "cancel", "owner_kill", "owner_return"],
+          do: {label, variant, b[variant], a[variant]}
+
+    if rows == [] do
+      IO.puts("\nstream lifecycle: n/a (one of the files predates it)")
+    else
+      IO.puts(
+        "\n| Case | Lifecycle | Other calls, range | Stream delivery, range | " <>
+          "Transport release median us | Unreleased |"
+      )
+
+      IO.puts("| --- | --- | --- | --- | --- | --- |")
+
+      for {label, variant, b, a} <- rows do
+        bp = b["production_calls"]
+        ap = a["production_calls"]
+
+        IO.puts(
+          "| #{label} | #{variant} | " <>
+            "#{range(bp, "excluding_stream_delivery")} -> #{range(ap, "excluding_stream_delivery")} | " <>
+            "#{range(bp, "stream_delivery")} -> #{range(ap, "stream_delivery")} | " <>
+            "#{delta(release(b), release(a))} | " <>
+            "#{unreleased(b)} -> #{unreleased(a)} |"
+        )
+      end
+    end
+  end
+
+  defp release(l), do: get_in(l, ["timing_us", "transport_release", "median"])
+  defp unreleased(l), do: l["transport_unreleased"] + l["handle_unreleased"]
 
   defp print_missing(base, head) do
     only_before = Map.keys(base) -- Map.keys(head)
