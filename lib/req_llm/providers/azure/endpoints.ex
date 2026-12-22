@@ -5,8 +5,6 @@ defmodule ReqLLM.Providers.Azure.Endpoints do
   alias ReqLLM.Providers.Azure.ModelFamily
   alias ReqLLM.Providers.Azure.RequestOptions
 
-  @anthropic_version "2023-06-01"
-
   @family_env_vars %{
     "claude" => "AZURE_ANTHROPIC_BASE_URL",
     "gpt" => "AZURE_OPENAI_BASE_URL",
@@ -190,12 +188,22 @@ defmodule ReqLLM.Providers.Azure.Endpoints do
 
     case model_family do
       "claude" ->
-        version = RequestOptions.get_provider_option(opts, :anthropic_version, @anthropic_version)
+        version =
+          RequestOptions.get_provider_option(
+            opts,
+            :anthropic_version,
+            default_anthropic_version()
+          )
+
         [{"anthropic-version", version}]
 
       _ ->
         []
     end
+  end
+
+  defp default_anthropic_version do
+    Azure.provider_schema().schema[:anthropic_version][:default]
   end
 
   # Adds the model field to request body when the URL doesn't carry the
