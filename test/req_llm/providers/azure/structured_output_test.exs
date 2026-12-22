@@ -162,6 +162,36 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
   end
 
   describe "structured output via prepare_request :object operation" do
+    test "prepared Claude options can build an object stream without reasoning fields" do
+      model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
+      {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
+
+      opts = [
+        api_key: "test-key",
+        base_url: "https://example.invalid/anthropic",
+        deployment: "my-deployment",
+        compiled_schema: schema,
+        temperature: 0.0
+      ]
+
+      assert {:ok, request} = Azure.prepare_request(:object, model, "Generate a person", opts)
+
+      stream_opts =
+        opts
+        |> Keyword.merge(Map.to_list(request.options))
+        |> Keyword.put(:stream, true)
+        |> Keyword.put(:operation, :object)
+
+      assert {:ok, finch} =
+               Azure.attach_stream(model, request.options.context, stream_opts, ReqLLM.Finch)
+
+      body = Jason.decode!(finch.body)
+      assert body["stream"]
+      assert body["tool_choice"] == %{"type" => "tool", "name" => "structured_output"}
+      assert [%{"name" => "structured_output"}] = body["tools"]
+      refute Map.has_key?(body, "thinking")
+    end
+
     test "uses tool-based approach for Claude models" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
 
