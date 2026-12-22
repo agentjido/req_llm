@@ -50,7 +50,7 @@ defmodule ReqLLM.RequestPlan do
     do: build_plan(model_input, operation, opts, &ReqLLM.ModelResolution.resolve_for_plan/1)
 
   @doc """
-  Confirms a buffered execution plan inside a first-party provider callback.
+  Confirms an execution plan inside a first-party provider callback.
 
   The provider passes the model it resolved from `plan.model` in the current call
   and the options it received. This runs the steps of `build/3` in the same order,

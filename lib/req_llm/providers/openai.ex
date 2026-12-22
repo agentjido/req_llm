@@ -902,7 +902,22 @@ defmodule ReqLLM.Providers.OpenAI do
   def attach_stream(model, context, opts, finch_name) do
     case opts[:operation] || :chat do
       :image -> attach_image_stream(model, context, opts, finch_name)
-      operation -> attach_planned_stream(model, context, opts, finch_name, operation)
+      operation -> attach_operation_stream(model, context, opts, finch_name, operation)
+    end
+  end
+
+  @doc false
+  @spec attach_planned_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+          {:ok, Finch.Request.t()} | {:error, term()}
+  def attach_planned_stream(%{operation: :chat} = plan, context, opts, finch_name) do
+    if (opts[:operation] || :chat) == plan.operation do
+      with {:ok, model} <- ReqLLM.model(plan.model),
+           {:ok, confirmed} <-
+             ReqLLM.RequestPlan.build_resolved(plan, model, Keyword.put(opts, :stream, true)) do
+        attach_confirmed_stream(confirmed, plan.model, context, opts, finch_name)
+      end
+    else
+      attach_stream(plan.model, context, opts, finch_name)
     end
   end
 
@@ -916,30 +931,34 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp attach_planned_stream(model, context, opts, finch_name, operation) do
+  defp attach_operation_stream(model, context, opts, finch_name, operation) do
     with {:ok, plan} <-
            ReqLLM.RequestPlan.build(model, operation, Keyword.put(opts, :stream, true)) do
-      processed_opts =
-        ReqLLM.Provider.Options.process_stream!(
-          __MODULE__,
-          operation,
-          model,
-          context,
-          opts
-        )
+      attach_confirmed_stream(plan, model, context, opts, finch_name)
+    end
+  end
 
-      case plan.api_module.attach_stream(model, context, processed_opts, finch_name) do
-        {:ok, %Finch.Request{} = request} ->
-          {:ok,
-           Finch.Request.put_private(
-             request,
-             :req_llm_request_plan,
-             request_plan_metadata(plan)
-           )}
+  defp attach_confirmed_stream(plan, model, context, opts, finch_name) do
+    processed_opts =
+      ReqLLM.Provider.Options.process_stream!(
+        __MODULE__,
+        plan.operation,
+        model,
+        context,
+        opts
+      )
 
-        result ->
-          result
-      end
+    case plan.api_module.attach_stream(model, context, processed_opts, finch_name) do
+      {:ok, %Finch.Request{} = request} ->
+        {:ok,
+         Finch.Request.put_private(
+           request,
+           :req_llm_request_plan,
+           request_plan_metadata(plan)
+         )}
+
+      result ->
+        result
     end
   end
 
