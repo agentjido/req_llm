@@ -22,8 +22,22 @@ defmodule ReqLLM.Test.CallTraceTest do
     end)
   end
 
-  test "loads a target before tracing and restores its original state" do
-    module = ReqLLM.Test.CallTraceTarget
+  @tag :tmp_dir
+  test "loads a target before tracing and restores its original state", %{tmp_dir: tmp_dir} do
+    {:module, module, beam, _} =
+      defmodule UnloadedTarget do
+        def echo(value), do: value
+      end
+
+    File.write!(Path.join(tmp_dir, "#{module}.beam"), beam)
+    assert Code.prepend_path(tmp_dir)
+
+    on_exit(fn ->
+      Code.delete_path(tmp_dir)
+      :code.delete(module)
+      :code.purge(module)
+    end)
+
     mfa = {module, :echo, 1}
     Code.ensure_loaded!(module)
     assert :code.delete(module)
