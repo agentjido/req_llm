@@ -33,6 +33,19 @@ defmodule ReqLLM.RequestPlan.ProviderReuseTest do
     end
   end
 
+  defmodule Vertex do
+    use ReqLLM.Provider, id: :google_vertex, default_base_url: "https://probe.example"
+
+    @impl true
+    defdelegate prepare_request(operation, model, input, opts), to: Provider
+  end
+
+  test "OCR passes the validated provider to the request plan" do
+    ProviderRegistration.register_provider(Vertex)
+    model = %{provider: :google_vertex, id: "mistral-ocr-2505"}
+    assert_one_lookup(:google_vertex, :ocr, fn -> ReqLLM.ocr(model, "document") end)
+  end
+
   defp assert_one_lookup(provider, operation, fun) do
     {result, calls} = CallTrace.calls([{ReqLLM.Providers, :get, 1}], fun)
     assert result == {:error, {:prepared, operation}}
