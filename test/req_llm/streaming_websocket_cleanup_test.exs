@@ -7,11 +7,8 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
   holds the socket open until the test tells it to finish. No provider is
   contacted.
 
-  When a stream is stopped before it completes, the owned session exits but
-  its WebSockex client is not linked to it and keeps the connection open.
-  These cases check the session, then stop the client themselves and wait for
-  the endpoint to see the close, so no connection outlives the test. A
-  completed stream closes the socket on its own.
+  Whether a stream completes or is stopped, the owned session's WebSockex
+  client exits and the endpoint sees the socket close.
   """
   use ExUnit.Case, async: false
 
@@ -84,7 +81,7 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
   end
 
   describe "a consumer that stops or cancels while the endpoint is still sending" do
-    test "an early halt closes the producer, server, owned session and handle", %{
+    test "an early halt closes the producer, server, owned session, connection and handle", %{
       base_url: base_url
     } do
       ctx = start_stream(base_url)
@@ -106,9 +103,10 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
       assert :ok = ctx.response.cancel.()
     end
 
-    test "the cancel function alone releases the producer, server and owned session", %{
-      base_url: base_url
-    } do
+    test "the cancel function alone releases the producer, server, owned session and connection",
+         %{
+           base_url: base_url
+         } do
       ctx = start_stream(base_url)
 
       assert :ok = ctx.response.cancel.()
@@ -142,10 +140,10 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
 
       assert_transport_released(ctx)
       assert_handle_stays_until_closed(ctx)
-      release_connection(ctx)
+      assert_connection_closed(ctx)
     end
 
-    test "an owner killed without reading takes the server, producer, owned session and handle with it",
+    test "an owner killed without reading takes the server, producer, owned session, connection and handle with it",
          %{base_url: base_url} do
       {ctx, owner, ref} = start_owned_stream(base_url)
 
@@ -164,7 +162,7 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
 
       assert_transport_released(ctx)
       assert_handle_stays_until_closed(ctx)
-      release_connection(ctx)
+      assert_connection_closed(ctx)
     end
 
     test "an abandoned stream with a live owner is not released until it is closed", %{
@@ -314,10 +312,8 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
         do: pid
   end
 
-  defp release_connection(ctx) do
-    ref = Process.monitor(ctx.client)
-    Process.exit(ctx.client, :kill)
-    assert_receive {:DOWN, ^ref, :process, _client, _reason}, 5_000
+  defp assert_connection_closed(ctx) do
+    assert wait_until(fn -> not Process.alive?(ctx.client) end), "WebSocket client still alive"
     socket = ctx.socket
     assert_receive {:ws_closed, ^socket, _reason}, 5_000
   end
@@ -359,7 +355,7 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
   defp assert_fully_released(ctx) do
     assert_transport_released(ctx)
     assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
-    release_connection(ctx)
+    assert_connection_closed(ctx)
   end
 
   defp assert_handle_stays_until_closed(ctx) do
