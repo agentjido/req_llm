@@ -237,7 +237,9 @@ defmodule ReqLLM.Providers.Anthropic do
     opts = plan.options
 
     if Keyword.get(opts, :operation, :chat) == plan.operation do
-      prepare_planned_chat_request(plan, plan.model, prompt, opts)
+      with {:ok, model} <- ReqLLM.model(plan.model) do
+        prepare_planned_chat_request(plan, model, prompt, opts)
+      end
     else
       prepare_request(plan.operation, plan.model, prompt, opts)
     end
@@ -247,9 +249,8 @@ defmodule ReqLLM.Providers.Anthropic do
     prepare_object_request(plan, plan.model, prompt, plan.options)
   end
 
-  defp prepare_planned_chat_request(plan, model_spec, prompt, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
+  defp prepare_planned_chat_request(plan, model, prompt, opts) do
+    with {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          {:ok, plan} <- ReqLLM.RequestPlan.build_resolved(plan, model, opts) do
       prepare_chat_request(plan, model, context, opts)
     end
@@ -258,6 +259,7 @@ defmodule ReqLLM.Providers.Anthropic do
   defp prepare_object_request(plan, model_spec, prompt, opts) do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
     {:ok, model} = ReqLLM.model(model_spec)
+    model_spec = if plan, do: model, else: model_spec
 
     with :ok <- validate_object_context(prompt),
          {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts) do

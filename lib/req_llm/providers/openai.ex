@@ -526,7 +526,7 @@ defmodule ReqLLM.Providers.OpenAI do
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          operation = Keyword.get(opts, :operation, :chat),
          {:ok, plan} <- ReqLLM.RequestPlan.build(model, operation, opts) do
-      prepare_chat_request(plan, model, context, opts)
+      prepare_chat_request(plan, model, context, opts, &attach/3)
     end
   end
 
@@ -671,7 +671,9 @@ defmodule ReqLLM.Providers.OpenAI do
     opts = plan.options
 
     if Keyword.get(opts, :operation, :chat) == plan.operation do
-      prepare_planned_chat_request(plan, plan.model, prompt, opts)
+      with {:ok, model} <- ReqLLM.model(plan.model) do
+        prepare_planned_chat_request(plan, model, prompt, opts)
+      end
     else
       prepare_request(plan.operation, plan.model, prompt, opts)
     end
@@ -681,17 +683,17 @@ defmodule ReqLLM.Providers.OpenAI do
     prepare_object_request(plan, plan.model, prompt, plan.options)
   end
 
-  defp prepare_planned_chat_request(plan, model_spec, prompt, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
+  defp prepare_planned_chat_request(plan, model, prompt, opts) do
+    with {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          {:ok, plan} <- ReqLLM.RequestPlan.build_resolved(plan, model, opts) do
-      prepare_chat_request(plan, model, context, opts)
+      prepare_chat_request(plan, model, context, opts, &attach_chat/3)
     end
   end
 
   defp prepare_object_request(plan, model_spec, prompt, opts) do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
     {:ok, model} = ReqLLM.model(model_spec)
+    model_spec = if plan, do: model, else: model_spec
 
     with {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts) do
       case determine_output_mode(model, opts) do
@@ -710,7 +712,7 @@ defmodule ReqLLM.Providers.OpenAI do
   defp prepare_object_chat_request(plan, model_spec, prompt, opts),
     do: prepare_planned_chat_request(plan, model_spec, prompt, opts)
 
-  defp prepare_chat_request(plan, model, context, opts) do
+  defp prepare_chat_request(plan, model, context, opts, attach) do
     with :ok <- validate_attachments(context, plan),
          opts_with_context = Keyword.put(opts, :context, context),
          http_opts = Keyword.get(opts, :req_http_options, []),
@@ -755,7 +757,7 @@ defmodule ReqLLM.Providers.OpenAI do
               api_mod: api_mod
             ]
         )
-        |> attach(model, processed_opts)
+        |> attach.(model, processed_opts)
         |> Req.Request.put_private(:req_llm_request_plan, request_plan_metadata(plan))
 
       {:ok, request}
@@ -878,7 +880,17 @@ defmodule ReqLLM.Providers.OpenAI do
   @impl ReqLLM.Provider
   def attach(request, model_input, user_opts) do
     {:ok, %LLMDB.Model{} = model} = ReqLLM.model(model_input)
+    attach_resolved(request, model, user_opts)
+  end
 
+  # A router can supply only the legacy model field. LLMDB fills the ID
+  # before a later enrichment can derive the family used by telemetry.
+  defp attach_chat(request, %LLMDB.Model{family: nil} = model, opts),
+    do: attach(request, model, opts)
+
+  defp attach_chat(request, model, opts), do: attach_resolved(request, model, opts)
+
+  defp attach_resolved(request, model, user_opts) do
     if model.provider != __MODULE__.provider_id() do
       raise ReqLLM.Error.Invalid.Provider.exception(provider: model.provider)
     end

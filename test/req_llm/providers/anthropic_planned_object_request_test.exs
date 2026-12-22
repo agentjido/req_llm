@@ -195,7 +195,7 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
       )
 
     assert calls_to(calls, RequestPlan, :build) == []
-    assert calls_to(calls, ReqLLM.ModelResolution, :resolve) |> length() == 3
+    assert [[_spec], [%LLMDB.Model{}]] = calls_to(calls, ReqLLM.ModelResolution, :resolve)
 
     assert calls_to(calls, ReqLLM.Provider.Options.Precedence, :normalize_flat) |> length() ==
              2
