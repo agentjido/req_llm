@@ -319,7 +319,7 @@ defmodule ReqLLM.Providers.OpenAIPlannedObjectRequestTest do
             {RequestPlan, :build, 3},
             {RequestPlan, :build_resolved, 3},
             {ReqLLM.ModelResolution, :resolve, 1},
-            {ReqLLM.Provider.Options, :normalize_flat_provider_options, 2},
+            {ReqLLM.Provider.Options.Precedence, :normalize_flat, 3},
             {ReqLLM.Provider.Options, :process, 4}
           ],
           fn ->
@@ -337,7 +337,7 @@ defmodule ReqLLM.Providers.OpenAIPlannedObjectRequestTest do
       assert calls_to(calls, RequestPlan, :build) == []
       assert calls_to(calls, ReqLLM.ModelResolution, :resolve) |> length() == 4
 
-      assert calls_to(calls, ReqLLM.Provider.Options, :normalize_flat_provider_options)
+      assert calls_to(calls, ReqLLM.Provider.Options.Precedence, :normalize_flat)
              |> length() == 2
 
       assert [[_plan, _model, confirmed_opts]] = calls_to(calls, RequestPlan, :build_resolved)
