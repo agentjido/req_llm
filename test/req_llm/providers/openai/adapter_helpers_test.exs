@@ -36,6 +36,58 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpersTest do
              }
     end
 
+    test "preserves atom keys around strict tool parameters and closes nested object schemas" do
+      parameters = %{
+        type: "object",
+        properties: %{
+          rows: %{
+            type: "array",
+            items: %{type: "object", properties: %{title: %{type: "string"}}}
+          }
+        }
+      }
+
+      strict = %{
+        type: "function",
+        function: %{name: "rows", strict: true, parameters: parameters}
+      }
+
+      loose = put_in(strict, [:function, :strict], false)
+      body = %{tools: [loose, strict, %{type: "web_search"}], model: "test"}
+      result = AdapterHelpers.add_strict_to_tools(body)
+
+      assert [
+               ^loose,
+               %{function: %{name: "rows", strict: true, parameters: params}},
+               %{type: "web_search"}
+             ] = result.tools
+
+      assert result.model == "test"
+      schema = params |> Jason.encode!() |> Jason.decode!()
+      assert %{"required" => ["rows"], "additionalProperties" => false} = schema
+
+      assert %{"required" => ["title"], "additionalProperties" => false} =
+               get_in(schema, ["properties", "rows", "items"])
+
+      assert AdapterHelpers.add_strict_to_tools(result) == result
+    end
+
+    test "accepts string-keyed bodies and mixed keys without adding duplicate fields" do
+      parameters = %{"type" => "object", "properties" => %{"x" => %{"type" => "integer"}}}
+
+      for function <- [
+            %{"strict" => true, "parameters" => parameters},
+            %{strict: true, parameters: parameters}
+          ] do
+        body = %{"tools" => [%{"function" => function}]}
+        assert %{"tools" => [%{"function" => updated}]} = AdapterHelpers.add_strict_to_tools(body)
+        assert Map.keys(function) == Map.keys(updated)
+
+        assert %{"required" => ["x"], "additionalProperties" => false} =
+                 updated[:parameters] || updated["parameters"]
+      end
+    end
+
     test "returns bodies without a tool list unchanged" do
       assert AdapterHelpers.add_strict_to_tools(%{tools: nil}) == %{tools: nil}
       assert AdapterHelpers.add_strict_to_tools(%{}) == %{}
