@@ -146,7 +146,7 @@ defmodule ReqLLM.Evaluation do
   def evaluate!(model_spec, state, questions, opts \\ []) do
     case evaluate(model_spec, state, questions, opts) do
       {:ok, response} -> response
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 

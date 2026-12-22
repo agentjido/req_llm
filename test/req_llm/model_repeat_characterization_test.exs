@@ -628,21 +628,26 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
       assert Exception.message(error) =~ "Inline model specs require :id or :model"
     end
 
-    test "a struct with a nil id crashes in LLMDB instead of returning an error" do
-      assert_raise FunctionClauseError, fn ->
-        ReqLLM.model(%Model{provider: :openai, id: nil})
+    test "a struct without a string id fails before catalog enrichment" do
+      for id <- [nil, 42] do
+        assert {:error, %ReqLLM.Error.Validation.Error{tag: :invalid_model_spec}} =
+                 ReqLLM.model(%Model{provider: :openai, id: id})
       end
     end
 
-    test "values that match no spec form raise KeyError instead of returning an error" do
+    test "values that match no spec form return validation errors" do
       for invalid <- [42, nil, :openai, [], {:openai, 1, []}] do
-        assert_raise KeyError, ~r/:message/, fn -> ReqLLM.model(invalid) end
+        assert {:error, %ReqLLM.Error.Validation.Error{tag: :invalid_model_spec}} =
+                 ReqLLM.model(invalid)
       end
     end
 
-    test "two-tuples without a binary id raise KeyError instead of returning an error" do
+    test "two-tuples without a binary id return a parameter error" do
       for invalid <- [{:openai, []}, {:openai, id: 1}, {:openai, temperature: 0.5}] do
-        assert_raise KeyError, ~r/:value/, fn -> ReqLLM.model(invalid) end
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
+                 ReqLLM.model(invalid)
+
+        assert parameter =~ ":id or :model"
       end
     end
 
@@ -651,12 +656,12 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
                ReqLLM.model("openai:gpt-4o-mini")
     end
 
-    test "model!/1 raises the returned error and passes crashes through" do
+    test "model!/1 raises the returned validation or parameter error" do
       assert_raise ReqLLM.Error.Validation.Error, fn ->
         ReqLLM.model!(%{provider: :openai})
       end
 
-      assert_raise KeyError, fn -> ReqLLM.model!({:openai, []}) end
+      assert_raise ReqLLM.Error.Invalid.Parameter, fn -> ReqLLM.model!({:openai, []}) end
     end
   end
 end

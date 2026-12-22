@@ -133,7 +133,7 @@ defmodule ReqLLM.Compaction do
   def compact_context!(model_spec, messages, opts \\ []) do
     case compact_context(model_spec, messages, opts) do
       {:ok, response} -> response
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 

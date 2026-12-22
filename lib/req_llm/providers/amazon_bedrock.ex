@@ -401,12 +401,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   @impl ReqLLM.Provider
   def attach(%Req.Request{} = request, model_input, user_opts) do
-    %LLMDB.Model{} =
-      model =
-      case ReqLLM.model(model_input) do
-        {:ok, m} -> m
-        {:error, err} -> raise err
-      end
+    model = ReqLLM.model!(model_input)
 
     if model.provider != provider_id() do
       raise Error.Invalid.Provider.exception(provider: model.provider)
@@ -531,12 +526,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   end
 
   def attach_embedding(%Req.Request{} = request, model_input, user_opts) do
-    %LLMDB.Model{} =
-      model =
-      case ReqLLM.model(model_input) do
-        {:ok, m} -> m
-        {:error, err} -> raise err
-      end
+    model = ReqLLM.model!(model_input)
 
     if model.provider != provider_id() do
       raise Error.Invalid.Provider.exception(provider: model.provider)

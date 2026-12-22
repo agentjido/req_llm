@@ -376,6 +376,45 @@ defmodule ReqLLMTest do
       assert {:error, :unknown_provider} = ReqLLM.wait_video("invalid:model", "task-1")
     end
 
+    test "raising APIs report an unknown model provider before making any request" do
+      spec = "nonexistent_provider:model-x"
+      audio = {:binary, <<0, 1, 2>>, "audio/mpeg"}
+      assert {:error, :unknown_provider} = ReqLLM.model(spec)
+
+      for call <- [
+            fn -> ReqLLM.model!(spec) end,
+            fn -> ReqLLM.generate_text!(spec, "Hello") end,
+            fn -> ReqLLM.generate_object!(spec, "Hello", name: [type: :string]) end,
+            fn -> ReqLLM.speak!(spec, "Hello") end,
+            fn -> ReqLLM.speak_detailed!(spec, "Hello") end,
+            fn -> ReqLLM.generate_image!(spec, "Hello") end,
+            fn -> ReqLLM.stream_image!(spec, "Hello") end,
+            fn -> ReqLLM.transcribe!(spec, audio) end,
+            fn -> ReqLLM.transcribe_detailed!(spec, audio) end,
+            fn -> ReqLLM.rerank!(spec, query: "x", documents: ["Doc"]) end,
+            fn -> ReqLLM.ocr!(spec, <<0, 1, 2>>) end,
+            fn -> ReqLLM.compact_context!(spec, "Hello") end,
+            fn -> ReqLLM.Providers.AmazonBedrock.attach(Req.new(), spec, []) end,
+            fn -> ReqLLM.Providers.AmazonBedrock.attach_embedding(Req.new(), spec, []) end
+          ] do
+        assert_raise ReqLLM.Error.Invalid.Provider, ~r/Unknown provider/, call
+      end
+    end
+
+    test "model! reports invalid syntax and preserves model validation errors" do
+      assert {:error, :invalid_format} = ReqLLM.model("missing-provider")
+
+      assert_raise ReqLLM.Error.Validation.Error, ~r/invalid_format/, fn ->
+        ReqLLM.model!("missing-provider")
+      end
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} = ReqLLM.model({:openai, []})
+
+      assert_raise ReqLLM.Error.Invalid.Parameter, Exception.message(error), fn ->
+        ReqLLM.model!({:openai, []})
+      end
+    end
+
     test "default-option wrappers report unreadable input before any request" do
       missing =
         Path.join(System.tmp_dir!(), "req-llm-missing-#{System.unique_integer([:positive])}")

@@ -221,7 +221,7 @@ defmodule ReqLLM.Transcription do
   def transcribe!(model_spec, audio, opts \\ []) do
     case transcribe(model_spec, audio, opts) do
       {:ok, result} -> result
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 
@@ -238,7 +238,7 @@ defmodule ReqLLM.Transcription do
   def transcribe_detailed!(model_spec, audio, opts \\ []) do
     case transcribe_detailed(model_spec, audio, opts) do
       {:ok, result} -> result
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 

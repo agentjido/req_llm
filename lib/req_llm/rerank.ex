@@ -169,7 +169,7 @@ defmodule ReqLLM.Rerank do
   def rerank!(model_spec, opts \\ []) do
     case rerank(model_spec, opts) do
       {:ok, response} -> response
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 

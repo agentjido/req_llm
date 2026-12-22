@@ -163,7 +163,7 @@ defmodule ReqLLM.Generation do
   def generate_text!(model_spec, messages, opts \\ []) do
     case generate_text(model_spec, messages, opts) do
       {:ok, response} -> Response.text(response)
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 
@@ -437,7 +437,7 @@ defmodule ReqLLM.Generation do
   def generate_object!(model_spec, messages, object_schema, opts \\ []) do
     case generate_object(model_spec, messages, object_schema, opts) do
       {:ok, response} -> Response.object(response)
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 

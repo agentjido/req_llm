@@ -315,7 +315,7 @@ defmodule ReqLLM.Images do
   def stream_image!(model_spec, prompt_or_messages, opts \\ []) do
     case stream_image(model_spec, prompt_or_messages, opts) do
       {:ok, stream_response} -> stream_response
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 

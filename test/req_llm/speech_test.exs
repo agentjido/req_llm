@@ -153,7 +153,7 @@ defmodule ReqLLM.SpeechTest do
 
   describe "speak!/3" do
     test "raises on error" do
-      assert_raise UndefinedFunctionError, fn ->
+      assert_raise ReqLLM.Error.Invalid.Provider, ~r/Unknown provider/, fn ->
         Speech.speak!("unknown_provider:tts-1", "Hello")
       end
     end

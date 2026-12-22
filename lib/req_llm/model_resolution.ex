@@ -34,6 +34,10 @@ defmodule ReqLLM.ModelResolution do
     }
   }
 
+  def resolve(%LLMDB.Model{id: id}) when not is_binary(id) do
+    {:error, ReqLLM.Error.validation_error(:invalid_model_spec, "Model :id must be a string")}
+  end
+
   def resolve(%LLMDB.Model{} = model) do
     model
     |> Map.from_struct()
@@ -71,7 +75,10 @@ defmodule ReqLLM.ModelResolution do
         |> normalize_model_result()
 
       _ ->
-        {:error, ReqLLM.Error.Invalid.Parameter.exception(parameter: :model, value: kw)}
+        {:error,
+         ReqLLM.Error.Invalid.Parameter.exception(
+           parameter: "model requires an :id or :model string"
+         )}
     end
   end
 
@@ -89,9 +96,8 @@ defmodule ReqLLM.ModelResolution do
     end
   end
 
-  def resolve(other) do
-    {:error,
-     ReqLLM.Error.Validation.Error.exception(message: "Invalid model spec: #{inspect(other)}")}
+  def resolve(_other) do
+    {:error, ReqLLM.Error.validation_error(:invalid_model_spec, "Invalid model specification")}
   end
 
   @doc """

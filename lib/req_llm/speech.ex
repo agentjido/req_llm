@@ -210,7 +210,7 @@ defmodule ReqLLM.Speech do
   def speak!(model_spec, text, opts \\ []) do
     case speak(model_spec, text, opts) do
       {:ok, result} -> result
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 
@@ -227,7 +227,7 @@ defmodule ReqLLM.Speech do
   def speak_detailed!(model_spec, text, opts \\ []) do
     case speak_detailed(model_spec, text, opts) do
       {:ok, result} -> result
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 

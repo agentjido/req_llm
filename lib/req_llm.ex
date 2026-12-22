@@ -307,7 +307,7 @@ defmodule ReqLLM do
   def model!(model_spec) do
     case model(model_spec) do
       {:ok, model} -> model
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 
@@ -682,7 +682,7 @@ defmodule ReqLLM do
   def generate_image!(model_spec, prompt_or_messages, opts \\ []) do
     case generate_image(model_spec, prompt_or_messages, opts) do
       {:ok, response} -> response
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 
