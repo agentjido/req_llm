@@ -5,7 +5,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatResponsesTest do
 
   use ExUnit.Case, async: true
 
-  @model "google_vertex:zai-org/glm-4.7-maas"
+  @model "google_vertex:zai-org/glm-5.2-maas"
   @vertex_opts [access_token: "fake-token", project_id: "proj", region: "us-central1"]
 
   test "a response wrapped in a one-element list decodes like the bare object" do
