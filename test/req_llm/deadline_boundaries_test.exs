@@ -204,6 +204,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
   setup_all do
     Hooks.create_table()
+    install_evaluation_catalog()
     :ok
   end
 
@@ -212,7 +213,6 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     ProviderRegistration.register_provider(Probe)
     ProviderRegistration.register_provider(VideoProvider)
     ProviderRegistration.register_provider(EvaluationProvider)
-    install_evaluation_catalog()
     :ok
   end
 
@@ -232,6 +232,8 @@ defmodule ReqLLM.DeadlineBoundariesTest do
           ] do
         @phase phase
         @boundary boundary
+        @timeout_before_transport boundary == :inside and
+                                    phase in [:prepare_request, :translate_options, :attach]
 
         test "#{operation}: a delay in #{phase} longer than total_timeout is #{boundary} the deadline" do
           operation = @operation
@@ -243,7 +245,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
           assert_outcome(@boundary, operation, result)
           assert_received {:hook, ^phase}
 
-          if @boundary == :inside and phase in [:prepare_request, :translate_options, :attach] do
+          if @timeout_before_transport do
             refute_received {:hook, :transport}
           end
         end

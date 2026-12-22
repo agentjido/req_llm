@@ -3,6 +3,7 @@ defmodule ReqLLM.EvaluationExecutionTest do
 
   alias LLMDB.{Catalog, Model, Provider, Store}
   alias ReqLLM.Providers.CatalogGateway
+  alias ReqLLM.Test.ProviderRegistration
 
   defmodule CustomProvider do
     use ReqLLM.Provider, id: :custom_evaluator, default_base_url: "https://wrong.example"
@@ -27,17 +28,20 @@ defmodule ReqLLM.EvaluationExecutionTest do
     urgent: %{type: :boolean}
   }
 
-  setup do
+  # Restoring the full catalog after every case can exhaust BEAM literal memory.
+  # Each test installs a fresh, small catalog before it runs.
+  setup_all do
     snapshot = Store.snapshot()
     opts = Store.last_opts()
-    ReqLLM.Providers.register!(CustomProvider)
-    ReqLLM.Providers.register!(GenericProvider)
 
     on_exit(fn ->
-      ReqLLM.Providers.unregister(:custom_evaluator)
-      ReqLLM.Providers.unregister(:generic_evaluator)
       if snapshot, do: Store.put!(snapshot, opts), else: Store.clear!()
     end)
+  end
+
+  setup do
+    ProviderRegistration.register_provider(CustomProvider)
+    ProviderRegistration.register_provider(GenericProvider)
 
     providers =
       for id <- [:custom_evaluator, :generic_evaluator, :decision_gateway] do
