@@ -1,0 +1,41 @@
+defmodule ReqLLM.RequestPlan.ProviderReuseTest do
+  use ExUnit.Case, async: false
+
+  alias ReqLLM.Test.CallTrace
+  alias ReqLLM.Test.ProviderRegistration
+
+  defmodule Provider do
+    use ReqLLM.Provider,
+      id: :reuse_probe,
+      default_base_url: "https://probe.example"
+
+    @impl true
+    def prepare_request(operation, _model, _input, _opts), do: {:error, {:prepared, operation}}
+  end
+
+  @model %{provider: :reuse_probe, id: "probe", capabilities: %{embeddings: true, rerank: true}}
+
+  test "single and batch embeddings use the provider selected during validation" do
+    ProviderRegistration.register_provider(Provider)
+
+    for input <- ["one", ["one", "two"]] do
+      assert_one_lookup(:reuse_probe, :embedding, fn -> ReqLLM.embed(@model, input) end)
+    end
+  end
+
+  test "reranking reuses dispatch for a model struct and a full spec" do
+    ProviderRegistration.register_provider(Provider)
+
+    for model <- [@model, ReqLLM.model!(@model)] do
+      assert_one_lookup(:reuse_probe, :rerank, fn ->
+        ReqLLM.rerank(model, query: "q", documents: ["a", "b"])
+      end)
+    end
+  end
+
+  defp assert_one_lookup(provider, operation, fun) do
+    {result, calls} = CallTrace.calls([{ReqLLM.Providers, :get, 1}], fun)
+    assert result == {:error, {:prepared, operation}}
+    assert CallTrace.calls_to(calls, ReqLLM.Providers, :get) == [[provider]]
+  end
+end
