@@ -87,6 +87,26 @@ defmodule ReqLLM.Providers.AmazonBedrock.CohereTest do
       assert error.tag == :invalid_embedding_request
     end
 
+    test "omits texts when there is no text, image or mixed input" do
+      {:ok, result} = Cohere.format_embedding_request("cohere.embed-v4:0", "", [])
+
+      refute Map.has_key?(result, "texts")
+      refute Map.has_key?(result, "images")
+      refute Map.has_key?(result, "inputs")
+    end
+
+    test "rejects mixed inputs without a content list or with an unknown part type" do
+      for inputs <- [
+            [%{text: "A cat"}],
+            [%{content: [%{type: "video", video_url: "s3://bucket/cat.mp4"}]}]
+          ] do
+        opts = [provider_options: [inputs: inputs]]
+
+        assert {:error, %ReqLLM.Error.Validation.Error{tag: :invalid_embedding_request}} =
+                 Cohere.format_embedding_request("cohere.embed-v4:0", [], opts)
+      end
+    end
+
     test "returns error for invalid input_type" do
       opts = [provider_options: [input_type: "invalid"]]
       {:error, error} = Cohere.format_embedding_request("cohere.embed-v4:0", "text", opts)
@@ -128,6 +148,19 @@ defmodule ReqLLM.Providers.AmazonBedrock.CohereTest do
       {:error, error} = Cohere.parse_embedding_response(response)
 
       assert error.__struct__ == ReqLLM.Error.API.Response
+    end
+
+    test "returns error for embeddings that are neither a list nor a map" do
+      {:error, error} = Cohere.parse_embedding_response(%{"embeddings" => "compressed"})
+
+      assert error.reason == "Unexpected embedding response structure"
+    end
+
+    test "accepts atom keys and ignores fields it does not know" do
+      response = %{:embeddings => [[0.5]], "cohere_trace_q7xz" => %{"took_ms" => 3}}
+
+      assert {:ok, %{"data" => [%{"index" => 0, "embedding" => [0.5]}]}} =
+               Cohere.parse_embedding_response(response)
     end
 
     test "returns error for non-map response" do
