@@ -177,8 +177,12 @@ defmodule ReqLLM.Migration.Audit do
 
       {:ok, findings}
     else
-      {:error, {line, error, _token}} ->
-        message = "Source could not be parsed at line #{line}: #{parse_error_message(error)}"
+      {:error, {location, error, token}} ->
+        line = parse_error_line(location)
+
+        message =
+          "Source could not be parsed at line #{line}: #{parse_error_message(error, token)}"
+
         {:error, source_error(file, message)}
 
       {:error, reason} ->
@@ -304,8 +308,13 @@ defmodule ReqLLM.Migration.Audit do
   defp model_provider({:%, _, [_module, {:%{}, _, fields}]}), do: provider_from_fields(fields)
   defp model_provider(_model), do: nil
 
+  defp provider_from_fields([{:|, _, [_base, updates]}]), do: provider_from_fields(updates)
+
   defp provider_from_fields(fields) when is_list(fields) do
-    case Enum.find(fields, fn {key, _value} -> key in [:provider, "provider"] end) do
+    case Enum.find(fields, fn
+           {key, _value} -> key in [:provider, "provider"]
+           _ -> false
+         end) do
       {_key, provider} when is_atom(provider) or is_binary(provider) -> to_string(provider)
       _other -> nil
     end
@@ -502,8 +511,20 @@ defmodule ReqLLM.Migration.Audit do
 
   defp sort_errors(errors), do: Enum.sort_by(errors, &{&1["file"] || "", &1["message"]})
 
-  defp parse_error_message(error) when is_binary(error), do: error
-  defp parse_error_message(error), do: inspect(error)
+  defp parse_error_line(location) when is_list(location) do
+    if location[:error_type] == :mismatched_delimiter do
+      location[:end_line] || location[:line]
+    else
+      location[:line]
+    end
+  end
+
+  defp parse_error_line(line), do: line
+
+  defp parse_error_message({prefix, suffix}, token),
+    do: IO.chardata_to_string([prefix, token, suffix])
+
+  defp parse_error_message(error, token), do: IO.chardata_to_string([error, token])
 
   defp report(files, findings, errors) do
     actionable = Enum.count(findings, & &1["actionable"])

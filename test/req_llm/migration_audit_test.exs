@@ -86,6 +86,38 @@ defmodule ReqLLM.MigrationAuditTest do
   end
 
   describe "legacy provider options" do
+    test "reports the source line and syntax error for an invalid file", %{directory: directory} do
+      path = Path.join(directory, "invalid.ex")
+      File.write!(path, "defmodule Invalid do\n  bad = )\nend\n")
+      assert [message] = error_messages(Migration.audit(path))
+      assert message =~ "Source could not be parsed at line 2"
+      assert message =~ ")"
+      refute message =~ "cannot convert"
+
+      File.write!(path, "defmodule Unclosed do\n  :ok\n")
+      assert [message] = error_messages(Migration.audit(path))
+      assert message =~ "Source could not be parsed at line 1"
+      assert message =~ "end"
+    end
+
+    test "checks explicit providers in updates and continues past an unknown base", %{
+      directory: directory
+    } do
+      findings =
+        audit_findings(directory, """
+        defmodule Example do
+          def run(model) do
+            ReqLLM.generate_text(%LLMDB.Model{model | id: "other"}, "hi", provider_options: [store: false])
+            ReqLLM.generate_text(%LLMDB.Model{model | provider: :openai}, "hi", provider_options: [store: false])
+            ReqLLM.generate_text(%{model | provider: "openai"}, "hi", provider_options: [store: false])
+            ReqLLM.generate_text("openai:gpt-4o", "hi", provider_options: [store: false])
+          end
+        end
+        """)
+
+      assert finding_lines(findings, "v2.legacy_provider_options") == [4, 5, 6]
+    end
+
     test "recognizes literal model specs in tuple, map and struct form", %{directory: directory} do
       findings =
         audit_findings(directory, """
