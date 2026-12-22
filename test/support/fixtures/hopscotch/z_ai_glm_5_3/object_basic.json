@@ -1,0 +1,71 @@
+{
+  "captured_at": "2026-12-22T05:32:01.543036Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tool_choice": "required",
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "age"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      1064
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"content\":\"\",\"reasoning_content\":\"The user wants me to generate a software engineer profile using the structured output tool. The schema requires:\\n- name (string, required)\\n- age (integer, minimum 1, required)\\n- occupation (string, optional but they asked for a software engineer profile)\\n\\nI'll create a fictional software engineer profile. Let me generate a reasonable name, age, and occupation = \\\"Software Engineer\\\".\",\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"arguments\":\"{\\\"age\\\": 28, \\\"name\\\": \\\"Alex Chen\\\", \\\"occupation\\\": \\\"Software Engineer\\\"}\",\"name\":\"structured_output\"},\"id\":\"call_-6979061374823431054\",\"index\":0,\"type\":\"function\"}]}}],\"created\":1797917521,\"id\":\"000000000000000000000000000006\",\"model\":\"z-ai/glm-5.3\",\"object\":\"chat.completion\",\"request_id\":\"000000000000000000000000000006\",\"usage\":{\"completion_tokens\":103,\"completion_tokens_details\":{\"reasoning_tokens\":78},\"prompt_tokens\":222,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":325},\"provider\":\"z-ai\"}",
+    "sha256": "a2eafa75b2b0cee76c53e7a1fec5067255419c7d9ce92f8fb3647ee3cd2d4bf7",
+    "status": 200
+  },
+  "transport": "req"
+}

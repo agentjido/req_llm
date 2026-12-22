@@ -17,7 +17,7 @@ defmodule ReqLLM.Test.HelpersTest do
     end
 
     test "allow room for reasoning and a final answer" do
-      assert token_budget_for("google_vertex:gemini-2.5-pro") == 5000
+      assert token_budget_for("google_vertex:gemini-helium") == 5000
       assert token_budget_for("anthropic:claude-haiku-4-5-20251001") == 5000
       assert token_budget_for(@required_reasoning_model) == 5000
     end
@@ -30,11 +30,7 @@ defmodule ReqLLM.Test.HelpersTest do
 
   describe "reasoning_overlay/3" do
     test "applies token constraints for models with reasoning capability" do
-      # This test demonstrates the bug: reasoning_overlay should detect models with
-      # reasoning: %{enabled: true} and apply higher token budgets, but currently fails
-      # because it pattern matches on reasoning: true instead of reasoning: %{enabled: true}
-
-      model_spec = "google_vertex:gemini-2.5-pro"
+      model_spec = "google_vertex:gemini-helium"
       base_opts = [max_tokens: 50, temperature: 0.0]
       min_tokens = 2000
 

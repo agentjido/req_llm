@@ -515,7 +515,7 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
       assert %{generated: %{count: 1}} = usage.image_usage
     end
 
-    test "token usage yields a non-zero cost with token pricing" do
+    test "token pricing charges the decoded input and output counts for an image model" do
       request = prepare!(base_url: @traditional_base_url, size: "1024x1024", quality: "low")
 
       body = %{
@@ -525,21 +525,23 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
       }
 
       {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 200, body: body}})
-      {:ok, model} = ReqLLM.model("azure:gpt-image-1")
 
-      model = %{
-        model
-        | pricing: %{
-            components: [
-              %{id: "token.input", kind: "token", per: 1_000_000, rate: 5.0},
-              %{id: "token.output", kind: "token", per: 1_000_000, rate: 40.0}
-            ]
-          }
+      model = %LLMDB.Model{
+        provider: :azure,
+        id: decoded.body.model,
+        modalities: %{input: [:text, :image], output: [:image]},
+        pricing: %{
+          components: [
+            %{id: "token.input", kind: "token", per: 1_000_000, rate: 5.0},
+            %{id: "token.output", kind: "token", per: 1_000_000, rate: 40.0}
+          ]
+        }
       }
 
-      assert {:ok, breakdown} = ReqLLM.Billing.calculate(decoded.body.usage, model)
-      assert breakdown.total > 0
-      assert breakdown.tokens > 0
+      expected = (14 * 5 + 229 * 40) / 1_000_000
+
+      assert {:ok, %{tokens: ^expected, total: ^expected}} =
+               ReqLLM.Billing.calculate(decoded.body.usage, model)
     end
 
     test "a response without a usage object still reports image usage" do

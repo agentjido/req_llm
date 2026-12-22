@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-12-22T05:32:10.996630Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Tell me a joke about cats",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      797
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here's a classic cat joke for you:\\n\\n**Why don't cats play poker in the jungle?**\\n\\nToo many cheetahs! 🐱\\n\\nAnd here's a bonus one:\\n\\n**What do you call a pile of kittens?**\\n\\nA meow-ntain! 🐈\",\"reasoning_content\":\"The user is asking for a joke about cats. This doesn't require any tool calls - it's just a creative request. I should just tell a cat joke.\",\"role\":\"assistant\"}}],\"created\":1797917530,\"id\":\"000000000000000000000000000005\",\"model\":\"z-ai/glm-5.3\",\"object\":\"chat.completion\",\"request_id\":\"000000000000000000000000000005\",\"usage\":{\"completion_tokens\":94,\"completion_tokens_details\":{\"reasoning_tokens\":33},\"prompt_tokens\":167,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":261},\"provider\":\"z-ai\"}",
+    "sha256": "999cb51a3448dd182edae043e272856b76b2c99a848afb9a264c4c4bd0c68cfa",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -6,9 +6,12 @@ config :llm_db,
   compile_embed: false,
   integrity_policy: :warn,
   custom: %{
-    # Register IDs missing from llm_db 2026.12.3 without replacing catalog fields.
+    # Keep test and recording IDs available without replacing catalog fields.
+    azure: [models: %{"gpt-image-1" => %{}}],
     elevenlabs: [models: %{"scribe_v2" => %{}}],
     minimax: [models: Map.new(video_ids, &{&1, %{}})],
+    # The labels recording uses this retired offer's original output limit.
+    google_vertex: [models: %{"gemini-2.5-flash" => %{limits: %{output: 65_536}}}],
     anthropic: [
       name: "Anthropic",
       base_url: "https://api.anthropic.com",
@@ -108,11 +111,13 @@ config :llm_db,
           limits: %{context: 200_000, output: 32_768},
           extra: %{wire: %{protocol: "openai_responses"}}
         },
+        # Replay web search and client tool billing with the rates from LLMDB 2026.12.3.
         "gpt-5-mini" => %{
           name: "GPT-5 mini",
           family: "gpt-5",
           capabilities: %{chat: true, tools: %{enabled: true}},
           limits: %{context: 128_000, output: 16_384},
+          cost: %{input: 0.25, output: 2.0, cache_read: 0.025},
           extra: %{wire: %{protocol: "openai_responses"}}
         },
         "gpt-5-nano" => %{
@@ -120,6 +125,7 @@ config :llm_db,
           family: "gpt-5",
           capabilities: %{chat: true, tools: %{enabled: true}},
           limits: %{context: 64_000, output: 8192},
+          cost: %{input: 0.05, output: 0.4, cache_read: 0.005},
           extra: %{wire: %{protocol: "openai_responses"}}
         },
         "text-embedding-3-small" => %{
@@ -242,6 +248,7 @@ config :llm_db,
       base_url: "https://openrouter.ai/api/v1",
       env: ["OPENROUTER_API_KEY"],
       models: %{
+        "google/gemini-2.5-flash" => %{},
         "openai/gpt-4" => %{
           name: "OpenAI GPT-4",
           family: "gpt-4",
@@ -289,6 +296,30 @@ config :llm_db,
           name: "Cohere Embed English v3",
           family: "embed",
           capabilities: %{embeddings: true}
+        }
+      }
+    ],
+    hopscotch: [
+      name: "Hopscotch",
+      base_url: "https://api.hopscotchlabs.ai/v1",
+      env: ["HOPSCOTCH_API_KEY"],
+      models: %{
+        "z-ai/glm-5.3" => %{
+          name: "GLM-5.3",
+          family: "glm",
+          capabilities: %{
+            chat: true,
+            reasoning: %{enabled: true},
+            # The recordings cover text streams. The local HTTP test covers streamed objects.
+            streaming: %{text: true, tool_calls: false},
+            tools: %{enabled: true, forced_choice: false}
+          },
+          limits: %{context: 1_000_000, output: 128_000}
+        },
+        "cohere/embed-english-v3.0" => %{
+          name: "Cohere Embed English v3.0",
+          family: "embed",
+          capabilities: %{chat: false, embeddings: true}
         }
       }
     ],
