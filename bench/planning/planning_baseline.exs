@@ -23,6 +23,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   @json_path System.get_env("PLAN_JSON")
   @manifest_path Path.join(__DIR__, "counters.exs")
   @key_pattern ~r/(_API_KEY|^AWS_|^AZURE_|^GOOGLE_|_ACCESS_KEY_ID|_SECRET_ACCESS_KEY)/
+  @stream_delivery_modules [ReqLLM.StreamServer]
 
   @text_models [
     {:openai_responses, :openai, "openai:gpt-6-luna",
@@ -439,7 +440,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     args = capture_args(c)
     for _ <- 1..@warmup, do: run(c.mode, c.api, args)
 
-    {pass1, whole_stable, whole_attempts, _} =
+    {pass1, whole_stable, whole_attempts, whole_history} =
       stable(fn -> count_pass(c, args, members, prod) end, &(&1.members == &2.members))
 
     phase = phase_pass(c, args, manifest, members, prod)
@@ -450,6 +451,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       case: c,
       args_fixture: fixture_of(args),
       pass: pass1,
+      whole_history: whole_history,
       deterministic: whole_stable and phase.deterministic,
       attempts: %{whole: whole_attempts, pre_transport: phase.attempts},
       pre_transport: phase.counts,
@@ -538,10 +540,23 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     members_counts =
       for {g, _kind, {m, f, a} = mfa} <- members, do: {{g, mfa}, member_count(m, f, a)}
 
-    production_total = prod |> Enum.map(fn {m, f, a} -> exact_count(m, f, a) end) |> Enum.sum()
+    production_counts = Enum.map(prod, fn {m, f, a} -> {m, exact_count(m, f, a)} end)
+    production_total = production_counts |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+
+    stream_delivery_total =
+      for {m, n} <- production_counts,
+          m in @stream_delivery_modules,
+          reduce: 0,
+          do: (acc -> acc + n)
+
     for m <- prod_modules, do: :erlang.trace_pattern({m, :_, :_}, false, [:local, :call_count])
     for mfa <- mfas, do: :erlang.trace_pattern(mfa, false, [:local, :call_count])
-    %{members: Map.new(members_counts), production_total: production_total}
+
+    %{
+      members: Map.new(members_counts),
+      production_total: production_total,
+      stream_delivery_total: stream_delivery_total
+    }
   end
 
   defp member_count(m, f, :_) do
@@ -824,11 +839,26 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       },
       boundary_missing: spans |> Enum.flat_map(& &1.missing) |> Enum.uniq(),
       groups: rows,
-      production_calls: %{
-        whole_request: r.pass.production_total,
-        pre_transport_min: elem(r.pre_transport_total, 0),
-        pre_transport_max: elem(r.pre_transport_total, 1)
-      }
+      production_calls: whole_request_calls(r)
+    }
+  end
+
+  defp whole_request_calls(r) do
+    totals = Enum.map(r.whole_history, & &1.production_total)
+    delivery = Enum.map(r.whole_history, & &1.stream_delivery_total)
+    rest = Enum.zip_with(totals, delivery, &(&1 - &2))
+
+    %{
+      whole_request: r.pass.production_total,
+      whole_request_min: Enum.min(totals),
+      whole_request_max: Enum.max(totals),
+      whole_request_passes: length(totals),
+      stream_delivery_min: Enum.min(delivery),
+      stream_delivery_max: Enum.max(delivery),
+      excluding_stream_delivery_min: Enum.min(rest),
+      excluding_stream_delivery_max: Enum.max(rest),
+      pre_transport_min: elem(r.pre_transport_total, 0),
+      pre_transport_max: elem(r.pre_transport_total, 1)
     }
   end
 
@@ -886,8 +916,10 @@ defmodule ReqLLM.Bench.PlanningBaseline do
         "named counts stable (two identical consecutive passes): #{r.deterministic}; passes needed: whole request #{r.attempts.whole}, pre-transport #{r.attempts.pre_transport}"
       )
 
+      p = r.production_calls
+
       IO.puts(
-        "name-agnostic production calls: pre-transport #{r.production_calls.pre_transport_min}..#{r.production_calls.pre_transport_max}, whole request #{r.production_calls.whole_request}"
+        "name-agnostic production calls: pre-transport #{p.pre_transport_min}..#{p.pre_transport_max}, whole request #{p.whole_request} (#{p.whole_request_min}..#{p.whole_request_max} over #{p.whole_request_passes} passes; stream delivery #{p.stream_delivery_min}..#{p.stream_delivery_max}, other #{p.excluding_stream_delivery_min}..#{p.excluding_stream_delivery_max})"
       )
 
       IO.puts("counter groups (pre-transport / whole request; frozen + successors):")
