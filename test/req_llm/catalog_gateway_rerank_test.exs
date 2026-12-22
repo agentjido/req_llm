@@ -139,6 +139,44 @@ defmodule ReqLLM.CatalogGatewayRerankTest do
     assert Exception.message(error) =~ "cohere_rerank"
   end
 
+  test "rejects base URLs that are not plain HTTP endpoints before a request", %{model: model} do
+    for base_url <- [
+          "ftp://api.example.com",
+          "https://user@api.example.com",
+          "https://api.example.com/{tenant}",
+          "not a url"
+        ] do
+      assert {:error, error} =
+               ReqLLM.rerank(model, query: "rank", documents: ["one"], base_url: base_url)
+
+      assert Exception.message(error) =~ "a full HTTP base URL is required"
+    end
+  end
+
+  test "rejects missing and unsafe rerank paths before a request", %{model: model} do
+    for path <- ["rerank", "//evil.example/rerank", "/v1/rerank?debug=1", "/v1/../admin"] do
+      assert {:error, error} =
+               ReqLLM.rerank(model, query: "rank", documents: ["one"], rerank_path: path)
+
+      assert Exception.message(error) =~ "the execution path must be a plain absolute path"
+    end
+
+    model = update_in(model.execution.rerank, &Map.delete(&1, :path))
+
+    assert {:error, error} = ReqLLM.rerank(model, query: "rank", documents: ["one"])
+    assert Exception.message(error) =~ "the execution path is missing"
+  end
+
+  test "reads Cohere meta usage and falls back to OpenAI-style usage", %{model: model} do
+    body = %{"meta" => %{"billed_units" => %{"search_units" => 2}}}
+
+    assert {:ok, %{search_units: 2, billed_units: %{"search_units" => 2}}} =
+             CatalogGateway.extract_usage(body, model)
+
+    assert {:ok, %{"prompt_tokens" => 3}} =
+             CatalogGateway.extract_usage(%{"usage" => %{"prompt_tokens" => 3}}, model)
+  end
+
   test "selects the catalog gateway from rerank metadata", %{model: model} do
     assert ReqLLM.Provider.Adapter.resolve(model, :rerank) == {:ok, CatalogGateway}
   end

@@ -108,6 +108,57 @@ defmodule ReqLLM.Providers.CerebrasTest do
     end
   end
 
+  describe "tool schemas for models without strict mode" do
+    test "encode_body strips numeric and length constraints at every depth" do
+      model = %LLMDB.Model{
+        id: "qwen-3-32b",
+        model: "qwen-3-32b",
+        provider: :cerebras,
+        capabilities: %{chat: true, tools: %{enabled: true, strict: false}}
+      }
+
+      tool =
+        ReqLLM.Tool.new!(
+          name: "score",
+          description: "Record scores",
+          parameter_schema: %{
+            "type" => "object",
+            "properties" => %{
+              "name" => %{"type" => "string", "minLength" => 1, "maxLength" => 5},
+              "scores" => %{
+                "type" => "array",
+                "items" => %{"type" => "integer", "minimum" => 0, "maximum" => 10}
+              }
+            },
+            "required" => ["name"]
+          },
+          callback: fn _ -> {:ok, "ok"} end
+        )
+
+      request = %Req.Request{
+        options: [context: context_fixture(), model: model.model, stream: false, tools: [tool]],
+        private: %{req_llm_model: model}
+      }
+
+      [encoded_tool] =
+        request
+        |> Cerebras.encode_body()
+        |> ReqLLM.Test.Helpers.json_body()
+        |> Map.fetch!("tools")
+
+      refute Map.has_key?(encoded_tool["function"], "strict")
+
+      assert encoded_tool["function"]["parameters"] == %{
+               "type" => "object",
+               "properties" => %{
+                 "name" => %{"type" => "string"},
+                 "scores" => %{"type" => "array", "items" => %{"type" => "integer"}}
+               },
+               "required" => ["name"]
+             }
+    end
+  end
+
   describe "parallel_tool_calls through option processing" do
     defp parallel_tool do
       ReqLLM.Tool.new!(
