@@ -22,6 +22,28 @@ defmodule ReqLLM.Test.CallTraceTest do
     end)
   end
 
+  test "loads a target before tracing and restores its original state" do
+    module = ReqLLM.Test.CallTraceTarget
+    mfa = {module, :echo, 1}
+    Code.ensure_loaded!(module)
+    assert :code.delete(module)
+    :code.purge(module)
+    assert :code.is_loaded(module) == false
+
+    assert {:ok, [{^module, :echo, [:ok]}]} = CallTrace.calls([mfa], fn -> module.echo(:ok) end)
+    assert :erlang.trace_info(mfa, :traced) == {:traced, false}
+    assert tracers() == []
+  end
+
+  test "rejects an unknown function before starting a tracer or calling the body" do
+    assert_raise ArgumentError, ~r/unknown trace target/, fn ->
+      CallTrace.calls([@one, {Target, :missing, 1}], fn -> flunk("called body") end)
+    end
+
+    assert :erlang.trace_info(@one, :traced) == {:traced, false}
+    assert tracers() == []
+  end
+
   test "records local calls of the caller in order and returns the result" do
     assert {5, calls} = CallTrace.calls([@one, @two], fn -> Target.one(2) end)
     assert calls == [{Target, :one, [2]}, {Target, :two, [2]}]

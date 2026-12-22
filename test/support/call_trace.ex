@@ -87,8 +87,14 @@ defmodule ReqLLM.Test.CallTrace do
     end
   end
 
-  defp saved_pattern(mfa) do
+  defp saved_pattern({module, _, _} = mfa) do
+    Code.ensure_loaded!(module)
     {:traced, traced} = :erlang.trace_info(mfa, :traced)
+
+    if traced == :undefined do
+      raise ArgumentError, "unknown trace target #{inspect(mfa)}"
+    end
+
     {:match_spec, match_spec} = :erlang.trace_info(mfa, :match_spec)
     {mfa, traced, match_spec}
   end
