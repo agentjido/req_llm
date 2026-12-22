@@ -7,7 +7,7 @@ The harness never leaves the process. It runs in replay mode with no provider ke
 ## Run it
 
 ```bash
-bench/planning/run.sh [runs]        # counters and timing, default 20 runs, about 3 minutes
+bench/planning/run.sh [runs]        # counters, timing and stream lifecycle, default 20 runs, about 4 minutes
 bench/planning/reference_metrics.sh # production size and compile graph, about 1 minute
 bench/planning/arch_fixture_reads.sh [seed]  # architecture sample fixture reads (inotifywait)
 MIX_ENV=dev mix run --no-start bench/planning/compare.exs before.json after.json
@@ -15,7 +15,7 @@ MIX_ENV=dev mix run --no-start bench/planning/compare.exs before.json after.json
 
 `run.sh` needs a Linux host where an unprivileged user can create user, network and mount namespaces (`unshare -rnm`, no `sudo`), plus `ip`, `mount`, `python3` and `bc`. It refuses to run when it cannot create the namespace. `arch_fixture_reads.sh` also needs `inotifywait` (`inotify-tools`). `run.sh` runs in `MIX_ENV=test` because the scenarios live in `test/support`. Outputs go to `tmp/bench/planning/` (git-ignored): `planning_baseline.log`, `planning_baseline.json`, `planning_baseline.dns.log`. Use `PLAN_CASES=embed,openai_chat` to measure only cases whose label contains one of the fragments, and `PLAN_JSON=path` to choose the JSON path.
 
-Exit codes: `2` when the environment or counter manifest is wrong, `3` when a required timing boundary was not reached or the counts did not stabilize, `4` when the run made a DNS lookup, `5` when the DNS sink or the fixture watcher did not start or died, `6` when the fixture watcher saw no opens.
+Exit codes: `2` when the environment or counter manifest is wrong, `3` when a required timing boundary was not reached, the counts did not stabilize or a stream lifecycle variant did not release, `4` when the run made a DNS lookup, `5` when the DNS sink or the fixture watcher did not start or died, `6` when the fixture watcher saw no opens.
 
 | File | Role |
 | --- | --- |
@@ -56,7 +56,7 @@ The 31 frozen cases are:
 
 The scenarios and fixtures are those in `test/support/provider_test/` and `config/test.exs` (`sample_*_models`, `sample_text_scenarios`).
 
-Not covered, and listed here so #1379 does not read them as compared: video (a submit-and-poll scenario with no single public call to capture), OCR, batch, image streaming, tool round trips, reasoning, token limits, WebSocket and in-process transports, third-party providers, `req_http_options`, deadlines and early stream cancellation. Provider coverage is limited to the models above. Add a case for any of these before it becomes a comparison claim.
+Not covered, and listed here so #1379 does not read them as compared: video (a submit-and-poll scenario with no single public call to capture), OCR, batch, image streaming, tool round trips, reasoning, token limits, WebSocket and in-process transports, third-party providers, `req_http_options` and deadlines. Stream lifecycle (early exit, cancellation and owner exit) is measured only on replayed fixtures, which arrive before the trigger, so it does not cover a stream cancelled while the server is still sending or a dropped connection; #1383's `streaming_http_cleanup_test.exs` checks those against a local HTTP endpoint. Provider coverage is limited to the models above. Add a case for any of these before it becomes a comparison claim.
 
 A case may be added in later revisions. Do not remove or change an existing case, its scenario or its fixture.
 
@@ -69,7 +69,7 @@ A counter group is a named set of functions that carry out one decision: `model_
 - **Pre-transport.** Calls from entry of the public function until the request is prepared (see the `prepared` boundary below), taken from a timestamped call trace. This is the figure that planning changes move.
 - **Provider callbacks.** `pre_validate_options/3`, `translate_options/3`, `prepare_request/4` and `attach_stream/4` count for every provider module under `lib/`, so a case for a new provider needs no manifest change. #1366 listed only the OpenAI and Anthropic modules; for those providers the numbers are the same.
 - **Member kinds.** Each count splits into `frozen` members (the #1366 list plus provider callbacks) and `successors` (added later, see below). Compare `frozen + successors` between revisions for the question "how many times is this decision made", and `frozen` alone for "did the old paths go quiet".
-- **Stability.** The harness repeats a pass until two consecutive passes give identical named counts, up to six times, and fails with exit 3 if they never agree. It prints how many passes were needed.
+- **Stability.** The harness repeats a pass until two consecutive passes give identical named counts, up to six times, and fails with exit 3 if they never agree. It prints how many passes were needed. A pass that disagreed before the last two still counts in the whole-request ranges, so a case can report `deterministic: true` with a wider `whole_request` or `excluding_stream_delivery` range. Check `attempts.whole` and the ranges, not only `deterministic`.
 - **Name-agnostic production calls.** The total number of function calls into every module of `:req_llm` and `:llm_db` under `lib/` or `deps/`, with the same pre-transport and whole-request windows. It does not depend on any function name, so renames and removals cannot hide work. It moves with how code is split into helpers, so read it as a coarse cost signal, not a decision count. The pre-transport figure is the minimum over the passes.
 - **Whole-request range and stream delivery.** `whole_request` is the raw total from the last call-count pass, kept so older results stay comparable. `whole_request_min`, `whole_request_max` and `whole_request_passes` give the range over every call-count pass in the invocation. Each pass also splits the total into `stream_delivery` (calls into `ReqLLM.StreamServer`) and `excluding_stream_delivery` (everything else), each with its own range. A range covers only the passes that ran, usually two, so it is an observation, not a bound; repeat invocations before reading a difference in the raw or delivery totals.
 
@@ -79,9 +79,26 @@ Streamed whole-request totals can differ between passes with identical inputs. T
 
 Observed with per-function call counts over eight passes in four invocations of `openai_responses_streaming` and `openai_chat_streaming` (`lib/` identical to 7819e79): the totals took two values each (5,713 or 5,723; 5,558 or 5,561), the `ReqLLM.StreamServer` share took two values with them (613 or 623; 940 or 943), and the rest was exactly 5,100 and 4,618 calls in every pass. One earlier invocation also gave 5,566 for Chat; that run recorded no split. Pre-transport totals and every named count were identical in every pass. `baselines/main-7819e79.md` records the split for all eleven streamed cases over three more invocations (six passes), where the delivery share moved for five cases and the rest did not move. An independent review run of four more passes also saw the delivery share of `anthropic_messages_object_streaming` move (2,426 to 2,445), a case that had not moved in those six passes. These are observations from a limited number of passes, not proof that a count cannot move.
 
-So compare `excluding_stream_delivery` and the pre-transport figures as exact counts, and treat any difference in them as a finding to explain, not as noise. Read `stream_delivery` and the raw whole-request total as ranges for every streamed case, including cases where the observed range is a single value. A change to stream delivery itself must be measured over several invocations, because one pass can land on either side of the interleaving.
+So compare the pre-transport figures as exact counts. Compare `excluding_stream_delivery` as an exact count only between passes that captured the whole request (see the next paragraph), and treat any other difference in it as a finding to explain, not as noise. Read `stream_delivery` and the raw whole-request total as ranges for every streamed case, including cases where the observed range is a single value. A change to stream delivery itself must be measured over several invocations, because one pass can land on either side of the interleaving.
 
-Stream cleanup is not measured. The count window closes 50 ms after `ReqLLM.StreamResponse.to_response/1` returns, so `StreamServer` work that runs later, such as completion cleanup timers, termination and connection release, falls outside it, and work that happens to run inside the 50 ms is counted. Cancellation, early stream exit and owner death have no cases; see the uncovered list above.
+The whole-request window closes 50 ms after the public call returns (for a stream, after `ReqLLM.StreamResponse.to_response/1`). Nothing checks that the request's processes have finished by then. Work that runs later, such as end-of-stream bookkeeping, completion cleanup timers, termination and connection release, falls outside the window, and work that happens to finish inside it is counted. A pass that misses end-of-stream work reports fewer "other" calls and different named counts, so the whole-request "other" figure is comparable only between passes that captured the whole request. An independent review shortened the window to 2 ms and reproduced the one recorded drop for `azure_anthropic_streaming`, 9,666 to 9,172 "other" calls, twice: end-of-stream work, including a named model resolution, fell outside the capture. Whether a pass at the real 50 ms window stalled the same way is a hypothesis; it has not been reproduced. The 494-call drop is one observed delta, not a bound on how much a short capture can miss. The stream lifecycle counts below do not depend on this window, because they stop only after every monitored process has exited.
+
+### Stream lifecycle
+
+Every streamed case also runs four lifecycle variants with the same captured arguments. Each opens the stream, records the new `ReqLLM.StreamServer`, its HTTP producer and the `MetadataHandle`, monitors them, then triggers:
+
+| Variant | Trigger | Expected release (as `test/req_llm/streaming_http_cleanup_test.exs` checks) |
+| --- | --- | --- |
+| `early_exit` | `Enum.take(stream, 1)` halts the stream after one chunk | server, producer and handle |
+| `cancel` | `StreamResponse.close/1` before any read | server, producer and handle |
+| `owner_kill` | the process that opened the stream is killed before reading | server, producer and handle |
+| `owner_return` | that process returns normally before reading | server and producer; the handle stays until `close/1`, which the harness then calls |
+
+- **Release time.** Microseconds from the trigger until every monitored process is down, for the transport (server and producer) and the handle, over `runs` untraced runs. For `owner_return` the handle time includes the `close/1` call.
+- **Lifecycle calls.** Name-agnostic production calls from opening the stream until every monitored process has exited, over three call-count passes, split into `stream_delivery` and the rest like the whole-request figure. The capture waits for those exits instead of a fixed window, so it cannot miss work done before release. Work in processes the harness does not monitor is counted only until the last monitored process exits. Read both splits as ranges.
+- **Failure.** The run fails with exit 3 when a process is still alive 5 seconds after its trigger, or when a run does not find exactly one server, producer and handle. `handle_held_until_close` counts the `owner_return` runs whose handle was still alive at the transport release; it is reported, not enforced.
+
+Replay is local, so the producer can deliver the whole recording before the trigger fires. The variants measure release after the consumer stops or its owner exits, not a stream interrupted mid-transfer. Logging is turned off during the lifecycle runs, because a killed owner makes the linked server log its full state.
 
 ### Timing
 
@@ -158,7 +175,7 @@ Counters never replace a behavior check. A function that is consolidated into se
 ## Comparing two revisions for #1379
 
 1. Run `run.sh 20` and `reference_metrics.sh` on the baseline revision and on the revision under test, on the same machine and with the same Elixir and OTP versions. Check that `mix.lock` and `frozen_sha256` match, and that `boundaries_sha256` matches or that you restrict the timing comparison as described above.
-2. Run `compare.exs` on the two JSON files. Explain every count difference, and keep unrelated changes on `main` out by rebasing or by comparing against the merge base. `main-7819e79.json` predates the whole-request ranges, so `compare.exs` prints `n/a` for them. For ranges, also compare against `baselines/main-7819e79-ranges.json`, read "Later measurements at 7819e79" in `baselines/main-7819e79.md`, and run several invocations on the revision under test.
+2. Run `compare.exs` on the two JSON files. Explain every count difference, and keep unrelated changes on `main` out by rebasing or by comparing against the merge base. `main-7819e79.json` predates the whole-request ranges, so `compare.exs` prints `n/a` for them. For ranges, also compare against `baselines/main-7819e79-ranges.json`, read "Later measurements at 7819e79" in `baselines/main-7819e79.md`, and run several invocations on the revision under test. For stream lifecycle, compare against `baselines/main-7819e79-lifecycle.json`; `compare.exs` prints its table only when both files have lifecycle results.
 3. Report each number with its source revision and say whether it was measured or taken from an earlier report.
 4. Pair this with the checks #1379 lists: architecture cases and fixture reads (`arch_fixture_reads.sh`), full offline suite, contract tests, `mix quality` and `mix plumbline.ci`.
 

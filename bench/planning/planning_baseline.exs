@@ -24,6 +24,9 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   @manifest_path Path.join(__DIR__, "counters.exs")
   @key_pattern ~r/(_API_KEY|^AWS_|^AZURE_|^GOOGLE_|_ACCESS_KEY_ID|_SECRET_ACCESS_KEY)/
   @stream_delivery_modules [ReqLLM.StreamServer]
+  @lifecycle_variants [:early_exit, :cancel, :owner_kill, :owner_return]
+  @lifecycle_count_passes 3
+  @release_timeout_ms 5_000
 
   @text_models [
     {:openai_responses, :openai, "openai:gpt-6-luna",
@@ -448,6 +451,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     totals = for _ <- 1..@runs, do: elem(:timer.tc(fn -> run(c.mode, c.api, args) end), 0)
 
     %{
+      lifecycle: lifecycle(c, args, prod),
       case: c,
       args_fixture: fixture_of(args),
       pass: pass1,
@@ -557,6 +561,141 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       production_total: production_total,
       stream_delivery_total: stream_delivery_total
     }
+  end
+
+  defp lifecycle(%{mode: :streamed} = c, args, prod) do
+    level = Logger.level()
+    Logger.configure(level: :none)
+
+    try do
+      Map.new(@lifecycle_variants, fn variant ->
+        passes = for _ <- 1..@lifecycle_count_passes, do: lifecycle_count(c, args, prod, variant)
+        runs = for _ <- 1..@runs, do: lifecycle_run(c, args, variant)
+        {variant, %{passes: passes, runs: runs}}
+      end)
+    after
+      Logger.configure(level: level)
+    end
+  end
+
+  defp lifecycle(_c, _args, _prod), do: nil
+
+  defp lifecycle_count(c, args, prod, variant) do
+    modules = prod |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    for m <- modules, do: :erlang.trace_pattern({m, :_, :_}, true, [:local, :call_count])
+    for m <- modules, do: :erlang.trace_pattern({m, :_, :_}, :restart, [:local, :call_count])
+    run = lifecycle_run(c, args, variant)
+    counts = Enum.map(prod, fn {m, f, a} -> {m, exact_count(m, f, a)} end)
+    for m <- modules, do: :erlang.trace_pattern({m, :_, :_}, false, [:local, :call_count])
+
+    %{
+      run: run,
+      production_total: counts |> Enum.map(&elem(&1, 1)) |> Enum.sum(),
+      stream_delivery_total:
+        for({m, n} <- counts, m in @stream_delivery_modules, reduce: 0, do: (acc -> acc + n))
+    }
+  end
+
+  defp lifecycle_run(%{api: {fun, _arity}}, args, variant) do
+    servers_before = live(ReqLLM.StreamServer)
+    handles_before = live(ReqLLM.StreamResponse.MetadataHandle)
+    {response, owner} = lifecycle_open(fun, args, variant)
+    servers = new_live(ReqLLM.StreamServer, servers_before)
+    handles = new_live(ReqLLM.StreamResponse.MetadataHandle, handles_before)
+    producers = Enum.flat_map(servers, &producer/1)
+    transport_refs = Enum.map(servers ++ producers, &Process.monitor/1)
+    handle_refs = Enum.map(handles, &Process.monitor/1)
+    started = System.monotonic_time(:microsecond)
+    lifecycle_trigger(variant, response, owner)
+    transport_us = await_down(transport_refs, started)
+
+    {handle_us, held} =
+      if variant == :owner_return do
+        held = Enum.all?(handles, &Process.alive?/1)
+        ReqLLM.StreamResponse.close(response)
+        {await_down(handle_refs, started), held}
+      else
+        {await_down(handle_refs, started), false}
+      end
+
+    ReqLLM.StreamResponse.close(response)
+
+    %{
+      servers: length(servers),
+      producers: length(producers),
+      handles: length(handles),
+      transport_release_us: transport_us,
+      handle_release_us: handle_us,
+      handle_held_until_close: held
+    }
+  end
+
+  defp lifecycle_open(fun, args, variant) when variant in [:owner_kill, :owner_return] do
+    parent = self()
+
+    owner =
+      spawn(fn ->
+        {:ok, response} = apply(ReqLLM, fun, args)
+        send(parent, {:lifecycle_opened, self(), response})
+
+        receive do
+          :lifecycle_return -> :ok
+        end
+      end)
+
+    receive do
+      {:lifecycle_opened, ^owner, response} -> {response, owner}
+    after
+      @release_timeout_ms -> raise "lifecycle owner did not open the stream"
+    end
+  end
+
+  defp lifecycle_open(fun, args, _variant) do
+    {:ok, response} = apply(ReqLLM, fun, args)
+    {response, nil}
+  end
+
+  defp lifecycle_trigger(:early_exit, response, _owner), do: Enum.take(response.stream, 1)
+  defp lifecycle_trigger(:cancel, response, _owner), do: ReqLLM.StreamResponse.close(response)
+  defp lifecycle_trigger(:owner_kill, _response, owner), do: Process.exit(owner, :kill)
+  defp lifecycle_trigger(:owner_return, _response, owner), do: send(owner, :lifecycle_return)
+
+  defp live(module) do
+    for pid <- Process.list(),
+        {:dictionary, dictionary} <- [Process.info(pid, :dictionary)],
+        Keyword.get(dictionary, :"$initial_call") == {module, :init, 1},
+        into: MapSet.new(),
+        do: pid
+  end
+
+  defp new_live(module, before),
+    do: module |> live() |> MapSet.difference(before) |> MapSet.to_list()
+
+  defp producer(server) do
+    case :sys.get_state(server) do
+      %{http_task: pid} when is_pid(pid) -> [pid]
+      %{http_task: %Task{pid: pid}} -> [pid]
+      _ -> []
+    end
+  catch
+    :exit, _ -> []
+  end
+
+  defp await_down(refs, started) do
+    deadline = System.monotonic_time(:millisecond) + @release_timeout_ms
+
+    if Enum.all?(refs, &down?(&1, deadline)),
+      do: System.monotonic_time(:microsecond) - started
+  end
+
+  defp down?(ref, deadline) do
+    receive do
+      {:DOWN, ^ref, :process, _pid, _reason} -> true
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) ->
+        Process.demonitor(ref, [:flush])
+        false
+    end
   end
 
   defp member_count(m, f, :_) do
@@ -839,8 +978,46 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       },
       boundary_missing: spans |> Enum.flat_map(& &1.missing) |> Enum.uniq(),
       groups: rows,
-      production_calls: whole_request_calls(r)
+      production_calls: whole_request_calls(r),
+      lifecycle: lifecycle_report(r.lifecycle)
     }
+  end
+
+  defp lifecycle_report(nil), do: nil
+
+  defp lifecycle_report(lifecycle) do
+    Map.new(@lifecycle_variants, fn variant ->
+      %{passes: passes, runs: runs} = Map.fetch!(lifecycle, variant)
+      all = runs ++ Enum.map(passes, & &1.run)
+      totals = Enum.map(passes, & &1.production_total)
+      delivery = Enum.map(passes, & &1.stream_delivery_total)
+
+      {variant,
+       %{
+         runs: length(runs),
+         count_passes: length(passes),
+         processes: %{
+           servers: all |> Enum.map(& &1.servers) |> Enum.uniq() |> Enum.sort(),
+           producers: all |> Enum.map(& &1.producers) |> Enum.uniq() |> Enum.sort(),
+           handles: all |> Enum.map(& &1.handles) |> Enum.uniq() |> Enum.sort()
+         },
+         transport_unreleased: Enum.count(all, &is_nil(&1.transport_release_us)),
+         handle_unreleased: Enum.count(all, &is_nil(&1.handle_release_us)),
+         handle_held_until_close: Enum.count(all, & &1.handle_held_until_close),
+         timing_us: %{
+           transport_release: stats(Enum.map(runs, & &1.transport_release_us)),
+           handle_release: stats(Enum.map(runs, & &1.handle_release_us))
+         },
+         production_calls: %{
+           total_min: Enum.min(totals),
+           total_max: Enum.max(totals),
+           stream_delivery_min: Enum.min(delivery),
+           stream_delivery_max: Enum.max(delivery),
+           excluding_stream_delivery_min: Enum.min(Enum.zip_with(totals, delivery, &(&1 - &2))),
+           excluding_stream_delivery_max: Enum.max(Enum.zip_with(totals, delivery, &(&1 - &2)))
+         }
+       }}
+    end)
   end
 
   defp whole_request_calls(r) do
@@ -933,7 +1110,30 @@ defmodule ReqLLM.Bench.PlanningBaseline do
         )
       end
 
+      print_lifecycle(r.lifecycle)
       IO.puts("")
+    end
+  end
+
+  defp print_lifecycle(nil), do: :ok
+
+  defp print_lifecycle(lifecycle) do
+    IO.puts("stream lifecycle (trigger -> released; calls from open to release):")
+
+    for variant <- @lifecycle_variants do
+      l = Map.fetch!(lifecycle, variant)
+      p = l.production_calls
+
+      held =
+        if variant == :owner_return,
+          do: ", handle held until close #{l.handle_held_until_close}/#{l.runs + l.count_passes}",
+          else: ""
+
+      IO.puts(
+        "  #{variant}: transport #{stat_str(l.timing_us.transport_release)}; handle #{stat_str(l.timing_us.handle_release)}; " <>
+          "calls #{p.total_min}..#{p.total_max} (stream delivery #{p.stream_delivery_min}..#{p.stream_delivery_max}, other #{p.excluding_stream_delivery_min}..#{p.excluding_stream_delivery_max}); " <>
+          "unreleased transport #{l.transport_unreleased}, handle #{l.handle_unreleased}#{held}"
+      )
     end
   end
 
@@ -956,6 +1156,15 @@ defmodule ReqLLM.Bench.PlanningBaseline do
 
     unstable = for r <- reports, not r.deterministic, do: r.label
 
+    unreleased =
+      for r <- reports,
+          r.lifecycle,
+          {variant, l} <- r.lifecycle,
+          l.transport_unreleased > 0 or l.handle_unreleased > 0 or
+            l.processes.servers != [1] or l.processes.producers != [1] or
+            l.processes.handles != [1],
+          do: "#{r.label} #{variant}"
+
     if missing != [] do
       IO.puts(:stderr, "boundary events not reached for: #{Enum.join(missing, ", ")}")
     end
@@ -964,7 +1173,14 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       IO.puts(:stderr, "counts not deterministic for: #{Enum.join(unstable, ", ")}")
     end
 
-    if missing != [] or unstable != [], do: System.halt(3)
+    if unreleased != [] do
+      IO.puts(
+        :stderr,
+        "stream lifecycle not released or not observed for: #{Enum.join(unreleased, ", ")}"
+      )
+    end
+
+    if missing != [] or unstable != [] or unreleased != [], do: System.halt(3)
   end
 end
 

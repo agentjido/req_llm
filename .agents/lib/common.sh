@@ -68,13 +68,20 @@ git_dirty() {
   fi
 }
 
+# Untracked symlinks are hashed by their target text, as Git stores them, so
+# the digest never reads through a link that may leave the checkout.
 worktree_digest() {
-  local file
+  local file path
   {
     git -C "$REPO_ROOT" diff HEAD --binary --no-ext-diff 2>/dev/null
     while IFS= read -r -d '' file; do
+      path=$REPO_ROOT/$file
       printf '%s\0' "$file"
-      sha256 <"$REPO_ROOT/$file"
+      if [[ -L $path ]]; then
+        printf 'symlink\0%s' "$(readlink "$path")" | sha256
+      else
+        sha256 <"$path"
+      fi
     done < <(git -C "$REPO_ROOT" ls-files --others --exclude-standard -z 2>/dev/null)
   } | sha256
 }
