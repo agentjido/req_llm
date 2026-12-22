@@ -209,9 +209,78 @@ defmodule ReqLLM.Providers.Anthropic do
     with {:ok, model} <- ReqLLM.model(model_spec),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          operation = Keyword.get(opts, :operation, :chat),
-         {:ok, plan} <- ReqLLM.RequestPlan.build(model, operation, opts),
-         opts_with_context = Keyword.put(opts, :context, context),
-         {:ok, processed_opts} <-
+         {:ok, plan} <- ReqLLM.RequestPlan.build(model, operation, opts) do
+      prepare_chat_request(plan, model, context, opts)
+    end
+  end
+
+  @impl ReqLLM.Provider
+  def prepare_request(:object, model_spec, prompt, opts) do
+    prepare_object_request(nil, model_spec, prompt, opts)
+  end
+
+  @impl ReqLLM.Provider
+  def prepare_request(operation, _model_spec, _input, _opts) do
+    supported_operations = [:chat, :object]
+
+    {:error,
+     ReqLLM.Error.Invalid.Parameter.exception(
+       parameter:
+         "operation: #{inspect(operation)} not supported by #{inspect(__MODULE__)}. Supported operations: #{inspect(supported_operations)}"
+     )}
+  end
+
+  @doc false
+  @spec prepare_planned_request(ReqLLM.RequestPlan.t(), term()) ::
+          {:ok, Req.Request.t()} | {:error, term()}
+  def prepare_planned_request(%{operation: :chat} = plan, prompt) do
+    opts = plan.options
+
+    if Keyword.get(opts, :operation, :chat) == plan.operation do
+      prepare_planned_chat_request(plan, plan.model, prompt, opts)
+    else
+      prepare_request(plan.operation, plan.model, prompt, opts)
+    end
+  end
+
+  def prepare_planned_request(%{operation: :object} = plan, prompt) do
+    prepare_object_request(plan, plan.model, prompt, plan.options)
+  end
+
+  defp prepare_planned_chat_request(plan, model_spec, prompt, opts) do
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
+         {:ok, plan} <- ReqLLM.RequestPlan.build_resolved(plan, model, opts) do
+      prepare_chat_request(plan, model, context, opts)
+    end
+  end
+
+  defp prepare_object_request(plan, model_spec, prompt, opts) do
+    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
+    {:ok, model} = ReqLLM.model(model_spec)
+
+    with :ok <- validate_object_context(prompt),
+         {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts) do
+      case determine_output_mode(model, opts) do
+        :json_schema ->
+          prepare_json_schema_request(plan, model_spec, prompt, compiled_schema, opts)
+
+        :tool_strict ->
+          prepare_strict_tool_request(plan, model_spec, prompt, compiled_schema, opts)
+      end
+    end
+  end
+
+  defp prepare_object_chat_request(nil, model_spec, prompt, opts),
+    do: prepare_request(:chat, model_spec, prompt, opts)
+
+  defp prepare_object_chat_request(plan, model_spec, prompt, opts),
+    do: prepare_planned_chat_request(plan, model_spec, prompt, opts)
+
+  defp prepare_chat_request(plan, model, context, opts) do
+    opts_with_context = Keyword.put(opts, :context, context)
+
+    with {:ok, processed_opts} <-
            ReqLLM.Provider.Options.process(__MODULE__, :chat, model, opts_with_context) do
       http_opts = Keyword.get(processed_opts, :req_http_options, [])
 
@@ -248,35 +317,7 @@ defmodule ReqLLM.Providers.Anthropic do
     end
   end
 
-  @impl ReqLLM.Provider
-  def prepare_request(:object, model_spec, prompt, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-    {:ok, model} = ReqLLM.model(model_spec)
-
-    with :ok <- validate_object_context(prompt),
-         {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts) do
-      case determine_output_mode(model, opts) do
-        :json_schema ->
-          prepare_json_schema_request(model_spec, prompt, compiled_schema, opts)
-
-        :tool_strict ->
-          prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts)
-      end
-    end
-  end
-
-  @impl ReqLLM.Provider
-  def prepare_request(operation, _model_spec, _input, _opts) do
-    supported_operations = [:chat, :object]
-
-    {:error,
-     ReqLLM.Error.Invalid.Parameter.exception(
-       parameter:
-         "operation: #{inspect(operation)} not supported by #{inspect(__MODULE__)}. Supported operations: #{inspect(supported_operations)}"
-     )}
-  end
-
-  defp prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
+  defp prepare_json_schema_request(plan, model_spec, prompt, compiled_schema, opts) do
     json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
 
     json_schema =
@@ -296,7 +337,7 @@ defmodule ReqLLM.Providers.Anthropic do
       |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
       |> Keyword.put(:operation, :object)
 
-    prepare_request(:chat, model_spec, prompt, opts_with_format)
+    prepare_object_chat_request(plan, model_spec, prompt, opts_with_format)
   end
 
   defp validate_object_context(prompt) do
@@ -321,9 +362,15 @@ defmodule ReqLLM.Providers.Anthropic do
     |> List.last()
   end
 
-  @spec prepare_strict_tool_request(LLMDB.Model.t() | String.t(), any(), any(), keyword()) ::
+  @spec prepare_strict_tool_request(
+          ReqLLM.RequestPlan.t() | nil,
+          LLMDB.Model.t() | String.t(),
+          any(),
+          any(),
+          keyword()
+        ) ::
           {:ok, Req.Request.t()} | {:error, any()}
-  defp prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts) do
+  defp prepare_strict_tool_request(plan, model_spec, prompt, compiled_schema, opts) do
     schema =
       compiled_schema.schema
       |> ReqLLM.Schema.to_json()
@@ -345,7 +392,7 @@ defmodule ReqLLM.Providers.Anthropic do
           |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
           |> Keyword.put(:operation, :object)
 
-        prepare_request(:chat, model_spec, prompt, opts_with_tool)
+        prepare_object_chat_request(plan, model_spec, prompt, opts_with_tool)
 
       {:error, _} = error ->
         error

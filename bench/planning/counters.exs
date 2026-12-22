@@ -56,6 +56,12 @@
   ],
   successors: [
     %{
+      group: :preparation,
+      mfa: {ReqLLM.Providers.Anthropic, :prepare_planned_request, 2},
+      replaces: [{ReqLLM.Providers.Anthropic, :prepare_request, 4}],
+      pr: "#1398"
+    },
+    %{
       group: :route_selection,
       mfa: {ReqLLM.RequestPlan, :build_resolved, 3},
       replaces: [{ReqLLM.RequestPlan, :build, 3}],

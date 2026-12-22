@@ -1,7 +1,12 @@
 defmodule ReqLLM.Provider.Adapter do
   @moduledoc false
 
-  @planned_requests [{ReqLLM.Providers.OpenAI, :chat}]
+  @planned_requests [
+    {ReqLLM.Providers.OpenAI, :chat},
+    {ReqLLM.Providers.Anthropic, :chat},
+    {ReqLLM.Providers.Anthropic, :object},
+    {ReqLLM.Providers.OpenAI, :object}
+  ]
   @planned_streams [{ReqLLM.Providers.OpenAI, :chat}]
 
   @provider_dispatch_operations ReqLLM.OperationDefinition.provider_dispatch_operations()
