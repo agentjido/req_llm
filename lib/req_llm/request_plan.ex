@@ -47,22 +47,16 @@ defmodule ReqLLM.RequestPlan do
          :ok <- validate_operation(operation),
          {merged_opts, input_warnings} <-
            ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
-         {:ok, model} <- resolve_model(model_input),
+         {:ok, model} <- ReqLLM.ModelResolution.resolve_for_plan(model_input),
          :ok <- validate_execution(model, operation),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, namespaced_opts, namespace_warnings} <-
-           ReqLLM.Provider.Options.Namespace.normalize(
+         {:ok, normalized_opts, namespace_warnings} <-
+           ReqLLM.Provider.Options.Precedence.resolve(
              provider_module,
              operation,
              model,
              merged_opts
            ),
-         {:ok, flat_opts} <-
-           ReqLLM.Provider.Options.normalize_flat_provider_options(
-             provider_module,
-             namespaced_opts
-           ),
-         normalized_opts <- normalize_options(flat_opts),
          {:ok, surface, api_module, surface_warnings} <-
            resolve_surface(model, provider_module),
          {:ok, transport, transport_warnings} <-
@@ -231,12 +225,6 @@ defmodule ReqLLM.RequestPlan do
     )
   end
 
-  defp resolve_model(model_input) do
-    with {:ok, %LLMDB.Model{} = model} <- ReqLLM.model(model_input) do
-      ReqLLM.model(model)
-    end
-  end
-
   defp validate_execution(%LLMDB.Model{catalog_only: true}, _operation) do
     invalid_parameter("the model is catalog-only")
   end
@@ -388,13 +376,6 @@ defmodule ReqLLM.RequestPlan do
 
   defp surface_name(:openai_chat_completions), do: "OpenAI Chat Completions"
   defp surface_name(:anthropic_messages), do: "Anthropic Messages"
-
-  defp normalize_options(opts) do
-    case Keyword.pop(opts, :stream?) do
-      {nil, rest} -> rest
-      {value, rest} -> Keyword.put(rest, :stream, value)
-    end
-  end
 
   defp canonicalize(value) when is_list(value) do
     if Keyword.keyword?(value) do

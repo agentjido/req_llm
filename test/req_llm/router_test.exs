@@ -34,6 +34,20 @@ defmodule ReqLLM.RouterTest do
     def resolve(%__MODULE__{}, %Request{}), do: {:ok, "openai:gpt-4o-mini"}
   end
 
+  defmodule ContextRouter do
+    @behaviour Router
+
+    defstruct [:test_pid]
+
+    @impl true
+    def resolve(%__MODULE__{test_pid: test_pid}, %Request{} = request) do
+      [message] = request.context.messages
+      [%{text: prompt}] = message.content
+      send(test_pid, {:routed, prompt, request.routing_context})
+      ReqLLM.model(request.routing_context.model)
+    end
+  end
+
   defmodule CallbackOnly do
     defstruct []
 
@@ -129,6 +143,69 @@ defmodule ReqLLM.RouterTest do
              )
 
     assert response.model == "gpt-4o-mini"
+  end
+
+  test "concurrent calls through one router keep their own context and selected model" do
+    Req.Test.stub(__MODULE__.IsolationHTTP, fn conn ->
+      {:ok, raw_body, conn} = Plug.Conn.read_body(conn)
+      body = Jason.decode!(raw_body)
+      [prompt] = Regex.run(~r/prompt-\d+/, raw_body)
+
+      if String.ends_with?(conn.request_path, "/responses") do
+        Req.Test.json(conn, %{
+          "id" => "resp-#{prompt}",
+          "object" => "response",
+          "model" => body["model"],
+          "status" => "completed",
+          "output" => [
+            %{
+              "type" => "message",
+              "role" => "assistant",
+              "content" => [%{"type" => "output_text", "text" => prompt}]
+            }
+          ],
+          "usage" => %{"input_tokens" => 2, "output_tokens" => 1, "total_tokens" => 3}
+        })
+      else
+        Req.Test.json(conn, %{
+          "id" => "chat-#{prompt}",
+          "model" => body["model"],
+          "choices" => [%{"message" => %{"role" => "assistant", "content" => prompt}}],
+          "usage" => %{"prompt_tokens" => 2, "completion_tokens" => 1, "total_tokens" => 3}
+        })
+      end
+    end)
+
+    router = %ContextRouter{test_pid: self()}
+    specs = ["openai:gpt-4o-mini", "openai:gpt-4.1-mini"]
+
+    calls =
+      for index <- 1..12 do
+        spec = Enum.at(specs, rem(index, 2))
+        {"prompt-#{index}", spec, %{model: spec, call: index}}
+      end
+
+    results =
+      calls
+      |> Task.async_stream(
+        fn {prompt, _spec, routing_context} ->
+          ReqLLM.generate_text(router, prompt,
+            api_key: "test-key",
+            routing_context: routing_context,
+            req_http_options: [plug: {Req.Test, __MODULE__.IsolationHTTP}]
+          )
+        end,
+        max_concurrency: 12,
+        ordered: true
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
+
+    for {{prompt, spec, routing_context}, result} <- Enum.zip(calls, results) do
+      assert {:ok, response} = result
+      assert ReqLLM.Response.text(response) == prompt
+      assert response.model == ReqLLM.model!(spec).id
+      assert_received {:routed, ^prompt, ^routing_context}
+    end
   end
 
   test "all generation forms send the same minimal request to the router" do
