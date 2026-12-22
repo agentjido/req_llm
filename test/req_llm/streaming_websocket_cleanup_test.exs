@@ -8,9 +8,10 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
   contacted.
 
   When a stream is stopped before it completes, the owned session exits but
-  its WebSockex client is not linked to it and keeps the connection open, so
-  these cases check the session and leave the socket unasserted. A completed
-  stream closes the socket.
+  its WebSockex client is not linked to it and keeps the connection open.
+  These cases check the session, then stop the client themselves and wait for
+  the endpoint to see the close, so no connection outlives the test. A
+  completed stream closes the socket on its own.
   """
   use ExUnit.Case, async: false
 
@@ -141,6 +142,7 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
 
       assert_transport_released(ctx)
       assert_handle_stays_until_closed(ctx)
+      release_connection(ctx)
     end
 
     test "an owner killed without reading takes the server, producer, owned session and handle with it",
@@ -162,6 +164,7 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
 
       assert_transport_released(ctx)
       assert_handle_stays_until_closed(ctx)
+      release_connection(ctx)
     end
 
     test "an abandoned stream with a live owner is not released until it is closed", %{
@@ -266,11 +269,14 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
         [] -> nil
       end
 
+    client = if session, do: :sys.get_state(session).client_pid
+
     %{
       response: response,
       server: server,
       producer: :sys.get_state(server).http_task,
       session: session,
+      client: client,
       socket: socket,
       handle: handle
     }
@@ -306,6 +312,14 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
         Keyword.get(dictionary, :"$initial_call") == {module, :init, 1},
         into: MapSet.new(),
         do: pid
+  end
+
+  defp release_connection(ctx) do
+    ref = Process.monitor(ctx.client)
+    Process.exit(ctx.client, :kill)
+    assert_receive {:DOWN, ^ref, :process, _client, _reason}, 5_000
+    socket = ctx.socket
+    assert_receive {:ws_closed, ^socket, _reason}, 5_000
   end
 
   defp close_session(session) do
@@ -345,6 +359,7 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
   defp assert_fully_released(ctx) do
     assert_transport_released(ctx)
     assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
+    release_connection(ctx)
   end
 
   defp assert_handle_stays_until_closed(ctx) do
