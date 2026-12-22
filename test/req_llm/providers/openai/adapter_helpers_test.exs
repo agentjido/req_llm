@@ -24,15 +24,30 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpersTest do
   end
 
   describe "add_strict_to_tools/1" do
-    test "marks strict functions without parameters and leaves other tools alone" do
-      strict = %{"type" => "function", "function" => %{"name" => "ping", "strict" => true}}
-      loose = %{"type" => "function", "function" => %{"name" => "pong"}}
+    test "closes strict schemas, keeps strict functions without parameters and leaves loose tools alone" do
+      open_schema = %{"type" => "object", "properties" => %{"q" => %{"type" => "string"}}}
+      bare = %{"type" => "function", "function" => %{"name" => "ping", "strict" => true}}
 
-      assert AdapterHelpers.add_strict_to_tools(%{tools: [strict, loose]}) == %{
-               tools: [
-                 %{"type" => "function", "function" => %{"name" => "ping", "strict" => true}},
-                 loose
-               ]
+      loose = %{
+        "type" => "function",
+        "function" => %{"name" => "pong", "parameters" => open_schema}
+      }
+
+      strict = %{
+        "type" => "function",
+        "function" => %{"name" => "find", "strict" => true, "parameters" => open_schema}
+      }
+
+      assert %{tools: [^bare, ^loose, %{"function" => function}]} =
+               AdapterHelpers.add_strict_to_tools(%{tools: [bare, loose, strict]})
+
+      assert function["name"] == "find"
+
+      assert function["parameters"] == %{
+               "type" => "object",
+               "properties" => %{"q" => %{"type" => "string"}},
+               "required" => ["q"],
+               "additionalProperties" => false
              }
     end
 

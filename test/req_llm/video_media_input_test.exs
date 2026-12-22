@@ -60,7 +60,7 @@ defmodule ReqLLM.VideoMediaInputTest do
     test "supported_models/0 lists catalog specs that validate as video models" do
       specs = Video.supported_models()
 
-      assert is_list(specs)
+      assert "minimax:MiniMax-H3" in specs
       assert specs == Enum.uniq(specs)
 
       for spec <- specs do

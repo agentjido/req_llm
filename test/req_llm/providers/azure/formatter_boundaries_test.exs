@@ -140,17 +140,30 @@ defmodule ReqLLM.Providers.Azure.FormatterBoundariesTest do
   end
 
   describe "Azure.ResponsesAPI formatter" do
-    test "format_compact_request uses the supplied model" do
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Summarize")])
+    test "format_compact_request sends the deployment ID and the context as input" do
+      context =
+        ReqLLM.Context.new([ReqLLM.Context.system("Be brief"), ReqLLM.Context.user("Summarize")])
+
       model = %LLMDB.Model{provider: :azure, id: "gpt-5.4", provider_model_id: "gpt-5.4"}
 
       body =
-        Azure.ResponsesAPI.format_compact_request("gpt-5.4", context,
+        Azure.ResponsesAPI.format_compact_request("my-deployment", context,
           provider_options: [],
           req_llm_model: model
         )
 
-      assert body["model"] == "gpt-5.4"
+      assert body["model"] == "my-deployment"
+
+      assert body["input"] == [
+               %{
+                 "role" => "system",
+                 "content" => [%{"type" => "input_text", "text" => "Be brief"}]
+               },
+               %{
+                 "role" => "user",
+                 "content" => [%{"type" => "input_text", "text" => "Summarize"}]
+               }
+             ]
     end
 
     test "decode_stream_event/2 returns the decoded chunks" do

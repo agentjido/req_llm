@@ -49,7 +49,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslationTest do
         )
 
       assert Keyword.get(opts, :thinking) == %{type: "adaptive", display: "summarized"}
-      assert %{effort: "high"} = Keyword.get(opts, :output_config)
+      assert Keyword.get(opts, :output_config) == %{effort: "high"}
       refute Keyword.has_key?(opts, :top_k)
       assert warning =~ "does not accept :top_k"
     end

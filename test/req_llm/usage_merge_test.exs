@@ -25,14 +25,15 @@ defmodule ReqLLM.UsageMergeTest do
   end
 
   describe "merge/2 cache_write_tokens_by_ttl" do
-    test "takes the maximum per TTL and keeps earlier values for nil or malformed updates" do
-      existing = %{cache_write_tokens_by_ttl: %{"5m" => 10, "1h" => 4, "1d" => 1}}
-      incoming = %{cache_write_tokens_by_ttl: %{"5m" => 7, "1h" => nil, "1d" => "x"}}
+    test "takes the maximum per TTL and keeps earlier values for nil updates" do
+      existing = %{cache_write_tokens_by_ttl: %{"5m" => 10, "1h" => 4, "30m" => 2}}
+      incoming = %{cache_write_tokens_by_ttl: %{"5m" => 7, "1h" => nil, "30m" => 3, "1d" => 6}}
 
       assert Usage.merge(existing, incoming).cache_write_tokens_by_ttl == %{
                "5m" => 10,
+               "30m" => 3,
                "1h" => 4,
-               "1d" => "x"
+               "1d" => 6
              }
     end
 

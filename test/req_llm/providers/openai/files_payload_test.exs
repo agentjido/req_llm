@@ -84,12 +84,28 @@ defmodule ReqLLM.Providers.OpenAI.FilesPayloadTest do
 
   describe "argument validation with default options" do
     test "rejects invalid sources and IDs before any request" do
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} = Files.upload(:invalid)
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} = Files.delete("")
+      source_message =
+        "OpenAI files: source must be a path, inline file ContentPart, or explicit binary tuple"
 
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn -> Files.upload!(:invalid) end
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn -> Files.retrieve!(nil) end
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn -> Files.delete!("") end
+      id_message = "OpenAI files: file ID must be a non-empty string"
+      file_message = "OpenAI files: file must be a file ID or file ContentPart"
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: ^source_message}} =
+               Files.upload(:invalid)
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: ^id_message}} = Files.delete("")
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: ^file_message}} =
+               Files.retrieve(nil)
+
+      assert %ReqLLM.Error.Invalid.Parameter{parameter: ^source_message} =
+               assert_raise(ReqLLM.Error.Invalid.Parameter, fn -> Files.upload!(:invalid) end)
+
+      assert %ReqLLM.Error.Invalid.Parameter{parameter: ^file_message} =
+               assert_raise(ReqLLM.Error.Invalid.Parameter, fn -> Files.retrieve!(nil) end)
+
+      assert %ReqLLM.Error.Invalid.Parameter{parameter: ^id_message} =
+               assert_raise(ReqLLM.Error.Invalid.Parameter, fn -> Files.delete!("") end)
     end
   end
 end

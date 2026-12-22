@@ -54,6 +54,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.ProviderCallbacksTest do
           end
 
         assert error.tag == :invalid_model_spec
+
+        error =
+          assert_raise ReqLLM.Error.Invalid.Provider, fn ->
+            attach.(Req.new(), "not-a-provider:model", @creds)
+          end
+
+        assert Exception.message(error) =~ "Unknown provider in model specification"
       end
     end
   end

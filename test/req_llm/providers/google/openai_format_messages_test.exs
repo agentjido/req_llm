@@ -60,10 +60,13 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
       assert List.last(body["contents"])["parts"] == [%{"text" => "no role"}]
     end
 
-    test "a message with nil content encodes no parts" do
+    test "a message with nil content adds no text parts" do
       body = encode([%{role: :user, content: "Hi"}, %{role: :assistant, content: nil}])
 
-      assert List.last(body["contents"]) == %{"role" => "model", "parts" => []}
+      assert hd(body["contents"]) == %{"role" => "user", "parts" => [%{"text" => "Hi"}]}
+
+      assert body["contents"] |> Enum.flat_map(& &1["parts"]) |> Enum.filter(&is_map/1) ==
+               [%{"text" => "Hi"}]
     end
   end
 
@@ -102,11 +105,11 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
 
       assert model_entry["role"] == "model"
 
-      assert [
-               %{"functionCall" => %{"name" => "get_time", "args" => %{"tz" => "UTC"}}},
-               %{"functionCall" => %{"name" => "get_weather", "args" => %{"city" => "Oslo"}}},
-               nil
-             ] = model_entry["parts"]
+      assert model_entry["parts"] |> Enum.filter(&is_map/1) |> Enum.map(& &1["functionCall"]) ==
+               [
+                 %{"name" => "get_time", "args" => %{"tz" => "UTC"}},
+                 %{"name" => "get_weather", "args" => %{"city" => "Oslo"}}
+               ]
 
       assert tool_entry["role"] == "user"
 

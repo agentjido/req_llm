@@ -255,14 +255,15 @@ defmodule ReqLLM.Providers.GoogleVertex.ServiceAccountTokenTest do
       assert {:error, reason} =
                Auth.fetch_access_token(:adc, credentials_path: path, http_client: http_client)
 
-      assert reason =~ "Failed to get ADC access token"
+      assert reason =~ "Failed to get ADC access token: unexpected status 401 from Google"
+      assert reason =~ ~s({"error":"invalid_grant"})
     end
 
     test "turns a raising HTTP client into an ADC error" do
       http_client = fn _opts -> raise "metadata server unreachable" end
 
       assert {:error, reason} = Auth.fetch_access_token(:metadata, http_client: http_client)
-      assert reason =~ "Failed to get ADC access token"
+      assert reason == "Failed to get ADC access token: metadata server unreachable"
     end
   end
 
