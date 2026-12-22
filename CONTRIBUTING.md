@@ -23,6 +23,7 @@ coverage that all users can replay without provider credentials.
     - [Provider Edge Cases](#provider-edge-cases)
     - [ReqLLM and LLMDB](#reqllm-and-llmdb)
     - [Core Library Contributions](#core-library-contributions)
+    - [Request Planning](#request-planning)
     - [New Provider Contributions](#new-provider-contributions)
     - [Provider Feature Extensions](#provider-feature-extensions)
   - [Development Setup](#development-setup)
@@ -139,6 +140,52 @@ for the required checks and the next quality targets.
 - [ ] Quality checks pass (`mix quality`)
 - [ ] New tests added for new functionality
 - [ ] Documentation updated
+
+### Request Planning
+
+Use these steps to add an operation or change a planning rule in 1.x.
+
+1. Add the execution atom to [OperationDefinition](lib/req_llm/operation_definition.ex).
+   Select its model category, tuple schema, provider schema and dispatch rule.
+   Add new schema families to [Schemas](lib/req_llm/operation_definition/schemas.ex).
+   Keep catalog eligibility in [ModelOperation](lib/req_llm/model_operation.ex).
+   For example, the text category includes chat, objects and compaction.
+2. Keep input conversion in [ModelResolution](lib/req_llm/model_resolution.ex).
+   A Router needs the current prompt and options. Resolve it once per call.
+   A model struct from outside ReqLLM can still lack a provider ID or family.
+   Keep tuple defaults in `ModelInput` and option order in
+   [Precedence](lib/req_llm/provider/options/precedence.ex).
+3. Use [RequestPlan](lib/req_llm/request_plan.ex) to carry the selected model,
+   operation, provider, options, surface and transport. Use `resolve/2` for a
+   static input when model and provider selection can run together. Use
+   `buffered/4` for a Req call that needs namespace normalization, or
+   `from_resolved/5` for options already prepared by the operation.
+   Use `from_stream/4` to select a stream transport. Use
+   `from_resolved_stream/5` when the caller already selected it.
+4. Keep validation, deadlines and result handling at the operation boundary.
+   Send the plan to [Runtime](lib/req_llm/runtime.ex). If the operation must
+   modify or reuse a request, separate preparation from execution. Preserve the
+   callback order and the options that reach the provider. A stream can use
+   prepared context and options without selecting its transport again.
+5. Keep authentication, payloads, headers, URL changes and response decoding
+   in the provider. Only the exact module and operation pairs in the
+   [adapter](lib/req_llm/provider/adapter.ex) receive an internal plan.
+   Other providers keep their [1.x callbacks](COMPATIBILITY.md#provider-extensions).
+   Check both the public callback and the runtime path when changing a built-in provider.
+
+The public `ReqLLM.plan/3` diagnostic covers OpenAI and Anthropic chat and
+object requests. It reports a route template, option names and warnings.
+Keep it independent of credentials, fixtures and transport. A diagnostic
+cannot predict a gateway route, custom base URL, callback change or later
+WebSocket fallback. Keep redaction and warning policy in
+[Diagnostic](lib/req_llm/request_plan/diagnostic.ex).
+
+Update [the operation matrix](test/req_llm/operation_matrix_test.exs) and
+the relevant [contract tests](test/contracts/README.md). Check
+[route parity](test/req_llm/plan_execution_parity_test.exs) and
+[side effects](test/req_llm/plan_side_effects_test.exs) for diagnostic changes.
+Run `.agents/verify --seed 0` in offline replay mode. When moving a counted
+function, record its replacement in the [planning benchmark](bench/planning/README.md).
 
 ### New Provider Contributions
 
