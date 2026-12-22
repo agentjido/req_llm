@@ -4,16 +4,6 @@ defmodule ReqLLM.Streaming.FinchRequestAdapterTest do
   alias ReqLLM.Context
   alias ReqLLM.Streaming.FinchClient
 
-  # Minimal GenServer that absorbs http_event calls so FinchClient.start_stream
-  # doesn't block or crash waiting for a real StreamServer.
-  defmodule SinkStreamServer do
-    use GenServer
-
-    def start_link, do: GenServer.start_link(__MODULE__, [])
-    def init(_), do: {:ok, []}
-    def handle_call({:http_event, _event}, _from, state), do: {:reply, :ok, state}
-  end
-
   defmodule TraceHeaderAdapter do
     @behaviour ReqLLM.FinchRequestAdapter
 
@@ -24,32 +14,39 @@ defmodule ReqLLM.Streaming.FinchRequestAdapterTest do
   end
 
   setup do
-    adapter_config = Application.get_env(:req_llm, :finch_request_adapter)
-    on_exit(fn -> Application.put_env(:req_llm, :finch_request_adapter, adapter_config) end)
+    adapter_config = Application.fetch_env(:req_llm, :finch_request_adapter)
+    Application.delete_env(:req_llm, :finch_request_adapter)
+
+    on_exit(fn ->
+      case adapter_config do
+        {:ok, adapter} -> Application.put_env(:req_llm, :finch_request_adapter, adapter)
+        :error -> Application.delete_env(:req_llm, :finch_request_adapter)
+      end
+    end)
+
     :ok
   end
 
   defp build_stream(opts \\ []) do
-    {:ok, server} = SinkStreamServer.start_link()
     {:ok, model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
     {:ok, context} = Context.normalize("Hello")
 
     opts =
       Keyword.put_new(opts, :api_key, "test-openai-key")
 
-    FinchClient.start_stream(ReqLLM.Providers.OpenAI, model, context, opts, server)
+    FinchClient.build_stream_request(ReqLLM.Providers.OpenAI, model, context, opts, ReqLLM.Finch)
   end
 
   describe "config-level finch_request_adapter" do
     test "adapter is called and its header changes appear in the built request" do
       Application.put_env(:req_llm, :finch_request_adapter, TraceHeaderAdapter)
 
-      assert {:ok, _task, http_context, _json} = build_stream()
+      assert {:ok, %Finch.Request{}, http_context, _json} = build_stream()
       assert http_context.req_headers["x-adapter-trace"] == "applied"
     end
 
     test "no adapter configured leaves the request unaffected" do
-      assert {:ok, _task, http_context, _json} = build_stream()
+      assert {:ok, %Finch.Request{}, http_context, _json} = build_stream()
       refute Map.has_key?(http_context.req_headers, "x-adapter-trace")
     end
   end
@@ -60,7 +57,9 @@ defmodule ReqLLM.Streaming.FinchRequestAdapterTest do
         %{req | headers: req.headers ++ [{"x-per-call", "yes"}]}
       end
 
-      assert {:ok, _task, http_context, _json} = build_stream(on_finch_request: callback)
+      assert {:ok, %Finch.Request{}, http_context, _json} =
+               build_stream(on_finch_request: callback)
+
       assert http_context.req_headers["x-per-call"] == "yes"
     end
 
@@ -72,7 +71,9 @@ defmodule ReqLLM.Streaming.FinchRequestAdapterTest do
         req
       end
 
-      assert {:ok, _task, _http_context, _json} = build_stream(on_finch_request: callback)
+      assert {:ok, %Finch.Request{}, _http_context, _json} =
+               build_stream(on_finch_request: callback)
+
       assert_receive {:received, %Finch.Request{}}
     end
   end
@@ -89,7 +90,9 @@ defmodule ReqLLM.Streaming.FinchRequestAdapterTest do
         req
       end
 
-      assert {:ok, _task, _http_context, _json} = build_stream(on_finch_request: callback)
+      assert {:ok, %Finch.Request{}, _http_context, _json} =
+               build_stream(on_finch_request: callback)
+
       assert_receive {:adapter_header_present, true}
     end
 
@@ -100,7 +103,9 @@ defmodule ReqLLM.Streaming.FinchRequestAdapterTest do
         %{req | headers: req.headers ++ [{"x-per-call", "also"}]}
       end
 
-      assert {:ok, _task, http_context, _json} = build_stream(on_finch_request: callback)
+      assert {:ok, %Finch.Request{}, http_context, _json} =
+               build_stream(on_finch_request: callback)
+
       assert http_context.req_headers["x-adapter-trace"] == "applied"
       assert http_context.req_headers["x-per-call"] == "also"
     end

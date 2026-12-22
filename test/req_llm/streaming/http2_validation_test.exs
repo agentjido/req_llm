@@ -15,9 +15,9 @@ defmodule ReqLLM.Streaming.HTTP2ValidationTest do
       small_prompt = "Hello, this is a small prompt"
       {:ok, context} = Context.normalize(small_prompt)
 
-      result = start_mock_stream(model, context)
+      result = build_request(model, context)
 
-      assert {:ok, _task_pid, _http_context, _canonical_json} = result
+      assert {:ok, %Finch.Request{}, _http_context, _canonical_json} = result
     end
 
     test "allows large request bodies (>64KB) with HTTP/2-only pools" do
@@ -27,9 +27,9 @@ defmodule ReqLLM.Streaming.HTTP2ValidationTest do
       large_prompt = String.duplicate("This is a large prompt. ", 3000)
       {:ok, context} = Context.normalize(large_prompt)
 
-      result = start_mock_stream(model, context)
+      result = build_request(model, context)
 
-      assert {:ok, _task_pid, _http_context, _canonical_json} = result
+      assert {:ok, %Finch.Request{}, _http_context, _canonical_json} = result
     end
 
     test "blocks large request bodies (>64KB) with mixed HTTP/1 and HTTP/2 pools" do
@@ -39,7 +39,7 @@ defmodule ReqLLM.Streaming.HTTP2ValidationTest do
       large_prompt = String.duplicate("This is a large prompt. ", 3000)
       {:ok, context} = Context.normalize(large_prompt)
 
-      result = start_mock_stream(model, context)
+      result = build_request(model, context)
 
       assert {:error, {:provider_build_failed, {:http2_body_too_large, body_size, protocols}}} =
                result
@@ -62,7 +62,7 @@ defmodule ReqLLM.Streaming.HTTP2ValidationTest do
       large_prompt = String.duplicate("This is a large prompt. ", 3000)
       {:ok, context} = Context.normalize(large_prompt)
 
-      result = start_mock_stream(model, context, base_url: @pool_match_base_url)
+      result = build_request(model, context, base_url: @pool_match_base_url)
 
       assert {:error, {:provider_build_failed, {:http2_body_too_large, _body_size, protocols}}} =
                result
@@ -80,7 +80,7 @@ defmodule ReqLLM.Streaming.HTTP2ValidationTest do
       large_prompt = String.duplicate("This is a large prompt. ", 3000)
       {:ok, context} = Context.normalize(large_prompt)
 
-      result = start_mock_stream(model, context, base_url: @pool_match_base_url)
+      result = build_request(model, context, base_url: @pool_match_base_url)
 
       assert {:error, {:provider_build_failed, {:http2_body_too_large, _body_size, protocols}}} =
                result
@@ -98,9 +98,9 @@ defmodule ReqLLM.Streaming.HTTP2ValidationTest do
       large_prompt = String.duplicate("This is a large prompt. ", 3000)
       {:ok, context} = Context.normalize(large_prompt)
 
-      result = start_mock_stream(model, context, base_url: @pool_match_base_url)
+      result = build_request(model, context, base_url: @pool_match_base_url)
 
-      assert {:ok, _task_pid, _http_context, _canonical_json} = result
+      assert {:ok, %Finch.Request{}, _http_context, _canonical_json} = result
     end
 
     test "allows large request bodies with HTTP/1-only pools (default)" do
@@ -110,9 +110,9 @@ defmodule ReqLLM.Streaming.HTTP2ValidationTest do
       large_prompt = String.duplicate("This is a large prompt. ", 3000)
       {:ok, context} = Context.normalize(large_prompt)
 
-      result = start_mock_stream(model, context)
+      result = build_request(model, context)
 
-      assert {:ok, _task_pid, _http_context, _canonical_json} = result
+      assert {:ok, %Finch.Request{}, _http_context, _canonical_json} = result
     end
 
     test "error is caught by streaming module and logged" do
@@ -122,36 +122,14 @@ defmodule ReqLLM.Streaming.HTTP2ValidationTest do
       large_prompt = String.duplicate("Large content ", 5000)
       {:ok, context} = Context.normalize(large_prompt)
 
-      result = start_mock_stream(model, context)
+      result = build_request(model, context)
 
       assert {:error, {:provider_build_failed, {:http2_body_too_large, _body_size, _protocols}}} =
                result
     end
   end
 
-  defmodule MockStreamServer do
-    use GenServer
-
-    def start_link do
-      GenServer.start_link(__MODULE__, [])
-    end
-
-    def init(_), do: {:ok, []}
-
-    def handle_call({:http_event, _event}, _from, state) do
-      {:reply, :ok, state}
-    end
-  end
-
-  defp start_mock_stream(model, context, opts \\ []) do
-    {:ok, stream_server} = MockStreamServer.start_link()
-
-    FinchClient.start_stream(
-      ReqLLM.Providers.OpenAI,
-      model,
-      context,
-      opts,
-      stream_server
-    )
+  defp build_request(model, context, opts \\ []) do
+    FinchClient.build_stream_request(ReqLLM.Providers.OpenAI, model, context, opts, ReqLLM.Finch)
   end
 end
