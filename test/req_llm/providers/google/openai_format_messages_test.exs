@@ -60,13 +60,10 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
       assert List.last(body["contents"])["parts"] == [%{"text" => "no role"}]
     end
 
-    test "a message with nil content adds no text parts" do
+    test "a message with nil content and no tool calls is left out" do
       body = encode([%{role: :user, content: "Hi"}, %{role: :assistant, content: nil}])
 
-      assert hd(body["contents"]) == %{"role" => "user", "parts" => [%{"text" => "Hi"}]}
-
-      assert body["contents"] |> Enum.flat_map(& &1["parts"]) |> Enum.filter(&is_map/1) ==
-               [%{"text" => "Hi"}]
+      assert body["contents"] == [%{"role" => "user", "parts" => [%{"text" => "Hi"}]}]
     end
   end
 
@@ -105,7 +102,7 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
 
       assert model_entry["role"] == "model"
 
-      assert model_entry["parts"] |> Enum.filter(&is_map/1) |> Enum.map(& &1["functionCall"]) ==
+      assert model_entry["parts"] |> Enum.map(& &1["functionCall"]) ==
                [
                  %{"name" => "get_time", "args" => %{"tz" => "UTC"}},
                  %{"name" => "get_weather", "args" => %{"city" => "Oslo"}}

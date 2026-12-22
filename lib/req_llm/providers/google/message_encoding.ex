@@ -225,7 +225,9 @@ defmodule ReqLLM.Providers.Google.MessageEncoding do
         convert_message_with_tool_history(message, model, replay_function_history?, call_ids)
       end)
 
-    merge_consecutive_roles(contents)
+    contents
+    |> Enum.reject(&(&1.parts == []))
+    |> merge_consecutive_roles()
   end
 
   defp sort_tool_results_by_call_order(messages) do
@@ -351,16 +353,10 @@ defmodule ReqLLM.Providers.Google.MessageEncoding do
       end
 
     tool_call_parts =
-      case message do
-        %{"tool_calls" => tool_calls} when is_list(tool_calls) ->
-          Enum.map(tool_calls, &convert_tool_call_to_function_call/1)
-
-        %{tool_calls: tool_calls} when is_list(tool_calls) ->
-          Enum.map(tool_calls, &convert_tool_call_to_function_call/1)
-
-        _ ->
-          []
-      end
+      message
+      |> message_tool_calls()
+      |> Enum.map(&convert_tool_call_to_function_call/1)
+      |> Enum.reject(&is_nil/1)
 
     tool_result_parts =
       if tool_result? do
