@@ -54,8 +54,34 @@
     option_translation: [pre_validate_options: 3, translate_options: 3],
     preparation: [prepare_request: 4, attach_stream: 4]
   ],
-  successors: [],
-  retired: [],
+  successors: [
+    %{
+      group: :model_resolution,
+      mfa: {ReqLLM.ModelResolution, :resolve, 1},
+      replaces: [{ReqLLM, :model, 1}],
+      pr: "#1394"
+    },
+    %{
+      group: :option_translation,
+      mfa: {ReqLLM.Provider.Options.Precedence, :normalize_flat, 3},
+      replaces: [{ReqLLM.Provider.Options, :normalize_flat_provider_options, 2}],
+      pr: "#1397"
+    },
+    %{
+      group: :option_translation,
+      mfa: {ReqLLM.Provider.Options.Precedence, :normalize_flat!, 3},
+      replaces: [{ReqLLM.Provider.Options, :normalize_flat_provider_options!, 2}],
+      pr: "#1397"
+    }
+  ],
+  retired: [
+    %{
+      group: :option_translation,
+      mfa: {ReqLLM.Provider.Options, :normalize_flat_provider_options!, 2},
+      pr: "#1397",
+      successors: [{ReqLLM.Provider.Options.Precedence, :normalize_flat!, 3}]
+    }
+  ],
   boundaries: %{
     plan_built: [
       {ReqLLM.RequestPlan, :from_resolved, 5},
