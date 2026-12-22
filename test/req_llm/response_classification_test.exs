@@ -94,7 +94,58 @@ defmodule ReqLLM.ResponseClassificationTest do
     end
   end
 
+  defp call(name, arguments) do
+    %{
+      "type" => "function",
+      "id" => "call_#{name}",
+      "function" => %{"name" => name, "arguments" => arguments}
+    }
+  end
+
+  defp completion(calls) do
+    %{
+      "id" => "chatcmpl_1",
+      "object" => "chat.completion",
+      "model" => "gpt-4o",
+      "choices" => [
+        %{
+          "index" => 0,
+          "message" => %{"role" => "assistant", "content" => nil, "tool_calls" => calls},
+          "finish_reason" => "tool_calls"
+        }
+      ]
+    }
+  end
+
   describe "decode_object/3" do
+    test "extracts the named call after a different tool and validates its decoded arguments" do
+      calls = [call("other", "{}"), call("structured_output", ~s({"name":"Ada"}))]
+      schema = [name: [type: :string, required: true]]
+
+      assert {:ok, response} = Response.decode_object(completion(calls), "openai:gpt-4o", schema)
+      assert Response.object(response) == %{"name" => "Ada"}
+      assert [%ReqLLM.ToolCall{}, %ReqLLM.ToolCall{}] = Response.tool_calls(response)
+    end
+
+    test "returns an API error for missing or unreadable structured arguments" do
+      assert {:error, %ReqLLM.Error.API.Response{reason: "No structured_output tool call found"}} =
+               Response.decode_object(completion([call("other", "{}")]), "openai:gpt-4o", [])
+
+      for arguments <- ["not-json", "[]", "null"] do
+        body = completion([call("structured_output", arguments)])
+
+        assert {:error, %ReqLLM.Error.API.Response{status: 422}} =
+                 Response.decode_object(body, "openai:gpt-4o", [])
+      end
+    end
+
+    test "returns the rejected object and status 422 on schema mismatch" do
+      body = completion([call("structured_output", ~s({"name":42}))])
+
+      assert {:error, %ReqLLM.Error.API.Response{status: 422, response_body: %{"name" => 42}}} =
+               Response.decode_object(body, "openai:gpt-4o", name: [type: :string])
+    end
+
     test "returns an error when the decoded response has no tool calls" do
       body = %{
         "id" => "chatcmpl_1",

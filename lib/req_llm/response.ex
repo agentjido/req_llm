@@ -669,34 +669,54 @@ defmodule ReqLLM.Response do
     decode_response(raw_data, model_spec)
   end
 
-  # Helper function to extract structured object from tool calls
   defp extract_object_from_response(response, schema) do
-    case tool_calls(response) do
-      [] ->
+    calls = tool_calls(response)
+
+    case Enum.find(calls, &structured_output?/1) do
+      nil when calls == [] ->
         {:error, %ReqLLM.Error.API.Response{reason: "No structured output found in response"}}
 
-      tool_calls ->
-        # Find the structured_output tool call
-        case Enum.find(tool_calls, &(&1.name == "structured_output")) do
-          nil ->
-            {:error, %ReqLLM.Error.API.Response{reason: "No structured_output tool call found"}}
+      nil ->
+        {:error, %ReqLLM.Error.API.Response{reason: "No structured_output tool call found"}}
 
-          %{arguments: object} ->
-            # Validate the extracted object against the original schema
-            case ReqLLM.Schema.validate(object, schema) do
-              {:ok, _validated_data} ->
-                {:ok, object}
+      %ToolCall{} = call ->
+        # A decoder can replace unreadable arguments with an empty object.
+        metadata = ToolCall.metadata(call)
 
-              {:error, validation_error} ->
-                {:error,
-                 %ReqLLM.Error.API.Response{
-                   reason:
-                     "Structured output failed schema validation: #{Exception.message(validation_error)}",
-                   status: 422,
-                   response_body: object
-                 }}
-            end
-        end
+        object =
+          unless metadata[:invalid_arguments] || metadata["invalid_arguments"],
+            do: ToolCall.args_map(call)
+
+        validate_structured_output(object, schema)
+
+      %{arguments: object} ->
+        validate_structured_output(object, schema)
+    end
+  end
+
+  defp structured_output?(%ToolCall{} = call),
+    do: ToolCall.matches_name?(call, "structured_output")
+
+  defp structured_output?(%{name: "structured_output", arguments: _}), do: true
+  defp structured_output?(_), do: false
+
+  defp validate_structured_output(nil, _schema) do
+    {:error,
+     %ReqLLM.Error.API.Response{reason: "Invalid structured_output arguments", status: 422}}
+  end
+
+  defp validate_structured_output(object, schema) do
+    case ReqLLM.Schema.validate(object, schema) do
+      {:ok, _validated_data} ->
+        {:ok, object}
+
+      {:error, error} ->
+        {:error,
+         %ReqLLM.Error.API.Response{
+           reason: "Structured output failed schema validation: #{Exception.message(error)}",
+           status: 422,
+           response_body: object
+         }}
     end
   end
 
