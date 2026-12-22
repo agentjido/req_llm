@@ -44,6 +44,11 @@ ReqLLM uses structured key/value tags for precise test filtering:
 - `mix test --only "category:core" --only "provider:openrouter"` - Run OpenRouter core tests
 - `LIVE=true mix test --only "category:core" --only "provider:anthropic"` - Regenerate Anthropic core fixtures
 
+### Planning Baseline
+- `bench/planning/run.sh` - Offline planning counters and timing in replay mode (not part of `mix test`)
+- `bench/planning/reference_metrics.sh` - Production code size and compile-graph references
+- `bench/planning/README.md` - Metric definitions and how to add a successor counter when a function is consolidated
+
 ### Code Quality
 - `mix format` - Format Elixir code
 - `mix format --check-formatted` - Check if code is properly formatted
