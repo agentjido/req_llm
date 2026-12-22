@@ -561,6 +561,9 @@ defmodule Mix.Tasks.ReqLlm.Gen do
       {:ok, model} ->
         {:ok, model}
 
+      {:error, :unknown_provider} ->
+        {:error, {:invalid_provider, provider_name(model_spec)}}
+
       {:error, %{tag: :invalid_provider, context: context}} ->
         {:error, {:invalid_provider, context[:provider]}}
 
@@ -569,6 +572,13 @@ defmodule Mix.Tasks.ReqLlm.Gen do
 
       {:error, error} ->
         {:error, {:invalid_spec, error}}
+    end
+  end
+
+  defp provider_name(model_spec) do
+    case String.split(model_spec, ":", parts: 2) do
+      [provider, _model] -> provider
+      [spec] -> spec |> String.split("@", parts: 2) |> List.last()
     end
   end
 

@@ -157,6 +157,18 @@ defmodule Mix.Tasks.ReqLlm.GenTest do
              "Invalid model specification"
   end
 
+  test "unknown providers show the available names before trying to generate" do
+    invoke = fn _, _ -> flunk("generation must not run") end
+
+    for spec <- ["no_such_provider:test", "test@no_such_provider"] do
+      output = capture_io(fn -> assert Gen.execute(["hi", "--model", spec], invoke) == :error end)
+      assert output =~ "Unknown provider 'no_such_provider'"
+      assert output =~ "Available providers:"
+      assert output =~ "openai"
+      refute output =~ "Invalid model specification"
+    end
+  end
+
   test "provider errors identify the setting or model the operator can correct" do
     output = run(["test"], {:error, RuntimeError.exception("API key missing")}, :error)
     assert output =~ "OPENAI_API_KEY"
