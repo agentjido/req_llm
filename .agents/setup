@@ -18,6 +18,7 @@ source "$(dirname "$0")/lib/common.sh"
 handle_help "$0" "$@"
 [[ $# -eq 0 ]] || usage_error "unexpected argument: $1"
 cd "$REPO_ROOT"
+setup_started=$(now_ms)
 
 OTP_VERSION="29.2.1"
 ELIXIR_VERSION="1.20.5"
@@ -33,11 +34,11 @@ else
 fi
 
 timed() {
-  local label=$1 status=0
+  local label=$1 status=0 started
   shift
-  local started=$SECONDS
+  started=$(now_ms)
   "$@" || status=$?
-  echo "[setup] ${label}: $((SECONDS - started))s"
+  echo "[setup] ${label}: $(($(now_ms) - started))ms (exit $status)"
   return "$status"
 }
 
@@ -46,7 +47,9 @@ download() {
   local checksum=$2
   local destination=$3
 
-  curl --fail --location --silent --show-error --compressed "$url" --output "$destination"
+  timed "download ${url##*/}" curl --fail --location --silent --show-error --compressed \
+    --retry 3 --retry-connrefused --retry-max-time 120 --connect-timeout 10 --max-time 90 \
+    "$url" --output "$destination"
   echo "${checksum}  ${destination}" | sha256sum --check --status
 }
 
@@ -59,8 +62,8 @@ done
 
 if ((${#missing_packages[@]})); then
   echo "Installing system packages: ${missing_packages[*]}"
-  "${SUDO[@]}" apt-get update -qq
-  "${SUDO[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing_packages[@]}"
+  timed "apt update" "${SUDO[@]}" apt-get update -qq
+  timed "apt install" "${SUDO[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing_packages[@]}"
 fi
 
 tmp_dir=$(mktemp -d)
@@ -74,8 +77,8 @@ if [[ ! -x "${OTP_DIR}/bin/erl" ]]; then
     "$OTP_SHA256" \
     "$otp_archive"
   "${SUDO[@]}" mkdir -p /opt/erlang
-  "${SUDO[@]}" tar -xzf "$otp_archive" -C /opt/erlang
-  "${SUDO[@]}" "${OTP_DIR}/Install" -minimal "${OTP_DIR}"
+  timed "extract OTP" "${SUDO[@]}" tar -xzf "$otp_archive" -C /opt/erlang
+  timed "install OTP" "${SUDO[@]}" "${OTP_DIR}/Install" -minimal "${OTP_DIR}"
 fi
 
 if [[ ! -x "${ELIXIR_DIR}/bin/elixir" ]]; then
@@ -86,7 +89,7 @@ if [[ ! -x "${ELIXIR_DIR}/bin/elixir" ]]; then
     "$ELIXIR_SHA256" \
     "$elixir_archive"
   "${SUDO[@]}" mkdir -p "$ELIXIR_DIR"
-  "${SUDO[@]}" unzip -q "$elixir_archive" -d "$ELIXIR_DIR"
+  timed "install Elixir" "${SUDO[@]}" unzip -q "$elixir_archive" -d "$ELIXIR_DIR"
 fi
 
 echo "Linking the BEAM toolchain..."
@@ -101,7 +104,8 @@ for executable in elixir elixirc iex mix; do
 done
 
 echo "Installing Hex, Rebar, and project dependencies..."
-timed "hex and rebar" bash -c 'mix local.hex --if-missing --force && mix local.rebar --if-missing --force'
+timed "local.hex" mix local.hex --if-missing --force
+timed "local.rebar" mix local.rebar --if-missing --force
 timed "deps.get" mix deps.get --check-locked
 
 echo "Prebuilding the dev and test environments and the Dialyzer PLTs..."
@@ -114,5 +118,6 @@ done
 timed "dialyzer --plt" env MIX_ENV=dev mix dialyzer --plt ||
   echo "Warning: PLT build failed; continuing." >&2
 
-echo "Orb setup complete."
 elixir --version
+echo "[setup] total: $(($(now_ms) - setup_started))ms"
+echo "Orb setup complete."
