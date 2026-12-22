@@ -84,7 +84,7 @@ defmodule ReqLLM.Providers.Azure.ModelFamily do
 
         Supported model prefixes: #{supported}
 
-        If this is a new model, add its prefix to @model_families in #{Azure}.
+        If this is a new model, add its prefix to @model_families in #{inspect(__MODULE__)}.
         """
 
       family ->

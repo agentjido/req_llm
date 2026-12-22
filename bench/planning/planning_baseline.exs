@@ -23,7 +23,12 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   @json_path System.get_env("PLAN_JSON")
   @manifest_path Path.join(__DIR__, "counters.exs")
   @key_pattern ~r/(_API_KEY|^AWS_|^AZURE_|^GOOGLE_|_ACCESS_KEY_ID|_SECRET_ACCESS_KEY)/
-  @stream_delivery_modules [ReqLLM.StreamServer]
+  @stream_delivery_modules [
+    ReqLLM.StreamServer,
+    ReqLLM.StreamServer.Chunks,
+    ReqLLM.StreamServer.Metadata,
+    ReqLLM.StreamServer.Timers
+  ]
   @lifecycle_variants [:early_exit, :cancel, :owner_kill, :owner_return]
   @lifecycle_count_passes 3
   @release_timeout_ms 5_000
