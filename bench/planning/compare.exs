@@ -8,6 +8,8 @@ defmodule PlanningCompare do
     IO.puts("before: #{before_path}")
     IO.puts("after: #{after_path}")
     print_manifest(before_meta, after_meta)
+    print_capture("before", before_meta, base)
+    print_capture("after", after_meta, head)
     print_counts(labels, base, head)
     print_totals(labels, base, head)
     print_whole_request(labels, base, head)
@@ -38,6 +40,31 @@ defmodule PlanningCompare do
       IO.puts("\nsuccessors: #{inspect(after_meta["successors"])}")
       IO.puts("retired: #{inspect(after_meta["retired"])}")
     end
+  end
+
+  defp print_capture(side, %{"whole_request_capture" => "await_exit"} = meta, cases) do
+    if meta["delay_completion_ms"] do
+      IO.puts(
+        "\nWARNING: #{side} is a PLAN_DELAY_COMPLETION_MS=#{meta["delay_completion_ms"]} control run, not a baseline"
+      )
+    end
+
+    incomplete =
+      for {label, c} <- cases, not get_in(c, ["whole_request_capture", "complete"]), do: label
+
+    if incomplete != [] do
+      IO.puts(
+        "\nWARNING: #{side} whole-request capture is incomplete for #{Enum.join(Enum.sort(incomplete), ", ")}; " <>
+          "its whole-request counts are not comparable"
+      )
+    end
+  end
+
+  defp print_capture(side, _meta, _cases) do
+    IO.puts(
+      "\nWARNING: #{side} closed the whole-request window 50 ms after the call and records no completeness; " <>
+        "its whole-request counts are comparable only where that capture was complete, which the file cannot show"
+    )
   end
 
   defp print_counts(labels, base, head) do

@@ -27,6 +27,12 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   @lifecycle_variants [:early_exit, :cancel, :owner_kill, :owner_return]
   @lifecycle_count_passes 3
   @release_timeout_ms 5_000
+  @whole_request_capture "await_exit"
+  @delay_completion_ms (case System.get_env("PLAN_DELAY_COMPLETION_MS") do
+                          nil -> nil
+                          "" -> nil
+                          ms -> String.to_integer(ms)
+                        end)
 
   @text_models [
     {:openai_responses, :openai, "openai:gpt-6-luna",
@@ -110,7 +116,10 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       retired: Enum.map(manifest.retired, &describe_retired/1),
       successors: Enum.map(manifest.successors, &describe_successor/1),
       production_modules: prod |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> length(),
-      production_functions: length(prod)
+      production_functions: length(prod),
+      whole_request_capture: @whole_request_capture,
+      capture_timeout_ms: @release_timeout_ms,
+      delay_completion_ms: @delay_completion_ms
     }
   end
 
@@ -538,8 +547,10 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     for m <- prod_modules, do: :erlang.trace_pattern({m, :_, :_}, true, [:local, :call_count])
     for mfa <- mfas, do: :erlang.trace_pattern(mfa, :restart, [:local, :call_count])
     for m <- prod_modules, do: :erlang.trace_pattern({m, :_, :_}, :restart, [:local, :call_count])
+    before = MapSet.new(Process.list())
+    delay_completion(c)
     run(c.mode, c.api, args)
-    Process.sleep(50)
+    capture = await_capture(before, prod)
 
     members_counts =
       for {g, _kind, {m, f, a} = mfa} <- members, do: {{g, mfa}, member_count(m, f, a)}
@@ -559,9 +570,86 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     %{
       members: Map.new(members_counts),
       production_total: production_total,
-      stream_delivery_total: stream_delivery_total
+      stream_delivery_total: stream_delivery_total,
+      capture: capture
     }
   end
+
+  defp delay_completion(_c) when is_nil(@delay_completion_ms), do: :ok
+
+  defp delay_completion(c) do
+    spawn(fn ->
+      Process.sleep(@delay_completion_ms)
+      ReqLLM.model(c.spec)
+    end)
+
+    :ok
+  end
+
+  defp await_capture(before, prod) do
+    returned = System.monotonic_time(:microsecond)
+    deadline = System.monotonic_time(:millisecond) + @release_timeout_ms
+    await_capture(before, prod, returned, deadline, 0)
+  end
+
+  defp await_capture(before, prod, returned, deadline, waited_for) do
+    case started_since(before) do
+      [] ->
+        settle_capture(before, prod, returned, deadline, waited_for)
+
+      pids ->
+        refs = Enum.map(pids, &Process.monitor/1)
+
+        if Enum.all?(refs, &down?(&1, deadline)),
+          do: await_capture(before, prod, returned, deadline, waited_for + length(pids)),
+          else: incomplete_capture(before, returned, waited_for, :processes_running)
+    end
+  end
+
+  defp settle_capture(before, prod, returned, deadline, waited_for) do
+    first = production_total(prod)
+
+    cond do
+      production_total(prod) == first ->
+        %{
+          complete: true,
+          wait_us: System.monotonic_time(:microsecond) - returned,
+          processes_awaited: waited_for,
+          unfinished: []
+        }
+
+      System.monotonic_time(:millisecond) < deadline ->
+        await_capture(before, prod, returned, deadline, waited_for)
+
+      true ->
+        incomplete_capture(before, returned, waited_for, :counts_moving)
+    end
+  end
+
+  defp incomplete_capture(before, returned, waited_for, reason) do
+    %{
+      complete: false,
+      reason: reason,
+      wait_us: System.monotonic_time(:microsecond) - returned,
+      processes_awaited: waited_for,
+      unfinished: Enum.map(started_since(before), &describe_process/1)
+    }
+  end
+
+  defp started_since(before), do: Enum.reject(Process.list(), &MapSet.member?(before, &1))
+
+  defp describe_process(pid) do
+    case Process.info(pid, [:dictionary, :current_function]) do
+      [dictionary: dictionary, current_function: current] ->
+        "#{inspect(Keyword.get(dictionary, :"$initial_call"))} in #{inspect(current)}"
+
+      nil ->
+        "#{inspect(pid)} (exited)"
+    end
+  end
+
+  defp production_total(prod),
+    do: prod |> Enum.map(fn {m, f, a} -> exact_count(m, f, a) end) |> Enum.sum()
 
   defp lifecycle(%{mode: :streamed} = c, args, prod) do
     level = Logger.level()
@@ -979,7 +1067,23 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       boundary_missing: spans |> Enum.flat_map(& &1.missing) |> Enum.uniq(),
       groups: rows,
       production_calls: whole_request_calls(r),
+      whole_request_capture: capture_report(r.whole_history),
       lifecycle: lifecycle_report(r.lifecycle)
+    }
+  end
+
+  defp capture_report(history) do
+    captures = Enum.map(history, & &1.capture)
+    incomplete = Enum.reject(captures, & &1.complete)
+
+    %{
+      complete: incomplete == [],
+      passes: length(captures),
+      incomplete_passes: length(incomplete),
+      wait_us_max: captures |> Enum.map(& &1.wait_us) |> Enum.max(),
+      processes_awaited_max: captures |> Enum.map(& &1.processes_awaited) |> Enum.max(),
+      unfinished: incomplete |> Enum.flat_map(& &1.unfinished) |> Enum.uniq(),
+      reasons: incomplete |> Enum.map(& &1.reason) |> Enum.uniq()
     }
   end
 
@@ -1056,6 +1160,16 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       "Production modules traced for name-agnostic totals: #{meta.production_modules} (#{meta.production_functions} functions)"
     )
 
+    IO.puts(
+      "Whole-request capture: closes when every process the call started has exited and the production total stops moving, within #{meta.capture_timeout_ms} ms"
+    )
+
+    if meta.delay_completion_ms do
+      IO.puts(
+        "CONTROL RUN: PLAN_DELAY_COMPLETION_MS=#{meta.delay_completion_ms} adds a model resolution that finishes after the call; not a baseline"
+      )
+    end
+
     IO.puts("")
 
     for r <- reports do
@@ -1099,6 +1213,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
         "name-agnostic production calls: pre-transport #{p.pre_transport_min}..#{p.pre_transport_max}, whole request #{p.whole_request} (#{p.whole_request_min}..#{p.whole_request_max} over #{p.whole_request_passes} passes; stream delivery #{p.stream_delivery_min}..#{p.stream_delivery_max}, other #{p.excluding_stream_delivery_min}..#{p.excluding_stream_delivery_max})"
       )
 
+      IO.puts(capture_line(r.whole_request_capture))
       IO.puts("counter groups (pre-transport / whole request; frozen + successors):")
 
       for g <- r.groups do
@@ -1114,6 +1229,14 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       IO.puts("")
     end
   end
+
+  defp capture_line(%{complete: true} = c),
+    do:
+      "whole-request capture: complete in #{c.passes}/#{c.passes} passes (waited up to #{c.wait_us_max} us for up to #{c.processes_awaited_max} processes)"
+
+  defp capture_line(c),
+    do:
+      "whole-request capture: INCOMPLETE in #{c.incomplete_passes}/#{c.passes} passes (#{Enum.join(c.reasons, ", ")}; still running: #{Enum.join(c.unfinished, "; ")})"
 
   defp print_lifecycle(nil), do: :ok
 
@@ -1155,6 +1278,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
           do: "#{r.label} (#{Enum.join(r.boundary_missing, ", ")})"
 
     unstable = for r <- reports, not r.deterministic, do: r.label
+    incomplete = for r <- reports, not r.whole_request_capture.complete, do: r.label
 
     unreleased =
       for r <- reports,
@@ -1180,7 +1304,12 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       )
     end
 
-    if missing != [] or unstable != [] or unreleased != [], do: System.halt(3)
+    if incomplete != [] do
+      IO.puts(:stderr, "whole-request capture incomplete for: #{Enum.join(incomplete, ", ")}")
+    end
+
+    if missing != [] or unstable != [] or incomplete != [] or unreleased != [],
+      do: System.halt(3)
   end
 end
 
