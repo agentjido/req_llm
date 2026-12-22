@@ -71,6 +71,24 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1Test do
            } = decode(:video, 200, "accepted")
   end
 
+  test "preserves non-JSON proxy errors and malformed error bodies" do
+    for body <- ["<html>Bad Gateway</html>", [], nil, %{"base_resp" => "bad gateway"}] do
+      assert %ReqLLM.Error.API.Response{
+               reason: "MiniMax Video API error",
+               status: 502,
+               response_body: ^body
+             } =
+               decode(:video, 502, body)
+    end
+  end
+
+  test "keeps the provider reason for a structured HTTP failure" do
+    body = %{"base_resp" => %{"status_code" => 1004, "status_msg" => "auth failed"}}
+
+    assert %ReqLLM.Error.API.Response{reason: "MiniMax error 1004: auth failed", status: 401} =
+             decode(:video, 401, body)
+  end
+
   test "non-2xx JSON bodies without base_resp get a generic reason" do
     assert %ReqLLM.Error.API.Response{reason: "MiniMax Video API error", status: 500} =
              decode(:video, 500, %{"message" => "internal"})
