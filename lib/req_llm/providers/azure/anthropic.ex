@@ -12,8 +12,8 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
 
   - Uses `x-api-key` header (same as native Anthropic, set by parent Azure provider)
   - URL is `/v1/messages` (model specified in body, like native Anthropic)
-  - The `anthropic-version` header is set by the parent `Azure` provider via
-    `get_anthropic_headers/2`, configurable with `anthropic_version` option
+  - `Azure.Endpoints.get_anthropic_headers/2` sets the `anthropic-version` header.
+    Use the `anthropic_version` option to change its value.
 
   ## Prompt Caching Support
 
