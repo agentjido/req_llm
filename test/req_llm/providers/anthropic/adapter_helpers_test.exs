@@ -43,6 +43,10 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpersTest do
   end
 
   describe "structured_output_mode/1" do
+    test "defaults to :auto for options that are neither a list nor a map" do
+      assert AdapterHelpers.structured_output_mode(nil) == :auto
+    end
+
     test "defaults to :auto and reads top-level or nested provider_options" do
       assert AdapterHelpers.structured_output_mode([]) == :auto
 
@@ -186,6 +190,73 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpersTest do
       ]
 
       refute Map.has_key?(AdapterHelpers.maybe_add_thinking(%{}, opts), :thinking)
+    end
+  end
+
+  describe "maybe_add_thinking/2 with thinking turned on" do
+    test "sends enabled and adaptive thinking with atom keys and a default display" do
+      for {thinking, expected} <- [
+            {%{"type" => "enabled", "budget_tokens" => 2_048},
+             %{type: "enabled", budget_tokens: 2_048}},
+            {%{type: "adaptive"}, %{type: "adaptive", display: "summarized"}},
+            {%{"type" => "adaptive"}, %{"type" => "adaptive", "display" => "summarized"}},
+            {%{"type" => "adaptive", "display" => "omitted"},
+             %{"type" => "adaptive", "display" => "omitted"}}
+          ] do
+        opts = [provider_options: [additional_model_request_fields: %{thinking: thinking}]]
+
+        assert AdapterHelpers.maybe_add_thinking(%{}, opts).thinking == expected
+      end
+    end
+
+    test "omits thinking under a string-keyed forced tool choice" do
+      opts = [
+        tool_choice: %{"type" => "tool", "name" => "add"},
+        provider_options: [
+          additional_model_request_fields: %{thinking: %{type: "enabled", budget_tokens: 1_024}}
+        ]
+      ]
+
+      refute Map.has_key?(AdapterHelpers.maybe_add_thinking(%{}, opts), :thinking)
+    end
+  end
+
+  describe "extract_object_from_text/2" do
+    test "sets no object when the text is not JSON" do
+      message = ReqLLM.Context.assistant("Not JSON")
+
+      response = %ReqLLM.Response{
+        id: "r",
+        model: "m",
+        context: ReqLLM.Context.new(),
+        message: message
+      }
+
+      assert AdapterHelpers.extract_object_from_text(response, []).object == nil
+    end
+  end
+
+  describe "extract_stub_tools_from_messages/1" do
+    test "reads tool names from string-keyed blocks and stubs tool results" do
+      body = %{
+        messages: [
+          %{content: [%{"type" => "tool_use", "name" => "lookup", "id" => "t1"}]},
+          %{content: [%{"type" => "tool_result", "toolUseId" => "t1"}]},
+          %{content: "plain"}
+        ]
+      }
+
+      assert Enum.map(AdapterHelpers.extract_stub_tools_from_messages(body), & &1.name) == [
+               "lookup",
+               "__tool_result_placeholder__"
+             ]
+    end
+  end
+
+  describe "strip_constraints_recursive/1" do
+    test "returns non-map schema values unchanged" do
+      assert AdapterHelpers.strip_constraints_recursive(true) == true
+      assert AdapterHelpers.strip_constraints_recursive(["a"]) == ["a"]
     end
   end
 end

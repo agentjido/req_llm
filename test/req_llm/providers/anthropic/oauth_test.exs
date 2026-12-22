@@ -76,6 +76,38 @@ defmodule Provider.Anthropic.OAuthTest do
     end
   end
 
+  describe "refresh/2 response bodies" do
+    test "decodes a JSON string body" do
+      body =
+        Jason.encode!(%{
+          "access_token" => "fresh-access-token",
+          "refresh_token" => "fresh-refresh-token",
+          "expires_in" => 60
+        })
+
+      assert {:ok, %{"access" => "fresh-access-token", "refresh" => "fresh-refresh-token"}} =
+               OAuth.refresh(%{refresh: "refresh-token-123"},
+                 oauth_http_options: HTTPAdapter.options(response_adapter(200, body))
+               )
+    end
+
+    test "reports the error message from each error body shape" do
+      for {body, expected} <- [
+            {%{"error" => %{"message" => "Token revoked"}}, ": Token revoked"},
+            {%{"error" => "invalid_grant"}, ": invalid_grant"},
+            {Jason.encode!(%{"message" => "Bad request"}), ": Bad request"},
+            {"<html>Bad gateway</html>", ""}
+          ] do
+        assert {:error, message} =
+                 OAuth.refresh(%{refresh: "refresh-token-123"},
+                   oauth_http_options: HTTPAdapter.options(response_adapter(400, body))
+                 )
+
+        assert message == "Anthropic OAuth refresh failed with status 400" <> expected
+      end
+    end
+  end
+
   defp response_adapter(status, body) do
     fn request ->
       {request, %Req.Response{status: status, body: body}}
