@@ -897,7 +897,9 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     end
   end
 
-  defp provider_option(opts, key), do: get_in(opts, [:provider_options, key]) || opts[key]
+  @doc false
+  @spec provider_option(keyword(), atom()) :: term()
+  def provider_option(opts, key), do: get_in(opts, [:provider_options, key]) || opts[key]
 
   defp endpoint(opts), do: provider_option(opts, :endpoint) || :runtime
 
