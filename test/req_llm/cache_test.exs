@@ -100,6 +100,19 @@ defmodule ReqLLM.CacheTest do
       assert log =~ "invalid_backend"
     end
 
+    test "returns a miss and logs when the backend module cannot be loaded", %{
+      context: context,
+      model: model
+    } do
+      log =
+        capture_log(fn ->
+          assert {:miss, nil} =
+                   Cache.fetch(model, :chat, context, cache: ReqLLM.CacheTest.MissingBackend)
+        end)
+
+      assert log =~ "invalid_backend"
+    end
+
     test "returns a cache hit for stored responses", %{
       agent: agent,
       context: context,
@@ -219,6 +232,37 @@ defmodule ReqLLM.CacheTest do
       assert Enum.at(chunks, 2).arguments == %{"q" => "Hello"}
       assert Enum.at(chunks, 2).metadata == %{id: "call_1", index: 0}
       assert stream_response.cancel.() == :ok
+    end
+
+    test "replays only text, thinking and tool call content", %{
+      context: context,
+      model: model,
+      response: response
+    } do
+      message = %{
+        response.message
+        | content: [ContentPart.image_url("https://example.com/cat.png"), ContentPart.text("Hi")],
+          tool_calls: nil
+      }
+
+      chunks =
+        %{response | message: message}
+        |> Cache.stream_response(model, context)
+        |> Map.fetch!(:stream)
+        |> Enum.to_list()
+
+      assert Enum.map(chunks, &{&1.type, &1.text}) == [{:content, "Hi"}]
+    end
+
+    test "replays a cached response without a message as an empty stream", %{
+      context: context,
+      model: model,
+      response: response
+    } do
+      stream_response = Cache.stream_response(%{response | message: nil}, model, context)
+
+      assert Enum.to_list(stream_response.stream) == []
+      assert StreamResponse.usage(stream_response) == response.usage
     end
   end
 

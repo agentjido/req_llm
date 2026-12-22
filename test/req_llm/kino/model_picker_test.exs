@@ -121,6 +121,32 @@ defmodule ReqLLM.Kino.ModelPickerTest do
     refute inspect(model) =~ "fixture-anthropic-key"
   end
 
+  test "reports other LM Studio HTTP failures with their status" do
+    Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 503, "fixture-secret-response"))
+
+    assert {:error, notice} = Source.choices(:lmstudio, @base_url)
+    assert notice == "LM Studio returned HTTP 503. Check the server URL or enter a model ID."
+  end
+
+  test "reports a catalog with no models for the operation" do
+    assert {:error, "The catalog has no text models for this provider. Enter a model ID."} =
+             Source.choices(:typesafe, nil)
+  end
+
+  test "rejects unsupported operations and providers before building inputs" do
+    assert_raise ArgumentError, "Use :text or :image for the operation.", fn ->
+      ModelPicker.provider_input(operation: :video)
+    end
+
+    assert_raise ArgumentError, "Use :text or :image for the operation.", fn ->
+      ModelPicker.new(:openai, operation: :speech)
+    end
+
+    assert_raise ArgumentError, "Choose a provider for text generation.", fn ->
+      ModelPicker.new(:cohere)
+    end
+  end
+
   test "selects catalog and manual image models and rejects a text model" do
     assert {:ok, %LLMDB.Model{id: "gpt-image-2"}} =
              Source.model(:openai, "gpt-image-2", nil, :image)
