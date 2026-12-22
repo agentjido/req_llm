@@ -6,7 +6,8 @@ config :llm_db,
   compile_embed: false,
   integrity_policy: :warn,
   custom: %{
-    # Register IDs missing from llm_db 2026.12.3 without replacing catalog fields.
+    # Keep test and recording IDs available without replacing catalog fields.
+    azure: [models: %{"gpt-image-1" => %{}}],
     elevenlabs: [models: %{"scribe_v2" => %{}}],
     minimax: [models: Map.new(video_ids, &{&1, %{}})],
     anthropic: [
@@ -242,6 +243,7 @@ config :llm_db,
       base_url: "https://openrouter.ai/api/v1",
       env: ["OPENROUTER_API_KEY"],
       models: %{
+        "google/gemini-2.5-flash" => %{},
         "openai/gpt-4" => %{
           name: "OpenAI GPT-4",
           family: "gpt-4",

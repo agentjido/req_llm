@@ -5,6 +5,8 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
   alias ReqLLM.Providers.GoogleVertex
   alias ReqLLM.Providers.GoogleVertex.OpenAICompat
 
+  @glm_model "google_vertex:zai-org/glm-5.2-maas"
+
   defp context_fixture(user_message \\ "Hello, how are you?") do
     Context.new([
       Context.system("You are a helpful assistant."),
@@ -14,7 +16,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
 
   describe "endpoint routing" do
     test "openai_compat model routes to endpoints/openapi/chat/completions" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      {:ok, model} = ReqLLM.model(@glm_model)
       context = context_fixture()
 
       opts = [
@@ -34,7 +36,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
     end
 
     test "openai_compat streaming routes to endpoints/openapi/chat/completions" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      {:ok, model} = ReqLLM.model(@glm_model)
       context = context_fixture()
 
       opts = [
@@ -51,7 +53,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
     end
 
     test "openai_compat model includes project and region in path" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      {:ok, model} = ReqLLM.model(@glm_model)
       context = context_fixture()
 
       opts = [
@@ -70,7 +72,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
 
   describe "provider_options validation" do
     test "response_format is accepted and included in request body for openai_compat models" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      {:ok, model} = ReqLLM.model(@glm_model)
       context = context_fixture()
 
       opts = [
@@ -170,7 +172,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
 
   describe "model family resolution" do
     test "GLM model resolves to openai_compat formatter via extra.family" do
-      {:ok, model} = ReqLLM.model("google_vertex:zai-org/glm-4.7-maas")
+      {:ok, model} = ReqLLM.model(@glm_model)
 
       assert model.extra[:family] == "glm"
 
