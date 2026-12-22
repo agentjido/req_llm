@@ -5,6 +5,55 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
 
   alias Mix.Tasks.ReqLlm.ModelSupport
 
+  # These text offers were present when the checked-in evidence was generated.
+  # Keep them local to this test. The CLI must still detect real catalog changes.
+  @historical_text_offers [
+    openrouter: ~w(
+      amazon/nova-premier-v1
+      google/gemini-2.5-pro
+      mancer/weaver
+      mistralai/devstral-2512
+      mistralai/mistral-large
+      mistralai/mistral-large-2407
+      mistralai/mistral-medium-3
+      mistralai/mistral-medium-3.1
+      mistralai/mistral-saba
+      mistralai/mixtral-8x22b-instruct
+      moonshotai/kimi-k2-0905
+      nvidia/nemotron-3-nano-30b-a3b
+      qwen/qwen3-235b-a22b-thinking-2507
+      sao10k/l3.1-euryale-70b
+      xiaomi/mimo-v2.5
+      z-ai/glm-5-turbo
+    ),
+    venice: ~w(
+      gemma-4-uncensored
+      minimax-m25
+      minimax-m27
+      nvidia-nemotron-3-nano-30b-a3b
+      qwen3-235b-a22b-thinking-2507
+      z-ai-glm-5-turbo
+      zai-org-glm-5
+      zai-org-glm-5-1
+    ),
+    zai_coding_plan: ~w(
+      glm-4.7
+      glm-5-turbo
+    ),
+    zenmux: ~w(
+      anthropic/claude-opus-4.1
+      baidu/ernie-5.0-thinking-preview
+      deepseek/deepseek-v3.2-exp
+      google/gemini-2.5-pro
+      inclusionai/ring-2.6-1t
+      meta/llama-4-scout-17b-16e-instruct
+      qwen/qwen3-coder-plus
+      qwen/qwen3-max
+      xiaomi/mimo-v2.5
+      xiaomi/mimo-v2.5-pro
+    )
+  ]
+
   test "targets the checked-in evidence and reference artifacts" do
     assert ModelSupport.evidence_path() == Path.expand("priv/model_compat_scenarios.json")
     assert ModelSupport.reference_path() == Path.expand("guides/model-support.md")
@@ -14,7 +63,9 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
   test "checks the deterministic evidence and reference artifacts" do
     Mix.Task.reenable("req_llm.model_support")
     expected = ReqLLM.Compatibility.Evidence.load!(ModelSupport.evidence_path())
-    loaded_resolver = LLMDB.Store.snapshot() |> ModelSupport.catalog_resolver()
+
+    loaded_resolver =
+      LLMDB.Store.snapshot() |> with_historical_offers() |> ModelSupport.catalog_resolver()
 
     catalog_resolver = fn model_spec ->
       case get_in(expected, ["models", model_spec, "catalog_status"]) do
@@ -29,6 +80,20 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
       end)
 
     assert output =~ "Compatibility evidence and support reference are current"
+  end
+
+  defp with_historical_offers(snapshot) do
+    models =
+      for {provider, ids} <- @historical_text_offers, id <- ids, reduce: snapshot.models_by_key do
+        models ->
+          Map.put_new(models, {provider, id}, %LLMDB.Model{
+            provider: provider,
+            id: id,
+            capabilities: %{chat: true}
+          })
+      end
+
+    %{snapshot | models_by_key: models}
   end
 
   test "refreshes catalog declarations and fixture-backed surfaces before checking" do

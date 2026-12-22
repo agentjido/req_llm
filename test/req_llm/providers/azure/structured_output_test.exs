@@ -468,8 +468,8 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
       assert get_in(model.capabilities, [:tools, :enabled]) == true
     end
 
-    test "o1 supports reasoning" do
-      {:ok, model} = ReqLLM.model("azure:o1")
+    test "gpt-5.4 supports reasoning" do
+      {:ok, model} = ReqLLM.model("azure:gpt-5.4")
       assert get_in(model.capabilities, [:reasoning, :enabled]) == true
     end
 

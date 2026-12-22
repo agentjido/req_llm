@@ -10,6 +10,8 @@ config :llm_db,
     azure: [models: %{"gpt-image-1" => %{}}],
     elevenlabs: [models: %{"scribe_v2" => %{}}],
     minimax: [models: Map.new(video_ids, &{&1, %{}})],
+    # The labels recording uses this retired offer's original output limit.
+    google_vertex: [models: %{"gemini-2.5-flash" => %{limits: %{output: 65_536}}}],
     anthropic: [
       name: "Anthropic",
       base_url: "https://api.anthropic.com",
@@ -109,11 +111,13 @@ config :llm_db,
           limits: %{context: 200_000, output: 32_768},
           extra: %{wire: %{protocol: "openai_responses"}}
         },
+        # Replay web search and client tool billing with the rates from LLMDB 2026.12.3.
         "gpt-5-mini" => %{
           name: "GPT-5 mini",
           family: "gpt-5",
           capabilities: %{chat: true, tools: %{enabled: true}},
           limits: %{context: 128_000, output: 16_384},
+          cost: %{input: 0.25, output: 2.0, cache_read: 0.025},
           extra: %{wire: %{protocol: "openai_responses"}}
         },
         "gpt-5-nano" => %{
@@ -121,6 +125,7 @@ config :llm_db,
           family: "gpt-5",
           capabilities: %{chat: true, tools: %{enabled: true}},
           limits: %{context: 64_000, output: 8192},
+          cost: %{input: 0.05, output: 0.4, cache_read: 0.005},
           extra: %{wire: %{protocol: "openai_responses"}}
         },
         "text-embedding-3-small" => %{
