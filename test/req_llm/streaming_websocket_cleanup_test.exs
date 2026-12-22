@@ -7,8 +7,10 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
   holds the socket open until the test tells it to finish. No provider is
   contacted.
 
-  Whether a stream is stopped or completes, the owned session's WebSockex
-  client exits and the endpoint sees the socket close.
+  Whether a stream is stopped or completes, in either order of producer and
+  consumer, the owned session's WebSockex client exits and the endpoint sees
+  the socket close. The consumer-first completion test holds the session's
+  close call so the consumer reads the terminal chunk and metadata first.
   """
   use ExUnit.Case, async: false
 
@@ -199,6 +201,25 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
       assert_transport_released(ctx)
     end
 
+    test "a completed stream whose consumer reads the terminal first still closes the owned connection",
+         %{base_url: base_url} do
+      ctx = start_stream(base_url)
+      socket = ctx.socket
+      hold_close(ctx.session)
+      session_ref = Process.monitor(ctx.session)
+
+      send(socket, :finish)
+
+      assert StreamResponse.text(ctx.response) == "Hello"
+      assert StreamResponse.finish_reason(ctx.response) == :stop
+
+      assert_receive {:DOWN, ^session_ref, :process, _session, reason}, 5_000
+      refute reason == :normal
+
+      assert_transport_released(ctx)
+      assert_connection_closed(ctx)
+    end
+
     test "cancelling a stream on a caller-owned session leaves the session and socket open", %{
       base_url: base_url
     } do
@@ -317,6 +338,21 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
     assert wait_until(fn -> not Process.alive?(ctx.client) end), "WebSocket client still alive"
     socket = ctx.socket
     assert_receive {:ws_closed, ^socket, _reason}, 5_000
+  end
+
+  defp hold_close(session) do
+    hold = fn
+      state, {:in, {:"$gen_call", _from, :close}}, _process_state ->
+        receive do
+          :release_close -> state
+        end
+
+      state, _event, _process_state ->
+        state
+    end
+
+    :ok = :sys.install(session, {hold, :held})
+    on_exit(fn -> if Process.alive?(session), do: send(session, :release_close) end)
   end
 
   defp close_session(session) do
