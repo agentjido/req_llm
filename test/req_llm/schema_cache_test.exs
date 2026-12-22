@@ -36,6 +36,15 @@ defmodule ReqLLM.SchemaCacheTest do
     end
   end
 
+  defmodule ThrowingStrategy do
+    @behaviour ReqLLM.Schema.EvictionStrategy
+
+    @impl true
+    def select_victim(_entries) do
+      throw(:no_victim)
+    end
+  end
+
   setup do
     ApplicationConfig.put_env(
       schema_cache_max_bytes: 100 * 1024 * 1024,
@@ -150,6 +159,34 @@ defmodule ReqLLM.SchemaCacheTest do
       assert :ets.member(@cache_table, second_schema)
       assert :ets.member(@cache_table, third_schema)
     end)
+  end
+
+  test "falls back to FIFO when a custom strategy throws" do
+    Application.put_env(:req_llm, :schema_cache_eviction_strategy, ThrowingStrategy)
+
+    first_schema = collision_schema(1)
+    second_schema = collision_schema(2)
+    third_schema = collision_schema(3)
+
+    cache_schema(first_schema, 1)
+    cache_schema(second_schema, 2)
+    limit_next_insert_to_one_eviction()
+
+    log = capture_log(fn -> cache_schema(third_schema, 3) end)
+
+    assert log =~ "throw: :no_victim"
+    assert log =~ "using FIFO"
+    refute :ets.member(@cache_table, first_schema)
+    assert :ets.member(@cache_table, third_schema)
+  end
+
+  test "warns and uses the default limit for an invalid max-bytes setting" do
+    Application.put_env(:req_llm, :schema_cache_max_bytes, :unlimited)
+
+    log = capture_log(fn -> cache_schema(collision_schema(1), 1) end)
+
+    assert log =~ "Invalid :schema_cache_max_bytes value :unlimited; using 16777216"
+    assert :ets.member(@cache_table, collision_schema(1))
   end
 
   test "does not retain an entry that exceeds the memory limit" do
