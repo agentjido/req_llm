@@ -46,6 +46,28 @@ defmodule ReqLLM.RequestPlan.ProviderReuseTest do
     assert_one_lookup(:google_vertex, :ocr, fn -> ReqLLM.ocr(model, "document") end)
   end
 
+  defmodule Minimax do
+    use ReqLLM.Provider, id: :minimax, default_base_url: "https://probe.example"
+
+    @impl true
+    defdelegate prepare_request(operation, model, input, opts), to: Provider
+  end
+
+  test "video operations and the polling loop retain the provider selected for the task" do
+    ProviderRegistration.register_provider(Minimax)
+    model = %{provider: :minimax, id: "MiniMax-H3-custom", capabilities: %{video: true}}
+
+    for {operation, run} <- [
+          video: fn -> ReqLLM.generate_video(model, prompt: "a cat") end,
+          video_query: fn -> ReqLLM.query_video(model, "task") end,
+          video_query: fn -> ReqLLM.wait_video(model, "task") end,
+          video_upload: fn -> ReqLLM.upload_video_file(model, "bytes") end,
+          video_retrieve: fn -> ReqLLM.retrieve_video_file(model, 42) end
+        ] do
+      assert_one_lookup(:minimax, operation, run)
+    end
+  end
+
   defp assert_one_lookup(provider, operation, fun) do
     {result, calls} = CallTrace.calls([{ReqLLM.Providers, :get, 1}], fun)
     assert result == {:error, {:prepared, operation}}
