@@ -1,7 +1,33 @@
 #!/usr/bin/env bash
+# Usage: .agents/resume [--help]
+#
+# Runs after an orb restore. Checks that the BEAM toolchain is on PATH and
+# reports tools, mix.lock or revision changes since the last passing
+# .agents/preflight. It does not start Mix, install anything or reset the
+# checkout. Stale caches are reported with a recovery command and do not
+# fail the resume.
+#
+# Exit status: 0 when the toolchain is available, 1 otherwise.
 set -euo pipefail
+source "$(dirname "$0")/lib/common.sh"
+handle_help "$0" "$@"
 
 command -v erl >/dev/null
 command -v mix >/dev/null
 
 echo "BEAM toolchain is available; this repository has no local services to resume."
+
+stamp=$RUNS_DIR/inputs
+if [[ ! -f $stamp ]]; then
+  echo "No saved inputs yet. Run .agents/preflight to record them."
+  exit 0
+fi
+changes=$({ diff "$stamp" <(inputs_fingerprint) || true; } | sed -n 's/^> //p' | cut -d= -f1 | tr '\n' ' ')
+if [[ -z $changes ]]; then
+  echo "Tools, mix.lock and revision match the last passing preflight."
+elif [[ $changes == "revision " ]]; then
+  echo "Revision changed since the last passing preflight; Mix recompiles changed files."
+else
+  echo "Stale caches: ${changes% } changed since the last passing preflight."
+  echo "  fix: mix deps.get && MIX_ENV=test mix compile, then .agents/preflight"
+fi
