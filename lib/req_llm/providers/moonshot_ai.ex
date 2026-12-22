@@ -79,9 +79,16 @@ defmodule ReqLLM.Providers.MoonshotAI do
       |> maybe_put(:max_completion_tokens, token_limit(request.options))
       |> Map.put(:reasoning_effort, "max")
     else
-      body
+      provider_opts = request.options[:provider_options] || []
+      maybe_put(body, :thinking, normalize_thinking(provider_opts[:thinking]))
     end
   end
+
+  defp normalize_thinking(%{type: type} = thinking) when is_atom(type),
+    do: %{thinking | type: to_string(type)}
+
+  defp normalize_thinking(thinking) when is_map(thinking), do: thinking
+  defp normalize_thinking(_thinking), do: nil
 
   defp translate_token_limit(opts) do
     {max_tokens, opts} = Keyword.pop(opts, :max_tokens)
