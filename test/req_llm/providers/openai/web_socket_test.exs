@@ -73,6 +73,19 @@ defmodule Provider.OpenAI.WebSocketTest do
       assert WebSocket.websocket_url("https://example.com", "") == "wss://example.com/"
     end
 
+    test "adds the path to a host-only URL and keeps an existing query without extras" do
+      assert WebSocket.websocket_url("https://example.com", "/responses") ==
+               "wss://example.com/responses"
+
+      assert WebSocket.websocket_url("https://example.com/v1?api-version=1", "/responses") ==
+               "wss://example.com/v1/responses?api-version=1"
+    end
+
+    test "defaults a scheme-less URL to secure WebSockets" do
+      assert WebSocket.websocket_url("//example.com/v1", "/responses") ==
+               "wss://example.com/v1/responses"
+    end
+
     test "preserves passthrough schemes and merges query values" do
       url =
         WebSocket.websocket_url("custom://example.com/v1?bad=%ZZ", "/responses", model: "gpt-5")
