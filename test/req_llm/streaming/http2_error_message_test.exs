@@ -38,9 +38,17 @@ defmodule ReqLLM.Streaming.HTTP2ErrorMessageTest do
       large_prompt = String.duplicate("Large content ", 5000)
       {:ok, context} = Context.normalize(large_prompt)
 
-      result = ReqLLM.Streaming.start_stream(ReqLLM.Providers.OpenAI, model, context, [])
+      assert {:ok, stream} =
+               ReqLLM.Streaming.start_stream(ReqLLM.Providers.OpenAI, model, context,
+                 on_finch_request: local_stream_redirect(),
+                 max_retries: 0
+               )
 
-      assert {:ok, _stream_response} = result
+      try do
+        assert ReqLLM.StreamResponse.text(stream) == "hello"
+      after
+        ReqLLM.StreamResponse.close(stream)
+      end
     end
   end
 end
