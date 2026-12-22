@@ -43,8 +43,13 @@ defmodule ReqLLM.Providers do
     end)
   end
 
+  @doc "Returns `{:ok, module}` for a registered provider ID or `{:error, error}` for an unknown ID."
   defdelegate get(provider_id), to: Registry
+
+  @doc "Returns the provider module or raises an exception if the ID is unknown."
   defdelegate get!(provider_id), to: Registry
+
+  @doc "Lists the registered provider IDs in sorted order."
   defdelegate list(), to: Registry
 
   def register(module) when is_atom(module) do

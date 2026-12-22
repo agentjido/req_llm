@@ -210,6 +210,8 @@ To consolidate a function:
    ]
    ```
 
+   For a provider callback, name the concrete provider module in `replaces`. The harness checks the callback against the registered production modules and the frozen `provider_callbacks` for that group. Keep the v1 callback available.
+
 2. Run `run.sh` and record `frozen` and `successors` counts. Both old and new members now report, so the effect of the change is visible before anything is deleted.
 3. In the pull request that deletes the old function, leave it in `groups` and add it to `retired`, naming the successors that took over its work:
 
@@ -232,5 +234,7 @@ Counters never replace a behavior check. A function that is consolidated into se
 4. Pair this with the checks #1379 lists: architecture cases and fixture reads (`arch_fixture_reads.sh`), full offline suite, contract tests, `mix quality` and `mix plumbline.ci`.
 
 ## Recorded results
+
+The [M1 comparison](baselines/m1-comparison.md) covers 1.x compatibility, request cost, stream cleanup and the measured changes from the pre-refactor control. It links to a pair of benchmark results for `compare.exs`.
 
 See `baselines/`. Each file states the revision, the toolchain and which figures were measured and which were taken from the #1366 report.

@@ -205,6 +205,17 @@ defmodule ReqLLM.Providers.ClaudePlatformReasoningTest do
     end
   end
 
+  test "cleaning thinking leaves absent request fields absent" do
+    for {operation, options} <- [
+          {:object, [provider_options: []]},
+          {:chat, [provider_options: [deployment: "test"], temperature: 0.0]},
+          {:chat, [tool_choice: %{type: "tool", name: "lookup"}]}
+        ] do
+      assert PlatformReasoning.maybe_clean_thinking_after_translation(options, operation) ===
+               options
+    end
+  end
+
   test "removes reasoning for forced structured tools and preserves other fields" do
     opts = [
       provider_options: [

@@ -706,23 +706,35 @@ defmodule ReqLLM.StreamServer do
 
   ## Private Functions
 
-  defp start_transport(
-         %RequestPlan{transport: transport} = plan,
-         context,
-         opts,
-         stream_server_pid
-       )
-       when transport in [:finch, :websocket] do
+  defp start_transport(%RequestPlan{transport: :finch} = plan, context, opts, stream_server_pid) do
     finch_name = Keyword.get(opts, :finch_name, ReqLLM.Finch)
-    client = stream_client(transport)
 
-    case client.start_stream(
-           plan.provider_module,
-           plan.model,
+    case ReqLLM.Streaming.FinchClient.start_planned_stream(
+           plan,
            context,
            opts,
            stream_server_pid,
            finch_name
+         ) do
+      {:ok, task_pid, http_context, canonical_json} ->
+        {:ok, task_pid, nil, http_context, canonical_json}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp start_transport(
+         %RequestPlan{transport: :websocket} = plan,
+         context,
+         opts,
+         stream_server_pid
+       ) do
+    case ReqLLM.Streaming.WebSocketClient.start_planned_stream(
+           plan,
+           context,
+           opts,
+           stream_server_pid
          ) do
       {:ok, task_pid, http_context, canonical_json} ->
         {:ok, task_pid, nil, http_context, canonical_json}
@@ -749,9 +761,6 @@ defmodule ReqLLM.StreamServer do
       {:error, reason} -> {:error, reason}
     end
   end
-
-  defp stream_client(:finch), do: ReqLLM.Streaming.FinchClient
-  defp stream_client(:websocket), do: ReqLLM.Streaming.WebSocketClient
 
   defp object_json_mode?(%LLMDB.Model{provider: :google}, canonical_json) do
     get_in(canonical_json, ["generationConfig", "responseMimeType"]) == "application/json"

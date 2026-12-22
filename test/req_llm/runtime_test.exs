@@ -25,6 +25,120 @@ defmodule ReqLLM.RuntimeTest do
     end
   end
 
+  defmodule PlannedLookalike do
+    def prepare_planned_request(plan, input) do
+      send(plan.options[:owner], {:planned, plan, input})
+      {:error, :planned_path}
+    end
+
+    def prepare_request(operation, model, input, opts) do
+      send(opts[:owner], {:prepared, operation, model, input, opts})
+      {:ok, opts[:request]}
+    end
+  end
+
+  defmodule DelegatingOpenAI do
+    def prepare_request(operation, model, input, opts),
+      do: ReqLLM.Providers.OpenAI.prepare_request(operation, model, input, opts)
+  end
+
+  describe "planned first-party preparation" do
+    setup do
+      {:ok, context} = ReqLLM.Context.normalize("Hello")
+
+      models =
+        for {id, protocol} <- [
+              {"planned-responses", "openai_responses"},
+              {"planned-chat", "openai_chat"}
+            ] do
+          ReqLLM.model!(%{provider: :openai, id: id, extra: %{wire: %{protocol: protocol}}})
+        end
+
+      %{context: context, models: models}
+    end
+
+    test "prepares the same request and legacy plan metadata as the v1 callback", %{
+      context: context,
+      models: models
+    } do
+      for model <- models,
+          opts <- [
+            [api_key: "sk-test", max_tokens: 64],
+            [api_key: "sk-test", stream: true],
+            [api_key: "sk-test", stream?: true],
+            [api_key: "sk-test", req_http_options: [headers: [{"x-custom", "1"}]]]
+          ] do
+        assert {:ok, plan} =
+                 RequestPlan.from_resolved(model, :chat, ReqLLM.Providers.OpenAI, opts, :req)
+
+        assert {:ok, planned} = Runtime.prepare(plan, context)
+
+        assert {:ok, v1} =
+                 ReqLLM.Providers.OpenAI.prepare_request(:chat, model, context, opts)
+
+        assert comparable(planned) == comparable(v1)
+        refute Enum.any?(Map.values(planned.options), &match?(%RequestPlan{}, &1))
+      end
+    end
+
+    test "keeps the v1 callback when options name a different operation", %{
+      context: context,
+      models: [model | _]
+    } do
+      for operation <- [:embedding, :object, nil] do
+        opts = [api_key: "sk-test", operation: operation]
+
+        assert {:ok, plan} =
+                 RequestPlan.from_resolved(model, :chat, ReqLLM.Providers.OpenAI, opts, :req)
+
+        assert comparable_result(Runtime.prepare(plan, context)) ==
+                 comparable_result(
+                   ReqLLM.Providers.OpenAI.prepare_request(:chat, model, context, opts)
+                 )
+      end
+    end
+
+    test "keeps the v1 callback for modules outside the allowlist", %{
+      context: context,
+      models: [model | _]
+    } do
+      request = Req.new(url: "https://runtime.example")
+      opts = [owner: self(), request: request]
+      assert {:ok, plan} = RequestPlan.from_resolved(model, :chat, PlannedLookalike, opts, :req)
+
+      assert Runtime.prepare(plan, context) == {:ok, request}
+      assert_receive {:prepared, :chat, ^model, ^context, ^opts}
+      refute_received {:planned, _, _}
+
+      opts = [api_key: "sk-test", max_tokens: 64]
+      assert {:ok, plan} = RequestPlan.from_resolved(model, :chat, DelegatingOpenAI, opts, :req)
+      assert {:ok, delegated} = Runtime.prepare(plan, context)
+
+      assert {:ok, v1} =
+               ReqLLM.Providers.OpenAI.prepare_request(:chat, model, context, opts)
+
+      assert comparable(delegated) == comparable(v1)
+    end
+  end
+
+  defp comparable(%Req.Request{} = request) do
+    private =
+      request.private
+      |> Map.delete(:req_llm_request_id)
+      |> Map.update!(:req_llm_telemetry, &Map.delete(&1, :request_id))
+
+    {request.url, request.method, request.headers, request.options, private,
+     Keyword.keys(request.request_steps), Keyword.keys(request.response_steps),
+     ReqLLM.Providers.OpenAI.encode_body(request).body}
+  end
+
+  defp comparable_result({:ok, %Req.Request{} = request}), do: {:ok, comparable(request)}
+
+  defp comparable_result({:error, %{stacktrace: _} = error}),
+    do: {:error, %{error | stacktrace: nil}}
+
+  defp comparable_result(result), do: result
+
   test "executes the provider's Req pipeline before applying the operation result policy" do
     model = %LLMDB.Model{provider: :runtime_test, id: "outside-the-catalog"}
     input = <<0, 1, 255>>

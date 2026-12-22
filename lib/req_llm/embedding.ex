@@ -44,7 +44,6 @@ defmodule ReqLLM.Embedding do
 
   alias LLMDB.Model
   alias ReqLLM.Message.ContentPart
-  alias ReqLLM.Provider.Adapter
   alias ReqLLM.RequestPlan
   alias ReqLLM.Runtime
 
@@ -145,12 +144,15 @@ defmodule ReqLLM.Embedding do
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
   def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
+    with {:ok, model, _provider} <- resolve_model(model_spec), do: {:ok, model}
+  end
+
+  defp resolve_model(model_spec) do
+    with {:ok, model, provider} <- RequestPlan.resolve(model_spec, :embedding) do
       model_string = LLMDB.Model.spec(model)
 
       if embedding_capable_model?(model) do
-        {:ok, model}
+        {:ok, model, provider}
       else
         {:error,
          ReqLLM.Error.Invalid.Parameter.exception(
@@ -246,30 +248,20 @@ defmodule ReqLLM.Embedding do
         ) :: {:ok, [float()] | [[float()]] | map()} | {:error, term()}
   def embed(model_spec, input, opts \\ [])
 
-  def embed(model_spec, text, opts) when is_binary(text) or is_struct(text, ContentPart) do
+  def embed(model_spec, input, opts)
+      when is_binary(input) or is_struct(input, ContentPart) or is_list(input) do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :embedding, opts)
     {return_usage, request_opts} = Keyword.pop(opts, :return_usage, false)
     deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
 
-    with {:ok, model} <- validate_model(model_spec),
-         :ok <- validate_input(text),
-         {:ok, provider_module} <- Adapter.resolve(model, :embedding),
-         :ok <- validate_input_support(provider_module, model, text),
-         {:ok, provider_opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :embedding,
-             model,
-             request_opts
-           ),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(model, :embedding, provider_module, provider_opts, :req),
-         {:ok, request} <- Runtime.prepare(plan, text) do
+    with {:ok, model, provider} <- resolve_model(model_spec),
+         :ok <- validate_input(input),
+         :ok <- validate_input_support(provider, model, input),
+         {:ok, plan} <- RequestPlan.buffered(model, :embedding, provider, request_opts),
+         {:ok, request} <- Runtime.prepare(plan, input) do
       Runtime.execute_prepared(request, deadline, fn
         %Req.Response{status: status} = response when status in 200..299 ->
-          with {:ok, embedding} <- extract_single_embedding(response.body),
-               :ok <-
-                 validate_single_embedding_dimensions(embedding, requested_dimensions(request)) do
+          with {:ok, embedding} <- extract_embedding(response.body, input, request) do
             if return_usage do
               {:ok, %{embedding: embedding, usage: extract_usage(response)}}
             else
@@ -283,40 +275,17 @@ defmodule ReqLLM.Embedding do
     end
   end
 
-  def embed(model_spec, texts, opts) when is_list(texts) do
-    opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :embedding, opts)
-    {return_usage, request_opts} = Keyword.pop(opts, :return_usage, false)
-    deadline = ReqLLM.TimeoutBudget.deadline(request_opts)
+  defp extract_embedding(body, input, request) when is_list(input) do
+    with {:ok, vectors} <- extract_multiple_embeddings(body),
+         :ok <- validate_multiple_embedding_dimensions(vectors, requested_dimensions(request)) do
+      {:ok, vectors}
+    end
+  end
 
-    with {:ok, model} <- validate_model(model_spec),
-         :ok <- validate_input(texts),
-         {:ok, provider_module} <- Adapter.resolve(model, :embedding),
-         :ok <- validate_input_support(provider_module, model, texts),
-         {:ok, provider_opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :embedding,
-             model,
-             request_opts
-           ),
-         {:ok, plan} <-
-           RequestPlan.from_resolved(model, :embedding, provider_module, provider_opts, :req),
-         {:ok, request} <- Runtime.prepare(plan, texts) do
-      Runtime.execute_prepared(request, deadline, fn
-        %Req.Response{status: status} = response when status in 200..299 ->
-          with {:ok, embeddings} <- extract_multiple_embeddings(response.body),
-               :ok <-
-                 validate_multiple_embedding_dimensions(embeddings, requested_dimensions(request)) do
-            if return_usage do
-              {:ok, %{embedding: embeddings, usage: extract_usage(response)}}
-            else
-              {:ok, embeddings}
-            end
-          end
-
-        %Req.Response{} = response ->
-          http_error(response)
-      end)
+  defp extract_embedding(body, _input, request) do
+    with {:ok, vector} <- extract_single_embedding(body),
+         :ok <- validate_single_embedding_dimensions(vector, requested_dimensions(request)) do
+      {:ok, vector}
     end
   end
 

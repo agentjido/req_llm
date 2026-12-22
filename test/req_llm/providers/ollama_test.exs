@@ -1,5 +1,5 @@
 defmodule ReqLLM.Providers.OllamaTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias ReqLLM.Providers.Ollama
 

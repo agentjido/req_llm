@@ -39,6 +39,9 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
       )
     end
 
+    def attach_planned_websocket_stream(_plan, _context, _opts),
+      do: raise("unexpected planned callback")
+
     def attach_websocket_stream(model, context, opts) do
       result(
         opts,
@@ -78,6 +81,36 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
     def streaming_http(model, api_key, _opts) do
       %{path: "/legacy/#{model.id}", headers: [{"x-legacy-key", api_key}]}
     end
+  end
+
+  defmodule PlannedLookalike do
+    def attach_planned_stream(_plan, _context, _opts, _finch_name), do: {:error, :planned_path}
+
+    def attach_stream(model, context, opts, finch_name),
+      do:
+        {:ok,
+         Finch.Request.put_private(
+           Finch.build(:post, "https://lookalike.example"),
+           :callback_arguments,
+           {model, context, opts, finch_name}
+         )}
+  end
+
+  defmodule DelegatingOpenAI do
+    def attach_stream(model, context, opts, finch_name),
+      do: ReqLLM.Providers.OpenAI.attach_stream(model, context, opts, finch_name)
+  end
+
+  defmodule FallenBackSession do
+    use GenServer
+
+    def start_link(_arg), do: GenServer.start_link(__MODULE__, nil)
+
+    @impl true
+    def init(state), do: {:ok, state}
+
+    @impl true
+    def handle_call(:http_fallback?, _from, state), do: {:reply, true, state}
   end
 
   setup do
@@ -163,6 +196,21 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
              CustomProvider.attach_websocket_stream(model, context, opts)
   end
 
+  test "planned WebSockets keep the optional v1 callback for external providers", %{
+    model: model,
+    context: context
+  } do
+    opts = [provider_options: [custom: make_ref()], temperature: 0.2, temperature: 0.9]
+
+    for provider <- [CustomProvider, MinimalProvider], operation <- [:chat, :object] do
+      {:ok, plan} =
+        ReqLLM.RequestPlan.from_resolved_stream(model, operation, provider, opts, :websocket)
+
+      assert Adapter.attach_planned_websocket_stream(plan, context, opts) ===
+               Adapter.attach_websocket_stream(provider, model, context, opts)
+    end
+  end
+
   test "missing optional startup callbacks retain distinct detection behavior", %{
     model: model,
     context: context
@@ -235,4 +283,89 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
       assert @auth_header in request.headers
     end
   end
+
+  describe "planned Finch startup" do
+    test "modules outside the allowlist receive attach_stream/4 with unchanged arguments", %{
+      model: model,
+      context: context
+    } do
+      opts = [provider_options: [custom: make_ref()], temperature: 0.2, temperature: 0.9]
+
+      for provider <- [CustomProvider, PlannedLookalike] do
+        assert {:ok, plan} =
+                 ReqLLM.RequestPlan.from_resolved_stream(model, :chat, provider, opts, :finch)
+
+        assert {:ok, %Finch.Request{private: %{callback_arguments: arguments}}} =
+                 Adapter.attach_planned_stream(plan, context, opts, CustomFinch)
+
+        assert arguments === {model, context, opts, CustomFinch}
+      end
+
+      openai_model = ReqLLM.model!("openai:gpt-4o-mini")
+      opts = [api_key: "adapter-test-key"]
+
+      assert {:ok, plan} =
+               ReqLLM.RequestPlan.from_stream(openai_model, :chat, DelegatingOpenAI, opts)
+
+      assert comparable(Adapter.attach_planned_stream(plan, context, opts, ReqLLM.Finch)) ==
+               comparable(
+                 ReqLLM.Providers.OpenAI.attach_stream(openai_model, context, opts, ReqLLM.Finch)
+               )
+    end
+
+    test "OpenAI chat builds the request and legacy plan metadata attach_stream/4 builds", %{
+      context: context
+    } do
+      session = start_supervised!(FallenBackSession)
+
+      models = [
+        ReqLLM.model!("openai:gpt-4o-mini"),
+        %LLMDB.Model{provider: :openai, id: "gpt-4o-mini"},
+        %LLMDB.Model{provider: :openai, id: "gpt-5"},
+        %LLMDB.Model{
+          provider: :openai,
+          id: "planned-chat",
+          extra: %{wire: %{protocol: "openai_chat"}}
+        }
+      ]
+
+      option_sets = [
+        [],
+        [stream?: false],
+        [operation: :embedding],
+        [operation: nil],
+        [req_http_options: [headers: [{"x-custom", "1"}]], max_tokens: 64],
+        [
+          provider_options: [
+            openai_stream_transport: :websocket,
+            openai_websocket_session: session
+          ]
+        ]
+      ]
+
+      for model <- models, extra <- option_sets do
+        opts = [api_key: "adapter-test-key"] ++ extra
+
+        assert {:ok, plan} =
+                 ReqLLM.RequestPlan.from_stream(model, :chat, ReqLLM.Providers.OpenAI, opts)
+
+        planned = comparable(Adapter.attach_planned_stream(plan, context, opts, ReqLLM.Finch))
+
+        assert planned ==
+                 comparable(
+                   ReqLLM.Providers.OpenAI.attach_stream(model, context, opts, ReqLLM.Finch)
+                 )
+
+        refute inspect(planned, limit: :infinity) =~ "RequestPlan{"
+      end
+    end
+  end
+
+  defp comparable({:ok, %Finch.Request{} = request}) do
+    {:ok, request.method, request.scheme, request.host, request.port, request.path, request.query,
+     request.headers, IO.iodata_to_binary(request.body), request.private}
+  end
+
+  defp comparable({:error, %{stacktrace: _} = error}), do: {:error, %{error | stacktrace: nil}}
+  defp comparable(other), do: other
 end

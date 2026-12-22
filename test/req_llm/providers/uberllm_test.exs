@@ -1,5 +1,5 @@
 defmodule ReqLLM.Providers.UberLLMTest do
-  use ReqLLM.ProviderCase, provider: ReqLLM.Providers.UberLLM, async: true
+  use ReqLLM.ProviderCase, provider: ReqLLM.Providers.UberLLM, async: false
 
   alias ReqLLM.Providers.UberLLM
 

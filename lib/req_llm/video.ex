@@ -180,8 +180,7 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
+    with {:ok, model, provider_module} <- resolve_model(model_spec, :video),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,
@@ -190,7 +189,7 @@ defmodule ReqLLM.Video do
              opts
            ),
          {:ok, content} <- validate_content(content),
-         {:ok, content} <- maybe_upload_content(model, content, opts, deadline),
+         {:ok, content} <- maybe_upload_content({model, provider_module}, content, opts, deadline),
          {:ok, plan} <- RequestPlan.from_resolved(model, :video, provider_module, opts, :req) do
       Runtime.execute(plan, content, deadline, &handle_task_response/1)
     end
@@ -208,8 +207,7 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
+    with {:ok, model, provider_module} <- resolve_model(model_spec, :video_query),
          {:ok, plan} <-
            RequestPlan.from_resolved(model, :video_query, provider_module, opts, :req) do
       Runtime.execute(plan, task_id, deadline, &handle_task_response/1)
@@ -240,8 +238,7 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
 
     with {:ok, wait_opts, request_opts} <- validate_wait_options(opts),
-         {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
+         {:ok, model, provider_module} <- resolve_model(model_spec, :video_query),
          {:ok, plan} <-
            RequestPlan.from_resolved(model, :video_query, provider_module, request_opts, :req),
          {:ok, request} <- Runtime.prepare(plan, task_id) do
@@ -355,8 +352,7 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
+    with {:ok, model, provider_module} <- resolve_model(model_spec, :video_retrieve),
          {:ok, plan} <-
            RequestPlan.from_resolved(model, :video_retrieve, provider_module, opts, :req) do
       Runtime.execute(plan, file_id, deadline, &handle_retrieve_response/1)
@@ -386,9 +382,9 @@ defmodule ReqLLM.Video do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :video, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, model} <- validate_model(model_spec),
+    with {:ok, model, provider} <- resolve_model(model_spec, :video_upload),
          :ok <- validate_file_binary(file_binary) do
-      upload_file_with_deadline(model, file_binary, opts, deadline)
+      upload_file_with_deadline({model, provider}, file_binary, opts, deadline)
     end
   end
 
@@ -414,14 +410,14 @@ defmodule ReqLLM.Video do
     :req_http_options
   ]
 
-  defp maybe_upload_content(model, content, opts, deadline) do
+  defp maybe_upload_content({model, _provider} = route, content, opts, deadline) do
     upload_opts = Keyword.take(opts, @upload_opts)
     v2? = ReqLLM.Providers.Minimax.video_api_mod(model) == ReqLLM.Providers.Minimax.VideoAPI
 
     Enum.reduce_while(@media_keys, {:ok, content}, fn key, {:ok, acc} ->
       case Keyword.fetch(acc, key) do
         {:ok, input} ->
-          case resolve_media_value(model, v2?, input, upload_opts, deadline) do
+          case resolve_media_value(route, v2?, input, upload_opts, deadline) do
             {:ok, value} -> {:cont, {:ok, Keyword.put(acc, key, value)}}
             {:error, error} -> {:halt, {:error, error}}
           end
@@ -432,9 +428,9 @@ defmodule ReqLLM.Video do
     end)
   end
 
-  defp resolve_media_value(model, v2?, values, upload_opts, deadline) when is_list(values) do
+  defp resolve_media_value(route, v2?, values, upload_opts, deadline) when is_list(values) do
     Enum.reduce_while(values, {:ok, []}, fn value, {:ok, resolved} ->
-      case resolve_media_value(model, v2?, value, upload_opts, deadline) do
+      case resolve_media_value(route, v2?, value, upload_opts, deadline) do
         {:ok, result} -> {:cont, {:ok, [result | resolved]}}
         {:error, error} -> {:halt, {:error, error}}
       end
@@ -445,12 +441,12 @@ defmodule ReqLLM.Video do
     end
   end
 
-  defp resolve_media_value(model, v2?, {:upload, binary, media_type}, upload_opts, deadline)
+  defp resolve_media_value(route, v2?, {:upload, binary, media_type}, upload_opts, deadline)
        when is_binary(binary) and is_binary(media_type) do
-    upload_reference(model, v2?, binary, media_type, upload_opts, deadline)
+    upload_reference(route, v2?, binary, media_type, upload_opts, deadline)
   end
 
-  defp resolve_media_value(_model, _v2?, {:upload, _binary, _media_type}, _opts, _deadline) do
+  defp resolve_media_value(_route, _v2?, {:upload, _binary, _media_type}, _opts, _deadline) do
     {:error,
      ReqLLM.Error.Invalid.Parameter.exception(
        parameter:
@@ -458,12 +454,12 @@ defmodule ReqLLM.Video do
      )}
   end
 
-  defp resolve_media_value(model, v2?, {:file, path}, upload_opts, deadline)
+  defp resolve_media_value(route, v2?, {:file, path}, upload_opts, deadline)
        when is_binary(path) do
     case Elixir.File.read(path) do
       {:ok, binary} ->
         upload_reference(
-          model,
+          route,
           v2?,
           binary,
           media_type_from_path(path),
@@ -476,17 +472,17 @@ defmodule ReqLLM.Video do
     end
   end
 
-  defp resolve_media_value(_model, _v2?, {:file, _path}, _opts, _deadline) do
+  defp resolve_media_value(_route, _v2?, {:file, _path}, _opts, _deadline) do
     {:error,
      ReqLLM.Error.Invalid.Parameter.exception(parameter: "media file path must be a binary")}
   end
 
-  defp resolve_media_value(_model, _v2?, value, _upload_opts, _deadline), do: {:ok, value}
+  defp resolve_media_value(_route, _v2?, value, _upload_opts, _deadline), do: {:ok, value}
 
-  defp upload_reference(model, true, binary, media_type, upload_opts, deadline) do
+  defp upload_reference(route, true, binary, media_type, upload_opts, deadline) do
     with {:ok, file} <-
            upload_file_with_deadline(
-             model,
+             route,
              binary,
              Keyword.put(upload_opts, :media_type, media_type),
              deadline
@@ -495,13 +491,12 @@ defmodule ReqLLM.Video do
     end
   end
 
-  defp upload_reference(_model, false, binary, media_type, _upload_opts, _deadline) do
+  defp upload_reference(_route, false, binary, media_type, _upload_opts, _deadline) do
     {:ok, "data:#{media_type};base64,#{Base.encode64(binary)}"}
   end
 
-  defp upload_file_with_deadline(model, file_binary, opts, deadline) do
-    with {:ok, provider_module} <- ReqLLM.provider(model.provider),
-         {:ok, plan} <-
+  defp upload_file_with_deadline({model, provider_module}, file_binary, opts, deadline) do
+    with {:ok, plan} <-
            RequestPlan.from_resolved(model, :video_upload, provider_module, opts, :req) do
       Runtime.execute(plan, file_binary, deadline, &handle_upload_response/1)
     end
@@ -580,12 +575,15 @@ defmodule ReqLLM.Video do
   """
   @spec validate_model(ReqLLM.model_input()) :: {:ok, Model.t()} | {:error, term()}
   def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, _provider_module} <- ReqLLM.provider(model.provider) do
+    with {:ok, model, _provider} <- resolve_model(model_spec, :video), do: {:ok, model}
+  end
+
+  defp resolve_model(model_spec, operation) do
+    with {:ok, model, provider} <- RequestPlan.resolve(model_spec, operation) do
       model_string = LLMDB.Model.spec(model)
 
       if video_capable_model?(model) do
-        {:ok, model}
+        {:ok, model, provider}
       else
         {:error,
          ReqLLM.Error.Invalid.Parameter.exception(

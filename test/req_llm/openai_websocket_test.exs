@@ -5,6 +5,7 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   alias ReqLLM.OpenAI.Realtime
   alias ReqLLM.OpenAI.Responses
   alias ReqLLM.Streaming.WebSocketSession
+  alias ReqLLM.Test.CallTrace
 
   defmodule Router do
     use Plug.Router
@@ -448,14 +449,31 @@ defmodule ReqLLM.OpenAIWebSocketTest do
   end
 
   test "stream_text uses OpenAI responses websocket mode when requested", %{base_url: base_url} do
-    {:ok, stream_response} =
-      ReqLLM.stream_text(
-        "openai:gpt-5",
-        "Say hello",
-        base_url: base_url,
-        receive_timeout: :infinity,
-        provider_options: [openai_stream_transport: :websocket]
+    {{:ok, stream_response}, calls} =
+      CallTrace.calls(
+        [
+          {ReqLLM.RequestPlan, :build, 3},
+          {ReqLLM.RequestPlan, :build_resolved, 3},
+          {ReqLLM.Provider.Adapter, :stream_transport, 3}
+        ],
+        fn ->
+          ReqLLM.stream_text(
+            "openai:gpt-5",
+            "Say hello",
+            base_url: base_url,
+            receive_timeout: :infinity,
+            provider_options: [openai_stream_transport: :websocket]
+          )
+        end,
+        spawned: true
       )
+
+    assert [[_, _, _]] = CallTrace.calls_to(calls, ReqLLM.Provider.Adapter, :stream_transport)
+
+    assert [[%{transport: :websocket}, _, _]] =
+             CallTrace.calls_to(calls, ReqLLM.RequestPlan, :build_resolved)
+
+    assert CallTrace.calls_to(calls, ReqLLM.RequestPlan, :build) == []
 
     assert ReqLLM.StreamResponse.text(stream_response) == "Hello"
     assert ReqLLM.StreamResponse.finish_reason(stream_response) == :stop

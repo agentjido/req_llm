@@ -102,18 +102,11 @@ defmodule ReqLLM.Evaluation do
          :ok <- AnswerValidation.validate_protocol(model, opts[:answer_validation]),
          {:ok, provider} <- Adapter.resolve(model, :evaluate, opts),
          :ok <- validate_state_support(model, state),
-         {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider,
-             :evaluate,
-             model,
-             opts
-           ),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :evaluate, provider, opts, :req),
+         {:ok, plan} <- RequestPlan.buffered(model, :evaluate, provider, opts),
          {:ok, request} <- Runtime.prepare(plan, %{state: state, questions: questions}) do
       request
-      |> AnswerValidation.attach(opts[:answer_validation], questions)
-      |> Runtime.execute_prepared(ReqLLM.TimeoutBudget.deadline(opts), &result/1)
+      |> AnswerValidation.attach(plan.options[:answer_validation], questions)
+      |> Runtime.execute_prepared(ReqLLM.TimeoutBudget.deadline(plan.options), &result/1)
     end
   end
 

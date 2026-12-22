@@ -127,9 +127,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
 
   describe "service_tier parameter" do
     test "includes service_tier in request body when specified" do
-      System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
-      System.put_env("AWS_SECRET_ACCESS_KEY", "secretTEST")
-
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
       messages = [Context.user("Hello")]
@@ -149,9 +146,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
     end
 
     test "includes service_tier=flex in request body" do
-      System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
-      System.put_env("AWS_SECRET_ACCESS_KEY", "secretTEST")
-
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
       messages = [Context.user("Hello")]
@@ -170,9 +164,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
     end
 
     test "omits service_tier when default" do
-      System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
-      System.put_env("AWS_SECRET_ACCESS_KEY", "secretTEST")
-
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
       messages = [Context.user("Hello")]
@@ -191,9 +182,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
     end
 
     test "omits service_tier when not specified" do
-      System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
-      System.put_env("AWS_SECRET_ACCESS_KEY", "secretTEST")
-
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
       messages = [Context.user("Hello")]
@@ -297,12 +285,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
   end
 
   describe "anthropic_beta parameter" do
-    setup do
-      System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
-      System.put_env("AWS_SECRET_ACCESS_KEY", "secretTEST")
-      :ok
-    end
-
     test "includes anthropic_beta in request body when provided" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
       context = Context.new([Context.user("Hello")])
