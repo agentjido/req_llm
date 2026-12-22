@@ -1,0 +1,6673 @@
+{
+  "meta": {
+    "otp": "29",
+    "elixir": "1.20.5",
+    "warmup": 2,
+    "successors": [],
+    "retired": [],
+    "runs": 20,
+    "manifest_sha256": "2b5626789729ffb6268a73c61506140314af61ca985901feabba40a1221a5e16",
+    "frozen_sha256": "3aa0c65b78a417c9695aa65e48ab16d51355569a9a747492c38ee1e756d3467a",
+    "boundaries_sha256": "c34e024a5054558aba75dbfdffbad1cf4979fe3a9c9beafabd0b54265346d80e",
+    "live_members": 167,
+    "production_modules": 359,
+    "production_functions": 9776
+  },
+  "cases": [
+    {
+      "deterministic": true,
+      "label": "openai_responses_basic",
+      "mode": "buffered",
+      "spec": "openai:gpt-6-luna",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 4,
+            "LLMDB.Model.new/*": 4,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 5,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 19,
+          "whole": 19,
+          "pre_transport": 19
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 3
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 8
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.OpenAI.pre_validate_options/3": 1,
+            "Providers.OpenAI.translate_options/3": 1
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 12
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved/5": 1,
+            "RequestPlan.openai_surface/1": 3
+          },
+          "frozen": 5,
+          "whole": 5,
+          "pre_transport": 5
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.OpenAI.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": null,
+      "fixture": "basic",
+      "api": "ReqLLM.generate_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 256,
+          "min": 150,
+          "n": 20,
+          "median": 177,
+          "p90": 225
+        },
+        "pre_transport": {
+          "max": 8037,
+          "min": 3904,
+          "n": 20,
+          "median": 4212,
+          "p90": 6924
+        },
+        "plan_built": {
+          "max": 178,
+          "min": 115,
+          "n": 20,
+          "median": 123,
+          "p90": 175
+        },
+        "provider_prepare": {
+          "max": 7838,
+          "min": 3748,
+          "n": 20,
+          "median": 4046,
+          "p90": 6765
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 6023,
+          "min": 4044,
+          "n": 20,
+          "median": 4195,
+          "p90": 4517
+        },
+        "diagnostic_plan": {
+          "max": 717,
+          "min": 602,
+          "n": 20,
+          "median": 657,
+          "p90": 696
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 5256,
+        "excluding_stream_delivery_max": 5256,
+        "whole_request": 5256,
+        "whole_request_min": 5256,
+        "whole_request_max": 5256,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1115,
+        "pre_transport_max": 1115
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "openai_responses_streaming",
+      "mode": "streamed",
+      "spec": "openai:gpt-6-luna",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 3,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 13,
+          "whole": 13,
+          "pre_transport": 13
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.OpenAI.pre_validate_options/3": 1,
+            "Providers.OpenAI.translate_options/3": 1
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 12
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "Providers.OpenAI.stream_transport/2": 1,
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved_stream/5": 1,
+            "RequestPlan.from_stream/4": 1,
+            "RequestPlan.openai_surface/1": 25
+          },
+          "frozen": 31,
+          "whole": 31,
+          "pre_transport": 9
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Providers.OpenAI.attach_stream/4": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 71,
+              "min": 26,
+              "n": 20,
+              "median": 30,
+              "p90": 40
+            },
+            "handle_release": {
+              "max": 71,
+              "min": 26,
+              "n": 20,
+              "median": 30,
+              "p90": 41
+            }
+          },
+          "production_calls": {
+            "total_max": 5264,
+            "total_min": 5264,
+            "stream_delivery_min": 430,
+            "stream_delivery_max": 430,
+            "excluding_stream_delivery_min": 4834,
+            "excluding_stream_delivery_max": 4834
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 106,
+              "min": 43,
+              "n": 20,
+              "median": 76,
+              "p90": 93
+            },
+            "handle_release": {
+              "max": 107,
+              "min": 43,
+              "n": 20,
+              "median": 76,
+              "p90": 93
+            }
+          },
+          "production_calls": {
+            "total_max": 5280,
+            "total_min": 5280,
+            "stream_delivery_min": 445,
+            "stream_delivery_max": 445,
+            "excluding_stream_delivery_min": 4835,
+            "excluding_stream_delivery_max": 4835
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 58,
+              "min": 20,
+              "n": 20,
+              "median": 24,
+              "p90": 30
+            },
+            "handle_release": {
+              "max": 63,
+              "min": 21,
+              "n": 20,
+              "median": 24,
+              "p90": 31
+            }
+          },
+          "production_calls": {
+            "total_max": 5245,
+            "total_min": 5245,
+            "stream_delivery_min": 419,
+            "stream_delivery_max": 419,
+            "excluding_stream_delivery_min": 4826,
+            "excluding_stream_delivery_max": 4826
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 54,
+              "min": 21,
+              "n": 20,
+              "median": 27,
+              "p90": 46
+            },
+            "handle_release": {
+              "max": 94,
+              "min": 48,
+              "n": 20,
+              "median": 57,
+              "p90": 88
+            }
+          },
+          "production_calls": {
+            "total_max": 5253,
+            "total_min": 5253,
+            "stream_delivery_min": 420,
+            "stream_delivery_max": 420,
+            "excluding_stream_delivery_min": 4833,
+            "excluding_stream_delivery_max": 4833
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "streaming",
+      "api": "ReqLLM.stream_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 220,
+          "min": 130,
+          "n": 20,
+          "median": 142,
+          "p90": 187
+        },
+        "pre_transport": {
+          "max": 6045,
+          "min": 3601,
+          "n": 20,
+          "median": 3880,
+          "p90": 4402
+        },
+        "plan_built": {
+          "max": 213,
+          "min": 127,
+          "n": 20,
+          "median": 138,
+          "p90": 183
+        },
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1934,
+          "min": 1127,
+          "n": 20,
+          "median": 1266,
+          "p90": 1724
+        },
+        "provider_attach": {
+          "max": 3976,
+          "min": 2301,
+          "n": 20,
+          "median": 2450,
+          "p90": 2613
+        },
+        "end_to_end": {
+          "max": 4764,
+          "min": 3935,
+          "n": 20,
+          "median": 4024,
+          "p90": 4145
+        },
+        "diagnostic_plan": {
+          "max": 721,
+          "min": 627,
+          "n": 20,
+          "median": 664,
+          "p90": 712
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 623,
+        "stream_delivery_max": 625,
+        "excluding_stream_delivery_min": 5100,
+        "excluding_stream_delivery_max": 5100,
+        "whole_request": 5723,
+        "whole_request_min": 5723,
+        "whole_request_max": 5725,
+        "whole_request_passes": 2,
+        "pre_transport_min": 938,
+        "pre_transport_max": 938
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "openai_responses_tool_multi",
+      "mode": "buffered",
+      "spec": "openai:gpt-6-luna",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 4,
+            "LLMDB.Model.new/*": 4,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 5,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 19,
+          "whole": 19,
+          "pre_transport": 19
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 3
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 8
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.OpenAI.pre_validate_options/3": 1,
+            "Providers.OpenAI.translate_options/3": 1
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 12
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved/5": 1,
+            "RequestPlan.openai_surface/1": 3
+          },
+          "frozen": 5,
+          "whole": 5,
+          "pre_transport": 5
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.OpenAI.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": null,
+      "fixture": "multi_tool",
+      "api": "ReqLLM.generate_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 236,
+          "min": 165,
+          "n": 20,
+          "median": 196,
+          "p90": 220
+        },
+        "pre_transport": {
+          "max": 6151,
+          "min": 4077,
+          "n": 20,
+          "median": 4271,
+          "p90": 4991
+        },
+        "plan_built": {
+          "max": 188,
+          "min": 121,
+          "n": 20,
+          "median": 130,
+          "p90": 157
+        },
+        "provider_prepare": {
+          "max": 5935,
+          "min": 3911,
+          "n": 20,
+          "median": 4084,
+          "p90": 4784
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 8028,
+          "min": 4533,
+          "n": 20,
+          "median": 7595,
+          "p90": 8023
+        },
+        "diagnostic_plan": {
+          "max": 806,
+          "min": 640,
+          "n": 20,
+          "median": 701,
+          "p90": 772
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 5538,
+        "excluding_stream_delivery_max": 5538,
+        "whole_request": 5538,
+        "whole_request_min": 5538,
+        "whole_request_max": 5538,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1139,
+        "pre_transport_max": 1139
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "openai_responses_object_basic",
+      "mode": "buffered",
+      "spec": "openai:gpt-6-luna",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 5,
+            "LLMDB.Model.new/*": 5,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 6,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 22,
+          "whole": 22,
+          "pre_transport": 22
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 3
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 8
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 3,
+            "Provider.Options.normalize_flat_provider_options/2": 2,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.OpenAI.pre_validate_options/3": 1,
+            "Providers.OpenAI.translate_options/3": 1
+          },
+          "frozen": 14,
+          "whole": 14,
+          "pre_transport": 14
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved/5": 1,
+            "RequestPlan.openai_surface/1": 3
+          },
+          "frozen": 5,
+          "whole": 5,
+          "pre_transport": 5
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.OpenAI.prepare_request/4": 2,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 4,
+          "whole": 4,
+          "pre_transport": 4
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": null,
+      "fixture": "object_basic",
+      "api": "ReqLLM.generate_object/4",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 276,
+          "min": 193,
+          "n": 20,
+          "median": 215,
+          "p90": 263
+        },
+        "pre_transport": {
+          "max": 7510,
+          "min": 4989,
+          "n": 20,
+          "median": 5200,
+          "p90": 7497
+        },
+        "plan_built": {
+          "max": 204,
+          "min": 150,
+          "n": 20,
+          "median": 155,
+          "p90": 191
+        },
+        "provider_prepare": {
+          "max": 7313,
+          "min": 4796,
+          "n": 20,
+          "median": 4973,
+          "p90": 7228
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 7062,
+          "min": 5458,
+          "n": 20,
+          "median": 5690,
+          "p90": 6592
+        },
+        "diagnostic_plan": {
+          "max": 1086,
+          "min": 638,
+          "n": 20,
+          "median": 697,
+          "p90": 759
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 5753,
+        "excluding_stream_delivery_max": 5753,
+        "whole_request": 5753,
+        "whole_request_min": 5753,
+        "whole_request_max": 5753,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1401,
+        "pre_transport_max": 1401
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "openai_responses_object_streaming",
+      "mode": "streamed",
+      "spec": "openai:gpt-6-luna",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 7,
+            "LLMDB.Model.new/*": 7,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 3,
+            "ReqLLM.model/1": 8,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 29,
+          "whole": 29,
+          "pre_transport": 29
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 5,
+            "ReqLLM.provider/1": 4
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 10
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 2,
+            "Provider.Options.Namespace.normalize/4": 5,
+            "Provider.Options.normalize_flat_provider_options!/2": 5,
+            "Provider.Options.normalize_flat_provider_options/2": 3,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 2,
+            "Provider.Options.process/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.OpenAI.pre_validate_options/3": 2,
+            "Providers.OpenAI.translate_options/3": 2
+          },
+          "frozen": 24,
+          "whole": 24,
+          "pre_transport": 24
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "Providers.OpenAI.stream_transport/2": 1,
+            "RequestPlan.build/3": 2,
+            "RequestPlan.from_resolved_stream/5": 2,
+            "RequestPlan.from_stream/4": 1,
+            "RequestPlan.openai_surface/1": 27
+          },
+          "frozen": 35,
+          "whole": 35,
+          "pre_transport": 14
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.OpenAI.attach_stream/4": 1,
+            "Providers.OpenAI.prepare_request/4": 2,
+            "Runtime.prepare_stream/2": 1
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 58,
+              "min": 35,
+              "n": 20,
+              "median": 43,
+              "p90": 48
+            },
+            "handle_release": {
+              "max": 58,
+              "min": 36,
+              "n": 20,
+              "median": 43,
+              "p90": 48
+            }
+          },
+          "production_calls": {
+            "total_max": 7256,
+            "total_min": 7256,
+            "stream_delivery_min": 520,
+            "stream_delivery_max": 520,
+            "excluding_stream_delivery_min": 6736,
+            "excluding_stream_delivery_max": 6736
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 110,
+              "min": 55,
+              "n": 20,
+              "median": 81,
+              "p90": 99
+            },
+            "handle_release": {
+              "max": 111,
+              "min": 55,
+              "n": 20,
+              "median": 81,
+              "p90": 99
+            }
+          },
+          "production_calls": {
+            "total_max": 7272,
+            "total_min": 7272,
+            "stream_delivery_min": 535,
+            "stream_delivery_max": 535,
+            "excluding_stream_delivery_min": 6737,
+            "excluding_stream_delivery_max": 6737
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 91,
+              "min": 28,
+              "n": 20,
+              "median": 35,
+              "p90": 65
+            },
+            "handle_release": {
+              "max": 123,
+              "min": 29,
+              "n": 20,
+              "median": 35,
+              "p90": 65
+            }
+          },
+          "production_calls": {
+            "total_max": 7237,
+            "total_min": 7237,
+            "stream_delivery_min": 509,
+            "stream_delivery_max": 509,
+            "excluding_stream_delivery_min": 6728,
+            "excluding_stream_delivery_max": 6728
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 38,
+              "min": 26,
+              "n": 20,
+              "median": 27,
+              "p90": 29
+            },
+            "handle_release": {
+              "max": 73,
+              "min": 39,
+              "n": 20,
+              "median": 49,
+              "p90": 65
+            }
+          },
+          "production_calls": {
+            "total_max": 7245,
+            "total_min": 7245,
+            "stream_delivery_min": 510,
+            "stream_delivery_max": 510,
+            "excluding_stream_delivery_min": 6735,
+            "excluding_stream_delivery_max": 6735
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "object_streaming",
+      "api": "ReqLLM.stream_object/4",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 278,
+          "min": 182,
+          "n": 20,
+          "median": 196,
+          "p90": 254
+        },
+        "pre_transport": {
+          "max": 13197,
+          "min": 8635,
+          "n": 20,
+          "median": 8996,
+          "p90": 12306
+        },
+        "plan_built": {
+          "max": 208,
+          "min": 130,
+          "n": 20,
+          "median": 142,
+          "p90": 175
+        },
+        "provider_prepare": {
+          "max": 8997,
+          "min": 4649,
+          "n": 20,
+          "median": 4908,
+          "p90": 7982
+        },
+        "stream_start": {
+          "max": 1774,
+          "min": 1183,
+          "n": 20,
+          "median": 1292,
+          "p90": 1363
+        },
+        "provider_attach": {
+          "max": 2816,
+          "min": 2549,
+          "n": 20,
+          "median": 2615,
+          "p90": 2664
+        },
+        "end_to_end": {
+          "max": 10265,
+          "min": 8722,
+          "n": 20,
+          "median": 9083,
+          "p90": 9341
+        },
+        "diagnostic_plan": {
+          "max": 1194,
+          "min": 633,
+          "n": 20,
+          "median": 704,
+          "p90": 769
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 739,
+        "stream_delivery_max": 739,
+        "excluding_stream_delivery_min": 7090,
+        "excluding_stream_delivery_max": 7090,
+        "whole_request": 7829,
+        "whole_request_min": 7829,
+        "whole_request_max": 7829,
+        "whole_request_passes": 2,
+        "pre_transport_min": 2521,
+        "pre_transport_max": 2521
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "openai_chat_basic",
+      "mode": "buffered",
+      "spec": "openai:chat-latest",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 4,
+            "LLMDB.Model.new/*": 4,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 5,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 19,
+          "whole": 19,
+          "pre_transport": 19
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 3
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 8
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.OpenAI.pre_validate_options/3": 1,
+            "Providers.OpenAI.translate_options/3": 1
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 12
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Providers.OpenAI.AdapterHelpers.responses_model?/1": 8,
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved/5": 1,
+            "RequestPlan.openai_surface/1": 3
+          },
+          "frozen": 13,
+          "whole": 13,
+          "pre_transport": 13
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.OpenAI.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": null,
+      "fixture": "basic",
+      "api": "ReqLLM.generate_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 212,
+          "min": 145,
+          "n": 20,
+          "median": 182,
+          "p90": 200
+        },
+        "pre_transport": {
+          "max": 2945,
+          "min": 2265,
+          "n": 20,
+          "median": 2406,
+          "p90": 2750
+        },
+        "plan_built": {
+          "max": 185,
+          "min": 122,
+          "n": 20,
+          "median": 144,
+          "p90": 167
+        },
+        "provider_prepare": {
+          "max": 2733,
+          "min": 2076,
+          "n": 20,
+          "median": 2238,
+          "p90": 2550
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 3650,
+          "min": 2318,
+          "n": 20,
+          "median": 2690,
+          "p90": 3025
+        },
+        "diagnostic_plan": {
+          "max": 473,
+          "min": 235,
+          "n": 20,
+          "median": 282,
+          "p90": 370
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 3297,
+        "excluding_stream_delivery_max": 3297,
+        "whole_request": 3297,
+        "whole_request_min": 3297,
+        "whole_request_max": 3297,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1008,
+        "pre_transport_max": 1008
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "openai_chat_streaming",
+      "mode": "streamed",
+      "spec": "openai:chat-latest",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 3,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 13,
+          "whole": 13,
+          "pre_transport": 13
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.OpenAI.pre_validate_options/3": 1,
+            "Providers.OpenAI.translate_options/3": 1
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 12
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "Providers.OpenAI.AdapterHelpers.responses_model?/1": 19,
+            "Providers.OpenAI.stream_transport/2": 1,
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved_stream/5": 1,
+            "RequestPlan.from_stream/4": 1,
+            "RequestPlan.openai_surface/1": 16
+          },
+          "frozen": 41,
+          "whole": 41,
+          "pre_transport": 15
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Providers.OpenAI.attach_stream/4": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 77,
+              "min": 31,
+              "n": 20,
+              "median": 46,
+              "p90": 53
+            },
+            "handle_release": {
+              "max": 77,
+              "min": 31,
+              "n": 20,
+              "median": 47,
+              "p90": 54
+            }
+          },
+          "production_calls": {
+            "total_max": 4952,
+            "total_min": 4952,
+            "stream_delivery_min": 633,
+            "stream_delivery_max": 633,
+            "excluding_stream_delivery_min": 4319,
+            "excluding_stream_delivery_max": 4319
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 100,
+              "min": 45,
+              "n": 20,
+              "median": 58,
+              "p90": 81
+            },
+            "handle_release": {
+              "max": 100,
+              "min": 45,
+              "n": 20,
+              "median": 58,
+              "p90": 81
+            }
+          },
+          "production_calls": {
+            "total_max": 4968,
+            "total_min": 4968,
+            "stream_delivery_min": 648,
+            "stream_delivery_max": 648,
+            "excluding_stream_delivery_min": 4320,
+            "excluding_stream_delivery_max": 4320
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 75,
+              "min": 25,
+              "n": 20,
+              "median": 30,
+              "p90": 45
+            },
+            "handle_release": {
+              "max": 76,
+              "min": 25,
+              "n": 20,
+              "median": 30,
+              "p90": 45
+            }
+          },
+          "production_calls": {
+            "total_max": 4933,
+            "total_min": 4933,
+            "stream_delivery_min": 622,
+            "stream_delivery_max": 622,
+            "excluding_stream_delivery_min": 4311,
+            "excluding_stream_delivery_max": 4311
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 68,
+              "min": 18,
+              "n": 20,
+              "median": 20,
+              "p90": 29
+            },
+            "handle_release": {
+              "max": 104,
+              "min": 30,
+              "n": 20,
+              "median": 41,
+              "p90": 58
+            }
+          },
+          "production_calls": {
+            "total_max": 4941,
+            "total_min": 4941,
+            "stream_delivery_min": 623,
+            "stream_delivery_max": 623,
+            "excluding_stream_delivery_min": 4318,
+            "excluding_stream_delivery_max": 4318
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "streaming",
+      "api": "ReqLLM.stream_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 200,
+          "min": 138,
+          "n": 20,
+          "median": 151,
+          "p90": 179
+        },
+        "pre_transport": {
+          "max": 4244,
+          "min": 2532,
+          "n": 20,
+          "median": 2679,
+          "p90": 2873
+        },
+        "plan_built": {
+          "max": 196,
+          "min": 135,
+          "n": 20,
+          "median": 149,
+          "p90": 175
+        },
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1320,
+          "min": 789,
+          "n": 20,
+          "median": 852,
+          "p90": 975
+        },
+        "provider_attach": {
+          "max": 2861,
+          "min": 1571,
+          "n": 20,
+          "median": 1672,
+          "p90": 1765
+        },
+        "end_to_end": {
+          "max": 4322,
+          "min": 2753,
+          "n": 20,
+          "median": 2890,
+          "p90": 3652
+        },
+        "diagnostic_plan": {
+          "max": 354,
+          "min": 234,
+          "n": 20,
+          "median": 286,
+          "p90": 332
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 940,
+        "stream_delivery_max": 943,
+        "excluding_stream_delivery_min": 4618,
+        "excluding_stream_delivery_max": 4618,
+        "whole_request": 5561,
+        "whole_request_min": 5558,
+        "whole_request_max": 5561,
+        "whole_request_passes": 2,
+        "pre_transport_min": 875,
+        "pre_transport_max": 875
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "anthropic_messages_basic",
+      "mode": "buffered",
+      "spec": "anthropic:claude-haiku-4-5-20251001",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 3,
+            "LLMDB.Model.new/*": 3,
+            "LLMDB.Spec.resolve/*": 2,
+            "LLMDB.model/*": 5,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 4,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 21,
+          "whole": 21,
+          "pre_transport": 21
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 3
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 8
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.Anthropic.translate_options/3": 1
+          },
+          "frozen": 11,
+          "whole": 11,
+          "pre_transport": 11
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Anthropic.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "anthropic",
+      "lifecycle": null,
+      "fixture": "basic",
+      "api": "ReqLLM.generate_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 220,
+          "min": 146,
+          "n": 20,
+          "median": 170,
+          "p90": 198
+        },
+        "pre_transport": {
+          "max": 3124,
+          "min": 1874,
+          "n": 20,
+          "median": 2227,
+          "p90": 2527
+        },
+        "plan_built": {
+          "max": 183,
+          "min": 116,
+          "n": 20,
+          "median": 133,
+          "p90": 164
+        },
+        "provider_prepare": {
+          "max": 2928,
+          "min": 1720,
+          "n": 20,
+          "median": 2047,
+          "p90": 2321
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 3282,
+          "min": 2288,
+          "n": 20,
+          "median": 2490,
+          "p90": 2757
+        },
+        "diagnostic_plan": {
+          "max": 652,
+          "min": 366,
+          "n": 20,
+          "median": 417,
+          "p90": 635
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 3397,
+        "excluding_stream_delivery_max": 3397,
+        "whole_request": 3397,
+        "whole_request_min": 3397,
+        "whole_request_max": 3397,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1317,
+        "pre_transport_max": 1317
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "anthropic_messages_streaming",
+      "mode": "streamed",
+      "spec": "anthropic:claude-haiku-4-5-20251001",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "LLMDB.model/*": 5,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 3,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 18,
+          "whole": 18,
+          "pre_transport": 18
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.Anthropic.translate_options/3": 1
+          },
+          "frozen": 11,
+          "whole": 11,
+          "pre_transport": 11
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved_stream/5": 1,
+            "RequestPlan.from_stream/4": 1
+          },
+          "frozen": 5,
+          "whole": 5,
+          "pre_transport": 5
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Providers.Anthropic.attach_stream/4": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        }
+      ],
+      "provider": "anthropic",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 107,
+              "min": 33,
+              "n": 20,
+              "median": 64,
+              "p90": 96
+            },
+            "handle_release": {
+              "max": 108,
+              "min": 34,
+              "n": 20,
+              "median": 64,
+              "p90": 96
+            }
+          },
+          "production_calls": {
+            "total_max": 10092,
+            "total_min": 10092,
+            "stream_delivery_min": 2428,
+            "stream_delivery_max": 2428,
+            "excluding_stream_delivery_min": 7664,
+            "excluding_stream_delivery_max": 7664
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 157,
+              "min": 55,
+              "n": 20,
+              "median": 78,
+              "p90": 112
+            },
+            "handle_release": {
+              "max": 158,
+              "min": 55,
+              "n": 20,
+              "median": 78,
+              "p90": 112
+            }
+          },
+          "production_calls": {
+            "total_max": 10108,
+            "total_min": 10108,
+            "stream_delivery_min": 2443,
+            "stream_delivery_max": 2443,
+            "excluding_stream_delivery_min": 7665,
+            "excluding_stream_delivery_max": 7665
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 140,
+              "min": 38,
+              "n": 20,
+              "median": 68,
+              "p90": 101
+            },
+            "handle_release": {
+              "max": 140,
+              "min": 38,
+              "n": 20,
+              "median": 68,
+              "p90": 102
+            }
+          },
+          "production_calls": {
+            "total_max": 10073,
+            "total_min": 10073,
+            "stream_delivery_min": 2417,
+            "stream_delivery_max": 2417,
+            "excluding_stream_delivery_min": 7656,
+            "excluding_stream_delivery_max": 7656
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 86,
+              "min": 22,
+              "n": 20,
+              "median": 38,
+              "p90": 46
+            },
+            "handle_release": {
+              "max": 119,
+              "min": 39,
+              "n": 20,
+              "median": 63,
+              "p90": 75
+            }
+          },
+          "production_calls": {
+            "total_max": 10081,
+            "total_min": 10081,
+            "stream_delivery_min": 2418,
+            "stream_delivery_max": 2418,
+            "excluding_stream_delivery_min": 7663,
+            "excluding_stream_delivery_max": 7663
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "streaming",
+      "api": "ReqLLM.stream_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 229,
+          "min": 131,
+          "n": 20,
+          "median": 144,
+          "p90": 190
+        },
+        "pre_transport": {
+          "max": 4587,
+          "min": 2938,
+          "n": 20,
+          "median": 3118,
+          "p90": 4363
+        },
+        "plan_built": {
+          "max": 225,
+          "min": 128,
+          "n": 20,
+          "median": 141,
+          "p90": 185
+        },
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1950,
+          "min": 1275,
+          "n": 20,
+          "median": 1428,
+          "p90": 1917
+        },
+        "provider_attach": {
+          "max": 2407,
+          "min": 1440,
+          "n": 20,
+          "median": 1555,
+          "p90": 2256
+        },
+        "end_to_end": {
+          "max": 6535,
+          "min": 3986,
+          "n": 20,
+          "median": 4468,
+          "p90": 5896
+        },
+        "diagnostic_plan": {
+          "max": 596,
+          "min": 407,
+          "n": 20,
+          "median": 478,
+          "p90": 574
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 3427,
+        "stream_delivery_max": 3427,
+        "excluding_stream_delivery_min": 8153,
+        "excluding_stream_delivery_max": 8153,
+        "whole_request": 11580,
+        "whole_request_min": 11580,
+        "whole_request_max": 11580,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1439,
+        "pre_transport_max": 1439
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "anthropic_messages_tool_multi",
+      "mode": "buffered",
+      "spec": "anthropic:claude-haiku-4-5-20251001",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 3,
+            "LLMDB.Model.new/*": 3,
+            "LLMDB.Spec.resolve/*": 2,
+            "LLMDB.model/*": 5,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 4,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 21,
+          "whole": 21,
+          "pre_transport": 21
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 3
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 8
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.Anthropic.translate_options/3": 1
+          },
+          "frozen": 11,
+          "whole": 11,
+          "pre_transport": 11
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Anthropic.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "anthropic",
+      "lifecycle": null,
+      "fixture": "multi_tool",
+      "api": "ReqLLM.generate_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 242,
+          "min": 164,
+          "n": 20,
+          "median": 196,
+          "p90": 219
+        },
+        "pre_transport": {
+          "max": 3864,
+          "min": 2387,
+          "n": 20,
+          "median": 2523,
+          "p90": 3300
+        },
+        "plan_built": {
+          "max": 201,
+          "min": 124,
+          "n": 20,
+          "median": 155,
+          "p90": 166
+        },
+        "provider_prepare": {
+          "max": 3640,
+          "min": 2221,
+          "n": 20,
+          "median": 2350,
+          "p90": 3080
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 4941,
+          "min": 2760,
+          "n": 20,
+          "median": 3864,
+          "p90": 4532
+        },
+        "diagnostic_plan": {
+          "max": 838,
+          "min": 392,
+          "n": 20,
+          "median": 451,
+          "p90": 526
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 3631,
+        "excluding_stream_delivery_max": 3631,
+        "whole_request": 3631,
+        "whole_request_min": 3631,
+        "whole_request_max": 3631,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1323,
+        "pre_transport_max": 1323
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "anthropic_messages_object_basic",
+      "mode": "buffered",
+      "spec": "anthropic:claude-haiku-4-5-20251001",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 4,
+            "LLMDB.Model.new/*": 4,
+            "LLMDB.Spec.resolve/*": 2,
+            "LLMDB.model/*": 5,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 2,
+            "ReqLLM.model/1": 5,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 24,
+          "whole": 24,
+          "pre_transport": 24
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 3
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 8
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 3,
+            "Provider.Options.normalize_flat_provider_options/2": 2,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.Anthropic.translate_options/3": 1
+          },
+          "frozen": 13,
+          "whole": 13,
+          "pre_transport": 13
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.build/3": 1,
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Anthropic.prepare_request/4": 2,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 4,
+          "whole": 4,
+          "pre_transport": 4
+        }
+      ],
+      "provider": "anthropic",
+      "lifecycle": null,
+      "fixture": "object_basic",
+      "api": "ReqLLM.generate_object/4",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 283,
+          "min": 184,
+          "n": 20,
+          "median": 211,
+          "p90": 250
+        },
+        "pre_transport": {
+          "max": 4531,
+          "min": 2455,
+          "n": 20,
+          "median": 2622,
+          "p90": 3591
+        },
+        "plan_built": {
+          "max": 214,
+          "min": 145,
+          "n": 20,
+          "median": 173,
+          "p90": 206
+        },
+        "provider_prepare": {
+          "max": 4280,
+          "min": 2260,
+          "n": 20,
+          "median": 2422,
+          "p90": 3330
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 4268,
+          "min": 3085,
+          "n": 20,
+          "median": 3164,
+          "p90": 3359
+        },
+        "diagnostic_plan": {
+          "max": 799,
+          "min": 376,
+          "n": 20,
+          "median": 417,
+          "p90": 471
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 3812,
+        "excluding_stream_delivery_max": 3812,
+        "whole_request": 3812,
+        "whole_request_min": 3812,
+        "whole_request_max": 3812,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1630,
+        "pre_transport_max": 1630
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "anthropic_messages_object_streaming",
+      "mode": "streamed",
+      "spec": "anthropic:claude-haiku-4-5-20251001",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 6,
+            "LLMDB.Model.new/*": 6,
+            "LLMDB.Spec.resolve/*": 2,
+            "LLMDB.model/*": 10,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 3,
+            "ReqLLM.model/1": 7,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 36,
+          "whole": 36,
+          "pre_transport": 36
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 5,
+            "ReqLLM.provider/1": 4
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 10
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 2,
+            "Provider.Options.Namespace.normalize/4": 5,
+            "Provider.Options.normalize_flat_provider_options!/2": 5,
+            "Provider.Options.normalize_flat_provider_options/2": 3,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 2,
+            "Provider.Options.process/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.Anthropic.translate_options/3": 2
+          },
+          "frozen": 22,
+          "whole": 22,
+          "pre_transport": 22
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "RequestPlan.build/3": 2,
+            "RequestPlan.from_resolved_stream/5": 2,
+            "RequestPlan.from_stream/4": 1
+          },
+          "frozen": 7,
+          "whole": 7,
+          "pre_transport": 7
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Anthropic.attach_stream/4": 1,
+            "Providers.Anthropic.prepare_request/4": 2,
+            "Runtime.prepare_stream/2": 1
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        }
+      ],
+      "provider": "anthropic",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 88,
+              "min": 30,
+              "n": 20,
+              "median": 47,
+              "p90": 72
+            },
+            "handle_release": {
+              "max": 88,
+              "min": 30,
+              "n": 20,
+              "median": 47,
+              "p90": 72
+            }
+          },
+          "production_calls": {
+            "total_max": 10240,
+            "total_min": 10240,
+            "stream_delivery_min": 1731,
+            "stream_delivery_max": 1731,
+            "excluding_stream_delivery_min": 8509,
+            "excluding_stream_delivery_max": 8509
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 108,
+              "min": 53,
+              "n": 20,
+              "median": 67,
+              "p90": 102
+            },
+            "handle_release": {
+              "max": 108,
+              "min": 53,
+              "n": 20,
+              "median": 68,
+              "p90": 103
+            }
+          },
+          "production_calls": {
+            "total_max": 10256,
+            "total_min": 10256,
+            "stream_delivery_min": 1746,
+            "stream_delivery_max": 1746,
+            "excluding_stream_delivery_min": 8510,
+            "excluding_stream_delivery_max": 8510
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 40,
+              "min": 20,
+              "n": 20,
+              "median": 30,
+              "p90": 36
+            },
+            "handle_release": {
+              "max": 40,
+              "min": 20,
+              "n": 20,
+              "median": 31,
+              "p90": 36
+            }
+          },
+          "production_calls": {
+            "total_max": 10221,
+            "total_min": 10221,
+            "stream_delivery_min": 1720,
+            "stream_delivery_max": 1720,
+            "excluding_stream_delivery_min": 8501,
+            "excluding_stream_delivery_max": 8501
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 31,
+              "min": 18,
+              "n": 20,
+              "median": 23,
+              "p90": 28
+            },
+            "handle_release": {
+              "max": 65,
+              "min": 32,
+              "n": 20,
+              "median": 39,
+              "p90": 55
+            }
+          },
+          "production_calls": {
+            "total_max": 10229,
+            "total_min": 10229,
+            "stream_delivery_min": 1721,
+            "stream_delivery_max": 1721,
+            "excluding_stream_delivery_min": 8508,
+            "excluding_stream_delivery_max": 8508
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "object_streaming",
+      "api": "ReqLLM.stream_object/4",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 316,
+          "min": 218,
+          "n": 20,
+          "median": 238,
+          "p90": 270
+        },
+        "pre_transport": {
+          "max": 6604,
+          "min": 5825,
+          "n": 20,
+          "median": 6115,
+          "p90": 6483
+        },
+        "plan_built": {
+          "max": 181,
+          "min": 146,
+          "n": 20,
+          "median": 157,
+          "p90": 178
+        },
+        "provider_prepare": {
+          "max": 3168,
+          "min": 2869,
+          "n": 20,
+          "median": 2939,
+          "p90": 3012
+        },
+        "stream_start": {
+          "max": 1855,
+          "min": 1053,
+          "n": 20,
+          "median": 1185,
+          "p90": 1745
+        },
+        "provider_attach": {
+          "max": 1851,
+          "min": 1549,
+          "n": 20,
+          "median": 1643,
+          "p90": 1812
+        },
+        "end_to_end": {
+          "max": 11426,
+          "min": 6194,
+          "n": 20,
+          "median": 7145,
+          "p90": 11029
+        },
+        "diagnostic_plan": {
+          "max": 635,
+          "min": 382,
+          "n": 20,
+          "median": 437,
+          "p90": 585
+        }
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 2444,
+        "stream_delivery_max": 2444,
+        "excluding_stream_delivery_min": 8904,
+        "excluding_stream_delivery_max": 8904,
+        "whole_request": 11348,
+        "whole_request_min": 11348,
+        "whole_request_max": 11348,
+        "whole_request_passes": 2,
+        "pre_transport_min": 3218,
+        "pre_transport_max": 3218
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "google_basic",
+      "mode": "buffered",
+      "spec": "google:gemini-3.5-flash-lite",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 3,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 13,
+          "whole": 13,
+          "pre_transport": 12
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 8,
+          "whole": 8,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.Google.pre_validate_options/3": 1,
+            "Providers.Google.translate_options/3": 1
+          },
+          "frozen": 9,
+          "whole": 9,
+          "pre_transport": 9
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Google.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "google",
+      "lifecycle": null,
+      "fixture": "basic",
+      "api": "ReqLLM.generate_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 213,
+          "min": 146,
+          "n": 20,
+          "median": 169,
+          "p90": 190
+        },
+        "pre_transport": {
+          "max": 2507,
+          "min": 1696,
+          "n": 20,
+          "median": 1785,
+          "p90": 1970
+        },
+        "plan_built": {
+          "max": 185,
+          "min": 121,
+          "n": 20,
+          "median": 142,
+          "p90": 164
+        },
+        "provider_prepare": {
+          "max": 2344,
+          "min": 1511,
+          "n": 20,
+          "median": 1624,
+          "p90": 1795
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 3222,
+          "min": 2096,
+          "n": 20,
+          "median": 2229,
+          "p90": 3000
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 3208,
+        "excluding_stream_delivery_max": 3208,
+        "whole_request": 3208,
+        "whole_request_min": 3208,
+        "whole_request_max": 3208,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1264,
+        "pre_transport_max": 1264
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "google_streaming",
+      "mode": "streamed",
+      "spec": "google:gemini-3.5-flash-lite",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 1,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 2,
+            "ReqLLM.provider/1": 1
+          },
+          "frozen": 4,
+          "whole": 4,
+          "pre_transport": 4
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.Google.pre_validate_options/3": 1,
+            "Providers.Google.translate_options/3": 1
+          },
+          "frozen": 9,
+          "whole": 9,
+          "pre_transport": 9
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "RequestPlan.from_resolved_stream/5": 1,
+            "RequestPlan.from_stream/4": 1
+          },
+          "frozen": 4,
+          "whole": 4,
+          "pre_transport": 4
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Providers.Google.attach_stream/4": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        }
+      ],
+      "provider": "google",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 60,
+              "min": 28,
+              "n": 20,
+              "median": 29,
+              "p90": 35
+            },
+            "handle_release": {
+              "max": 60,
+              "min": 28,
+              "n": 20,
+              "median": 30,
+              "p90": 35
+            }
+          },
+          "production_calls": {
+            "total_max": 6243,
+            "total_min": 6243,
+            "stream_delivery_min": 260,
+            "stream_delivery_max": 260,
+            "excluding_stream_delivery_min": 5983,
+            "excluding_stream_delivery_max": 5983
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 61,
+              "min": 39,
+              "n": 20,
+              "median": 46,
+              "p90": 52
+            },
+            "handle_release": {
+              "max": 61,
+              "min": 39,
+              "n": 20,
+              "median": 46,
+              "p90": 52
+            }
+          },
+          "production_calls": {
+            "total_max": 6259,
+            "total_min": 6259,
+            "stream_delivery_min": 275,
+            "stream_delivery_max": 275,
+            "excluding_stream_delivery_min": 5984,
+            "excluding_stream_delivery_max": 5984
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 48,
+              "min": 20,
+              "n": 20,
+              "median": 24,
+              "p90": 28
+            },
+            "handle_release": {
+              "max": 49,
+              "min": 21,
+              "n": 20,
+              "median": 25,
+              "p90": 28
+            }
+          },
+          "production_calls": {
+            "total_max": 6224,
+            "total_min": 6224,
+            "stream_delivery_min": 249,
+            "stream_delivery_max": 249,
+            "excluding_stream_delivery_min": 5975,
+            "excluding_stream_delivery_max": 5975
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 56,
+              "min": 18,
+              "n": 20,
+              "median": 21,
+              "p90": 24
+            },
+            "handle_release": {
+              "max": 98,
+              "min": 30,
+              "n": 20,
+              "median": 47,
+              "p90": 69
+            }
+          },
+          "production_calls": {
+            "total_max": 6232,
+            "total_min": 6232,
+            "stream_delivery_min": 250,
+            "stream_delivery_max": 250,
+            "excluding_stream_delivery_min": 5982,
+            "excluding_stream_delivery_max": 5982
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "streaming",
+      "api": "ReqLLM.stream_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 185,
+          "min": 121,
+          "n": 20,
+          "median": 131,
+          "p90": 170
+        },
+        "pre_transport": {
+          "max": 3077,
+          "min": 2051,
+          "n": 20,
+          "median": 2141,
+          "p90": 2943
+        },
+        "plan_built": {
+          "max": 180,
+          "min": 118,
+          "n": 20,
+          "median": 127,
+          "p90": 166
+        },
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 921,
+          "min": 634,
+          "n": 20,
+          "median": 697,
+          "p90": 809
+        },
+        "provider_attach": {
+          "max": 1984,
+          "min": 1263,
+          "n": 20,
+          "median": 1324,
+          "p90": 1975
+        },
+        "end_to_end": {
+          "max": 4328,
+          "min": 3074,
+          "n": 20,
+          "median": 3391,
+          "p90": 3589
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 336,
+        "stream_delivery_max": 336,
+        "excluding_stream_delivery_min": 6228,
+        "excluding_stream_delivery_max": 6228,
+        "whole_request": 6564,
+        "whole_request_min": 6564,
+        "whole_request_max": 6564,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1362,
+        "pre_transport_max": 1362
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "google_tool_multi",
+      "mode": "buffered",
+      "spec": "google:gemini-3.5-flash-lite",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 3,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 13,
+          "whole": 13,
+          "pre_transport": 12
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 8,
+          "whole": 8,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.Google.pre_validate_options/3": 1,
+            "Providers.Google.translate_options/3": 1
+          },
+          "frozen": 9,
+          "whole": 9,
+          "pre_transport": 9
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Google.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "google",
+      "lifecycle": null,
+      "fixture": "multi_tool",
+      "api": "ReqLLM.generate_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 226,
+          "min": 155,
+          "n": 20,
+          "median": 185,
+          "p90": 207
+        },
+        "pre_transport": {
+          "max": 3327,
+          "min": 1512,
+          "n": 20,
+          "median": 1815,
+          "p90": 1944
+        },
+        "plan_built": {
+          "max": 190,
+          "min": 120,
+          "n": 20,
+          "median": 135,
+          "p90": 165
+        },
+        "provider_prepare": {
+          "max": 3132,
+          "min": 1346,
+          "n": 20,
+          "median": 1636,
+          "p90": 1787
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 2984,
+          "min": 1918,
+          "n": 20,
+          "median": 2152,
+          "p90": 2510
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 3342,
+        "excluding_stream_delivery_max": 3342,
+        "whole_request": 3342,
+        "whole_request_min": 3342,
+        "whole_request_max": 3342,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1264,
+        "pre_transport_max": 1264
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "google_object_basic",
+      "mode": "buffered",
+      "spec": "google:gemini-3.5-flash-lite",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 3,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 13,
+          "whole": 13,
+          "pre_transport": 12
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 8,
+          "whole": 8,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.Google.pre_validate_options/3": 1,
+            "Providers.Google.translate_options/3": 1
+          },
+          "frozen": 9,
+          "whole": 9,
+          "pre_transport": 9
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Google.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "google",
+      "lifecycle": null,
+      "fixture": "object_basic",
+      "api": "ReqLLM.generate_object/4",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 266,
+          "min": 176,
+          "n": 20,
+          "median": 205,
+          "p90": 243
+        },
+        "pre_transport": {
+          "max": 2804,
+          "min": 1483,
+          "n": 20,
+          "median": 1785,
+          "p90": 2668
+        },
+        "plan_built": {
+          "max": 212,
+          "min": 149,
+          "n": 20,
+          "median": 175,
+          "p90": 194
+        },
+        "provider_prepare": {
+          "max": 2549,
+          "min": 1279,
+          "n": 20,
+          "median": 1582,
+          "p90": 2437
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 2845,
+          "min": 1953,
+          "n": 20,
+          "median": 2114,
+          "p90": 2283
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 3358,
+        "excluding_stream_delivery_max": 3358,
+        "whole_request": 3358,
+        "whole_request_min": 3358,
+        "whole_request_max": 3358,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1395,
+        "pre_transport_max": 1395
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "google_object_streaming",
+      "mode": "streamed",
+      "spec": "google:gemini-3.5-flash-lite",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 12
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 2,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 2,
+            "Provider.Options.process/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.Google.pre_validate_options/3": 2,
+            "Providers.Google.translate_options/3": 2
+          },
+          "frozen": 16,
+          "whole": 16,
+          "pre_transport": 16
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "RequestPlan.from_resolved_stream/5": 2,
+            "RequestPlan.from_stream/4": 1
+          },
+          "frozen": 5,
+          "whole": 5,
+          "pre_transport": 5
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Google.attach_stream/4": 1,
+            "Providers.Google.prepare_request/4": 1,
+            "Runtime.prepare_stream/2": 1
+          },
+          "frozen": 5,
+          "whole": 5,
+          "pre_transport": 5
+        }
+      ],
+      "provider": "google",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 48,
+              "min": 27,
+              "n": 20,
+              "median": 29,
+              "p90": 35
+            },
+            "handle_release": {
+              "max": 49,
+              "min": 27,
+              "n": 20,
+              "median": 30,
+              "p90": 35
+            }
+          },
+          "production_calls": {
+            "total_max": 6046,
+            "total_min": 6046,
+            "stream_delivery_min": 235,
+            "stream_delivery_max": 235,
+            "excluding_stream_delivery_min": 5811,
+            "excluding_stream_delivery_max": 5811
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 73,
+              "min": 36,
+              "n": 20,
+              "median": 46,
+              "p90": 57
+            },
+            "handle_release": {
+              "max": 73,
+              "min": 37,
+              "n": 20,
+              "median": 47,
+              "p90": 57
+            }
+          },
+          "production_calls": {
+            "total_max": 6062,
+            "total_min": 6062,
+            "stream_delivery_min": 250,
+            "stream_delivery_max": 250,
+            "excluding_stream_delivery_min": 5812,
+            "excluding_stream_delivery_max": 5812
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 31,
+              "min": 22,
+              "n": 20,
+              "median": 26,
+              "p90": 29
+            },
+            "handle_release": {
+              "max": 31,
+              "min": 23,
+              "n": 20,
+              "median": 26,
+              "p90": 29
+            }
+          },
+          "production_calls": {
+            "total_max": 6027,
+            "total_min": 6027,
+            "stream_delivery_min": 224,
+            "stream_delivery_max": 224,
+            "excluding_stream_delivery_min": 5803,
+            "excluding_stream_delivery_max": 5803
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 74,
+              "min": 24,
+              "n": 20,
+              "median": 31,
+              "p90": 54
+            },
+            "handle_release": {
+              "max": 107,
+              "min": 39,
+              "n": 20,
+              "median": 51,
+              "p90": 92
+            }
+          },
+          "production_calls": {
+            "total_max": 6035,
+            "total_min": 6035,
+            "stream_delivery_min": 225,
+            "stream_delivery_max": 225,
+            "excluding_stream_delivery_min": 5810,
+            "excluding_stream_delivery_max": 5810
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "object_streaming",
+      "api": "ReqLLM.stream_object/4",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 248,
+          "min": 171,
+          "n": 20,
+          "median": 191,
+          "p90": 224
+        },
+        "pre_transport": {
+          "max": 6296,
+          "min": 3428,
+          "n": 20,
+          "median": 3811,
+          "p90": 3986
+        },
+        "plan_built": {
+          "max": 200,
+          "min": 132,
+          "n": 20,
+          "median": 152,
+          "p90": 186
+        },
+        "provider_prepare": {
+          "max": 3162,
+          "min": 1345,
+          "n": 20,
+          "median": 1626,
+          "p90": 1739
+        },
+        "stream_start": {
+          "max": 1088,
+          "min": 572,
+          "n": 20,
+          "median": 625,
+          "p90": 793
+        },
+        "provider_attach": {
+          "max": 2210,
+          "min": 1266,
+          "n": 20,
+          "median": 1313,
+          "p90": 1383
+        },
+        "end_to_end": {
+          "max": 5969,
+          "min": 3521,
+          "n": 20,
+          "median": 4719,
+          "p90": 5719
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 311,
+        "stream_delivery_max": 311,
+        "excluding_stream_delivery_min": 6066,
+        "excluding_stream_delivery_max": 6066,
+        "whole_request": 6377,
+        "whole_request_min": 6377,
+        "whole_request_max": 6377,
+        "whole_request_passes": 2,
+        "pre_transport_min": 2568,
+        "pre_transport_max": 2568
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "azure_anthropic_streaming",
+      "mode": "streamed",
+      "spec": "azure:claude-haiku-4-5",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Model.new/*": 3,
+            "LLMDB.Spec.resolve/*": 2,
+            "LLMDB.model/*": 6,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 1,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 15,
+          "whole": 15,
+          "pre_transport": 12
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.Anthropic.translate_options/3": 1,
+            "Providers.Azure.pre_validate_options/3": 1,
+            "Providers.Azure.translate_options/3": 1
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 10
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "RequestPlan.from_resolved_stream/5": 1,
+            "RequestPlan.from_stream/4": 1
+          },
+          "frozen": 4,
+          "whole": 4,
+          "pre_transport": 4
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Providers.Azure.attach_stream/4": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        }
+      ],
+      "provider": "azure",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 77,
+              "min": 24,
+              "n": 20,
+              "median": 46,
+              "p90": 65
+            },
+            "handle_release": {
+              "max": 77,
+              "min": 24,
+              "n": 20,
+              "median": 46,
+              "p90": 65
+            }
+          },
+          "production_calls": {
+            "total_max": 12019,
+            "total_min": 12019,
+            "stream_delivery_min": 2797,
+            "stream_delivery_max": 2797,
+            "excluding_stream_delivery_min": 9222,
+            "excluding_stream_delivery_max": 9222
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 116,
+              "min": 42,
+              "n": 20,
+              "median": 53,
+              "p90": 85
+            },
+            "handle_release": {
+              "max": 116,
+              "min": 43,
+              "n": 20,
+              "median": 53,
+              "p90": 85
+            }
+          },
+          "production_calls": {
+            "total_max": 12035,
+            "total_min": 12035,
+            "stream_delivery_min": 2812,
+            "stream_delivery_max": 2812,
+            "excluding_stream_delivery_min": 9223,
+            "excluding_stream_delivery_max": 9223
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 56,
+              "min": 21,
+              "n": 20,
+              "median": 27,
+              "p90": 54
+            },
+            "handle_release": {
+              "max": 57,
+              "min": 21,
+              "n": 20,
+              "median": 28,
+              "p90": 55
+            }
+          },
+          "production_calls": {
+            "total_max": 12000,
+            "total_min": 12000,
+            "stream_delivery_min": 2786,
+            "stream_delivery_max": 2786,
+            "excluding_stream_delivery_min": 9214,
+            "excluding_stream_delivery_max": 9214
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 46,
+              "min": 21,
+              "n": 20,
+              "median": 28,
+              "p90": 44
+            },
+            "handle_release": {
+              "max": 84,
+              "min": 36,
+              "n": 20,
+              "median": 58,
+              "p90": 76
+            }
+          },
+          "production_calls": {
+            "total_max": 12008,
+            "total_min": 12008,
+            "stream_delivery_min": 2787,
+            "stream_delivery_max": 2787,
+            "excluding_stream_delivery_min": 9221,
+            "excluding_stream_delivery_max": 9221
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "streaming",
+      "api": "ReqLLM.stream_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 221,
+          "min": 129,
+          "n": 20,
+          "median": 136,
+          "p90": 182
+        },
+        "pre_transport": {
+          "max": 3833,
+          "min": 2105,
+          "n": 20,
+          "median": 2364,
+          "p90": 3306
+        },
+        "plan_built": {
+          "max": 215,
+          "min": 126,
+          "n": 20,
+          "median": 133,
+          "p90": 179
+        },
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1919,
+          "min": 1058,
+          "n": 20,
+          "median": 1186,
+          "p90": 1654
+        },
+        "provider_attach": {
+          "max": 1693,
+          "min": 888,
+          "n": 20,
+          "median": 1048,
+          "p90": 1479
+        },
+        "end_to_end": {
+          "max": 7679,
+          "min": 3420,
+          "n": 20,
+          "median": 4036,
+          "p90": 6435
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 3921,
+        "stream_delivery_max": 3926,
+        "excluding_stream_delivery_min": 9666,
+        "excluding_stream_delivery_max": 9666,
+        "whole_request": 13587,
+        "whole_request_min": 13587,
+        "whole_request_max": 13592,
+        "whole_request_passes": 2,
+        "pre_transport_min": 1037,
+        "pre_transport_max": 1037
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "azure_anthropic_object_streaming",
+      "mode": "streamed",
+      "spec": "azure:claude-haiku-4-5",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 3,
+            "LLMDB.Model.new/*": 5,
+            "LLMDB.Spec.resolve/*": 2,
+            "LLMDB.model/*": 10,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 4,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 27,
+          "whole": 27,
+          "pre_transport": 25
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 2,
+            "Provider.Options.Namespace.normalize/4": 4,
+            "Provider.Options.normalize_flat_provider_options!/2": 3,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 2,
+            "Provider.Options.process!/4": 2,
+            "Provider.Options.process/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.Anthropic.translate_options/3": 2,
+            "Providers.Azure.pre_validate_options/3": 2,
+            "Providers.Azure.translate_options/3": 2
+          },
+          "frozen": 22,
+          "whole": 22,
+          "pre_transport": 22
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "RequestPlan.from_resolved_stream/5": 2,
+            "RequestPlan.from_stream/4": 1
+          },
+          "frozen": 5,
+          "whole": 5,
+          "pre_transport": 5
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Azure.attach_stream/4": 1,
+            "Providers.Azure.prepare_request/4": 1,
+            "Runtime.prepare_stream/2": 1
+          },
+          "frozen": 5,
+          "whole": 5,
+          "pre_transport": 5
+        }
+      ],
+      "provider": "azure",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 97,
+              "min": 33,
+              "n": 20,
+              "median": 55,
+              "p90": 78
+            },
+            "handle_release": {
+              "max": 97,
+              "min": 33,
+              "n": 20,
+              "median": 55,
+              "p90": 79
+            }
+          },
+          "production_calls": {
+            "total_max": 6800,
+            "total_min": 6800,
+            "stream_delivery_min": 400,
+            "stream_delivery_max": 400,
+            "excluding_stream_delivery_min": 6400,
+            "excluding_stream_delivery_max": 6400
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 80,
+              "min": 41,
+              "n": 20,
+              "median": 50,
+              "p90": 74
+            },
+            "handle_release": {
+              "max": 80,
+              "min": 42,
+              "n": 20,
+              "median": 50,
+              "p90": 75
+            }
+          },
+          "production_calls": {
+            "total_max": 6816,
+            "total_min": 6816,
+            "stream_delivery_min": 415,
+            "stream_delivery_max": 415,
+            "excluding_stream_delivery_min": 6401,
+            "excluding_stream_delivery_max": 6401
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 97,
+              "min": 29,
+              "n": 20,
+              "median": 36,
+              "p90": 67
+            },
+            "handle_release": {
+              "max": 98,
+              "min": 29,
+              "n": 20,
+              "median": 36,
+              "p90": 67
+            }
+          },
+          "production_calls": {
+            "total_max": 6781,
+            "total_min": 6781,
+            "stream_delivery_min": 389,
+            "stream_delivery_max": 389,
+            "excluding_stream_delivery_min": 6392,
+            "excluding_stream_delivery_max": 6392
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 106,
+              "min": 22,
+              "n": 20,
+              "median": 27,
+              "p90": 58
+            },
+            "handle_release": {
+              "max": 173,
+              "min": 36,
+              "n": 20,
+              "median": 53,
+              "p90": 88
+            }
+          },
+          "production_calls": {
+            "total_max": 6789,
+            "total_min": 6789,
+            "stream_delivery_min": 390,
+            "stream_delivery_max": 390,
+            "excluding_stream_delivery_min": 6399,
+            "excluding_stream_delivery_max": 6399
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "object_streaming",
+      "api": "ReqLLM.stream_object/4",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 289,
+          "min": 191,
+          "n": 20,
+          "median": 202,
+          "p90": 231
+        },
+        "pre_transport": {
+          "max": 5682,
+          "min": 3688,
+          "n": 20,
+          "median": 3903,
+          "p90": 4128
+        },
+        "plan_built": {
+          "max": 202,
+          "min": 151,
+          "n": 20,
+          "median": 161,
+          "p90": 189
+        },
+        "provider_prepare": {
+          "max": 3255,
+          "min": 1814,
+          "n": 20,
+          "median": 2022,
+          "p90": 2214
+        },
+        "stream_start": {
+          "max": 768,
+          "min": 596,
+          "n": 20,
+          "median": 624,
+          "p90": 702
+        },
+        "provider_attach": {
+          "max": 1487,
+          "min": 948,
+          "n": 20,
+          "median": 1032,
+          "p90": 1259
+        },
+        "end_to_end": {
+          "max": 6257,
+          "min": 3554,
+          "n": 20,
+          "median": 4026,
+          "p90": 5756
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 645,
+        "stream_delivery_max": 645,
+        "excluding_stream_delivery_min": 6779,
+        "excluding_stream_delivery_max": 6779,
+        "whole_request": 7424,
+        "whole_request_min": 7424,
+        "whole_request_max": 7424,
+        "whole_request_passes": 2,
+        "pre_transport_min": 2196,
+        "pre_transport_max": 2196
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "bedrock_cohere_basic",
+      "mode": "buffered",
+      "spec": "amazon_bedrock:cohere.command-r-plus-v1:0",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "LLMDB.model/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 14,
+          "whole": 14,
+          "pre_transport": 14
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 2,
+            "ReqLLM.provider/1": 1
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 4
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.AmazonBedrock.pre_validate_options/3": 1,
+            "Providers.AmazonBedrock.translate_options/3": 1
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 12
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.AmazonBedrock.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "amazon_bedrock",
+      "lifecycle": null,
+      "fixture": "basic",
+      "api": "ReqLLM.generate_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 386,
+          "min": 127,
+          "n": 20,
+          "median": 149,
+          "p90": 202
+        },
+        "pre_transport": {
+          "max": 2340,
+          "min": 1158,
+          "n": 20,
+          "median": 1318,
+          "p90": 1727
+        },
+        "plan_built": {
+          "max": 368,
+          "min": 110,
+          "n": 20,
+          "median": 129,
+          "p90": 186
+        },
+        "provider_prepare": {
+          "max": 2140,
+          "min": 1031,
+          "n": 20,
+          "median": 1162,
+          "p90": 1433
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 3048,
+          "min": 1953,
+          "n": 20,
+          "median": 2148,
+          "p90": 2660
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 1477,
+        "excluding_stream_delivery_max": 1477,
+        "whole_request": 1477,
+        "whole_request_min": 1477,
+        "whole_request_max": 1477,
+        "whole_request_passes": 2,
+        "pre_transport_min": 881,
+        "pre_transport_max": 881
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "bedrock_cohere_streaming",
+      "mode": "streamed",
+      "spec": "amazon_bedrock:cohere.command-r-plus-v1:0",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Spec.resolve/*": 2,
+            "LLMDB.model/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 1,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 8,
+          "whole": 8,
+          "pre_transport": 8
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 3,
+            "Provider.Options.normalize_flat_provider_options!/2": 2,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process_stream!/5": 1,
+            "Providers.AmazonBedrock.pre_validate_options/3": 1,
+            "Providers.AmazonBedrock.translate_options/3": 1
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 12
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "Providers.OpenAI.AdapterHelpers.responses_model?/1": 1,
+            "RequestPlan.from_resolved_stream/5": 1,
+            "RequestPlan.from_stream/4": 1
+          },
+          "frozen": 5,
+          "whole": 5,
+          "pre_transport": 4
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1,
+            "Providers.AmazonBedrock.attach_stream/4": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        }
+      ],
+      "provider": "amazon_bedrock",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 98,
+              "min": 41,
+              "n": 20,
+              "median": 62,
+              "p90": 91
+            },
+            "handle_release": {
+              "max": 99,
+              "min": 41,
+              "n": 20,
+              "median": 62,
+              "p90": 91
+            }
+          },
+          "production_calls": {
+            "total_max": 2943,
+            "total_min": 2943,
+            "stream_delivery_min": 652,
+            "stream_delivery_max": 652,
+            "excluding_stream_delivery_min": 2291,
+            "excluding_stream_delivery_max": 2291
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 90,
+              "min": 39,
+              "n": 20,
+              "median": 51,
+              "p90": 82
+            },
+            "handle_release": {
+              "max": 90,
+              "min": 39,
+              "n": 20,
+              "median": 52,
+              "p90": 82
+            }
+          },
+          "production_calls": {
+            "total_max": 2959,
+            "total_min": 2959,
+            "stream_delivery_min": 667,
+            "stream_delivery_max": 667,
+            "excluding_stream_delivery_min": 2292,
+            "excluding_stream_delivery_max": 2292
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 64,
+              "min": 28,
+              "n": 20,
+              "median": 36,
+              "p90": 50
+            },
+            "handle_release": {
+              "max": 65,
+              "min": 28,
+              "n": 20,
+              "median": 36,
+              "p90": 51
+            }
+          },
+          "production_calls": {
+            "total_max": 2924,
+            "total_min": 2924,
+            "stream_delivery_min": 641,
+            "stream_delivery_max": 641,
+            "excluding_stream_delivery_min": 2283,
+            "excluding_stream_delivery_max": 2283
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 91,
+              "min": 24,
+              "n": 20,
+              "median": 36,
+              "p90": 55
+            },
+            "handle_release": {
+              "max": 129,
+              "min": 37,
+              "n": 20,
+              "median": 63,
+              "p90": 104
+            }
+          },
+          "production_calls": {
+            "total_max": 2932,
+            "total_min": 2932,
+            "stream_delivery_min": 642,
+            "stream_delivery_max": 642,
+            "excluding_stream_delivery_min": 2290,
+            "excluding_stream_delivery_max": 2290
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "streaming",
+      "api": "ReqLLM.stream_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 205,
+          "min": 131,
+          "n": 20,
+          "median": 146,
+          "p90": 202
+        },
+        "pre_transport": {
+          "max": 2878,
+          "min": 1808,
+          "n": 20,
+          "median": 1990,
+          "p90": 2486
+        },
+        "plan_built": {
+          "max": 202,
+          "min": 130,
+          "n": 20,
+          "median": 142,
+          "p90": 199
+        },
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 1090,
+          "min": 598,
+          "n": 20,
+          "median": 723,
+          "p90": 884
+        },
+        "provider_attach": {
+          "max": 1829,
+          "min": 1008,
+          "n": 20,
+          "median": 1156,
+          "p90": 1520
+        },
+        "end_to_end": {
+          "max": 2963,
+          "min": 1868,
+          "n": 20,
+          "median": 2028,
+          "p90": 2481
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 871,
+        "stream_delivery_max": 871,
+        "excluding_stream_delivery_min": 2482,
+        "excluding_stream_delivery_max": 2482,
+        "whole_request": 3353,
+        "whole_request_min": 3353,
+        "whole_request_max": 3353,
+        "whole_request_passes": 2,
+        "pre_transport_min": 756,
+        "pre_transport_max": 756
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "llmapi_basic",
+      "mode": "buffered",
+      "spec": "llmapi:gpt-4o-mini",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 12
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 2,
+            "ReqLLM.provider/1": 1
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 4
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1
+          },
+          "frozen": 7,
+          "whole": 7,
+          "pre_transport": 7
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        }
+      ],
+      "provider": "llmapi",
+      "lifecycle": null,
+      "fixture": "basic",
+      "api": "ReqLLM.generate_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 367,
+          "min": 179,
+          "n": 20,
+          "median": 209,
+          "p90": 320
+        },
+        "pre_transport": {
+          "max": 2451,
+          "min": 1014,
+          "n": 20,
+          "median": 1176,
+          "p90": 1761
+        },
+        "plan_built": {
+          "max": 321,
+          "min": 153,
+          "n": 20,
+          "median": 183,
+          "p90": 279
+        },
+        "provider_prepare": {
+          "max": 2084,
+          "min": 803,
+          "n": 20,
+          "median": 978,
+          "p90": 1470
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 2911,
+          "min": 1318,
+          "n": 20,
+          "median": 1381,
+          "p90": 1702
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 2011,
+        "excluding_stream_delivery_max": 2011,
+        "whole_request": 2011,
+        "whole_request_min": 2011,
+        "whole_request_max": 2011,
+        "whole_request_passes": 2,
+        "pre_transport_min": 632,
+        "pre_transport_max": 632
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "llmapi_streaming",
+      "mode": "streamed",
+      "spec": "llmapi:gpt-4o-mini",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 1,
+            "Router.implementation?/1": 1
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 2,
+            "ReqLLM.provider/1": 1
+          },
+          "frozen": 4,
+          "whole": 4,
+          "pre_transport": 4
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process_stream!/5": 1
+          },
+          "frozen": 7,
+          "whole": 7,
+          "pre_transport": 7
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.stream_protocol_parser/3": 1,
+            "Provider.Adapter.stream_transport/3": 1,
+            "RequestPlan.from_resolved_stream/5": 1,
+            "RequestPlan.from_stream/4": 1
+          },
+          "frozen": 4,
+          "whole": 4,
+          "pre_transport": 4
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.total_timeout/1": 2
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.attach_stream/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        }
+      ],
+      "provider": "llmapi",
+      "lifecycle": {
+        "cancel": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 84,
+              "min": 29,
+              "n": 20,
+              "median": 53,
+              "p90": 79
+            },
+            "handle_release": {
+              "max": 85,
+              "min": 29,
+              "n": 20,
+              "median": 53,
+              "p90": 79
+            }
+          },
+          "production_calls": {
+            "total_max": 2927,
+            "total_min": 2927,
+            "stream_delivery_min": 350,
+            "stream_delivery_max": 350,
+            "excluding_stream_delivery_min": 2577,
+            "excluding_stream_delivery_max": 2577
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "early_exit": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 114,
+              "min": 42,
+              "n": 20,
+              "median": 51,
+              "p90": 94
+            },
+            "handle_release": {
+              "max": 115,
+              "min": 43,
+              "n": 20,
+              "median": 52,
+              "p90": 94
+            }
+          },
+          "production_calls": {
+            "total_max": 2943,
+            "total_min": 2943,
+            "stream_delivery_min": 365,
+            "stream_delivery_max": 365,
+            "excluding_stream_delivery_min": 2578,
+            "excluding_stream_delivery_max": 2578
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_kill": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 0,
+          "timing_us": {
+            "transport_release": {
+              "max": 50,
+              "min": 23,
+              "n": 20,
+              "median": 26,
+              "p90": 31
+            },
+            "handle_release": {
+              "max": 50,
+              "min": 23,
+              "n": 20,
+              "median": 26,
+              "p90": 32
+            }
+          },
+          "production_calls": {
+            "total_max": 2908,
+            "total_min": 2903,
+            "stream_delivery_min": 334,
+            "stream_delivery_max": 339,
+            "excluding_stream_delivery_min": 2569,
+            "excluding_stream_delivery_max": 2569
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        },
+        "owner_return": {
+          "processes": {
+            "handles": [
+              1
+            ],
+            "servers": [
+              1
+            ],
+            "producers": [
+              1
+            ]
+          },
+          "runs": 20,
+          "handle_held_until_close": 23,
+          "timing_us": {
+            "transport_release": {
+              "max": 77,
+              "min": 20,
+              "n": 20,
+              "median": 23,
+              "p90": 39
+            },
+            "handle_release": {
+              "max": 96,
+              "min": 36,
+              "n": 20,
+              "median": 59,
+              "p90": 91
+            }
+          },
+          "production_calls": {
+            "total_max": 2916,
+            "total_min": 2916,
+            "stream_delivery_min": 340,
+            "stream_delivery_max": 340,
+            "excluding_stream_delivery_min": 2576,
+            "excluding_stream_delivery_max": 2576
+          },
+          "count_passes": 3,
+          "transport_unreleased": 0,
+          "handle_unreleased": 0
+        }
+      },
+      "fixture": "streaming",
+      "api": "ReqLLM.stream_text/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 233,
+          "min": 169,
+          "n": 20,
+          "median": 179,
+          "p90": 209
+        },
+        "pre_transport": {
+          "max": 1615,
+          "min": 1269,
+          "n": 20,
+          "median": 1322,
+          "p90": 1359
+        },
+        "plan_built": {
+          "max": 231,
+          "min": 167,
+          "n": 20,
+          "median": 177,
+          "p90": 206
+        },
+        "provider_prepare": null,
+        "stream_start": {
+          "max": 907,
+          "min": 693,
+          "n": 20,
+          "median": 734,
+          "p90": 782
+        },
+        "provider_attach": {
+          "max": 499,
+          "min": 368,
+          "n": 20,
+          "median": 395,
+          "p90": 431
+        },
+        "end_to_end": {
+          "max": 2098,
+          "min": 1463,
+          "n": 20,
+          "median": 1503,
+          "p90": 1624
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 608,
+        "stream_delivery_max": 608,
+        "excluding_stream_delivery_min": 2754,
+        "excluding_stream_delivery_max": 2754,
+        "whole_request": 3362,
+        "whole_request_min": 3362,
+        "whole_request_max": 3362,
+        "whole_request_passes": 2,
+        "pre_transport_min": 484,
+        "pre_transport_max": 484
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "embed_single",
+      "mode": "buffered",
+      "spec": "openai:text-embedding-3-small",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3
+          },
+          "frozen": 11,
+          "whole": 11,
+          "pre_transport": 11
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 4
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 8
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.OpenAI.pre_validate_options/3": 1,
+            "Providers.OpenAI.translate_options/3": 1
+          },
+          "frozen": 9,
+          "whole": 9,
+          "pre_transport": 9
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Providers.OpenAI.AdapterHelpers.responses_model?/1": 4,
+            "RequestPlan.from_resolved/5": 1,
+            "RequestPlan.openai_surface/1": 1
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.OpenAI.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": null,
+      "fixture": "embed_basic",
+      "api": "ReqLLM.embed/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 1976,
+          "min": 1248,
+          "n": 20,
+          "median": 1358,
+          "p90": 1851
+        },
+        "pre_transport": {
+          "max": 4247,
+          "min": 2732,
+          "n": 20,
+          "median": 3051,
+          "p90": 3380
+        },
+        "plan_built": {
+          "max": 1936,
+          "min": 1221,
+          "n": 20,
+          "median": 1332,
+          "p90": 1822
+        },
+        "provider_prepare": {
+          "max": 2271,
+          "min": 1420,
+          "n": 20,
+          "median": 1621,
+          "p90": 1794
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 5009,
+          "min": 3647,
+          "n": 20,
+          "median": 3851,
+          "p90": 4171
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 8787,
+        "excluding_stream_delivery_max": 8787,
+        "whole_request": 8787,
+        "whole_request_min": 8787,
+        "whole_request_max": 8787,
+        "whole_request_passes": 2,
+        "pre_transport_min": 6022,
+        "pre_transport_max": 6022
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "embed_batch",
+      "mode": "buffered",
+      "spec": "openai:text-embedding-3-small",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3
+          },
+          "frozen": 11,
+          "whole": 11,
+          "pre_transport": 11
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 4
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 8
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.OpenAI.pre_validate_options/3": 1,
+            "Providers.OpenAI.translate_options/3": 1
+          },
+          "frozen": 9,
+          "whole": 9,
+          "pre_transport": 9
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "Providers.OpenAI.AdapterHelpers.responses_model?/1": 4,
+            "RequestPlan.from_resolved/5": 1,
+            "RequestPlan.openai_surface/1": 1
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.OpenAI.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": null,
+      "fixture": "embed_batch",
+      "api": "ReqLLM.embed/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 2164,
+          "min": 1291,
+          "n": 20,
+          "median": 1392,
+          "p90": 1920
+        },
+        "pre_transport": {
+          "max": 5437,
+          "min": 3032,
+          "n": 20,
+          "median": 3165,
+          "p90": 3945
+        },
+        "plan_built": {
+          "max": 2126,
+          "min": 1264,
+          "n": 20,
+          "median": 1365,
+          "p90": 1893
+        },
+        "provider_prepare": {
+          "max": 3272,
+          "min": 1678,
+          "n": 20,
+          "median": 1776,
+          "p90": 2514
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 6975,
+          "min": 5766,
+          "n": 20,
+          "median": 5966,
+          "p90": 6101
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 8813,
+        "excluding_stream_delivery_max": 8813,
+        "whole_request": 8813,
+        "whole_request_min": 8813,
+        "whole_request_max": 8813,
+        "whole_request_passes": 2,
+        "pre_transport_min": 6039,
+        "pre_transport_max": 6039
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "evaluate_openai",
+      "mode": "buffered",
+      "spec": "openai:gpt-6-luna",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 3,
+            "LLMDB.Model.new/*": 3,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3
+          },
+          "frozen": 13,
+          "whole": 13,
+          "pre_transport": 13
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 1,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 7,
+          "whole": 7,
+          "pre_transport": 5
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize/4": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 0
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.OpenAI.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "openai",
+      "lifecycle": null,
+      "fixture": "evaluate_basic",
+      "api": "ReqLLM.evaluate/4",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 2632,
+          "min": 975,
+          "n": 20,
+          "median": 1048,
+          "p90": 1389
+        },
+        "pre_transport": {
+          "max": 5450,
+          "min": 2592,
+          "n": 20,
+          "median": 2753,
+          "p90": 3727
+        },
+        "plan_built": {
+          "max": 2556,
+          "min": 934,
+          "n": 20,
+          "median": 1008,
+          "p90": 1336
+        },
+        "provider_prepare": {
+          "max": 3313,
+          "min": 1607,
+          "n": 20,
+          "median": 1682,
+          "p90": 2337
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 3489,
+          "min": 2699,
+          "n": 20,
+          "median": 3063,
+          "p90": 3317
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 3675,
+        "excluding_stream_delivery_max": 3675,
+        "whole_request": 3675,
+        "whole_request_min": 3675,
+        "whole_request_max": 3675,
+        "whole_request_passes": 2,
+        "pre_transport_min": 681,
+        "pre_transport_max": 681
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "evaluate_google",
+      "mode": "buffered",
+      "spec": "google:gemini-decision-1",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 2
+          },
+          "frozen": 10,
+          "whole": 10,
+          "pre_transport": 10
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 1,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 7,
+          "whole": 7,
+          "pre_transport": 5
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize/4": 1,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_flat_provider_options/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1
+          },
+          "frozen": 4,
+          "whole": 4,
+          "pre_transport": 4
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 0
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Google.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "google",
+      "lifecycle": null,
+      "fixture": "evaluate_mixed",
+      "api": "ReqLLM.evaluate/4",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 982,
+          "min": 466,
+          "n": 20,
+          "median": 594,
+          "p90": 730
+        },
+        "pre_transport": {
+          "max": 1513,
+          "min": 864,
+          "n": 20,
+          "median": 1070,
+          "p90": 1281
+        },
+        "plan_built": {
+          "max": 951,
+          "min": 440,
+          "n": 20,
+          "median": 568,
+          "p90": 702
+        },
+        "provider_prepare": {
+          "max": 691,
+          "min": 374,
+          "n": 20,
+          "median": 455,
+          "p90": 605
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 2362,
+          "min": 1338,
+          "n": 20,
+          "median": 1435,
+          "p90": 1657
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 1944,
+        "excluding_stream_delivery_max": 1944,
+        "whole_request": 1944,
+        "whole_request_min": 1944,
+        "whole_request_max": 1944,
+        "whole_request_passes": 2,
+        "pre_transport_min": 474,
+        "pre_transport_max": 474
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "transcribe_openrouter",
+      "mode": "buffered",
+      "spec": "openrouter:elevenlabs/scribe-v2",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 1,
+            "LLMDB.Model.new/*": 1,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 2
+          },
+          "frozen": 8,
+          "whole": 8,
+          "pre_transport": 8
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "ProviderDispatch.get/*": 1,
+            "Providers.get/*": 2,
+            "ReqLLM.provider/1": 1
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize/4": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.OpenRouter.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "openrouter",
+      "lifecycle": null,
+      "fixture": "transcription_basic",
+      "api": "ReqLLM.transcribe/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 214,
+          "min": 105,
+          "n": 20,
+          "median": 118,
+          "p90": 145
+        },
+        "pre_transport": {
+          "max": 1389,
+          "min": 511,
+          "n": 20,
+          "median": 603,
+          "p90": 815
+        },
+        "plan_built": {
+          "max": 196,
+          "min": 91,
+          "n": 20,
+          "median": 102,
+          "p90": 130
+        },
+        "provider_prepare": {
+          "max": 1214,
+          "min": 395,
+          "n": 20,
+          "median": 494,
+          "p90": 600
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 6218,
+          "min": 2874,
+          "n": 20,
+          "median": 3396,
+          "p90": 4590
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 407,
+        "excluding_stream_delivery_max": 407,
+        "whole_request": 407,
+        "whole_request_min": 407,
+        "whole_request_max": 407,
+        "whole_request_passes": 2,
+        "pre_transport_min": 269,
+        "pre_transport_max": 269
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "speak_elevenlabs",
+      "mode": "buffered",
+      "spec": "elevenlabs:eleven_flash_v2_5",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 1,
+            "LLMDB.Model.new/*": 1,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 2
+          },
+          "frozen": 8,
+          "whole": 8,
+          "pre_transport": 8
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "Providers.get/*": 2,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 6,
+          "whole": 6,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize/4": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1
+          },
+          "frozen": 2,
+          "whole": 2,
+          "pre_transport": 2
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.ElevenLabs.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "elevenlabs",
+      "lifecycle": null,
+      "fixture": "speech_basic",
+      "api": "ReqLLM.speak/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 166,
+          "min": 102,
+          "n": 20,
+          "median": 122,
+          "p90": 162
+        },
+        "pre_transport": {
+          "max": 949,
+          "min": 390,
+          "n": 20,
+          "median": 460,
+          "p90": 641
+        },
+        "plan_built": {
+          "max": 152,
+          "min": 89,
+          "n": 20,
+          "median": 104,
+          "p90": 147
+        },
+        "provider_prepare": {
+          "max": 811,
+          "min": 288,
+          "n": 20,
+          "median": 337,
+          "p90": 475
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 1914,
+          "min": 1166,
+          "n": 20,
+          "median": 1214,
+          "p90": 1373
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 392,
+        "excluding_stream_delivery_max": 392,
+        "whole_request": 392,
+        "whole_request_min": 392,
+        "whole_request_max": 392,
+        "whole_request_passes": 2,
+        "pre_transport_min": 285,
+        "pre_transport_max": 285
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "image_xai",
+      "mode": "buffered",
+      "spec": "xai:grok-imagine-image",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3
+          },
+          "frozen": 11,
+          "whole": 11,
+          "pre_transport": 11
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 2,
+            "Providers.get/*": 3,
+            "ReqLLM.provider/1": 3
+          },
+          "frozen": 8,
+          "whole": 8,
+          "pre_transport": 6
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.XAI.pre_validate_options/3": 1,
+            "Providers.XAI.translate_options/3": 1
+          },
+          "frozen": 9,
+          "whole": 9,
+          "pre_transport": 9
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.XAI.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "xai",
+      "lifecycle": null,
+      "fixture": "image_basic",
+      "api": "ReqLLM.generate_image/3",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 199,
+          "min": 114,
+          "n": 20,
+          "median": 144,
+          "p90": 180
+        },
+        "pre_transport": {
+          "max": 2446,
+          "min": 1174,
+          "n": 20,
+          "median": 1468,
+          "p90": 1949
+        },
+        "plan_built": {
+          "max": 162,
+          "min": 89,
+          "n": 20,
+          "median": 111,
+          "p90": 145
+        },
+        "provider_prepare": {
+          "max": 2247,
+          "min": 1060,
+          "n": 20,
+          "median": 1315,
+          "p90": 1757
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 6597,
+          "min": 4707,
+          "n": 20,
+          "median": 5204,
+          "p90": 5763
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 4101,
+        "excluding_stream_delivery_max": 4101,
+        "whole_request": 4101,
+        "whole_request_min": 4101,
+        "whole_request_max": 4101,
+        "whole_request_passes": 2,
+        "pre_transport_min": 576,
+        "pre_transport_max": 576
+      }
+    },
+    {
+      "deterministic": true,
+      "label": "rerank_cohere",
+      "mode": "buffered",
+      "spec": "cohere:rerank-v3.5",
+      "groups": [
+        {
+          "group": "model_resolution",
+          "successors": 0,
+          "members": {
+            "LLMDB.Enrich.enrich_model/*": 2,
+            "LLMDB.Model.new/*": 2,
+            "LLMDB.Spec.resolve/*": 2,
+            "ModelInput.merge_tuple_defaults/3": 1,
+            "ModelInput.merge_tuple_defaults_with_warnings/3": 1,
+            "ReqLLM.model/1": 3
+          },
+          "frozen": 11,
+          "whole": 11,
+          "pre_transport": 11
+        },
+        {
+          "group": "provider_selection",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.resolve/*": 4,
+            "ProviderDispatch.get/*": 2,
+            "Providers.get/*": 4,
+            "ReqLLM.provider/1": 2
+          },
+          "frozen": 12,
+          "whole": 12,
+          "pre_transport": 10
+        },
+        {
+          "group": "option_translation",
+          "successors": 0,
+          "members": {
+            "Provider.Options.Namespace.normalize!/4": 1,
+            "Provider.Options.Namespace.normalize/4": 2,
+            "Provider.Options.normalize_flat_provider_options!/2": 1,
+            "Provider.Options.normalize_namespaced_provider_options/4": 1,
+            "Provider.Options.process!/4": 1,
+            "Provider.Options.process/4": 1,
+            "Providers.Cohere.translate_options/3": 1
+          },
+          "frozen": 8,
+          "whole": 8,
+          "pre_transport": 8
+        },
+        {
+          "group": "route_selection",
+          "successors": 0,
+          "members": {
+            "RequestPlan.from_resolved/5": 1
+          },
+          "frozen": 1,
+          "whole": 1,
+          "pre_transport": 1
+        },
+        {
+          "group": "deadline",
+          "successors": 0,
+          "members": {
+            "TimeoutBudget.deadline/1": 1,
+            "TimeoutBudget.request/2": 1,
+            "TimeoutBudget.total_timeout/1": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 2
+        },
+        {
+          "group": "preparation",
+          "successors": 0,
+          "members": {
+            "Provider.Adapter.prepare_request/5": 1,
+            "Providers.Cohere.prepare_request/4": 1,
+            "Runtime.prepare/2": 1
+          },
+          "frozen": 3,
+          "whole": 3,
+          "pre_transport": 3
+        }
+      ],
+      "provider": "cohere",
+      "lifecycle": null,
+      "fixture": "rerank_basic",
+      "api": "ReqLLM.rerank/2",
+      "attempts": {
+        "whole": 2,
+        "pre_transport": 2
+      },
+      "timing_us": {
+        "core": {
+          "max": 280,
+          "min": 125,
+          "n": 20,
+          "median": 161,
+          "p90": 228
+        },
+        "pre_transport": {
+          "max": 1380,
+          "min": 689,
+          "n": 20,
+          "median": 964,
+          "p90": 1261
+        },
+        "plan_built": {
+          "max": 260,
+          "min": 105,
+          "n": 20,
+          "median": 136,
+          "p90": 208
+        },
+        "provider_prepare": {
+          "max": 1152,
+          "min": 509,
+          "n": 20,
+          "median": 788,
+          "p90": 1050
+        },
+        "stream_start": null,
+        "provider_attach": null,
+        "end_to_end": {
+          "max": 2035,
+          "min": 885,
+          "n": 20,
+          "median": 1037,
+          "p90": 1881
+        },
+        "diagnostic_plan": null
+      },
+      "boundary_missing": [],
+      "production_calls": {
+        "stream_delivery_min": 0,
+        "stream_delivery_max": 0,
+        "excluding_stream_delivery_min": 1183,
+        "excluding_stream_delivery_max": 1183,
+        "whole_request": 1183,
+        "whole_request_min": 1183,
+        "whole_request_max": 1183,
+        "whole_request_passes": 2,
+        "pre_transport_min": 510,
+        "pre_transport_max": 510
+      }
+    }
+  ]
+}
