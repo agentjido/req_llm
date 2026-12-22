@@ -1,10 +1,11 @@
 defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias ReqLLM.Providers.AmazonBedrock
 
   describe "prepare_request/4 for embedding" do
     setup do
+      ReqLLM.Test.Env.isolate!(~w(AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION))
       System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
       System.put_env("AWS_SECRET_ACCESS_KEY", "secretTEST")
       System.put_env("AWS_REGION", "us-east-1")

@@ -54,19 +54,96 @@
     option_translation: [pre_validate_options: 3, translate_options: 3],
     preparation: [prepare_request: 4, attach_stream: 4]
   ],
-  successors: [],
-  retired: [],
+  successors: [
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Providers.Anthropic, :attach_planned_stream, 4},
+      replaces: [{ReqLLM.Providers.Anthropic, :attach_stream, 4}],
+      pr: "#1373"
+    },
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Providers.Anthropic, :prepare_planned_request, 2},
+      replaces: [{ReqLLM.Providers.Anthropic, :prepare_request, 4}],
+      pr: "#1398"
+    },
+    %{
+      group: :route_selection,
+      mfa: {ReqLLM.RequestPlan, :build_resolved, 3},
+      replaces: [{ReqLLM.RequestPlan, :build, 3}],
+      pr: "#1396"
+    },
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Provider.Adapter, :prepare_planned, 2},
+      replaces: [{ReqLLM.Provider.Adapter, :prepare_request, 5}],
+      pr: "#1396"
+    },
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Providers.OpenAI, :prepare_planned_request, 2},
+      replaces: [{ReqLLM.Providers.OpenAI, :prepare_request, 4}],
+      pr: "#1396"
+    },
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Provider.Adapter, :attach_planned_stream, 4},
+      replaces: [{ReqLLM.Provider.Adapter, :attach_stream, 5}],
+      pr: "#1400"
+    },
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Providers.OpenAI, :attach_planned_stream, 4},
+      replaces: [{ReqLLM.Providers.OpenAI, :attach_stream, 4}],
+      pr: "#1400"
+    },
+    %{
+      group: :model_resolution,
+      mfa: {ReqLLM.ModelResolution, :resolve, 1},
+      replaces: [{ReqLLM, :model, 1}],
+      pr: "#1394"
+    },
+    %{
+      group: :option_translation,
+      mfa: {ReqLLM.Provider.Options.Precedence, :normalize_flat, 3},
+      replaces: [{ReqLLM.Provider.Options, :normalize_flat_provider_options, 2}],
+      pr: "#1397"
+    },
+    %{
+      group: :option_translation,
+      mfa: {ReqLLM.Provider.Options.Precedence, :normalize_flat!, 3},
+      replaces: [{ReqLLM.Provider.Options, :normalize_flat_provider_options!, 2}],
+      pr: "#1397"
+    }
+  ],
+  retired: [
+    %{
+      group: :option_translation,
+      mfa: {ReqLLM.Provider.Options, :normalize_flat_provider_options!, 2},
+      pr: "#1397",
+      successors: [{ReqLLM.Provider.Options.Precedence, :normalize_flat!, 3}]
+    }
+  ],
   boundaries: %{
     plan_built: [
       {ReqLLM.RequestPlan, :from_resolved, 5},
       {ReqLLM.RequestPlan, :from_stream, 4}
     ],
-    provider_prepare: [{ReqLLM.Provider.Adapter, :prepare_request, 5}],
+    provider_prepare: [
+      {ReqLLM.Provider.Adapter, :prepare_request, 5},
+      {ReqLLM.Provider.Adapter, :prepare_planned, 2}
+    ],
     stream_start: [{ReqLLM.Streaming, :start_planned_stream, 2}],
-    provider_attach: [{ReqLLM.Provider.Adapter, :attach_stream, 5}],
+    provider_attach: [
+      {ReqLLM.Provider.Adapter, :attach_stream, 5},
+      {ReqLLM.Provider.Adapter, :attach_planned_stream, 4}
+    ],
     prepared: %{
       buffered: [{ReqLLM.Runtime, :prepare, 2}],
-      streamed: [{ReqLLM.Provider.Adapter, :attach_stream, 5}]
+      streamed: [
+        {ReqLLM.Provider.Adapter, :attach_stream, 5},
+        {ReqLLM.Provider.Adapter, :attach_planned_stream, 4}
+      ]
     }
   }
 }

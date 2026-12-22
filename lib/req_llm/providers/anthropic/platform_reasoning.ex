@@ -237,23 +237,12 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
     temperature = opts[:temperature]
     incompatible_temperature = temperature != nil and temperature != 1.0
 
-    thinking_off =
-      opts
-      |> get_in([:provider_options, :additional_model_request_fields])
-      |> ReqLLM.MapAccess.get(:thinking)
-      |> ReqLLM.ModelHelpers.anthropic_thinking_off?()
+    fields = get_in(opts, [:provider_options, :additional_model_request_fields])
 
-    if (has_forced_tool or incompatible_temperature) and not thinking_off do
-      update_in(opts, [:provider_options, :additional_model_request_fields], fn
-        nil ->
-          nil
-
-        fields when is_map(fields) ->
-          fields
-          |> Map.delete(:thinking)
-          |> Map.delete("thinking")
-          |> remove_output_effort()
-      end)
+    if is_map(fields) and (has_forced_tool or incompatible_temperature) and
+         not ReqLLM.ModelHelpers.anthropic_thinking_off?(ReqLLM.MapAccess.get(fields, :thinking)) do
+      cleaned = fields |> Map.drop([:thinking, "thinking"]) |> remove_output_effort()
+      put_in(opts, [:provider_options, :additional_model_request_fields], cleaned)
     else
       opts
     end

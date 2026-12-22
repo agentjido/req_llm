@@ -1,6 +1,8 @@
 defmodule ReqLLM.ModelInput do
   @moduledoc false
 
+  @tuple_option_operations ReqLLM.OperationDefinition.tuple_option_operations()
+
   @ambiguous_keys %{
     chat: [:stream, :stream_transport, :defer_http_events_until_telemetry?, :on_finch_request],
     object: [:stream, :stream_transport, :defer_http_events_until_telemetry?, :on_finch_request],
@@ -26,7 +28,7 @@ defmodule ReqLLM.ModelInput do
     if Keyword.keyword?(tuple_opts) do
       {defaults, ignored} = select_defaults(tuple_opts, operation)
       warnings = ignored_defaults_warnings(operation, ignored, tuple_opts, call_opts)
-      {merge_defaults(defaults, call_opts), warnings}
+      {ReqLLM.Provider.Options.Precedence.merge(defaults, call_opts), warnings}
     else
       {call_opts, invalid_container_warnings(operation, call_opts)}
     end
@@ -76,20 +78,10 @@ defmodule ReqLLM.ModelInput do
     match?({:ok, _validated}, Zoi.parse(Keyword.fetch!(fields, key), value))
   end
 
-  defp option_schema(:chat), do: ReqLLM.Generation.schema()
-  defp option_schema(:object), do: ReqLLM.Generation.schema()
-  defp option_schema(:embedding), do: ReqLLM.Embedding.schema()
-  defp option_schema(:image), do: ReqLLM.Images.schema()
-  defp option_schema(:transcription), do: ReqLLM.Transcription.schema()
-  defp option_schema(:speech), do: ReqLLM.Speech.schema()
-  defp option_schema(:rerank), do: ReqLLM.Rerank.schema()
-  defp option_schema(:compact), do: ReqLLM.Compaction.schema()
-  defp option_schema(:evaluate), do: ReqLLM.Evaluation.schema()
-  defp option_schema(:ocr), do: ReqLLM.OCR.schema()
-  defp option_schema(:video), do: ReqLLM.Video.schema()
-
-  defp merge_defaults(defaults, call_opts) do
-    Keyword.merge(defaults, call_opts)
+  defp option_schema(operation) when operation in @tuple_option_operations do
+    operation
+    |> ReqLLM.OperationDefinition.options()
+    |> ReqLLM.OperationDefinition.Schemas.fetch()
   end
 
   defp ignored_defaults_warnings(_operation, [], _tuple_opts, _call_opts), do: []

@@ -51,6 +51,7 @@ defmodule ReqLLM.MixProject do
           "guides/usage-and-billing.md",
           "guides/image-generation.md",
           "guides/rerank.md",
+          "guides/evaluation.md",
           "guides/model-metadata.md",
           "guides/model-support.md",
           "guides/v2-migration-audit.md",
@@ -106,6 +107,7 @@ defmodule ReqLLM.MixProject do
             "guides/usage-and-billing.md",
             "guides/image-generation.md",
             "guides/rerank.md",
+            "guides/evaluation.md",
             "guides/model-metadata.md",
             "guides/model-support.md",
             "guides/v2-migration-audit.md"

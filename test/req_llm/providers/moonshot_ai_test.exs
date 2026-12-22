@@ -1,5 +1,5 @@
 defmodule ReqLLM.Providers.MoonshotAITest do
-  use ReqLLM.ProviderCase, provider: ReqLLM.Providers.MoonshotAI, async: true
+  use ReqLLM.ProviderCase, provider: ReqLLM.Providers.MoonshotAI, async: false
 
   import ExUnit.CaptureIO
 

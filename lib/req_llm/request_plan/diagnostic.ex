@@ -69,7 +69,7 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
     {provider_options, canonical_options} = Keyword.pop(opts, :provider_options, [])
 
     if Keyword.keyword?(provider_options) do
-      {:ok, Keyword.merge(canonical_options, provider_options)}
+      {:ok, ReqLLM.Provider.Options.Precedence.merge(canonical_options, provider_options)}
     else
       invalid_parameter(":provider_options must be a keyword list")
     end
@@ -148,13 +148,8 @@ defmodule ReqLLM.RequestPlan.Diagnostic do
     end
   end
 
-  defp route(%RequestPlan{surface: surface, api_module: api_module, transport: transport})
-       when surface in [:openai_responses, :openai_chat_completions] do
+  defp route(%RequestPlan{api_module: api_module, transport: transport}) do
     %{method: route_method(transport), path: api_module.path()}
-  end
-
-  defp route(%RequestPlan{surface: :anthropic_messages, transport: transport}) do
-    %{method: route_method(transport), path: "/v1/messages"}
   end
 
   defp route_method(:websocket), do: :websocket

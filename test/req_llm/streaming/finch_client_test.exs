@@ -2,6 +2,7 @@ defmodule ReqLLM.Streaming.FinchClientTest do
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureLog
+  import ReqLLM.StreamingCase, only: [local_stream_redirect: 0, local_stream_redirect: 1]
 
   alias ReqLLM.Context
   alias ReqLLM.Streaming.FinchClient
@@ -146,6 +147,11 @@ defmodule ReqLLM.Streaming.FinchClientTest do
   defp restore_app_env(key, value), do: Application.put_env(:req_llm, key, value)
   defp restore_system_env(key, nil), do: System.delete_env(key)
   defp restore_system_env(key, value), do: System.put_env(key, value)
+
+  defp assert_finished(task_pid) do
+    assert_receive {task_ref, :ok}, 5_000
+    assert_receive {:DOWN, ^task_ref, :process, ^task_pid, :normal}, 5_000
+  end
 
   defp reserve_port do
     {:ok, socket} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
@@ -385,24 +391,35 @@ defmodule ReqLLM.Streaming.FinchClientTest do
       {:ok, model} = ReqLLM.model(%{provider: :openai, id: "gpt-4"})
       {:ok, context} = Context.normalize("Test")
 
-      result =
-        FinchClient.start_stream(
-          ReqLLM.Providers.OpenAI,
-          model,
-          context,
-          [],
-          stream_server
-        )
+      assert {:ok, %Finch.Request{}, original, _} =
+               FinchClient.build_stream_request(
+                 ReqLLM.Providers.OpenAI,
+                 model,
+                 context,
+                 [],
+                 ReqLLM.Finch
+               )
 
-      # Should succeed and return proper HTTPContext structure
-      assert {:ok, task_pid, http_context, canonical_json} = result
+      assert String.starts_with?(original.url, "https://")
+      assert String.ends_with?(original.url, "/chat/completions")
+
+      assert {:ok, task_pid, http_context, canonical_json} =
+               FinchClient.start_stream(
+                 ReqLLM.Providers.OpenAI,
+                 model,
+                 context,
+                 [on_finch_request: local_stream_redirect(), max_retries: 0],
+                 stream_server
+               )
+
       assert is_pid(task_pid)
       assert %HTTPContext{} = http_context
       assert is_map(canonical_json)
-      assert String.starts_with?(http_context.url, "https://")
+      assert String.starts_with?(http_context.url, "http://127.0.0.1:")
       assert String.ends_with?(http_context.url, "/chat/completions")
       assert http_context.method == :post
       assert is_map(http_context.req_headers)
+      assert_finished(task_pid)
     end
 
     test "accepts iodata request bodies from provider attach_stream" do
@@ -414,15 +431,15 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  IodataBodyProvider,
                  %LLMDB.Model{provider: :test, id: "test"},
                  context,
-                 [receive_timeout: 10, max_retries: 0],
-                 stream_server,
-                 ReqLLM.MissingFinch
+                 [on_finch_request: local_stream_redirect(), max_retries: 0],
+                 stream_server
                )
 
       assert is_pid(task_pid)
       assert %HTTPContext{} = http_context
       assert canonical_json["stream"] == true
       assert canonical_json["messages"] == [%{"role" => "user", "content" => "Test"}]
+      assert_finished(task_pid)
     end
 
     test "returns provider_build_failed when provider attach_stream returns an error" do
@@ -518,13 +535,14 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  LargeBodyProvider,
                  %LLMDB.Model{provider: :test, id: "test"},
                  context,
-                 [receive_timeout: 10, max_retries: 0],
+                 [on_finch_request: local_stream_redirect(), max_retries: 0],
                  stream_server
                )
 
       assert is_pid(task_pid)
       assert %HTTPContext{} = http_context
       assert canonical_json[:raw_body] != nil
+      assert_finished(task_pid)
     end
 
     test "accepts iodata request bodies when validating stream request size" do
@@ -538,13 +556,14 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  IodataBodyProvider,
                  %LLMDB.Model{provider: :test, id: "test"},
                  context,
-                 [receive_timeout: 10, max_retries: 0],
+                 [on_finch_request: local_stream_redirect(), max_retries: 0],
                  stream_server
                )
 
       assert is_pid(task_pid)
       assert canonical_json["stream"] == true
       assert canonical_json["messages"] == [%{"role" => "user", "content" => "Test"}]
+      assert_finished(task_pid)
     end
 
     test "allows large request bodies when finch config cannot be parsed" do
@@ -558,11 +577,12 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                  LargeBodyProvider,
                  %LLMDB.Model{provider: :test, id: "test"},
                  context,
-                 [receive_timeout: 10, max_retries: 0],
+                 [on_finch_request: local_stream_redirect(), max_retries: 0],
                  stream_server
                )
 
       assert is_pid(task_pid)
+      assert_finished(task_pid)
     end
 
     test "uses the selected Finch instance and preserves tagged pool capacity" do
@@ -928,22 +948,14 @@ defmodule ReqLLM.Streaming.FinchClientTest do
           ReqLLM.Providers.OpenAI,
           model,
           context,
-          [],
+          [on_finch_request: local_stream_redirect(self()), max_retries: 0],
           stream_server
         )
 
+      assert_receive {:stream_request, request}, 5_000
       GenServer.stop(stream_server)
-
-      ref = Process.monitor(task_pid)
-      Process.unlink(task_pid)
-      Process.exit(task_pid, :kill)
-
-      receive do
-        {:DOWN, ^ref, :process, ^task_pid, reason} ->
-          assert reason in [:killed, :noproc]
-      after
-        1000 -> flunk("Task did not terminate")
-      end
+      send(request, :reply)
+      assert_finished(task_pid)
     end
   end
 end

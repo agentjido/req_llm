@@ -122,8 +122,14 @@ defmodule ReqLLM.Streaming do
           {:ok, StreamResponse.t()} | {:error, term()}
   def start_planned_stream(%RequestPlan{} = plan, %Context{} = context) do
     opts = plan.options
-    total_timeout = ReqLLM.TimeoutBudget.total_timeout(opts)
     total_timeout_deadline = ReqLLM.TimeoutBudget.deadline(opts)
+
+    total_timeout =
+      case total_timeout_deadline do
+        :infinity -> :infinity
+        %{timeout: timeout} -> timeout
+      end
+
     stream_idle_timeout = ReqLLM.TimeoutBudget.stream_idle_timeout(opts)
 
     with :ok <- ReqLLM.ProviderFileReference.validate_context(context, plan.model.provider),

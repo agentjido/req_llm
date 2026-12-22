@@ -3,7 +3,7 @@ defmodule ReqLLM.Provider.InProcessStream do
   Describes a provider-owned in-process stream of canonical chunks.
 
   Providers can return an enumerable directly from
-  `ReqLLM.Provider.attach_in_process_stream/3`. Use this struct when the
+  `c:ReqLLM.Provider.attach_in_process_stream/3`. Use this struct when the
   provider also needs a callback when ReqLLM cancels the stream or a timeout
   stops it.
 

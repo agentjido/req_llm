@@ -110,6 +110,32 @@ defmodule ReqLLM.Providers.AmazonBedrock.OptionCredentialsTest do
     assert Req.Request.get_header(request, "authorization") == ["Bearer map-api-key"]
   end
 
+  test "credential extraction applies shared precedence before stream preparation", %{
+    model: model,
+    context: context
+  } do
+    opts = [
+      stream?: true,
+      provider_options: %{"amazon_bedrock" => %{"api_key" => "probe", "region" => "eu-west-1"}}
+    ]
+
+    precedence = ReqLLM.Provider.Options.Precedence
+
+    {{:ok, request}, calls} =
+      ReqLLM.Test.CallTrace.calls(
+        [{precedence, :resolve, 4}, {precedence, :resolve!, 4}],
+        fn -> AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch) end
+      )
+
+    assert request.host == "bedrock-runtime.eu-west-1.amazonaws.com"
+    assert Map.new(request.headers)["authorization"] == "Bearer probe"
+
+    assert [
+             {^precedence, :resolve, [AmazonBedrock, :chat, ^model, ^opts]},
+             {^precedence, :resolve!, _}
+           ] = calls
+  end
+
   test "reads credentials from a namespaced provider_options map", %{
     model: model,
     context: context

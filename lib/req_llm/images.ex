@@ -241,16 +241,8 @@ defmodule ReqLLM.Images do
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     with :ok <- reject_stream_options(opts),
-         {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, provider_module} <- Adapter.resolve(model, :image),
-         {:ok, opts} <-
-           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
-             provider_module,
-             :image,
-             model,
-             opts
-           ),
-         {:ok, plan} <- RequestPlan.from_resolved(model, :image, provider_module, opts, :req) do
+         {:ok, model, provider_module} <- RequestPlan.resolve(model_spec, :image),
+         {:ok, plan} <- RequestPlan.buffered(model, :image, provider_module, opts) do
       Runtime.execute(plan, prompt_or_messages, deadline, fn
         %Req.Response{status: status, body: response} when status in 200..299 ->
           {:ok, response}
@@ -283,7 +275,7 @@ defmodule ReqLLM.Images do
     with {:ok, model} <- ReqLLM.model(model_spec),
          :ok <- validate_streaming_model(model),
          :ok <- ReqLLM.Images.OpenAICompatible.validate_stream_options(opts),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
+         {:ok, provider_module} <- Adapter.resolve(model, :image),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,

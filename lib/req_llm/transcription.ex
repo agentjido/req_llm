@@ -40,7 +40,6 @@ defmodule ReqLLM.Transcription do
 
   """
 
-  alias ReqLLM.Provider.Adapter
   alias ReqLLM.RequestPlan
   alias ReqLLM.Runtime
   alias ReqLLM.Transcription.DetailedResult
@@ -170,8 +169,7 @@ defmodule ReqLLM.Transcription do
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
     with {:ok, audio_data, media_type} <- resolve_audio(audio),
-         {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, provider_module} <- Adapter.resolve(model, :transcription),
+         {:ok, model, provider_module} <- RequestPlan.resolve(model_spec, :transcription),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,

@@ -36,7 +36,6 @@ defmodule ReqLLM.Compaction do
   `previous_response_id`.
   """
 
-  alias LLMDB.Model
   alias ReqLLM.Context
   alias ReqLLM.Message
   alias ReqLLM.Message.ContentPart
@@ -93,8 +92,7 @@ defmodule ReqLLM.Compaction do
     opts = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, :compact, opts)
     deadline = ReqLLM.TimeoutBudget.deadline(opts)
 
-    with {:ok, %Model{} = model} <- ReqLLM.model(model_spec),
-         {:ok, provider_module} <- ReqLLM.provider(model.provider),
+    with {:ok, model, provider_module} <- RequestPlan.resolve(model_spec, :compact),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,
