@@ -3,7 +3,7 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
   Provider API-key and Bearer authentication, credential errors, and validation.
   """
 
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias ReqLLM.Providers.Azure
 

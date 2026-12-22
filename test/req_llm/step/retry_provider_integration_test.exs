@@ -1,11 +1,15 @@
 defmodule ReqLLM.Step.RetryProviderIntegrationTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias ReqLLM.Providers.AmazonBedrock
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.Providers.Google
 
   setup do
+    ReqLLM.Test.Env.isolate!(
+      ~w(ANTHROPIC_API_KEY GOOGLE_API_KEY AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION)
+    )
+
     System.put_env("ANTHROPIC_API_KEY", "test-anthropic-key")
     System.put_env("GOOGLE_API_KEY", "test-google-key")
     System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
