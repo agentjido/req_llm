@@ -511,15 +511,13 @@ defmodule ReqLLM.Migration.Audit do
 
   defp sort_errors(errors), do: Enum.sort_by(errors, &{&1["file"] || "", &1["message"]})
 
-  defp parse_error_line(location) when is_list(location) do
+  defp parse_error_line(location) do
     if location[:error_type] == :mismatched_delimiter do
       location[:end_line] || location[:line]
     else
       location[:line]
     end
   end
-
-  defp parse_error_line(line), do: line
 
   defp parse_error_message({prefix, suffix}, token),
     do: IO.chardata_to_string([prefix, token, suffix])
