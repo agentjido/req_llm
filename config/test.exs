@@ -292,6 +292,30 @@ config :llm_db,
         }
       }
     ],
+    hopscotch: [
+      name: "Hopscotch",
+      base_url: "https://api.hopscotchlabs.ai/v1",
+      env: ["HOPSCOTCH_API_KEY"],
+      models: %{
+        "z-ai/glm-5.3" => %{
+          name: "GLM-5.3",
+          family: "glm",
+          capabilities: %{
+            chat: true,
+            reasoning: %{enabled: true},
+            # The recordings cover text streams. The local HTTP test covers streamed objects.
+            streaming: %{text: true, tool_calls: false},
+            tools: %{enabled: true, forced_choice: false}
+          },
+          limits: %{context: 1_000_000, output: 128_000}
+        },
+        "cohere/embed-english-v3.0" => %{
+          name: "Cohere Embed English v3.0",
+          family: "embed",
+          capabilities: %{chat: false, embeddings: true}
+        }
+      }
+    ],
     zenmux: [
       name: "Zenmux",
       base_url: "https://zenmux.ai/api/v1",

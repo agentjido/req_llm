@@ -64,6 +64,7 @@ show the module's broad scope. The selected model can support fewer operations.
 | [Google Gemini](https://llmcatalog.dev/?providers=google) | `google` | text, embedding, image | [Guide](guides/google.md) |
 | [Google Vertex AI](https://llmcatalog.dev/?providers=google_vertex) | `google_vertex` | text | [Guide](guides/google_vertex.md) |
 | [Groq](https://llmcatalog.dev/?providers=groq) | `groq` | text, speech, transcription | [Guide](guides/groq.md) |
+| [Hopscotch](https://docs.hopscotchlabs.ai/integrations/overview) | `hopscotch` | text, embedding | - |
 | [Inference.net](https://inference.net/models) | `inference` | text, structured output, streaming | [Guide](guides/inference.md) |
 | [Meta Model API](https://llmcatalog.dev/?providers=meta) | `meta` | text | [Guide](guides/meta.md) |
 | [MiniMax](https://llmcatalog.dev/?providers=minimax) | `minimax` | text, video | — |

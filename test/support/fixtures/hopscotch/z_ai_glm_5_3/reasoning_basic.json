@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-22T05:32:13.501286Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Calculate 12 * 7. Give the result and a short arithmetic check.",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "seed": 42,
+      "stream": false,
+      "temperature": 1.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      692
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"**Result: 12 × 7 = 84**\\n\\n**Check:** Break it apart: 12 × 7 = 12 × 5 + 12 × 2 = 60 + 24 = 84 ✓\",\"reasoning_content\":\"12 * 7 = 84.\\n\\nArithmetic check: 12 * 7 = 12 * 5 + 12 * 2 = 60 + 24 = 84. Or 7 * 12 = 7 * 10 + 7 * 2 = 70 + 14 = 84.\\n\\nKeep it short.\",\"role\":\"assistant\"}}],\"created\":1797917533,\"id\":\"000000000000000000000000000007\",\"model\":\"z-ai/glm-5.3\",\"object\":\"chat.completion\",\"request_id\":\"000000000000000000000000000007\",\"usage\":{\"completion_tokens\":118,\"completion_tokens_details\":{\"reasoning_tokens\":71},\"prompt_tokens\":28,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":146},\"provider\":\"z-ai\"}",
+    "sha256": "4a9e7003250c9066b8865966798ba8e44d2cf3fbf60a959be03f4cff42932a1c",
+    "status": 200
+  },
+  "transport": "req"
+}
