@@ -219,8 +219,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStream do
     end
   end
 
+  # A complete exception frame ends the stream even if its body is corrupt.
   defp decode_message(%{":message-type" => "exception", ":exception-type" => type}, body) do
-    # A complete, checksum-verified exception must end the stream even if its body is corrupt.
     payload =
       case Jason.decode(body) do
         {:ok, payload} when is_map(payload) -> payload

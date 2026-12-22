@@ -669,6 +669,7 @@ defmodule ReqLLM.Response do
     decode_response(raw_data, model_spec)
   end
 
+  # A decoder can replace unreadable arguments with an empty object.
   defp extract_object_from_response(response, schema) do
     calls = tool_calls(response)
 
@@ -680,7 +681,6 @@ defmodule ReqLLM.Response do
         {:error, %ReqLLM.Error.API.Response{reason: "No structured_output tool call found"}}
 
       %ToolCall{} = call ->
-        # A decoder can replace unreadable arguments with an empty object.
         metadata = ToolCall.metadata(call)
 
         object =
