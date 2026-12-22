@@ -155,6 +155,31 @@ defmodule ReqLLM.Providers.MoonshotAITest do
   end
 
   describe "request encoding" do
+    test "sends K2.x thinking from provider_options" do
+      {:ok, request} =
+        MoonshotAI.prepare_request(:chat, "moonshotai:kimi-k2.6", "Hello",
+          provider_options: [thinking: %{type: "disabled"}],
+          api_key: "test-key"
+        )
+
+      body = request |> MoonshotAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+
+      assert body["thinking"] == %{"type" => "disabled"}
+    end
+
+    test "sends K2.x thinking with atom values for streaming requests" do
+      {:ok, request} =
+        MoonshotAI.prepare_request(:chat, "moonshotai:kimi-k2.6", "Hello",
+          provider_options: [thinking: %{type: :disabled}],
+          stream: true,
+          api_key: "test-key"
+        )
+
+      body = request |> MoonshotAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+
+      assert body["thinking"] == %{"type" => "disabled"}
+    end
+
     test "builds the K3 body without incompatible parameters" do
       request = %Req.Request{
         options: [
