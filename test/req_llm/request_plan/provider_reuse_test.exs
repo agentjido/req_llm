@@ -15,6 +15,33 @@ defmodule ReqLLM.RequestPlan.ProviderReuseTest do
 
   @model %{provider: :reuse_probe, id: "probe", capabilities: %{embeddings: true, rerank: true}}
 
+  defmodule NamedKeyProvider do
+    use ReqLLM.Provider, id: :reuse_probe, default_base_url: "https://probe.example"
+
+    @impl true
+    def default_env_key do
+      send(self(), :checked_provider_key)
+      "PROBE_CUSTOM_KEY"
+    end
+  end
+
+  test "a provider without a key callback needs one lookup and a replacement takes effect immediately" do
+    ProviderRegistration.register_provider(Provider)
+
+    {name, calls} =
+      CallTrace.calls([{ReqLLM.Providers, :get, 1}], fn ->
+        ReqLLM.Keys.env_var_name(:reuse_probe)
+      end)
+
+    assert name == "REUSE_PROBE_API_KEY"
+    assert CallTrace.calls_to(calls, ReqLLM.Providers, :get) == [[:reuse_probe]]
+
+    ProviderRegistration.register_provider(NamedKeyProvider)
+    assert ReqLLM.Keys.env_var_name(:reuse_probe) == "PROBE_CUSTOM_KEY"
+    assert_received :checked_provider_key
+    refute_received :checked_provider_key
+  end
+
   test "single and batch embeddings use the provider selected during validation" do
     ProviderRegistration.register_provider(Provider)
 

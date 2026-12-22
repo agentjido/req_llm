@@ -3,6 +3,9 @@ defmodule ReqLLM.RequestPlan do
 
   alias ReqLLM.Error.Invalid.Parameter
 
+  @responses_inference "Inferred OpenAI Responses because model wire metadata is absent"
+  @chat_inference "Defaulted to OpenAI Chat Completions because model wire metadata is absent"
+
   @enforce_keys [
     :model,
     :operation,
@@ -81,59 +84,83 @@ defmodule ReqLLM.RequestPlan do
     invalid_parameter("options must be a keyword list, got: #{inspect(opts)}")
   end
 
-  def build(model_input, operation, opts),
-    do: build_plan(model_input, operation, opts, &ReqLLM.ModelResolution.resolve_for_plan/1)
+  def build(model_input, operation, opts) do
+    with :ok <- validate_options(opts),
+         :ok <- validate_operation(operation),
+         {merged_opts, warnings} <-
+           ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
+         {:ok, model} <- ReqLLM.ModelResolution.resolve_for_plan(model_input) do
+      build_plan(model, operation, merged_opts, warnings, nil)
+    end
+  end
 
   @doc """
   Confirms an execution plan inside a first-party provider callback.
 
-  The provider passes the model it resolved from `plan.model` in the current call
-  and the options it received. This runs the steps of `build/3` in the same order,
-  with the same errors, warnings, and registry lookup, but does not resolve the
-  model again. The result describes the request as `build/3` would, including its
-  transport, for the provider's request plan metadata. It keeps the handed plan's
-  options, which are never replaced by canonicalized ones.
+  Reuse the provider's resolved model and the route selected at the operation
+  boundary. Confirm that the registry still names the same provider. A changed
+  wire protocol or model ID requires a fresh surface decision. Recheck the
+  provider's prepared options for errors, warnings and legacy transport metadata.
+  Keep the original execution options in their original order.
   """
   @spec build_resolved(t(), LLMDB.Model.t(), keyword()) :: {:ok, t()} | {:error, term()}
   def build_resolved(%__MODULE__{} = plan, %LLMDB.Model{} = model, opts) when is_list(opts) do
-    with {:ok, confirmed} <- build_plan(model, plan.operation, opts, &{:ok, &1}) do
-      {:ok, %{confirmed | options: plan.options}}
+    with :ok <- validate_options(opts),
+         :ok <- validate_operation(plan.operation) do
+      build_plan(model, plan.operation, opts, [], plan)
     end
   end
 
-  defp build_plan(model_input, operation, opts, resolve_model) do
-    with :ok <- validate_options(opts),
-         :ok <- validate_operation(operation),
-         {merged_opts, input_warnings} <-
-           ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
-         {:ok, model} <- resolve_model.(model_input),
-         :ok <- validate_execution(model, operation),
+  @doc false
+  @spec confirm_stream(t() | nil, LLMDB.Model.t(), atom(), keyword()) ::
+          {:ok, t()} | {:error, term()}
+  def confirm_stream(%__MODULE__{operation: operation} = plan, model, operation, opts) do
+    with {:ok, resolved} <- ReqLLM.model(model) do
+      build_resolved(plan, resolved, Keyword.put(opts, :stream, true))
+    end
+  end
+
+  def confirm_stream(_plan, model, operation, opts) do
+    build(model, operation, Keyword.put(opts, :stream, true))
+  end
+
+  defp build_plan(model, operation, opts, input_warnings, plan) do
+    with :ok <- validate_execution(model, operation),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, normalized_opts, namespace_warnings} <-
            ReqLLM.Provider.Options.Precedence.resolve(
              provider_module,
              operation,
              model,
-             merged_opts
+             opts
            ),
          {:ok, surface, api_module, surface_warnings} <-
-           resolve_surface(model, provider_module),
+           confirmed_surface(plan, model, provider_module),
          {:ok, transport, transport_warnings} <-
            resolve_transport(surface, normalized_opts) do
-      {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: transport,
-         options: canonicalize(normalized_opts),
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: input_warnings ++ namespace_warnings ++ surface_warnings ++ transport_warnings
-       }}
+      options = if plan, do: plan.options, else: canonicalize(normalized_opts)
+      warnings = input_warnings ++ namespace_warnings ++ surface_warnings ++ transport_warnings
+      new(model, operation, provider_module, options, transport, {surface, api_module, warnings})
     end
   end
+
+  defp confirmed_surface(
+         %__MODULE__{provider_module: provider, warnings: warnings, surface: surface} = plan,
+         model,
+         provider
+       )
+       when surface != :provider and warnings in [[], [@responses_inference], [@chat_inference]] do
+    if route_identity(plan.model) == route_identity(model) do
+      {:ok, surface, plan.api_module, warnings}
+    else
+      resolve_surface(model, provider)
+    end
+  end
+
+  defp confirmed_surface(_plan, model, provider), do: resolve_surface(model, provider)
+
+  defp route_identity(model),
+    do: {model.provider, model.provider_model_id || model.id, wire_protocol(model)}
 
   @doc """
   Describes an operation after its boundary has resolved the model, selected the
@@ -164,18 +191,7 @@ defmodule ReqLLM.RequestPlan do
          {:ok, surface, api_module, warnings} <-
            resolve_operation_surface(model, operation, provider_module),
          :ok <- validate_resolved_surface_transport(surface, transport) do
-      {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: transport,
-         options: opts,
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: warnings
-       }}
+      new(model, operation, provider_module, opts, transport, {surface, api_module, warnings})
     end
   end
 
@@ -197,22 +213,38 @@ defmodule ReqLLM.RequestPlan do
   def from_resolved_stream(%LLMDB.Model{} = model, operation, provider_module, opts, transport) do
     with :ok <- validate_options(opts),
          :ok <- validate_resolved_transport(transport) do
-      {surface, api_module, warnings} =
-        stream_surface(model, operation, provider_module)
-
-      {:ok,
-       %__MODULE__{
-         model: model,
-         operation: operation,
-         provider: model.provider,
-         surface: surface,
-         transport: transport,
-         options: opts,
-         provider_module: provider_module,
-         api_module: api_module,
-         warnings: warnings
-       }}
+      route = stream_surface(model, operation, provider_module)
+      new(model, operation, provider_module, opts, transport, route)
     end
+  end
+
+  defp new(model, operation, provider_module, opts, transport, {surface, api_module, warnings}) do
+    {:ok,
+     %__MODULE__{
+       model: model,
+       operation: operation,
+       provider: model.provider,
+       surface: surface,
+       transport: transport,
+       options: opts,
+       provider_module: provider_module,
+       api_module: api_module,
+       warnings: warnings
+     }}
+  end
+
+  @doc false
+  @spec metadata(t()) :: map()
+  def metadata(%__MODULE__{} = plan) do
+    Map.take(plan, [
+      :operation,
+      :provider,
+      :surface,
+      :transport,
+      :provider_module,
+      :api_module,
+      :warnings
+    ])
   end
 
   @doc false
@@ -349,11 +381,9 @@ defmodule ReqLLM.RequestPlan do
     model_id = model.provider_model_id || model.id
 
     if ReqLLM.Providers.OpenAI.AdapterHelpers.responses_model?(model_id) do
-      {:ok, :openai_responses, ReqLLM.Providers.OpenAI.ResponsesAPI,
-       ["Inferred OpenAI Responses because model wire metadata is absent"]}
+      {:ok, :openai_responses, ReqLLM.Providers.OpenAI.ResponsesAPI, [@responses_inference]}
     else
-      {:ok, :openai_chat_completions, ReqLLM.Providers.OpenAI.ChatAPI,
-       ["Defaulted to OpenAI Chat Completions because model wire metadata is absent"]}
+      {:ok, :openai_chat_completions, ReqLLM.Providers.OpenAI.ChatAPI, [@chat_inference]}
     end
   end
 

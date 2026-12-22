@@ -376,18 +376,6 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp request_plan_metadata(plan) do
-    Map.take(plan, [
-      :operation,
-      :provider,
-      :surface,
-      :transport,
-      :provider_module,
-      :api_module,
-      :warnings
-    ])
-  end
-
   defp get_timeout_for_operation(:image, opts) do
     Keyword.get(
       opts,
@@ -421,16 +409,16 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @doc false
   def pre_validate_options(operation, model, opts) do
-    if Keyword.has_key?(opts[:provider_options] || [], :access_programs) and
-         (operation not in [:chat, :object] or not responses_api?(model)) do
-      raise ReqLLM.Error.Invalid.Parameter,
-        parameter: "access_programs requires an OpenAI Responses API generation request"
-    end
+    responses_option =
+      cond do
+        Keyword.has_key?(opts[:provider_options] || [], :access_programs) -> :access_programs
+        ReqLLM.Providers.OpenAI.PersistentReasoning.enabled?(opts) -> :persistent_reasoning
+        true -> nil
+      end
 
-    if ReqLLM.Providers.OpenAI.PersistentReasoning.enabled?(opts) and
-         (operation not in [:chat, :object] or not responses_api?(model)) do
+    if responses_option && (operation not in [:chat, :object] or not responses_api?(model)) do
       raise ReqLLM.Error.Invalid.Parameter,
-        parameter: "persistent_reasoning requires an OpenAI Responses API generation request"
+        parameter: "#{responses_option} requires an OpenAI Responses API generation request"
     end
 
     opts = ReqLLM.Provider.Reasoning.normalize_effort_option(opts)
@@ -526,7 +514,7 @@ defmodule ReqLLM.Providers.OpenAI do
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          operation = Keyword.get(opts, :operation, :chat),
          {:ok, plan} <- ReqLLM.RequestPlan.build(model, operation, opts) do
-      prepare_chat_request(plan, model, context, opts)
+      prepare_chat_request(plan, model, context, opts, &attach/3)
     end
   end
 
@@ -671,7 +659,9 @@ defmodule ReqLLM.Providers.OpenAI do
     opts = plan.options
 
     if Keyword.get(opts, :operation, :chat) == plan.operation do
-      prepare_planned_chat_request(plan, plan.model, prompt, opts)
+      with {:ok, model} <- ReqLLM.model(plan.model) do
+        prepare_planned_chat_request(plan, model, prompt, opts)
+      end
     else
       prepare_request(plan.operation, plan.model, prompt, opts)
     end
@@ -681,17 +671,17 @@ defmodule ReqLLM.Providers.OpenAI do
     prepare_object_request(plan, plan.model, prompt, plan.options)
   end
 
-  defp prepare_planned_chat_request(plan, model_spec, prompt, opts) do
-    with {:ok, model} <- ReqLLM.model(model_spec),
-         {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
+  defp prepare_planned_chat_request(plan, model, prompt, opts) do
+    with {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          {:ok, plan} <- ReqLLM.RequestPlan.build_resolved(plan, model, opts) do
-      prepare_chat_request(plan, model, context, opts)
+      prepare_chat_request(plan, model, context, opts, &attach_chat/3)
     end
   end
 
   defp prepare_object_request(plan, model_spec, prompt, opts) do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
     {:ok, model} = ReqLLM.model(model_spec)
+    model_spec = if plan, do: model, else: model_spec
 
     with {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts) do
       case determine_output_mode(model, opts) do
@@ -710,7 +700,7 @@ defmodule ReqLLM.Providers.OpenAI do
   defp prepare_object_chat_request(plan, model_spec, prompt, opts),
     do: prepare_planned_chat_request(plan, model_spec, prompt, opts)
 
-  defp prepare_chat_request(plan, model, context, opts) do
+  defp prepare_chat_request(plan, model, context, opts, attach) do
     with :ok <- validate_attachments(context, plan),
          opts_with_context = Keyword.put(opts, :context, context),
          http_opts = Keyword.get(opts, :req_http_options, []),
@@ -755,8 +745,8 @@ defmodule ReqLLM.Providers.OpenAI do
               api_mod: api_mod
             ]
         )
-        |> attach(model, processed_opts)
-        |> Req.Request.put_private(:req_llm_request_plan, request_plan_metadata(plan))
+        |> attach.(model, processed_opts)
+        |> Req.Request.put_private(:req_llm_request_plan, ReqLLM.RequestPlan.metadata(plan))
 
       {:ok, request}
     end
@@ -878,7 +868,17 @@ defmodule ReqLLM.Providers.OpenAI do
   @impl ReqLLM.Provider
   def attach(request, model_input, user_opts) do
     {:ok, %LLMDB.Model{} = model} = ReqLLM.model(model_input)
+    attach_resolved(request, model, user_opts)
+  end
 
+  # A router can supply only the legacy model field. LLMDB fills the ID
+  # before a later enrichment can derive the family used by telemetry.
+  defp attach_chat(request, %LLMDB.Model{family: nil} = model, opts),
+    do: attach(request, model, opts)
+
+  defp attach_chat(request, model, opts), do: attach_resolved(request, model, opts)
+
+  defp attach_resolved(request, model, user_opts) do
     if model.provider != __MODULE__.provider_id() do
       raise ReqLLM.Error.Invalid.Provider.exception(provider: model.provider)
     end
@@ -927,11 +927,11 @@ defmodule ReqLLM.Providers.OpenAI do
   @doc false
   @spec attach_planned_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword(), atom()) ::
           {:ok, Finch.Request.t()} | {:error, term()}
-  def attach_planned_stream(%{operation: :chat} = plan, context, opts, finch_name) do
+  def attach_planned_stream(%{operation: op} = plan, context, opts, finch_name)
+      when op in [:chat, :object] do
     if (opts[:operation] || :chat) == plan.operation do
-      with {:ok, model} <- ReqLLM.model(plan.model),
-           {:ok, confirmed} <-
-             ReqLLM.RequestPlan.build_resolved(plan, model, Keyword.put(opts, :stream, true)) do
+      with {:ok, confirmed} <-
+             ReqLLM.RequestPlan.confirm_stream(plan, plan.model, plan.operation, opts) do
         attach_confirmed_stream(confirmed, plan.model, context, opts, finch_name)
       end
     else
@@ -972,7 +972,7 @@ defmodule ReqLLM.Providers.OpenAI do
          Finch.Request.put_private(
            request,
            :req_llm_request_plan,
-           request_plan_metadata(plan)
+           ReqLLM.RequestPlan.metadata(plan)
          )}
 
       result ->
@@ -981,10 +981,21 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   def attach_websocket_stream(model, context, opts) do
-    operation = opts[:operation] || :chat
-    plan_opts = opts |> Keyword.put(:stream, true) |> Keyword.put(:stream_transport, :websocket)
+    attach_responses_stream(nil, model, context, opts)
+  end
 
-    case ReqLLM.RequestPlan.build(model, operation, plan_opts) do
+  @doc false
+  @spec attach_planned_websocket_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword()) ::
+          {:ok, map()} | {:error, term()}
+  def attach_planned_websocket_stream(plan, context, opts) do
+    attach_responses_stream(plan, plan.model, context, opts)
+  end
+
+  defp attach_responses_stream(plan, model, context, opts) do
+    operation = opts[:operation] || :chat
+    plan_opts = Keyword.put(opts, :stream_transport, :websocket)
+
+    case ReqLLM.RequestPlan.confirm_stream(plan, model, operation, plan_opts) do
       {:ok, plan} ->
         if function_exported?(plan.api_module, :attach_websocket_stream, 3) do
           case Function.capture(plan.api_module, :attach_websocket_stream, 3).(
@@ -992,8 +1003,11 @@ defmodule ReqLLM.Providers.OpenAI do
                  context,
                  opts
                ) do
-            {:ok, config} -> {:ok, Map.put(config, :request_plan, request_plan_metadata(plan))}
-            result -> result
+            {:ok, config} ->
+              {:ok, Map.put(config, :request_plan, ReqLLM.RequestPlan.metadata(plan))}
+
+            result ->
+              result
           end
         else
           websocket_surface_error(model, plan.api_module)

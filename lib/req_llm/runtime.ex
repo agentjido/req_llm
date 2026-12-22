@@ -56,13 +56,7 @@ defmodule ReqLLM.Runtime do
           {:ok, Req.Request.t()} | {:error, term()}
   def prepare_stream(%RequestPlan{transport: transport} = plan, input)
       when transport in [:finch, :websocket, :in_process] do
-    Adapter.prepare_request(
-      plan.provider_module,
-      plan.operation,
-      plan.model,
-      input,
-      plan.options
-    )
+    Adapter.prepare_planned(plan, input)
   end
 
   @doc false

@@ -57,6 +57,12 @@
   successors: [
     %{
       group: :preparation,
+      mfa: {ReqLLM.Providers.Anthropic, :attach_planned_stream, 4},
+      replaces: [{ReqLLM.Providers.Anthropic, :attach_stream, 4}],
+      pr: "#1373"
+    },
+    %{
+      group: :preparation,
       mfa: {ReqLLM.Providers.Anthropic, :prepare_planned_request, 2},
       replaces: [{ReqLLM.Providers.Anthropic, :prepare_request, 4}],
       pr: "#1398"

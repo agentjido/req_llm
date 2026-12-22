@@ -126,6 +126,22 @@ defmodule ReqLLM.Providers.OpenAIPlannedObjectRequestTest do
     %{compiled: compiled, tool: tool, models: models, base: base}
   end
 
+  test "direct string callbacks attach the enriched model for usage and telemetry", %{
+    compiled: compiled
+  } do
+    for spec <- ["openai:gpt-4o-mini", "openai:gpt-5"],
+        {operation, opts} <- [chat: [], object: [compiled_schema: compiled]] do
+      first = ReqLLM.model!(spec)
+      expected = ReqLLM.model!(first)
+
+      assert {:ok, request} =
+               OpenAI.prepare_request(operation, spec, "Hello", [api_key: "test-key"] ++ opts)
+
+      assert request.private.req_llm_model.provider_model_id == expected.provider_model_id
+      assert request.private.req_llm_model == expected
+    end
+  end
+
   test "prepares the same request and legacy plan metadata as the v1 callback", %{
     compiled: compiled,
     tool: tool,
@@ -336,7 +352,7 @@ defmodule ReqLLM.Providers.OpenAIPlannedObjectRequestTest do
         )
 
       assert calls_to(calls, RequestPlan, :build) == []
-      assert calls_to(calls, ReqLLM.ModelResolution, :resolve) |> length() == 4
+      assert [[_spec], [%LLMDB.Model{}]] = calls_to(calls, ReqLLM.ModelResolution, :resolve)
 
       assert calls_to(calls, ReqLLM.Provider.Options.Precedence, :normalize_flat)
              |> length() == 2

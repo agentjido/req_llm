@@ -942,7 +942,10 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   defp extract_aws_credentials(opts, model, operation) do
     passed_creds =
-      opts |> normalize_provider_options!(model, operation) |> passed_aws_credentials()
+      case ReqLLM.Provider.Options.Precedence.resolve(__MODULE__, operation, model, opts) do
+        {:ok, normalized, _warnings} -> passed_aws_credentials(normalized)
+        {:error, error} -> raise error
+      end
 
     other_opts = Keyword.drop(opts, @aws_credential_keys)
 
@@ -968,17 +971,6 @@ defmodule ReqLLM.Providers.AmazonBedrock do
       end
 
     {creds, other_opts}
-  end
-
-  defp normalize_provider_options!(opts, model, operation) do
-    with {:ok, namespaced, _warnings} <-
-           ReqLLM.Provider.Options.Namespace.normalize(__MODULE__, operation, model, opts),
-         {:ok, normalized} <-
-           ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, namespaced) do
-      normalized
-    else
-      {:error, error} -> raise error
-    end
   end
 
   defp passed_aws_credentials(opts) do
