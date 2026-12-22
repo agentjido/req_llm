@@ -8,6 +8,8 @@ defmodule PlanningCompare do
     IO.puts("before: #{before_path}")
     IO.puts("after: #{after_path}")
     print_manifest(before_meta, after_meta)
+    print_capture("before", before_meta, base)
+    print_capture("after", after_meta, head)
     print_counts(labels, base, head)
     print_totals(labels, base, head)
     print_whole_request(labels, base, head)
@@ -37,6 +39,62 @@ defmodule PlanningCompare do
     if before_meta["manifest_sha256"] != after_meta["manifest_sha256"] do
       IO.puts("\nsuccessors: #{inspect(after_meta["successors"])}")
       IO.puts("retired: #{inspect(after_meta["retired"])}")
+    end
+  end
+
+  defp print_capture(side, %{"whole_request_capture" => "await_exit"} = meta, cases) do
+    for key <- ["delay_completion_ms", "delay_warmup_ms", "preceding_work_ms"], meta[key] do
+      IO.puts(
+        "\nWARNING: #{side} is a PLAN_#{String.upcase(key)}=#{meta[key]} control run, not a baseline"
+      )
+    end
+
+    if Enum.any?(cases, fn {_label, c} -> not Map.has_key?(c, "drain") end) do
+      IO.puts(
+        "\nWARNING: #{side} records capture completeness but not whether earlier work was drained or whether named counts disagreed; " <>
+          "its counts may include work left by earlier runs"
+      )
+    end
+
+    warn_cases(
+      side,
+      cases,
+      &(not get_in(&1, ["whole_request_capture", "complete"])),
+      "whole-request capture is incomplete; their whole-request counts are not comparable"
+    )
+
+    warn_cases(
+      side,
+      cases,
+      &(get_in(&1, ["drain", "complete"]) == false),
+      "earlier work was not drained before a counted pass; their counts are not comparable"
+    )
+
+    warn_cases(
+      side,
+      cases,
+      fn c ->
+        Enum.any?(
+          ["whole_request", "pre_transport"],
+          &((get_in(c, ["named_count_agreement", &1, "distinct"]) || 1) > 1)
+        )
+      end,
+      "named counts disagreed between passes, even if two later passes agreed"
+    )
+  end
+
+  defp print_capture(side, _meta, _cases) do
+    IO.puts(
+      "\nWARNING: #{side} closed the whole-request window 50 ms after the call and records no completeness; " <>
+        "its whole-request counts are comparable only where that capture was complete, which the file cannot show"
+    )
+  end
+
+  defp warn_cases(side, cases, pred, message) do
+    labels = for {label, c} <- cases, pred.(c), do: label
+
+    if labels != [] do
+      IO.puts("\nWARNING: #{side}: #{Enum.join(Enum.sort(labels), ", ")}: #{message}")
     end
   end
 
