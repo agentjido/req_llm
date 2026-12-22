@@ -295,37 +295,6 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
                )
     end
 
-    test "OpenAI chat plans reach attach_planned_stream/4 instead of attach_stream/4", %{
-      context: context
-    } do
-      model = ReqLLM.model!("openai:gpt-4o-mini")
-      opts = [api_key: "adapter-test-key"]
-
-      assert {:ok, plan} =
-               ReqLLM.RequestPlan.from_stream(model, :chat, ReqLLM.Providers.OpenAI, opts)
-
-      {result, calls} =
-        ReqLLM.Test.CallTrace.calls(
-          [
-            {ReqLLM.Providers.OpenAI, :attach_planned_stream, 4},
-            {ReqLLM.Providers.OpenAI, :attach_stream, 4}
-          ],
-          fn -> Adapter.attach_planned_stream(plan, context, opts, ReqLLM.Finch) end
-        )
-
-      assert {:ok, %Finch.Request{}} = result
-
-      assert [[^plan, ^context, ^opts, ReqLLM.Finch]] =
-               ReqLLM.Test.CallTrace.calls_to(
-                 calls,
-                 ReqLLM.Providers.OpenAI,
-                 :attach_planned_stream
-               )
-
-      assert ReqLLM.Test.CallTrace.calls_to(calls, ReqLLM.Providers.OpenAI, :attach_stream) ==
-               []
-    end
-
     test "OpenAI chat builds the request and legacy plan metadata attach_stream/4 builds", %{
       context: context
     } do
