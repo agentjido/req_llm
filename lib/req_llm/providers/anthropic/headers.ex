@@ -1,6 +1,8 @@
 defmodule ReqLLM.Providers.Anthropic.Headers do
   @moduledoc false
 
+  alias ReqLLM.Providers.Anthropic
+
   @default_anthropic_version "2023-06-01"
   @anthropic_beta_tools "tools-2024-05-16"
   @anthropic_beta_prompt_caching "prompt-caching-2024-07-31"
@@ -63,8 +65,8 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
 
   def resolve_credential(model, opts) do
     scheme =
-      get_option(opts, :auth_scheme) ||
-        get_option(get_option(opts, :provider_options, []), :auth_scheme) ||
+      Anthropic.get_option(opts, :auth_scheme) ||
+        Anthropic.get_option(Anthropic.get_option(opts, :provider_options, []), :auth_scheme) ||
         Application.get_env(:req_llm, :anthropic_auth_scheme, :x_api_key)
 
     if scheme not in [:x_api_key, :bearer] do
@@ -127,19 +129,20 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
   end
 
   def claude_subscription?(%{kind: :oauth_access_token}, opts) do
-    provider_opts = get_option(opts, :provider_options, []) || []
+    provider_opts = Anthropic.get_option(opts, :provider_options, []) || []
 
-    get_option(opts, :with_claude_subscription) == true or
-      get_option(provider_opts, :with_claude_subscription) == true
+    Anthropic.get_option(opts, :with_claude_subscription) == true or
+      Anthropic.get_option(provider_opts, :with_claude_subscription) == true
   end
 
   def claude_subscription?(_credential, _opts), do: false
 
   def claude_subscription_code_version(opts) do
-    provider_opts = get_option(opts, :provider_options, []) || []
+    provider_opts = Anthropic.get_option(opts, :provider_options, []) || []
 
-    get_option(opts, :claude_code_version) ||
-      get_option(provider_opts, :claude_code_version) || @claude_subscription_code_version
+    Anthropic.get_option(opts, :claude_code_version) ||
+      Anthropic.get_option(provider_opts, :claude_code_version) ||
+      @claude_subscription_code_version
   end
 
   def put_beta_header(request, user_opts, credential) do
@@ -175,7 +178,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
       end
 
     beta_features =
-      if ReqLLM.Providers.Anthropic.has_prompt_caching?(opts) do
+      if Anthropic.has_prompt_caching?(opts) do
         [@anthropic_beta_prompt_caching | beta_features]
       else
         beta_features
@@ -192,9 +195,12 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
   end
 
   defp manual_beta_features(opts) do
-    provider_opts = get_option(opts, :provider_options, [])
+    provider_opts = Anthropic.get_option(opts, :provider_options, [])
 
-    [get_option(opts, :anthropic_beta), get_option(provider_opts, :anthropic_beta)]
+    [
+      Anthropic.get_option(opts, :anthropic_beta),
+      Anthropic.get_option(provider_opts, :anthropic_beta)
+    ]
     |> Enum.flat_map(&List.wrap/1)
     |> Enum.reject(&is_nil/1)
   end
@@ -205,7 +211,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
 
     server_tools? =
       Enum.any?([:web_search, :web_fetch], fn key ->
-        is_map(get_option(user_opts, key) || get_option(provider_opts, key))
+        is_map(Anthropic.get_option(user_opts, key) || Anthropic.get_option(provider_opts, key))
       end)
 
     (is_list(tools) and tools != []) or server_tools?
@@ -223,7 +229,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
   defp has_legacy_thinking?(user_opts) do
     provider_options = Keyword.get(user_opts, :provider_options, [])
 
-    case Keyword.get(user_opts, :thinking) || get_option(provider_options, :thinking) do
+    case Keyword.get(user_opts, :thinking) || Anthropic.get_option(provider_options, :thinking) do
       %{type: "adaptive"} -> false
       %{"type" => "adaptive"} -> false
       nil -> has_thinking?(user_opts)
@@ -233,7 +239,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
 
   defp has_files_api_reference?(opts) do
     opts
-    |> get_option(:context)
+    |> Anthropic.get_option(:context)
     |> context_has_files_api_reference?()
   end
 
@@ -267,14 +273,4 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
   end
 
   defp content_part_has_file_id?(_part), do: false
-
-  defp get_option(options, key, default \\ nil)
-
-  defp get_option(options, key, default) when is_list(options) do
-    Keyword.get(options, key, default)
-  end
-
-  defp get_option(options, key, default) when is_map(options) do
-    Map.get(options, key, default)
-  end
 end

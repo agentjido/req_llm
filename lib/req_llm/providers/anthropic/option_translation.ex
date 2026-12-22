@@ -1,15 +1,13 @@
 defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
   @moduledoc false
 
+  alias ReqLLM.Providers.Anthropic
+
   @sampling_parameters [:temperature, :top_p, :top_k, :anthropic_top_k]
 
   @unsupported_parameters ~w(
     presence_penalty frequency_penalty logprobs top_logprobs response_format
   )a
-
-  @reasoning_budget_medium 2_048
-  @reasoning_budget_high 4_096
-  @reasoning_budget_xhigh 8_192
 
   def translate_reasoning_effort(opts, model, adaptive?) do
     {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
@@ -127,7 +125,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
   end
 
   defp put_reasoning_effort(opts, _model, effort, reasoning_budget, false) do
-    budget = reasoning_budget || ReqLLM.Providers.Anthropic.map_reasoning_effort_to_budget(effort)
+    budget = reasoning_budget || Anthropic.map_reasoning_effort_to_budget(effort)
 
     opts
     |> Keyword.put(:thinking, %{type: "enabled", budget_tokens: budget})
@@ -196,15 +194,20 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
 
   defp effort_from_thinking(thinking, model) do
     thinking
-    |> get_option(:budget_tokens)
+    |> Anthropic.get_option(:budget_tokens)
     |> budget_to_effort(model)
   end
 
   defp budget_to_effort(nil, model), do: adaptive_effort(:default, model)
-  defp budget_to_effort(budget, _model) when budget >= @reasoning_budget_xhigh, do: "max"
-  defp budget_to_effort(budget, _model) when budget >= @reasoning_budget_high, do: "high"
-  defp budget_to_effort(budget, _model) when budget >= @reasoning_budget_medium, do: "medium"
-  defp budget_to_effort(_budget, _model), do: "low"
+
+  defp budget_to_effort(budget, _model) do
+    cond do
+      budget >= Anthropic.map_reasoning_effort_to_budget(:xhigh) -> "max"
+      budget >= Anthropic.map_reasoning_effort_to_budget(:high) -> "high"
+      budget >= Anthropic.map_reasoning_effort_to_budget(:medium) -> "medium"
+      true -> "low"
+    end
+  end
 
   defp adaptive_effort(:minimal, _model), do: "low"
   defp adaptive_effort(:low, _model), do: "low"
@@ -376,11 +379,5 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
 
   def translate_unsupported_parameters(opts) do
     Enum.reduce(@unsupported_parameters, opts, fn key, acc -> Keyword.delete(acc, key) end)
-  end
-
-  defp get_option(options, key, default \\ nil)
-
-  defp get_option(options, key, default) when is_map(options) do
-    Map.get(options, key, default)
   end
 end

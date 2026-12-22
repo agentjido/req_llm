@@ -940,13 +940,15 @@ defmodule ReqLLM.Providers.Anthropic do
   def normalize_tool_choice(%{type: _} = choice), do: choice
   def normalize_tool_choice(%{"type" => _} = choice), do: choice
 
-  defp get_option(options, key, default \\ nil)
+  @doc false
+  @spec get_option(keyword() | map(), atom(), term()) :: term()
+  def get_option(options, key, default \\ nil)
 
-  defp get_option(options, key, default) when is_list(options) do
+  def get_option(options, key, default) when is_list(options) do
     Keyword.get(options, key, default)
   end
 
-  defp get_option(options, key, default) when is_map(options) do
+  def get_option(options, key, default) when is_map(options) do
     Map.get(options, key, default)
   end
 
