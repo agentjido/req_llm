@@ -1,0 +1,37 @@
+{
+  "captured_at": "2026-12-22T05:31:47.875553Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Write a very long story about dragons and adventures",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "stream": false,
+      "temperature": 0.5
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      720
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"length\",\"index\":0,\"message\":{\"content\":\"#\",\"reasoning_content\":\"The user wants a very long story about dragons and adventures. This is a creative writing request with no constraints on format or content beyond \\\"very long\\\" and being about dragons and adventures.\\n\\nLet me think about what makes a great dragon adventure story\",\"role\":\"assistant\"}}],\"created\":1797917507,\"id\":\"000000000000000000000000000010\",\"model\":\"z-ai/glm-5.3\",\"object\":\"chat.completion\",\"request_id\":\"000000000000000000000000000010\",\"usage\":{\"completion_tokens\":50,\"completion_tokens_details\":{\"reasoning_tokens\":48},\"prompt_tokens\":21,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":71},\"provider\":\"z-ai\"}",
+    "sha256": "340eae1bcde05bebe3b14280688c3308ed3519373090a227398466c20f6d971a",
+    "status": 200
+  },
+  "transport": "req"
+}

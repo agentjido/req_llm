@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-12-22T05:32:04.733999Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.",
+          "role": "user"
+        },
+        {
+          "content": "",
+          "reasoning_content": "The user wants me to use the add tool to compute 2 + 3, then respond with 'sum=<value>' after the tool result arrives.",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{\"a\":2,\"b\":3}",
+                "name": "add"
+              },
+              "id": "call_-6979070239635927715",
+              "type": "function"
+            }
+          ]
+        },
+        {
+          "content": "5",
+          "name": "add",
+          "role": "tool",
+          "tool_call_id": "call_-6979070239635927715"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "lengths": [
+      434
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"sum=5\",\"role\":\"assistant\"}}],\"created\":1797917524,\"id\":\"000000000000000000000000000012\",\"model\":\"z-ai/glm-5.3\",\"object\":\"chat.completion\",\"request_id\":\"000000000000000000000000000012\",\"usage\":{\"completion_tokens\":4,\"completion_tokens_details\":{\"reasoning_tokens\":0},\"prompt_tokens\":90,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":94},\"provider\":\"z-ai\"}",
+    "sha256": "8b56b65ba2e9ed6caffd7909ceabc154ed4a66f5bea4174604cce03e453b73e2",
+    "status": 200
+  },
+  "transport": "req"
+}

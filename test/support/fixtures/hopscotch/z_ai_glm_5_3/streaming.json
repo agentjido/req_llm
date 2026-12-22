@@ -1,0 +1,58 @@
+{
+  "captured_at": "2026-12-22T05:31:58.377463Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "hopscotch:z-ai/glm-5.3",
+  "provider": "hopscotch",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "You are a helpful, creative assistant.",
+          "role": "system"
+        },
+        {
+          "content": "Say hello in one short, imaginative sentence.",
+          "role": "user"
+        }
+      ],
+      "model": "z-ai/glm-5.3",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.9,
+      "top_p": 0.8
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.hopscotchlabs.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream;charset=UTF-8"
+    },
+    "lengths": [
+      198,
+      227,
+      198,
+      203,
+      214,
+      234,
+      206,
+      214,
+      231,
+      227,
+      235,
+      185,
+      374,
+      15
+    ],
+    "raw": "data: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"The\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" user wants a short, imaginative\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" \\\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"hello.\\\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" Just one sentence,\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" creative. Let me craft something vivid\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\" and brief.\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello,\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" little comet—welcome\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" to the warm little\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" orbit of our conversation!\",\"reasoning_content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}\n\ndata: {\"id\":\"000000000000000000000000000009\",\"created\":1797917517,\"object\":\"chat.completion.chunk\",\"model\":\"glm-5.3\",\"choices\":[{\"index\":0,\"finish_reason\":\"stop\",\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}],\"usage\":{\"prompt_tokens\":30,\"completion_tokens\":40,\"total_tokens\":70,\"prompt_tokens_details\":{\"cached_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":24}}}\n\n\ndata: [DONE]\n\n",
+    "sha256": "9825da45427dd9538f7c2c0fde999abfcae74f7fb5a310f6b93df354c92e8756",
+    "status": 200
+  },
+  "transport": "finch"
+}
