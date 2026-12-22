@@ -235,4 +235,6 @@ Counters never replace a behavior check. A function that is consolidated into se
 
 ## Recorded results
 
+The [M1 comparison](baselines/m1-comparison.md) covers 1.x compatibility, request cost, stream cleanup and the measured changes from the pre-refactor control. It links to a pair of benchmark results for `compare.exs`.
+
 See `baselines/`. Each file states the revision, the toolchain and which figures were measured and which were taken from the #1366 report.

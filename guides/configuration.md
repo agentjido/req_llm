@@ -172,8 +172,10 @@ ReqLLM.generate_text(
     azure: [reasoning_summary: "auto"]
   ]
 )
-``` Do not use `openai:` or `google:` merely
-because the hosted service uses an OpenAI- or Gemini-compatible wire format.
+```
+
+Do not select `openai:` or `google:` only because the hosted service uses an
+OpenAI- or Gemini-compatible wire format.
 Foreign namespaces fail before network I/O.
 
 When forms are combined, precedence is deterministic:
