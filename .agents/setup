@@ -1,21 +1,29 @@
 #!/usr/bin/env bash
 # Usage: .agents/setup [--help]
 #
-# Prepares an orb: installs ca-certificates, curl, git and unzip with apt,
-# the pinned Erlang/OTP and Elixir under /opt with links in /usr/local/bin,
-# then Hex, Rebar and the dependencies in mix.lock (mix deps.get --check-locked
-# fails instead of changing the lock). Needs network access and sudo.
-# A second run skips the toolchain downloads when they are installed.
+# Prepares an orb: installs ca-certificates, curl, git and unzip with apt when
+# any is missing, the pinned Erlang/OTP and Elixir under /opt with links in
+# /usr/local/bin, then Hex, Rebar and the dependencies in mix.lock (mix
+# deps.get --check-locked fails instead of changing the lock). It then
+# prebuilds the dev and test environments and the Dialyzer PLTs, so the first
+# mix test, mix quality and mix plumbline.ci start warm. A failed project
+# compile or PLT build only warns; a failed dependency compile fails setup.
+# Dependencies compile in parallel partitions, one per CPU, unless
+# MIX_OS_DEPS_COMPILE_PARTITION_COUNT is set.
+# Runs from any directory. Needs network access and sudo. A second run skips
+# the toolchain downloads and rebuilds only what changed.
 # Run .agents/preflight afterwards to check the result.
 set -euo pipefail
 source "$(dirname "$0")/lib/common.sh"
 handle_help "$0" "$@"
 [[ $# -eq 0 ]] || usage_error "unexpected argument: $1"
+cd "$REPO_ROOT"
+setup_started=$(now_ms)
 
-OTP_VERSION="29.0.3"
-ELIXIR_VERSION="1.20.2"
-OTP_SHA256="f38fb22fb9e3b53f49bebe28257d20618ce1df4d541293bceb9e04852b867b73"
-ELIXIR_SHA256="a9e88cd41fbbba7da6f6dc237a49dd2ed4e70457121035cc7fc56ad05582f394"
+OTP_VERSION="29.2.1"
+ELIXIR_VERSION="1.20.5"
+OTP_SHA256="b13ca3289953306d8e1969144502fa97e92c87c9d72b0d8401730206be7fcadb"
+ELIXIR_SHA256="f424d6f0bb710a1d4898f2645d8ad6cab3f5eab8d71848c0dda2579d3a8e8a06"
 OTP_DIR="/opt/erlang/OTP-${OTP_VERSION}"
 ELIXIR_DIR="/opt/elixir/${ELIXIR_VERSION}"
 
@@ -25,22 +33,38 @@ else
   SUDO=(sudo)
 fi
 
+timed() {
+  local label=$1 status=0 started
+  shift
+  started=$(now_ms)
+  "$@" || status=$?
+  echo "[setup] ${label}: $(($(now_ms) - started))ms (exit $status)"
+  return "$status"
+}
+
 download() {
   local url=$1
   local checksum=$2
   local destination=$3
 
-  curl --fail --location --silent --show-error "$url" --output "$destination"
+  timed "download ${url##*/}" curl --fail --location --silent --show-error --compressed \
+    --retry 3 --retry-connrefused --retry-max-time 120 --connect-timeout 10 --max-time 90 \
+    "$url" --output "$destination"
   echo "${checksum}  ${destination}" | sha256sum --check --status
 }
 
-echo "Installing system packages..."
-"${SUDO[@]}" apt-get update -qq
-"${SUDO[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-  ca-certificates \
-  curl \
-  git \
-  unzip
+missing_packages=()
+for package in ca-certificates curl git unzip; do
+  if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -qx 'install ok installed'; then
+    missing_packages+=("$package")
+  fi
+done
+
+if ((${#missing_packages[@]})); then
+  echo "Installing system packages: ${missing_packages[*]}"
+  timed "apt update" "${SUDO[@]}" apt-get update -qq
+  timed "apt install" "${SUDO[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${missing_packages[@]}"
+fi
 
 tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
@@ -53,8 +77,8 @@ if [[ ! -x "${OTP_DIR}/bin/erl" ]]; then
     "$OTP_SHA256" \
     "$otp_archive"
   "${SUDO[@]}" mkdir -p /opt/erlang
-  "${SUDO[@]}" tar -xzf "$otp_archive" -C /opt/erlang
-  "${SUDO[@]}" "${OTP_DIR}/Install" -minimal "${OTP_DIR}"
+  timed "extract OTP" "${SUDO[@]}" tar -xzf "$otp_archive" -C /opt/erlang
+  timed "install OTP" "${SUDO[@]}" "${OTP_DIR}/Install" -minimal "${OTP_DIR}"
 fi
 
 if [[ ! -x "${ELIXIR_DIR}/bin/elixir" ]]; then
@@ -65,7 +89,7 @@ if [[ ! -x "${ELIXIR_DIR}/bin/elixir" ]]; then
     "$ELIXIR_SHA256" \
     "$elixir_archive"
   "${SUDO[@]}" mkdir -p "$ELIXIR_DIR"
-  "${SUDO[@]}" unzip -q "$elixir_archive" -d "$ELIXIR_DIR"
+  timed "install Elixir" "${SUDO[@]}" unzip -q "$elixir_archive" -d "$ELIXIR_DIR"
 fi
 
 echo "Linking the BEAM toolchain..."
@@ -80,10 +104,20 @@ for executable in elixir elixirc iex mix; do
 done
 
 echo "Installing Hex, Rebar, and project dependencies..."
-mix local.hex --force
-mix local.rebar --force
-mix deps.get --check-locked
-mix deps.compile
+timed "local.hex" mix local.hex --if-missing --force
+timed "local.rebar" mix local.rebar --if-missing --force
+timed "deps.get" mix deps.get --check-locked
 
-echo "Orb setup complete."
+echo "Prebuilding the dev and test environments and the Dialyzer PLTs..."
+partitions=${MIX_OS_DEPS_COMPILE_PARTITION_COUNT:-$(nproc)}
+for env in dev test; do
+  timed "deps.compile (${env})" env MIX_ENV="$env" MIX_OS_DEPS_COMPILE_PARTITION_COUNT="$partitions" mix deps.compile
+  timed "compile (${env})" env MIX_ENV="$env" mix compile ||
+    echo "Warning: project compile failed in ${env}; continuing." >&2
+done
+timed "dialyzer --plt" env MIX_ENV=dev mix dialyzer --plt ||
+  echo "Warning: PLT build failed; continuing." >&2
+
 elixir --version
+echo "[setup] total: $(($(now_ms) - setup_started))ms"
+echo "Orb setup complete."
