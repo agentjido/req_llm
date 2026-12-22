@@ -28,21 +28,6 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   @lifecycle_count_passes 3
   @release_timeout_ms 5_000
   @whole_request_capture "await_exit"
-  @delay_warmup_ms (case System.get_env("PLAN_DELAY_WARMUP_MS") do
-                      nil -> nil
-                      "" -> nil
-                      ms -> String.to_integer(ms)
-                    end)
-  @delay_completion_ms (case System.get_env("PLAN_DELAY_COMPLETION_MS") do
-                          nil -> nil
-                          "" -> nil
-                          ms -> String.to_integer(ms)
-                        end)
-  @preceding_work_ms (case System.get_env("PLAN_PRECEDING_WORK_MS") do
-                        nil -> nil
-                        "" -> nil
-                        ms -> String.to_integer(ms)
-                      end)
 
   @text_models [
     {:openai_responses, :openai, "openai:gpt-6-luna",
@@ -129,9 +114,9 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       production_functions: length(prod),
       whole_request_capture: @whole_request_capture,
       capture_timeout_ms: @release_timeout_ms,
-      delay_completion_ms: @delay_completion_ms,
-      delay_warmup_ms: @delay_warmup_ms,
-      preceding_work_ms: @preceding_work_ms
+      delay_completion_ms: control_ms("PLAN_DELAY_COMPLETION_MS"),
+      delay_warmup_ms: control_ms("PLAN_DELAY_WARMUP_MS"),
+      preceding_work_ms: control_ms("PLAN_PRECEDING_WORK_MS")
     }
   end
 
@@ -594,18 +579,38 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     }
   end
 
-  defp delay_completion(_c) when is_nil(@delay_completion_ms), do: :ok
-  defp delay_completion(c), do: delayed_model_resolution(c, @delay_completion_ms)
+  defp control_ms(name) do
+    case System.get_env(name) do
+      nil -> nil
+      "" -> nil
+      ms -> String.to_integer(ms)
+    end
+  end
 
-  defp delay_warmup(_c) when is_nil(@delay_warmup_ms), do: :ok
-  defp delay_warmup(c), do: delayed_model_resolution(c, @delay_warmup_ms)
+  defp delay_completion(c) do
+    case control_ms("PLAN_DELAY_COMPLETION_MS") do
+      nil -> :ok
+      ms -> delayed_model_resolution(c, ms)
+    end
+  end
 
-  defp preceding_work(_c) when is_nil(@preceding_work_ms), do: :ok
+  defp delay_warmup(c) do
+    case control_ms("PLAN_DELAY_WARMUP_MS") do
+      nil -> :ok
+      ms -> delayed_model_resolution(c, ms)
+    end
+  end
 
   defp preceding_work(c) do
-    until = System.monotonic_time(:millisecond) + @preceding_work_ms
-    spawn(fn -> resolve_until(c.spec, until) end)
-    :ok
+    case control_ms("PLAN_PRECEDING_WORK_MS") do
+      nil ->
+        :ok
+
+      ms ->
+        until = System.monotonic_time(:millisecond) + ms
+        spawn(fn -> resolve_until(c.spec, until) end)
+        :ok
+    end
   end
 
   defp resolve_until(spec, until) do
