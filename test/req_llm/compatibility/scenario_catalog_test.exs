@@ -302,6 +302,162 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
     end
   end
 
+  describe "validation of catalog structure" do
+    test "rejects entries with missing or unknown fields" do
+      missing = Map.delete(scenario("basic"), :providers)
+      unknown = Map.put(scenario("basic"), :notes, "extra")
+
+      assert_raise ArgumentError, ~s(scenario "basic" missing fields: [:providers]), fn ->
+        ScenarioCatalog.validate!(@operations, [core_capability()], [missing], [])
+      end
+
+      assert_raise ArgumentError, ~s(scenario "basic" has unknown fields: [:notes]), fn ->
+        ScenarioCatalog.validate!(@operations, [core_capability()], [unknown], [])
+      end
+    end
+
+    test "requires operations to match ReqLLM.ModelOperation and route to test files" do
+      assert_raise ArgumentError, ~r/catalog operations must match ReqLLM.ModelOperation/, fn ->
+        ScenarioCatalog.validate!(Enum.drop(@operations, -1), [], [], [])
+      end
+
+      operations = List.replace_at(@operations, 0, %{id: :text, test_file: "comprehensive.exs"})
+
+      assert_raise ArgumentError, ~r/invalid operation route: %\{.*comprehensive\.exs/, fn ->
+        ScenarioCatalog.validate!(operations, [], [], [])
+      end
+    end
+
+    test "rejects capabilities with a blank ID or an unknown operation" do
+      for capability <- [%{id: "", operation: :text}, %{id: "chat", operation: :chat}] do
+        assert_raise ArgumentError, ~r/invalid capability/, fn ->
+          ScenarioCatalog.validate!(@operations, [capability], [], [])
+        end
+      end
+    end
+  end
+
+  describe "validation of scenario fields" do
+    test "requires the scenario operation to match its capability" do
+      assert_invalid_scenario(
+        scenario("basic", operation: :embedding),
+        ~s(scenario "basic" has incompatible operation :embedding)
+      )
+    end
+
+    test "rejects empty or duplicated modality and transport lists" do
+      assert_invalid_scenario(
+        scenario("basic", input_modalities: []),
+        ~s(scenario "basic" has invalid input_modalities: [])
+      )
+
+      assert_invalid_scenario(
+        scenario("basic", transports: [:websocket, :websocket]),
+        ~s(scenario "basic" has invalid transports: [:websocket, :websocket])
+      )
+    end
+
+    test "rejects unknown proof and applicability values" do
+      assert_invalid_scenario(
+        scenario("basic", proof: :anecdotal),
+        ~s(scenario "basic" has invalid proof: :anecdotal)
+      )
+
+      assert_invalid_scenario(
+        scenario("basic", applicability: :everywhere),
+        ~s(scenario "basic" has invalid applicability: :everywhere)
+      )
+    end
+
+    test "rejects fixture names that are paths or duplicates" do
+      assert_invalid_scenario(
+        scenario("basic", fixtures: ["openai/basic"]),
+        ~s(scenario "basic" has invalid fixtures: ["openai/basic"])
+      )
+
+      assert_invalid_scenario(
+        scenario("basic", fixtures: ["basic", "basic"]),
+        ~s(scenario "basic" has invalid fixtures: ["basic", "basic"])
+      )
+    end
+
+    test "requires a non-empty list of unique provider atoms" do
+      for providers <- [[], ["openai"], [:openai, :openai]] do
+        assert_invalid_scenario(
+          scenario("basic", providers: providers),
+          ~s(scenario "basic" has invalid providers: #{inspect(providers)})
+        )
+      end
+    end
+
+    test "requires model-feature scenarios to declare requirements" do
+      assert_invalid_scenario(
+        scenario("basic", applicability: :model_features),
+        ~s(scenario "basic" is missing model-feature requirements)
+      )
+    end
+  end
+
+  describe "validation of routes" do
+    test "accepts routes only for providers the scenario applies to" do
+      scenarios = [scenario("basic", providers: [:openai])]
+      route = %{provider: :openai, scenario: "basic", test_file: "test/coverage/openai_test.exs"}
+
+      assert :ok =
+               ScenarioCatalog.validate!(@operations, [core_capability()], scenarios, [route])
+
+      assert_raise ArgumentError, ~r/invalid scenario route/, fn ->
+        ScenarioCatalog.validate!(@operations, [core_capability()], scenarios, [
+          %{route | provider: :anthropic}
+        ])
+      end
+    end
+
+    test "rejects duplicate provider and scenario routes" do
+      route = %{provider: :openai, scenario: "basic", test_file: "test/coverage/openai_test.exs"}
+
+      assert_raise ArgumentError, ~s(duplicate scenario routes: [openai: "basic"]), fn ->
+        ScenarioCatalog.validate!(@operations, [core_capability()], [scenario("basic")], [
+          route,
+          %{route | test_file: "test/coverage/other_test.exs"}
+        ])
+      end
+    end
+  end
+
+  describe "lookup errors" do
+    test "fetch_scenario!/1 and fixture!/2 raise for unknown scenarios and indexes" do
+      assert_raise ArgumentError, ~s(unknown compatibility scenario: "teleport"), fn ->
+        ScenarioCatalog.fetch_scenario!("teleport")
+      end
+
+      fixture_count = length(ScenarioCatalog.fixtures("basic"))
+
+      assert_raise ArgumentError,
+                   ~s(scenario "basic" has no fixture at index #{fixture_count}),
+                   fn -> ScenarioCatalog.fixture!("basic", fixture_count) end
+    end
+
+    test "falls back to the operation test file without a scenario and rejects unknown operations" do
+      assert ScenarioCatalog.scenario_test_file(:openai, nil) == nil
+
+      assert ScenarioCatalog.test_file(:openai, :embedding) ==
+               ScenarioCatalog.operation_test_file(:openai, :embedding)
+
+      assert_raise ArgumentError, "unknown compatibility operation: :teleport", fn ->
+        ScenarioCatalog.operation_test_file(:openai, :teleport)
+      end
+    end
+  end
+
+  defp assert_invalid_scenario(scenario, message) do
+    assert_raise ArgumentError, message, fn ->
+      ScenarioCatalog.validate!(@operations, [core_capability()], [scenario], [])
+    end
+  end
+
+  defp core_capability, do: %{id: "core", operation: :text}
+
   defp scenario(id, overrides \\ []) do
     Map.merge(
       %{
