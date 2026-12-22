@@ -92,11 +92,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStream do
     {:ok, Enum.reverse(acc), <<>>}
   end
 
-  defp parse_events(data, _acc) when byte_size(data) < @prelude_length do
-    # Not enough data for a complete header
-    {:incomplete, data}
-  end
-
   defp parse_events(data, acc) do
     case parse_single_event(data) do
       {:ok, event, rest} ->
@@ -199,7 +194,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStream do
   defp parse_header_pairs(data, acc) do
     # Each header is: name_len(1) + name + value_type(1) + value_len(2) + value
     case data do
-      <<name_len::8, rest::binary>> when byte_size(rest) >= name_len ->
+      <<name_len::8, rest::binary>> when byte_size(rest) > name_len ->
         <<name::binary-size(^name_len), value_type::8, rest2::binary>> = rest
 
         case value_type do
@@ -225,9 +220,14 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStream do
   end
 
   defp decode_message(%{":message-type" => "exception", ":exception-type" => type}, body) do
-    with {:ok, payload} <- Jason.decode(body) do
-      {:ok, %{exception: type, payload: payload}}
-    end
+    # A complete, checksum-verified exception must end the stream even if its body is corrupt.
+    payload =
+      case Jason.decode(body) do
+        {:ok, payload} when is_map(payload) -> payload
+        _ -> %{"message" => "Invalid Bedrock exception payload"}
+      end
+
+    {:ok, %{exception: type, payload: payload}}
   end
 
   defp decode_message(
