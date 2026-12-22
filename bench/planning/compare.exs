@@ -10,6 +10,7 @@ defmodule PlanningCompare do
     print_manifest(before_meta, after_meta)
     print_counts(labels, base, head)
     print_totals(labels, base, head)
+    print_whole_request(labels, base, head)
     print_spans(labels, base, head)
     print_missing(base, head)
   end
@@ -77,6 +78,31 @@ defmodule PlanningCompare do
           "#{delta(median(b, "plan_built"), median(a, "plan_built"))} | " <>
           "#{delta(median(b, "end_to_end"), median(a, "end_to_end"))} |"
       )
+    end
+  end
+
+  defp print_whole_request(labels, base, head) do
+    IO.puts("\n| Case | Production calls, whole, range | Stream delivery, range | Other, range |")
+
+    IO.puts("| --- | --- | --- | --- |")
+
+    for label <- labels do
+      bp = base[label]["production_calls"]
+      ap = head[label]["production_calls"]
+
+      cells =
+        for key <- ["whole_request", "stream_delivery", "excluding_stream_delivery"],
+            do: "#{range(bp, key)} -> #{range(ap, key)}"
+
+      IO.puts("| #{label} | #{Enum.join(cells, " | ")} |")
+    end
+  end
+
+  defp range(p, key) do
+    case {p["#{key}_min"], p["#{key}_max"]} do
+      {nil, _} -> "n/a"
+      {n, n} -> "#{n}"
+      {lo, hi} -> "#{lo}..#{hi}"
     end
   end
 
