@@ -1,5 +1,5 @@
 defmodule ReqLLM.ContextTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   @moduletag contract: :public_api
 
@@ -416,6 +416,18 @@ defmodule ReqLLM.ContextTest do
   end
 
   describe "Inspect protocol" do
+    setup do
+      previous = Application.fetch_env(:req_llm, :redact_context)
+      Application.delete_env(:req_llm, :redact_context)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:req_llm, :redact_context, value)
+          :error -> Application.delete_env(:req_llm, :redact_context)
+        end
+      end)
+    end
+
     test "shows message count and roles" do
       context =
         Context.new([
@@ -481,8 +493,6 @@ defmodule ReqLLM.ContextTest do
 
       inspected = inspect(context)
       assert inspected == "#Context<2 messages [REDACTED]>"
-    after
-      Application.delete_env(:req_llm, :redact_context)
     end
 
     test "redacts content for long contexts when :redact_context config is true" do
@@ -498,8 +508,6 @@ defmodule ReqLLM.ContextTest do
 
       inspected = inspect(context)
       assert inspected == "#Context<4 messages [REDACTED]>"
-    after
-      Application.delete_env(:req_llm, :redact_context)
     end
 
     test "redacts empty context when :redact_context config is true" do
@@ -508,8 +516,6 @@ defmodule ReqLLM.ContextTest do
       context = Context.new()
       inspected = inspect(context)
       assert inspected == "#Context<0 messages [REDACTED]>"
-    after
-      Application.delete_env(:req_llm, :redact_context)
     end
   end
 
