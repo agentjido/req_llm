@@ -38,6 +38,41 @@ defmodule ReqLLM.RequestPlan do
           warnings: [binary()]
         }
 
+  @doc """
+  Resolves a static model and selects its provider once. The operation keeps
+  both values through capability checks and request construction. Reranking
+  accepts caller-supplied model structs unchanged, including off-catalog routes.
+  """
+  @spec resolve(ReqLLM.model_input(), operation()) ::
+          {:ok, LLMDB.Model.t(), module()} | {:error, term()}
+  def resolve(model_input, operation) do
+    with {:ok, model} <- operation_model(model_input, operation),
+         {:ok, provider} <- ReqLLM.Provider.Adapter.resolve(model, operation) do
+      {:ok, model, provider}
+    end
+  end
+
+  defp operation_model(%LLMDB.Model{} = model, :rerank), do: {:ok, model}
+  defp operation_model(input, _operation), do: ReqLLM.model(input)
+
+  @doc """
+  Builds a Req plan when the operation needs no changes between namespace
+  normalization and preparation. Keep the caller's keyword order and warnings.
+  """
+  @spec buffered(LLMDB.Model.t(), operation(), module(), keyword()) ::
+          {:ok, t()} | {:error, term()}
+  def buffered(model, operation, provider, opts) do
+    with {:ok, normalized} <-
+           ReqLLM.Provider.Options.normalize_namespaced_provider_options(
+             provider,
+             operation,
+             model,
+             opts
+           ) do
+      from_resolved(model, operation, provider, normalized, :req)
+    end
+  end
+
   @doc false
   @spec build(ReqLLM.model_input(), atom(), keyword()) :: {:ok, t()} | {:error, term()}
   def build(model_input, operation, opts \\ [])

@@ -114,12 +114,8 @@ defmodule ReqLLM.Rerank do
   """
   @spec validate_model(ReqLLM.model_input()) ::
           {:ok, Model.t()} | {:error, term()}
-  def validate_model(%Model{} = model), do: validate_resolved_model(model)
-
   def validate_model(model_spec) do
-    with {:ok, model} <- ReqLLM.model(model_spec) do
-      validate_resolved_model(model)
-    end
+    with {:ok, model, _provider} <- resolve_model(model_spec), do: {:ok, model}
   end
 
   @doc """
@@ -138,8 +134,7 @@ defmodule ReqLLM.Rerank do
     with :ok <- validate_query(Keyword.get(opts, :query)),
          :ok <- validate_documents(Keyword.get(opts, :documents)),
          :ok <- validate_batch_size(Keyword.get(opts, :batch_size)),
-         {:ok, model} <- validate_model(model_spec),
-         {:ok, provider_module} <- ReqLLM.Provider.Adapter.resolve(model, :rerank),
+         {:ok, model, provider_module} <- resolve_model(model_spec),
          {:ok, opts} <-
            ReqLLM.Provider.Options.normalize_namespaced_provider_options(
              provider_module,
@@ -196,12 +191,12 @@ defmodule ReqLLM.Rerank do
 
   defp rerank_enabled?(_), do: false
 
-  defp validate_resolved_model(%Model{} = model) do
-    with {:ok, _provider_module} <- ReqLLM.Provider.Adapter.resolve(model, :rerank) do
+  defp resolve_model(model_spec) do
+    with {:ok, model, provider} <- RequestPlan.resolve(model_spec, :rerank) do
       model_string = LLMDB.Model.spec(model)
 
       if rerank_capable_model?(model) do
-        {:ok, model}
+        {:ok, model, provider}
       else
         {:error,
          ReqLLM.Error.Invalid.Parameter.exception(
