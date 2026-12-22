@@ -107,4 +107,43 @@ defmodule ReqLLM.Providers.CerebrasTest do
       assert decoded["parallel_tool_calls"] == false
     end
   end
+
+  describe "parallel_tool_calls through option processing" do
+    defp parallel_tool do
+      ReqLLM.Tool.new!(
+        name: "specific_tool",
+        description: "A specific tool",
+        parameter_schema: [
+          value: [type: :string, required: true, doc: "A value parameter"]
+        ],
+        callback: fn _ -> {:ok, "result"} end
+      )
+    end
+
+    test "accepts top level parallel_tool_calls and encodes it" do
+      {:ok, request} =
+        Cerebras.prepare_request(:chat, "cerebras:gpt-oss-120b", "hi",
+          tools: [parallel_tool()],
+          parallel_tool_calls: false,
+          api_key: "k"
+        )
+
+      decoded = request |> Cerebras.encode_body() |> ReqLLM.Test.Helpers.json_body()
+
+      assert decoded["parallel_tool_calls"] == false
+    end
+
+    test "accepts parallel_tool_calls in provider_options and encodes it" do
+      {:ok, request} =
+        Cerebras.prepare_request(:chat, "cerebras:gpt-oss-120b", "hi",
+          tools: [parallel_tool()],
+          provider_options: [parallel_tool_calls: false],
+          api_key: "k"
+        )
+
+      decoded = request |> Cerebras.encode_body() |> ReqLLM.Test.Helpers.json_body()
+
+      assert decoded["parallel_tool_calls"] == false
+    end
+  end
 end
