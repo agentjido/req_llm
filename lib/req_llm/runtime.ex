@@ -35,19 +35,13 @@ defmodule ReqLLM.Runtime do
   Prepares a synchronous Req plan without sending it.
 
   The operation can inspect or transform the provider's request before execution.
-  The existing provider callback receives the plan's model, input, and options
-  unchanged, and preparation errors pass through unchanged.
+  Allowlisted first-party providers receive the plan itself; every other provider
+  callback receives the plan's model, input, and options unchanged. Preparation
+  errors pass through unchanged.
   """
   @spec prepare(RequestPlan.t(), term()) :: {:ok, Req.Request.t()} | {:error, term()}
   def prepare(%RequestPlan{transport: :req} = plan, input) do
-    with {:ok, request} <-
-           Adapter.prepare_request(
-             plan.provider_module,
-             plan.operation,
-             plan.model,
-             input,
-             plan.options
-           ) do
+    with {:ok, request} <- Adapter.prepare_planned(plan, input) do
       {:ok, attach_input_summary(request, plan.operation, input)}
     end
   end

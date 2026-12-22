@@ -210,6 +210,8 @@ To consolidate a function:
    ]
    ```
 
+   For a provider callback, name the concrete provider module in `replaces`. The harness checks the callback against the registered production modules and the frozen `provider_callbacks` for that group. Keep the v1 callback available.
+
 2. Run `run.sh` and record `frozen` and `successors` counts. Both old and new members now report, so the effect of the change is visible before anything is deleted.
 3. In the pull request that deletes the old function, leave it in `groups` and add it to `retired`, naming the successors that took over its work:
 

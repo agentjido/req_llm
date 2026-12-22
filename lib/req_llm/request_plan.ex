@@ -42,12 +42,36 @@ defmodule ReqLLM.RequestPlan do
   @spec build(ReqLLM.model_input(), atom(), keyword()) :: {:ok, t()} | {:error, term()}
   def build(model_input, operation, opts \\ [])
 
-  def build(model_input, operation, opts) when is_list(opts) do
+  def build(_model_input, _operation, opts) when not is_list(opts) do
+    invalid_parameter("options must be a keyword list, got: #{inspect(opts)}")
+  end
+
+  def build(model_input, operation, opts),
+    do: build_plan(model_input, operation, opts, &ReqLLM.ModelResolution.resolve_for_plan/1)
+
+  @doc """
+  Confirms an execution plan inside a first-party provider callback.
+
+  The provider passes the model it resolved from `plan.model` in the current call
+  and the options it received. This runs the steps of `build/3` in the same order,
+  with the same errors, warnings, and registry lookup, but does not resolve the
+  model again. The result describes the request as `build/3` would, including its
+  transport, for the provider's request plan metadata. It keeps the handed plan's
+  options, which are never replaced by canonicalized ones.
+  """
+  @spec build_resolved(t(), LLMDB.Model.t(), keyword()) :: {:ok, t()} | {:error, term()}
+  def build_resolved(%__MODULE__{} = plan, %LLMDB.Model{} = model, opts) when is_list(opts) do
+    with {:ok, confirmed} <- build_plan(model, plan.operation, opts, &{:ok, &1}) do
+      {:ok, %{confirmed | options: plan.options}}
+    end
+  end
+
+  defp build_plan(model_input, operation, opts, resolve_model) do
     with :ok <- validate_options(opts),
          :ok <- validate_operation(operation),
          {merged_opts, input_warnings} <-
            ReqLLM.ModelInput.merge_tuple_defaults_with_warnings(model_input, operation, opts),
-         {:ok, model} <- ReqLLM.ModelResolution.resolve_for_plan(model_input),
+         {:ok, model} <- resolve_model.(model_input),
          :ok <- validate_execution(model, operation),
          {:ok, provider_module} <- ReqLLM.provider(model.provider),
          {:ok, normalized_opts, namespace_warnings} <-
@@ -74,10 +98,6 @@ defmodule ReqLLM.RequestPlan do
          warnings: input_warnings ++ namespace_warnings ++ surface_warnings ++ transport_warnings
        }}
     end
-  end
-
-  def build(_model_input, _operation, opts) do
-    invalid_parameter("options must be a keyword list, got: #{inspect(opts)}")
   end
 
   @doc """

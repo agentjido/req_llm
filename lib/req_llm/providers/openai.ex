@@ -525,55 +525,8 @@ defmodule ReqLLM.Providers.OpenAI do
     with {:ok, model} <- ReqLLM.model(model_spec),
          {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
          operation = Keyword.get(opts, :operation, :chat),
-         {:ok, plan} <- ReqLLM.RequestPlan.build(model, operation, opts),
-         :ok <- validate_attachments(context, plan),
-         opts_with_context = Keyword.put(opts, :context, context),
-         http_opts = Keyword.get(opts, :req_http_options, []),
-         {:ok, processed_opts} <-
-           ReqLLM.Provider.Options.process(__MODULE__, :chat, model, opts_with_context) do
-      api_mod = plan.api_module
-      path = Function.capture(api_mod, :path, 0).()
-
-      req_keys =
-        supported_provider_options() ++
-          [
-            :context,
-            :operation,
-            :text,
-            :stream,
-            :model,
-            :provider_options,
-            :stream_transport,
-            :defer_http_events_until_telemetry?,
-            :api_mod,
-            :max_completion_tokens,
-            :reasoning_effort,
-            :service_tier
-          ]
-
-      timeout = get_timeout_for_model(api_mod, processed_opts)
-
-      request =
-        Req.new(
-          [
-            url: path,
-            method: :post,
-            receive_timeout: timeout
-          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
-        )
-        |> Req.Request.register_options(req_keys)
-        |> Req.Request.merge_options(
-          Keyword.take(processed_opts, req_keys) ++
-            [
-              model: model.id,
-              base_url: Keyword.get(processed_opts, :base_url, base_url()),
-              api_mod: api_mod
-            ]
-        )
-        |> attach(model, processed_opts)
-        |> Req.Request.put_private(:req_llm_request_plan, request_plan_metadata(plan))
-
-      {:ok, request}
+         {:ok, plan} <- ReqLLM.RequestPlan.build(model, operation, opts) do
+      prepare_chat_request(plan, model, context, opts)
     end
   end
 
@@ -719,6 +672,75 @@ defmodule ReqLLM.Providers.OpenAI do
 
       result ->
         result
+    end
+  end
+
+  @doc false
+  @spec prepare_planned_request(ReqLLM.RequestPlan.t(), term()) ::
+          {:ok, Req.Request.t()} | {:error, term()}
+  def prepare_planned_request(%{operation: :chat} = plan, prompt) do
+    opts = plan.options
+
+    if Keyword.get(opts, :operation, :chat) == plan.operation do
+      with {:ok, model} <- ReqLLM.model(plan.model),
+           {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
+           {:ok, plan} <- ReqLLM.RequestPlan.build_resolved(plan, model, opts) do
+        prepare_chat_request(plan, model, context, opts)
+      end
+    else
+      prepare_request(plan.operation, plan.model, prompt, opts)
+    end
+  end
+
+  defp prepare_chat_request(plan, model, context, opts) do
+    with :ok <- validate_attachments(context, plan),
+         opts_with_context = Keyword.put(opts, :context, context),
+         http_opts = Keyword.get(opts, :req_http_options, []),
+         {:ok, processed_opts} <-
+           ReqLLM.Provider.Options.process(__MODULE__, :chat, model, opts_with_context) do
+      api_mod = plan.api_module
+      path = Function.capture(api_mod, :path, 0).()
+
+      req_keys =
+        supported_provider_options() ++
+          [
+            :context,
+            :operation,
+            :text,
+            :stream,
+            :model,
+            :provider_options,
+            :stream_transport,
+            :defer_http_events_until_telemetry?,
+            :api_mod,
+            :max_completion_tokens,
+            :reasoning_effort,
+            :service_tier
+          ]
+
+      timeout = get_timeout_for_model(api_mod, processed_opts)
+
+      request =
+        Req.new(
+          [
+            url: path,
+            method: :post,
+            receive_timeout: timeout
+          ] ++ ReqLLM.Provider.Defaults.merge_finch_options(http_opts, pool_timeout: timeout)
+        )
+        |> Req.Request.register_options(req_keys)
+        |> Req.Request.merge_options(
+          Keyword.take(processed_opts, req_keys) ++
+            [
+              model: model.id,
+              base_url: Keyword.get(processed_opts, :base_url, base_url()),
+              api_mod: api_mod
+            ]
+        )
+        |> attach(model, processed_opts)
+        |> Req.Request.put_private(:req_llm_request_plan, request_plan_metadata(plan))
+
+      {:ok, request}
     end
   end
 
@@ -880,7 +902,22 @@ defmodule ReqLLM.Providers.OpenAI do
   def attach_stream(model, context, opts, finch_name) do
     case opts[:operation] || :chat do
       :image -> attach_image_stream(model, context, opts, finch_name)
-      operation -> attach_planned_stream(model, context, opts, finch_name, operation)
+      operation -> attach_operation_stream(model, context, opts, finch_name, operation)
+    end
+  end
+
+  @doc false
+  @spec attach_planned_stream(ReqLLM.RequestPlan.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+          {:ok, Finch.Request.t()} | {:error, term()}
+  def attach_planned_stream(%{operation: :chat} = plan, context, opts, finch_name) do
+    if (opts[:operation] || :chat) == plan.operation do
+      with {:ok, model} <- ReqLLM.model(plan.model),
+           {:ok, confirmed} <-
+             ReqLLM.RequestPlan.build_resolved(plan, model, Keyword.put(opts, :stream, true)) do
+        attach_confirmed_stream(confirmed, plan.model, context, opts, finch_name)
+      end
+    else
+      attach_stream(plan.model, context, opts, finch_name)
     end
   end
 
@@ -894,30 +931,34 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp attach_planned_stream(model, context, opts, finch_name, operation) do
+  defp attach_operation_stream(model, context, opts, finch_name, operation) do
     with {:ok, plan} <-
            ReqLLM.RequestPlan.build(model, operation, Keyword.put(opts, :stream, true)) do
-      processed_opts =
-        ReqLLM.Provider.Options.process_stream!(
-          __MODULE__,
-          operation,
-          model,
-          context,
-          opts
-        )
+      attach_confirmed_stream(plan, model, context, opts, finch_name)
+    end
+  end
 
-      case plan.api_module.attach_stream(model, context, processed_opts, finch_name) do
-        {:ok, %Finch.Request{} = request} ->
-          {:ok,
-           Finch.Request.put_private(
-             request,
-             :req_llm_request_plan,
-             request_plan_metadata(plan)
-           )}
+  defp attach_confirmed_stream(plan, model, context, opts, finch_name) do
+    processed_opts =
+      ReqLLM.Provider.Options.process_stream!(
+        __MODULE__,
+        plan.operation,
+        model,
+        context,
+        opts
+      )
 
-        result ->
-          result
-      end
+    case plan.api_module.attach_stream(model, context, processed_opts, finch_name) do
+      {:ok, %Finch.Request{} = request} ->
+        {:ok,
+         Finch.Request.put_private(
+           request,
+           :req_llm_request_plan,
+           request_plan_metadata(plan)
+         )}
+
+      result ->
+        result
     end
   end
 

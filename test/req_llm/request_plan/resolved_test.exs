@@ -292,6 +292,38 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     assert parameter == "unsupported request-plan transport: :udp"
   end
 
+  test "confirms a handed plan as build/3 would without resolving the model again" do
+    model =
+      LLMDB.Model.new!(%{
+        provider: :openai,
+        id: "confirmed-model",
+        extra: %{wire: %{protocol: "openai_responses"}}
+      })
+
+    refute ReqLLM.model!(model) == model
+
+    opts = [
+      stream: true,
+      provider_options: [openai_stream_transport: :websocket],
+      max_tokens: 10
+    ]
+
+    assert {:ok, handed} = RequestPlan.from_resolved(model, :chat, Providers.OpenAI, opts, :req)
+    assert {:ok, built} = RequestPlan.build(model, :chat, opts)
+    assert {:ok, confirmed} = RequestPlan.build_resolved(handed, model, opts)
+
+    assert confirmed == %{built | model: model, options: opts}
+    assert confirmed.transport == :websocket
+
+    catalog_only = %{model | catalog_only: true}
+
+    assert {:ok, handed} =
+             RequestPlan.from_resolved(catalog_only, :chat, Providers.OpenAI, opts, :req)
+
+    assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: "the model is catalog-only"}} =
+             RequestPlan.build_resolved(handed, catalog_only, opts)
+  end
+
   test "rejects non-keyword options" do
     model = LLMDB.Model.new!(%{provider: :openai, id: "custom-model"})
 

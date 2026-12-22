@@ -231,10 +231,14 @@ defmodule ReqLLM.Bench.PlanningBaseline do
   end
 
   defp successor_errors(manifest) do
-    for s <- manifest.successors, error <- successor_entry_errors(manifest, s), do: error
+    callbacks = provider_callback_members(manifest)
+
+    for s <- manifest.successors,
+        error <- successor_entry_errors(manifest, callbacks, s),
+        do: error
   end
 
-  defp successor_entry_errors(manifest, s) do
+  defp successor_entry_errors(manifest, callbacks, s) do
     label = "#{s.group}: successor #{mfa_str(s.mfa)} (#{s.pr})"
 
     group =
@@ -248,7 +252,9 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       if s.replaces == [], do: ["#{label} replaces nothing"], else: []
 
     unknown =
-      for r <- s.replaces, r not in frozen_members(manifest, s.group) do
+      for r <- s.replaces,
+          r not in frozen_members(manifest, s.group),
+          {s.group, :provider_callback, r} not in callbacks do
         "#{label} replaces #{mfa_str(r)}, which is not a member of group #{s.group}"
       end
 
