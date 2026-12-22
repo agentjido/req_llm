@@ -2,6 +2,18 @@ defmodule ReqLLM.DoctorTest do
   use ExUnit.Case, async: false
 
   alias ReqLLM.Doctor
+  alias ReqLLM.Test.ProviderRegistration
+  alias ReqLLM.TestSupport.ApplicationConfig
+
+  defmodule UnknownCredentialProvider do
+    use ReqLLM.Provider, id: :doctor_unknown_probe, default_base_url: "https://probe.example"
+  end
+
+  defmodule OAuthDefaultProvider do
+    use ReqLLM.Provider, id: :doctor_oauth_probe, default_base_url: "https://probe.example"
+
+    @provider_schema [auth_mode: [type: {:in, [:api_key, :oauth]}, default: :oauth]]
+  end
 
   setup do
     original_finch = Application.get_env(:req_llm, :finch)
@@ -235,6 +247,334 @@ defmodule ReqLLM.DoctorTest do
     assert result["status"] == "error"
     assert find_check(result, "input")["layer"] == "configuration"
     assert Doctor.exit_status(result) == 1
+  end
+
+  describe "option validation" do
+    test "rejects a non-list argument as a configuration error" do
+      result = Doctor.run(%{model: "openai:gpt-4o-mini"})
+
+      assert result["status"] == "error"
+      assert [check] = result["checks"]
+      assert check["id"] == "input"
+      assert check["message"] == "Doctor options must be a keyword list."
+      assert check["remediation"] =~ ":start_application?"
+    end
+
+    test "rejects unknown option keys without echoing them" do
+      result = Doctor.run(model: "openai:gpt-4o-mini", api_key: "doctor-leaked-key")
+
+      assert [check] = result["checks"]
+      assert check["message"] == "Unknown doctor options were provided."
+      refute Jason.encode!(result) =~ "doctor-leaked-key"
+    end
+  end
+
+  describe "format_human/1" do
+    test "renders each check with its status, remedy and an error and warning summary" do
+      result = %{
+        "status" => "error",
+        "checks" => [
+          %{"id" => "a", "status" => "ok", "message" => "fine", "remediation" => nil},
+          %{"id" => "b", "status" => "warning", "message" => "hmm", "remediation" => "look"},
+          %{"id" => "c", "status" => "error", "message" => "bad", "remediation" => "fix it"}
+        ]
+      }
+
+      assert Doctor.format_human(result) ==
+               Enum.join(
+                 [
+                   "ReqLLM doctor: ERROR",
+                   "OK a: fine",
+                   "WARN b: hmm\n  Remedy: look",
+                   "ERROR c: bad\n  Remedy: fix it",
+                   "1 errors, 1 warnings"
+                 ],
+                 "\n"
+               )
+    end
+  end
+
+  describe "explicit application startup" do
+    @describetag :capture_log
+
+    test "starts a stopped ReqLLM when start_application? is true" do
+      assert :ok = Application.stop(:req_llm)
+
+      result = Doctor.run(start_application?: true)
+
+      assert Enum.any?(Application.started_applications(), &match?({:req_llm, _, _}, &1))
+      assert find_check(result, "runtime.application")["status"] == "ok"
+      assert find_check(result, "finch.runtime")["status"] == "ok"
+    end
+
+    test "reports startup failures as errors for every runtime-only check" do
+      assert :ok = Application.stop(:req_llm)
+      Application.delete_env(:req_llm, :finch)
+      ApplicationConfig.put_env(stream_pool_size: 0)
+
+      result = Doctor.run(model: "openai:gpt-4o-mini", start_application?: true)
+
+      assert result["status"] == "error"
+      assert Doctor.exit_status(result) == 1
+      assert find_check(result, "runtime.application")["message"] == "ReqLLM could not start."
+      assert find_check(result, "model.resolution")["status"] == "warning"
+      assert find_check(result, "providers.registry")["status"] == "error"
+      assert find_check(result, "providers.registry")["message"] =~ "failed to start"
+      refute find_check(result, "credentials.configuration")
+      refute find_check(result, "model.surface")
+
+      assert find_check(result, "finch.configuration")["message"] ==
+               "Finch pool configuration could not be loaded."
+
+      assert find_check(result, "finch.runtime")["message"] =~ "failed to start"
+    end
+  end
+
+  describe "provider selection" do
+    test "accepts a provider that matches the resolved model provider" do
+      Application.put_env(:req_llm, :openai_api_key, "doctor-test-key")
+
+      result = Doctor.run(model: "openai:gpt-4o-mini", provider: :openai)
+      check = find_check(result, "providers.registry")
+
+      assert check["status"] == "ok"
+      assert check["message"] == "Provider openai is registered."
+      assert check["details"]["selected"] == "openai"
+    end
+
+    test "rejects a provider that differs from the resolved model provider" do
+      result = Doctor.run(model: "openai:gpt-4o-mini", provider: :anthropic)
+      check = find_check(result, "providers.registry")
+
+      assert check["status"] == "error"
+      assert check["message"] =~ "does not match the resolved model provider"
+      assert result["status"] == "error"
+    end
+
+    test "matches a provider given as a registered provider-name string" do
+      Application.put_env(:req_llm, :xai_api_key, "doctor-test-key")
+
+      result = Doctor.run(provider: "xai")
+
+      assert find_check(result, "providers.registry")["details"]["selected"] == "xai"
+      assert find_check(result, "credentials.selected_provider")["status"] == "ok"
+    end
+
+    test "rejects a provider option that is neither an atom nor a string" do
+      result = Doctor.run(provider: 42)
+
+      assert find_check(result, "providers.registry")["message"] ==
+               "The requested provider is not registered."
+    end
+  end
+
+  describe "selected provider credentials" do
+    setup do
+      ReqLLM.Test.Env.isolate!(
+        ~w(AZURE_API_KEY AZURE_OPENAI_API_KEY AZURE_ANTHROPIC_API_KEY AZURE_DEEPSEEK_API_KEY
+           AZURE_MAI_API_KEY AZURE_BASE_URL AZURE_OPENAI_BASE_URL AZURE_ANTHROPIC_BASE_URL
+           AZURE_DEEPSEEK_BASE_URL AZURE_MAI_BASE_URL GOOGLE_CLOUD_PROJECT REQ_LLM_OAUTH_FILE
+           REQ_LLM_AUTH_FILE)
+      )
+
+      ApplicationConfig.put_env(azure_api_key: nil, azure: [], google_vertex: [])
+      :ok
+    end
+
+    test "requires both an Azure key and an Azure base URL" do
+      ApplicationConfig.put_env(azure_api_key: "doctor-azure-key")
+
+      missing_url = Doctor.run(provider: :azure)
+
+      ApplicationConfig.put_env(azure: %{"base_url" => "https://doctor.openai.azure.com"})
+      configured = Doctor.run(provider: :azure)
+
+      assert find_check(missing_url, "credentials.selected_provider")["status"] == "error"
+      assert find_check(configured, "credentials.selected_provider")["status"] == "ok"
+    end
+
+    test "falls back to Azure environment variables when the Azure config is not a list or map" do
+      ApplicationConfig.put_env(azure: "unused")
+      System.put_env("AZURE_OPENAI_API_KEY", "doctor-azure-key")
+      System.put_env("AZURE_BASE_URL", "https://doctor.openai.azure.com")
+
+      result = Doctor.run(provider: :azure)
+
+      assert find_check(result, "credentials.selected_provider")["status"] == "ok"
+    end
+
+    test "accepts a Vertex project and service account given as maps" do
+      System.put_env("GOOGLE_CLOUD_PROJECT", "doctor-project")
+
+      ApplicationConfig.put_env(
+        google_vertex: %{service_account_json: %{"type" => "service_account"}}
+      )
+
+      result = Doctor.run(provider: :google_vertex)
+
+      assert find_check(result, "credentials.selected_provider")["status"] == "ok"
+    end
+
+    test "reads Vertex project and access token from string-keyed config" do
+      ApplicationConfig.put_env(
+        google_vertex: %{"project_id" => "doctor-project", "access_token" => "doctor-token"}
+      )
+
+      result = Doctor.run(provider: :google_vertex)
+
+      assert find_check(result, "credentials.selected_provider")["status"] == "ok"
+    end
+
+    test "explains how to configure a missing openai-codex OAuth entry" do
+      ApplicationConfig.put_env(
+        oauth_file: Path.join(tmp_dir!(), "missing.json"),
+        auth_file: nil
+      )
+
+      check = find_check(Doctor.run(provider: :openai_codex), "credentials.selected_provider")
+
+      assert check["status"] == "error"
+
+      assert check["remediation"] ==
+               "Configure an openai-codex entry in oauth.json, auth.json, or REQ_LLM_OAUTH_FILE."
+    end
+
+    test "ignores OAuth entries that are not credential objects" do
+      path = Path.join(tmp_dir!(), "oauth.json")
+      File.write!(path, Jason.encode!(%{"openai-codex" => "doctor-flat-token"}))
+      ApplicationConfig.put_env(oauth_file: path)
+
+      check = find_check(Doctor.run(provider: :openai_codex), "credentials.selected_provider")
+
+      assert check["status"] == "error"
+    end
+
+    test "warns when a custom provider declares no inspectable credential source" do
+      ProviderRegistration.register_provider(UnknownCredentialProvider)
+
+      check =
+        find_check(Doctor.run(provider: :doctor_unknown_probe), "credentials.selected_provider")
+
+      assert check["status"] == "warning"
+      assert check["details"] == %{"provider" => "doctor_unknown_probe", "required" => nil}
+    end
+
+    test "treats a custom OAuth-default provider as configured from its OAuth file entry" do
+      ProviderRegistration.register_provider(OAuthDefaultProvider)
+      path = Path.join(tmp_dir!(), "auth.json")
+      ApplicationConfig.put_env(oauth_file: nil, auth_file: path)
+
+      File.write!(path, Jason.encode!(%{"doctor_oauth_probe" => %{"refresh_token" => " "}}))
+      blank = Doctor.run(provider: :doctor_oauth_probe)
+
+      File.write!(path, Jason.encode!(%{"doctor_oauth_probe" => %{"refresh_token" => "r"}}))
+      present = Doctor.run(provider: :doctor_oauth_probe)
+
+      assert find_check(blank, "credentials.selected_provider")["status"] == "error"
+      assert find_check(present, "credentials.selected_provider")["status"] == "ok"
+    end
+  end
+
+  describe "model surface" do
+    test "reports the provider-owned surface for providers without a request plan route" do
+      Application.put_env(:req_llm, :xai_api_key, "doctor-test-key")
+
+      check = find_check(Doctor.run(model: "xai:grok-3", operation: :object), "model.surface")
+
+      assert check["status"] == "ok"
+
+      assert check["details"] == %{
+               "operation" => "object",
+               "surface" => "provider_default",
+               "provider" => "xai",
+               "implementation" => "ReqLLM.Providers.XAI"
+             }
+    end
+
+    test "reports an unavailable surface when the model wire protocol is unsupported" do
+      model = %{
+        provider: :anthropic,
+        id: "doctor-wire-probe",
+        extra: %{wire: %{protocol: "openai_responses"}}
+      }
+
+      result = Doctor.run(model: model)
+      check = find_check(result, "model.surface")
+
+      assert check["status"] == "error"
+      assert check["message"] == "The selected chat surface is unavailable for this model."
+      assert check["remediation"] =~ "ReqLLM.plan/3"
+    end
+  end
+
+  describe "Finch configuration" do
+    test "reports origin pools by a generic name and sorts pools by name" do
+      Application.put_env(:req_llm, :finch,
+        name: ReqLLM.Finch,
+        pools: %{
+          :default => [size: 1],
+          :bulk => [protocols: [:http2], count: 2],
+          "https://doctor-secret-host.example" => [size: 4]
+        }
+      )
+
+      check = find_check(Doctor.run(), "finch.configuration")
+
+      assert check["details"]["pools"] == [
+               %{"name" => "bulk", "protocols" => ["http2"], "size" => 50, "count" => 2},
+               %{
+                 "name" => "configured_origin",
+                 "protocols" => ["http1"],
+                 "size" => 4,
+                 "count" => 1
+               },
+               %{"name" => "default", "protocols" => ["http1"], "size" => 1, "count" => 1}
+             ]
+
+      refute Jason.encode!(check) =~ "doctor-secret-host"
+    end
+
+    test "rejects pool settings that are not keyword lists" do
+      Application.put_env(:req_llm, :finch, name: ReqLLM.Finch, pools: %{default: %{size: 1}})
+
+      check = find_check(Doctor.run(), "finch.configuration")
+
+      assert check["status"] == "error"
+      assert check["message"] == "Finch pool configuration is invalid."
+    end
+
+    test "reports a configured Finch name with no running process" do
+      Application.put_env(:req_llm, :finch,
+        name: ReqLLM.DoctorTest.MissingFinch,
+        pools: %{default: [size: 1]}
+      )
+
+      result = Doctor.run()
+
+      assert find_check(result, "finch.configuration")["details"]["name"] ==
+               "Elixir.ReqLLM.DoctorTest.MissingFinch"
+
+      assert find_check(result, "finch.runtime")["message"] ==
+               "The configured Finch process is not running."
+    end
+
+    test "reports an invalid Finch process name" do
+      Application.put_env(:req_llm, :finch, name: "doctor-finch", pools: %{default: [size: 1]})
+
+      result = Doctor.run()
+
+      assert find_check(result, "finch.configuration")["status"] == "error"
+
+      assert find_check(result, "finch.runtime")["message"] ==
+               "The configured Finch process name is invalid."
+    end
+  end
+
+  defp tmp_dir! do
+    dir = Path.join(System.tmp_dir!(), "req-llm-doctor-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+    dir
   end
 
   defp find_check(result, id), do: Enum.find(result["checks"], &(&1["id"] == id))

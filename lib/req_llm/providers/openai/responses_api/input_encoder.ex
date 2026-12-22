@@ -1,12 +1,10 @@
 defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.InputEncoder do
   @moduledoc false
 
+  alias ReqLLM.Providers.OpenAI.ResponsesAPI.ItemTypes
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder
 
-  @tool_search_item_types ["tool_search_call", "tool_search_output"]
-  @timing_item_types ~w(reasoning_deadline current_time_reminder clock_call clock_call_output)
-  @full_replay_item_types ["compaction" | @timing_item_types]
-  @replayed_item_types @full_replay_item_types ++ @tool_search_item_types
+  @replayed_item_types ItemTypes.replayed_item_types()
 
   def encode_ordered_assistant_items(msg, target_provider) do
     if Enum.any?(msg.content, &replayed_item_part?/1) do

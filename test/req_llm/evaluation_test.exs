@@ -690,6 +690,102 @@ defmodule ReqLLM.EvaluationTest do
              )
   end
 
+  describe "input validation" do
+    test "rejects option containers that are not lists" do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               ReqLLM.evaluate("typesafe:jev-latest", "text", @questions, %{api_key: "test-key"})
+
+      assert message == ~s(opts must be a keyword list, got: %{api_key: "test-key"})
+    end
+
+    test "rejects questions that are not maps keyed by atoms or strings" do
+      for questions <- [%{urgent: "Is this urgent?"}, %{1 => @questions.urgent}] do
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+                 ReqLLM.evaluate("typesafe:jev-latest", "text", questions, api_key: "test-key")
+
+        assert message == "questions must map names to question maps"
+      end
+    end
+
+    test "rejects state that cannot be encoded as JSON" do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               ReqLLM.evaluate("typesafe:jev-latest", %{ticket: {:refund, 1}}, @questions,
+                 api_key: "test-key"
+               )
+
+      assert message == "state and questions must be JSON data"
+    end
+
+    test "rejects a string spec without a provider" do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               ReqLLM.evaluate("jev-latest", "text", @questions, api_key: "test-key")
+
+      assert message =~ ~s(Unknown evaluation model spec "jev-latest")
+    end
+  end
+
+  describe "tuple model specs" do
+    test "resolve provider and ID tuples and merge tuple options" do
+      plug = fn conn ->
+        assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer tuple-key"]
+        Req.Test.json(conn, urgent_answer_body())
+      end
+
+      opts = [req_http_options: [plug: plug]]
+
+      assert {:ok, %Response{object: %{"urgent" => %{"probability" => 0.7}}}} =
+               ReqLLM.evaluate(
+                 {:typesafe, "jev-latest"},
+                 "text",
+                 urgent_question(),
+                 [api_key: "tuple-key"] ++ opts
+               )
+
+      assert {:ok, %Response{}} =
+               ReqLLM.evaluate(
+                 {:typesafe, "jev-latest", api_key: "tuple-key"},
+                 "text",
+                 urgent_question(),
+                 opts
+               )
+    end
+
+    test "reject tuples naming an unknown evaluation model" do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               ReqLLM.evaluate({:typesafe, "jev-unknown"}, "text", @questions,
+                 api_key: "test-key"
+               )
+
+      assert message =~ ~s(Unknown evaluation model spec "typesafe:jev-unknown")
+    end
+  end
+
+  describe "evaluate!/4" do
+    test "returns the response on success and raises the error otherwise" do
+      plug = fn conn -> Req.Test.json(conn, urgent_answer_body()) end
+
+      assert %Response{object: %{"urgent" => _}} =
+               ReqLLM.evaluate!("typesafe:jev-latest", "text", urgent_question(),
+                 api_key: "test-key",
+                 req_http_options: [plug: plug]
+               )
+
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/questions must be a non-empty map/, fn ->
+        ReqLLM.evaluate!("typesafe:jev-latest", "text", %{})
+      end
+    end
+  end
+
+  defp urgent_question, do: Map.take(@questions, [:urgent])
+
+  defp urgent_answer_body do
+    %{
+      "model" => "jev-latest",
+      "answers" => %{"urgent" => %{"type" => "noul", "noul" => 0.7}},
+      "usage" => %{}
+    }
+  end
+
   defp base_catalog_model?(provider, id) do
     Enum.any?(LLMDB.Catalog.snapshot().base_models, fn model ->
       model.provider == provider and model.id == id

@@ -1,19 +1,21 @@
 defmodule ReqLLM.Providers.AmazonBedrock.Headers do
   @moduledoc false
 
+  alias ReqLLM.Providers.AmazonBedrock
+
   @dialyzer :no_match
 
   def route_headers(:mantle, model_family, opts), do: compatible_headers(model_family, opts)
 
   def route_headers(:runtime, model_family, opts) do
-    if ReqLLM.Providers.AmazonBedrock.compatible_api?(opts),
+    if AmazonBedrock.compatible_api?(opts),
       do: compatible_headers(model_family, opts) ++ guardrail_headers(opts),
       else: native_headers(model_family, opts)
   end
 
   defp compatible_headers("anthropic", opts) do
     project_header("anthropic-workspace-id", opts) ++
-      ReqLLM.Providers.AmazonBedrock.Anthropic.mantle_headers(opts)
+      AmazonBedrock.Anthropic.mantle_headers(opts)
   end
 
   defp compatible_headers(_openai, opts), do: project_header("openai-project", opts)
@@ -22,19 +24,19 @@ defmodule ReqLLM.Providers.AmazonBedrock.Headers do
   defp native_headers(_model_family, opts), do: guardrail_headers(opts)
 
   defp guardrail_headers(opts) do
-    case provider_option(opts, :guardrail_identifier) do
+    case AmazonBedrock.provider_option(opts, :guardrail_identifier) do
       nil ->
         []
 
       identifier ->
         version =
-          provider_option(opts, :guardrail_version) ||
+          AmazonBedrock.provider_option(opts, :guardrail_version) ||
             raise ArgumentError, "guardrail_version is required when guardrail_identifier is set"
 
         [
           {"x-amzn-bedrock-guardrailidentifier", identifier},
           {"x-amzn-bedrock-guardrailversion", version}
-        ] ++ trace_header(provider_option(opts, :guardrail_trace))
+        ] ++ trace_header(AmazonBedrock.provider_option(opts, :guardrail_trace))
     end
   end
 
@@ -42,11 +44,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.Headers do
   defp trace_header(trace), do: [{"x-amzn-bedrock-trace", String.upcase(trace)}]
 
   defp project_header(name, opts) do
-    case provider_option(opts, :project) do
+    case AmazonBedrock.provider_option(opts, :project) do
       nil -> []
       project -> [{name, project}]
     end
   end
-
-  defp provider_option(opts, key), do: get_in(opts, [:provider_options, key]) || opts[key]
 end

@@ -132,6 +132,47 @@ defmodule ReqLLM.EvaluationAnswerValidationTest do
     assert message =~ "strict answer validation requires"
   end
 
+  test "strict validation rejects malformed Choice, Score and probability shapes" do
+    for {field, answer, expected} <- [
+          {:department, %{"type" => "choice", "label" => "billing"}, "Expected a Choice answer"},
+          {:severity, %{"type" => "score", "value" => 1}, "Expected a Score answer"},
+          {:department, %{"type" => "choice", "choice" => "billing", "probabilities" => [0.9]},
+           "Probabilities must be in [0, 1]"}
+        ] do
+      opts =
+        [answer_validation: :strict] ++ strict_fixture_options(%{Atom.to_string(field) => answer})
+
+      assert {:error, %RequestError{cause: %ResponseError{reason: reason}}} =
+               ReqLLM.evaluate(
+                 "typesafe:jev-latest",
+                 "Please refund me",
+                 Map.take(@questions, [field]),
+                 opts
+               )
+
+      assert reason =~ expected
+    end
+  end
+
+  test "strict validation leaves provider error responses unchanged" do
+    plug = fn conn ->
+      conn
+      |> Plug.Conn.put_status(429)
+      |> Req.Test.json(%{"error" => %{"message" => "slow down"}})
+    end
+
+    assert {:error, error} =
+             ReqLLM.evaluate("typesafe:jev-latest", "Please refund me", @questions,
+               api_key: "[REDACTED:api-key]",
+               answer_validation: :strict,
+               max_retries: 0,
+               req_http_options: [plug: plug]
+             )
+
+    refute Exception.message(error) =~ "Answer"
+    assert Exception.message(error) =~ "slow down"
+  end
+
   defp strict_fixture_options(answers) do
     plug = fn conn ->
       Req.Test.json(conn, %{"model" => "jev-latest", "answers" => answers, "usage" => %{}})

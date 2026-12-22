@@ -420,6 +420,28 @@ defmodule ReqLLM.Providers.GoogleVertex.TokenCacheTest do
       assert {:ok, "file-token"} = TokenCache.get_or_refresh(path, token_fetcher: denied)
     end
 
+    test "caches a bare token from a custom fetcher without asking again" do
+      {:ok, fetches} = Agent.start_link(fn -> 0 end)
+
+      token_fetcher = fn :adc, _opts ->
+        Agent.update(fetches, &(&1 + 1))
+        {:ok, "bare-token"}
+      end
+
+      assert {:ok, "bare-token"} = TokenCache.get_or_refresh(:adc, token_fetcher: token_fetcher)
+      assert {:ok, "bare-token"} = TokenCache.get_or_refresh(:adc, token_fetcher: token_fetcher)
+      assert Agent.get(fetches, & &1) == 1
+    end
+
+    test "rejects service account credentials without a client_email" do
+      denied = fn _source, _opts ->
+        flunk("credentials without client_email must not be fetched")
+      end
+
+      assert {:error, "Invalid service account credentials: missing client_email"} =
+               TokenCache.get_or_refresh(%{"private_key" => "key"}, token_fetcher: denied)
+    end
+
     test "map with atom keys normalizes to string keys" do
       map = %{client_email: "atom-test@example.com", private_key: "invalid"}
 

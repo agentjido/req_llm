@@ -356,6 +356,35 @@ defmodule ReqLLM.PlanTest do
     end
   end
 
+  describe "option containers" do
+    test "rejects options that are not a list" do
+      assert {:error, error} = ReqLLM.plan("openai:gpt-4o-mini", :chat, %{stream: true})
+      assert Exception.message(error) =~ "options must be a keyword list"
+    end
+
+    test "rejects an unknown OpenAI stream transport without echoing it" do
+      assert {:error, error} =
+               ReqLLM.plan("openai:gpt-4o-mini", :chat,
+                 stream: true,
+                 provider_options: [openai_stream_transport: @sensitive_value]
+               )
+
+      assert Exception.message(error) =~ "unsupported OpenAI stream transport"
+      refute inspect(error) =~ @sensitive_value
+    end
+
+    test "reads the OpenAI stream transport from map provider options" do
+      assert {:ok, diagnostic} =
+               ReqLLM.plan("openai:gpt-4o-mini", :chat,
+                 stream: true,
+                 provider_options: %{openai_stream_transport: :websocket}
+               )
+
+      assert diagnostic.transport == :websocket
+      assert diagnostic.route == %{method: :websocket, path: "/responses"}
+    end
+  end
+
   defp chat_model do
     ReqLLM.model!(%{
       provider: :openai,

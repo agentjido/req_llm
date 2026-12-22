@@ -202,4 +202,66 @@ defmodule ReqLLM.Providers.AmazonBedrock.ResponsesTest do
     assert response.usage.input_tokens == 8
     assert response.usage.output_tokens == 12
   end
+
+  test "puts the strict structured_output tool first and keeps caller tools for objects", %{
+    context: context,
+    tool: tool
+  } do
+    {:ok, compiled} = ReqLLM.Schema.compile(name: [type: :string, required: true])
+
+    body =
+      Responses.format_request("openai.gpt-5.6-terra", context,
+        operation: :object,
+        compiled_schema: compiled,
+        tools: [tool]
+      )
+      |> Jason.encode!()
+      |> Jason.decode!()
+
+    assert Enum.map(body["tools"], & &1["name"]) == ["structured_output", "get_weather"]
+    assert hd(body["tools"])["strict"] == true
+    assert body["tool_choice"] == %{"type" => "function", "name" => "structured_output"}
+    assert body["parallel_tool_calls"] == false
+  end
+
+  describe "extract_usage/2" do
+    test "reads token details from a JSON body" do
+      body =
+        Jason.encode!(%{
+          "usage" => %{
+            "input_tokens" => 10,
+            "output_tokens" => 6,
+            "total_tokens" => 17,
+            "input_tokens_details" => %{"cached_tokens" => 4},
+            "output_tokens_details" => %{"reasoning_tokens" => 2}
+          }
+        })
+
+      assert Responses.extract_usage(body, nil) ==
+               {:ok,
+                %{
+                  input_tokens: 10,
+                  output_tokens: 6,
+                  total_tokens: 17,
+                  cached_tokens: 4,
+                  reasoning_tokens: 2
+                }}
+    end
+
+    test "sums the total and zeroes missing details" do
+      assert Responses.extract_usage(%{"usage" => %{"input_tokens" => 3}}, nil) ==
+               {:ok,
+                %{
+                  input_tokens: 3,
+                  output_tokens: 0,
+                  total_tokens: 3,
+                  cached_tokens: 0,
+                  reasoning_tokens: 0
+                }}
+    end
+
+    test "reports a body without usage" do
+      assert Responses.extract_usage(%{"id" => "resp_1"}, nil) == {:error, :no_usage_found}
+    end
+  end
 end

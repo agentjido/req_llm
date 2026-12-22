@@ -46,6 +46,48 @@ defmodule ReqLLM.ErrorTest do
     end
   end
 
+  describe "capability and provider errors" do
+    test "Invalid.Capability prefers an explicit message and otherwise lists the missing capabilities" do
+      assert Exception.message(Error.Invalid.Capability.exception(message: "no vision")) ==
+               "no vision"
+
+      error = Error.Invalid.Capability.exception(missing: [:tools, :vision])
+
+      assert error.class == :invalid
+      assert Exception.message(error) == "Unsupported capabilities: [:tools, :vision]"
+    end
+
+    test "Invalid.Provider prefers an explicit message" do
+      error =
+        Error.Invalid.Provider.exception(message: "Provider :acme is disabled", provider: :acme)
+
+      assert Exception.message(error) == "Provider :acme is disabled"
+    end
+
+    test "Invalid.Provider.NotImplemented names the metadata-only provider" do
+      error = Error.Invalid.Provider.NotImplemented.exception(provider: :acme)
+
+      assert error.class == :invalid
+      assert Exception.message(error) == "Provider not implemented (metadata-only): acme"
+    end
+  end
+
+  describe "API.Timeout" do
+    test "describes each timeout phase with its configured duration" do
+      messages =
+        for kind <- [:connect, :receive, :total, :stream_idle] do
+          Exception.message(Error.API.Timeout.exception(kind: kind, timeout: 250))
+        end
+
+      assert messages == [
+               "Provider connection exceeded the timeout of 250ms",
+               "Provider transport received no data for 250ms",
+               "Model call exceeded the total timeout of 250ms",
+               "Model stream made no semantic progress for 250ms"
+             ]
+    end
+  end
+
   describe "API request errors" do
     test "API.Request formats with and without status" do
       # With status

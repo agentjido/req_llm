@@ -66,6 +66,31 @@ defmodule ReqLLM.AuthTest do
     end
   end
 
+  describe "resolve/2 input edge cases" do
+    test "treats malformed anonymous header containers as authenticated" do
+      for headers <- [["Authorization: Bearer synthetic"], "Authorization: Bearer synthetic"] do
+        assert {:error, message} = Auth.resolve(:openai, auth_mode: :none, headers: headers)
+        assert message =~ "Anonymous authentication cannot include HTTP authentication"
+      end
+    end
+
+    test "rejects an empty top-level access token in OAuth mode" do
+      assert {:error, ":access_token was provided but is empty"} =
+               Auth.resolve(:openai, auth_mode: :oauth, access_token: "")
+
+      assert_raise ReqLLM.Error.Invalid.Parameter,
+                   ~r/:access_token was provided but is empty/,
+                   fn ->
+                     Auth.resolve!(:openai, auth_mode: :oauth, access_token: "")
+                   end
+    end
+
+    test "returns explicit OAuth tokens without an account for non-provider inputs" do
+      assert {:ok, %{kind: :oauth_access_token, token: "token", account_id: nil}} =
+               Auth.resolve("openai", auth_mode: :oauth, access_token: "token")
+    end
+  end
+
   describe "resolve/2 with oauth files" do
     test "loads oauth credentials from oauth.json", %{tmp_dir: tmp_dir} do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")

@@ -270,6 +270,26 @@ defmodule ReqLLM.SpeechTest do
       refute Map.has_key?(detailed.call_metadata, :provider_metadata)
     end
 
+    test "omits blank provider request IDs and unparseable provider timings" do
+      Req.Test.stub(SparseDetailedHTTP, fn conn ->
+        conn
+        |> Plug.Conn.put_resp_content_type("audio/mpeg")
+        |> Plug.Conn.put_resp_header("x-request-id", "")
+        |> Plug.Conn.put_resp_header("openai-processing-ms", "fast")
+        |> Plug.Conn.send_resp(200, <<1, 2>>)
+      end)
+
+      assert {:ok, %DetailedResult{call_metadata: metadata}} =
+               ReqLLM.speak_detailed(
+                 %LLMDB.Model{id: "speech-metadata-test", provider: :speech_detailed_test},
+                 "Hello",
+                 req_http_options: [plug: {Req.Test, SparseDetailedHTTP}]
+               )
+
+      refute Map.has_key?(metadata.timings, :provider_ms)
+      refute Map.has_key?(metadata, :provider_metadata)
+    end
+
     test "bang variant raises the same HTTP error as the legacy facade" do
       opts = [api_key: "test-key", req_http_options: [plug: {Req.Test, __MODULE__}]]
 

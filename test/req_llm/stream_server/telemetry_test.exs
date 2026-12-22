@@ -674,6 +674,48 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
     StreamServer.cancel(server)
   end
 
+  test "canonicalizes every provider finish reason string on the telemetry stop event" do
+    expected = %{
+      "length" => :length,
+      "tool_calls" => :tool_calls,
+      "cancelled" => :cancelled,
+      "incomplete" => :incomplete,
+      "content_filter" => "content_filter"
+    }
+
+    for {wire, canonical} <- expected do
+      model = %LLMDB.Model{provider: :openai, id: "gpt-4o"}
+      server = start_server(provider_mod: ReqLLM.StreamServer.TelemetryProvider, model: model)
+      _task = mock_http_task(server)
+
+      telemetry_context =
+        model
+        |> ReqLLM.Telemetry.new_context([context: ReqLLM.Context.new([user("hello")])],
+          mode: :stream,
+          transport: :finch,
+          operation: :chat
+        )
+        |> ReqLLM.Telemetry.start_request(%{})
+
+      request_id = telemetry_context.request_id
+      assert :ok = StreamServer.set_telemetry_context(server, telemetry_context)
+
+      StreamServer.http_event(
+        server,
+        {:data, "data: #{Jason.encode!(%{"type" => "finish", "finish_reason" => wire})}\n\n"}
+      )
+
+      StreamServer.http_event(server, :done)
+      assert {:ok, _metadata} = StreamServer.await_metadata(server, 500)
+
+      assert_receive {:telemetry_event, [:req_llm, :request, :stop], _,
+                      %{request_id: ^request_id} = stop_meta}
+
+      assert stop_meta.finish_reason == canonical
+      StreamServer.cancel(server)
+    end
+  end
+
   defp reasoning_model do
     %LLMDB.Model{
       provider: :anthropic,

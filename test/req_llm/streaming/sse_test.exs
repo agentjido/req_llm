@@ -322,6 +322,21 @@ defmodule ReqLLM.Streaming.SSETest do
     end
   end
 
+  describe "accumulate_and_parse/2 with a raw buffer state" do
+    test "treats an empty buffer as a fresh parser" do
+      assert {[%{data: "one"}], state} = SSE.accumulate_and_parse("data: one\n\n", "")
+      assert_parser_state(state)
+    end
+
+    test "resumes an event started in a raw binary buffer" do
+      assert {[%{data: "hello", event: "greeting"}], state} =
+               SSE.accumulate_and_parse("lo\n\n", "event: greeting\ndata: hel")
+
+      assert_parser_state(state)
+      refute_flush_events(state)
+    end
+  end
+
   defp assert_parser_state(state) do
     assert %ServerSentEvents.Parser{} = state
   end

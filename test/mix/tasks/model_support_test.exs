@@ -145,6 +145,77 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
     assert ReqLLM.model("openai:gpt-4o-mini") == before_resolution
   end
 
+  test "summarizes the checked-in evidence by support tier" do
+    evidence = ReqLLM.Compatibility.Evidence.load!()
+    output = capture_io(fn -> ModelSupport.run([]) end)
+
+    assert output =~
+             "Evidence schema #{evidence["schema_version"]} (#{evidence["generated_at"]})"
+
+    assert output =~ "Recorded models: #{map_size(evidence["models"])}\n"
+
+    counts =
+      for tier <- ~w(First-class Best-effort Experimental Unsupported) do
+        [_, count] = Regex.run(~r/^#{tier} surfaces: (\d+)$/m, output)
+        String.to_integer(count)
+      end
+
+    assert Enum.sum(counts) > 0
+  end
+
+  test "a model without evidence is reported as experimental" do
+    output = capture_io(fn -> ModelSupport.run(["--model", "nosuch:model"]) end)
+
+    assert output == "nosuch:model: experimental (missing evidence)\n"
+  end
+
+  test "generate writes artifacts that check accepts until the reference is edited" do
+    dir = Path.join(System.tmp_dir!(), "model_support_#{System.unique_integer([:positive])}")
+    on_exit(fn -> File.rm_rf!(dir) end)
+    File.mkdir_p!(Path.join(dir, "priv"))
+    File.mkdir_p!(Path.join(dir, "guides"))
+    File.cp!(ModelSupport.evidence_path(), Path.join(dir, "priv/model_compat_scenarios.json"))
+    resolver = ModelSupport.catalog_resolver(LLMDB.Store.snapshot())
+    task_opts = [catalog_resolver: resolver]
+
+    File.cd!(dir, fn ->
+      evidence_path = ModelSupport.evidence_path()
+      reference_path = ModelSupport.reference_path()
+
+      output = capture_io(fn -> ModelSupport.run(["--generate"], task_opts) end)
+      assert output == "Generated #{evidence_path} and #{reference_path}\n"
+      assert File.read!(reference_path) =~ ~r/\A# Model Support Evidence\n.*## Snapshot summary/s
+
+      output = capture_io(fn -> ModelSupport.run(["--check"], task_opts) end)
+      assert output =~ "Compatibility evidence and support reference are current"
+
+      File.write!(reference_path, "edited\n", [:append])
+
+      assert_raise Mix.Error,
+                   "Compatibility evidence or support reference is not generated",
+                   fn ->
+                     ModelSupport.run(["--check"], task_opts)
+                   end
+    end)
+  end
+
+  test "the catalog resolver finds models by canonical id or alias" do
+    resolver = ModelSupport.catalog_resolver(LLMDB.Store.snapshot())
+
+    assert {:ok, %{id: "claude-haiku-4-5-20251001"}} = resolver.("anthropic:claude-haiku-4-5")
+    assert {:ok, %{id: "gpt-4o-mini"}} = resolver.("openai:gpt-4o-mini")
+    assert resolver.("nosuch:model") == {:error, :unknown_model}
+  end
+
+  test "refreshing without a resolver uses the packaged catalog" do
+    evidence = ReqLLM.Compatibility.Evidence.load!(ModelSupport.evidence_path())
+    stale = put_in(evidence, ["models", "openai:gpt-4o-mini", "catalog_status"], "missing")
+
+    refreshed = ModelSupport.refresh_evidence(stale)
+
+    assert get_in(refreshed, ["models", "openai:gpt-4o-mini", "catalog_status"]) == "present"
+  end
+
   test "rejects invalid options" do
     Mix.Task.reenable("req_llm.model_support")
 

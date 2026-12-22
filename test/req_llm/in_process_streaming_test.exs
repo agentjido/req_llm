@@ -1,6 +1,8 @@
 defmodule ReqLLM.InProcessStreamingTest do
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
+
   alias ReqLLM.{Context, StreamChunk, Streaming, StreamResponse}
   alias ReqLLM.Provider.InProcessStream
   alias ReqLLM.StreamResponse.MetadataHandle
@@ -113,6 +115,35 @@ defmodule ReqLLM.InProcessStreamingTest do
         :invalid_item ->
           {:ok, [:not_a_chunk]}
 
+        :raise_on_attach ->
+          raise ArgumentError, "attach failed"
+
+        :plain_not_enumerable ->
+          {:ok, :not_enumerable}
+
+        :invalid_cancel ->
+          {:ok, InProcessStream.new([StreamChunk.text("never")], cancel: :not_a_function)}
+
+        :throwing_cancel ->
+          test_pid = Keyword.fetch!(opts, :test_pid)
+
+          stream =
+            Stream.repeatedly(fn ->
+              send(test_pid, :producer_waiting)
+
+              receive do
+                {:chunk, chunk} -> chunk
+              end
+            end)
+
+          {:ok,
+           InProcessStream.new(stream,
+             cancel: fn ->
+               send(test_pid, {:provider_cancel_started, self()})
+               throw(:cleanup_failed)
+             end
+           )}
+
         :raise ->
           {:ok, Stream.map([:item], fn _item -> raise "producer failed" end)}
 
@@ -203,6 +234,62 @@ defmodule ReqLLM.InProcessStreamingTest do
              start_stream(test_mode: :invalid_stream, test_pid: self())
 
     assert_receive :provider_cancelled
+  end
+
+  test "a provider that raises while building its stream fails startup" do
+    log =
+      capture_log(fn ->
+        assert {:error,
+                {:in_process_streaming_failed,
+                 {:build_stream_failed, %ArgumentError{message: "attach failed"}}}} =
+                 start_stream(test_mode: :raise_on_attach)
+      end)
+
+    assert log =~ "Failed to call provider attach_in_process_stream"
+  end
+
+  test "a bare value that is not enumerable fails startup" do
+    assert {:error,
+            {:in_process_streaming_failed,
+             {:provider_build_failed, {:invalid_in_process_stream, :not_enumerable}}}} =
+             start_stream(test_mode: :plain_not_enumerable)
+  end
+
+  test "a cancel callback that is not a zero-arity function fails startup" do
+    assert {:error,
+            {:in_process_streaming_failed,
+             {:provider_build_failed, {:invalid_cancel_callback, :not_a_function}}}} =
+             start_stream(test_mode: :invalid_cancel)
+  end
+
+  test "a throwing provider cancel callback is logged and does not block close" do
+    {:ok, response} = start_stream(test_mode: :throwing_cancel, test_pid: self())
+    assert_receive :producer_waiting
+
+    log =
+      capture_log(fn ->
+        assert :ok = StreamResponse.close(response)
+        assert_receive {:provider_cancel_started, cancel_pid}, 1_000
+        cancel_ref = Process.monitor(cancel_pid)
+        assert_receive {:DOWN, ^cancel_ref, :process, ^cancel_pid, _reason}, 1_000
+      end)
+
+    assert log =~ "In-process stream cancellation failed: {:throw, :cleanup_failed}"
+  end
+
+  test "metadata collection that outlasts metadata_timeout reports the timeout" do
+    {:ok, response} =
+      start_stream(test_mode: :blocked, test_pid: self(), metadata_timeout: 20)
+
+    assert_receive :producer_waiting
+
+    log =
+      capture_log(fn ->
+        assert MetadataHandle.await(response.metadata_handle, 1_000) == %{error: :timeout}
+      end)
+
+    assert log =~ "Metadata collection failed: :timeout"
+    assert :ok = StreamResponse.close(response)
   end
 
   test "task startup failures invoke provider cleanup" do

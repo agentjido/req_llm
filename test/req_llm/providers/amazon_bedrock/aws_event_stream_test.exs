@@ -208,6 +208,75 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStreamTest do
     end
   end
 
+  describe "parse_binary/1 partial and undecodable data" do
+    test "returns parsed events and keeps a trailing partial message" do
+      first = build_test_message(Jason.encode!(%{"n" => 1}))
+      second = build_test_message(Jason.encode!(%{"n" => 2}))
+      partial = binary_part(second, 0, byte_size(second) - 3)
+
+      assert {:ok, [%{"n" => 1}], ^partial} = AWSEventStream.parse_binary(first <> partial)
+    end
+
+    test "keeps parsed events when the data after them cannot be recovered" do
+      good = build_test_message(Jason.encode!(%{"n" => 1}))
+      bad = build_test_message("not json")
+
+      assert {:ok, [%{"n" => 1}], <<>>} = AWSEventStream.parse_binary(good <> bad)
+    end
+
+    test "rejects a body that is not JSON or not valid base64" do
+      for payload <- ["not json", Jason.encode!(%{"bytes" => "***"})] do
+        assert {:error, :no_valid_events} =
+                 AWSEventStream.parse_binary(build_test_message(payload))
+      end
+    end
+  end
+
+  describe "parse_binary/1 headers" do
+    test "ignores headers after a non-string header value" do
+      headers = <<4, "flag", 0>> <> string_header(":event-type", "contentBlockStop")
+      message = build_message(headers, Jason.encode!(%{"contentBlockIndex" => 0}))
+
+      assert {:ok, [%{"contentBlockIndex" => 0}], <<>>} = AWSEventStream.parse_binary(message)
+    end
+
+    test "ignores a string header whose value is truncated" do
+      headers = <<11, ":event-type", 7, 0, 200, "short">>
+      message = build_message(headers, Jason.encode!(%{"contentBlockIndex" => 1}))
+
+      assert {:ok, [%{"contentBlockIndex" => 1}], <<>>} = AWSEventStream.parse_binary(message)
+    end
+
+    test "ignores a header whose name is truncated" do
+      message = build_message(<<20, ":event">>, Jason.encode!(%{"contentBlockIndex" => 2}))
+
+      assert {:ok, [%{"contentBlockIndex" => 2}], <<>>} = AWSEventStream.parse_binary(message)
+    end
+  end
+
+  describe "create_stream/1" do
+    test "emits processed events from data messages until done" do
+      first = build_test_message(Jason.encode!(%{"n" => 1}))
+      second = build_test_message(Jason.encode!(%{"n" => 2}))
+      split = div(byte_size(first), 2)
+      ref = make_ref()
+
+      send(self(), {ref, {:data, binary_part(first, 0, split)}})
+      send(self(), {ref, :progress})
+      send(self(), {ref, {:data, binary_part(first, split, byte_size(first) - split) <> second}})
+      send(self(), {ref, {:data, <<0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0>>}})
+      send(self(), {ref, :done})
+
+      stream = AWSEventStream.create_stream(process_event: &Map.fetch!(&1, "n"))
+
+      assert Enum.to_list(stream) == [1, 2]
+    end
+
+    test "stops when no data arrives before the timeout" do
+      assert Enum.to_list(AWSEventStream.create_stream(timeout: 10)) == []
+    end
+  end
+
   describe "AmazonBedrock.parse_stream_protocol/2" do
     test "parses complete messages and accumulates partial messages" do
       payload = Jason.encode!(%{"complete" => true})
@@ -225,6 +294,19 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStreamTest do
       assert {:ok, [%{"complete" => true}], <<>>} =
                AmazonBedrock.parse_stream_protocol(second, buffer)
     end
+  end
+
+  defp string_header(name, value),
+    do: <<byte_size(name), name::binary, 7, byte_size(value)::16-big, value::binary>>
+
+  defp build_message(headers, payload) do
+    total_length = 16 + byte_size(headers) + byte_size(payload)
+    prelude = <<total_length::32-big, byte_size(headers)::32-big>>
+
+    without_crc =
+      <<prelude::binary, :erlang.crc32(prelude)::32, headers::binary, payload::binary>>
+
+    <<without_crc::binary, :erlang.crc32(without_crc)::32>>
   end
 
   # Helper to build a valid AWS Event Stream message with proper CRCs

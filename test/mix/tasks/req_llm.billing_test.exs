@@ -71,6 +71,18 @@ defmodule Mix.Tasks.ReqLlm.BillingTest do
     end
   end
 
+  test "the task lists billing cases and reports invalid options as Mix errors" do
+    output = ExUnit.CaptureIO.capture_io(fn -> Mix.Tasks.ReqLlm.Billing.run(["list"]) end)
+
+    for item <- Cases.all() do
+      assert output =~ "#{item.id}: #{Enum.join(item.providers, ", ")} / "
+    end
+
+    assert_raise Mix.Error, ~r/unknown billing options/, fn ->
+      Mix.Tasks.ReqLlm.Billing.run(["check", "--unknown-option"])
+    end
+  end
+
   test "artifact actions require exact inputs" do
     assert_raise ArgumentError, fn -> CLI.parse!(["audit"]) end
     assert_raise ArgumentError, fn -> CLI.parse!(["promote", "--run", "/tmp/example"]) end

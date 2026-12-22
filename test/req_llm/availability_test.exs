@@ -1,6 +1,8 @@
 defmodule ReqLLM.AvailabilityTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.TestSupport.ApplicationConfig
+
   @env_vars [
     "ANTHROPIC_API_KEY",
     "AWS_ACCESS_KEY_ID",
@@ -198,6 +200,75 @@ defmodule ReqLLM.AvailabilityTest do
       models = ReqLLM.available_models(scope: :azure)
 
       assert Enum.any?(models, &String.starts_with?(&1, "azure:"))
+    end
+  end
+
+  describe "available_models/1 credential options" do
+    setup do
+      ReqLLM.Test.Env.isolate!(["REQ_LLM_OAUTH_FILE", "REQ_LLM_AUTH_FILE"])
+      ApplicationConfig.put_env(oauth_file: nil, auth_file: nil, google_vertex: [])
+      :ok
+    end
+
+    test "reads Bedrock credentials from options and requires a complete key pair" do
+      assert ReqLLM.available_models(scope: :amazon_bedrock, access_key_id: "AKIA") == []
+
+      for opts <- [
+            [access_key_id: "AKIA", secret_access_key: "secret"],
+            [provider_options: [api_key: "bedrock-token"]]
+          ] do
+        models = ReqLLM.available_models([scope: :amazon_bedrock] ++ opts)
+        assert models != []
+        assert Enum.all?(models, &String.starts_with?(&1, "amazon_bedrock:"))
+      end
+    end
+
+    test "reads Azure credentials from top-level and map provider options" do
+      models =
+        ReqLLM.available_models(
+          scope: :azure,
+          api_key: "azure-test-key",
+          provider_options: %{"base_url" => "https://example.openai.azure.com"}
+        )
+
+      assert Enum.any?(models, &String.starts_with?(&1, "azure:"))
+
+      assert ReqLLM.available_models(
+               scope: :azure,
+               api_key: "azure-test-key",
+               provider_options: :invalid
+             ) == []
+    end
+
+    test "reads Vertex project and credentials from options over invalid app config" do
+      ApplicationConfig.put_env(google_vertex: "invalid")
+
+      models =
+        ReqLLM.available_models(
+          scope: :google_vertex,
+          project_id: "test-project",
+          service_account_json: "/tmp/service-account.json"
+        )
+
+      assert Enum.any?(models, &String.starts_with?(&1, "google_vertex:"))
+    end
+
+    test "applies the provider default auth mode unless provider options set one" do
+      assert ReqLLM.available_models(
+               scope: :anthropic,
+               provider_options: %{access_token: "oauth-access-token"}
+             ) == []
+
+      assert ReqLLM.available_models(scope: :anthropic, provider_options: :invalid) == []
+
+      models =
+        ReqLLM.available_models(
+          scope: :anthropic,
+          provider_options: %{"auth_mode" => "oauth", access_token: "oauth-access-token"}
+        )
+
+      assert models != []
+      assert Enum.all?(models, &String.starts_with?(&1, "anthropic:"))
     end
   end
 

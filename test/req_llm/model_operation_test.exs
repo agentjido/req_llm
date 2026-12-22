@@ -96,6 +96,31 @@ defmodule ReqLLM.ModelOperationTest do
       refute ModelOperation.supported?(model, :text)
     end
 
+    test "accepts capability maps with string enabled keys" do
+      ranker = model("ranker-1", provider: :cohere, capabilities: %{rerank: %{"enabled" => true}})
+
+      disabled =
+        model("vectors-1", capabilities: %{chat: true, embeddings: %{"enabled" => false}})
+
+      assert ModelOperation.supported?(ranker, :rerank)
+      assert ModelOperation.type(ranker) == "rerank"
+      refute ModelOperation.supported?(disabled, :embedding)
+      assert ModelOperation.type(disabled) == "text"
+    end
+
+    test "classifies image and OCR models by capability flags without id hints" do
+      painter = model("studio-1", provider: :openai, capabilities: %{images: true})
+
+      reader =
+        model("doc-reader", provider: :google_vertex, capabilities: %{ocr: %{enabled: true}})
+
+      assert ModelOperation.supported?(painter, :image)
+      assert ModelOperation.type(painter) == "image"
+      assert ModelOperation.supported?(reader, :ocr)
+      assert ModelOperation.type(reader) == "ocr"
+      refute ModelOperation.supported?(%{reader | provider: :openai}, :ocr)
+    end
+
     test "classifies embeddings without treating ordinary chat as embedding" do
       embedding = model("text-embedding-3-small", capabilities: %{embeddings: %{enabled: true}})
       disabled = model("gpt-4o-mini", capabilities: %{chat: true, embeddings: %{enabled: false}})

@@ -118,6 +118,21 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
     assert :ok = WebSocketSession.close(session)
   end
 
+  test "accepts a WebSocket certificate from map-shaped req_http_options", %{
+    url: url,
+    cacerts: cacerts
+  } do
+    {:ok, session} =
+      WebSocketSession.start_link(url,
+        connect_timeout: 1_000,
+        req_http_options: %{connect_options: %{transport_opts: %{cacerts: cacerts}}}
+      )
+
+    assert :ok = WebSocketSession.await_connected(session, 1_000)
+    assert_receive {:web_socket_tls_request, _headers}
+    assert :ok = WebSocketSession.close(session)
+  end
+
   test "accepts a WebSocket certificate from a custom CA file", %{
     url: url,
     cacerts: cacerts

@@ -375,6 +375,28 @@ defmodule ReqLLMTest do
       assert {:error, :unknown_provider} = ReqLLM.query_video("invalid:model", "task-1")
       assert {:error, :unknown_provider} = ReqLLM.wait_video("invalid:model", "task-1")
     end
+
+    test "default-option wrappers report unreadable input before any request" do
+      missing =
+        Path.join(System.tmp_dir!(), "req-llm-missing-#{System.unique_integer([:positive])}")
+
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/query/, fn ->
+        ReqLLM.rerank!("cohere:rerank-v3.5")
+      end
+
+      for transcribe <- [&ReqLLM.transcribe!/2, &ReqLLM.transcribe_detailed!/2] do
+        assert_raise ReqLLM.Error.Invalid.Parameter, ~r/could not read file .*enoent/, fn ->
+          transcribe.("openai:whisper-1", missing <> ".mp3")
+        end
+      end
+
+      assert {:error, "Cannot read " <> _} =
+               ReqLLM.ocr_file("mistral:mistral-ocr-latest", missing <> ".pdf")
+
+      assert_raise RuntimeError, ~r/OCR failed: .*Cannot read/, fn ->
+        ReqLLM.ocr_file!("mistral:mistral-ocr-latest", missing <> ".pdf")
+      end
+    end
   end
 
   describe "deprecated top-level streaming helpers" do
