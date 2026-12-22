@@ -3,6 +3,7 @@ defmodule ReqLLM.InProcessStreamingTest do
 
   alias ReqLLM.{Context, StreamChunk, Streaming, StreamResponse}
   alias ReqLLM.Provider.InProcessStream
+  alias ReqLLM.StreamResponse.MetadataHandle
 
   defmodule CanonicalProvider do
     use ReqLLM.Provider,
@@ -359,6 +360,166 @@ defmodule ReqLLM.InProcessStreamingTest do
 
     assert {:error, {:in_process_streaming_failed, {:provider_build_failed, :boom}}} =
              Streaming.start_stream(FailingProvider, model(), context, [])
+  end
+
+  describe "a consumer or owner that stops while the provider is still producing" do
+    test "an early halt stops the producer and server, cancels the provider and closes the handle" do
+      ctx = start_blocked_stream()
+      send(ctx.producer, {:chunk, StreamChunk.text("one")})
+
+      assert [%StreamChunk{text: "one"}] = Enum.take(ctx.response.stream, 1)
+
+      assert_producer_and_server_released(ctx)
+      assert_receive :provider_cancelled
+      assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
+    end
+
+    test "a consumer killed inside its first chunk callback releases the transport but not the handle" do
+      ctx = start_blocked_stream()
+      parent = self()
+      send(ctx.producer, {:chunk, StreamChunk.text("one")})
+
+      consumer =
+        spawn(fn ->
+          Enum.each(ctx.response.stream, fn _chunk ->
+            send(parent, {:in_first_chunk, self()})
+            Process.sleep(:infinity)
+          end)
+        end)
+
+      on_exit(fn -> Process.exit(consumer, :kill) end)
+      ref = Process.monitor(consumer)
+
+      assert_receive {:in_first_chunk, ^consumer}
+      assert Process.alive?(ctx.server)
+      assert Process.alive?(ctx.producer)
+      refute_received :provider_cancelled
+
+      Process.exit(consumer, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^consumer, :killed}
+
+      assert_producer_and_server_released(ctx)
+      assert_receive :provider_cancelled
+      assert_handle_stays_until_closed(ctx)
+    end
+
+    test "an owner killed without reading takes the server, producer and handle with it" do
+      {ctx, owner, ref} = start_owned_blocked_stream()
+
+      Process.exit(owner, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^owner, :killed}
+
+      assert_producer_and_server_released(ctx)
+      assert_receive :provider_cancelled
+      assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
+    end
+
+    test "an owner that returns normally without reading releases the transport but not the handle" do
+      {ctx, owner, ref} = start_owned_blocked_stream()
+
+      send(owner, :exit_now)
+      assert_receive {:DOWN, ^ref, :process, ^owner, :normal}
+
+      assert_producer_and_server_released(ctx)
+      assert_receive :provider_cancelled
+      assert_handle_stays_until_closed(ctx)
+    end
+
+    test "an abandoned stream with a live owner is not released until it is closed" do
+      ctx = start_blocked_stream()
+
+      Process.sleep(300)
+
+      assert Process.alive?(ctx.server)
+      assert Process.alive?(ctx.producer)
+      assert Process.alive?(ctx.handle)
+      refute_received :provider_cancelled
+
+      assert :ok = StreamResponse.close(ctx.response)
+      assert_producer_and_server_released(ctx)
+      assert_receive :provider_cancelled
+      assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
+    end
+  end
+
+  defp start_blocked_stream(open \\ &start_stream/1) do
+    servers = live(ReqLLM.StreamServer)
+    handles = live(MetadataHandle)
+    {:ok, response} = open.(test_mode: :blocked, test_pid: self())
+    on_exit(fn -> StreamResponse.close(response) end)
+
+    assert_receive :producer_waiting
+    assert [server] = MapSet.to_list(MapSet.difference(live(ReqLLM.StreamServer), servers))
+    assert [handle] = MapSet.to_list(MapSet.difference(live(MetadataHandle), handles))
+    assert handle == response.metadata_handle
+
+    %{
+      response: response,
+      server: server,
+      producer: :sys.get_state(server).http_task,
+      handle: handle
+    }
+  end
+
+  defp start_owned_blocked_stream do
+    parent = self()
+
+    open = fn opts ->
+      owner =
+        spawn(fn ->
+          send(parent, {:owner_started, self(), start_stream(opts)})
+
+          receive do
+            :exit_now -> :ok
+          end
+        end)
+
+      on_exit(fn -> Process.exit(owner, :kill) end)
+      send(parent, {:owner, owner, Process.monitor(owner)})
+      assert_receive {:owner_started, ^owner, result}
+      result
+    end
+
+    ctx = start_blocked_stream(open)
+    assert_receive {:owner, owner, ref}
+    {ctx, owner, ref}
+  end
+
+  defp live(module) do
+    for pid <- Process.list(),
+        {:dictionary, dictionary} <- [Process.info(pid, :dictionary)],
+        Keyword.get(dictionary, :"$initial_call") == {module, :init, 1},
+        into: MapSet.new(),
+        do: pid
+  end
+
+  defp wait_until(fun, attempts \\ 300)
+  defp wait_until(_fun, 0), do: false
+
+  defp wait_until(fun, attempts) do
+    if fun.() do
+      true
+    else
+      Process.sleep(10)
+      wait_until(fun, attempts - 1)
+    end
+  end
+
+  defp assert_producer_and_server_released(ctx) do
+    assert wait_until(fn -> not Process.alive?(ctx.server) end), "StreamServer still alive"
+
+    assert wait_until(fn -> not Process.alive?(ctx.producer) end),
+           "in-process producer still alive"
+
+    assert wait_until(fn ->
+             ctx.producer not in Task.Supervisor.children(ReqLLM.TaskSupervisor)
+           end)
+  end
+
+  defp assert_handle_stays_until_closed(ctx) do
+    assert Process.alive?(ctx.handle)
+    StreamResponse.close(ctx.response)
+    assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
   end
 
   defp start_stream(opts \\ []) do
