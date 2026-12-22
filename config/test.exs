@@ -303,14 +303,16 @@ config :llm_db,
           capabilities: %{
             chat: true,
             reasoning: %{enabled: true},
-            tools: %{enabled: true, streaming: true, forced_choice: false}
+            # The recordings cover text streams. The local HTTP test covers streamed objects.
+            streaming: %{text: true, tool_calls: false},
+            tools: %{enabled: true, forced_choice: false}
           },
           limits: %{context: 1_000_000, output: 128_000}
         },
         "cohere/embed-english-v3.0" => %{
           name: "Cohere Embed English v3.0",
           family: "embed",
-          capabilities: %{embeddings: true}
+          capabilities: %{chat: false, embeddings: true}
         }
       }
     ],
