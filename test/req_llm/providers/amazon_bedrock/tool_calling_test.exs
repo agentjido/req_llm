@@ -6,10 +6,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.ToolCallingTest do
   describe "multi-turn tool calling with Converse API" do
     test "encodes complete multi-turn conversation with tool results" do
       alias ReqLLM.ToolCall
-      # Set up AWS credentials for test
-      System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
-      System.put_env("AWS_SECRET_ACCESS_KEY", "secretTEST")
-      System.put_env("AWS_REGION", "us-east-1")
 
       # Simulate a complete tool calling flow using Converse API
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
@@ -101,9 +97,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.ToolCallingTest do
 
     test "encodes multi-turn tool calling with native Anthropic endpoint" do
       alias ReqLLM.ToolCall
-      # Test with native Anthropic endpoint (not Converse API)
-      System.put_env("AWS_ACCESS_KEY_ID", "AKIATEST")
-      System.put_env("AWS_SECRET_ACCESS_KEY", "secretTEST")
 
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
