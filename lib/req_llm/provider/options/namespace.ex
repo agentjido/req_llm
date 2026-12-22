@@ -3,6 +3,7 @@ defmodule ReqLLM.Provider.Options.Namespace do
 
   alias ReqLLM.Error.Invalid.Parameter
   alias ReqLLM.Error.Validation.Error
+  alias ReqLLM.Provider.Options.Precedence
 
   @type warning :: String.t()
 
@@ -17,16 +18,20 @@ defmodule ReqLLM.Provider.Options.Namespace do
   end
 
   @doc false
-  def normalize_explicit(provider_mod, operation, %LLMDB.Model{} = model, opts)
+  @spec normalize_explicit(module(), atom(), LLMDB.Model.t(), keyword(), [atom()] | nil) ::
+          {:ok, keyword(), [warning()]} | {:error, Exception.t()}
+  def normalize_explicit(provider_mod, operation, model, opts, schema_keys \\ nil)
+
+  def normalize_explicit(provider_mod, operation, %LLMDB.Model{} = model, opts, schema_keys)
       when is_atom(provider_mod) and is_atom(operation) and is_list(opts) do
     with :ok <- validate_keyword_options(opts),
          {:ok, normalized, warnings} <-
-           normalize_container(provider_mod, operation, model.provider, opts) do
+           normalize_container(provider_mod, operation, model.provider, opts, schema_keys) do
       apply_warning_policy(normalized, warnings, opts)
     end
   end
 
-  def normalize_explicit(_provider_mod, _operation, _model, _opts) do
+  def normalize_explicit(_provider_mod, _operation, _model, _opts, _schema_keys) do
     invalid_parameter("options must be a keyword list")
   end
 
@@ -38,22 +43,36 @@ defmodule ReqLLM.Provider.Options.Namespace do
     end
   end
 
-  defp normalize_container(provider_mod, operation, provider, opts) do
+  defp normalize_container(provider_mod, operation, provider, opts, schema_keys) do
     case Keyword.get_values(opts, :provider_options) do
       [] ->
         {:ok, opts, []}
 
       [provider_options] ->
-        normalize_provider_options(provider_mod, operation, provider, opts, provider_options)
+        normalize_provider_options(
+          provider_mod,
+          operation,
+          provider,
+          opts,
+          provider_options,
+          schema_keys
+        )
 
       _provider_options ->
         invalid_parameter("request options contain provider_options more than once")
     end
   end
 
-  defp normalize_provider_options(provider_mod, operation, provider, opts, provider_options) do
+  defp normalize_provider_options(
+         provider_mod,
+         operation,
+         provider,
+         opts,
+         provider_options,
+         schema_keys
+       ) do
     with {:ok, entries} <- container_entries(provider_options),
-         schema_keys <- provider_schema_keys(provider_mod),
+         schema_keys <- schema_keys || Precedence.schema_keys(provider_mod),
          {:ok, flat_entries, namespace_entries} <-
            classify_entries(entries, provider, schema_keys),
          {:ok, namespace} <- one_namespace(namespace_entries, provider),
@@ -61,10 +80,10 @@ defmodule ReqLLM.Provider.Options.Namespace do
            normalize_selected_namespace(
              namespace,
              flat_entries,
-             provider_mod,
              operation,
              provider,
-             opts
+             opts,
+             schema_keys
            ) do
       {:ok, normalized, warnings}
     else
@@ -115,19 +134,17 @@ defmodule ReqLLM.Provider.Options.Namespace do
     )
   end
 
-  defp normalize_selected_namespace(nil, _flat, _provider_mod, _operation, _provider, opts),
+  defp normalize_selected_namespace(nil, _flat, _operation, _provider, opts, _schema_keys),
     do: {:ok, opts, []}
 
   defp normalize_selected_namespace(
          namespace,
          flat,
-         provider_mod,
          operation,
          provider,
-         opts
+         opts,
+         schema_keys
        ) do
-    schema_keys = provider_schema_keys(provider_mod)
-
     with {:ok, namespace_entries} <- namespace_entries(namespace, provider),
          {:ok, normalized_namespace} <-
            normalize_option_entries(namespace_entries, schema_keys, operation, provider),
@@ -325,15 +342,6 @@ defmodule ReqLLM.Provider.Options.Namespace do
 
   defp schema_keys(%NimbleOptions{schema: schema}),
     do: schema |> Keyword.keys() |> Enum.reject(&(&1 == :provider_options))
-
-  defp provider_schema_keys(provider_mod) do
-    if function_exported?(provider_mod, :provider_schema, 0) do
-      provider_mod.provider_schema().schema
-      |> Keyword.keys()
-    else
-      []
-    end
-  end
 
   defp known_provider_ids(provider) do
     [provider | ReqLLM.Providers.list()]
