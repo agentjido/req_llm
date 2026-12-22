@@ -10,8 +10,13 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
   When a stream is stopped before it completes, the owned session exits but
   its WebSockex client is not linked to it and keeps the connection open.
   These cases check the session, then stop the client themselves and wait for
-  the endpoint to see the close, so no connection outlives the test. A
-  completed stream closes the socket on its own.
+  the endpoint to see the close, so no connection outlives the test.
+
+  A completed stream closes the socket only when the producer closes the
+  session before the consumer reads the terminal chunk and metadata. If the
+  consumer gets there first, the stream server can stop the producer before
+  that close and the connection stays open as in the stopped cases. The
+  completion test here covers the producer-first order only.
   """
   use ExUnit.Case, async: false
 
@@ -186,18 +191,19 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
   end
 
   describe "a stream that finishes or uses a caller-owned session" do
-    test "a completed stream releases the server, producer, owned session and socket", %{
-      base_url: base_url
-    } do
+    test "a completed stream whose producer finishes first closes the owned session and socket before the consumer reads",
+         %{base_url: base_url} do
       ctx = start_stream(base_url)
+      socket = ctx.socket
 
-      send(ctx.socket, :finish)
+      send(socket, :finish)
+
+      assert_receive {:ws_closed, ^socket, _reason}, 5_000
+      assert wait_until(fn -> not Process.alive?(ctx.client) end), "WebSocket client still alive"
 
       assert StreamResponse.text(ctx.response) == "Hello"
       assert StreamResponse.finish_reason(ctx.response) == :stop
       assert_transport_released(ctx)
-      socket = ctx.socket
-      assert_receive {:ws_closed, ^socket, _reason}, 5_000
     end
 
     test "cancelling a stream on a caller-owned session leaves the session and socket open", %{
