@@ -32,6 +32,7 @@ while [[ $# -gt 0 ]]; do
     --seed)
       [[ ${2:-} =~ ^[0-9]+$ ]] || usage_error "--seed needs a number"
       seed_args=(--seed "$2")
+      seed=$2
       shift
       ;;
     *) usage_error "unexpected argument: $1" ;;
