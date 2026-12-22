@@ -4,7 +4,8 @@ defmodule ReqLLM.Provider.Adapter do
   @planned_requests [
     {ReqLLM.Providers.OpenAI, :chat},
     {ReqLLM.Providers.Anthropic, :chat},
-    {ReqLLM.Providers.Anthropic, :object}
+    {ReqLLM.Providers.Anthropic, :object},
+    {ReqLLM.Providers.OpenAI, :object}
   ]
 
   @provider_dispatch_operations ReqLLM.OperationDefinition.provider_dispatch_operations()

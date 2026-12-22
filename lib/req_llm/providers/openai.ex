@@ -531,18 +531,7 @@ defmodule ReqLLM.Providers.OpenAI do
   end
 
   def prepare_request(:object, model_spec, prompt, opts) do
-    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
-    {:ok, model} = ReqLLM.model(model_spec)
-
-    with {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts) do
-      case determine_output_mode(model, opts) do
-        :json_schema ->
-          prepare_json_schema_request(model_spec, prompt, compiled_schema, opts)
-
-        :tool_strict ->
-          prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts)
-      end
-    end
+    prepare_object_request(nil, model_spec, prompt, opts)
   end
 
   def prepare_request(:evaluate, model_spec, %{state: state, questions: questions}, opts) do
@@ -682,15 +671,44 @@ defmodule ReqLLM.Providers.OpenAI do
     opts = plan.options
 
     if Keyword.get(opts, :operation, :chat) == plan.operation do
-      with {:ok, model} <- ReqLLM.model(plan.model),
-           {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
-           {:ok, plan} <- ReqLLM.RequestPlan.build_resolved(plan, model, opts) do
-        prepare_chat_request(plan, model, context, opts)
-      end
+      prepare_planned_chat_request(plan, plan.model, prompt, opts)
     else
       prepare_request(plan.operation, plan.model, prompt, opts)
     end
   end
+
+  def prepare_planned_request(%{operation: :object} = plan, prompt) do
+    prepare_object_request(plan, plan.model, prompt, plan.options)
+  end
+
+  defp prepare_planned_chat_request(plan, model_spec, prompt, opts) do
+    with {:ok, model} <- ReqLLM.model(model_spec),
+         {:ok, context} <- ReqLLM.Context.normalize(prompt, opts),
+         {:ok, plan} <- ReqLLM.RequestPlan.build_resolved(plan, model, opts) do
+      prepare_chat_request(plan, model, context, opts)
+    end
+  end
+
+  defp prepare_object_request(plan, model_spec, prompt, opts) do
+    compiled_schema = Keyword.fetch!(opts, :compiled_schema)
+    {:ok, model} = ReqLLM.model(model_spec)
+
+    with {:ok, opts} <- ReqLLM.Provider.Options.normalize_flat_provider_options(__MODULE__, opts) do
+      case determine_output_mode(model, opts) do
+        :json_schema ->
+          prepare_json_schema_request(plan, model_spec, prompt, compiled_schema, opts)
+
+        :tool_strict ->
+          prepare_strict_tool_request(plan, model_spec, prompt, compiled_schema, opts)
+      end
+    end
+  end
+
+  defp prepare_object_chat_request(nil, model_spec, prompt, opts),
+    do: prepare_request(:chat, model_spec, prompt, opts)
+
+  defp prepare_object_chat_request(plan, model_spec, prompt, opts),
+    do: prepare_planned_chat_request(plan, model_spec, prompt, opts)
 
   defp prepare_chat_request(plan, model, context, opts) do
     with :ok <- validate_attachments(context, plan),
@@ -744,7 +762,7 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
-  defp prepare_json_schema_request(model_spec, prompt, compiled_schema, opts) do
+  defp prepare_json_schema_request(plan, model_spec, prompt, compiled_schema, opts) do
     schema_name = Map.get(compiled_schema, :name, "output_schema")
     json_schema = ReqLLM.Schema.to_json(compiled_schema.schema)
 
@@ -781,11 +799,11 @@ defmodule ReqLLM.Providers.OpenAI do
       |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
       |> Keyword.put(:operation, :object)
 
-    prepare_request(:chat, model_spec, prompt, opts_with_format)
+    prepare_object_chat_request(plan, model_spec, prompt, opts_with_format)
   end
 
-  @dialyzer {:nowarn_function, prepare_strict_tool_request: 4}
-  defp prepare_strict_tool_request(model_spec, prompt, compiled_schema, opts) do
+  @dialyzer {:nowarn_function, prepare_strict_tool_request: 5}
+  defp prepare_strict_tool_request(plan, model_spec, prompt, compiled_schema, opts) do
     structured_output_tool =
       ReqLLM.Tool.new!(
         name: "structured_output",
@@ -810,7 +828,7 @@ defmodule ReqLLM.Providers.OpenAI do
       |> ReqLLM.Provider.Options.put_model_max_tokens_default(model_spec, fallback: 4096)
       |> Keyword.put(:operation, :object)
 
-    prepare_request(:chat, model_spec, prompt, opts_with_tool)
+    prepare_object_chat_request(plan, model_spec, prompt, opts_with_tool)
   end
 
   @doc """
