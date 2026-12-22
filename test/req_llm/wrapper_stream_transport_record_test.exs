@@ -12,10 +12,13 @@ defmodule ReqLLM.WrapperStreamTransportRecordTest do
 
   Today every wrapper case starts over Finch, and the provider, the stream plan
   and telemetry agree on it. Neither wrapper attaches a request plan to its Finch
-  request, and `ReqLLM.plan/3` supports neither: Azure models get the generic
-  invalid-plan error. The catalog marks the Bedrock Claude model `catalog_only`,
-  so `ReqLLM.plan/3` rejects it (#1364), while `stream_text/3` still executes it
-  through the registered provider. Whether that should differ is not decided here.
+  request. Both are outside `ReqLLM.plan/3`'s current provider scope, which
+  defines execution surfaces only for `:openai` and `:anthropic`, so Azure models
+  get the generic invalid-plan error. The catalog marks the Bedrock Claude model
+  `catalog_only`, so `ReqLLM.plan/3` rejects it for that first (#1364); with the
+  flag false it gets the same generic error as Azure. `stream_text/3` still
+  executes the catalog-only model through the registered provider. Whether it
+  should enforce `catalog_only` is not decided here.
   """
   use ExUnit.Case, async: false
 
@@ -164,6 +167,10 @@ defmodule ReqLLM.WrapperStreamTransportRecordTest do
 
         assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: "the model is catalog-only"}} =
                  records.diagnostic
+
+        assert_unsupported_diagnostic(%{
+          diagnostic: ReqLLM.plan(%{model | catalog_only: false}, :chat, stream: true)
+        })
 
         assert records.finch_plan == nil
         assert records.path == "/model/global.anthropic.claude-haiku-4-5-20251001-v1:0/#{route}"
