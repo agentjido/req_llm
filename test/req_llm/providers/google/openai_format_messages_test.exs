@@ -1,0 +1,327 @@
+defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
+  @moduledoc """
+  Gemini encoding of OpenAI-format message maps passed as the `:messages` request option.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias ReqLLM.Message.ContentPart
+  alias ReqLLM.Providers.Google
+
+  describe "system instructions" do
+    test "joins string-keyed and atom-keyed system messages from text parts" do
+      body =
+        encode([
+          %{"role" => "system", "content" => [%{"type" => "text", "text" => "Be terse."}]},
+          %{role: :system, content: [%{type: :text, content: "Cite sources."}, "!"]},
+          %{"role" => :system, "content" => "Use metric units."},
+          %{role: :system, content: [%{text: "Plain map. "}, %{"text" => "String map."}]},
+          %{"role" => "user", "content" => "Hi"}
+        ])
+
+      assert body["systemInstruction"] == %{
+               "parts" => [
+                 %{
+                   "text" =>
+                     "Be terse.\n\nCite sources.!\n\nUse metric units.\n\nPlain map. String map."
+                 }
+               ]
+             }
+
+      assert body["contents"] == [%{"role" => "user", "parts" => [%{"text" => "Hi"}]}]
+    end
+
+    test "system messages without usable content contribute an empty instruction" do
+      body = encode([%{role: :system}, %{"role" => "user", "content" => "Hi"}])
+
+      assert body["systemInstruction"] == %{"parts" => [%{"text" => ""}]}
+    end
+  end
+
+  describe "roles" do
+    test "maps atom and string roles to Gemini roles and keeps unknown roles verbatim" do
+      body =
+        encode([
+          %{role: :user, content: "u1"},
+          %{role: :assistant, content: "a1"},
+          %{"role" => "critic", "content" => "c1"},
+          %{role: :narrator, content: "n1"},
+          %{"content" => "no role"}
+        ])
+
+      assert Enum.map(body["contents"], & &1["role"]) == [
+               "user",
+               "model",
+               "critic",
+               "narrator",
+               "user"
+             ]
+
+      assert List.last(body["contents"])["parts"] == [%{"text" => "no role"}]
+    end
+
+    test "a message with nil content encodes no parts" do
+      body = encode([%{role: :user, content: "Hi"}, %{role: :assistant, content: nil}])
+
+      assert List.last(body["contents"]) == %{"role" => "model", "parts" => []}
+    end
+  end
+
+  describe "tool calls and results" do
+    test "string-keyed tool calls become functionCall parts with decoded arguments" do
+      body =
+        encode([
+          %{"role" => "user", "content" => "Weather?"},
+          %{
+            "role" => "assistant",
+            "content" => "",
+            "tool_calls" => [
+              %{
+                "id" => "call_b",
+                "type" => "function",
+                "function" => %{"name" => "get_time", "arguments" => ~s({"tz":"UTC"})}
+              },
+              %{
+                "id" => "call_a",
+                "type" => "function",
+                "function" => %{"name" => "get_weather", "arguments" => ~s({"city":"Oslo"})}
+              },
+              %{"id" => "ignored", "type" => "retrieval"}
+            ]
+          },
+          %{role: :tool, tool_call_id: "call_a", name: "get_weather", content: "rainy"},
+          %{
+            "role" => "tool",
+            "tool_call_id" => "call_b",
+            "name" => "get_time",
+            "content" => "noon"
+          }
+        ])
+
+      [_user, model_entry, tool_entry] = body["contents"]
+
+      assert model_entry["role"] == "model"
+
+      assert [
+               %{"functionCall" => %{"name" => "get_time", "args" => %{"tz" => "UTC"}}},
+               %{"functionCall" => %{"name" => "get_weather", "args" => %{"city" => "Oslo"}}},
+               nil
+             ] = model_entry["parts"]
+
+      assert tool_entry["role"] == "user"
+
+      assert Enum.map(tool_entry["parts"], & &1["functionResponse"]["name"]) == [
+               "get_time",
+               "get_weather"
+             ]
+    end
+
+    test "tool results without a name are attributed to an unknown function" do
+      body =
+        encode([
+          %{role: :tool, tool_call_id: "call_1", content: [%{type: :text, text: "42"}]}
+        ])
+
+      assert [%{"role" => "user", "parts" => [%{"functionResponse" => response}]}] =
+               body["contents"]
+
+      assert response == %{"name" => "unknown", "response" => %{"content" => "42"}}
+    end
+
+    test "tool result output metadata is sent as the function response" do
+      body =
+        encode([
+          %{
+            role: :tool,
+            tool_call_id: "call_1",
+            name: "lookup",
+            content: "ignored",
+            metadata: %{tool_output: "from metadata"}
+          },
+          %{
+            role: :tool,
+            tool_call_id: "call_2",
+            name: "count",
+            content: "ignored",
+            metadata: %{tool_output: 7}
+          }
+        ])
+
+      [%{"parts" => [first, second]}] = body["contents"]
+      assert first["functionResponse"]["response"] == %{"content" => "from metadata"}
+      assert second["functionResponse"]["response"] == %{"content" => "7"}
+    end
+
+    test "explicit tool result content joins its text parts" do
+      body =
+        encode([
+          %{
+            role: :tool,
+            tool_call_id: "call_1",
+            name: "lookup",
+            content: [%{type: :text, text: "a"}, "b", %{"type" => "text", "text" => "c"}, 1],
+            metadata: %{
+              tool_output: %{"ignored" => true},
+              req_llm_tool_result_content_source: :explicit
+            }
+          }
+        ])
+
+      [%{"parts" => [%{"functionResponse" => %{"response" => response}}]}] = body["contents"]
+      assert response == %{"content" => "abc"}
+    end
+
+    test "non-list explicit tool result content encodes as empty text" do
+      body =
+        encode([
+          %{
+            role: :tool,
+            tool_call_id: "call_1",
+            name: "lookup",
+            content: %{"unexpected" => "shape"},
+            metadata: %{"req_llm_tool_result_content_source" => "explicit"}
+          }
+        ])
+
+      [%{"parts" => [%{"functionResponse" => %{"response" => response}}]}] = body["contents"]
+      assert response == %{"content" => ""}
+    end
+  end
+
+  describe "content parts" do
+    test "encodes text part variants as Gemini text parts" do
+      body =
+        encode([
+          %{
+            role: :user,
+            content: [
+              %{type: :text, content: "a"},
+              %{"type" => "text", "text" => "b"},
+              %{"text" => "c"},
+              "d",
+              42
+            ]
+          }
+        ])
+
+      assert [%{"parts" => parts}] = body["contents"]
+
+      assert parts == [
+               %{"text" => "a"},
+               %{"text" => "b"},
+               %{"text" => "c"},
+               %{"text" => "d"},
+               %{"text" => "42"}
+             ]
+    end
+
+    test "legacy inline file data is base64 encoded with its media type" do
+      body =
+        encode([
+          %{
+            role: :user,
+            content: [%{type: :file, data: <<1, 2, 3>>, media_type: "application/pdf"}]
+          }
+        ])
+
+      assert [%{"parts" => [%{"inline_data" => inline}]}] = body["contents"]
+      assert inline == %{"mime_type" => "application/pdf", "data" => Base.encode64(<<1, 2, 3>>)}
+    end
+
+    test "image and video URL parts take their mime type from the nested url map" do
+      body =
+        encode([
+          %{
+            "role" => "user",
+            "content" => [
+              %{
+                "type" => "image_url",
+                "image_url" => %{"url" => "https://x.test/a", "media_type" => "image/heic"}
+              },
+              %{
+                type: "video_url",
+                video_url: %{url: "gs://bucket/clip", media_type: "video/webm"}
+              },
+              %{
+                "type" => "video_url",
+                "video_url" => %{"url" => "https://x.test/v", "media_type" => "video/quicktime"}
+              },
+              %{
+                type: :image_url,
+                image_url: %{url: "https://x.test/i", media_type: "image/avif"}
+              },
+              %{"type" => "image_url", "url" => "https://x.test/p", "media_type" => "image/bmp"}
+            ]
+          }
+        ])
+
+      assert [%{"parts" => parts}] = body["contents"]
+
+      assert Enum.map(parts, & &1["fileData"]) == [
+               %{"fileUri" => "https://x.test/a", "mimeType" => "image/heic"},
+               %{"fileUri" => "gs://bucket/clip", "mimeType" => "video/webm"},
+               %{"fileUri" => "https://x.test/v", "mimeType" => "video/quicktime"},
+               %{"fileUri" => "https://x.test/i", "mimeType" => "image/avif"},
+               %{"fileUri" => "https://x.test/p", "mimeType" => "image/bmp"}
+             ]
+    end
+
+    test "octet-stream and data URIs without a media type are handled conservatively" do
+      body =
+        encode([
+          %{
+            role: :user,
+            content: [
+              %{
+                type: :image_url,
+                url: "https://x.test/blob",
+                media_type: "application/octet-stream"
+              },
+              %{type: :image_url, url: "data:;base64,AAAA"},
+              %{type: :image_url},
+              %{"type" => "video_url"}
+            ]
+          }
+        ])
+
+      assert [%{"parts" => [octet, data_uri, missing_atom, missing_string]}] = body["contents"]
+      assert octet == %{"fileData" => %{"fileUri" => "https://x.test/blob"}}
+      assert data_uri == %{"inline_data" => %{"mime_type" => "image/jpeg", "data" => "AAAA"}}
+      assert missing_atom["text"] =~ "image_url"
+      assert missing_string["text"] =~ "video_url"
+    end
+  end
+
+  describe "context video URLs" do
+    test "video_url content parts are sent as fileData with their media type" do
+      context =
+        ReqLLM.Context.new([
+          ReqLLM.Context.user([
+            %ContentPart{type: :video_url, url: "https://youtu.be/abc", media_type: "video/mp4"},
+            %ContentPart{type: :video_url, url: "https://youtu.be/xyz", media_type: ""}
+          ])
+        ])
+
+      body =
+        %Req.Request{options: [model: "gemini-2.5-flash", context: context, stream: false]}
+        |> Google.encode_body()
+        |> ReqLLM.Test.Helpers.json_body()
+
+      assert [%{"parts" => [first, second]}] = body["contents"]
+
+      assert first == %{
+               "fileData" => %{"fileUri" => "https://youtu.be/abc", "mimeType" => "video/mp4"}
+             }
+
+      assert second == %{"fileData" => %{"fileUri" => "https://youtu.be/xyz"}}
+    end
+  end
+
+  defp encode(messages) do
+    %Req.Request{
+      options: [model: "gemini-2.5-flash", operation: :chat, stream: false, messages: messages]
+    }
+    |> Google.encode_body()
+    |> ReqLLM.Test.Helpers.json_body()
+  end
+end
