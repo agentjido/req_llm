@@ -152,6 +152,38 @@ defmodule ReqLLM.Providers.XAIOptionsTest do
       refute Map.has_key?(body, "tools")
     end
 
+    test "omits xai_tools with no usable type without dropping valid tools" do
+      tools = [
+        %{},
+        %{type: nil},
+        %{type: ""},
+        %{type: 42},
+        %{"type" => "live_search"},
+        %{type: :web_search},
+        %{"type" => "x_search"}
+      ]
+
+      {opts, []} = XAI.translate_options(:chat, model("grok-4.3"), xai_tools: tools)
+      expected = [%{"type" => "web_search"}, %{"type" => "x_search"}]
+      assert opts[:xai_tools] == expected
+
+      for api <- [:responses, :chat] do
+        request = %Req.Request{
+          options: [
+            context: Context.new([Context.user("hi")]),
+            model: "grok-4.3",
+            stream: false,
+            xai_api_type: api,
+            xai_tools: tools
+          ],
+          private: %{req_llm_model: model("grok-4.3")}
+        }
+
+        body = request |> XAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        assert body["tools"] == expected
+      end
+    end
+
     test "keeps an explicit max_output_tokens over max_completion_tokens" do
       context = Context.new([Context.user("hi")])
 
