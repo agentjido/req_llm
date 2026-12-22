@@ -1,20 +1,20 @@
 defmodule ReqLLM.OperationDeadlineBoundariesTest do
   @moduledoc """
-  Characterizes where `total_timeout` starts for the non-generation operations that
-  #1374 and #1375 will move onto the shared request plan: embeddings, rerank, image
-  generation, speech and transcription. It records current behavior, not desired
-  behavior. OCR accepts only Google Vertex OCR models, so a probe provider cannot
-  reach it; it is not covered here.
+  Characterizes which phases fall inside `total_timeout` for the non-generation
+  operations that #1374 and #1375 will move onto the shared request plan: single and
+  batch embeddings, rerank, image generation, speech and transcription. It records
+  current behavior, not desired behavior. OCR accepts only Google Vertex OCR models, so
+  a probe provider cannot reach it; it is not covered here.
 
-  Each operation takes its deadline when the public function is entered, before the
-  model is resolved and before provider options are normalized. Namespaced option
-  normalization (the provider's `provider_schema/0`),
-  provider preparation and the transport are all inside it. Generation and evaluation
-  differ: generation starts its deadline after option normalization and evaluation
-  after provider preparation (see `deadline_boundaries_test.exs`).
+  For each operation, three phases are inside the deadline: namespaced option
+  normalization (the provider's `provider_schema/0`), provider preparation
+  (`prepare_request/4`) and the transport. Phases before option normalization, such as
+  model resolution, are not probed. Generation and evaluation differ: generation starts
+  its deadline after option normalization and evaluation after provider preparation
+  (see `deadline_boundaries_test.exs`).
 
-  A hook sleeps for twice the deadline in one phase. A phase inside the deadline turns
-  the call into a total timeout; without a delay the same call succeeds.
+  A hook sleeps in one phase for longer than the deadline. A phase inside the deadline
+  turns the call into a total timeout; without a delay the same call succeeds.
   """
 
   use ExUnit.Case, async: false
@@ -24,7 +24,7 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
   alias ReqLLM.Test.WorkflowHTTP
 
   @total_timeout 700
-  @delay 1_400
+  @delay @total_timeout + 100
   @model %{
     provider: :operation_deadline_probe,
     id: "probe-model",
@@ -99,7 +99,7 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
     :ok
   end
 
-  @operations [:embed, :rerank, :generate_image, :speak, :transcribe]
+  @operations [:embed, :embed_batch, :rerank, :generate_image, :speak, :transcribe]
 
   for operation <- @operations do
     @operation operation
@@ -138,6 +138,7 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
   end
 
   defp call(:embed), do: ReqLLM.embed(@model, "hello", options())
+  defp call(:embed_batch), do: ReqLLM.embed(@model, ["hello"], options())
 
   defp call(:rerank),
     do: ReqLLM.rerank(@model, [query: "rank", documents: ["one"]] ++ options())
