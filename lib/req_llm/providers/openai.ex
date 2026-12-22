@@ -409,16 +409,16 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @doc false
   def pre_validate_options(operation, model, opts) do
-    if Keyword.has_key?(opts[:provider_options] || [], :access_programs) and
-         (operation not in [:chat, :object] or not responses_api?(model)) do
-      raise ReqLLM.Error.Invalid.Parameter,
-        parameter: "access_programs requires an OpenAI Responses API generation request"
-    end
+    responses_option =
+      cond do
+        Keyword.has_key?(opts[:provider_options] || [], :access_programs) -> :access_programs
+        ReqLLM.Providers.OpenAI.PersistentReasoning.enabled?(opts) -> :persistent_reasoning
+        true -> nil
+      end
 
-    if ReqLLM.Providers.OpenAI.PersistentReasoning.enabled?(opts) and
-         (operation not in [:chat, :object] or not responses_api?(model)) do
+    if responses_option && (operation not in [:chat, :object] or not responses_api?(model)) do
       raise ReqLLM.Error.Invalid.Parameter,
-        parameter: "persistent_reasoning requires an OpenAI Responses API generation request"
+        parameter: "#{responses_option} requires an OpenAI Responses API generation request"
     end
 
     opts = ReqLLM.Provider.Reasoning.normalize_effort_option(opts)

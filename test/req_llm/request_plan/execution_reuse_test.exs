@@ -46,6 +46,49 @@ defmodule ReqLLM.RequestPlan.ExecutionReuseTest do
     end
   end
 
+  test "checks adaptive thinking once per Anthropic translation" do
+    for id <- ["claude-haiku-4-5-20251001", "claude-opus-4-8"],
+        effort <- [nil, :low, :default, :none] do
+      model = ReqLLM.model!("anthropic:" <> id)
+      opts = [reasoning_effort: effort, temperature: 0.2, top_p: 0.8]
+
+      {result, calls} =
+        CallTrace.calls(
+          [{ReqLLM.ModelHelpers, :adaptive_thinking_required?, 1}],
+          fn -> Providers.Anthropic.translate_options(:chat, model, opts) end
+        )
+
+      assert {translated, warnings} = result
+      refute Keyword.has_key?(translated, :reasoning_effort)
+      assert Enum.any?(warnings, &String.contains?(&1, ":top_p"))
+
+      assert [[^model]] =
+               CallTrace.calls_to(calls, ReqLLM.ModelHelpers, :adaptive_thinking_required?)
+    end
+  end
+
+  test "checks a shared Responses requirement once and keeps the first validation error" do
+    model = ReqLLM.model!("openai:gpt-6.3-astra")
+    opts = [provider_options: [access_programs: %{cyber: "standard"}, persistent_reasoning: true]]
+
+    {result, calls} =
+      CallTrace.calls(
+        [{RequestPlan, :openai_surface, 1}],
+        fn -> Providers.OpenAI.pre_validate_options(:chat, model, opts) end
+      )
+
+    assert result == opts
+    assert [[^model]] = CallTrace.calls_to(calls, RequestPlan, :openai_surface)
+
+    error =
+      assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
+        Providers.OpenAI.pre_validate_options(:embedding, model, opts)
+      end
+
+    assert error.parameter ==
+             "access_programs requires an OpenAI Responses API generation request"
+  end
+
   for {provider, spec, operation, scenario} <- [
         {:openai, "openai:gpt-6-luna", :object, :object_streaming},
         {:anthropic, "anthropic:claude-haiku-4-5-20251001", :object, :object_streaming},

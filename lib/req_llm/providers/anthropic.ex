@@ -920,19 +920,22 @@ defmodule ReqLLM.Providers.Anthropic do
 
   @impl ReqLLM.Provider
   def translate_options(operation, model, opts) do
+    adaptive? = ReqLLM.ModelHelpers.adaptive_thinking_required?(model)
+    drop_sampling? = adaptive? or model_extra(model, [:temperature]) == false
+
     translated_opts =
       opts
       |> translate_stop_parameter()
-      |> translate_reasoning_effort(model)
-      |> normalize_thinking_for_model(model)
+      |> translate_reasoning_effort(model, adaptive?)
+      |> normalize_thinking_for_model(model, adaptive?)
       |> disable_thinking_for_forced_tool_choice(operation)
-      |> remove_model_unsupported_parameters(model)
+      |> remove_model_unsupported_parameters(drop_sampling?)
       |> remove_conflicting_sampling_params()
       |> translate_unsupported_parameters()
 
     warnings =
-      thinking_off_warnings(opts, model) ++
-        sampling_parameter_warnings(opts, translated_opts, model)
+      thinking_off_warnings(opts, model, adaptive?) ++
+        sampling_parameter_warnings(opts, translated_opts, model, drop_sampling?)
 
     {translated_opts, warnings}
   end
@@ -1507,58 +1510,30 @@ defmodule ReqLLM.Providers.Anthropic do
     end
   end
 
-  defp translate_reasoning_effort(opts, model) do
+  defp translate_reasoning_effort(opts, model, adaptive?) do
     {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
     {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
 
     case reasoning_effort do
-      :none ->
-        put_thinking_off(opts, model)
+      :none when adaptive? ->
+        case ReqLLM.ModelHelpers.anthropic_thinking_off_type(model) do
+          nil -> opts
+          type -> Keyword.put(opts, :thinking, %{type: type})
+        end
 
-      :minimal ->
-        put_reasoning_effort(opts, model, :minimal, reasoning_budget)
-
-      :low ->
-        put_reasoning_effort(opts, model, :low, reasoning_budget)
-
-      :medium ->
-        put_reasoning_effort(opts, model, :medium, reasoning_budget)
-
-      :high ->
-        put_reasoning_effort(opts, model, :high, reasoning_budget)
-
-      :xhigh ->
-        put_reasoning_effort(opts, model, :xhigh, reasoning_budget)
-
-      :max ->
-        put_reasoning_effort(opts, model, :max, reasoning_budget)
-
-      :default ->
-        put_default_reasoning_effort(opts, model)
-
-      nil ->
+      effort when effort in [:none, nil] ->
         opts
+
+      effort when effort in [:minimal, :low, :medium, :high, :xhigh, :max, :default] ->
+        put_reasoning_effort(opts, model, effort, reasoning_budget, adaptive?)
     end
   end
 
-  defp put_thinking_off(opts, model) do
-    case adaptive_thinking_off_type(model) do
-      nil -> opts
-      type -> Keyword.put(opts, :thinking, %{type: type})
-    end
-  end
-
-  defp adaptive_thinking_off_type(model) do
-    if ReqLLM.ModelHelpers.adaptive_thinking_required?(model) do
-      ReqLLM.ModelHelpers.anthropic_thinking_off_type(model)
-    end
-  end
-
-  defp thinking_off_warnings(opts, model) do
+  defp thinking_off_warnings(opts, model, adaptive?) do
     explicit_thinking = Keyword.get(opts, :thinking)
 
     cond do
-      not thinking_off_unavailable?(model) ->
+      not adaptive? or not thinking_off_unavailable?(model) ->
         []
 
       ReqLLM.ModelHelpers.anthropic_thinking_off?(explicit_thinking) ->
@@ -1581,28 +1556,34 @@ defmodule ReqLLM.Providers.Anthropic do
   end
 
   defp thinking_off_unavailable?(model) do
-    ReqLLM.ModelHelpers.adaptive_thinking_required?(model) and
-      ReqLLM.ModelHelpers.anthropic_thinking_types(model) != [] and
+    ReqLLM.ModelHelpers.anthropic_thinking_types(model) != [] and
       is_nil(ReqLLM.ModelHelpers.anthropic_thinking_off_type(model))
   end
 
-  defp sampling_parameter_warnings(opts, translated_opts, model) do
+  defp sampling_parameter_warnings(opts, translated_opts, model, drop_sampling?) do
     Enum.flat_map(@sampling_parameters, fn key ->
       before = Keyword.get(opts, key)
       after_translation = Keyword.get(translated_opts, key)
 
       cond do
-        is_nil(before) -> []
-        is_nil(after_translation) -> [sampling_drop_warning(key, translated_opts, model)]
-        after_translation != before -> [sampling_change_warning(key, before, after_translation)]
-        true -> []
+        is_nil(before) ->
+          []
+
+        is_nil(after_translation) ->
+          [sampling_drop_warning(key, translated_opts, model, drop_sampling?)]
+
+        after_translation != before ->
+          [sampling_change_warning(key, before, after_translation)]
+
+        true ->
+          []
       end
     end)
   end
 
-  defp sampling_drop_warning(key, translated_opts, model) do
+  defp sampling_drop_warning(key, translated_opts, model, drop_sampling?) do
     cond do
-      sampling_unsupported?(model) ->
+      drop_sampling? ->
         "#{model_name(model)} does not accept #{inspect(key)}, so it was dropped from the request."
 
       thinking_on?(Keyword.get(translated_opts, :thinking)) ->
@@ -1631,37 +1612,30 @@ defmodule ReqLLM.Providers.Anthropic do
   defp model_name(%LLMDB.Model{} = model), do: model.provider_model_id || model.id || "This model"
   defp model_name(_model), do: "This model"
 
-  defp put_reasoning_effort(opts, model, effort, reasoning_budget) do
-    if ReqLLM.ModelHelpers.adaptive_thinking_required?(model) do
-      opts
-      |> Keyword.put(:thinking, %{type: "adaptive", display: "summarized"})
-      |> put_output_effort(adaptive_effort(effort, model))
-      |> remove_adaptive_thinking_sampling_params()
-    else
-      budget = reasoning_budget || map_reasoning_effort_to_budget(effort)
-
-      opts
-      |> Keyword.put(:thinking, %{type: "enabled", budget_tokens: budget})
-      |> adjust_max_tokens_for_thinking(budget)
-      |> adjust_top_p_for_thinking()
-    end
+  defp put_reasoning_effort(opts, model, effort, _budget, true) do
+    opts
+    |> Keyword.put(:thinking, %{type: "adaptive", display: "summarized"})
+    |> put_output_effort(adaptive_effort(effort, model))
+    |> remove_adaptive_thinking_sampling_params()
   end
 
-  defp put_default_reasoning_effort(opts, model) do
-    if ReqLLM.ModelHelpers.adaptive_thinking_required?(model) do
-      opts
-      |> Keyword.put(:thinking, %{type: "adaptive", display: "summarized"})
-      |> put_output_effort(adaptive_effort(:default, model))
-      |> remove_adaptive_thinking_sampling_params()
-    else
-      opts
-      |> Keyword.put(:thinking, %{type: "enabled"})
-      |> adjust_top_p_for_thinking()
-    end
+  defp put_reasoning_effort(opts, _model, :default, _budget, false) do
+    opts
+    |> Keyword.put(:thinking, %{type: "enabled"})
+    |> adjust_top_p_for_thinking()
   end
 
-  defp normalize_thinking_for_model(opts, model) do
-    if ReqLLM.ModelHelpers.adaptive_thinking_required?(model) do
+  defp put_reasoning_effort(opts, _model, effort, reasoning_budget, false) do
+    budget = reasoning_budget || map_reasoning_effort_to_budget(effort)
+
+    opts
+    |> Keyword.put(:thinking, %{type: "enabled", budget_tokens: budget})
+    |> adjust_max_tokens_for_thinking(budget)
+    |> adjust_top_p_for_thinking()
+  end
+
+  defp normalize_thinking_for_model(opts, model, adaptive?) do
+    if adaptive? do
       case Keyword.get(opts, :thinking) do
         %{type: "enabled"} = thinking ->
           opts
@@ -1774,18 +1748,10 @@ defmodule ReqLLM.Providers.Anthropic do
 
   defp normalized_effort_values(_values), do: []
 
-  defp remove_model_unsupported_parameters(opts, model) do
-    if sampling_unsupported?(model) do
-      Keyword.drop(opts, [:temperature, :top_p, :top_k, :anthropic_top_k])
-    else
-      opts
-    end
-  end
+  defp remove_model_unsupported_parameters(opts, true),
+    do: Keyword.drop(opts, [:temperature, :top_p, :top_k, :anthropic_top_k])
 
-  defp sampling_unsupported?(model) do
-    model_extra(model, [:temperature]) == false or
-      ReqLLM.ModelHelpers.adaptive_thinking_required?(model)
-  end
+  defp remove_model_unsupported_parameters(opts, false), do: opts
 
   defp model_capability(%LLMDB.Model{capabilities: capabilities}, path),
     do: get_nested(capabilities, path)
