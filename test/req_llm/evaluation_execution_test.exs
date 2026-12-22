@@ -3,6 +3,7 @@ defmodule ReqLLM.EvaluationExecutionTest do
 
   alias LLMDB.{Catalog, Model, Provider, Store}
   alias ReqLLM.Providers.CatalogGateway
+  alias ReqLLM.Test.ProviderRegistration
 
   defmodule CustomProvider do
     use ReqLLM.Provider, id: :custom_evaluator, default_base_url: "https://wrong.example"
@@ -39,13 +40,8 @@ defmodule ReqLLM.EvaluationExecutionTest do
   end
 
   setup do
-    ReqLLM.Providers.register!(CustomProvider)
-    ReqLLM.Providers.register!(GenericProvider)
-
-    on_exit(fn ->
-      ReqLLM.Providers.unregister(:custom_evaluator)
-      ReqLLM.Providers.unregister(:generic_evaluator)
-    end)
+    ProviderRegistration.register_provider(CustomProvider)
+    ProviderRegistration.register_provider(GenericProvider)
 
     providers =
       for id <- [:custom_evaluator, :generic_evaluator, :decision_gateway] do
