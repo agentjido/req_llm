@@ -247,7 +247,7 @@ defmodule ReqLLM.Providers.GooglePrefillTest do
     assert {:ok, %Finch.Request{}} = GoogleVertex.attach_stream(model, context, opts, nil)
   end
 
-  for model_id <- ["claude-haiku-4-5@20251001", "mistral-small-2503", "zai-org/glm-4.7-maas"] do
+  for model_id <- ["claude-haiku-4-5@20251001", "mistral-small-2503", "zai-org/glm-5.2-maas"] do
     test "Vertex keeps assistant prefill for #{model_id}" do
       model = ReqLLM.model!("google_vertex:" <> unquote(model_id))
       context = Context.new([Context.user("Translate hello"), Context.assistant("Translation:")])
