@@ -79,7 +79,7 @@ Streamed whole-request totals can differ between passes with identical inputs. I
 
 Observed with per-function call counts over eight passes in four invocations of `openai_responses_streaming` and `openai_chat_streaming` (`lib/` identical to 7819e79): the totals took two values each (5,713 or 5,723; 5,558 or 5,561), the `ReqLLM.StreamServer` share took two values with them (613 or 623; 940 or 943), and the rest was exactly 5,100 and 4,618 calls in every pass. One earlier invocation also gave 5,566 for Chat; that run recorded no split. Pre-transport totals and every named count were identical in every pass. `baselines/main-7819e79.md` records the split for all eleven streamed cases over three more invocations (six passes), where the delivery share moved for five cases and the rest did not move. An independent review run of four more passes also saw the delivery share of `anthropic_messages_object_streaming` move (2,426 to 2,445), a case that had not moved in those six passes. These are observations from a limited number of passes, not proof that a count cannot move.
 
-So compare the pre-transport figures as exact counts. Compare `excluding_stream_delivery` as an exact count only between passes that captured the whole request (see "Counted passes must start clean and finish"), and treat any other difference in it as a finding to explain, not as noise. Read `stream_delivery` and the raw whole-request total as ranges for every streamed case, including cases where the observed range is a single value. A change to stream delivery itself must be measured over several invocations, because one pass can land on either side of the interleaving.
+So compare the pre-transport figures as exact counts. Compare `excluding_stream_delivery` as an exact count only between passes that captured the whole request (see "Counted passes must start clean and finish") and whose `other_count_agreement` agreed, and treat any other difference in it as a finding to explain, not as noise. Some streamed cases do not repeat it even then (see "Completeness is not repeatability"). Read `stream_delivery` and the raw whole-request total as ranges for every streamed case, including cases where the observed range is a single value. A change to stream delivery itself must be measured over several invocations, because one pass can land on either side of the interleaving.
 
 ### Counted passes must start clean and finish
 
@@ -105,17 +105,35 @@ The meta field `whole_request_capture: "await_exit"` marks results that record c
 
 ### Completeness is not repeatability
 
-A complete, drained pass saw all the work its call started, but two such passes can still count different calls. `azure_anthropic_streaming` shows this in its whole-request "other" count and named counts:
+A complete, drained pass saw all the work its call started, but two such passes can still count different calls, because a streamed call does not always do the same work. Two cases show it in the whole-request "other" count:
 
-- The 7819e79 baseline records 9,666 "other" calls. One unrecorded invocation on that checkout had a pass with 9,172.
-- On the harness at e647fdeb, an independent review saw 9,172 and 9,666 in one invocation with every pass complete, no process left, a 4.5 ms wait, five passes before two agreed, and exit 0.
-- On 31160d66, one of eight invocations gave 9,172..9,666 over four passes, every pass complete, with waits of at most 5.4 ms and exit 0. The other seven gave 9,666 in two passes.
-- With the drain and idle check, one of eight invocations gave 9,172..9,666 over three passes, every pass complete and drained, and printed `whole_request DISAGREED: 2 distinct results over 3 passes (model_resolution)`; it exited 0. The other seven gave 9,666 in two passes.
-- Shortening the old 50 ms window to 2 ms also produced 9,172 in a review, but because the same value appears with complete capture, that does not show the window caused it.
+| Case | Usual "other" | Short pass | Named counts in the short pass |
+| --- | --- | --- | --- |
+| `azure_anthropic_streaming` | 9,666 | 9,172 (−494) | `model_resolution` 2 lower |
+| `anthropic_messages_object_streaming` | 8,904 | 8,788 (−116) | equal |
 
-The cause is not known. Scheduling is one hypothesis and has not been shown. 9,172 and 9,666 are observed values, not bounds.
+Earlier records of the Azure value: the 7819e79 baseline records 9,666, and one unrecorded invocation on that checkout had 9,172. Independent reviews saw 9,172 with every pass complete at e647fdeb, and 8,788 in a complete, drained pass with equal named counts while reviewing #1412. On 31160d66 and on the drained harness, one of eight invocations each gave 9,172..9,666, with exit 0.
 
-`deterministic` only says that the last two passes agreed. Each case therefore also reports `named_count_agreement` for the whole-request and pre-transport passes: `passes`, `distinct` (how many different named results they gave) and `groups_differing`. The output prints `named counts: ... agreed in 2/2 passes`, or `DISAGREED` with the groups, even when a later pair of passes agreed. The run does not fail on it, and no tolerance applies: read a case with disagreement as unrepeatable in that invocation.
+**What the per-function counts show.** A scratch probe recorded every traced function's count in each whole-request pass of both cases, 40 passes each over 10 invocations at 4eb05d1a, every pass complete and drained. Each short value appeared once. Compared with a usual pass, the short pass:
+
+- ran `StreamServer.finalize_stream/1` once instead of twice (object streaming) or three times (Azure), and with it `flush_stream_state/1`, `ChunkAccumulator.finalize_message/1` and `Telemetry.stop_request/3`. Each finalization walks the content again, which accounts for most of the difference: `prepend_content_event/3` ran 47 times instead of 94, and 79 times instead of 237;
+- for Azure, also skipped two `LLMDB.Model.new/1` calls. That function is a `model_resolution` member, which explains the named difference;
+- handled one fewer producer event than the producer sent: `http_event/2` was called 49 times and `process_http_event/2` ran 48 times for object streaming (49 in usual passes); for Azure 84 and 83 (85 and 85 in usual passes).
+
+**What the code shows.** `finalize_stream/1` has no guard for a stream that is already `:done`. It runs on a terminal chunk or termination event and again on the producer's `:done`, and each run repeats the flush, message finalization and the `stop_request` call. Telemetry still emits one stop event, because `Telemetry.stop_request/3` returns early for a stopped context. The server stops itself once it is `:done`, has delivered the terminal and the metadata, and its queue is empty (`ready_to_stop?/1`).
+
+**Hypothesis, not shown.** In the short pass the consumer took the terminal chunk and the metadata after the first finalization, and the server stopped before the producer's last events reached it, so the repeated finalizations never ran. Which side gets there first depends on scheduling; that ordering has not been observed directly. No difference in the returned response was looked for or found. Guarding the repeated finalization would change `StreamServer`, which belongs with the stream planning work in #1373 and #1378, not with this harness.
+
+So completeness does not make the "other" count repeatable for these streams. 9,172, 9,666, 8,788 and 8,904 are observed values, not bounds.
+
+`deterministic` only says that the last two passes agreed. Each case therefore also reports:
+
+- `named_count_agreement` for the whole-request and pre-transport passes: `passes`, `distinct` (how many different named results they gave) and `groups_differing`. The output prints `named counts: ... agreed in 2/2 passes`, or `DISAGREED` with the groups, even when a later pair of passes agreed.
+- `other_count_agreement` for the complete, drained whole-request passes: `passes`, `distinct`, `values` and `named_counts_agreed`. The output prints `other (non-delivery) counts: agreed in N complete, drained passes`, or `DISAGREED` with the values and whether the named counts agreed. The stability check compares named counts only, so this line is the one that shows a short pass like the ones above.
+
+Neither fails the run, and no tolerance applies: read a case with disagreement as unrepeatable in that invocation. `compare.exs` warns about both.
+
+`PLAN_EXTRA_OTHER_CALLS=N` is a control for the second report. It adds N calls of `ReqLLM.Debug.enabled?/0`, which no counter group names, to the first whole-request pass of each case. With N = 7, `openai_chat_basic` prints `DISAGREED: 3297, 3304 over 2 complete, drained passes; named counts agreed` and `anthropic_messages_object_streaming` prints 8904 and 8911; the run exits 0 as before and `compare.exs` warns.
 
 ### Stream lifecycle
 

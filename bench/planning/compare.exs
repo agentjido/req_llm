@@ -43,7 +43,13 @@ defmodule PlanningCompare do
   end
 
   defp print_capture(side, %{"whole_request_capture" => "await_exit"} = meta, cases) do
-    for key <- ["delay_completion_ms", "delay_warmup_ms", "preceding_work_ms"], meta[key] do
+    for key <- [
+          "delay_completion_ms",
+          "delay_warmup_ms",
+          "preceding_work_ms",
+          "extra_other_calls"
+        ],
+        meta[key] do
       IO.puts(
         "\nWARNING: #{side} is a PLAN_#{String.upcase(key)}=#{meta[key]} control run, not a baseline"
       )
@@ -80,6 +86,13 @@ defmodule PlanningCompare do
         )
       end,
       "named counts disagreed between passes, even if two later passes agreed"
+    )
+
+    warn_cases(
+      side,
+      cases,
+      &((get_in(&1, ["other_count_agreement", "distinct"]) || 1) > 1),
+      "other (non-delivery) counts differed between complete, drained passes; read them as ranges"
     )
   end
 
