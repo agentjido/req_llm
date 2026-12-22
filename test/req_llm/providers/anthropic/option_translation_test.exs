@@ -49,9 +49,23 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslationTest do
         )
 
       assert Keyword.get(opts, :thinking) == %{type: "adaptive", display: "summarized"}
-      assert %{effort: _effort} = Keyword.get(opts, :output_config)
+      assert %{effort: "high"} = Keyword.get(opts, :output_config)
       refute Keyword.has_key?(opts, :top_k)
       assert warning =~ "does not accept :top_k"
+    end
+
+    test "reads a string budget and gives atom keys precedence for mixed input" do
+      model = ReqLLM.model!("anthropic:claude-opus-4-8")
+      thinking = %{"type" => "enabled", "budget_tokens" => 1_024}
+      {low, []} = Anthropic.translate_options(:chat, model, thinking: thinking)
+      assert low[:output_config] == %{effort: "low"}
+
+      {high, []} =
+        Anthropic.translate_options(:chat, model,
+          thinking: Map.put(thinking, :budget_tokens, 4_096)
+        )
+
+      assert high[:output_config] == %{effort: "high"}
     end
 
     test "keeps an explicit adaptive display" do
