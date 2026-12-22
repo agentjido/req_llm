@@ -305,6 +305,22 @@ run .agents/summarize "$LINK_RUN"
 check "a retargeted untracked symlink makes a pass stale" test "$RC" -eq 3
 rm linked_dir
 
+echo same >"$WORK/outside/target"
+echo same >"$WORK/elsewhere/target"
+ln -s "$WORK/outside/target" linked_file
+run .agents/verify --quick
+FILE_LINK_RUN=$(latest)
+run .agents/summarize "$FILE_LINK_RUN"
+check "a pass with an untracked file symlink is current" test "$RC" -eq 0
+echo changed >"$WORK/outside/target"
+run .agents/summarize "$FILE_LINK_RUN"
+check "the contents behind a file symlink out of the checkout are not read" test "$RC" -eq 0
+echo same >"$WORK/outside/target"
+ln -sfn "$WORK/elsewhere/target" linked_file
+run .agents/summarize "$FILE_LINK_RUN"
+check "retargeting a file symlink to identical contents makes a pass stale" test "$RC" -eq 3
+rm linked_file
+
 run .agents/resume
 check "resume matches after a passing preflight" grep -q "match the last passing preflight" <<<"$OUT"
 echo '  "req": {:hex, :req, "0.5.0"},' >>mix.lock
