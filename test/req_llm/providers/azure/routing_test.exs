@@ -212,14 +212,17 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
     test "raises error for unknown model family" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("unknown-model-xyz")
 
-      assert_raise ArgumentError, ~r/Unknown Azure model family.*unknown-model-xyz/, fn ->
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-      end
+      error =
+        assert_raise ArgumentError, ~r/Unknown Azure model family.*unknown-model-xyz/, fn ->
+          Azure.prepare_request(
+            :chat,
+            model,
+            "Hello",
+            base_url: "https://my-resource.openai.azure.com/openai"
+          )
+        end
+
+      assert Exception.message(error) =~ "@model_families in ReqLLM.Providers.Azure.ModelFamily"
     end
 
     test "recognizes gpt family" do

@@ -30,6 +30,10 @@ defmodule ReqLLM.Providers.Anthropic do
 
   import ReqLLM.Provider.Utils, only: [maybe_put: 3, ensure_parsed_body: 1]
 
+  alias ReqLLM.Providers.Anthropic.Headers
+  alias ReqLLM.Providers.Anthropic.OptionTranslation
+  alias ReqLLM.Providers.Anthropic.Subscription
+
   require Logger
 
   @provider_schema [
@@ -172,24 +176,6 @@ defmodule ReqLLM.Providers.Anthropic do
   @body_options ~w(
     temperature top_p stop_sequences thinking output_config
   )a
-
-  @sampling_parameters [:temperature, :top_p, :top_k, :anthropic_top_k]
-
-  @unsupported_parameters ~w(
-    presence_penalty frequency_penalty logprobs top_logprobs response_format
-  )a
-
-  @default_anthropic_version "2023-06-01"
-  @anthropic_beta_tools "tools-2024-05-16"
-  @anthropic_beta_prompt_caching "prompt-caching-2024-07-31"
-  @anthropic_beta_files_api "files-api-2025-04-14"
-  @claude_subscription_betas ["oauth-2025-04-20", "interleaved-thinking-2025-05-14"]
-  @claude_subscription_x_app "claude-code"
-  @claude_subscription_identity "You are a Claude agent, built on Anthropic's Claude Agent SDK."
-  @claude_subscription_billing_salt "59cf53e54c78"
-  @claude_subscription_billing_positions [4, 7, 20]
-  @claude_subscription_code_version "2.1.322"
-  @claude_subscription_entrypoint "sdk-cli"
 
   # Canonical reasoning effort token budgets for Anthropic models
   # These values are used across all providers hosting Anthropic models
@@ -408,22 +394,22 @@ defmodule ReqLLM.Providers.Anthropic do
       raise ReqLLM.Error.Invalid.Provider.exception(provider: model.provider)
     end
 
-    credential = resolve_credential(model, user_opts)
+    credential = Headers.resolve_credential(model, user_opts)
     extra_option_keys = ReqLLM.Provider.Defaults.extra_option_keys(__MODULE__)
 
     request
     |> Req.Request.register_options(extra_option_keys ++ [:anthropic_version, :anthropic_beta])
     |> Req.Request.put_header("content-type", "application/json")
-    |> put_auth_headers(credential)
-    |> put_subscription_headers(credential, user_opts)
-    |> put_subscription_beta_param(credential, user_opts)
-    |> Req.Request.put_header("anthropic-version", get_anthropic_version(user_opts))
+    |> Headers.put_auth_headers(credential)
+    |> Headers.put_subscription_headers(credential, user_opts)
+    |> Headers.put_subscription_beta_param(credential, user_opts)
+    |> Req.Request.put_header("anthropic-version", Headers.get_anthropic_version(user_opts))
     |> Req.Request.put_private(:req_llm_model, model)
     |> Req.Request.put_private(
       :req_llm_claude_subscription?,
-      claude_subscription?(credential, user_opts)
+      Headers.claude_subscription?(credential, user_opts)
     )
-    |> put_beta_header(user_opts, credential)
+    |> Headers.put_beta_header(user_opts, credential)
     |> Req.Request.merge_options(
       ReqLLM.Provider.Defaults.finch_option(request) ++
         [model: get_api_model_id(model)] ++ user_opts
@@ -459,7 +445,7 @@ defmodule ReqLLM.Providers.Anthropic do
     body =
       context
       |> build_request_body(model_name, opts)
-      |> shape_subscription_body(request)
+      |> Subscription.shape_subscription_body(request)
 
     request
     |> put_in([Access.key!(:options), :json], ReqLLM.Schema.apply_property_ordering(body))
@@ -511,85 +497,6 @@ defmodule ReqLLM.Providers.Anthropic do
   # Shared Request Building Helpers (used by both Req and Finch paths)
   # ========================================================================
 
-  defp build_request_headers(opts, credential) do
-    [
-      {"content-type", "application/json"}
-      | auth_header_list(credential)
-    ] ++
-      subscription_header_list(credential, opts) ++
-      [{"anthropic-version", get_anthropic_version(opts)}]
-  end
-
-  defp put_auth_headers(request, credential) do
-    Enum.reduce(auth_header_list(credential), request, fn {name, value}, req ->
-      Req.Request.put_header(req, name, value)
-    end)
-  end
-
-  defp put_subscription_headers(request, credential, opts) do
-    Enum.reduce(subscription_header_list(credential, opts), request, fn {name, value}, req ->
-      Req.Request.put_header(req, name, value)
-    end)
-  end
-
-  defp put_subscription_beta_param(request, credential, opts) do
-    if claude_subscription?(credential, opts) do
-      params = put_request_param(request.options[:params], :beta, "true")
-      Req.Request.merge_options(request, params: params)
-    else
-      request
-    end
-  end
-
-  defp put_request_param(nil, key, value), do: [{key, value}]
-
-  defp put_request_param(params, key, value) when is_list(params) do
-    Keyword.put(params, key, value)
-  end
-
-  defp put_request_param(params, key, value) when is_map(params) do
-    Map.put(params, key, value)
-  end
-
-  defp auth_header_list(%{kind: :oauth_access_token, token: token}) do
-    [{"authorization", "Bearer #{token}"}]
-  end
-
-  defp auth_header_list(%{kind: :api_key, token: token, auth_scheme: :bearer}) do
-    [{"authorization", "Bearer #{token}"}]
-  end
-
-  defp auth_header_list(%{kind: :api_key, token: token}) do
-    [{"x-api-key", token}]
-  end
-
-  defp resolve_credential(model, opts) do
-    scheme =
-      get_option(opts, :auth_scheme) ||
-        get_option(get_option(opts, :provider_options, []), :auth_scheme) ||
-        Application.get_env(:req_llm, :anthropic_auth_scheme, :x_api_key)
-
-    if scheme not in [:x_api_key, :bearer] do
-      raise ReqLLM.Error.Invalid.Parameter,
-        parameter: "Anthropic auth_scheme must be :x_api_key or :bearer"
-    end
-
-    model |> ReqLLM.Auth.resolve!(opts) |> Map.put(:auth_scheme, scheme)
-  end
-
-  defp subscription_header_list(credential, opts) do
-    if claude_subscription?(credential, opts) do
-      version = claude_subscription_code_version(opts)
-
-      [
-        {"user-agent", "claude-cli/#{version} (external, cli)"},
-        {"x-app", @claude_subscription_x_app}
-      ]
-    else
-      []
-    end
-  end
-
   defp build_request_body(context, model_name, opts) do
     # Use Anthropic-specific context encoding
     body_data = ReqLLM.Providers.Anthropic.Context.encode_request(context, %{model: model_name})
@@ -610,189 +517,9 @@ defmodule ReqLLM.Providers.Anthropic do
     |> maybe_add_output_format(opts)
   end
 
-  defp shape_subscription_body(body, %Req.Request{} = request) do
-    case Req.Request.get_private(request, :req_llm_claude_subscription?) do
-      true -> do_shape_subscription_body(body, request.options)
-      _ -> body
-    end
-  end
-
-  defp shape_subscription_body(body, {credential, opts}) do
-    if claude_subscription?(credential, opts) do
-      do_shape_subscription_body(body, opts)
-    else
-      body
-    end
-  end
-
-  defp do_shape_subscription_body(body, opts) do
-    system = map_value(body, :system)
-    messages = map_value(body, :messages) || []
-    version = claude_subscription_code_version(opts)
-
-    Map.put(body, :system, subscription_system_blocks(system, messages, version))
-  end
-
-  defp subscription_system_blocks(system, messages, version) do
-    blocks = system_blocks(system)
-    blocks = prepend_subscription_identity(blocks)
-
-    case subscription_billing_header(messages, version) do
-      nil ->
-        blocks
-
-      billing_header ->
-        prepend_subscription_billing_header(blocks, billing_header)
-    end
-  end
-
-  defp system_blocks(nil), do: []
-  defp system_blocks(system) when is_list(system), do: Enum.map(system, &text_block/1)
-  defp system_blocks(system), do: [text_block(system)]
-
-  defp text_block(block) when is_binary(block), do: %{type: "text", text: block}
-
-  defp text_block(block) when is_map(block) do
-    block
-    |> Map.put(:type, "text")
-    |> Map.put(:text, block_text(block))
-  end
-
-  defp text_block(block), do: %{type: "text", text: to_string(block)}
-
-  defp prepend_subscription_identity(blocks) do
-    if Enum.any?(blocks, &(block_text(&1) == @claude_subscription_identity)) do
-      blocks
-    else
-      [%{type: "text", text: @claude_subscription_identity} | blocks]
-    end
-  end
-
-  defp prepend_subscription_billing_header(blocks, billing_header) do
-    if Enum.any?(
-         blocks,
-         &String.contains?(block_text(&1), "x-anthropic-billing-header:")
-       ) do
-      blocks
-    else
-      [%{type: "text", text: billing_header} | blocks]
-    end
-  end
-
-  defp subscription_billing_header(messages, version) when is_list(messages) do
-    case first_subscription_user_text(messages) do
-      "" ->
-        nil
-
-      text ->
-        cch = sha256_prefix(text, 5)
-
-        sampled =
-          Enum.map_join(
-            @claude_subscription_billing_positions,
-            "",
-            &(String.at(text, &1) || "0")
-          )
-
-        suffix =
-          sha256_prefix(
-            @claude_subscription_billing_salt <> sampled <> version,
-            3
-          )
-
-        "x-anthropic-billing-header: cc_version=#{version}.#{suffix}; cc_entrypoint=#{@claude_subscription_entrypoint}; cch=#{cch};"
-    end
-  end
-
-  defp subscription_billing_header(_messages, _version), do: nil
-
-  defp first_subscription_user_text(messages) do
-    messages
-    |> Enum.find(&(subscription_message_role(&1) == "user"))
-    |> subscription_message_text()
-  end
-
-  defp subscription_message_role(message) when is_map(message) do
-    map_value(message, :role)
-  end
-
-  defp subscription_message_role(_message), do: nil
-
-  defp subscription_message_text(nil), do: ""
-
-  defp subscription_message_text(message) when is_map(message) do
-    message
-    |> map_value(:content)
-    |> subscription_content_text()
-  end
-
-  defp subscription_message_text(_message), do: ""
-
-  defp subscription_content_text(content) when is_binary(content), do: content
-
-  defp subscription_content_text(content) when is_list(content) do
-    content
-    |> Enum.find(&(block_type(&1) == "text"))
-    |> block_text()
-  end
-
-  defp subscription_content_text(_content), do: ""
-
-  defp block_type(block) when is_map(block), do: map_value(block, :type)
-  defp block_type(_block), do: nil
-
-  defp block_text(block) when is_map(block), do: map_value(block, :text) || ""
-  defp block_text(_block), do: ""
-
-  defp map_value(map, key) when is_map(map) do
-    Map.get(map, key) || Map.get(map, Atom.to_string(key))
-  end
-
-  defp map_value(_map, _key), do: nil
-
-  defp sha256_prefix(value, length) do
-    :crypto.hash(:sha256, value)
-    |> Base.encode16(case: :lower)
-    |> binary_part(0, length)
-  end
-
   defp build_request_url(opts, credential, path) do
     base_url = get_option(opts, :base_url, base_url())
-    add_subscription_beta_query("#{base_url}#{path}", credential)
-  end
-
-  defp add_subscription_beta_query(url, {credential, opts}) do
-    if claude_subscription?(credential, opts) do
-      uri = URI.parse(url)
-      query = uri.query || ""
-      params = URI.decode_query(query) |> Map.put("beta", "true")
-      %{uri | query: URI.encode_query(params)} |> URI.to_string()
-    else
-      url
-    end
-  end
-
-  defp build_beta_headers(opts, credential) do
-    case beta_features(opts, credential) do
-      [] ->
-        []
-
-      features ->
-        beta_header =
-          features
-          |> Enum.uniq()
-          |> Enum.join(",")
-
-        [{"anthropic-beta", beta_header}]
-    end
-  end
-
-  defp subscription_beta_features(credential, opts) do
-    if claude_subscription?(credential, opts) do
-      @claude_subscription_betas
-    else
-      []
-    end
+    Headers.add_subscription_beta_query("#{base_url}#{path}", credential)
   end
 
   # ========================================================================
@@ -834,12 +561,12 @@ defmodule ReqLLM.Providers.Anthropic do
       base_url = ReqLLM.Provider.Options.effective_base_url(__MODULE__, model, translated_opts)
       translated_opts = Keyword.put(translated_opts, :base_url, base_url)
 
-      credential = resolve_credential(model, translated_opts)
-      headers = build_request_headers(translated_opts, credential)
+      credential = Headers.resolve_credential(model, translated_opts)
+      headers = Headers.build_request_headers(translated_opts, credential)
       streaming_headers = [{"Accept", "text/event-stream"} | headers]
 
       beta_headers =
-        build_beta_headers(Keyword.put(translated_opts, :context, context), credential)
+        Headers.build_beta_headers(Keyword.put(translated_opts, :context, context), credential)
 
       custom_headers =
         ReqLLM.Provider.Utils.extract_custom_headers(translated_opts[:req_http_options])
@@ -858,7 +585,7 @@ defmodule ReqLLM.Providers.Anthropic do
       body =
         context
         |> build_request_body(get_api_model_id(model), translated_opts ++ [stream: true])
-        |> shape_subscription_body({credential, translated_opts})
+        |> Subscription.shape_subscription_body({credential, translated_opts})
 
       url =
         build_request_url(
@@ -921,21 +648,26 @@ defmodule ReqLLM.Providers.Anthropic do
   @impl ReqLLM.Provider
   def translate_options(operation, model, opts) do
     adaptive? = ReqLLM.ModelHelpers.adaptive_thinking_required?(model)
-    drop_sampling? = adaptive? or model_extra(model, [:temperature]) == false
+    drop_sampling? = adaptive? or OptionTranslation.model_extra(model, [:temperature]) == false
 
     translated_opts =
       opts
-      |> translate_stop_parameter()
-      |> translate_reasoning_effort(model, adaptive?)
-      |> normalize_thinking_for_model(model, adaptive?)
-      |> disable_thinking_for_forced_tool_choice(operation)
-      |> remove_model_unsupported_parameters(drop_sampling?)
-      |> remove_conflicting_sampling_params()
-      |> translate_unsupported_parameters()
+      |> OptionTranslation.translate_stop_parameter()
+      |> OptionTranslation.translate_reasoning_effort(model, adaptive?)
+      |> OptionTranslation.normalize_thinking_for_model(model, adaptive?)
+      |> OptionTranslation.disable_thinking_for_forced_tool_choice(operation)
+      |> OptionTranslation.remove_model_unsupported_parameters(drop_sampling?)
+      |> OptionTranslation.remove_conflicting_sampling_params()
+      |> OptionTranslation.translate_unsupported_parameters()
 
     warnings =
-      thinking_off_warnings(opts, model, adaptive?) ++
-        sampling_parameter_warnings(opts, translated_opts, model, drop_sampling?)
+      OptionTranslation.thinking_off_warnings(opts, model, adaptive?) ++
+        OptionTranslation.sampling_parameter_warnings(
+          opts,
+          translated_opts,
+          model,
+          drop_sampling?
+        )
 
     {translated_opts, warnings}
   end
@@ -951,156 +683,10 @@ defmodule ReqLLM.Providers.Anthropic do
 
   # Private implementation functions
 
-  defp get_anthropic_version(user_opts) do
-    Keyword.get(user_opts, :anthropic_version, @default_anthropic_version)
-  end
-
-  defp claude_subscription?(%{kind: :oauth_access_token}, opts) do
-    provider_opts = get_option(opts, :provider_options, []) || []
-
-    get_option(opts, :with_claude_subscription) == true or
-      get_option(provider_opts, :with_claude_subscription) == true
-  end
-
-  defp claude_subscription?(_credential, _opts), do: false
-
-  defp claude_subscription_code_version(opts) do
-    provider_opts = get_option(opts, :provider_options, []) || []
-
-    get_option(opts, :claude_code_version) ||
-      get_option(provider_opts, :claude_code_version) || @claude_subscription_code_version
-  end
-
-  defp put_beta_header(request, user_opts, credential) do
-    case beta_features(user_opts, credential) do
-      [] ->
-        request
-
-      features ->
-        beta_header =
-          features
-          |> Enum.uniq()
-          |> Enum.join(",")
-
-        Req.Request.put_header(request, "anthropic-beta", beta_header)
-    end
-  end
-
-  defp beta_features(opts, credential) do
-    beta_features = manual_beta_features(opts) ++ subscription_beta_features(credential, opts)
-
-    beta_features =
-      if has_tools?(opts) do
-        [@anthropic_beta_tools | beta_features]
-      else
-        beta_features
-      end
-
-    beta_features =
-      if has_legacy_thinking?(opts) do
-        ["interleaved-thinking-2025-05-14" | beta_features]
-      else
-        beta_features
-      end
-
-    beta_features =
-      if has_prompt_caching?(opts) do
-        [@anthropic_beta_prompt_caching | beta_features]
-      else
-        beta_features
-      end
-
-    beta_features =
-      if has_files_api_reference?(opts) do
-        [@anthropic_beta_files_api | beta_features]
-      else
-        beta_features
-      end
-
-    Enum.uniq(beta_features)
-  end
-
-  defp manual_beta_features(opts) do
-    provider_opts = get_option(opts, :provider_options, [])
-
-    [get_option(opts, :anthropic_beta), get_option(provider_opts, :anthropic_beta)]
-    |> Enum.flat_map(&List.wrap/1)
-    |> Enum.reject(&is_nil/1)
-  end
-
-  defp has_tools?(user_opts) do
-    provider_opts = Keyword.get(user_opts, :provider_options, [])
-    tools = Keyword.get(user_opts, :tools, [])
-
-    server_tools? =
-      Enum.any?([:web_search, :web_fetch], fn key ->
-        is_map(get_option(user_opts, key) || get_option(provider_opts, key))
-      end)
-
-    (is_list(tools) and tools != []) or server_tools?
-  end
-
-  defp has_thinking?(user_opts) do
-    thinking = Keyword.get(user_opts, :thinking)
-    reasoning_effort = Keyword.get(user_opts, :reasoning_effort)
-    provider_options = Keyword.get(user_opts, :provider_options, [])
-    provider_reasoning_effort = Keyword.get(provider_options, :reasoning_effort)
-
-    not is_nil(thinking) or not is_nil(reasoning_effort) or not is_nil(provider_reasoning_effort)
-  end
-
-  defp has_legacy_thinking?(user_opts) do
-    provider_options = Keyword.get(user_opts, :provider_options, [])
-
-    case Keyword.get(user_opts, :thinking) || get_option(provider_options, :thinking) do
-      %{type: "adaptive"} -> false
-      %{"type" => "adaptive"} -> false
-      nil -> has_thinking?(user_opts)
-      _ -> true
-    end
-  end
-
   @doc false
   def has_prompt_caching?(opts) do
     get_option(opts, :anthropic_prompt_cache, false) == true
   end
-
-  defp has_files_api_reference?(opts) do
-    opts
-    |> get_option(:context)
-    |> context_has_files_api_reference?()
-  end
-
-  defp context_has_files_api_reference?(%ReqLLM.Context{messages: messages}) do
-    Enum.any?(messages, &message_has_files_api_reference?/1)
-  end
-
-  defp context_has_files_api_reference?(_context), do: false
-
-  defp message_has_files_api_reference?(%ReqLLM.Message{content: content}) do
-    content
-    |> List.wrap()
-    |> Enum.any?(&content_part_has_file_id?/1)
-  end
-
-  defp message_has_files_api_reference?(_message), do: false
-
-  defp content_part_has_file_id?(%ReqLLM.Message.ContentPart{file_id: file_id}) do
-    is_binary(file_id) and file_id != ""
-  end
-
-  defp content_part_has_file_id?(part) when is_map(part) do
-    source = Map.get(part, :source) || Map.get(part, "source")
-
-    file_id =
-      Map.get(part, :file_id) ||
-        Map.get(part, "file_id") ||
-        if(is_map(source), do: Map.get(source, :file_id) || Map.get(source, "file_id"))
-
-    is_binary(file_id) and file_id != ""
-  end
-
-  defp content_part_has_file_id?(_part), do: false
 
   @doc false
   def cache_control_meta(opts) do
@@ -1508,373 +1094,6 @@ defmodule ReqLLM.Providers.Anthropic do
       effort when effort in [:xhigh, :max] -> @reasoning_budget_xhigh
       _ -> @reasoning_budget_medium
     end
-  end
-
-  defp translate_reasoning_effort(opts, model, adaptive?) do
-    {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-    {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
-
-    case reasoning_effort do
-      :none when adaptive? ->
-        case ReqLLM.ModelHelpers.anthropic_thinking_off_type(model) do
-          nil -> opts
-          type -> Keyword.put(opts, :thinking, %{type: type})
-        end
-
-      effort when effort in [:none, nil] ->
-        opts
-
-      effort when effort in [:minimal, :low, :medium, :high, :xhigh, :max, :default] ->
-        put_reasoning_effort(opts, model, effort, reasoning_budget, adaptive?)
-    end
-  end
-
-  defp thinking_off_warnings(opts, model, adaptive?) do
-    explicit_thinking = Keyword.get(opts, :thinking)
-
-    cond do
-      not adaptive? or not thinking_off_unavailable?(model) ->
-        []
-
-      ReqLLM.ModelHelpers.anthropic_thinking_off?(explicit_thinking) ->
-        [
-          "#{model_name(model)} cannot turn thinking off and does not accept thinking type " <>
-            "#{inspect(ReqLLM.MapAccess.get(explicit_thinking, :type))}. " <>
-            "Use a lower reasoning_effort, such as :low, to reduce thinking."
-        ]
-
-      Keyword.get(opts, :reasoning_effort) == :none ->
-        [
-          "#{model_name(model)} cannot turn thinking off, so reasoning_effort: :none was not applied " <>
-            "and the model thinks at its default effort. " <>
-            "Use a lower reasoning_effort, such as :low, to reduce thinking."
-        ]
-
-      true ->
-        []
-    end
-  end
-
-  defp thinking_off_unavailable?(model) do
-    ReqLLM.ModelHelpers.anthropic_thinking_types(model) != [] and
-      is_nil(ReqLLM.ModelHelpers.anthropic_thinking_off_type(model))
-  end
-
-  defp sampling_parameter_warnings(opts, translated_opts, model, drop_sampling?) do
-    Enum.flat_map(@sampling_parameters, fn key ->
-      before = Keyword.get(opts, key)
-      after_translation = Keyword.get(translated_opts, key)
-
-      cond do
-        is_nil(before) ->
-          []
-
-        is_nil(after_translation) ->
-          [sampling_drop_warning(key, translated_opts, model, drop_sampling?)]
-
-        after_translation != before ->
-          [sampling_change_warning(key, before, after_translation)]
-
-        true ->
-          []
-      end
-    end)
-  end
-
-  defp sampling_drop_warning(key, translated_opts, model, drop_sampling?) do
-    cond do
-      drop_sampling? ->
-        "#{model_name(model)} does not accept #{inspect(key)}, so it was dropped from the request."
-
-      thinking_on?(Keyword.get(translated_opts, :thinking)) ->
-        "#{inspect(key)} is not compatible with extended thinking on #{model_name(model)}, " <>
-          "so it was dropped from the request."
-
-      key == :top_p ->
-        ":top_p was dropped because :temperature is also set, and #{model_name(model)} " <>
-          "accepts only one of them."
-
-      true ->
-        "#{inspect(key)} was dropped from the request to #{model_name(model)}."
-    end
-  end
-
-  defp sampling_change_warning(key, before, after_translation) do
-    "#{inspect(key)} was changed from #{inspect(before)} to #{inspect(after_translation)} " <>
-      "because extended thinking requires it."
-  end
-
-  defp thinking_on?(thinking) when is_map(thinking),
-    do: not ReqLLM.ModelHelpers.anthropic_thinking_off?(thinking)
-
-  defp thinking_on?(_thinking), do: false
-
-  defp model_name(%LLMDB.Model{} = model), do: model.provider_model_id || model.id || "This model"
-  defp model_name(_model), do: "This model"
-
-  defp put_reasoning_effort(opts, model, effort, _budget, true) do
-    opts
-    |> Keyword.put(:thinking, %{type: "adaptive", display: "summarized"})
-    |> put_output_effort(adaptive_effort(effort, model))
-    |> remove_adaptive_thinking_sampling_params()
-  end
-
-  defp put_reasoning_effort(opts, _model, :default, _budget, false) do
-    opts
-    |> Keyword.put(:thinking, %{type: "enabled"})
-    |> adjust_top_p_for_thinking()
-  end
-
-  defp put_reasoning_effort(opts, _model, effort, reasoning_budget, false) do
-    budget = reasoning_budget || map_reasoning_effort_to_budget(effort)
-
-    opts
-    |> Keyword.put(:thinking, %{type: "enabled", budget_tokens: budget})
-    |> adjust_max_tokens_for_thinking(budget)
-    |> adjust_top_p_for_thinking()
-  end
-
-  defp normalize_thinking_for_model(opts, model, adaptive?) do
-    if adaptive? do
-      case Keyword.get(opts, :thinking) do
-        %{type: "enabled"} = thinking ->
-          opts
-          |> Keyword.put(:thinking, %{type: "adaptive", display: "summarized"})
-          |> put_output_effort(effort_from_thinking(thinking, model))
-          |> remove_adaptive_thinking_sampling_params()
-
-        %{"type" => "enabled"} = thinking ->
-          opts
-          |> Keyword.put(:thinking, %{type: "adaptive", display: "summarized"})
-          |> put_output_effort(effort_from_thinking(thinking, model))
-          |> remove_adaptive_thinking_sampling_params()
-
-        %{type: "adaptive"} = thinking ->
-          opts
-          |> Keyword.put(:thinking, put_default_adaptive_thinking_display(thinking))
-          |> remove_adaptive_thinking_sampling_params()
-
-        %{"type" => "adaptive"} = thinking ->
-          opts
-          |> Keyword.put(:thinking, put_default_adaptive_thinking_display(thinking))
-          |> remove_adaptive_thinking_sampling_params()
-
-        thinking ->
-          normalize_thinking_off(opts, thinking, model)
-      end
-    else
-      opts
-    end
-  end
-
-  defp normalize_thinking_off(opts, thinking, model) do
-    with true <- ReqLLM.ModelHelpers.anthropic_thinking_off?(thinking),
-         type when is_binary(type) <- ReqLLM.ModelHelpers.anthropic_thinking_off_type(model) do
-      Keyword.put(opts, :thinking, %{type: type})
-    else
-      _ -> opts
-    end
-  end
-
-  defp put_default_adaptive_thinking_display(%{display: _} = thinking), do: thinking
-  defp put_default_adaptive_thinking_display(%{"display" => _} = thinking), do: thinking
-
-  defp put_default_adaptive_thinking_display(%{"type" => _} = thinking),
-    do: Map.put(thinking, "display", "summarized")
-
-  defp put_default_adaptive_thinking_display(thinking),
-    do: Map.put(thinking, :display, "summarized")
-
-  defp put_output_effort(opts, effort) do
-    Keyword.update(opts, :output_config, %{effort: effort}, fn
-      config when is_map(config) -> Map.put(config, :effort, effort)
-      config when is_list(config) -> Keyword.put(config, :effort, effort)
-      _ -> %{effort: effort}
-    end)
-  end
-
-  defp effort_from_thinking(thinking, model) do
-    thinking
-    |> get_option(:budget_tokens)
-    |> budget_to_effort(model)
-  end
-
-  defp budget_to_effort(nil, model), do: adaptive_effort(:default, model)
-  defp budget_to_effort(budget, _model) when budget >= @reasoning_budget_xhigh, do: "max"
-  defp budget_to_effort(budget, _model) when budget >= @reasoning_budget_high, do: "high"
-  defp budget_to_effort(budget, _model) when budget >= @reasoning_budget_medium, do: "medium"
-  defp budget_to_effort(_budget, _model), do: "low"
-
-  defp adaptive_effort(:minimal, _model), do: "low"
-  defp adaptive_effort(:low, _model), do: "low"
-  defp adaptive_effort(:medium, _model), do: "medium"
-  defp adaptive_effort(:high, _model), do: "high"
-
-  defp adaptive_effort(:xhigh, model) do
-    cond do
-      effort_supported?(model, :xhigh) -> "xhigh"
-      effort_supported?(model, :max) -> "max"
-      true -> "high"
-    end
-  end
-
-  defp adaptive_effort(:max, model) do
-    cond do
-      effort_supported?(model, :max) -> "max"
-      effort_supported?(model, :xhigh) -> "xhigh"
-      true -> "high"
-    end
-  end
-
-  defp adaptive_effort(:default, _model), do: "medium"
-
-  defp effort_supported?(%LLMDB.Model{} = model, effort) do
-    model_capability(model, [:reasoning, :effort, :values])
-    |> normalized_effort_values()
-    |> Enum.member?(Atom.to_string(effort)) or
-      model_extra(model, [:provider_capabilities, :effort, effort, :supported]) == true or
-      model_extra(model, [:capabilities, :effort, effort, :supported]) == true
-  end
-
-  defp effort_supported?(_model, _effort), do: false
-
-  defp normalized_effort_values(values) when is_list(values) do
-    Enum.map(values, fn
-      value when is_atom(value) -> Atom.to_string(value)
-      value when is_binary(value) -> value
-      _ -> nil
-    end)
-  end
-
-  defp normalized_effort_values(_values), do: []
-
-  defp remove_model_unsupported_parameters(opts, true),
-    do: Keyword.drop(opts, [:temperature, :top_p, :top_k, :anthropic_top_k])
-
-  defp remove_model_unsupported_parameters(opts, false), do: opts
-
-  defp model_capability(%LLMDB.Model{capabilities: capabilities}, path),
-    do: get_nested(capabilities, path)
-
-  defp model_extra(%LLMDB.Model{extra: extra}, path), do: get_nested(extra, path)
-  defp model_extra(_, _path), do: nil
-
-  defp get_nested(value, []), do: value
-
-  defp get_nested(value, [key | rest]) when is_map(value) do
-    cond do
-      Map.has_key?(value, key) -> get_nested(Map.get(value, key), rest)
-      Map.has_key?(value, to_string(key)) -> get_nested(Map.get(value, to_string(key)), rest)
-      true -> nil
-    end
-  end
-
-  defp get_nested(_value, _path), do: nil
-
-  defp adjust_max_tokens_for_thinking(opts, budget_tokens) do
-    max_tokens = Keyword.get(opts, :max_tokens)
-
-    cond do
-      is_nil(max_tokens) ->
-        opts
-
-      max_tokens <= budget_tokens ->
-        Keyword.put(opts, :max_tokens, budget_tokens + 201)
-
-      true ->
-        opts
-    end
-  end
-
-  defp disable_thinking_for_forced_tool_choice(opts, operation) do
-    thinking = Keyword.get(opts, :thinking)
-    tool_choice = Keyword.get(opts, :tool_choice)
-
-    cond do
-      is_nil(thinking) ->
-        opts
-
-      ReqLLM.ModelHelpers.anthropic_thinking_off?(thinking) ->
-        opts
-
-      operation == :object and match?(%{type: "tool"}, tool_choice) ->
-        opts
-        |> Keyword.delete(:thinking)
-        |> Keyword.delete(:output_config)
-
-      match?(%{type: "tool"}, tool_choice) ->
-        opts
-        |> Keyword.delete(:thinking)
-        |> Keyword.delete(:output_config)
-
-      match?(%{type: "any"}, tool_choice) ->
-        Keyword.put(opts, :tool_choice, %{type: "auto"})
-
-      true ->
-        opts
-    end
-  end
-
-  defp adjust_top_p_for_thinking(opts) do
-    opts
-    |> adjust_parameter(:top_p, fn
-      nil -> nil
-      top_p when top_p < 0.95 -> 0.95
-      top_p when top_p > 1.0 -> 1.0
-      top_p -> top_p
-    end)
-    |> Keyword.delete(:temperature)
-    |> Keyword.delete(:top_k)
-    |> Keyword.delete(:anthropic_top_k)
-  end
-
-  defp remove_adaptive_thinking_sampling_params(opts) do
-    opts
-    |> Keyword.delete(:temperature)
-    |> Keyword.delete(:top_p)
-    |> Keyword.delete(:top_k)
-    |> Keyword.delete(:anthropic_top_k)
-  end
-
-  defp adjust_parameter(opts, key, fun) do
-    case Keyword.get(opts, key) do
-      nil ->
-        opts
-
-      value ->
-        case fun.(value) do
-          nil -> opts
-          new_value -> Keyword.put(opts, key, new_value)
-        end
-    end
-  end
-
-  defp remove_conflicting_sampling_params(opts) do
-    has_temperature = Keyword.has_key?(opts, :temperature)
-    has_top_p = Keyword.has_key?(opts, :top_p)
-
-    if has_temperature and has_top_p do
-      Keyword.delete(opts, :top_p)
-    else
-      opts
-    end
-  end
-
-  defp translate_stop_parameter(opts) do
-    case Keyword.get(opts, :stop) do
-      nil ->
-        opts
-
-      stop when is_binary(stop) ->
-        opts |> Keyword.delete(:stop) |> Keyword.put(:stop_sequences, [stop])
-
-      stop when is_list(stop) ->
-        opts |> Keyword.delete(:stop) |> Keyword.put(:stop_sequences, stop)
-    end
-  end
-
-  defp translate_unsupported_parameters(opts) do
-    Enum.reduce(@unsupported_parameters, opts, fn key, acc -> Keyword.delete(acc, key) end)
   end
 
   defp decode_success_response(req, resp) do
