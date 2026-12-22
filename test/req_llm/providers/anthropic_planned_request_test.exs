@@ -101,6 +101,37 @@ defmodule ReqLLM.Providers.AnthropicPlannedRequestTest do
     assert comparable(delegated) == comparable(v1)
   end
 
+  test "generate_text hands its plan to Anthropic without building a second plan" do
+    Req.Test.stub(__MODULE__, &stub_message/1)
+
+    calls =
+      traced_calls(
+        [
+          {RequestPlan, :build, 3},
+          {RequestPlan, :build_resolved, 3},
+          {Anthropic, :prepare_planned_request, 2},
+          {Anthropic, :prepare_request, 4}
+        ],
+        fn ->
+          assert {:ok, response} =
+                   ReqLLM.generate_text("anthropic:claude-sonnet-4-5", "Hello",
+                     api_key: "test-key",
+                     req_http_options: [plug: {Req.Test, __MODULE__}]
+                   )
+
+          assert ReqLLM.Response.text(response) == "Hi there"
+        end
+      )
+
+    assert [[%RequestPlan{operation: :chat, provider_module: Anthropic}, _input]] =
+             calls_to(calls, Anthropic, :prepare_planned_request)
+
+    assert calls_to(calls, Anthropic, :prepare_request) == []
+    assert calls_to(calls, RequestPlan, :build) == []
+    assert [[_plan, _model, _opts]] = calls_to(calls, RequestPlan, :build_resolved)
+    assert_received {:wire, %{"messages" => [%{"role" => "user"}]}}
+  end
+
   describe "a provider registered as :anthropic" do
     setup do
       on_exit(fn -> ReqLLM.Providers.register(Anthropic) end)
@@ -132,6 +163,59 @@ defmodule ReqLLM.Providers.AnthropicPlannedRequestTest do
 
       assert planned == v1
       assert {:error, %ReqLLM.Error.Invalid.Parameter{}} = planned
+    end
+  end
+
+  defp stub_message(conn) do
+    {:ok, raw, conn} = Plug.Conn.read_body(conn)
+    send(self(), {:wire, Jason.decode!(raw)})
+
+    Req.Test.json(conn, %{
+      "id" => "msg_1",
+      "type" => "message",
+      "role" => "assistant",
+      "model" => "claude-sonnet-4-5",
+      "content" => [%{"type" => "text", "text" => "Hi there"}],
+      "stop_reason" => "end_turn",
+      "usage" => %{"input_tokens" => 5, "output_tokens" => 3}
+    })
+  end
+
+  defp traced_calls(mfas, fun) do
+    tracer = spawn_link(fn -> collect_calls([]) end)
+    Enum.each(mfas, &:erlang.trace_pattern(&1, true, [:local]))
+    :erlang.trace(self(), true, [:call, {:tracer, tracer}])
+
+    try do
+      fun.()
+      ref = :erlang.trace_delivered(self())
+
+      receive do
+        {:trace_delivered, _pid, ^ref} -> :ok
+      end
+
+      send(tracer, {:dump, self()})
+
+      receive do
+        {:calls, calls} -> calls
+      end
+    after
+      :erlang.trace(self(), false, [:call])
+      Enum.each(mfas, &:erlang.trace_pattern(&1, false, [:local]))
+    end
+  end
+
+  defp calls_to(calls, module, function) do
+    for {^module, ^function, args} <- calls, do: args
+  end
+
+  defp collect_calls(acc) do
+    receive do
+      {:trace, _pid, :call, {module, function, args}} ->
+        collect_calls([{module, function, args} | acc])
+
+      {:dump, from} ->
+        send(from, {:calls, Enum.reverse(acc)})
     end
   end
 
