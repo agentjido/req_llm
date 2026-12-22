@@ -1,7 +1,7 @@
 defmodule ReqLLM.ModelOperation do
   @moduledoc false
 
-  @operations ~w(text embedding image speech transcription rerank ocr video evaluate all)a
+  @operations ReqLLM.OperationDefinition.categories()
   @image_providers ~w(openai google xai minimax azure)a
   @speech_providers ~w(openai elevenlabs stepfun stepfun_ai)a
   @transcription_providers ~w(openai groq elevenlabs openrouter stepfun stepfun_ai)a

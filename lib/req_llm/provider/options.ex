@@ -508,18 +508,19 @@ defmodule ReqLLM.Provider.Options do
     error -> {:error, error}
   end
 
-  defp base_schema_for_operation(:image), do: ReqLLM.Images.schema()
-  defp base_schema_for_operation(:video), do: ReqLLM.Video.schema()
+  defp base_schema_for_operation(operation) do
+    case ReqLLM.OperationDefinition.provider_options(operation) do
+      :generation ->
+        @generation_options_schema
 
-  defp base_schema_for_operation(:embedding) do
-    embedding_schema = ReqLLM.Embedding.schema()
-    embedding_keys = Keyword.delete(embedding_schema.schema, :return_usage)
-    NimbleOptions.new!(embedding_keys)
+      {options, []} ->
+        ReqLLM.OperationDefinition.Schemas.fetch(options)
+
+      {options, dropped} ->
+        %NimbleOptions{schema: fields} = ReqLLM.OperationDefinition.Schemas.fetch(options)
+        NimbleOptions.new!(Keyword.drop(fields, dropped))
+    end
   end
-
-  defp base_schema_for_operation(:rerank), do: ReqLLM.Rerank.schema()
-
-  defp base_schema_for_operation(_operation), do: @generation_options_schema
 
   @doc """
   Extracts provider-specific options from a mixed options list.
