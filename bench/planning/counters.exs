@@ -56,6 +56,36 @@
   ],
   successors: [
     %{
+      group: :route_selection,
+      mfa: {ReqLLM.RequestPlan, :build_resolved, 3},
+      replaces: [{ReqLLM.RequestPlan, :build, 3}],
+      pr: "#1396"
+    },
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Provider.Adapter, :prepare_planned, 2},
+      replaces: [{ReqLLM.Provider.Adapter, :prepare_request, 5}],
+      pr: "#1396"
+    },
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Providers.OpenAI, :prepare_planned_request, 2},
+      replaces: [{ReqLLM.Providers.OpenAI, :prepare_request, 4}],
+      pr: "#1396"
+    },
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Provider.Adapter, :attach_planned_stream, 4},
+      replaces: [{ReqLLM.Provider.Adapter, :attach_stream, 5}],
+      pr: "#1400"
+    },
+    %{
+      group: :preparation,
+      mfa: {ReqLLM.Providers.OpenAI, :attach_planned_stream, 4},
+      replaces: [{ReqLLM.Providers.OpenAI, :attach_stream, 4}],
+      pr: "#1400"
+    },
+    %{
       group: :model_resolution,
       mfa: {ReqLLM.ModelResolution, :resolve, 1},
       replaces: [{ReqLLM, :model, 1}],
@@ -87,12 +117,21 @@
       {ReqLLM.RequestPlan, :from_resolved, 5},
       {ReqLLM.RequestPlan, :from_stream, 4}
     ],
-    provider_prepare: [{ReqLLM.Provider.Adapter, :prepare_request, 5}],
+    provider_prepare: [
+      {ReqLLM.Provider.Adapter, :prepare_request, 5},
+      {ReqLLM.Provider.Adapter, :prepare_planned, 2}
+    ],
     stream_start: [{ReqLLM.Streaming, :start_planned_stream, 2}],
-    provider_attach: [{ReqLLM.Provider.Adapter, :attach_stream, 5}],
+    provider_attach: [
+      {ReqLLM.Provider.Adapter, :attach_stream, 5},
+      {ReqLLM.Provider.Adapter, :attach_planned_stream, 4}
+    ],
     prepared: %{
       buffered: [{ReqLLM.Runtime, :prepare, 2}],
-      streamed: [{ReqLLM.Provider.Adapter, :attach_stream, 5}]
+      streamed: [
+        {ReqLLM.Provider.Adapter, :attach_stream, 5},
+        {ReqLLM.Provider.Adapter, :attach_planned_stream, 4}
+      ]
     }
   }
 }
