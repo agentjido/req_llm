@@ -50,8 +50,12 @@ defmodule Mix.Tasks.Test.Livebooks do
     if livebooks == [] do
       Mix.shell().info("No livebooks found in #{path}")
       :ok
+    else
+      test_livebooks(livebooks, verbose, execute?)
     end
+  end
 
+  defp test_livebooks(livebooks, verbose, execute?) do
     Mix.shell().info("Testing #{length(livebooks)} livebook(s)...\n")
 
     results =
