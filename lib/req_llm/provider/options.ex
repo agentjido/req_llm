@@ -57,6 +57,8 @@ defmodule ReqLLM.Provider.Options do
   ```
   """
 
+  alias ReqLLM.Provider.Options.Precedence
+
   # Core generation options - only truly universal parameters
   @generation_options_schema NimbleOptions.new!(
                                # Basic sampling (supported by virtually all providers)
@@ -375,20 +377,20 @@ defmodule ReqLLM.Provider.Options do
     {internal_opts, user_opts} = Keyword.split(opts, @internal_keys)
 
     {user_opts, namespace_warnings} =
-      ReqLLM.Provider.Options.Namespace.normalize!(provider_mod, operation, model, user_opts)
+      Precedence.resolve!(provider_mod, operation, model, user_opts)
 
-    user_opts = normalize_flat_provider_options!(provider_mod, user_opts)
-    user_opts = handle_stream_alias(user_opts)
     user_opts = normalize_legacy_options(user_opts)
 
     # Extract model options (e.g. max_tokens) if present
     user_opts = maybe_extract_model_options(provider_mod, operation, model, user_opts)
 
+    provider_schema = provider_schema(provider_mod)
+
     # Check for key collisions before schema validation
-    check_provider_key_collisions!(provider_mod, user_opts)
+    check_provider_key_collisions!(provider_mod, provider_schema)
 
     # Auto-hoist provider-specific top-level options into :provider_options
-    user_opts = auto_hoist_provider_options(provider_mod, operation, user_opts)
+    user_opts = auto_hoist_provider_options(provider_schema, operation, user_opts)
 
     reasoning_advisory_options = flatten_options_for_advisories(user_opts)
 
@@ -400,11 +402,13 @@ defmodule ReqLLM.Provider.Options do
     {user_opts, prevalidation_warnings} =
       apply_pre_validation(provider_mod, operation, model, user_opts)
 
-    schema = compose_schema_internal(base_schema_for_operation(operation), provider_mod)
+    schema =
+      compose_schema_internal(base_schema_for_operation(operation), provider_schema(provider_mod))
+
     validated_opts = NimbleOptions.validate!(user_opts, schema)
 
     {provider_options, standard_opts} = Keyword.pop(validated_opts, :provider_options, [])
-    flattened_for_translation = Keyword.merge(standard_opts, provider_options)
+    flattened_for_translation = Precedence.merge(standard_opts, provider_options)
 
     {translated_opts, translation_warnings, translation_replaced_warnings?} =
       apply_translation(provider_mod, operation, model, flattened_for_translation)
@@ -502,11 +506,8 @@ defmodule ReqLLM.Provider.Options do
   @doc false
   @spec normalize_flat_provider_options(module(), keyword()) ::
           {:ok, keyword()} | {:error, Exception.t()}
-  def normalize_flat_provider_options(provider_mod, opts) do
-    {:ok, normalize_flat_provider_options!(provider_mod, opts)}
-  rescue
-    error -> {:error, error}
-  end
+  def normalize_flat_provider_options(provider_mod, opts),
+    do: Precedence.normalize_flat(provider_mod, opts)
 
   defp base_schema_for_operation(operation) do
     case ReqLLM.OperationDefinition.provider_options(operation) do
@@ -534,7 +535,7 @@ defmodule ReqLLM.Provider.Options do
       {[temperature: 0.7, max_tokens: 100], [custom_param: "value"]}
   """
   def extract_provider_options(opts) do
-    opts_with_aliases = handle_stream_alias(opts)
+    opts_with_aliases = Precedence.stream_alias(opts)
     known_keys = all_generation_keys() |> Enum.reject(&(&1 == :provider_options))
     {standard, custom} = Keyword.split(opts_with_aliases, known_keys)
     {standard, custom}
@@ -617,7 +618,7 @@ defmodule ReqLLM.Provider.Options do
       1000
   """
   def merge_with_defaults(opts, defaults) do
-    Keyword.merge(defaults, opts)
+    Precedence.merge(defaults, opts)
   end
 
   @doc """
@@ -642,7 +643,7 @@ defmodule ReqLLM.Provider.Options do
       )
   """
   def compose_schema(base_schema, provider_mod) do
-    compose_schema_internal(base_schema, provider_mod)
+    compose_schema_internal(base_schema, provider_schema(provider_mod))
   end
 
   @doc """
@@ -726,63 +727,6 @@ defmodule ReqLLM.Provider.Options do
     |> ReqLLM.Provider.Reasoning.normalize_options()
     |> normalize_req_http_options()
     |> normalize_tools()
-  end
-
-  defp normalize_flat_provider_options!(provider_mod, opts) do
-    case Keyword.fetch(opts, :provider_options) do
-      {:ok, provider_options} when is_map(provider_options) ->
-        normalized = normalize_provider_option_map!(provider_mod, provider_options)
-        Keyword.put(opts, :provider_options, normalized)
-
-      _other ->
-        opts
-    end
-  end
-
-  defp normalize_provider_option_map!(provider_mod, provider_options) do
-    schema_keys =
-      if function_exported?(provider_mod, :provider_schema, 0) do
-        provider_mod.provider_schema().schema |> Keyword.keys()
-      else
-        []
-      end
-
-    schema_names = Map.new(schema_keys, &{Atom.to_string(&1), &1})
-
-    provider_options
-    |> Enum.map(fn
-      {key, value} when is_atom(key) ->
-        {key, value}
-
-      {key, value} when is_binary(key) ->
-        case Map.fetch(schema_names, key) do
-          {:ok, normalized_key} ->
-            {normalized_key, value}
-
-          :error ->
-            raise ReqLLM.Error.Invalid.Parameter.exception(
-                    parameter: "unknown string provider option name"
-                  )
-        end
-
-      {_key, _value} ->
-        raise ReqLLM.Error.Invalid.Parameter.exception(
-                parameter: "invalid provider option key; expected an atom or string"
-              )
-    end)
-    |> reject_normalized_map_collisions!()
-  end
-
-  defp reject_normalized_map_collisions!(provider_options) do
-    keys = Keyword.keys(provider_options)
-
-    if length(keys) == MapSet.size(MapSet.new(keys)) do
-      provider_options
-    else
-      raise ReqLLM.Error.Invalid.Parameter.exception(
-              parameter: "provider_options map contains duplicate atom/string option names"
-            )
-    end
   end
 
   defp maybe_extract_model_options(_provider_mod, :image, _model, opts), do: opts
@@ -872,29 +816,25 @@ defmodule ReqLLM.Provider.Options do
     end
   end
 
-  defp handle_stream_alias(opts) do
-    case Keyword.pop(opts, :stream?) do
-      {nil, rest} -> rest
-      {value, rest} -> Keyword.put(rest, :stream, value)
+  defp provider_schema(provider_mod) do
+    if function_exported?(provider_mod, :provider_schema, 0) do
+      provider_mod.provider_schema()
     end
   end
 
-  defp auto_hoist_provider_options(provider_mod, operation, opts) do
-    if function_exported?(provider_mod, :provider_schema, 0) do
-      provider_schema = provider_mod.provider_schema()
-      provider_keys = Keyword.keys(provider_schema.schema) -- hoist_protected_keys(operation)
+  defp auto_hoist_provider_options(nil, _operation, opts), do: opts
 
-      {provider_specific, rest} = Keyword.split(opts, provider_keys)
+  defp auto_hoist_provider_options(provider_schema, operation, opts) do
+    provider_keys = Keyword.keys(provider_schema.schema) -- hoist_protected_keys(operation)
 
-      if provider_specific == [] do
-        opts
-      else
-        existing_provider_opts = Keyword.get(rest, :provider_options, [])
-        merged_provider_opts = Keyword.merge(provider_specific, existing_provider_opts)
-        Keyword.put(rest, :provider_options, merged_provider_opts)
-      end
-    else
+    {provider_specific, rest} = Keyword.split(opts, provider_keys)
+
+    if provider_specific == [] do
       opts
+    else
+      existing_provider_opts = Keyword.get(rest, :provider_options, [])
+      merged_provider_opts = Precedence.merge(provider_specific, existing_provider_opts)
+      Keyword.put(rest, :provider_options, merged_provider_opts)
     end
   end
 
@@ -904,30 +844,26 @@ defmodule ReqLLM.Provider.Options do
   defp hoist_protected_keys(:image), do: Keyword.keys(ReqLLM.Images.schema().schema)
   defp hoist_protected_keys(_operation), do: []
 
-  defp compose_schema_internal(base_schema, provider_mod) do
-    if function_exported?(provider_mod, :provider_schema, 0) do
-      provider_schema = provider_mod.provider_schema()
+  defp compose_schema_internal(base_schema, nil), do: base_schema
 
-      updated_keys =
-        Keyword.update!(base_schema.schema, :provider_options, fn opt ->
-          Keyword.merge(opt,
-            type: :keyword_list,
-            keys: provider_schema.schema,
-            default: []
-          )
-        end)
+  defp compose_schema_internal(base_schema, provider_schema) do
+    updated_keys =
+      Keyword.update!(base_schema.schema, :provider_options, fn opt ->
+        Keyword.merge(opt,
+          type: :keyword_list,
+          keys: provider_schema.schema,
+          default: []
+        )
+      end)
 
-      NimbleOptions.new!(updated_keys)
-    else
-      base_schema
-    end
+    NimbleOptions.new!(updated_keys)
   end
 
   defp flatten_options_for_advisories(opts) do
     case Keyword.pop(opts, :provider_options, []) do
       {provider_options, standard_options} when is_list(provider_options) ->
         if Keyword.keyword?(provider_options),
-          do: Keyword.merge(standard_options, provider_options),
+          do: Precedence.merge(standard_options, provider_options),
           else: standard_options
 
       {_provider_options, standard_options} ->
@@ -1020,24 +956,23 @@ defmodule ReqLLM.Provider.Options do
     end
   end
 
-  defp check_provider_key_collisions!(provider_mod, _opts) do
-    if function_exported?(provider_mod, :provider_schema, 0) do
-      provider_schema = provider_mod.provider_schema()
-      provider_keys = Keyword.keys(provider_schema.schema)
-      core_keys = all_generation_keys() |> Enum.reject(&(&1 == :provider_options))
+  defp check_provider_key_collisions!(_provider_mod, nil), do: :ok
 
-      collisions = MapSet.intersection(MapSet.new(provider_keys), MapSet.new(core_keys))
+  defp check_provider_key_collisions!(provider_mod, provider_schema) do
+    provider_keys = Keyword.keys(provider_schema.schema)
+    core_keys = all_generation_keys() |> Enum.reject(&(&1 == :provider_options))
 
-      if !Enum.empty?(collisions) do
-        collision_list = collisions |> Enum.sort() |> Enum.join(", ")
+    collisions = MapSet.intersection(MapSet.new(provider_keys), MapSet.new(core_keys))
 
-        raise ReqLLM.Error.Invalid.Parameter.exception(
-                parameter:
-                  "Provider #{provider_mod.provider_id()} defines options that shadow core generation options: #{collision_list}. " <>
-                    "Provider-specific options must not conflict with core ReqLLM generation options. " <>
-                    "Please rename these provider options or move them to a different namespace."
-              )
-      end
+    if !Enum.empty?(collisions) do
+      collision_list = collisions |> Enum.sort() |> Enum.join(", ")
+
+      raise ReqLLM.Error.Invalid.Parameter.exception(
+              parameter:
+                "Provider #{provider_mod.provider_id()} defines options that shadow core generation options: #{collision_list}. " <>
+                  "Provider-specific options must not conflict with core ReqLLM generation options. " <>
+                  "Please rename these provider options or move them to a different namespace."
+            )
     end
   end
 

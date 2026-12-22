@@ -4,6 +4,7 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
   alias ReqLLM.Providers.Anthropic
   alias ReqLLM.RequestPlan
   alias ReqLLM.Runtime
+  alias ReqLLM.Test.CallTrace
 
   @schema [
     name: [type: :string, required: true, doc: "Name"],
@@ -179,7 +180,7 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
           {RequestPlan, :build, 3},
           {RequestPlan, :build_resolved, 3},
           {ReqLLM.ModelResolution, :resolve, 1},
-          {ReqLLM.Provider.Options, :normalize_flat_provider_options, 2},
+          {ReqLLM.Provider.Options.Precedence, :normalize_flat, 3},
           {ReqLLM.Provider.Options, :process, 4}
         ],
         fn ->
@@ -196,7 +197,7 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
     assert calls_to(calls, RequestPlan, :build) == []
     assert calls_to(calls, ReqLLM.ModelResolution, :resolve) |> length() == 3
 
-    assert calls_to(calls, ReqLLM.Provider.Options, :normalize_flat_provider_options) |> length() ==
+    assert calls_to(calls, ReqLLM.Provider.Options.Precedence, :normalize_flat) |> length() ==
              2
 
     assert [[_plan, _model, confirmed_opts]] = calls_to(calls, RequestPlan, :build_resolved)
@@ -343,45 +344,11 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
     })
   end
 
-  defp traced_calls(mfas, fun), do: elem(traced_calls_with_result(mfas, fun), 1)
+  defp traced_calls(mfas, fun), do: elem(CallTrace.calls(mfas, fun), 1)
 
-  defp traced_calls_with_result(mfas, fun) do
-    tracer = spawn_link(fn -> collect_calls([]) end)
-    Enum.each(mfas, &:erlang.trace_pattern(&1, true, [:local]))
-    :erlang.trace(self(), true, [:call, {:tracer, tracer}])
+  defp traced_calls_with_result(mfas, fun), do: CallTrace.calls(mfas, fun)
 
-    try do
-      result = fun.()
-      ref = :erlang.trace_delivered(self())
-
-      receive do
-        {:trace_delivered, _pid, ^ref} -> :ok
-      end
-
-      send(tracer, {:dump, self()})
-
-      receive do
-        {:calls, calls} -> {result, calls}
-      end
-    after
-      :erlang.trace(self(), false, [:call])
-      Enum.each(mfas, &:erlang.trace_pattern(&1, false, [:local]))
-    end
-  end
-
-  defp calls_to(calls, module, function) do
-    for {^module, ^function, args} <- calls, do: args
-  end
-
-  defp collect_calls(acc) do
-    receive do
-      {:trace, _pid, :call, {module, function, args}} ->
-        collect_calls([{module, function, args} | acc])
-
-      {:dump, from} ->
-        send(from, {:calls, Enum.reverse(acc)})
-    end
-  end
+  defp calls_to(calls, module, function), do: CallTrace.calls_to(calls, module, function)
 
   defp outcome(fun) do
     comparable_result(fun.())
