@@ -307,7 +307,7 @@ defmodule ReqLLM do
   def model!(model_spec) do
     case model(model_spec) do
       {:ok, model} -> model
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 
@@ -361,7 +361,8 @@ defmodule ReqLLM do
 
   ## Options
 
-    * `:scope` - Restrict results to a specific provider, or use `:all` (default)
+    * `:scope` - Use a provider atom or string, such as `:openai` or `"openai"`.
+      The default is `:all`. An unknown provider returns an empty list.
     * `:prefer` - Preferred provider ordering, forwarded to `LLMDB.Query.candidates/1`
     * `:require` - Required capability filters, forwarded to `LLMDB.Query.candidates/1`
     * `:forbid` - Forbidden capability filters, forwarded to `LLMDB.Query.candidates/1`
@@ -682,7 +683,7 @@ defmodule ReqLLM do
   def generate_image!(model_spec, prompt_or_messages, opts \\ []) do
     case generate_image(model_spec, prompt_or_messages, opts) do
       {:ok, response} -> response
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 

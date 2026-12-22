@@ -278,16 +278,13 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1 do
 
   defp minimax_error?(_body), do: :ok
 
-  defp http_error_reason(body) do
-    case get_in(body, ["base_resp", "status_code"]) do
-      code when is_integer(code) and code != 0 ->
-        status_msg = get_in(body, ["base_resp", "status_msg"]) || "request failed"
-        "MiniMax error #{code}: #{status_msg}"
-
-      _ ->
-        "MiniMax Video API error"
-    end
+  defp http_error_reason(%{"base_resp" => %{"status_code" => code} = error})
+       when is_integer(code) and code != 0 do
+    status_msg = error["status_msg"] || "request failed"
+    "MiniMax error #{code}: #{status_msg}"
   end
+
+  defp http_error_reason(_body), do: "MiniMax Video API error"
 
   defp malformed_response(req, resp, body, detail) do
     error =

@@ -151,7 +151,7 @@ defmodule ReqLLM.OCR do
   def ocr!(model_spec, document_binary, opts \\ []) do
     case ocr(model_spec, document_binary, opts) do
       {:ok, result} -> result
-      {:error, error} -> raise error
+      {:error, error} -> ReqLLM.Error.raise!(error)
     end
   end
 
@@ -195,7 +195,7 @@ defmodule ReqLLM.OCR do
   def ocr_file!(model_spec, path, opts \\ []) do
     case ocr_file(model_spec, path, opts) do
       {:ok, result} -> result
-      {:error, error} when is_exception(error) -> raise error
+      {:error, error} when is_exception(error) or is_atom(error) -> ReqLLM.Error.raise!(error)
       {:error, reason} -> raise "OCR failed: #{inspect(reason)}"
     end
   end

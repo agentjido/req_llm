@@ -356,6 +356,27 @@ defmodule ReqLLM.Error do
     end
   end
 
+  @doc false
+  @spec raise!(term()) :: no_return()
+  def raise!(reason) when is_exception(reason) or is_binary(reason), do: raise(reason)
+
+  def raise!(:unknown_provider) do
+    raise Invalid.Provider, message: "Unknown provider in model specification"
+  end
+
+  def raise!(reason)
+      when reason in [
+             :invalid_format,
+             :ambiguous_format,
+             :bad_provider,
+             :invalid_chars,
+             :empty_segment
+           ] do
+    raise validation_error(:invalid_model_spec, "Invalid model specification (#{reason})")
+  end
+
+  def raise!(reason), do: raise(Unknown.Unknown, error: reason)
+
   @doc """
   Creates a validation error with the given tag, reason, and context.
 

@@ -209,6 +209,35 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStreamTest do
   end
 
   describe "parse_binary/1 partial and undecodable data" do
+    test "emits a terminal error for complete exception frames with an unreadable body" do
+      headers =
+        string_header(":message-type", "exception") <>
+          string_header(":exception-type", "modelStreamErrorException")
+
+      for payload <- ["not json", "null", "[]"] do
+        frame = build_message(headers, payload)
+        partial = binary_part(frame, 0, byte_size(frame) - 1)
+        assert {:incomplete, ^partial} = AWSEventStream.parse_binary(partial)
+        assert {:ok, [event], ""} = AWSEventStream.parse_binary(frame)
+        assert event.exception == "modelStreamErrorException"
+        assert is_binary(event.payload["message"])
+
+        assert [%{metadata: %{finish_reason: :error, terminal?: true}}] =
+                 AmazonBedrock.decode_stream_event(event, nil)
+      end
+    end
+
+    test "keeps complete events when the next frame has only a partial prelude" do
+      first = build_test_message(~s({"n":1}))
+      next = build_test_message(~s({"n":2}))
+
+      for length <- 1..11 do
+        <<prefix::binary-size(^length), suffix::binary>> = next
+        assert {:ok, [%{"n" => 1}], ^prefix} = AWSEventStream.parse_binary(first <> prefix)
+        assert {:ok, [%{"n" => 2}], ""} = AmazonBedrock.parse_stream_protocol(suffix, prefix)
+      end
+    end
+
     test "returns parsed events and keeps a trailing partial message" do
       first = build_test_message(Jason.encode!(%{"n" => 1}))
       second = build_test_message(Jason.encode!(%{"n" => 2}))
@@ -245,6 +274,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStreamTest do
       message = build_message(headers, Jason.encode!(%{"contentBlockIndex" => 1}))
 
       assert {:ok, [%{"contentBlockIndex" => 1}], <<>>} = AWSEventStream.parse_binary(message)
+    end
+
+    test "ignores a header without a type after its complete name" do
+      message = build_message(<<6, ":event">>, ~s({"n":3}))
+      assert {:ok, [%{"n" => 3}], ""} = AWSEventStream.parse_binary(message)
     end
 
     test "ignores a header whose name is truncated" do

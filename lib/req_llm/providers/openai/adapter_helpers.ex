@@ -40,44 +40,29 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpers do
   """
   @spec add_strict_to_tools(map()) :: map()
   def add_strict_to_tools(body) do
-    tools = body[:tools]
-
-    if tools && is_list(tools) do
-      updated_tools =
-        Enum.map(tools, fn tool ->
-          function = tool["function"]
-
-          if function && function["strict"] do
-            function_with_strict =
-              if is_map_key(tool, :function) do
-                function
-                |> Map.put(:strict, true)
-                |> ensure_all_properties_required()
-              else
-                function
-                |> Map.put("strict", true)
-                |> ensure_all_properties_required()
-              end
-
-            if is_map_key(tool, :function) do
-              Map.put(tool, :function, function_with_strict)
-            else
-              Map.put(tool, "function", function_with_strict)
-            end
-          else
-            tool
-          end
-        end)
-
-      if is_map_key(body, :tools) do
-        Map.put(body, :tools, updated_tools)
-      else
-        Map.put(body, "tools", updated_tools)
-      end
-    else
-      body
-    end
+    update_field(body, :tools, fn
+      tools when is_list(tools) -> Enum.map(tools, &strict_tool/1)
+      other -> other
+    end)
   end
+
+  defp strict_tool(tool) do
+    update_field(tool, :function, fn function ->
+      if ReqLLM.MapAccess.get_raw(function, :strict) == true do
+        ensure_all_properties_required(function)
+      else
+        function
+      end
+    end)
+  end
+
+  # Keep each enclosing map's key format. Only the JSON Schema uses string keys.
+  defp update_field(map, key, fun) when is_map(map) do
+    key = if Map.has_key?(map, key), do: key, else: Atom.to_string(key)
+    if Map.has_key?(map, key), do: Map.update!(map, key, fun), else: map
+  end
+
+  defp update_field(value, _key, _fun), do: value
 
   @doc """
   Ensures all properties in a function's parameters schema are required.
@@ -86,19 +71,9 @@ defmodule ReqLLM.Providers.OpenAI.AdapterHelpers do
   """
   @spec ensure_all_properties_required(map()) :: map()
   def ensure_all_properties_required(function) do
-    params = function["parameters"]
-
-    if params do
-      updated_params = enforce_strict_recursive(params)
-
-      if is_map_key(function, :parameters) do
-        Map.put(function, :parameters, updated_params)
-      else
-        Map.put(function, "parameters", updated_params)
-      end
-    else
-      function
-    end
+    update_field(function, :parameters, fn params ->
+      params |> ReqLLM.Provider.Utils.stringify_keys_deep() |> enforce_strict_recursive()
+    end)
   end
 
   @doc false

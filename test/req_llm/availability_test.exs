@@ -83,6 +83,27 @@ defmodule ReqLLM.AvailabilityTest do
       refute Enum.any?(models, &String.starts_with?(&1, "groq:"))
     end
 
+    test "resolves provider strings before checking credentials and applying filters" do
+      System.put_env("OPENAI_API_KEY", "openai-test-key")
+      System.put_env("ANTHROPIC_API_KEY", "anthropic-test-key")
+
+      models = ReqLLM.available_models(scope: "openai", require: [embeddings: true])
+      assert models == ReqLLM.available_models(scope: :openai, require: [embeddings: true])
+      assert "openai:text-embedding-3-small" in models
+      assert Enum.all?(models, &String.starts_with?(&1, "openai:"))
+    end
+
+    test "unknown or invalid scopes return no models and never create atoms" do
+      System.put_env("OPENAI_API_KEY", "openai-test-key")
+      unknown = "no_provider_#{System.unique_integer([:positive])}_missing"
+
+      for scope <- [unknown, "", [], 42, "all"] do
+        assert ReqLLM.available_models(scope: scope) == []
+      end
+
+      assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
+    end
+
     test "forwards capability filters to model selection" do
       System.put_env("OPENAI_API_KEY", "openai-test-key")
 

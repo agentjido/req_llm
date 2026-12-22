@@ -20,6 +20,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseParsingTest do
       assert response.finish_reason == :stop
     end
 
+    test "accepts message text as a string or a list of text blocks" do
+      for content <- ["Hi", [%{"text" => "Hi"}]] do
+        assert {:ok, response} = Converse.parse_response(body("assistant", content), [])
+        assert ReqLLM.Response.text(response) == "Hi"
+        assert response.message.reasoning_details == nil
+        assert response.finish_reason == :stop
+      end
+    end
+
     test "keeps the role Bedrock reports" do
       for {role, expected} <- [
             {"user", :user},

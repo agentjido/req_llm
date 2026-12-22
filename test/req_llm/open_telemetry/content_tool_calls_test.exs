@@ -32,6 +32,8 @@ defmodule ReqLLM.OpenTelemetry.ContentToolCallsTest do
         input([
           "not a message",
           %{role: 42, content: [%{type: :text, text: "numeric role"}]},
+          %{content: [%{type: :text, text: "missing role"}]},
+          %{"role" => nil, "content" => "nil role"},
           %{
             role: :user,
             content: [

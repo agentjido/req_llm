@@ -405,7 +405,7 @@ defmodule ReqLLM.Providers.XAI do
   end
 
   defp built_in_tool?(tool) do
-    normalize_tool_type(Map.get(tool, :type)) in ["web_search", "x_search"]
+    tool_type(tool) in ["web_search", "x_search"]
   end
 
   defp ensure_min_tokens(model, opts) do
@@ -804,7 +804,7 @@ defmodule ReqLLM.Providers.XAI do
     {xai_tools, opts} = Keyword.pop(opts, :xai_tools, [])
     {tools, opts} = Keyword.pop(opts, :tools, [])
     {xai_tools_from_tools, tools} = split_xai_tools(tools)
-    xai_tools = List.wrap(xai_tools) ++ xai_tools_from_tools
+    xai_tools = normalize_xai_tools(xai_tools) ++ xai_tools_from_tools
     opts = if tools == [], do: opts, else: Keyword.put(opts, :tools, tools)
 
     {search_parameters, opts} = Keyword.pop(opts, :search_parameters)
@@ -919,52 +919,27 @@ defmodule ReqLLM.Providers.XAI do
   defp split_xai_tools(nil), do: {[], []}
 
   defp split_xai_tools(tools) when is_list(tools) do
-    tools =
-      Enum.reject(tools, fn tool ->
-        tool_type = normalize_tool_type(Map.get(tool, :type))
-        tool_type == "live_search"
-      end)
-
-    {xai_tools, other_tools} = Enum.split_with(tools, &xai_tool_entry?/1)
+    tools = Enum.reject(tools, &(tool_type(&1) == "live_search"))
+    {xai_tools, other_tools} = Enum.split_with(tools, &built_in_tool?/1)
     {normalize_xai_tools(xai_tools), other_tools}
   end
 
   defp split_xai_tools(tool), do: split_xai_tools([tool])
 
-  defp xai_tool_entry?(%{} = tool) do
-    tool_type = normalize_tool_type(Map.get(tool, :type))
-    tool_type in ["web_search", "x_search"]
+  defp tool_type(tool) do
+    tool |> ReqLLM.MapAccess.get_raw(:type) |> normalize_tool_type()
   end
 
-  defp xai_tool_entry?(_), do: false
-
+  defp normalize_tool_type(type) when type in [nil, true, false, ""], do: nil
   defp normalize_tool_type(type) when is_atom(type), do: Atom.to_string(type)
   defp normalize_tool_type(type) when is_binary(type), do: type
   defp normalize_tool_type(_), do: nil
 
   defp normalize_xai_tools(tools) do
-    tools
-    |> List.wrap()
-    |> Enum.filter(&is_map/1)
-    |> Enum.map(&normalize_xai_tool/1)
-    |> Enum.reject(&live_search_tool?/1)
-  end
-
-  defp live_search_tool?(%{} = tool) do
-    tool_type = normalize_tool_type(Map.get(tool, :type))
-    tool_type == "live_search"
-  end
-
-  defp live_search_tool?(_), do: false
-
-  defp normalize_xai_tool(tool) do
-    normalized = stringify_keys(tool)
-    tool_type = normalize_tool_type(Map.get(normalized, "type"))
-
-    if is_binary(tool_type) do
-      Map.put(normalized, "type", tool_type)
-    else
-      normalized
+    for tool <- List.wrap(tools),
+        type = tool_type(tool),
+        type not in [nil, "live_search"] do
+      Map.put(stringify_keys(tool), "type", type)
     end
   end
 
@@ -982,13 +957,12 @@ defmodule ReqLLM.Providers.XAI do
 
   defp ensure_xai_tool(xai_tools, tool) do
     normalized = normalize_xai_tools(xai_tools)
-    normalized_tool = normalize_xai_tool(tool)
-    tool_type = normalize_tool_type(Map.get(normalized_tool, "type"))
+    tool_type = tool_type(tool)
 
     if Enum.any?(normalized, fn existing -> Map.get(existing, "type") == tool_type end) do
       normalized
     else
-      normalized ++ [normalized_tool]
+      normalized ++ [tool]
     end
   end
 

@@ -194,7 +194,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
 
   defp effort_from_thinking(thinking, model) do
     thinking
-    |> Anthropic.get_option(:budget_tokens)
+    |> ReqLLM.MapAccess.get_raw(:budget_tokens)
     |> budget_to_effort(model)
   end
 

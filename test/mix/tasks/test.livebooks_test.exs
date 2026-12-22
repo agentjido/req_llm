@@ -95,7 +95,10 @@ defmodule Mix.Tasks.Test.LivebooksTest do
 
   test "reports a path without livebooks", %{dir: dir} do
     assert Livebooks.run(["--path", dir]) == :ok
-    assert "No livebooks found in #{dir}" in lines(messages(), :info)
+    info = lines(messages(), :info)
+    assert "No livebooks found in #{dir}" in info
+    refute "\nAll livebooks passed!" in info
+    refute "Results: 0 passed, 0 failed" in info
   end
 
   test "execute mode runs the combined script and reports a non-zero exit", %{dir: dir} do

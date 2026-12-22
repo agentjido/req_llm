@@ -485,6 +485,7 @@ defmodule ReqLLM.OpenTelemetry.Content do
     |> Enum.join()
   end
 
+  defp normalize_role(nil), do: nil
   defp normalize_role(role) when is_atom(role), do: Atom.to_string(role)
   defp normalize_role(role) when is_binary(role), do: role
   defp normalize_role(_role), do: nil

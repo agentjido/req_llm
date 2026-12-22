@@ -1279,7 +1279,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
 
   defp parse_message(message_data) do
     role = parse_role(message_data["role"])
-    content_blocks = message_data["content"] || []
+
+    content_blocks =
+      case message_data["content"] do
+        text when is_binary(text) -> [%{"text" => text}]
+        blocks when is_list(blocks) -> blocks
+        _ -> []
+      end
 
     # Separate tool calls from regular content
     {tool_calls, content_parts} = parse_content_with_tool_calls(content_blocks)
@@ -1383,8 +1389,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
       {deduplicated_tool_calls, Enum.reverse(content_parts)}
     end)
   end
-
-  defp parse_content_with_tool_calls(_), do: {[], []}
 
   # Parse individual content blocks (excluding tool calls which are handled separately)
   defp parse_content_block(%{"text" => text}) do

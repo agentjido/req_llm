@@ -456,7 +456,7 @@ defmodule ReqLLM.GenerationTest do
     end
 
     test "raises on error" do
-      assert_raise UndefinedFunctionError, fn ->
+      assert_raise ReqLLM.Error.Invalid.Provider, ~r/Unknown provider/, fn ->
         Generation.generate_text!("invalid:model", "Hello")
       end
     end
