@@ -114,9 +114,10 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       production_functions: length(prod),
       whole_request_capture: @whole_request_capture,
       capture_timeout_ms: @release_timeout_ms,
-      delay_completion_ms: control_ms("PLAN_DELAY_COMPLETION_MS"),
-      delay_warmup_ms: control_ms("PLAN_DELAY_WARMUP_MS"),
-      preceding_work_ms: control_ms("PLAN_PRECEDING_WORK_MS")
+      delay_completion_ms: control_value("PLAN_DELAY_COMPLETION_MS"),
+      delay_warmup_ms: control_value("PLAN_DELAY_WARMUP_MS"),
+      preceding_work_ms: control_value("PLAN_PRECEDING_WORK_MS"),
+      extra_other_calls: control_value("PLAN_EXTRA_OTHER_CALLS")
     }
   end
 
@@ -452,6 +453,8 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     for _ <- 1..@warmup, do: run(c.mode, c.api, args)
     delay_warmup(c)
 
+    Process.put(:plan_extra_other_calls_pending, true)
+
     {pass1, whole_stable, whole_attempts, whole_history} =
       stable(fn -> count_pass(c, args, members, prod, idle) end, &(&1.members == &2.members))
 
@@ -552,6 +555,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     for m <- prod_modules, do: :erlang.trace_pattern({m, :_, :_}, :restart, [:local, :call_count])
     before = MapSet.new(Process.list())
     delay_completion(c)
+    extra_other_calls()
     run(c.mode, c.api, args)
     capture = await_capture(before)
 
@@ -579,7 +583,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     }
   end
 
-  defp control_ms(name) do
+  defp control_value(name) do
     case System.get_env(name) do
       nil -> nil
       "" -> nil
@@ -587,22 +591,31 @@ defmodule ReqLLM.Bench.PlanningBaseline do
     end
   end
 
+  defp extra_other_calls do
+    with true <- Process.delete(:plan_extra_other_calls_pending),
+         n when is_integer(n) <- control_value("PLAN_EXTRA_OTHER_CALLS") do
+      for _ <- 1..n//1, do: ReqLLM.Debug.enabled?()
+    end
+
+    :ok
+  end
+
   defp delay_completion(c) do
-    case control_ms("PLAN_DELAY_COMPLETION_MS") do
+    case control_value("PLAN_DELAY_COMPLETION_MS") do
       nil -> :ok
       ms -> delayed_model_resolution(c, ms)
     end
   end
 
   defp delay_warmup(c) do
-    case control_ms("PLAN_DELAY_WARMUP_MS") do
+    case control_value("PLAN_DELAY_WARMUP_MS") do
       nil -> :ok
       ms -> delayed_model_resolution(c, ms)
     end
   end
 
   defp preceding_work(c) do
-    case control_ms("PLAN_PRECEDING_WORK_MS") do
+    case control_value("PLAN_PRECEDING_WORK_MS") do
       nil ->
         :ok
 
@@ -1156,6 +1169,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
         whole_request: agreement(Enum.map(r.whole_history, &by_group/1)),
         pre_transport: agreement(r.pre_transport_history)
       },
+      other_count_agreement: other_agreement(r.whole_history),
       lifecycle: lifecycle_report(r.lifecycle)
     }
   end
@@ -1199,6 +1213,18 @@ defmodule ReqLLM.Bench.PlanningBaseline do
           passes |> Enum.map(&Map.get(&1, g)) |> Enum.uniq() |> length() > 1,
           do: g
         )
+    }
+  end
+
+  defp other_agreement(history) do
+    clean = Enum.filter(history, &(&1.capture.complete and &1.drain.complete))
+    other = Enum.map(clean, &(&1.production_total - &1.stream_delivery_total))
+
+    %{
+      passes: length(clean),
+      distinct: other |> Enum.uniq() |> length(),
+      values: other |> Enum.uniq() |> Enum.sort(),
+      named_counts_agreed: clean |> Enum.map(& &1.members) |> Enum.uniq() |> length() <= 1
     }
   end
 
@@ -1306,6 +1332,12 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       )
     end
 
+    if meta.extra_other_calls do
+      IO.puts(
+        "CONTROL RUN: PLAN_EXTRA_OTHER_CALLS=#{meta.extra_other_calls} adds that many ReqLLM.Debug.enabled?/0 calls to the first whole-request pass of each case; not a baseline"
+      )
+    end
+
     if meta.delay_warmup_ms do
       IO.puts(
         "CONTROL RUN: PLAN_DELAY_WARMUP_MS=#{meta.delay_warmup_ms} adds a model resolution that finishes after warm-up; not a baseline"
@@ -1358,6 +1390,7 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       IO.puts(capture_line(r.whole_request_capture))
       IO.puts(drain_line(r.drain))
       IO.puts(agreement_line(r.named_count_agreement))
+      IO.puts(other_agreement_line(r.other_count_agreement))
       IO.puts("counter groups (pre-transport / whole request; frozen + successors):")
 
       for g <- r.groups do
@@ -1400,6 +1433,16 @@ defmodule ReqLLM.Bench.PlanningBaseline do
       end
 
     "named counts: " <> Enum.join(parts, "; ")
+  end
+
+  defp other_agreement_line(%{distinct: distinct} = o) when distinct <= 1,
+    do: "other (non-delivery) counts: agreed in #{o.passes} complete, drained passes"
+
+  defp other_agreement_line(o) do
+    named =
+      if o.named_counts_agreed, do: "named counts agreed", else: "named counts also differed"
+
+    "other (non-delivery) counts DISAGREED: #{Enum.join(o.values, ", ")} over #{o.passes} complete, drained passes; #{named}"
   end
 
   defp print_lifecycle(nil), do: :ok
