@@ -449,6 +449,68 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
     end
   end
 
+  describe "non-streaming calls" do
+    @no_request [plug: &__MODULE__.no_request/1, retry: false]
+    @vertex [access_token: "t", project_id: "p", region: "us-central1"]
+
+    test "return encoding errors as Invalid.Parameter tuples on Google and Vertex" do
+      context =
+        ReqLLM.Context.new([
+          ReqLLM.Context.user("Patch it"),
+          ReqLLM.Context.assistant("",
+            tool_calls: [%{ReqLLM.ToolCall.new("c9", "apply_patch", "{}") | type: "custom"}]
+          ),
+          ReqLLM.Context.tool_result("c9", "apply_patch", "ok")
+        ])
+
+      tuple_schema = %{
+        "type" => "object",
+        "properties" => %{
+          "pair" => %{"type" => "array", "items" => [%{"type" => "string"}]}
+        }
+      }
+
+      calls = [
+        {~r/"c9".*"custom"/,
+         fn -> ReqLLM.generate_text("google:gemini-2.5-flash", context, google_opts()) end},
+        {~r/"c9".*"custom"/,
+         fn ->
+           ReqLLM.generate_object(
+             "google:gemini-2.5-flash",
+             context,
+             [name: [type: :string]],
+             google_opts()
+           )
+         end},
+        {~r/tuple arrays not supported/,
+         fn ->
+           ReqLLM.generate_object("google:gemini-2.0-flash", "Hi", tuple_schema, google_opts())
+         end},
+        {~r/"c9".*"custom"/,
+         fn -> ReqLLM.generate_text("google_vertex:gemini-2.5-flash", context, vertex_opts()) end},
+        {~r/"c9".*"custom"/,
+         fn ->
+           ReqLLM.generate_object(
+             "google_vertex:gemini-2.5-flash",
+             context,
+             [name: [type: :string]],
+             vertex_opts()
+           )
+         end}
+      ]
+
+      for {message, call} <- calls do
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} = call.()
+        assert Exception.message(error) =~ message
+      end
+    end
+
+    defp google_opts, do: [api_key: "test-key", req_http_options: @no_request]
+    defp vertex_opts, do: @vertex ++ [req_http_options: @no_request]
+  end
+
+  def no_request(_conn), do: flunk("the request should not be sent")
+
   defp encode(messages) do
     %Req.Request{
       options: [model: "gemini-2.5-flash", operation: :chat, stream: false, messages: messages]

@@ -773,6 +773,12 @@ defmodule ReqLLM.Providers.Google do
     if RequestEncoding.imagen_model_id?(id), do: ":predict", else: ":generateContent"
   end
 
+  defp encode_body_step(request) do
+    encode_body(request)
+  rescue
+    error in ReqLLM.Error.Invalid.Parameter -> Req.Request.halt(request, error)
+  end
+
   @impl ReqLLM.Provider
   def attach(%Req.Request{} = request, model_input, user_opts) do
     %LLMDB.Model{} =
@@ -845,7 +851,7 @@ defmodule ReqLLM.Providers.Google do
     )
     |> ReqLLM.Step.Error.attach()
     |> ReqLLM.Step.Retry.attach(user_opts)
-    |> Req.Request.prepend_request_steps(llm_encode_body: &__MODULE__.encode_body/1)
+    |> Req.Request.prepend_request_steps(llm_encode_body: &encode_body_step/1)
     |> Req.Request.append_response_steps(llm_decode_response: &__MODULE__.decode_response/1)
     |> ReqLLM.Step.Usage.attach(model)
     |> ReqLLM.Step.Telemetry.attach(model, user_opts)
