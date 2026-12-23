@@ -252,6 +252,8 @@ config :req_llm, stream_receive_timeout: :infinity
 
 An opt-in timeout between semantic stream updates. Text, reasoning, tool calls,
 usage, and meaningful provider metadata reset it; transport keepalives do not.
+An empty `thinking_delta` in Anthropic's Messages format, which Claude sends
+while it thinks with no words to show, resets it too.
 Expiry terminates the transport, wakes waiting consumers, emits request
 exception telemetry, and materializes final metadata with
 `finish_reason: :error` and a `%ReqLLM.Error.API.Timeout{kind: :stream_idle}`.
@@ -368,8 +370,9 @@ config :req_llm, thinking_timeout: 600_000  # 10 minutes
 ### `metadata_timeout` (default: 300,000ms)
 
 Maximum time the concurrent metadata collector waits without semantic stream
-progress. Content, reasoning, tool, and usage events restart a finite wait, so
-active long-running streams are not abandoned based on total elapsed time. This
+progress. Content, reasoning, tool, and usage events (and Anthropic's empty
+thinking deltas) restart a finite wait, so active long-running streams are not
+abandoned based on total elapsed time. This
 controls the metadata accessor; it does not terminate the provider stream. Use
 `stream_idle_timeout` when inactivity should fail and clean up the model call.
 Set it to `:infinity` to disable the metadata wait timeout.
