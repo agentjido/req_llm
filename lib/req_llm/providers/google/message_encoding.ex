@@ -482,7 +482,8 @@ defmodule ReqLLM.Providers.Google.MessageEncoding do
     name = ReqLLM.MapAccess.get_raw(function, :name)
     args = ReqLLM.MapAccess.get_raw(function, :arguments)
 
-    if type in [nil, "function", :function] and is_binary(name) and is_binary(args) do
+    if type in [nil, "function", :function] and name not in [nil, true, false] and
+         (is_binary(name) or is_atom(name)) and is_binary(args) do
       %{
         functionCall: %{name: name, args: Jason.decode!(args)},
         thoughtSignature: tool_call_thought_signature(tool_call)

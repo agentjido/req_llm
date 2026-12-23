@@ -82,6 +82,13 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
              ]
     end
 
+    test "a request with only system messages sends no contents and does not raise" do
+      body = encode([%{role: :system, content: "sys"}])
+
+      assert body["systemInstruction"] == %{"parts" => [%{"text" => "sys"}]}
+      assert body["contents"] == []
+    end
+
     test "raises when no message has any parts" do
       assert_raise ReqLLM.Error.Invalid.Parameter, ~r/at least one message/, fn ->
         encode([%{role: :system, content: "sys"}, %{role: :assistant, content: nil}])
@@ -142,7 +149,13 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
         %{id: "c1", type: :function, function: %{name: "f", arguments: ~s({"a":1})}},
         %{"id" => "c1", "function" => %{"name" => "f", "arguments" => ~s({"a":1})}},
         %{"id" => "c1", "type" => "function", "function" => %{name: "f", arguments: ~s({"a":1})}},
-        %{id: "c1", type: "function", function: %{"name" => "f", "arguments" => ~s({"a":1})}}
+        %{id: "c1", type: "function", function: %{"name" => "f", "arguments" => ~s({"a":1})}},
+        %{id: "c1", type: "function", function: %{name: :f, arguments: ~s({"a":1})}},
+        %ReqLLM.ToolCall{
+          id: "c1",
+          type: "function",
+          function: %{name: :f, arguments: ~s({"a":1})}
+        }
       ]
 
       for call <- calls do
@@ -198,6 +211,24 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
 
       assert_raise ReqLLM.Error.Invalid.Parameter, ~r/"r1".*"retrieval"/, fn ->
         encode(retrieval)
+      end
+
+      for {id, function} <- [
+            {"no_name", %{arguments: "{}"}},
+            {"nil_name", %{name: nil, arguments: "{}"}},
+            {"no_args", %{name: "f"}},
+            {"map_args", %{name: "f", arguments: %{"a" => 1}}}
+          ] do
+        assert_raise ReqLLM.Error.Invalid.Parameter, ~r/"#{id}"/, fn ->
+          encode([
+            %{role: :user, content: "q"},
+            %{
+              role: :assistant,
+              content: "",
+              tool_calls: [%{id: id, type: "function", function: function}]
+            }
+          ])
+        end
       end
 
       context =
