@@ -104,17 +104,23 @@ defmodule ReqLLM.StreamServer.Metadata do
 
   defp normalize_public_stream_finish_reason(meta), do: meta
 
-  defp normalize_telemetry_stream_finish_reason("stop"), do: :stop
+  @telemetry_finish_reasons %{
+    "stop" => :stop,
+    "completed" => :stop,
+    "end_turn" => :stop,
+    "length" => :length,
+    "max_tokens" => :length,
+    "max_output_tokens" => :length,
+    "tool_calls" => :tool_calls,
+    "tool_use" => :tool_calls,
+    "content_filter" => :content_filter,
+    "error" => :error,
+    "cancelled" => :cancelled,
+    "incomplete" => :incomplete
+  }
 
-  defp normalize_telemetry_stream_finish_reason("length"), do: :length
-
-  defp normalize_telemetry_stream_finish_reason("tool_use"), do: :tool_calls
-
-  defp normalize_telemetry_stream_finish_reason("tool_calls"), do: :tool_calls
-
-  defp normalize_telemetry_stream_finish_reason("cancelled"), do: :cancelled
-
-  defp normalize_telemetry_stream_finish_reason("incomplete"), do: :incomplete
+  defp normalize_telemetry_stream_finish_reason(finish_reason) when is_binary(finish_reason),
+    do: Map.get(@telemetry_finish_reasons, finish_reason, :unknown)
 
   defp normalize_telemetry_stream_finish_reason(finish_reason), do: finish_reason
 end
