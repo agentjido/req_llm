@@ -67,6 +67,7 @@ show the module's broad scope. The selected model can support fewer operations.
 | [Groq](https://llmcatalog.dev/?providers=groq) | `groq` | text, speech, transcription | [Guide](guides/groq.md) |
 | [Hopscotch](https://docs.hopscotchlabs.ai/integrations/overview) | `hopscotch` | text, embedding | - |
 | [Inference.net](https://inference.net/models) | `inference` | text, structured output, streaming | [Guide](guides/inference.md) |
+| [loopling](https://loopling.ai/developers) | `loopling` | video | — |
 | [Meta Model API](https://llmcatalog.dev/?providers=meta) | `meta` | text | [Guide](guides/meta.md) |
 | [MiniMax](https://llmcatalog.dev/?providers=minimax) | `minimax` | text, video | — |
 | [Mistral](https://llmcatalog.dev/?providers=mistral) | `mistral` | text, embedding | — |

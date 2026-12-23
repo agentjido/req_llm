@@ -323,6 +323,17 @@ config :llm_db,
         }
       }
     ],
+    loopling: [
+      name: "loopling",
+      base_url: "https://loopling.ai/v1",
+      env: ["LOOPLING_API_KEY"],
+      models: %{
+        "happywan" => %{
+          name: "HappyWan",
+          modalities: %{input: [:text, :image, :video, :audio], output: [:video]}
+        }
+      }
+    ],
     zenmux: [
       name: "Zenmux",
       base_url: "https://zenmux.ai/api/v1",
@@ -385,7 +396,7 @@ config :req_llm, :sample_image_models, ~w(
     azure:gpt-image-2
     xai:grok-imagine-image
   )
-config :req_llm, :sample_video_models, ["minimax:MiniMax-H3"]
+config :req_llm, :sample_video_models, ["minimax:MiniMax-H3", "loopling:happywan"]
 config :req_llm, :sample_speech_models, ~w(openai:tts-1 elevenlabs:eleven_flash_v2_5)
 config :req_llm, :sample_transcription_models, ~w(
     openai:whisper-1

@@ -1,6 +1,7 @@
 defmodule ReqLLM.VideoTest do
   use ExUnit.Case, async: false
 
+  alias ReqLLM.Test.CallTrace
   alias ReqLLM.Test.WorkflowHTTP
   alias ReqLLM.Video
   alias ReqLLM.Video.Task, as: VideoTask
@@ -207,6 +208,38 @@ defmodule ReqLLM.VideoTest do
 
     assert_receive :poll
     refute_received :poll
+  end
+
+  test "wait follows the deadline a task reports, unless the caller sets a timeout" do
+    task = %VideoTask{task_id: "task-1", deadline_at: DateTime.add(DateTime.utc_now(), 3_600)}
+    minute_past_deadline = 3_660_000
+
+    assert [600_000, followed] = poll_timeouts(task, [])
+    assert_in_delta followed, minute_past_deadline, 5_000
+
+    assert [30_000, 30_000] = poll_timeouts(task, timeout: 30_000)
+    assert [600_000, 600_000] = poll_timeouts(%VideoTask{task_id: "task-1"}, [])
+  end
+
+  defp poll_timeouts(task, opts) do
+    counter = :counters.new(1, [])
+
+    prepare = fn :video_query, _model, _input, _opts ->
+      {:ok,
+       WorkflowHTTP.request(fn request ->
+         :counters.add(counter, 1, 1)
+         body = if :counters.get(counter, 1) == 1, do: task, else: @task
+         {request, %Req.Response{status: 200, body: body}}
+       end)}
+    end
+
+    {{:ok, @task}, calls} =
+      CallTrace.calls([{ReqLLM.TimeoutBudget, :request, 2}], fn ->
+        call(:video_wait, [prepare: prepare, poll_interval: 0] ++ opts)
+      end)
+
+    for [_request, deadline] <- CallTrace.calls_to(calls, ReqLLM.TimeoutBudget, :request),
+        do: deadline.timeout
   end
 
   test "wait starts a fresh per-request budget for each poll" do

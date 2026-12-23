@@ -84,6 +84,10 @@ defmodule ReqLLM.Test.VideoFixture do
         clean = put_in(json, ["task", "content", "url"], "https://fixture.invalid/video.mp4")
         {Jason.encode!(clean), ["/task/content/url"]}
 
+      %{"video" => %{"url" => url}} when is_binary(url) ->
+        clean = put_in(json, ["video", "url"], "https://fixture.invalid/video.mp4")
+        {Jason.encode!(clean), ["/video/url"]}
+
       _ ->
         {bytes, []}
     end
