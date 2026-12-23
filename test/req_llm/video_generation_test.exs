@@ -383,6 +383,51 @@ defmodule ReqLLM.VideoGenerationTest do
                )
     end
 
+    test "sends a task once when MiniMax may already have accepted it" do
+      for model_id <- ["MiniMax-H3", "MiniMax-Hailuo-2.3"],
+          failure <- [:timeout, :closed, 408, 500, 502, 504] do
+        assert {model_id, failure, submissions(model_id, failure)} == {model_id, failure, 1}
+      end
+    end
+
+    test "retries a task that MiniMax did not accept" do
+      for model_id <- ["MiniMax-H3", "MiniMax-Hailuo-2.3"],
+          failure <- [:econnrefused, 429, 503, 529] do
+        assert {model_id, failure, submissions(model_id, failure)} == {model_id, failure, 2}
+      end
+    end
+
+    defp submissions(model_id, failure) do
+      counter = :counters.new(1, [])
+
+      Req.Test.stub(__MODULE__, fn conn ->
+        :counters.add(counter, 1, 1)
+        fail_submission(conn, failure)
+      end)
+
+      assert {:error, %ReqLLM.Error.API.Request{}} =
+               ReqLLM.Video.generate_video(
+                 minimax_video_model(model_id),
+                 [prompt: "A cat"],
+                 api_key: "test-key",
+                 max_retries: 1,
+                 req_http_options: [plug: {Req.Test, __MODULE__}]
+               )
+
+      :counters.get(counter, 1)
+    end
+
+    defp fail_submission(conn, reason) when is_atom(reason) do
+      Req.Test.transport_error(conn, reason)
+    end
+
+    defp fail_submission(conn, status) do
+      conn
+      |> Plug.Conn.put_resp_header("retry-after", "0")
+      |> Plug.Conn.put_status(status)
+      |> Req.Test.json(%{"error" => "unavailable"})
+    end
+
     test "rejects a model that does not support video generation" do
       model = %LLMDB.Model{
         id: "MiniMax-M2.7",

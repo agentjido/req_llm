@@ -173,6 +173,12 @@ defmodule ReqLLM.Video do
   Returns `{:ok, %ReqLLM.Video.Task{}}` with the provider `task_id`, or
   `{:error, term()}`. The task runs asynchronously; poll with `query_video/3`
   or block until completion with `wait_video/3`.
+
+  An accepted MiniMax task runs and is billed even when its response is lost, so
+  `:max_retries` repeats a create request only after a refusal: a refused
+  connection, or a 429, 503 or 529 response. After a timeout, a closed connection
+  or another 5xx response the task may be running, and the error is returned at
+  once.
   """
   @spec generate_video(ReqLLM.model_input(), keyword(), keyword()) ::
           {:ok, Task.t()} | {:error, term()}
