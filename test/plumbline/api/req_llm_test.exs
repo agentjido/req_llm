@@ -71,23 +71,17 @@ defmodule Plumbline.Api.ReqLlmTest do
             ReqLLM.Context.t() | ReqLLM.Message.t() | String.t() | [term()] | nil,
             keyword()
           ) :: {:error, term()} | {:ok, ReqLLM.Response.t()}
-    @spec context(String.t() | [struct()] | struct()) :: ReqLLM.Context.t()
+    @spec context(ReqLLM.Message.t() | String.t() | [struct()]) :: ReqLLM.Context.t()
     @spec cosine_similarity([number()], [number()]) :: float()
     @spec evaluate!(model_input(), ReqLLM.Evaluation.state(), map(), keyword()) ::
             ReqLLM.Response.t() | no_return()
     @spec evaluate(model_input(), ReqLLM.Evaluation.state(), map(), keyword()) ::
             {:error, term()} | {:ok, ReqLLM.Response.t()}
     @spec evaluation_models() :: [String.t()]
-    @spec generate_image!(
-            String.t() | struct() | {atom(), keyword()},
-            ReqLLM.Context.t() | String.t() | list(),
-            keyword()
-          ) :: ReqLLM.Response.t() | no_return()
-    @spec generate_image(
-            String.t() | struct() | {atom(), keyword()},
-            ReqLLM.Context.t() | String.t() | list(),
-            keyword()
-          ) :: {:error, term()} | {:ok, ReqLLM.Response.t()}
+    @spec generate_image!(model_input(), ReqLLM.Context.t() | String.t() | list(), keyword()) ::
+            ReqLLM.Response.t() | no_return()
+    @spec generate_image(model_input(), ReqLLM.Context.t() | String.t() | list(), keyword()) ::
+            {:error, term()} | {:ok, ReqLLM.Response.t()}
     @spec generate_video(model_input(), keyword(), keyword()) ::
             {:error, term()} | {:ok, ReqLLM.Video.Task.t()}
     @spec get_key(String.t() | atom()) :: String.t() | nil
@@ -107,16 +101,10 @@ defmodule Plumbline.Api.ReqLlmTest do
     @spec rerank(model_input(), keyword()) :: {:error, term()} | {:ok, ReqLLM.RerankResponse.t()}
     @spec retrieve_video_file(model_input(), String.t() | integer(), keyword()) ::
             {:error, term()} | {:ok, ReqLLM.Video.File.t()}
-    @spec stream_image!(
-            String.t() | struct() | {atom(), keyword()},
-            ReqLLM.Context.t() | String.t() | list(),
-            keyword()
-          ) :: ReqLLM.StreamResponse.t() | no_return()
-    @spec stream_image(
-            String.t() | struct() | {atom(), keyword()},
-            ReqLLM.Context.t() | String.t() | list(),
-            keyword()
-          ) :: {:error, term()} | {:ok, ReqLLM.StreamResponse.t()}
+    @spec stream_image!(model_input(), ReqLLM.Context.t() | String.t() | list(), keyword()) ::
+            ReqLLM.StreamResponse.t() | no_return()
+    @spec stream_image(model_input(), ReqLLM.Context.t() | String.t() | list(), keyword()) ::
+            {:error, term()} | {:ok, ReqLLM.StreamResponse.t()}
     @spec stream_object!(
             generation_model_input(),
             ReqLLM.Context.prompt(),

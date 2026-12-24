@@ -340,13 +340,28 @@ defmodule ReqLLMTest do
           validate: fn value -> {:ok, value} end
         )
 
-      assert is_function(schema[:validate], 1)
+      validator = fn value -> {:ok, value} end
+
+      assert ReqLLM.json_schema([name: [type: :string]], validate: validator)[:validate] ==
+               validator
+
+      for invalid <- [true, :email, fn _value, _opts -> :ok end] do
+        assert_raise ArgumentError, ~r/1-arity function/, fn ->
+          ReqLLM.json_schema([name: [type: :string]], validate: invalid)
+        end
+      end
     end
 
     test "calculates cosine similarity and validates vector shapes" do
       assert_in_delta ReqLLM.cosine_similarity([1.0, 0.0], [1.0, 0.0]), 1.0, 1.0e-6
       assert ReqLLM.cosine_similarity([], []) == 0.0
       assert ReqLLM.cosine_similarity([0.0, 0.0], [1.0, 1.0]) == 0.0
+      assert_in_delta ReqLLM.cosine_similarity([1.0, 0.0], [-1.0, 0.0]), -1.0, 1.0e-6
+      assert_in_delta ReqLLM.cosine_similarity([3.0, 4.0], [-4.0, 3.0]), 0.0, 1.0e-6
+
+      assert_in_delta ReqLLM.cosine_similarity([0.5, 0.8, 0.3], [0.6, 0.7, 0.4]),
+                      0.98 / :math.sqrt(0.98 * 1.01),
+                      1.0e-9
 
       assert_raise ArgumentError, ~r/same length/, fn ->
         ReqLLM.cosine_similarity([1.0], [1.0, 0.0])
