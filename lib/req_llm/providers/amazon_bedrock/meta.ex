@@ -25,6 +25,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Meta do
   @doc """
   Returns whether this model family supports toolChoice in Bedrock Converse API.
   """
+  @spec supports_converse_tool_choice?() :: false
   def supports_converse_tool_choice?, do: false
 
   @doc """
@@ -34,6 +35,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Meta do
   when tool schemas include "additionalProperties": false. This function strips
   that field recursively from the schema.
   """
+  @spec normalize_tool_schema(map()) :: map()
   def normalize_tool_schema(json_schema) when is_map(json_schema) do
     strip_additional_properties(json_schema)
   end
@@ -57,6 +59,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Meta do
 
   Delegates to the generic Meta provider and returns the formatted request.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(_model_id, context, opts) do
     Llama.format_request(context, opts)
   end
@@ -66,6 +69,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Meta do
 
   Delegates to the generic Meta provider. Exposed for testing.
   """
+  @spec format_llama_prompt([ReqLLM.Message.t()]) :: String.t()
   def format_llama_prompt(messages) do
     Llama.format_llama_prompt(messages)
   end
@@ -75,6 +79,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Meta do
 
   Delegates to the generic Meta provider for parsing.
   """
+  @spec parse_response(map(), keyword() | map()) ::
+          {:ok, ReqLLM.Response.t()} | {:error, String.t()}
   def parse_response(body, opts) when is_map(body) do
     body
     |> with_guardrail_defaults()
@@ -96,6 +102,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Meta do
   Each chunk contains a "generation" field with the next text segment.
   Unwraps Bedrock's AWS Event Stream encoding before processing.
   """
+  @spec parse_stream_chunk(map(), keyword() | map()) ::
+          {:ok, ReqLLM.StreamChunk.t() | nil} | {:error, term()}
   def parse_stream_chunk(chunk, _opts) when is_map(chunk) do
     # First, unwrap the Bedrock AWS event stream encoding
     with {:ok, event} <- AmazonBedrock.Response.unwrap_stream_chunk(chunk) do
@@ -134,6 +142,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Meta do
 
   Delegates to the generic Meta provider for usage extraction.
   """
+  @spec extract_usage(map(), LLMDB.Model.t()) :: {:ok, map()} | {:error, :no_usage}
   def extract_usage(body, _model) when is_map(body) do
     Llama.extract_usage(body)
   end

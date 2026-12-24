@@ -136,6 +136,64 @@ defmodule ReqLLM.StreamServer do
     builtin_tool_timing: %{}
   ]
 
+  @type waiting_caller :: %{
+          from: GenServer.from(),
+          type: :next | :metadata,
+          token: reference(),
+          timer: reference() | nil,
+          timeout: timeout()
+        }
+
+  @type t :: %__MODULE__{
+          provider_mod: module(),
+          model: LLMDB.Model.t(),
+          pricing_context: map() | keyword() | nil,
+          http_task: pid() | nil,
+          fixture_path: String.t() | nil,
+          fixture_backend: module(),
+          http_context: ReqLLM.Streaming.Fixtures.HTTPContext.t() | nil,
+          canonical_json: term(),
+          decoder: Decoder.t(),
+          transport_cancel: (-> any()) | nil,
+          telemetry: ReqLLM.Telemetry.context() | nil,
+          pending_http_exit: term(),
+          pending_http_events: [term()],
+          pending_retry_events: [map()],
+          telemetry_pending?: boolean(),
+          canonical_stream?: boolean(),
+          queue: :queue.queue(StreamChunk.t()),
+          status: status(),
+          consumer_refs: MapSet.t(reference()),
+          metadata: map(),
+          stream_requested?: boolean(),
+          metadata_delivered?: boolean(),
+          terminal_delivered?: boolean(),
+          completion_cleanup_after: integer() | nil,
+          completion_cleanup_timer: reference() | nil,
+          completion_cleanup_token: reference() | nil,
+          total_timeout: timeout(),
+          total_timeout_deadline: ReqLLM.TimeoutBudget.deadline() | timeout(),
+          total_timeout_timer: reference() | nil,
+          total_timeout_token: reference() | nil,
+          stream_idle_timeout: timeout() | nil,
+          stream_idle_timeout_timer: reference() | nil,
+          stream_idle_timeout_token: reference() | nil,
+          high_watermark: pos_integer(),
+          headers: [{String.t(), String.t()}],
+          http_status: integer() | nil,
+          blocked_http_event: {GenServer.from(), term()} | nil,
+          pending_http_calls: :queue.queue({GenServer.from(), term()}),
+          waiting_callers: [waiting_caller()],
+          object_json_mode?: boolean(),
+          object_acc: iodata(),
+          fixture_saved?: boolean(),
+          raw_iodata: iodata(),
+          raw_bytes: non_neg_integer(),
+          terminated?: boolean(),
+          message_acc: ReqLLM.Provider.ChunkAccumulator.t() | nil,
+          builtin_tool_timing: map()
+        }
+
   @doc """
   Start a StreamServer with the given options.
 

@@ -39,6 +39,26 @@ defmodule ReqLLM.Bedrock.BidiStream do
     status: :open
   ]
 
+  @type waiter :: %{
+          from: GenServer.from(),
+          monitor: reference(),
+          timer: reference() | nil
+        }
+
+  @type status :: :open | :closed | {:error, term()}
+
+  @type t :: %__MODULE__{
+          session: Session.t() | nil,
+          secret_key: String.t() | nil,
+          region: String.t() | nil,
+          service: String.t() | nil,
+          prior_signature: String.t() | nil,
+          buffer: binary(),
+          queue: :queue.queue(map()),
+          waiting: [waiter()],
+          status: status()
+        }
+
   defmodule Conn do
     @moduledoc "Handle to a running bidirectional Bedrock session."
     @enforce_keys [:pid, :model_id]
@@ -94,6 +114,7 @@ defmodule ReqLLM.Bedrock.BidiStream do
   # --- GenServer ---
 
   @impl GenServer
+  @spec init({String.t(), keyword()}) :: {:ok, t()} | {:stop, term()}
   def init({model_id, opts}) do
     creds = Keyword.get(opts, :credentials) || AWSAuthAdapter.from_env()
     region = (opts[:region] || Map.get(creds, :region) || "us-east-1") |> String.downcase()
@@ -121,6 +142,8 @@ defmodule ReqLLM.Bedrock.BidiStream do
   end
 
   @impl GenServer
+  @spec handle_call(term(), GenServer.from(), t()) ::
+          {:reply, term(), t()} | {:noreply, t()} | {:stop, :normal, :ok, t()}
   def handle_call(:await_connected, _from, state),
     do: {:reply, Session.await_connected(state.session), state}
 
@@ -159,6 +182,7 @@ defmodule ReqLLM.Bedrock.BidiStream do
 
   # Inbound data pushed from the transport — decode and dispatch (never blocks sends).
   @impl GenServer
+  @spec handle_info(term(), t()) :: {:noreply, t()}
   def handle_info({:http2_duplex, _pid, {:data, chunk}}, state) do
     {events, rest} = decode_inbound(state.buffer <> chunk)
     {:noreply, Enum.reduce(events, %{state | buffer: rest}, &dispatch(&2, &1))}
@@ -253,6 +277,7 @@ defmodule ReqLLM.Bedrock.BidiStream do
   @doc false
   # Decode any complete inbound event-stream messages from `buffer`, returning
   # {decoded_events, remaining_buffer}. Exposed for testing.
+  @spec decode_inbound(binary()) :: {[map()], binary()}
   def decode_inbound(buffer) do
     case AWSEventStream.parse_binary(buffer) do
       {:ok, events, tail} -> {events, tail}
@@ -266,6 +291,7 @@ defmodule ReqLLM.Bedrock.BidiStream do
   # The event JSON is the `bytes` blob of BidirectionalInputPayloadPart; under the
   # application/json payload codec that serializes as {"bytes": "<base64>"}.
   # Exposed for testing.
+  @spec build_inner(map()) :: binary()
   def build_inner(event) do
     headers =
       AWSAuthAdapter.event_stream_encode_string_header(":content-type", "application/json") <>
@@ -282,6 +308,8 @@ defmodule ReqLLM.Bedrock.BidiStream do
   # region is passed explicitly so the seed scope matches the host and the
   # per-event signatures even when it overrides the credential's region.
   # Returns {request_headers, seed_signature_hex}. Exposed for testing.
+  @spec sign_seed(AWSAuthAdapter.credentials(), String.t(), String.t(), String.t(), String.t()) ::
+          {[{String.t(), String.t()}], String.t()}
   def sign_seed(creds, region, service, host, url) do
     signed =
       AWSAuthAdapter.sign_authorization_header(

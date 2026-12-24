@@ -9,16 +9,18 @@ defmodule ReqLLM do
   ## Quick Start
 
       # Simple text generation using string format
-      ReqLLM.generate_text("anthropic:claude-3-5-sonnet", "Hello world")
-      #=> {:ok, "Hello! How can I assist you today?"}
+      {:ok, response} = ReqLLM.generate_text("anthropic:claude-haiku-4-5", "Hello world")
+      ReqLLM.Response.text(response)
+      #=> "Hello! How can I assist you today?"
 
       # Structured data generation with schema validation
       schema = [
         name: [type: :string, required: true],
         age: [type: :pos_integer, required: true]
       ]
-      ReqLLM.generate_object("anthropic:claude-3-5-sonnet", "Generate a person", schema)
-      #=> {:ok, %{name: "John Doe", age: 30}}
+      {:ok, response} = ReqLLM.generate_object("anthropic:claude-haiku-4-5", "Generate a person", schema)
+      ReqLLM.Response.object(response)
+      #=> %{"name" => "John Doe", "age" => 30}
 
   ## Model Specifications
 
@@ -73,13 +75,11 @@ defmodule ReqLLM do
 
   ## Providers
 
-  Built-in support for major AI providers:
+  Provider modules cover Anthropic, OpenAI, Google, Amazon Bedrock, Azure and many
+  more. See the provider guides for the full list.
 
-  - **Anthropic**: Claude 3.5 Sonnet, Claude 3 Haiku, Claude 3 Opus
-
-      # Access provider modules directly
-      provider = ReqLLM.provider(:anthropic)
-      provider.generate_text(model, messages, opts)
+      {:ok, provider} = ReqLLM.provider(:anthropic)
+      #=> {:ok, ReqLLM.Providers.Anthropic}
   """
 
   alias ReqLLM.{
@@ -213,7 +213,7 @@ defmodule ReqLLM do
       ctx = ReqLLM.context("Hello!")
 
   """
-  @spec context([struct()] | struct() | String.t()) :: ReqLLM.Context.t()
+  @spec context([struct()] | ReqLLM.Message.t() | String.t()) :: ReqLLM.Context.t()
   def context(message_list) when is_list(message_list) do
     ReqLLM.Context.new(message_list)
   end
@@ -536,7 +536,7 @@ defmodule ReqLLM do
   that provides both the stream and metadata. Use `stream_text/3` instead:
 
       {:ok, response} = ReqLLM.stream_text(model, messages)
-      response.stream |> Enum.each(&IO.write/1)
+      response |> ReqLLM.StreamResponse.tokens() |> Enum.each(&IO.write/1)
 
   For simple text extraction, use:
 
@@ -548,6 +548,7 @@ defmodule ReqLLM do
   It will be formally removed in the next major version.
   """
   @deprecated "Use stream_text/3 with StreamResponse instead"
+  @spec stream_text!(generation_model_input(), ReqLLM.Context.prompt(), keyword()) :: :ok
   def stream_text!(_model_spec, _messages, _opts \\ []) do
     IO.warn("""
     ReqLLM.stream_text!/3 is deprecated and will be removed in a future version.
@@ -559,7 +560,7 @@ defmodule ReqLLM do
 
     New code:
         {:ok, response} = ReqLLM.stream_text(model, messages)
-        response.stream |> Enum.each(&IO.write/1)
+        response |> ReqLLM.StreamResponse.tokens() |> Enum.each(&IO.write/1)
 
     Or for simple text extraction:
         text = ReqLLM.StreamResponse.text(response)
@@ -666,7 +667,7 @@ defmodule ReqLLM do
   Returns a canonical `ReqLLM.Response` where images are represented as message content parts.
   """
   @spec generate_image(
-          String.t() | {atom(), keyword()} | struct(),
+          model_input(),
           String.t() | list() | ReqLLM.Context.t(),
           keyword()
         ) :: {:ok, ReqLLM.Response.t()} | {:error, term()}
@@ -676,7 +677,7 @@ defmodule ReqLLM do
   Generates images using an AI model, raising on error.
   """
   @spec generate_image!(
-          String.t() | {atom(), keyword()} | struct(),
+          model_input(),
           String.t() | list() | ReqLLM.Context.t(),
           keyword()
         ) :: ReqLLM.Response.t() | no_return()
@@ -743,7 +744,7 @@ defmodule ReqLLM do
 
   """
   @spec stream_image(
-          String.t() | {atom(), keyword()} | struct(),
+          model_input(),
           String.t() | list() | ReqLLM.Context.t(),
           keyword()
         ) :: {:ok, ReqLLM.StreamResponse.t()} | {:error, term()}
@@ -757,7 +758,7 @@ defmodule ReqLLM do
   `ReqLLM.StreamResponse.to_response/1`.
   """
   @spec stream_image!(
-          String.t() | {atom(), keyword()} | struct(),
+          model_input(),
           String.t() | list() | ReqLLM.Context.t(),
           keyword()
         ) :: ReqLLM.StreamResponse.t() | no_return()
@@ -804,6 +805,10 @@ defmodule ReqLLM do
           {:ok, ReqLLM.Video.File.t()} | {:error, term()}
   defdelegate upload_video_file(model_spec, file_binary, opts \\ []), to: Video, as: :upload_file
 
+  # ===========================================================================
+  # Object Streaming API - Delegated to ReqLLM.Generation
+  # ===========================================================================
+
   @doc """
   Streams structured data generation using an AI model with schema validation.
 
@@ -828,8 +833,8 @@ defmodule ReqLLM do
         name: [type: :string, required: true],
         description: [type: :string, required: true]
       ]
-      {:ok, stream} = ReqLLM.stream_object("anthropic:claude-3-sonnet", "Generate a character", schema)
-      stream |> Enum.each(&IO.inspect/1)
+      {:ok, response} = ReqLLM.stream_object("anthropic:claude-haiku-4-5", "Generate a character", schema)
+      response.stream |> Enum.each(&IO.inspect/1)
 
   """
   defdelegate stream_object(model_spec, messages, schema, opts \\ []), to: Generation
@@ -858,6 +863,12 @@ defmodule ReqLLM do
 
   """
   @deprecated "Use stream_object/4 with StreamResponse instead"
+  @spec stream_object!(
+          generation_model_input(),
+          ReqLLM.Context.prompt(),
+          keyword() | Zoi.Type.t(),
+          keyword()
+        ) :: :ok
   def stream_object!(_model_spec, _messages, _schema, _opts \\ []) do
     IO.warn("""
     ReqLLM.stream_object!/4 is deprecated and will be removed in a future version.
@@ -1201,7 +1212,7 @@ defmodule ReqLLM do
   defdelegate speak_detailed!(model_spec, text, opts \\ []), to: Speech
 
   # ===========================================================================
-  # Vercel AI SDK Utility API - Delegated to ReqLLM.Utils
+  # Vercel AI SDK Utility API
   # ===========================================================================
 
   @doc """
@@ -1219,7 +1230,7 @@ defmodule ReqLLM do
 
     * `:name` - Tool name (required, must be valid identifier)
     * `:description` - Tool description for AI model (required)
-    * `:parameters` - Parameter schema as NimbleOptions keyword list (optional)
+    * `:parameter_schema` - Parameter schema as NimbleOptions keyword list (optional)
     * `:callback` - Callback function or MFA tuple (required)
 
   ## Examples
@@ -1235,7 +1246,7 @@ defmodule ReqLLM do
       weather_tool = ReqLLM.tool(
         name: "get_weather",
         description: "Get current weather for a location",
-        parameters: [
+        parameter_schema: [
           location: [type: :string, required: true, doc: "City name"],
           units: [type: :string, default: "metric", doc: "Temperature units"]
         ],
@@ -1261,7 +1272,8 @@ defmodule ReqLLM do
 
   ## Options
 
-    * `:validate` - Custom validation function (optional)
+    * `:validate` - Custom validation function of arity 1 (optional). Any other
+      value raises `ArgumentError`.
 
   ## Examples
 
@@ -1294,6 +1306,10 @@ defmodule ReqLLM do
 
       validator when is_function(validator, 1) ->
         Map.put(json_schema, :validate, validator)
+
+      other ->
+        raise ArgumentError,
+              "json_schema/2 expects :validate to be a 1-arity function, got: #{inspect(other)}"
     end
   end
 
@@ -1327,7 +1343,7 @@ defmodule ReqLLM do
 
       # Similar vectors
       ReqLLM.cosine_similarity([0.5, 0.8, 0.3], [0.6, 0.7, 0.4])
-      #=> 0.9487...
+      #=> 0.985...
 
   """
   @spec cosine_similarity([number()], [number()]) :: float()

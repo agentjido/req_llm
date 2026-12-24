@@ -6,6 +6,13 @@ defmodule ReqLLMTest do
   import ExUnit.CaptureIO
 
   describe "model/1 top-level API" do
+    test "a three-element tuple resolves to the same model as the keyword tuple" do
+      assert {:ok, from_triple} = ReqLLM.model({:anthropic, "claude-haiku-4-5", temperature: 0.7})
+      assert {:ok, from_keywords} = ReqLLM.model({:anthropic, id: "claude-haiku-4-5"})
+      assert from_triple.provider == :anthropic
+      assert from_triple == from_keywords
+    end
+
     test "resolves anthropic model string spec" do
       assert {:ok, %LLMDB.Model{provider: :anthropic, id: "claude-sonnet-5-5"}} =
                ReqLLM.model("anthropic:claude-sonnet-5-5")
@@ -315,6 +322,16 @@ defmodule ReqLLMTest do
 
       assert [%{role: :user}] = ReqLLM.context(message).messages
       assert [%{role: :user}] = ReqLLM.context("Hi there").messages
+
+      assert Enum.map(ReqLLM.context("Hi there").messages, &text_of/1) == ["Hi there"]
+
+      system = ReqLLM.Context.system("Be brief")
+      assert [%{role: :system}, %{role: :user}] = ReqLLM.context([system, message]).messages
+
+      assert Enum.map(ReqLLM.context([system, message]).messages, &text_of/1) == [
+               "Be brief",
+               "Hello"
+             ]
     end
 
     test "creates top-level tools" do
@@ -340,13 +357,28 @@ defmodule ReqLLMTest do
           validate: fn value -> {:ok, value} end
         )
 
-      assert is_function(schema[:validate], 1)
+      validator = fn value -> {:ok, value} end
+
+      assert ReqLLM.json_schema([name: [type: :string]], validate: validator)[:validate] ==
+               validator
+
+      for invalid <- [true, :email, fn _value, _opts -> :ok end] do
+        assert_raise ArgumentError, ~r/1-arity function/, fn ->
+          ReqLLM.json_schema([name: [type: :string]], validate: invalid)
+        end
+      end
     end
 
     test "calculates cosine similarity and validates vector shapes" do
       assert_in_delta ReqLLM.cosine_similarity([1.0, 0.0], [1.0, 0.0]), 1.0, 1.0e-6
       assert ReqLLM.cosine_similarity([], []) == 0.0
       assert ReqLLM.cosine_similarity([0.0, 0.0], [1.0, 1.0]) == 0.0
+      assert_in_delta ReqLLM.cosine_similarity([1.0, 0.0], [-1.0, 0.0]), -1.0, 1.0e-6
+      assert_in_delta ReqLLM.cosine_similarity([3.0, 4.0], [-4.0, 3.0]), 0.0, 1.0e-6
+
+      assert_in_delta ReqLLM.cosine_similarity([0.5, 0.8, 0.3], [0.6, 0.7, 0.4]),
+                      0.98 / :math.sqrt(0.98 * 1.01),
+                      1.0e-9
 
       assert_raise ArgumentError, ~r/same length/, fn ->
         ReqLLM.cosine_similarity([1.0], [1.0, 0.0])
@@ -471,4 +503,6 @@ defmodule ReqLLMTest do
     model.pricing.components
     |> Enum.find(fn component -> component.id == id end)
   end
+
+  defp text_of(message), do: Enum.map_join(message.content, & &1.text)
 end

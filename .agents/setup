@@ -6,7 +6,7 @@
 # /usr/local/bin, then Hex, Rebar and the dependencies in mix.lock (mix
 # deps.get --check-locked fails instead of changing the lock). It then
 # prebuilds the dev and test environments and the Dialyzer PLTs, so the first
-# mix test, mix quality and mix plumbline.ci start warm. A failed project
+# mix test, mix quality and mix plumbline start warm. A failed project
 # compile or PLT build only warns; a failed dependency compile fails setup.
 # Dependencies compile in parallel partitions, one per CPU, unless
 # MIX_OS_DEPS_COMPILE_PARTITION_COUNT is set.

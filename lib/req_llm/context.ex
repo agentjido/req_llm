@@ -57,6 +57,7 @@ defmodule ReqLLM.Context do
   @enforce_keys Zoi.Struct.enforce_keys(@schema)
   defstruct Zoi.Struct.struct_fields(@schema)
 
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   # Canonical public interface

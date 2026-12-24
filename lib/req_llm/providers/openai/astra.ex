@@ -6,6 +6,7 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
 
   @efforts ~w(low medium high xhigh max)
 
+  @spec validate_options!(LLMDB.Model.t() | map(), keyword()) :: keyword()
   def validate_options!(model, opts) do
     provider_opts = Keyword.get(opts, :provider_options, [])
     options = Keyword.merge(provider_opts, Keyword.delete(opts, :provider_options))
@@ -39,6 +40,7 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
     opts
   end
 
+  @spec validate_effort!(term()) :: String.t()
   def validate_effort!(effort) do
     if not (is_atom(effort) or is_binary(effort)) or to_string(effort) not in @efforts do
       invalid!(
@@ -49,6 +51,7 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
     to_string(effort)
   end
 
+  @spec validate_body!(map(), String.t() | LLMDB.Model.t() | map()) :: map()
   def validate_body!(body, model_name) when is_binary(model_name),
     do: validate_body!(body, %{id: model_name})
 
@@ -109,6 +112,7 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
   defp configuration_update?(%{"type" => "configuration_update"}), do: true
   defp configuration_update?(_item), do: false
 
+  @spec async_metadata(map()) :: %{optional(:async) => boolean()}
   def async_metadata(item) do
     case Map.fetch(item, "async") do
       {:ok, value} when is_boolean(value) -> %{async: value}
@@ -116,6 +120,7 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
     end
   end
 
+  @spec put_async(map(), map()) :: map()
   def put_async(body, source) do
     case Map.fetch(async_metadata(source), :async) do
       {:ok, value} -> Map.put(body, "async", value)
@@ -123,6 +128,7 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
     end
   end
 
+  @spec configuration_items(ReqLLM.Message.t(), String.t()) :: [map()]
   def configuration_items(%ReqLLM.Message{role: :user, metadata: metadata}, model_name) do
     case Map.get(metadata, :openai_reasoning_effort) ||
            Map.get(metadata, "openai_reasoning_effort") do
@@ -151,12 +157,14 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
     end
   end
 
+  @spec require_gpt6!(String.t(), String.t()) :: nil
   def require_gpt6!(model_name, feature) do
     unless AdapterHelpers.gpt6_model?(model_name) do
       invalid!("#{feature} requires a GPT-6 model")
     end
   end
 
+  @spec validate_tool!(term(), String.t()) :: :ok | nil
   def validate_tool!(%ReqLLM.Tool{} = tool, model_name) do
     tool |> ReqLLM.Tool.provider_options(:openai) |> validate_async!(model_name, "function")
   end
@@ -180,5 +188,6 @@ defmodule ReqLLM.Providers.OpenAI.Astra do
     end
   end
 
+  @spec invalid!(String.t()) :: no_return()
   def invalid!(message), do: raise(Parameter.exception(parameter: message))
 end

@@ -76,6 +76,7 @@ defmodule ReqLLM.Providers.Meta do
   @doc false
   def display_name, do: "Meta Model API"
 
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) :: keyword()
   def pre_validate_options(_operation, _model, opts) do
     ReqLLM.Provider.Reasoning.normalize_effort_option(opts)
   end
@@ -191,18 +192,23 @@ defmodule ReqLLM.Providers.Meta do
   end
 
   @deprecated "Use ReqLLM.Providers.Meta.Llama.format_request/2"
+  @spec format_request(ReqLLM.Context.t(), keyword()) :: map()
   def format_request(context, opts \\ []), do: Llama.format_request(context, opts)
 
   @deprecated "Use ReqLLM.Providers.Meta.Llama.format_llama_prompt/1"
+  @spec format_llama_prompt([ReqLLM.Message.t()]) :: String.t()
   def format_llama_prompt(messages), do: Llama.format_llama_prompt(messages)
 
   @deprecated "Use ReqLLM.Providers.Meta.Llama.parse_response/2"
+  @spec parse_response(map(), keyword()) :: {:ok, ReqLLM.Response.t()} | {:error, String.t()}
   def parse_response(body, opts), do: Llama.parse_response(body, opts)
 
   @deprecated "Use ReqLLM.Providers.Meta.Llama.extract_usage/1"
+  @spec extract_usage(term()) :: {:ok, map()} | {:error, :no_usage}
   def extract_usage(body), do: Llama.extract_usage(body)
 
   @deprecated "Use ReqLLM.Providers.Meta.Llama.parse_stop_reason/1"
+  @spec parse_stop_reason(term()) :: :stop | :length
   def parse_stop_reason(reason), do: Llama.parse_stop_reason(reason)
 
   defp prepare_responses_request(model_spec, input, opts, operation) do

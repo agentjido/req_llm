@@ -84,6 +84,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStream do
   - `{:incomplete, data}` - Not enough data to parse complete event
   - `{:error, reason}` - Parse error
   """
+  @spec parse_binary(binary()) ::
+          {:ok, [map()], binary()} | {:incomplete, binary()} | {:error, atom()}
   def parse_binary(data) when is_binary(data) do
     parse_events(data, [])
   end
@@ -328,6 +330,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.AWSEventStream do
         IO.inspect(chunk)
       end)
   """
+  @spec create_stream(keyword()) :: Enumerable.t()
   def create_stream(opts \\ []) do
     timeout = Keyword.get(opts, :timeout, 5000)
     process_event = Keyword.get(opts, :process_event, &Function.identity/1)

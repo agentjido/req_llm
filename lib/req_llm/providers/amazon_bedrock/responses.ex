@@ -9,6 +9,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Responses do
 
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(model_id, context, opts) when is_list(opts) do
     openai_model = openai_model(model_id)
     opts = prepare_object_options(opts)
@@ -52,6 +53,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Responses do
     end
   end
 
+  @spec parse_response(term(), keyword() | map()) ::
+          {:ok, ReqLLM.Response.t() | map()} | {:error, Exception.t()}
   def parse_response(body, opts) do
     model = openai_model(opts[:model])
 
@@ -72,10 +75,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.Responses do
     end
   end
 
+  @spec decode_stream_event(map(), LLMDB.Model.t(), map() | nil) ::
+          {[ReqLLM.StreamChunk.t()], map()}
   def decode_stream_event(event, model, state) do
     ResponsesAPI.decode_stream_event(event, as_openai_model(model), state)
   end
 
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) :: {:ok, map()} | {:error, :no_usage_found}
   def extract_usage(body, _model) do
     parsed_body = ReqLLM.Provider.Utils.ensure_parsed_body(body)
 

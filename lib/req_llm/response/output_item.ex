@@ -45,6 +45,7 @@ defmodule ReqLLM.Response.OutputItem do
   defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Returns the Zoi schema for output item projections."
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Returns the stable result channel for an output item."

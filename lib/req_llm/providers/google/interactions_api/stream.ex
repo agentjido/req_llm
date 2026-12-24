@@ -26,6 +26,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     error
   )
 
+  @spec attach_stream(LLMDB.Model.t(), Context.t(), keyword(), atom()) ::
+          {:ok, Finch.Request.t()} | {:error, term()}
   def attach_stream(%LLMDB.Model{} = model, %Context{} = context, opts, _finch_name) do
     if Helpers.explicit_option?(opts, :interactions_resume_id) do
       resume_id = Helpers.get_opt(opts, :interactions_resume_id)
@@ -244,6 +246,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     %{uri | path: full_path, query: query} |> URI.to_string()
   end
 
+  @spec resume_query_params(term()) :: keyword(String.t())
   def resume_query_params(opts) do
     case Helpers.get_opt(opts, :last_event_id) do
       id when is_binary(id) and id != "" -> [stream: "true", last_event_id: id]
@@ -251,6 +254,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     end
   end
 
+  @spec stream_event?(term()) :: boolean()
   def stream_event?(%{} = event) do
     sse_name =
       Map.get(event, :event) ||
@@ -288,6 +292,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
 
   defp interactions_event_name?(_), do: false
 
+  @spec init_stream_state(LLMDB.Model.t() | nil, keyword()) :: map()
   def init_stream_state(model \\ nil, opts \\ []) do
     resume_id = Helpers.get_opt(opts, :interactions_resume_id)
     interaction_id = if(Helpers.non_empty_binary?(resume_id), do: resume_id, else: nil)
@@ -322,6 +327,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     }
   end
 
+  @spec decode_stream_event(map(), LLMDB.Model.t() | nil, map() | nil | []) ::
+          {[StreamChunk.t()], map()}
   def decode_stream_event(event, model, state) when state in [nil, []],
     do: decode_stream_event(event, model, init_stream_state(model))
 
@@ -352,6 +359,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
     end
   end
 
+  @spec flush_stream_state(LLMDB.Model.t() | nil, map() | nil) :: {[StreamChunk.t()], map()}
   def flush_stream_state(_model, nil), do: {[], init_stream_state()}
 
   def flush_stream_state(_model, %{__api__: :interactions, terminated?: true} = state) do
@@ -403,6 +411,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Stream do
      %{updated_state | usage: usage, provider_meta: provider_meta, terminated?: true}}
   end
 
+  @spec decode_stateless_stream_event(map(), LLMDB.Model.t() | nil) :: [StreamChunk.t()]
   def decode_stateless_stream_event(event, model) do
     case decode_event_payload(event) do
       {:ok, data} when is_map(data) ->

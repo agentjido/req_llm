@@ -40,6 +40,7 @@ defmodule ReqLLM.Providers.Reflection do
   ]
 
   @doc "Returns the provider name."
+  @spec display_name() :: String.t()
   def display_name, do: "Reflection AI"
 
   @impl ReqLLM.Provider

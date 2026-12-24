@@ -79,6 +79,11 @@ defmodule ReqLLM.Providers.GoogleVertex.TokenCache do
           source :: :adc | {:service_account, String.t() | map()} | String.t() | map()
         ) ::
           {:ok, access_token :: String.t()} | {:error, term()}
+  @spec get_or_refresh(
+          source :: :adc | {:service_account, String.t() | map()} | String.t() | map(),
+          opts :: keyword()
+        ) ::
+          {:ok, access_token :: String.t()} | {:error, term()}
   def get_or_refresh(source, opts \\ []) do
     # Resolve the cache key in the caller: it reads env vars and stats files,
     # which must not run inside the GenServer that serializes all requests.
@@ -115,6 +120,7 @@ defmodule ReqLLM.Providers.GoogleVertex.TokenCache do
 
   ## Server Implementation
 
+  @spec start_link(term()) :: GenServer.on_start()
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end

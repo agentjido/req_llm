@@ -324,6 +324,7 @@ defmodule ReqLLM.Provider.Options do
   @doc """
   Returns the core generation options schema.
   """
+  @spec generation_schema() :: NimbleOptions.t()
   def generation_schema, do: @generation_options_schema
 
   @doc """
@@ -485,6 +486,7 @@ defmodule ReqLLM.Provider.Options do
   @doc """
   Returns a list of all generation option keys.
   """
+  @spec all_generation_keys() :: [atom()]
   def all_generation_keys do
     @generation_options_schema.schema |> Keyword.keys()
   end
@@ -534,6 +536,7 @@ defmodule ReqLLM.Provider.Options do
       iex> ReqLLM.Provider.Options.extract_provider_options(opts)
       {[temperature: 0.7, max_tokens: 100], [custom_param: "value"]}
   """
+  @spec extract_provider_options(keyword()) :: {keyword(), keyword()}
   def extract_provider_options(opts) do
     opts_with_aliases = Precedence.stream_alias(opts)
     known_keys = all_generation_keys() |> Enum.reject(&(&1 == :provider_options))
@@ -553,6 +556,7 @@ defmodule ReqLLM.Provider.Options do
       iex> ReqLLM.Provider.Options.extract_generation_opts(mixed_opts)
       [temperature: 0.7, max_tokens: 100]
   """
+  @spec extract_generation_opts(keyword()) :: keyword()
   def extract_generation_opts(opts) do
     {generation_opts, _rest} = extract_provider_options(opts)
     generation_opts
@@ -567,6 +571,7 @@ defmodule ReqLLM.Provider.Options do
       iex> NimbleOptions.validate([temperature: 0.7], schema)
       {:ok, [temperature: 0.7]}
   """
+  @spec generation_subset_schema([atom()]) :: NimbleOptions.t()
   def generation_subset_schema(keys) when is_list(keys) do
     wanted = Keyword.take(@generation_options_schema.schema, keys)
     NimbleOptions.new!(wanted)
@@ -583,6 +588,8 @@ defmodule ReqLLM.Provider.Options do
       ...> )
       {:ok, [temperature: 0.7, max_tokens: 100]}
   """
+  @spec validate_generation_options(keyword(), only: [atom()]) ::
+          {:ok, keyword()} | {:error, NimbleOptions.ValidationError.t()}
   def validate_generation_options(opts, only: keys) do
     schema = generation_subset_schema(keys)
     NimbleOptions.validate(opts, schema)
@@ -600,6 +607,7 @@ defmodule ReqLLM.Provider.Options do
       iex> ReqLLM.Provider.Options.filter_generation_options(opts, [:temperature, :max_tokens])
       [temperature: 0.7, max_tokens: 100]
   """
+  @spec filter_generation_options(keyword(), [atom()]) :: keyword()
   def filter_generation_options(opts, keys) when is_list(keys) do
     Keyword.take(opts, keys)
   end
@@ -617,6 +625,7 @@ defmodule ReqLLM.Provider.Options do
       iex> result[:max_tokens]
       1000
   """
+  @spec merge_with_defaults(keyword(), keyword()) :: keyword()
   def merge_with_defaults(opts, defaults) do
     Precedence.merge(defaults, opts)
   end
@@ -642,6 +651,7 @@ defmodule ReqLLM.Provider.Options do
         MyProvider
       )
   """
+  @spec compose_schema(NimbleOptions.t(), module()) :: NimbleOptions.t()
   def compose_schema(base_schema, provider_mod) do
     compose_schema_internal(base_schema, provider_schema(provider_mod))
   end

@@ -16,6 +16,9 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
   @text_delta_events ["response.output_text.delta", "response.refusal.delta"]
   @replayed_item_types ItemTypes.replayed_item_types()
 
+  @spec decode_single_stream_event(term(), LLMDB.Model.t(), map() | nil) :: [
+          ReqLLM.StreamChunk.t()
+        ]
   def decode_single_stream_event(%{data: "[DONE]"}, _model, _state) do
     [ReqLLM.StreamChunk.meta(%{terminal?: true})]
   end
@@ -325,6 +328,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
     |> Map.new()
   end
 
+  @spec ensure_stream_state(map() | nil) :: map()
   def ensure_stream_state(nil), do: ResponsesAPI.init_stream_state()
 
   def ensure_stream_state(state) when is_map(state) do
@@ -337,6 +341,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
     |> Map.put_new(:message_phases, %{})
   end
 
+  @spec track_emitted_tool_call_chunks(map(), [ReqLLM.StreamChunk.t()], term(), term()) :: map()
   def track_emitted_tool_call_chunks(state, chunks, event_type, data) do
     chunks
     |> Enum.reduce(track_text_delta_event(state, event_type, data), fn
@@ -376,6 +381,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
 
   def stream_event_type(_event), do: {nil, nil}
 
+  @spec track_tool_call(map(), term(), term()) :: map()
   def track_tool_call(state, "response.output_item.added", %{"item" => item})
       when is_map(item) do
     maybe_add_tool_call_from_item(state, item)
@@ -406,6 +412,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
 
   def track_tool_call(state, _event_type, _data), do: state
 
+  @spec track_message_phase(map(), term(), term()) :: map()
   def track_message_phase(state, "response.output_item.added", data) when is_map(data) do
     item = data["item"] || data[:item]
 
@@ -420,6 +427,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
 
   def track_message_phase(state, _event_type, _data), do: state
 
+  @spec stamp_text_phase([ReqLLM.StreamChunk.t()], term(), term(), map()) ::
+          [ReqLLM.StreamChunk.t()]
   def stamp_text_phase(chunks, event_type, data, state)
       when event_type in @text_delta_events and is_map(data) do
     index = stream_output_index(data)
@@ -514,6 +523,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.StreamDecoder do
 
   defp add_tool_call_id(tool_call_ids, _tool, _id), do: tool_call_ids
 
+  @spec merge_tool_usage_into_chunks([ReqLLM.StreamChunk.t()], map()) ::
+          {[ReqLLM.StreamChunk.t()], map()}
   def merge_tool_usage_into_chunks(chunks, state) do
     counts = tool_call_counts(state)
 

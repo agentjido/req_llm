@@ -769,6 +769,7 @@ defmodule ReqLLM.Providers.XAI do
     end
   end
 
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) :: keyword()
   def pre_validate_options(_operation, _model, opts) do
     ReqLLM.Provider.Reasoning.normalize_effort_option(opts)
   end

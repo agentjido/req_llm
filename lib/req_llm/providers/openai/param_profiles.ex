@@ -52,6 +52,9 @@ defmodule ReqLLM.Providers.OpenAI.ParamProfiles do
       iex> length(steps) > 0
       true
   """
+  @spec steps_for(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) :: [
+          ReqLLM.ParamTransform.step()
+        ]
   def steps_for(operation, %LLMDB.Model{} = model, opts \\ []) do
     profiles = profiles_for(operation, model, opts)
 

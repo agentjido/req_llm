@@ -44,6 +44,8 @@ defmodule ReqLLM.Providers.Google.ResponseDecoding do
     end
   end
 
+  @spec decode_generate_content_response({Req.Request.t(), Req.Response.t()}) ::
+          {Req.Request.t(), Req.Response.t() | Exception.t()}
   def decode_generate_content_response({req, resp}) do
     case resp.status do
       200 ->
@@ -516,6 +518,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoding do
     |> Enum.any?(&function_call_part?/1)
   end
 
+  @spec first_candidate_parts(term()) :: [map()]
   def first_candidate_parts(%{"candidates" => [%{"content" => %{"parts" => parts}} | _]})
       when is_list(parts), do: parts
 
@@ -789,6 +792,7 @@ defmodule ReqLLM.Providers.Google.ResponseDecoding do
   # This function handles both formats:
   # - SSE format: %{data: {...}}
   # - JSON array element: raw map from parsed JSON array
+  @spec decode_google_event(map(), LLMDB.Model.t()) :: [ReqLLM.StreamChunk.t()]
   def decode_google_event(data, model) when is_map(data) do
     # Extract grounding metadata if present (for Google Search grounding)
     grounding_data = extract_grounding_metadata(data)

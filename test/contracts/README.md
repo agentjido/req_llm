@@ -15,23 +15,30 @@ mix test --only "host_contract:true"
 
 ## Plumbline on 1.x
 
-Use the locked Hex dependency with Elixir 1.20. The standard requires a
-clean build, formatted code, no unused dependencies and no
-compile-connected cycles. API contracts cover `ReqLLM`, `ReqLLM.Provider`,
-`ReqLLM.Router.Request` and `ReqLLM.StreamChunk`. The named cases check
-inline model identity, isolated router inputs and streamed tool arguments.
-They use ordinary ExUnit tests on older supported Elixir versions.
-Compile first so the replay check can load the scenario catalog.
+Use the locked Hex dependency (1.0.0-rc.1) with Elixir 1.20. `.plumbline.exs`
+selects the Jido standard with a 91% coverage floor, the provider replay
+check and the two named behavior requirements. Jido requires a clean build,
+formatted code, no unused dependencies, no compile-connected cycles, strict
+Credo, Dialyzer, documentation and typespec coverage, ExDoc groups, usage
+rules and an API contract for every public module.
+
+The API contracts under `test/plumbline/api/` record the exports, specs,
+types and callbacks of each public module. A change to the public surface
+shows up as a contract diff to review. A contract does not promote an
+experimental module, such as `ReqLLM.OpenAI.Realtime`, to a stable API.
+On Elixir versions before 1.20, the test helper defines a stand-in
+`Plumbline.APICase`, so the contracts compile to nothing. The named
+requirements `req_llm.routing.I1` and `req_llm.stream.I1` are ordinary
+tagged ExUnit tests under `test/plumbline/behavior/`, and each named
+scenario in them must pass.
 
 ```sh
 mix compile --warnings-as-errors
-mix plumbline --only usage_rules --agent
-mix plumbline --only api --agent
-mix plumbline --only obligations --agent
-mix plumbline.tune --agent --only ReqLLM.Checks.ProviderReplay
-mix plumbline.ci
-mix plumbline --report
-mix plumbline.climb
+mix plumbline --compact
+mix plumbline --only provider_replay --agent
+mix plumbline --only public_api --agent
+mix plumbline --only behavior --agent
+mix plumbline.climb --compact --limit 1
 ```
 
 The [replay check](../../checks/provider_replay.exs) requires at least
@@ -42,8 +49,8 @@ and fixture name after it reads each recording. Reading one recording
 twice cannot replace a missing recording. For example, Anthropic auto
 mode must read the recordings with and without other tools.
 
-The check forces offline replay. It rejects duplicate test IDs, skipped
-tests, missing tags and incomplete results. The usage rules check
+The check forces offline replay. It rejects failed, skipped or untagged
+tests, incomplete results and a failed run. The usage rules check
 requires a populated `usage-rules.md` in the package. Review the
 instructions in that file when the public API changes.
 
@@ -53,10 +60,8 @@ Keep the strict request comparison in place. A change in model metadata
 can change a token limit even when the provider code stays the same.
 
 The full test suite and `mix quality` remain required in shared CI.
-Plumbline also reports oversized files, coverage against the 90% target
-and documentation gaps. These higher levels remain advisory until their
-checks pass. Review a proposed lock against the base branch before you
-accept a stronger standard.
+Plumbline 1.0 has no standard lock, so review changes to `.plumbline.exs`,
+thresholds and contracts in the pull request.
 
 ## Stable public contracts
 

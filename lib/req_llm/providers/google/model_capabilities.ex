@@ -1,10 +1,13 @@
 defmodule ReqLLM.Providers.Google.ModelCapabilities do
   @moduledoc false
 
+  @type thinking_level :: :minimal | :low | :medium | :high | :xhigh
+
   @thinking_level_ranks %{minimal: 0, low: 1, medium: 2, high: 3, xhigh: 4}
 
   @unnumbered_gemini_models [{"gemini-helium", 4}]
 
+  @spec translate_reasoning_effort_to_budget(term(), term()) :: integer()
   def translate_reasoning_effort_to_budget(effort, _model) do
     case ReqLLM.Provider.Reasoning.normalize_effort(effort) do
       :none -> 0
@@ -19,6 +22,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
     end
   end
 
+  @spec translate_reasoning_effort_to_level(term(), term()) :: thinking_level()
   def translate_reasoning_effort_to_level(effort, model) do
     supported = supported_thinking_levels(model)
     xhigh_target = if(:xhigh in supported, do: :xhigh, else: :high)
@@ -53,6 +57,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
     end
   end
 
+  @spec supported_thinking_levels(term()) :: [thinking_level()]
   def supported_thinking_levels(%LLMDB.Model{} = model) do
     [
       get_nested(model.capabilities, [:reasoning, :effort, :values]),
@@ -92,6 +97,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
     |> Enum.uniq()
   end
 
+  @spec known_thinking_levels(term()) :: [thinking_level()] | nil
   def known_thinking_levels(%LLMDB.Model{} = model) do
     [model.provider_model_id, model.model, model.id]
     |> Enum.find_value([], &known_thinking_levels/1)
@@ -121,6 +127,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
       String.starts_with?(model_name, base_name <> ":")
   end
 
+  @spec google_model_name(String.t()) :: String.t()
   def google_model_name(model_id) do
     model_id
     |> String.split("/")
@@ -128,6 +135,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
     |> String.replace_prefix("google:", "")
   end
 
+  @spec get_nested(term(), [atom()]) :: term()
   def get_nested(value, []), do: value
 
   def get_nested(value, [key | rest]) when is_map(value) do
@@ -140,6 +148,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
 
   def get_nested(_value, _path), do: nil
 
+  @spec known_pre_gemini_4?(term()) :: boolean()
   def known_pre_gemini_4?(%LLMDB.Model{} = model) do
     [model.provider_model_id, model.model, model.id, model.family]
     |> Enum.any?(&known_pre_gemini_4?/1)
@@ -149,6 +158,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
 
   def known_pre_gemini_4?(_), do: false
 
+  @spec legacy_gemini_version?(term()) :: boolean()
   def legacy_gemini_version?(%LLMDB.Model{} = model) do
     [model.provider_model_id, model.model, model.id, model.family]
     |> Enum.any?(&legacy_gemini_version?/1)
@@ -158,6 +168,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
 
   def legacy_gemini_version?(_), do: false
 
+  @spec gemini_3_family?(term()) :: boolean()
   def gemini_3_family?(%LLMDB.Model{} = model) do
     [model.provider_model_id, model.model, model.id, model.family]
     |> Enum.any?(&gemini_3_family?/1)
@@ -167,6 +178,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
 
   def gemini_3_family?(_), do: false
 
+  @spec modern_gemini_parameters?(term()) :: boolean()
   def modern_gemini_parameters?(%LLMDB.Model{} = model) do
     [model.provider_model_id, model.model, model.id]
     |> Enum.any?(&modern_gemini_parameters?/1)
@@ -186,6 +198,7 @@ defmodule ReqLLM.Providers.Google.ModelCapabilities do
 
   def modern_gemini_parameters?(_), do: false
 
+  @spec gemini_3_or_later?(term()) :: boolean()
   def gemini_3_or_later?(%LLMDB.Model{} = model) do
     [model.provider_model_id, model.model, model.id, model.family]
     |> Enum.any?(&gemini_3_or_later?/1)

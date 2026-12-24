@@ -79,8 +79,8 @@ ReqLLM.generate_text("anthropic:claude-haiku-4-5", "Hello")
 ReqLLM.generate_text({:anthropic, "claude-3-sonnet-20240229", temperature: 0.7}, "Hello")
 
 # Model struct
-model = %ReqLLM.Model{provider: :anthropic, model: "claude-3-sonnet-20240229", max_tokens: 100}
-ReqLLM.generate_text(model, "Hello")
+model = ReqLLM.model!("anthropic:claude-haiku-4-5")
+ReqLLM.generate_text(model, "Hello", max_tokens: 100)
 ```
 
 ### Key Management
@@ -106,7 +106,7 @@ Direct Req plugin access for custom HTTP control:
 
 ```elixir
 # Canonical implementation from ReqLLM.Generation.generate_text/3
-with {:ok, model} <- ReqLLM.Model.from("anthropic:claude-haiku-4-5"),
+with {:ok, model} <- ReqLLM.model("anthropic:claude-haiku-4-5"),
      {:ok, provider_module} <- ReqLLM.provider(model.provider),
      {:ok, request} <- provider_module.prepare_request(:chat, model, "Hello!", temperature: 0.7),
      {:ok, %Req.Response{body: response}} <- Req.request(request) do
@@ -114,7 +114,7 @@ with {:ok, model} <- ReqLLM.Model.from("anthropic:claude-haiku-4-5"),
 end
 
 # Custom headers and middleware
-{:ok, model} = ReqLLM.Model.from("anthropic:claude-haiku-4-5")
+{:ok, model} = ReqLLM.model("anthropic:claude-haiku-4-5")
 {:ok, provider_module} = ReqLLM.provider(model.provider)
 {:ok, request} = provider_module.prepare_request(:chat, model, "Hello!")
 
@@ -142,7 +142,7 @@ For custom streaming, use the provider's `attach_stream/4` callback or use `ReqL
 response.stream |> Stream.each(&IO.write(&1.text)) |> Stream.run()
 
 # Low-level streaming (for advanced use cases)
-{:ok, model} = ReqLLM.Model.from("anthropic:claude-haiku-4-5")
+{:ok, model} = ReqLLM.model("anthropic:claude-haiku-4-5")
 {:ok, provider_module} = ReqLLM.provider(model.provider)
 context = ReqLLM.Context.new("Hello!")
 

@@ -3,6 +3,8 @@ defmodule ReqLLM.Providers.Azure.Decoding do
 
   alias ReqLLM.Evaluation.Codec
 
+  @spec decode_evaluation_response(Req.Request.t(), Req.Response.t()) ::
+          {Req.Request.t(), Req.Response.t() | Exception.t()}
   def decode_evaluation_response(request, response) do
     body = ReqLLM.Provider.Utils.ensure_parsed_body(response.body)
 
@@ -20,6 +22,7 @@ defmodule ReqLLM.Providers.Azure.Decoding do
     end
   end
 
+  @spec extract_error_message(term()) :: String.t()
   def extract_error_message(body) when is_map(body) do
     case body do
       %{"error" => %{"message" => message, "type" => type, "code" => code}} ->

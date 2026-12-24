@@ -111,6 +111,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     |> Map.put(:body, encoded)
   end
 
+  @spec build_body(Req.Request.t() | map()) :: map()
   def build_body(request) do
     context = request.options[:context] || %ReqLLM.Context{messages: []}
     model_name = request.options[:model] || request.options[:id]
@@ -178,6 +179,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     )
   end
 
+  @spec decode_stream_event(map(), LLMDB.Model.t(), map() | nil) ::
+          {[ReqLLM.StreamChunk.t()], map()}
   def decode_stream_event(event, model, state) do
     state = StreamDecoder.ensure_stream_state(state)
     {event_type, data} = StreamDecoder.stream_event_type(event)
@@ -198,6 +201,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     {updated_chunks, updated_state}
   end
 
+  @spec init_stream_state() :: map()
   def init_stream_state do
     %{
       tool_call_ids: %{},

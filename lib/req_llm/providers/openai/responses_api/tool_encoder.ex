@@ -3,6 +3,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ToolEncoder do
 
   @builtin_tool_types ~w(web_search web_search_preview file_search mcp x_search code_interpreter image_generation tool_search clock)
 
+  @spec encode_tool_calls_as_function_calls([ReqLLM.ToolCall.t()]) :: [map()]
   def encode_tool_calls_as_function_calls(tool_calls) do
     tool_calls
     |> Enum.reject(&ReqLLM.ToolCall.builtin?/1)
@@ -39,12 +40,14 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ToolEncoder do
     end
   end
 
+  @spec function_call_item_metadata(map()) :: map()
   def function_call_item_metadata(item) do
     item
     |> ReqLLM.Providers.OpenAI.Astra.async_metadata()
     |> Map.merge(namespace_metadata(item))
   end
 
+  @spec encode_tools_if_any(Req.Request.t() | %{options: map()}) :: [map()] | nil
   def encode_tools_if_any(request) do
     case request.options[:tools] do
       nil -> nil
@@ -232,6 +235,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ToolEncoder do
     stringify_keys(params)
   end
 
+  @spec stringify_keys(map()) :: map()
   def stringify_keys(map) when is_map(map) do
     Map.new(map, fn {k, v} ->
       key = if is_atom(k), do: Atom.to_string(k), else: k
@@ -240,6 +244,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ToolEncoder do
     end)
   end
 
+  @spec encode_tool_choice(term()) :: String.t() | map() | nil
   def encode_tool_choice(nil), do: nil
 
   def encode_tool_choice(%{type: "tool", name: name}) do

@@ -5,10 +5,12 @@ defmodule ReqLLM.OpenTelemetry.Storage do
 
   @tables [:req_llm_open_telemetry_spans, :req_llm_open_telemetry_instruments]
 
+  @spec start_link(term()) :: GenServer.on_start()
   def start_link(opts) do
     GenServer.start_link(__MODULE__, opts, name: __MODULE__)
   end
 
+  @spec ensure_tables() :: :ok
   def ensure_tables do
     if Enum.all?(@tables, &(:ets.whereis(&1) != :undefined)),
       do: :ok,

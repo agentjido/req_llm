@@ -151,6 +151,7 @@ defmodule ReqLLM.Evaluation do
   end
 
   @doc false
+  @spec schema() :: Zoi.schema()
   def schema, do: @options_schema
 
   defp resolve_model(model_spec) when is_binary(model_spec) do

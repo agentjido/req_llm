@@ -31,7 +31,7 @@ git switch --detach <base> && .agents/verify --seed 0; .agents/summarize --json 
 
 If the base predates `.agents/verify`, run the same `mix test` selectors with `--seed 0` there and compare the `Result:` counts.
 
-Full `verify` covers the architecture sample, `contract:public_api`, `contract:provider_extension`, `host_contract:true`, `mix test`, `mix quality` and `mix plumbline.ci`. For a narrow review, `.agents/verify --quick` plus the relevant `mix test --only "contract:..."` selector is enough; state what you omitted. Check that `sha`, `lock_digest` and `tools` match your intent and that `dirty` is false. [Planning compatibility tests](../../../test/req_llm/request_plan/compatibility_test.exs) and the [provider replay check](../../../checks/provider_replay.exs) pin plans and recordings.
+Full `verify` covers the architecture sample, `contract:public_api`, `contract:provider_extension`, `host_contract:true`, `mix test`, `mix quality` and `mix plumbline`. For a narrow review, `.agents/verify --quick` plus the relevant `mix test --only "contract:..."` selector is enough; state what you omitted. Check that `sha`, `lock_digest` and `tools` match your intent and that `dirty` is false. [Planning compatibility tests](../../../test/req_llm/request_plan/compatibility_test.exs) and the [provider replay check](../../../checks/provider_replay.exs) pin plans and recordings.
 
 ## Example
 

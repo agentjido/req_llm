@@ -883,6 +883,8 @@ defmodule ReqLLM.Providers.Google do
 
   def extract_usage(_, _), do: {:error, :invalid_body}
 
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def pre_validate_options(operation, model, opts) do
     RequestOptions.validate_gemini_options!(operation, model, opts)
     {raw_provider_opts, rest} = Keyword.pop(opts, :provider_options, [])
@@ -1057,15 +1059,22 @@ defmodule ReqLLM.Providers.Google do
   end
 
   @doc false
+  @spec validate_interactions_gemini_options!(
+          ReqLLM.Provider.operation(),
+          LLMDB.Model.t(),
+          keyword()
+        ) :: :ok | nil
   def validate_interactions_gemini_options!(operation, model, opts) do
     RequestOptions.validate_gemini_options!(operation, model, opts)
   end
 
   @doc false
+  @spec supports_sampling?(LLMDB.Model.t()) :: boolean()
   def supports_sampling?(%LLMDB.Model{} = model),
     do: not ModelCapabilities.modern_gemini_parameters?(model)
 
   @doc false
+  @spec supports_xhigh_thinking?(term()) :: boolean()
   def supports_xhigh_thinking?(%LLMDB.Model{} = model) do
     case ModelCapabilities.supported_thinking_levels(model) do
       [] -> not ModelCapabilities.known_pre_gemini_4?(model)

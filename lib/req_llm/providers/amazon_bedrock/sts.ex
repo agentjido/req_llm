@@ -27,6 +27,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
 
   alias ReqLLM.Providers.AmazonBedrock.AWSAuthAdapter
 
+  @type credentials :: %{
+          access_key_id: String.t(),
+          secret_access_key: String.t(),
+          session_token: String.t(),
+          expiration: DateTime.t() | nil
+        }
+
   @doc """
   Assume an AWS IAM role and get temporary credentials.
 
@@ -62,6 +69,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
       #   expiration: ~U[2025-10-14 12:00:00Z]
       # }
   """
+  @spec assume_role(keyword()) :: {:ok, credentials()} | {:error, term()}
   def assume_role(opts) do
     with {:ok, validated_opts} <- validate_options(opts),
          {:ok, response_body} <- call_sts(validated_opts) do
@@ -173,6 +181,9 @@ defmodule ReqLLM.Providers.AmazonBedrock.STS do
       xml = "<AssumeRoleResponse>...</AssumeRoleResponse>"
       {:ok, creds} = STS.parse_credentials(xml)
   """
+  @spec parse_credentials(binary()) ::
+          {:ok, credentials()}
+          | {:error, {:parse_error, String.t()} | {:xml_parse_error, Exception.t()}}
   def parse_credentials(xml_body) when is_binary(xml_body) do
     access_key_id = extract_text(xml_body, "AccessKeyId")
     secret_access_key = extract_text(xml_body, "SecretAccessKey")

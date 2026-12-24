@@ -32,6 +32,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
   Delegates to the native Google provider's encoding logic, then applies
   shared tool call ID compatibility policy.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(model_id, context, opts) do
     {provider_opts, rest} = Keyword.pop(opts, :provider_options, [])
     provider_model = Keyword.get(opts, :provider_model)
@@ -67,6 +68,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
 
   Delegates to the native Google provider's response parsing logic.
   """
+  @spec parse_response(term(), LLMDB.Model.t(), keyword()) :: {:ok, term()} | {:error, term()}
   def parse_response(body, model, opts) do
     operation = opts[:operation]
     context = opts[:context] || %ReqLLM.Context{messages: []}
@@ -102,6 +104,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
 
   Gemini responses include usageMetadata with token counts including cached tokens.
   """
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) :: {:ok, map()} | {:error, term()}
   def extract_usage(body, model) do
     Google.extract_usage(body, model)
   end
@@ -111,6 +114,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
 
   Gemini uses the same SSE format as the native Google provider.
   """
+  @spec decode_stream_event(map(), LLMDB.Model.t()) :: [ReqLLM.StreamChunk.t()]
   def decode_stream_event(event, model) do
     Google.decode_stream_event(event, model)
   end

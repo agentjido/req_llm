@@ -11,17 +11,21 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   @replayed_item_types ItemTypes.replayed_item_types()
   @summary_part_separator "\n\n"
 
+  @type finish_reason :: :stop | :length | :tool_calls | :content_filter | :error
+
   defp maybe_put_summary_parts(provider_data, parts) when is_list(parts) and parts != [],
     do: Map.put(provider_data, "summary", parts)
 
   defp maybe_put_summary_parts(provider_data, _parts), do: provider_data
 
+  @spec provider_block_chunk(map(), atom()) :: ReqLLM.StreamChunk.t()
   def provider_block_chunk(item, provider) do
     ReqLLM.StreamChunk.content_part(
       ReqLLM.Message.ContentPart.provider_block(provider, ToolEncoder.stringify_keys(item))
     )
   end
 
+  @spec put_output_replay(map(), [map()], atom(), boolean()) :: map()
   def put_output_replay(metadata, [], _provider, _persistent), do: metadata
 
   def put_output_replay(metadata, segments, provider, persistent) do
@@ -33,6 +37,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
     end
   end
 
+  @spec message_item_text(term()) :: String.t()
   def message_item_text(%{"content" => content}) when is_list(content) do
     content
     |> Enum.filter(&(&1["type"] in @message_text_types))
@@ -50,6 +55,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   # Builds the message content in output order, so an item that must be
   # replayed in place, such as a compaction or tool search item, keeps its
   # position among the text and reasoning around it.
+  @spec buffered_ordered_chunks([map()], atom()) :: [ReqLLM.StreamChunk.t()]
   def buffered_ordered_chunks(segments, provider) do
     {content_chunks, _has_summary} =
       Enum.map_reduce(ReqLLM.Providers.OpenAI.MultiAgent.rendered_items(segments), false, fn
@@ -85,6 +91,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
       )
   end
 
+  @spec buffered_text_chunks(String.t(), [map()]) :: [ReqLLM.StreamChunk.t()]
   def buffered_text_chunks(text, output_segments) do
     message_segments =
       output_segments
@@ -128,6 +135,12 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   defp direct_text_chunks(text),
     do: [ReqLLM.StreamChunk.content_part(ReqLLM.Message.ContentPart.text(text))]
 
+  @spec buffered_response_chunks(
+          [ReqLLM.StreamChunk.t()],
+          String.t(),
+          [ReqLLM.ToolCall.t()],
+          [ReqLLM.Message.ReasoningDetails.t()]
+        ) :: [ReqLLM.StreamChunk.t()]
   def buffered_response_chunks(text_chunks, thinking, tool_calls, reasoning_details) do
     thinking_chunks = if thinking == "", do: [], else: [ReqLLM.StreamChunk.thinking(thinking)]
 
@@ -155,11 +168,18 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
     ReqLLM.StreamChunk.tool_call(ReqLLM.ToolCall.name(tool_call), %{}, metadata)
   end
 
+  @spec build_message_metadata(String.t() | nil, [map()]) :: map()
   def build_message_metadata(response_id, output_segments) do
     %{response_id: response_id}
     |> Map.merge(extract_assistant_phase_metadata(output_segments))
   end
 
+  @spec maybe_extract_object(
+          Req.Request.t() | %{options: map()},
+          String.t(),
+          [ReqLLM.ToolCall.t()],
+          [String.t()]
+        ) :: {map() | nil, map()} | nil
   def maybe_extract_object(_req, _text, _tool_calls, [_ | _]), do: nil
 
   def maybe_extract_object(req, text, tool_calls, _refusals) do
@@ -252,6 +272,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   defp deep_atomize_keys(list) when is_list(list), do: Enum.map(list, &deep_atomize_keys/1)
   defp deep_atomize_keys(value), do: value
 
+  @spec aggregate_output_segments(map(), [map()]) :: String.t()
   def aggregate_output_segments(body, segments) do
     body =
       if ReqLLM.Providers.OpenAI.MultiAgent.attributed?(segments),
@@ -296,6 +317,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
   defp dedupe_phased_messages(messages), do: messages
 
+  @spec extract_assistant_phase_metadata(term()) :: map()
   def extract_assistant_phase_metadata(segments) when is_list(segments) do
     message_segments =
       segments
@@ -357,6 +379,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
   defp extract_text_field(_), do: ""
 
+  @spec normalize_phase_item_content(term()) :: [map()]
   def normalize_phase_item_content(content) when is_list(content) do
     Enum.flat_map(content, fn
       %ReqLLM.Message.ContentPart{type: :text, text: text} when is_binary(text) and text != "" ->
@@ -381,6 +404,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
   def normalize_phase_item_content(_), do: []
 
+  @spec aggregate_reasoning_segments([map()]) :: String.t()
   def aggregate_reasoning_segments(segments) do
     reasoning_parts = [
       extract_reasoning_summary(segments),
@@ -420,6 +444,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
     end
   end
 
+  @spec extract_tool_calls_from_segments([map()]) :: [ReqLLM.ToolCall.t()]
   def extract_tool_calls_from_segments(segments) do
     Enum.flat_map(segments, fn
       %{"type" => "function_call"} = seg ->
@@ -462,6 +487,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   # `failed`, `incomplete`). It stays off the wire arguments — the item is
   # not replayable anyway — and rides on the tool call's metadata so the
   # OTel bridge can tell a failed web search from one that found nothing.
+  @spec builtin_status_metadata(map()) :: %{optional(:status) => String.t()}
   def builtin_status_metadata(item) do
     case item["status"] || item[:status] do
       status when is_binary(status) -> %{status: status}
@@ -469,6 +495,8 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
     end
   end
 
+  @spec extract_reasoning_details_from_segments([map()], atom()) ::
+          [ReqLLM.Message.ReasoningDetails.t()]
   def extract_reasoning_details_from_segments(segments, provider) do
     segments
     |> Enum.filter(&(&1["type"] == "reasoning"))
@@ -507,22 +535,26 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
   defp extract_summary_text(_), do: nil
 
+  @spec extract_code_interpreter_items(term()) :: [map()]
   def extract_code_interpreter_items(segments) when is_list(segments) do
     Enum.filter(segments, &code_interpreter_item?/1)
   end
 
   def extract_code_interpreter_items(_), do: []
 
+  @spec code_interpreter_item?(term()) :: boolean()
   def code_interpreter_item?(%{"type" => "code_interpreter" <> _}), do: true
   def code_interpreter_item?(%{type: "code_interpreter" <> _}), do: true
   def code_interpreter_item?(_), do: false
 
+  @spec put_code_interpreter_meta(map(), [map()]) :: map()
   def put_code_interpreter_meta(provider_meta, []), do: provider_meta
 
   def put_code_interpreter_meta(provider_meta, items) when is_list(items) do
     Map.put(provider_meta, "code_interpreter", %{"items" => items})
   end
 
+  @spec extract_annotations_from_segments(term()) :: [map()]
   def extract_annotations_from_segments(segments) when is_list(segments) do
     segments
     |> Enum.filter(&(&1["type"] == "message"))
@@ -535,12 +567,14 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
   def extract_annotations_from_segments(_), do: []
 
+  @spec put_annotations_meta(map(), [map()]) :: map()
   def put_annotations_meta(provider_meta, []), do: provider_meta
 
   def put_annotations_meta(provider_meta, annotations) when is_list(annotations) do
     Map.put(provider_meta, "annotations", annotations)
   end
 
+  @spec extract_refusals_from_segments(term()) :: [String.t()]
   def extract_refusals_from_segments(segments) when is_list(segments) do
     for %{"type" => "message"} = segment <- segments,
         ReqLLM.Providers.OpenAI.MultiAgent.root_item?(segment),
@@ -551,6 +585,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
   def extract_refusals_from_segments(_), do: []
 
+  @spec put_refusals_meta(map(), [String.t()]) :: map()
   def put_refusals_meta(provider_meta, []), do: provider_meta
 
   def put_refusals_meta(provider_meta, refusals) when is_list(refusals) do
@@ -573,6 +608,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
 
   # The Responses API returns "completed" status even when the model refused or
   # called tools, so both are read from the output instead.
+  @spec determine_finish_reason(map(), [ReqLLM.ToolCall.t()], [String.t()]) :: finish_reason()
   def determine_finish_reason(body, tool_calls, refusals) do
     case body["status"] do
       "completed" ->
@@ -591,6 +627,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
     end
   end
 
+  @spec normalize_finish_reason(term()) :: finish_reason()
   def normalize_finish_reason("stop"), do: :stop
   def normalize_finish_reason("length"), do: :length
   def normalize_finish_reason("max_tokens"), do: :length
@@ -599,6 +636,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder do
   def normalize_finish_reason("content_filter"), do: :content_filter
   def normalize_finish_reason(_), do: :error
 
+  @spec valid_assistant_phase?(term()) :: boolean()
   def valid_assistant_phase?(phase) when phase in @assistant_phases, do: true
   def valid_assistant_phase?(_), do: false
 end

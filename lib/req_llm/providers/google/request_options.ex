@@ -23,6 +23,7 @@ defmodule ReqLLM.Providers.Google.RequestOptions do
     end
   end
 
+  @spec resolve_api_version(keyword()) :: String.t() | nil
   def resolve_api_version(opts) when is_list(opts) do
     provider =
       opts
@@ -36,6 +37,7 @@ defmodule ReqLLM.Providers.Google.RequestOptions do
     end
   end
 
+  @spec validate_version_feature_compat(keyword()) :: :ok | {:error, Exception.t()}
   def validate_version_feature_compat(processed_opts) do
     case {resolve_api_version(processed_opts), has_grounding?(processed_opts),
           has_tools?(processed_opts)} do
@@ -58,6 +60,7 @@ defmodule ReqLLM.Providers.Google.RequestOptions do
     end
   end
 
+  @spec normalize_url_context(keyword()) :: keyword()
   def normalize_url_context(provider_opts) do
     case Keyword.fetch(provider_opts, :google_url_context) do
       {:ok, value} when is_map(value) and map_size(value) == 0 ->
@@ -68,6 +71,7 @@ defmodule ReqLLM.Providers.Google.RequestOptions do
     end
   end
 
+  @spec normalize_response_modalities(keyword()) :: keyword()
   def normalize_response_modalities(provider_opts) do
     case Keyword.fetch(provider_opts, :response_modalities) do
       {:ok, modalities} when is_list(modalities) ->
@@ -93,6 +97,8 @@ defmodule ReqLLM.Providers.Google.RequestOptions do
 
   defp normalize_response_modality(modality), do: modality
 
+  @spec reject_object_tools_before_gemini_3(LLMDB.Model.t(), keyword()) ::
+          :ok | {:error, Exception.t()}
   def reject_object_tools_before_gemini_3(%LLMDB.Model{} = model, opts) do
     if has_object_tools?(opts) and
          not InteractionsAPI.explicit_option?(opts, :agent) and
@@ -139,6 +145,7 @@ defmodule ReqLLM.Providers.Google.RequestOptions do
     explicit_tools? or builtin_tools?
   end
 
+  @spec reject_object_tools_if_object(LLMDB.Model.t(), keyword()) :: :ok | {:error, Exception.t()}
   def reject_object_tools_if_object(model, opts) do
     if Keyword.get(opts, :operation) == :object do
       reject_object_tools_before_gemini_3(model, opts)
@@ -159,6 +166,8 @@ defmodule ReqLLM.Providers.Google.RequestOptions do
     end)
   end
 
+  @spec validate_gemini_options!(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          :ok | nil
   def validate_gemini_options!(operation, model, opts) when operation in [:chat, :object] do
     provider_opts =
       opts
@@ -183,6 +192,7 @@ defmodule ReqLLM.Providers.Google.RequestOptions do
 
   def validate_gemini_options!(_operation, _model, _opts), do: :ok
 
+  @spec normalize_provider_opts_to_keyword(term()) :: keyword()
   def normalize_provider_opts_to_keyword(opts) when is_list(opts), do: opts
 
   def normalize_provider_opts_to_keyword(opts) when is_map(opts) do
@@ -257,6 +267,8 @@ defmodule ReqLLM.Providers.Google.RequestOptions do
     end
   end
 
+  @spec reject_interactions_for_operation(ReqLLM.Provider.operation(), keyword() | map()) ::
+          :ok | {:error, Exception.t()}
   def reject_interactions_for_operation(operation, opts) do
     check_opts =
       if operation == :image and is_list(opts) and not is_boolean(Keyword.get(opts, :background)) do

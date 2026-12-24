@@ -62,6 +62,8 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   Handles reasoning_effort/reasoning_token_budget translation to thinking config.
   Warns if json_schema response_format is attempted (not supported on Azure).
   """
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def pre_validate_options(operation, model, opts) do
     {opts, warnings} =
       if ModelHelpers.adaptive_thinking_required?(model) do
@@ -124,6 +126,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   For :object operations, creates a synthetic "structured_output" tool to
   leverage Claude's tool-calling for structured JSON output.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(model_id, context, opts) do
     operation = opts[:operation]
 
@@ -211,6 +214,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   Note: Azure responses don't include a "model" field since the deployment
   determines the model. We use the azure_model.id for response tracking.
   """
+  @spec parse_response(map(), LLMDB.Model.t(), keyword()) :: {:ok, ReqLLM.Response.t()}
   def parse_response(body, %LLMDB.Model{} = azure_model, opts) when is_map(body) do
     model_id =
       if azure_model.id do
@@ -246,18 +250,23 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   Delegates to native Anthropic SSE event parsing since Azure uses the same
   streaming format.
   """
+  @spec init_stream_state() :: map()
   def init_stream_state do
     Anthropic.Response.init_stream_state()
   end
 
+  @spec decode_stream_event(map(), LLMDB.Model.t()) :: [ReqLLM.StreamChunk.t()]
   def decode_stream_event(event, model) do
     Anthropic.Response.decode_stream_event(event, model)
   end
 
+  @spec decode_stream_event(map(), LLMDB.Model.t(), map() | nil) ::
+          {[ReqLLM.StreamChunk.t()], map()}
   def decode_stream_event(event, model, state) do
     Anthropic.Response.decode_stream_event(event, model, state)
   end
 
+  @spec flush_stream_state(map() | nil) :: {[ReqLLM.StreamChunk.t()], map()}
   def flush_stream_state(state) do
     model = LLMDB.Model.new!(%{id: "azure-anthropic", provider: :anthropic})
     Anthropic.Response.flush_stream_state(model, state)
@@ -268,6 +277,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
 
   Delegates to the native Anthropic provider.
   """
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) :: {:ok, map()} | {:error, atom()}
   def extract_usage(body, model) do
     Anthropic.extract_usage(body, model)
   end
@@ -280,6 +290,7 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   a proper error tuple before reaching this point. This exists only as a safety
   net for direct formatter calls.
   """
+  @spec format_embedding_request(String.t(), term(), keyword()) :: {:error, Exception.t()}
   def format_embedding_request(_model_id, _text, _opts) do
     {:error,
      ReqLLM.Error.Invalid.Parameter.exception(
@@ -293,6 +304,8 @@ defmodule ReqLLM.Providers.Azure.Anthropic do
   Delegates to shared PlatformReasoning module.
   See `ReqLLM.Providers.Anthropic.PlatformReasoning.maybe_clean_thinking_after_translation/2`.
   """
+  @spec maybe_clean_thinking_after_translation(keyword(), ReqLLM.Provider.operation()) ::
+          keyword()
   def maybe_clean_thinking_after_translation(opts, operation) do
     PlatformReasoning.maybe_clean_thinking_after_translation(opts, operation)
   end

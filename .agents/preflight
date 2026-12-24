@@ -43,7 +43,7 @@ else
   otp_version=$(sed -n 's/^otp=//p' <<<"$fingerprint")
   report ok tools "elixir $elixir_version, otp $otp_version"
   [[ $elixir_version == 1.20.* ]] ||
-    report warn tools "mix plumbline.ci needs Elixir 1.20; full verify will mark it incomplete" ".agents/setup"
+    report warn tools "mix plumbline needs Elixir 1.20; full verify will mark it incomplete" ".agents/setup"
 fi
 
 env_problems=$(fixture_env_problems)

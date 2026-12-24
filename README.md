@@ -170,7 +170,8 @@ libraries.)
 ## Quick Start
 
 ```elixir
-# Keys are picked up from .env files or environment variables - see `ReqLLM.Keys`
+# Set ANTHROPIC_API_KEY (and OPENAI_API_KEY for the image examples) in .env or the
+# environment - see `ReqLLM.Keys`
 model = "anthropic:claude-haiku-4-5"
 
 ReqLLM.generate_text!(model, "Hello world")
@@ -237,7 +238,7 @@ Note: Google image models gemini-2.5-flash-image and gemini-3-pro-image-preview 
 {:ok, task} =
   ReqLLM.generate_video("minimax:MiniMax-Hailuo-2.3",
     [prompt: "The cat turns its head",
-     first_frame_image: {:upload, image_bytes, "image/jpeg"}],
+     first_frame_image: {:upload, File.read!("red_square.png"), "image/png"}],
     duration: 6,
     resolution: "768P"
   )
@@ -265,7 +266,8 @@ Note: Google image models gemini-2.5-flash-image and gemini-3-pro-image-preview 
       parameter_schema: [
         location: [type: :string, required: true, doc: "City name"]
       ],
-      callback: {Weather, :fetch_weather, [:extra, :args]}
+      # Calls MyApp.Weather.fetch_weather(:metric, tool_args)
+      callback: {MyApp.Weather, :fetch_weather, [:metric]}
     )
   ]
 )
@@ -379,7 +381,7 @@ include a built-in model-selection policy.
 - **Provider-agnostic model registry**
   - Model metadata and execution contracts sourced from [LLMDB](https://llmcatalog.dev) through the `llm_db` dependency
   - Dedicated provider modules for provider-specific behavior, plus a shared catalog gateway for eligible OpenAI-compatible APIs
-  - Text, embedding, image generation, speech, transcription, rerank and OCR operation metadata
+  - Text, embedding, image generation, speech, transcription, rerank and OCR operation metadata (`ReqLLM.speak/3`, `ReqLLM.transcribe/3`, `ReqLLM.rerank/2`, `ReqLLM.ocr/3`)
   - Cost, context length, modality, capability and deprecation metadata included
 
 - **Canonical data model**
@@ -408,7 +410,7 @@ include a built-in model-selection policy.
   - All provider-specific options documented in provider guides
 
 - **Embedding generation**
-  - Single or batch embeddings via `Embedding.generate/3` (Not all providers support this)
+  - Single or batch embeddings via `ReqLLM.embed/3` (Not all providers support this)
   - Automatic dimension / encoding validation and usage accounting
 
 - **Production-grade streaming**
@@ -453,15 +455,16 @@ ReqLLM makes key management as easy and flexible as possible - this needs to _ju
 
 **Please submit a PR if your key management use case is not covered**
 
-Keys are pulled from multiple sources with clear precedence: per-request override → in-memory storage → application config → environment variables → .env files.
+Keys are pulled from multiple sources with clear precedence: per-request override → application config (including keys stored with `ReqLLM.put_key/2`) → environment variables, which `.env` files populate under Mix.
 
 ```elixir
 # Store keys in memory (recommended)
 ReqLLM.put_key(:openai_api_key, "sk-...")
 ReqLLM.put_key(:anthropic_api_key, "sk-ant-...")
 
-# Retrieve keys with source info
-{:ok, key, source} = ReqLLM.get_key(:openai)
+# Retrieve a stored key (nil when unset)
+key = ReqLLM.get_key(:openai_api_key)
+key = ReqLLM.get_key("OPENAI_API_KEY")
 ```
 
 All functions accept an `api_key` parameter to override the stored key:

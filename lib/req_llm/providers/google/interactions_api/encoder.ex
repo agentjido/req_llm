@@ -44,6 +44,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     "validated" => "validated"
   }
 
+  @spec build_request_body(LLMDB.Model.t() | String.t() | nil, Context.t() | map(), keyword()) ::
+          map()
   def build_request_body(model_or_id, %Context{} = context, opts) when is_list(opts) do
     case ReqLLM.ProviderFileReference.validate_context(context, :google) do
       :ok -> :ok
@@ -91,6 +93,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Encoder do
     |> Helpers.maybe_put_map("labels", Helpers.get_opt(opts, :labels))
   end
 
+  @spec split_system_messages([Message.t() | map()], keyword()) ::
+          {String.t() | nil, [Message.t() | map()]}
   def split_system_messages(messages, opts) do
     {system_msgs, chat_msgs} = Enum.split_with(messages, &(&1.role == :system))
 

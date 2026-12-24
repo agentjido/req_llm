@@ -10,5 +10,15 @@ ReqLLM.TestSupport.FakeKeys.install!()
 
 # Logger level is configured via config/config.exs based on REQ_LLM_DEBUG
 
+# Plumbline requires Elixir 1.20. On older versions the API contracts compile to nothing.
+unless Code.ensure_loaded?(Plumbline.APICase) do
+  defmodule Plumbline.APICase do
+    @moduledoc false
+    defmacro __using__(_opts), do: quote(do: import(Plumbline.APICase))
+    defmacro public_api(_module, _block), do: nil
+    defmacro internal(_module), do: nil
+  end
+end
+
 # Run all offline tests by default. Integration tests require live services.
 ExUnit.start(capture_log: true, exclude: [:integration])

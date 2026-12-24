@@ -3,6 +3,8 @@ defmodule ReqLLM.Transcription.OpenAICompatible do
 
   alias ReqLLM.Provider.Defaults
 
+  @spec build_request(LLMDB.Model.t(), binary(), keyword(), map(), String.t() | :none) ::
+          Req.Request.t()
   def build_request(model, audio_data, opts, endpoint, credential) do
     http_opts = Keyword.get(opts, :req_http_options, [])
     media_type = Keyword.get(opts, :media_type, "audio/mpeg")

@@ -1,14 +1,22 @@
 Code.require_file("checks/provider_replay.exs", __DIR__)
 
 [
-  plugins: [ReqLLM.Checks.ProviderReplay],
-  usage_rules: true,
-  api: [
-    enabled: true,
-    required: ["ReqLLM", "ReqLLM.Provider", "ReqLLM.Router.Request", "ReqLLM.StreamChunk"]
-  ],
-  obligations: [
-    enabled: true,
-    required: ["req_llm.routing.I1", "req_llm.stream.I1"]
-  ]
+  {:jido, coverage: 91},
+  ReqLLM.Checks.ProviderReplay,
+  {:behavior, requirements: ["req_llm.routing.I1", "req_llm.stream.I1"]},
+  {:test_suite,
+   routing_cases: [
+     file: "test/plumbline/behavior/routing_test.exs",
+     scenarios: %{"inline" => 1, "isolation" => 1, "invalid" => 1}
+   ],
+   stream_cases: [
+     file: "test/plumbline/behavior/stream_test.exs",
+     scenarios: %{
+       "interleaved" => 1,
+       "opening_fragment" => 1,
+       "mixed_output" => 1,
+       "non_object" => 1,
+       "truncated" => 1
+     }
+   ]}
 ]

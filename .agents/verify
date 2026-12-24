@@ -9,8 +9,7 @@
 #   preflight, mix test --only architecture --trace,
 #   mix test --only contract:public_api, --only contract:provider_extension,
 #   --only host_contract:true, mix test, mix quality,
-#   mix compile --warnings-as-errors, then mix plumbline.ci with the
-#   origin/main standard.lock as PLUMBLINE_BASE_LOCK when that ref exists.
+#   mix compile --warnings-as-errors, then mix plumbline.
 # --quick (scope quick): preflight and the architecture sample only.
 # --seed N passes the same ExUnit seed to every mix test step.
 #
@@ -113,18 +112,11 @@ if [[ $scope == full ]]; then
   compile_ok=$STEP_STATUS
   versions=$(sed -n 's/^elixir=//p' "$RUN_DIR/meta")
   if [[ $compile_ok != passed ]]; then
-    skip_step plumbline not_run "mix plumbline.ci" "compile did not pass"
+    skip_step plumbline not_run "mix plumbline" "compile did not pass"
   elif [[ $versions != 1.20.* ]]; then
-    skip_step plumbline incomplete "mix plumbline.ci" "needs Elixir 1.20, found $versions"
+    skip_step plumbline incomplete "mix plumbline" "needs Elixir 1.20, found $versions"
   else
-    base=$(git -C "$REPO_ROOT" merge-base HEAD origin/main 2>/dev/null || true)
-    if [[ -n $base ]] && git -C "$REPO_ROOT" show "$base:test/plumbline/standard.lock" >"$RUN_DIR/base.lock" 2>/dev/null; then
-      export PLUMBLINE_BASE_LOCK=$RUN_DIR/base.lock
-      STEP_NOTE="base lock compared with origin/main merge-base $(cut -c1-7 <<<"$base")"
-    else
-      STEP_NOTE="base lock comparison not run: origin/main unavailable"
-    fi
-    check_step plumbline "mix plumbline.ci" mix plumbline.ci
+    check_step plumbline "mix plumbline" mix plumbline
   fi
 fi
 

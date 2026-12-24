@@ -980,6 +980,8 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
+  @spec attach_websocket_stream(LLMDB.Model.t(), ReqLLM.Context.t(), keyword()) ::
+          {:ok, map()} | {:error, term()}
   def attach_websocket_stream(model, context, opts) do
     attach_responses_stream(nil, model, context, opts)
   end
@@ -1039,6 +1041,7 @@ defmodule ReqLLM.Providers.OpenAI do
     end
   end
 
+  @spec start_responses_session(LLMDB.Model.t(), keyword()) :: GenServer.on_start()
   def start_responses_session(%LLMDB.Model{} = model, opts \\ []) do
     ReqLLM.Providers.OpenAI.WebSocket.start_responses_session(model, opts)
   end

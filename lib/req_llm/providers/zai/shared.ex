@@ -3,6 +3,7 @@ defmodule ReqLLM.Providers.Zai.Shared do
 
   alias ReqLLM.Provider.Utils
 
+  @spec provider_schema() :: keyword()
   def provider_schema do
     [
       thinking: [
@@ -13,6 +14,8 @@ defmodule ReqLLM.Providers.Zai.Shared do
     ]
   end
 
+  @spec prepare_request(module(), ReqLLM.Provider.operation(), term(), term(), keyword()) ::
+          {:ok, Req.Request.t()} | {:error, Exception.t()}
   def prepare_request(provider_module, operation, model_spec, input, opts) do
     opts =
       if base_url_configured?(provider_module.provider_id(), opts) do
@@ -24,6 +27,7 @@ defmodule ReqLLM.Providers.Zai.Shared do
     ReqLLM.Provider.Defaults.prepare_request(provider_module, operation, model_spec, input, opts)
   end
 
+  @spec attach(module(), Req.Request.t(), term(), keyword()) :: Req.Request.t()
   def attach(provider_module, request, model_input, user_opts) do
     context = Map.get(request.options, :context)
 
@@ -54,6 +58,8 @@ defmodule ReqLLM.Providers.Zai.Shared do
     )
   end
 
+  @spec translate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def translate_options(_operation, _model, opts) do
     {translate_tool_choice(opts), []}
   end
@@ -76,6 +82,8 @@ defmodule ReqLLM.Providers.Zai.Shared do
       Application.get_env(:req_llm, provider_id, []) |> Keyword.has_key?(:base_url)
   end
 
+  @spec decode_response({Req.Request.t(), Req.Response.t()}, atom()) ::
+          {Req.Request.t(), Req.Response.t() | Exception.t()}
   def decode_response({req, %{status: 200} = resp}, provider_id) do
     model =
       req.private[:req_llm_model] ||
@@ -111,6 +119,7 @@ defmodule ReqLLM.Providers.Zai.Shared do
     ReqLLM.Provider.Defaults.default_decode_response(request_response)
   end
 
+  @spec encode_body(Req.Request.t()) :: Req.Request.t()
   def encode_body(request) do
     body =
       case request.options[:operation] do
@@ -130,6 +139,7 @@ defmodule ReqLLM.Providers.Zai.Shared do
     end
   end
 
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) :: {:ok, map()} | {:error, :no_usage}
   def extract_usage(%{"usage" => usage, "choices" => choices}, _) do
     has_reasoning_content =
       Enum.any?(choices, fn choice ->

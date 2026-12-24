@@ -309,6 +309,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     "cohere" => ReqLLM.Providers.AmazonBedrock.Cohere
   }
 
+  @spec default_base_url() :: String.t()
   def default_base_url do
     # Override to handle region template
     "https://bedrock-runtime.{region}.amazonaws.com"
@@ -525,6 +526,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
     |> ReqLLM.Step.Fixture.maybe_attach(model, user_opts)
   end
 
+  @spec attach_embedding(Req.Request.t(), ReqLLM.model_input(), keyword()) :: Req.Request.t()
   def attach_embedding(%Req.Request{} = request, model_input, user_opts) do
     model = ReqLLM.model!(model_input)
 
@@ -822,6 +824,8 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   # Note: pre_validate_options is not yet a formal Provider callback
   # It's called by Options.process/4 if the provider exports it
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def pre_validate_options(operation, model, opts) do
     if operation in [:chat, :object] and endpoint(opts) == :runtime and compatible_api?(opts) and
          inference_profile_arn(opts) do
@@ -852,6 +856,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
 
   def extract_usage(_, _), do: {:error, :invalid_body}
 
+  @spec wrap_response(term()) :: ReqLLM.Providers.AmazonBedrock.Response.t() | term()
   def wrap_response(%ReqLLM.Providers.AmazonBedrock.Response{} = already_wrapped) do
     # Don't double-wrap
     already_wrapped
@@ -902,6 +907,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   defp host(:runtime, region), do: "bedrock-runtime.#{region}.amazonaws.com"
 
   @doc false
+  @spec compatible_api?(keyword()) :: boolean()
   def compatible_api?(opts) do
     endpoint(opts) == :mantle or provider_option(opts, :runtime_api) == :compatible
   end
@@ -971,6 +977,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
   end
 
   @doc false
+  @spec mantle_wire(LLMDB.Model.t()) :: :messages | :responses | :chat_completions
   def mantle_wire(model) do
     model_id = request_model_id(model)
 

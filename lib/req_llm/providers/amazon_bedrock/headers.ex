@@ -5,6 +5,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Headers do
 
   @dialyzer :no_match
 
+  @spec route_headers(:mantle | :runtime, String.t() | :converse | nil, keyword()) ::
+          [{String.t(), String.t()}]
   def route_headers(:mantle, model_family, opts), do: compatible_headers(model_family, opts)
 
   def route_headers(:runtime, model_family, opts) do

@@ -201,6 +201,7 @@ defmodule ReqLLM.OCR do
   end
 
   @doc false
+  @spec build_ocr_body(String.t(), binary(), keyword()) :: map()
   def build_ocr_body(model_id, document_binary, opts) do
     doc_type = Keyword.get(opts, :document_type, "application/pdf")
     include_images = Keyword.get(opts, :include_images, true)
@@ -224,6 +225,7 @@ defmodule ReqLLM.OCR do
   end
 
   @doc false
+  @spec normalize_response(map()) :: ocr_result()
   def normalize_response(%{"pages" => pages}) do
     page_maps =
       Enum.map(pages, fn page ->
@@ -254,6 +256,7 @@ defmodule ReqLLM.OCR do
   end
 
   @doc false
+  @spec ocr_capable_model?(term()) :: boolean()
   def ocr_capable_model?(%Model{provider: :google_vertex} = model) do
     model_id = to_string(model.provider_model_id || model.id || "")
     family = model.family || get_extra_family(model.extra)

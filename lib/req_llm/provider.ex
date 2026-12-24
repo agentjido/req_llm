@@ -804,6 +804,8 @@ defmodule ReqLLM.Provider do
 
   Providers can override this to implement custom streaming protocols.
   """
+  @spec parse_stream_protocol(binary(), ReqLLM.Streaming.SSE.parser_state() | binary()) ::
+          {:ok, [map()], ReqLLM.Streaming.SSE.parser_state()}
   def parse_stream_protocol(chunk, state) do
     {events, new_state} = ReqLLM.Streaming.SSE.accumulate_and_parse(chunk, state)
     {:ok, events, new_state}

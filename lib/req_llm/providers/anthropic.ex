@@ -684,11 +684,16 @@ defmodule ReqLLM.Providers.Anthropic do
   # Private implementation functions
 
   @doc false
+  @spec has_prompt_caching?(keyword() | map()) :: boolean()
   def has_prompt_caching?(opts) do
     get_option(opts, :anthropic_prompt_cache, false) == true
   end
 
   @doc false
+  @spec cache_control_meta(keyword() | map()) :: %{
+          required(:type) => String.t(),
+          optional(:ttl) => term()
+        }
   def cache_control_meta(opts) do
     case get_option(opts, :anthropic_prompt_cache_ttl) do
       nil -> %{type: "ephemeral"}
@@ -697,6 +702,7 @@ defmodule ReqLLM.Providers.Anthropic do
   end
 
   @doc false
+  @spec maybe_apply_prompt_caching(map(), keyword() | map()) :: map()
   def maybe_apply_prompt_caching(body, opts) do
     if has_prompt_caching?(opts) do
       cache_meta = cache_control_meta(opts)
@@ -930,6 +936,14 @@ defmodule ReqLLM.Providers.Anthropic do
   end
 
   @doc false
+  @spec normalize_tool_choice(
+          :auto
+          | :required
+          | :none
+          | String.t()
+          | {:tool, String.t()}
+          | map()
+        ) :: map()
   def normalize_tool_choice(:auto), do: %{type: "auto"}
   def normalize_tool_choice(:required), do: %{type: "any"}
   def normalize_tool_choice(:none), do: %{type: "none"}
@@ -957,6 +971,7 @@ defmodule ReqLLM.Providers.Anthropic do
 
   This is made public so that Bedrock and Vertex formatters can reuse it.
   """
+  @spec tool_to_anthropic_format(ReqLLM.Tool.t() | map()) :: map()
   def tool_to_anthropic_format(%ReqLLM.Tool{} = tool) do
     tool
     |> ReqLLM.Tool.to_schema(:anthropic)
@@ -1021,6 +1036,7 @@ defmodule ReqLLM.Providers.Anthropic do
   #     * `:max_content_tokens` - Maximum content length in tokens
   #     * `:citations` - Map with `:enabled` boolean
   @doc false
+  @spec build_tool_search_tool(map()) :: %{type: String.t(), name: String.t()}
   def build_tool_search_tool(config) when is_map(config) do
     case Map.get(config, :variant, :bm25) do
       :bm25 -> %{type: "tool_search_tool_bm25_20251119", name: "tool_search_tool_bm25"}
@@ -1086,6 +1102,7 @@ defmodule ReqLLM.Providers.Anthropic do
       iex> ReqLLM.Providers.Anthropic.map_reasoning_effort_to_budget("medium")
       2048
   """
+  @spec map_reasoning_effort_to_budget(atom() | String.t()) :: pos_integer() | nil
   def map_reasoning_effort_to_budget(effort) do
     case ReqLLM.Provider.Reasoning.normalize_effort(effort) do
       :none -> nil
@@ -1285,6 +1302,7 @@ defmodule ReqLLM.Providers.Anthropic do
   defp get_api_model_id(%LLMDB.Model{id: id}), do: id
 
   @doc false
+  @spec determine_output_mode(LLMDB.Model.t(), keyword()) :: :json_schema | :tool_strict
   def determine_output_mode(_model, opts) do
     case ReqLLM.Providers.Anthropic.AdapterHelpers.structured_output_mode(opts) do
       mode when mode in [:json_schema, :tool_strict] ->
@@ -1300,6 +1318,7 @@ defmodule ReqLLM.Providers.Anthropic do
   end
 
   @doc false
+  @spec has_other_tools?(keyword()) :: boolean()
   def has_other_tools?(opts) do
     tools = Keyword.get(opts, :tools, [])
     Enum.any?(tools, &(ReqLLM.MapAccess.get(&1, :name) != "structured_output"))

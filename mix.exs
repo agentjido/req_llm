@@ -13,7 +13,6 @@ defmodule ReqLLM.MixProject do
       deps: deps(),
       aliases: aliases(),
       elixirc_paths: elixirc_paths(Mix.env()),
-      test_ignore_filters: ["test/plumbline/standard.exs"],
       # Test coverage
       test_coverage: [tool: ExCoveralls, export: "cov", exclude: [:coverage]],
 
@@ -55,6 +54,9 @@ defmodule ReqLLM.MixProject do
           "guides/model-metadata.md",
           "guides/model-support.md",
           "guides/v2-migration-audit.md",
+          "guides/streaming-migration.md",
+          "guides/openai-devday-news.md",
+          "guides/openai-devday-rollout.md",
           "guides/getting-started.livemd",
           "guides/image-generation.livemd",
           "guides/livebook-model-picker.livemd",
@@ -110,7 +112,12 @@ defmodule ReqLLM.MixProject do
             "guides/evaluation.md",
             "guides/model-metadata.md",
             "guides/model-support.md",
-            "guides/v2-migration-audit.md"
+            "guides/v2-migration-audit.md",
+            "guides/streaming-migration.md"
+          ],
+          "Release Reviews": [
+            "guides/openai-devday-news.md",
+            "guides/openai-devday-rollout.md"
           ],
           Livebooks: [
             "guides/getting-started.livemd",
@@ -158,7 +165,25 @@ defmodule ReqLLM.MixProject do
             ReqLLM,
             ReqLLM.Images,
             ReqLLM.Context,
-            ReqLLM.Schema
+            ReqLLM.Schema,
+            ReqLLM.Router,
+            ReqLLM.Router.Request
+          ],
+          Operations: [
+            ReqLLM.Batch,
+            ReqLLM.Batch.Adapter,
+            ReqLLM.Batch.Job,
+            ReqLLM.Cache,
+            ReqLLM.Compaction,
+            ReqLLM.Evaluation,
+            ReqLLM.OCR,
+            ReqLLM.Output,
+            ReqLLM.Output.Result,
+            ReqLLM.Rerank,
+            ReqLLM.RerankResponse,
+            ReqLLM.Video,
+            ReqLLM.Video.File,
+            ReqLLM.Video.Task
           ],
           Utilities: [
             ReqLLM.ModelHelpers,
@@ -175,8 +200,16 @@ defmodule ReqLLM.MixProject do
             ReqLLM.Error,
             ReqLLM.Debug,
             ReqLLM.ParamTransform,
-            ReqLLM.Migration
+            ReqLLM.Migration,
+            ReqLLM.Doctor,
+            ReqLLM.FinchRequestAdapter,
+            ReqLLM.ToolCallIdCompat,
+            ReqLLM.Telemetry.RequestOptions,
+            ReqLLM.Telemetry.RequestSource,
+            ~r/ReqLLM\.OpenTelemetry\..*/,
+            ~r/ReqLLM\.Schema\.EvictionStrategy.*/
           ],
+          Errors: ~r/ReqLLM\.Error\..*/,
           Livebook: [
             ReqLLM.Kino,
             ReqLLM.Kino.ModelPicker,
@@ -197,7 +230,12 @@ defmodule ReqLLM.MixProject do
             ReqLLM.ToolCall,
             ReqLLM.ToolResult,
             ReqLLM.Generation,
-            ReqLLM.Embedding
+            ReqLLM.Embedding,
+            ReqLLM.Response.OutputItem,
+            ReqLLM.StreamEvent,
+            ReqLLM.ProviderFileReference,
+            ReqLLM.PricingContext,
+            ReqLLM.Usage.ProviderCost
           ],
           Steps: ~r/ReqLLM\.Step\..*/,
           Streaming: [~r/ReqLLM\.Streaming.*/, ReqLLM.StreamServer],
@@ -211,9 +249,18 @@ defmodule ReqLLM.MixProject do
             ReqLLM.Providers,
             ReqLLM.Provider.Defaults,
             ReqLLM.Provider.ResponseBuilder,
-            ReqLLM.Provider.Defaults.ResponseBuilder
+            ReqLLM.Provider.Defaults.ResponseBuilder,
+            ReqLLM.Provider.ChunkAccumulator,
+            ReqLLM.Provider.InProcessStream
           ],
-          Providers: ~r/ReqLLM\.Providers\..*/
+          Providers: ~r/ReqLLM\.Providers\..*/,
+          "Provider Sessions": [
+            ~r/ReqLLM\.OpenAI\..*/,
+            ~r/ReqLLM\.Bedrock\..*/,
+            ReqLLM.Images.OpenAICompatible
+          ],
+          Compatibility: ~r/ReqLLM\.Compatibility\..*/,
+          "Mix Tasks": ~r/Mix\.Tasks\..*/
         ]
       ]
     ]
@@ -265,7 +312,7 @@ defmodule ReqLLM.MixProject do
       {:kino, "~> 0.14", optional: true},
 
       # Dev/test dependencies
-      {:plumbline, "~> 0.7.0", only: checks, runtime: false},
+      {:plumbline, "1.0.0-rc.1", only: checks, runtime: false},
       {:opentelemetry_api, "~> 1.5", only: :test},
       {:bandit, "~> 1.16.0", only: [:dev, :test], runtime: false},
       {:tidewave, "~> 0.9", only: :dev, runtime: false},

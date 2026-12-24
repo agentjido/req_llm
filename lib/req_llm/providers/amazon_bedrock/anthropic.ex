@@ -24,6 +24,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   @doc """
   Returns whether this model family supports toolChoice in Bedrock Converse API.
   """
+  @spec supports_converse_tool_choice?() :: true
   def supports_converse_tool_choice?, do: true
 
   @doc """
@@ -32,6 +33,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   All Anthropic inference profile models require the region prefix to be preserved
   in the API request path.
   """
+  @spec preserve_inference_profile?(String.t()) :: true
   def preserve_inference_profile?(_model_id), do: true
 
   @doc """
@@ -44,6 +46,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   leverage Claude's tool-calling for structured JSON output, or sends
   `output_config.format` with `anthropic_structured_output_mode: :json_schema`.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(model_id, context, opts) do
     body = messages_body(context, opts)
 
@@ -61,6 +64,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   @doc """
   Anthropic headers for the bedrock-mantle Messages API.
   """
+  @spec mantle_headers(keyword()) :: [{String.t(), String.t()}]
   def mantle_headers(opts) do
     version = {"anthropic-version", "2023-06-01"}
 
@@ -183,6 +187,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   For :object operations, extracts the structured output from the tool call, or
   from the message text in `:json_schema` mode.
   """
+  @spec parse_response(map(), keyword() | map()) :: {:ok, ReqLLM.Response.t()}
   def parse_response(body, opts) when is_map(body) do
     # Create a model struct for Anthropic.Response.decode_response
     model_id =
@@ -216,6 +221,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   Unwraps the Bedrock-specific encoding then delegates to native Anthropic
   SSE event parsing.
   """
+  @spec parse_stream_chunk(map(), keyword() | map()) ::
+          {:ok, ReqLLM.StreamChunk.t() | nil} | {:error, term()}
   def parse_stream_chunk(chunk, opts) when is_map(chunk) do
     # First, unwrap the Bedrock AWS event stream encoding
     with {:ok, event} <- AmazonBedrock.Response.unwrap_stream_chunk(chunk) do
@@ -248,6 +255,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Anthropic do
   and `output_tokens`. This differs from Anthropic's direct API which returns
   `reasoning_tokens` as a separate field.
   """
+  @spec extract_usage(term(), LLMDB.Model.t()) :: {:ok, map()} | {:error, atom()}
   def extract_usage(body, model) do
     # Delegate to native Anthropic extract_usage
     Anthropic.extract_usage(body, model)

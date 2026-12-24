@@ -375,6 +375,7 @@ defmodule ReqLLM.Providers.Minimax do
     {opts, Enum.reverse(warnings)}
   end
 
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) :: keyword()
   def pre_validate_options(:video, _model, opts) do
     provider_options =
       opts

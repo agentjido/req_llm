@@ -71,6 +71,8 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
   Pre-validates and transforms options for OpenAI models on Azure.
   Warns if Anthropic-specific options are passed.
   """
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t() | String.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def pre_validate_options(_operation, model, opts) do
     model_id =
       if is_binary(model),
@@ -162,6 +164,7 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
 
   Returns a map ready to be JSON-encoded for the Azure OpenAI API.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(model_id, context, opts) do
     warn_if_non_openai_model(model_id)
     provider_opts = opts[:provider_options] || []
@@ -279,6 +282,7 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
   Embedding-specific options (`dimensions`, `encoding_format`) are read from
   `provider_options` where they are placed after schema validation and hoisting.
   """
+  @spec format_embedding_request(String.t(), String.t() | [String.t()], keyword()) :: map()
   def format_embedding_request(_model_id, text, opts) do
     provider_opts = opts[:provider_options] || []
 
@@ -293,6 +297,7 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
 
   Uses the centralized OpenAI response decoding from Provider.Defaults.
   """
+  @spec parse_response(map(), LLMDB.Model.t(), keyword()) :: {:ok, ReqLLM.Response.t()}
   def parse_response(body, model, opts) do
     context = opts[:context] || %ReqLLM.Context{messages: []}
     operation = opts[:operation]
@@ -327,6 +332,7 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
   cached_tokens (from prompt_tokens_details), and reasoning_tokens
   (from completion_tokens_details, or inferred from reasoning_content in choices).
   """
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) :: {:ok, map()} | {:error, :no_usage}
   def extract_usage(body, _model) when is_map(body) do
     case body do
       %{"usage" => usage} ->
@@ -383,6 +389,7 @@ defmodule ReqLLM.Providers.Azure.OpenAI do
 
   Uses the same SSE format as standard OpenAI.
   """
+  @spec decode_stream_event(map(), LLMDB.Model.t()) :: [ReqLLM.StreamChunk.t()]
   def decode_stream_event(event, model) do
     ReqLLM.Provider.Defaults.default_decode_stream_event(event, model)
   end

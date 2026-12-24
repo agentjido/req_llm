@@ -147,6 +147,10 @@ defmodule ReqLLM.Providers.CatalogGateway do
     error -> {:error, error}
   end
 
+  @spec streaming_http(LLMDB.Model.t(), String.t(), keyword()) :: %{
+          path: String.t(),
+          headers: [{String.t(), String.t()}]
+        }
   def streaming_http(model, api_key, opts) do
     {:ok, contract} = contract(model, Keyword.get(opts, :operation, :chat), opts)
 

@@ -14,6 +14,8 @@ defmodule ReqLLM.Kino do
 
   defstruct [:state, :view]
 
+  @type t :: %__MODULE__{state: pid(), view: Kino.Layout.t()}
+
   @type form :: %__MODULE__{state: pid(), view: Kino.Layout.t()}
 
   @doc "Returns the Kino layout to display in the notebook."
@@ -35,6 +37,7 @@ defmodule ReqLLM.Kino do
   def result(%__MODULE__{state: state}), do: Agent.get(state, & &1)
 
   @doc false
+  @spec ensure_kino!() :: nil
   def ensure_kino! do
     unless Code.ensure_loaded?(Kino.Input) do
       raise ArgumentError,
@@ -43,6 +46,13 @@ defmodule ReqLLM.Kino do
   end
 
   @doc false
+  @spec new(
+          String.t(),
+          keyword(Kino.Input.t()),
+          String.t(),
+          (map() -> {:ok, term()} | {:error, String.t()}),
+          (term() -> term())
+        ) :: t()
   def new(title, fields, submit, run, render) do
     control = Kino.Control.form(fields, submit: submit)
     frame = Kino.Frame.new(placeholder: false)

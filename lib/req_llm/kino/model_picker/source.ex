@@ -6,6 +6,9 @@ defmodule ReqLLM.Kino.ModelPicker.Source do
   alias ReqLLM.Provider.Options
   alias ReqLLM.Providers.LMStudio
 
+  @type operation :: :text | :image
+
+  @spec base_url!(atom(), keyword()) :: String.t() | nil
   def base_url!(:lmstudio, opts) do
     default_model = %Model{provider: :lmstudio, id: ""}
     base_url = Options.effective_base_url(LMStudio, default_model, opts)
@@ -25,6 +28,8 @@ defmodule ReqLLM.Kino.ModelPicker.Source do
 
   def base_url!(_provider, _opts), do: nil
 
+  @spec choices(atom(), String.t() | nil, operation()) ::
+          {:ok, [{String.t(), String.t()}]} | {:error, String.t()}
   def choices(provider, base_url, operation \\ :text)
 
   def choices(:lmstudio, base_url, :text) do
@@ -62,6 +67,8 @@ defmodule ReqLLM.Kino.ModelPicker.Source do
     end
   end
 
+  @spec model(atom(), String.t() | nil, String.t() | nil, operation()) ::
+          {:ok, LLMDB.Model.t()} | {:error, String.t()}
   def model(provider, id, base_url, operation \\ :text)
 
   def model(_provider, nil, _url, _operation), do: {:error, "Select a model or enter a model ID."}
@@ -81,6 +88,7 @@ defmodule ReqLLM.Kino.ModelPicker.Source do
     model_result(result, operation)
   end
 
+  @spec request_options(atom()) :: [api_key: String.t()]
   def request_options(provider) do
     case ReqLLM.Provider.Utils.present_env("LB_" <> Keys.env_var_name(provider)) do
       nil -> []

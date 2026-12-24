@@ -113,6 +113,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
     "vnd.openxmlformats-officedocument.spreadsheetml.sheet" => "xlsx"
   }
 
+  @type stream_state :: %{
+          reasoning_blocks: map(),
+          next_reasoning_index: non_neg_integer(),
+          citation_blocks: map(),
+          text_offset: non_neg_integer()
+        }
+
   @doc """
   Format a ReqLLM context into Bedrock Converse API format.
 
@@ -123,6 +130,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
   With `anthropic_structured_output_mode: :json_schema`, sends the schema as
   `outputConfig.textFormat` instead, and the model answers in the message text.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(model_id, context, opts) do
     # For :object operation, inject the structured_output tool
     {context, opts} =
@@ -292,6 +300,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
   For :object operations, extracts the structured output from the tool call, or
   from the message text in `:json_schema` mode.
   """
+  @spec parse_response(map(), keyword() | map()) :: {:ok, ReqLLM.Response.t()}
   def parse_response(response_body, opts) do
     message_data = get_in(response_body, ["output", "message"])
     stop_reason = response_body["stopReason"]
@@ -338,10 +347,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
     %{response | object: extracted_object}
   end
 
+  @spec init_stream_state() :: stream_state()
   def init_stream_state,
     do: %{reasoning_blocks: %{}, next_reasoning_index: 0, citation_blocks: %{}, text_offset: 0}
 
   @doc "Emits reasoning details and citation ranges when their content block stops."
+  @spec decode_stream_event(map(), stream_state() | nil) ::
+          {[ReqLLM.StreamChunk.t()], stream_state()}
   def decode_stream_event(event, nil), do: decode_stream_event(event, init_stream_state())
 
   def decode_stream_event(%{"contentBlockDelta" => delta_data} = event, state) do
@@ -379,6 +391,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
   def decode_stream_event(event, state), do: {stateless_chunks(event), state}
 
   @doc "Emit reasoning details and citations for blocks that never stopped."
+  @spec flush_stream_state(stream_state() | nil) :: {[ReqLLM.StreamChunk.t()], stream_state()}
   def flush_stream_state(nil), do: {[], init_stream_state()}
 
   def flush_stream_state(state) do
@@ -511,6 +524,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Converse do
   Handles different event types from the Converse stream.
   Events are already decoded by AWSEventStream.parse_binary before reaching this function.
   """
+  @spec parse_stream_chunk(map(), term()) ::
+          {:ok, ReqLLM.StreamChunk.t() | nil} | {:error, :unknown_chunk_type}
   def parse_stream_chunk(chunk, _model_id) do
     case chunk do
       %{"contentBlockStart" => start_data} ->

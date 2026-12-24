@@ -23,6 +23,7 @@ defmodule ReqLLM.Providers.Azure.ModelFamily do
 
   @model_family_prefixes @model_families |> Map.keys() |> Enum.sort_by(&String.length/1, :desc)
 
+  @spec ensure_responses_model(LLMDB.Model.t()) :: :ok | {:error, Exception.t()}
   def ensure_responses_model(%LLMDB.Model{} = model) do
     if uses_responses_api?(model) do
       :ok
@@ -35,6 +36,8 @@ defmodule ReqLLM.Providers.Azure.ModelFamily do
     end
   end
 
+  @spec decode_formatter_stream_event(map(), LLMDB.Model.t(), String.t(), term()) ::
+          {[ReqLLM.StreamChunk.t()], term()}
   def decode_formatter_stream_event(event, model, model_id, state) do
     formatter = get_formatter(model_id, model)
 
@@ -51,16 +54,19 @@ defmodule ReqLLM.Providers.Azure.ModelFamily do
     end
   end
 
+  @spec call_formatter(module(), atom(), [term()]) :: term()
   def call_formatter(formatter, function, args) do
     apply(formatter, function, args)
   end
 
   # Returns the model ID to use for API calls, preferring provider_model_id if set.
+  @spec effective_model_id(LLMDB.Model.t()) :: String.t()
   def effective_model_id(model), do: model.provider_model_id || model.id
 
   # Checks if a model uses the Responses API.
   # Supports both nested `extra.wire.protocol` and flat `extra.wire_protocol`
   # metadata shapes used by llm_db.
+  @spec uses_responses_api?(LLMDB.Model.t()) :: boolean()
   def uses_responses_api?(%LLMDB.Model{} = model) do
     wire_protocol(model) in ["openai_responses", "openai_codex_responses"]
   end
@@ -74,6 +80,7 @@ defmodule ReqLLM.Providers.Azure.ModelFamily do
 
   # Determines the model family (claude, gpt-4o, o1, etc.) from a model ID.
   # Uses longest-prefix matching to handle overlapping prefixes correctly.
+  @spec get_model_family(String.t()) :: String.t()
   def get_model_family(model_id) do
     case Enum.find(@model_family_prefixes, &String.starts_with?(model_id, &1)) do
       nil ->
@@ -93,6 +100,7 @@ defmodule ReqLLM.Providers.Azure.ModelFamily do
   end
 
   # Validates that a model supports embeddings (must be text-embedding-* family).
+  @spec validate_embedding_model(String.t()) :: :ok | {:error, Exception.t()}
   def validate_embedding_model(model_id) do
     case get_model_family(model_id) do
       "text-embedding" ->
@@ -116,6 +124,7 @@ defmodule ReqLLM.Providers.Azure.ModelFamily do
   # Validates that a model supports image generation (gpt-image-* models only).
   # Checked against the model id prefix rather than the coarse "gpt" family, so
   # chat models like gpt-4o are rejected here instead of failing server-side.
+  @spec validate_image_model(term()) :: :ok | {:error, Exception.t()}
   def validate_image_model(model_id) do
     if is_binary(model_id) and String.starts_with?(model_id, "gpt-image") do
       :ok
@@ -136,6 +145,7 @@ defmodule ReqLLM.Providers.Azure.ModelFamily do
 
   # Returns the formatter module for a model.
   # Responses API models use Azure.ResponsesAPI adapter, others use family-specific formatters.
+  @spec get_formatter(String.t(), LLMDB.Model.t()) :: module()
   def get_formatter(model_id, model) do
     if uses_responses_api?(model) do
       Azure.ResponsesAPI
@@ -147,6 +157,7 @@ defmodule ReqLLM.Providers.Azure.ModelFamily do
 
   # Computes the default timeout based on model capabilities.
   # Reasoning/thinking models get longer timeouts (120-180s) than standard models (30s).
+  @spec default_timeout_for_model(String.t(), keyword()) :: pos_integer()
   def default_timeout_for_model(model_id, opts) do
     model_family = get_model_family(model_id)
 

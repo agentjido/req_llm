@@ -138,6 +138,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
     ReqLLM.Providers.OpenAI.OAuth.refresh(credentials, opts)
   end
 
+  @spec account_id_from_token(String.t() | nil) :: String.t() | nil
   def account_id_from_token(token) do
     ReqLLM.Providers.OpenAI.OAuth.account_id_from_token(token)
   end
@@ -355,6 +356,8 @@ defmodule ReqLLM.Providers.OpenAICodex do
        )}
   end
 
+  @spec attach_websocket_stream(LLMDB.Model.t(), ReqLLM.Context.t(), keyword()) ::
+          {:ok, map()} | {:error, Exception.t()}
   def attach_websocket_stream(model, context, opts) do
     opts =
       opts
@@ -411,6 +414,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
        )}
   end
 
+  @spec start_responses_session(LLMDB.Model.t(), keyword()) :: GenServer.on_start()
   def start_responses_session(%LLMDB.Model{} = model, opts \\ []) do
     opts =
       __MODULE__
@@ -731,6 +735,8 @@ defmodule ReqLLM.Providers.OpenAICodex do
     )
   end
 
+  @spec should_retry?(Req.Request.t(), Req.Response.t() | Exception.t()) ::
+          {:delay, non_neg_integer()} | false
   def should_retry?(request, %Req.TransportError{reason: reason})
       when reason in [:closed, :timeout, :econnrefused] do
     delay_for_retry(request)

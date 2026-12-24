@@ -14,6 +14,7 @@ defmodule ReqLLM.StreamServer.Metadata do
     end
   end
 
+  @spec extract_final_metadata(ReqLLM.StreamServer.t()) :: map()
   def extract_final_metadata(state) do
     meta =
       state.metadata
@@ -35,6 +36,7 @@ defmodule ReqLLM.StreamServer.Metadata do
     Map.delete(meta, :terminal?)
   end
 
+  @spec error_metadata(ReqLLM.StreamServer.t(), term()) :: map()
   def error_metadata(state, reason) do
     state
     |> extract_final_metadata()
@@ -42,6 +44,8 @@ defmodule ReqLLM.StreamServer.Metadata do
     |> Map.put(:error, reason)
   end
 
+  @spec maybe_emit_stream_stop(ReqLLM.StreamServer.t(), atom() | String.t()) ::
+          ReqLLM.StreamServer.t()
   def maybe_emit_stream_stop(%{telemetry: nil} = state, _finish_reason), do: state
 
   # Partial assistant messages are attached on stream stop only — not on
@@ -65,6 +69,7 @@ defmodule ReqLLM.StreamServer.Metadata do
     %{state | telemetry: telemetry}
   end
 
+  @spec maybe_emit_stream_exception(ReqLLM.StreamServer.t(), term()) :: ReqLLM.StreamServer.t()
   def maybe_emit_stream_exception(%{telemetry: nil} = state, _reason), do: state
 
   def maybe_emit_stream_exception(%{telemetry: telemetry} = state, reason) do

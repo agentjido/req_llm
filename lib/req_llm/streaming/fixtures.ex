@@ -8,6 +8,7 @@ defmodule ReqLLM.Streaming.Fixtures do
   )
 
   @doc false
+  @spec sensitive_header?(String.Chars.t()) :: boolean()
   def sensitive_header?(name), do: String.downcase(to_string(name)) in @sensitive_headers
 
   defmodule HTTPContext do

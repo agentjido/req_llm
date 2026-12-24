@@ -19,6 +19,17 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.FallbackCoordinator do
 
   @type fallback_result :: {:ok, StreamResponse.t()} | {:error, term()}
 
+  @type t :: %__MODULE__{
+          caller: pid(),
+          start_fallback: (-> fallback_result()),
+          starter: {pid(), reference(), reference()} | nil,
+          fallback: :pending | :starting | {:started, fallback_result()},
+          primary_404: :unknown | {:known, boolean()},
+          stream_done?: boolean(),
+          meta_done?: boolean(),
+          waiters: [GenServer.from()]
+        }
+
   @spec start_link(pid(), (-> fallback_result())) :: GenServer.on_start()
   def start_link(caller, start_fallback)
       when is_pid(caller) and is_function(start_fallback, 0) do

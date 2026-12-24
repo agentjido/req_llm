@@ -7,6 +7,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.BatchJSONL do
   alias ReqLLM.Providers.AmazonBedrock.Converse
 
   @doc false
+  @spec encode_jsonl(LLMDB.Model.t(), Enumerable.t(), keyword()) ::
+          {:ok, [iodata()]} | {:error, Exception.t()}
   def encode_jsonl(model, records, opts) do
     with {:ok, opts} <- inference_options(opts),
          {:ok, lines, _ids} <-
@@ -23,6 +25,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.BatchJSONL do
   end
 
   @doc false
+  @spec decode_jsonl(LLMDB.Model.t(), Enumerable.t()) :: {:ok, Enumerable.t()}
   def decode_jsonl(model, lines) do
     results = lines |> Stream.with_index(1) |> Stream.map(&decode_line(&1, model.id))
     {:ok, results}

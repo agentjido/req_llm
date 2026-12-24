@@ -1,6 +1,7 @@
 defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
   @moduledoc false
 
+  @spec encode_openai_messages([ReqLLM.Message.t()], keyword()) :: [map()]
   def encode_openai_messages(messages, opts) do
     Enum.map(messages, &encode_openai_message(&1, opts))
   end

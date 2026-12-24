@@ -1,6 +1,9 @@
 defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
   @moduledoc false
 
+  alias ReqLLM.StreamChunk
+
+  @spec decode_openai_message(term()) :: [StreamChunk.t()]
   def decode_openai_message(message) when is_map(message) do
     content_chunks = decode_openai_content(message)
     reasoning_chunks = decode_openai_reasoning(message)
@@ -55,6 +58,7 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
 
   defp decode_openai_images(_), do: []
 
+  @spec openai_reasoning_details_chunks(term(), atom() | nil) :: [StreamChunk.t()]
   def openai_reasoning_details_chunks(%{"reasoning_details" => details}, provider)
       when is_list(details) and details != [] do
     case decode_openai_reasoning_details(details, provider) do
@@ -65,6 +69,8 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
 
   def openai_reasoning_details_chunks(_raw_message, _provider), do: []
 
+  @spec decode_openai_reasoning_details(list(), atom() | nil) ::
+          [ReqLLM.Message.ReasoningDetails.t()]
   def decode_openai_reasoning_details(details, provider) when is_list(details) do
     details
     |> Enum.with_index()
@@ -185,6 +191,7 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
 
   defp decode_openai_tool_call(_), do: nil
 
+  @spec decode_openai_delta(term()) :: [StreamChunk.t()]
   def decode_openai_delta(delta) when is_map(delta) do
     content_chunks = decode_openai_content(delta)
     reasoning_chunks = decode_openai_reasoning(delta)
@@ -305,6 +312,7 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
      }}
   end
 
+  @spec parse_openai_usage(term(), term()) :: map()
   def parse_openai_usage(usage, choices \\ [])
 
   def parse_openai_usage(usage, choices) when is_map(usage) do
@@ -461,6 +469,8 @@ defmodule ReqLLM.Provider.Defaults.OpenAIDecoder do
 
   defp infer_reasoning_from_choices(_, _), do: 0
 
+  @spec parse_openai_finish_reason(term()) ::
+          :stop | :length | :tool_calls | :content_filter | :error | nil
   def parse_openai_finish_reason("stop"), do: :stop
   def parse_openai_finish_reason("length"), do: :length
   def parse_openai_finish_reason("tool_calls"), do: :tool_calls

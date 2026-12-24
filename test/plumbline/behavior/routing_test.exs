@@ -3,7 +3,7 @@ defmodule ReqLLM.RoutingContractTest do
 
   alias ReqLLM.Router.Request
 
-  @moduletag obligation: "req_llm.routing.I1"
+  @moduletag requirement: "req_llm.routing.I1"
 
   @tag scenario: "inline"
   test "inline maps carry the wire ID even without a catalog entry" do

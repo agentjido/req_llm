@@ -54,6 +54,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
     "queued" => nil
   }
 
+  @spec decode_interaction_body(map(), LLMDB.Model.t(), Context.t(), keyword()) ::
+          {:ok, ReqLLM.Response.t()} | {:error, term()}
   def decode_interaction_body(
         %{} = body,
         %LLMDB.Model{} = model,
@@ -91,6 +93,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
     end
   end
 
+  @spec interactions_usage_body?(term()) :: boolean()
   def interactions_usage_body?(%{"usage" => usage} = body)
       when is_map(usage) and map_size(usage) > 0 do
     body["object"] == "interaction" or
@@ -99,6 +102,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
 
   def interactions_usage_body?(_body), do: false
 
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) ::
+          {:ok, map() | nil} | {:error, :no_usage_found}
   def extract_usage(%{"usage" => usage_map} = body, model)
       when is_map(usage_map) and map_size(usage_map) > 0 do
     if interactions_usage_body?(body) do
@@ -118,6 +123,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
   def extract_usage(%ReqLLM.Response{usage: usage}, _model) when is_map(usage), do: {:ok, usage}
   def extract_usage(_, _), do: {:error, :no_usage_found}
 
+  @spec decode_steps_to_chunks([map()], String.t() | nil) ::
+          {[StreamChunk.t()], [map()], [map()], MapSet.t()}
   def decode_steps_to_chunks(steps, interaction_id) do
     {turn_steps, resolved_call_ids} = StepHistory.slice_latest_turn_with_resolved(steps)
 
@@ -148,6 +155,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
      resolved_call_ids}
   end
 
+  @spec normalize_decoded_step(map(), non_neg_integer(), String.t() | nil) :: map()
   def normalize_decoded_step(%{"type" => "function_call"} = step, idx, interaction_id) do
     case step["id"] do
       id when is_binary(id) ->
@@ -162,6 +170,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
 
   def normalize_decoded_step(step, _idx, _interaction_id), do: step
 
+  @spec decode_single_step(term(), non_neg_integer(), String.t() | nil) ::
+          :skip | {[StreamChunk.t()], map() | nil, boolean()}
   def decode_single_step(step, idx, interaction_id \\ nil)
 
   def decode_single_step(%{"type" => type}, _idx, _interaction_id)
@@ -237,6 +247,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
 
   def decode_single_step(_step, _idx, _interaction_id), do: :skip
 
+  @spec fallback_call_id(String.t() | nil, non_neg_integer()) :: String.t()
   def fallback_call_id(interaction_id, idx)
       when is_binary(interaction_id) and interaction_id != "" do
     "call_#{interaction_id}_#{idx}"
@@ -244,6 +255,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
 
   def fallback_call_id(_interaction_id, idx), do: "call_#{idx}"
 
+  @spec decode_model_output_content_item(term()) :: [StreamChunk.t()]
   def decode_model_output_content_item(%{"type" => "text", "text" => text} = item)
       when is_binary(text) do
     case item["annotations"] do
@@ -278,6 +290,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
 
   def decode_model_output_content_item(_item), do: []
 
+  @spec decode_media_content_part(:image | {:file, String.t()}, map(), String.t() | nil) ::
+          ContentPart.t()
   def decode_media_content_part(:image, %{"data" => data} = item, default_mime)
       when is_binary(data) do
     mime = item["mime_type"] || default_mime
@@ -335,6 +349,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
   defp default_mime_for_block_type("document"), do: "application/pdf"
   defp default_mime_for_block_type(_), do: "application/octet-stream"
 
+  @spec resolve_finish_reason(String.t() | nil, [map()], MapSet.t()) :: atom() | nil
   def resolve_finish_reason(status, assistant_steps, resolved_call_ids \\ MapSet.new()) do
     has_fc? =
       Enum.any?(assistant_steps, fn step ->
@@ -350,6 +365,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
     end
   end
 
+  @spec normalize_usage(term(), [map()] | term(), LLMDB.Model.t() | nil) :: map() | nil
   def normalize_usage(usage, steps, model) when not is_map(usage) or map_size(usage) == 0 do
     tool_usage = interactions_tool_usage(steps, model)
 
@@ -401,6 +417,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
     end
   end
 
+  @spec attach_step_tool_usage(map() | nil, [map()] | term(), LLMDB.Model.t() | nil) ::
+          map() | nil
   def attach_step_tool_usage(nil, steps, model) do
     case interactions_tool_usage(steps, model) do
       tool_usage when map_size(tool_usage) > 0 -> %{tool_usage: tool_usage}
@@ -502,6 +520,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
     end
   end
 
+  @spec build_provider_meta(map(), [map()]) :: map()
   def build_provider_meta(body, builtin_tools) do
     %{}
     |> Helpers.maybe_put_string("interaction_id", body["id"])
@@ -515,10 +534,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
     |> Helpers.maybe_put_non_empty_map("google_usage", Helpers.stringify_if_map(body["usage"]))
   end
 
+  @spec summarize_builtin_step(map()) :: map()
   def summarize_builtin_step(step) do
     Map.take(step, ["type", "id", "call_id", "arguments", "result", "is_error"])
   end
 
+  @spec extract_builtin_tools([map()]) :: [map()]
   def extract_builtin_tools(steps) when is_list(steps) do
     steps
     |> Enum.filter(fn step ->
@@ -568,10 +589,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Decoder do
 
   defp maybe_attach_interaction_error(%ReqLLM.Response{} = response, _body), do: response
 
+  @spec extract_failure_reason(term()) :: term()
   def extract_failure_reason(%{"errors" => [%{"message" => message} | _]}), do: message
   def extract_failure_reason(%{"error" => %{"message" => message}}), do: message
   def extract_failure_reason(_), do: "Google Interaction failed"
 
+  @spec extract_http_error_reason(term(), term()) :: term()
   def extract_http_error_reason(%{"error" => %{"message" => message}}, _fallback), do: message
 
   def extract_http_error_reason(%{"errors" => [%{"message" => message} | _]}, _fallback),
