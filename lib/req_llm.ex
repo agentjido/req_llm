@@ -805,6 +805,10 @@ defmodule ReqLLM do
           {:ok, ReqLLM.Video.File.t()} | {:error, term()}
   defdelegate upload_video_file(model_spec, file_binary, opts \\ []), to: Video, as: :upload_file
 
+  # ===========================================================================
+  # Object Streaming API - Delegated to ReqLLM.Generation
+  # ===========================================================================
+
   @doc """
   Streams structured data generation using an AI model with schema validation.
 
@@ -1208,7 +1212,7 @@ defmodule ReqLLM do
   defdelegate speak_detailed!(model_spec, text, opts \\ []), to: Speech
 
   # ===========================================================================
-  # Vercel AI SDK Utility API - Delegated to ReqLLM.Utils
+  # Vercel AI SDK Utility API
   # ===========================================================================
 
   @doc """

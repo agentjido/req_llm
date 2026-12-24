@@ -266,7 +266,8 @@ Note: Google image models gemini-2.5-flash-image and gemini-3-pro-image-preview 
       parameter_schema: [
         location: [type: :string, required: true, doc: "City name"]
       ],
-      callback: {Weather, :fetch_weather, [:extra, :args]}
+      # Calls MyApp.Weather.fetch_weather(:metric, tool_args)
+      callback: {MyApp.Weather, :fetch_weather, [:metric]}
     )
   ]
 )
