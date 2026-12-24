@@ -2,9 +2,11 @@ defmodule ReqLLM.Checks.ProviderReplay do
   @moduledoc false
   @behaviour Plumbline.Plugin
 
-  alias Plumbline.Contract.{Context, Execution, Observation, Spec}
-  alias Plumbline.Plugins.TestEvidence
+  alias Plumbline.{Check, Plugin}
+  alias Plumbline.Plugins.Mix.Test.Events
   alias ReqLLM.Compatibility.ScenarioCatalog
+
+  @fact "provider_replay"
 
   @minimum %{
     "test/coverage/anthropic/streaming_structured_output_test.exs" => %{
@@ -23,41 +25,59 @@ defmodule ReqLLM.Checks.ProviderReplay do
     }
   }
 
+  @env [
+    {"MIX_ENV", "test"},
+    {"REQ_LLM_REPLAY_EVIDENCE", "1"},
+    {"LIVE", nil},
+    {"REQ_LLM_FIXTURES_MODE", "replay"},
+    {"REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK", "0"},
+    {"REQ_LLM_FIXTURE_REPLAY_ROOT", nil},
+    {"REQ_LLM_BILLING_MODE", "replay"},
+    {"REQ_LLM_BILLING_RUN", nil},
+    {"REQ_LLM_MODELS", nil},
+    {"REQ_LLM_RESPONSES_MODEL", nil},
+    {"REQ_LLM_SAMPLE", nil},
+    {"REQ_LLM_EXCLUDE", nil}
+  ]
+
   @impl true
-  @spec plan(Context.t(), keyword()) :: {:ok, Spec.t()}
-  def plan(context, []) do
-    unless Context.load_module?(context, ScenarioCatalog) do
+  @spec check() :: Check.t()
+  def check, do: Check.new!(:required, @fact, min: replays(@minimum), requires: ["compile"])
+
+  @impl true
+  @spec observe([String.t()], keyword()) :: Plugin.reading()
+  def observe(keys, _opts) do
+    {output, code} = System.cmd("mix", args(), env: env(), stderr_to_stdout: true)
+    Plugin.result(keys, decode(output, code, settings()))
+  end
+
+  @impl true
+  @spec recommend(map()) :: {String.t(), [String.t()]}
+  def recommend(_row) do
+    {"Restore the recorded provider replays named in checks/provider_replay.exs.",
+     ["mix", "plumbline", "--only", @fact]}
+  end
+
+  @doc "Run the replay suites once, offline, with case and fixture evidence."
+  @spec args() :: [String.t()]
+  def args,
+    do: ~w(test --seed 0 --include coverage) ++ Events.args() ++ Enum.sort(Map.keys(@minimum))
+
+  @doc "Force offline replay and clear live, recording and model selection settings."
+  @spec env() :: [{String.t(), String.t() | nil}]
+  def env, do: @env
+
+  @doc "The scenario minimums and the recordings the catalog lists for them."
+  @spec settings() :: %{minimum: map(), fixtures: [String.t()]}
+  def settings, do: %{minimum: @minimum, fixtures: required_fixtures()}
+
+  defp required_fixtures(catalog \\ ScenarioCatalog) do
+    Code.prepend_path(Mix.Project.compile_path())
+
+    unless Code.ensure_loaded?(catalog) do
       Mix.raise("Run mix compile before checking provider replays.")
     end
 
-    {:ok,
-     %Spec{
-       args:
-         ~w(test --seed 0 --include coverage --formatter Plumbline.TestEvents.All) ++
-           Enum.sort(Map.keys(@minimum)),
-       description: "Replay recorded structured output, tool, image and context requests.",
-       env: [
-         {"MIX_ENV", "test"},
-         {"REQ_LLM_REPLAY_EVIDENCE", "1"},
-         {"LIVE", nil},
-         {"REQ_LLM_FIXTURES_MODE", "replay"},
-         {"REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK", "0"},
-         {"REQ_LLM_FIXTURE_REPLAY_ROOT", nil},
-         {"REQ_LLM_BILLING_MODE", "replay"},
-         {"REQ_LLM_BILLING_RUN", nil},
-         {"REQ_LLM_MODELS", nil},
-         {"REQ_LLM_RESPONSES_MODEL", nil},
-         {"REQ_LLM_SAMPLE", nil},
-         {"REQ_LLM_EXCLUDE", nil},
-         {"PLUMBLINE_BASE_LOCK", nil}
-       ],
-       inputs: [path: "checks/provider_replay.exs"],
-       settings: %{minimum: @minimum, fixtures: required_fixtures(ScenarioCatalog)},
-       output: :capture
-     }}
-  end
-
-  defp required_fixtures(catalog) do
     fixtures =
       for {"test/coverage/" <> suite, scenarios} <- @minimum,
           {scenario, _} <- scenarios,
@@ -68,22 +88,26 @@ defmodule ReqLLM.Checks.ProviderReplay do
     Enum.sort(fixtures)
   end
 
-  @impl true
-  @spec decode(Spec.t(), Execution.t()) :: {:ok, Observation.t()} | {:error, String.t()}
-  def decode(spec, %{output: output, exit_code: code}) do
-    with {:ok, tests} <- TestEvidence.events(output, code) do
+  @doc "Count passing replays, or explain the first unmet requirement."
+  @spec decode(String.t(), non_neg_integer(), map()) :: {:ok, map()} | {:error, String.t()}
+  def decode(output, code, settings) do
+    with {:ok, tests} <- Events.read(output),
+         :ok <- exit_status(code) do
       reads =
-        for "REQ_LLM_REPLAY " <> key <- String.split(output, "\n"), into: MapSet.new(), do: key
+        for [_, key] <- Regex.scan(~r/REQ_LLM_REPLAY (\S+)/, output), into: MapSet.new(), do: key
 
-      check(tests, reads, spec.settings)
+      check(tests, reads, settings)
     end
   end
 
+  defp exit_status(0), do: :ok
+  defp exit_status(code), do: {:error, "The replay run exited with status #{code}."}
+
   defp check(tests, reads, %{minimum: minimum, fixtures: fixtures}) do
     passed =
-      for %{"status" => "pass", "file" => file, "scenario" => scenario} <- tests,
-          get_in(minimum, [file, scenario]),
-          do: {file, scenario}
+      for %{"outcome" => "passed", "file" => file, "tags" => %{"scenario" => scenario}} <- tests,
+          get_in(minimum, [file, to_string(scenario)]),
+          do: {file, to_string(scenario)}
 
     counts = Enum.frequencies(passed)
 
@@ -107,15 +131,11 @@ defmodule ReqLLM.Checks.ProviderReplay do
         {:error, "Missing replay fixtures: " <> Enum.join(unread, ", ")}
 
       true ->
-        {:ok,
-         %Observation{
-           metrics: %{
-             replays: length(passed),
-             scenarios: map_size(counts),
-             suites: map_size(minimum),
-             fixtures: length(fixtures)
-           }
-         }}
+        {:ok, %{@fact => length(passed)}}
     end
+  end
+
+  defp replays(minimum) do
+    minimum |> Map.values() |> Enum.flat_map(&Map.values/1) |> Enum.sum()
   end
 end

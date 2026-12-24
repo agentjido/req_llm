@@ -29,7 +29,7 @@ Exit codes: `2` when the environment or counter manifest is wrong, `3` when a re
 | `compare.exs` | Prints count and timing deltas between two `planning_baseline.json` files |
 | `baselines/` | Recorded results with their provenance |
 
-`.formatter.exs` does not list `bench/`, because Plumbline hashes that file into `test/plumbline/standard.lock`. Format changes here with `mix format bench/planning/*.exs`.
+`.formatter.exs` does not list `bench/`. Format changes here with `mix format bench/planning/*.exs`.
 
 ## Offline guarantees
 
@@ -183,7 +183,7 @@ Each span reports median, minimum, 90th percentile and maximum over `runs` runs 
 - `code_lines`: non-blank lines that are not `#` comments and not inside `"""` heredocs (docs and moduledocs).
 - `defs`: lines starting with `def`, `defp`, `defmacro` or `defmacrop`. `modules`: `defmodule` lines.
 - The same figures for the planning surface: `model_input`, `model_operation`, `provider/adapter`, `provider/options*`, `provider_dispatch`, `request_plan*`, `router*`, `runtime` and `timeout_budget`.
-- `mix xref graph` in `MIX_ENV=dev`: tracked files, compile, export and runtime edges, the cycles over all edges, the cycles over `--label compile-connected`, and the edge count per label from the dot output. `mix plumbline.ci` enforces the compile-connected cycle check.
+- `mix xref graph` in `MIX_ENV=dev`: tracked files, compile, export and runtime edges, the cycles over all edges, the cycles over `--label compile-connected`, and the edge count per label from the dot output. `mix plumbline` enforces the compile-connected cycle check.
 
 The planning surface list in `reference_metrics.sh` is fixed so that numbers stay comparable. A refactor that moves planning work into a new module, for example a table of operation definitions, must report that module separately, and say whether its dependencies are compile-time reads of a table or runtime decisions. Compare compile and compile-connected edge counts against the baseline rather than assuming they are unchanged.
 
@@ -233,7 +233,7 @@ Counters never replace a behavior check. A function that is consolidated into se
 1. Run `run.sh 20` and `reference_metrics.sh` on the baseline revision and on the revision under test, on the same machine and with the same Elixir and OTP versions. Check that `mix.lock` and `frozen_sha256` match, and that `boundaries_sha256` matches or that you restrict the timing comparison as described above.
 2. Run `compare.exs` on the two JSON files. Explain every count difference, and keep unrelated changes on `main` out by rebasing or by comparing against the merge base. `main-7819e79.json` predates the whole-request ranges, so `compare.exs` prints `n/a` for them. For ranges, also compare against `baselines/main-7819e79-ranges.json`, read "Later measurements at 7819e79" in `baselines/main-7819e79.md`, and run several invocations on the revision under test. For stream lifecycle, compare against `baselines/main-7819e79-lifecycle.json`; `compare.exs` prints its table only when both files have lifecycle results.
 3. Report each number with its source revision and say whether it was measured or taken from an earlier report.
-4. Pair this with the checks #1379 lists: architecture cases and fixture reads (`arch_fixture_reads.sh`), full offline suite, contract tests, `mix quality` and `mix plumbline.ci`.
+4. Pair this with the checks #1379 lists: architecture cases and fixture reads (`arch_fixture_reads.sh`), full offline suite, contract tests, `mix quality` and `mix plumbline`.
 
 ## Recorded results
 

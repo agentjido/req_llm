@@ -120,7 +120,7 @@ mix quality
 # Runs: format check, compile with warnings as errors, dialyzer, credo --strict
 ```
 
-On Elixir 1.20, also run `mix plumbline.ci`. See the
+On Elixir 1.20, also run `mix plumbline`. See the
 [1.x contracts and offline replay checks](test/contracts/README.md#plumbline-on-1x)
 for the required checks and the next quality targets.
 

@@ -227,8 +227,7 @@ run .agents/verify
 FULL_RUN=$(latest)
 check "full verify passes with passing stubs" test "$RC" -eq 0
 check "full verify runs the contract suites" test "$(grep -c '^mix test --only \(contract\|host_contract\)' "$STUB_LOG")" -eq 3
-check "full verify runs quality, compile and plumbline in order" test "$(grep -E '^mix (quality|compile|plumbline)' "$STUB_LOG" | tr '\n' ' ')" = "mix quality mix compile --warnings-as-errors mix plumbline.ci "
-check "plumbline reports a skipped base lock comparison" grep -q "base lock comparison not run" <<<"$(json_get "$FULL_RUN/summary.json" steps.8.note)"
+check "full verify runs quality, compile and plumbline in order" test "$(grep -E '^mix (quality|compile|plumbline)' "$STUB_LOG" | tr '\n' ' ')" = "mix quality mix compile --warnings-as-errors mix plumbline "
 check "full scope is recorded" test "$(json_get "$FULL_RUN/summary.json" scope)" = full
 check "suite command has no stray spaces" test "$(json_get "$FULL_RUN/summary.json" steps.5.command)" = "mix test"
 

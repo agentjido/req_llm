@@ -6,7 +6,7 @@ defmodule ReqLLM.StreamContractTest do
   alias ReqLLM.StreamChunk
   alias ReqLLM.ToolCall
 
-  @moduletag obligation: "req_llm.stream.I1"
+  @moduletag requirement: "req_llm.stream.I1"
 
   @tag scenario: "interleaved"
   test "byte boundaries and interleaving preserve both argument objects" do

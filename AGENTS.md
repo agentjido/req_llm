@@ -62,7 +62,7 @@ Executables in `.agents/` wrap the commands above for offline runs from a standa
 - `.agents/resume` - After a restore, report tools, `mix.lock` or revision changes since the last passing preflight
 - `.agents/preflight` - Check tools, fetched dependencies, recordings and fixture settings without starting Mix; rejects record mode, `LIVE`, record roots, sample overrides, non-replay billing modes and credential fallback with the exact fix
 - `.agents/verify --quick` - Preflight and `mix test --only architecture`, with executed case identities, missing recordings and expected rejections
-- `.agents/verify` - Also the three contract suites, `mix test`, `mix quality`, `mix compile --warnings-as-errors` and `mix plumbline.ci`
+- `.agents/verify` - Also the three contract suites, `mix test`, `mix quality`, `mix compile --warnings-as-errors` and `mix plumbline`
 - `.agents/benchmark [--runs N] [--cases a,b]` - Run the #1366 planning harness `bench/planning/run.sh` (from #1393); incomplete while it is missing or `unshare -rnm` is unavailable
 - `.agents/summarize [--json] [<run-dir>]` - Print the verdict and first failure of a saved run, or summary v1 JSON, without rerunning anything
 
@@ -72,7 +72,7 @@ Runs are saved under `.agents/runs/<id>/` (ignored), with one log per step and `
 .agents/verify --quick --seed 0 && .agents/summarize --json
 ```
 
-CI still owns integration and provider coverage, which stay opt-in here, the docs build, and the Plumbline base lock comparison when `origin/main` is not fetched.
+CI still owns integration and provider coverage, which stay opt-in here, and the docs build.
 
 ## Architecture & Structure
 
