@@ -397,9 +397,18 @@ defmodule ReqLLM.Generation do
             )
         end
 
-      ReqLLM.Output.Validation.finalize_result(result, contract, runtime_config)
+      result
+      |> ReqLLM.Output.Validation.finalize_result(contract, runtime_config)
+      |> apply_schema_validator(compiled_schema)
     end
   end
+
+  defp apply_schema_validator({:ok, %Response{object: object} = response}, %{validate: validator})
+       when not is_nil(object) do
+    with {:ok, _value} <- ReqLLM.Schema.run_validator(validator, object), do: {:ok, response}
+  end
+
+  defp apply_schema_validator(result, _compiled_schema), do: result
 
   defp compile_schema_source({:schema, schema}, _opts), do: ReqLLM.Schema.compile(schema)
 

@@ -349,6 +349,27 @@ defmodule ReqLLM.GenerationRuntimeTest do
     assert_receive {:stored, _, ^response, _, _}
   end
 
+  test "generate_object runs a json_schema validator and keeps it out of the provider schema", %{
+    model: model
+  } do
+    reject = fn %{"count" => count} -> {:error, "count #{count} is not allowed"} end
+    accept = fn object -> {:ok, object} end
+    schema = fn validator -> ReqLLM.json_schema([count: [type: :string]], validate: validator) end
+    opts = [owner: self(), request: decoded_request(response_fixture(), self())]
+
+    assert {:ok, %Response{object: %{"count" => "42"}}} =
+             Generation.generate_object(model, "Hello", schema.(accept), opts)
+
+    assert_receive {:prepared, :object, _, _, prepared}
+    refute Map.has_key?(prepared[:compiled_schema].schema, :validate)
+    assert Jason.encode!(prepared[:compiled_schema].schema)
+
+    assert {:error, %ReqLLM.Error.Validation.Error{tag: :custom_validation_failed} = error} =
+             Generation.generate_object(model, "Hello", schema.(reject), opts)
+
+    assert Exception.message(error) =~ "count 42 is not allowed"
+  end
+
   defp generate(:chat, model, opts), do: Generation.generate_text(model, "Hello", opts)
 
   defp generate(:object, model, opts),

@@ -122,10 +122,18 @@ defmodule ReqLLM.Schema do
 
   """
   @spec compile(keyword() | map() | struct() | any()) ::
-          {:ok, %{schema: keyword() | map(), compiled: NimbleOptions.t() | nil}}
+          {:ok,
+           %{
+             required(:schema) => keyword() | map(),
+             required(:compiled) => NimbleOptions.t() | nil,
+             optional(:validate) => (term() -> term())
+           }}
           | {:error, ReqLLM.Error.t()}
   def compile(schema) when is_map(schema) and not is_struct(schema) do
-    {:ok, %{schema: schema, compiled: nil}}
+    case Map.pop(schema, :validate) do
+      {nil, json} -> {:ok, %{schema: json, compiled: nil}}
+      {validator, json} -> {:ok, %{schema: json, compiled: nil, validate: validator}}
+    end
   end
 
   def compile(%_{} = schema) when is_struct(schema) do
@@ -207,7 +215,8 @@ defmodule ReqLLM.Schema do
 
   """
   @spec to_json(keyword() | map() | struct()) :: map()
-  def to_json(schema) when is_map(schema) and not is_struct(schema), do: schema
+  def to_json(schema) when is_map(schema) and not is_struct(schema),
+    do: Map.delete(schema, :validate)
 
   def to_json([]), do: %{"type" => "object", "properties" => %{}}
 
@@ -786,7 +795,11 @@ defmodule ReqLLM.Schema do
         end
 
       :json ->
-        validate_with_jsv(data, schema)
+        {validator, json} = Map.pop(schema, :validate)
+
+        with {:ok, data} <- validate_with_jsv(data, json) do
+          run_validator(validator, data)
+        end
 
       :zoi ->
         validate_with_zoi(data, schema)
@@ -795,6 +808,39 @@ defmodule ReqLLM.Schema do
         {:error,
          ReqLLM.Error.Invalid.Parameter.exception(
            parameter: "Unsupported schema type: #{inspect(schema)}"
+         )}
+    end
+  end
+
+  @doc """
+  Run the custom validator from `ReqLLM.json_schema/2` on data that already
+  matches the JSON schema. The validator returns `{:ok, value}` or
+  `{:error, reason}`. Without a validator, the data passes unchanged.
+  """
+  @spec run_validator(nil | (term() -> term()), term()) ::
+          {:ok, term()} | {:error, ReqLLM.Error.t()}
+  def run_validator(nil, data), do: {:ok, data}
+
+  def run_validator(validator, data) when is_function(validator, 1) do
+    case validator.(data) do
+      {:ok, value} ->
+        {:ok, value}
+
+      {:error, reason} ->
+        {:error,
+         ReqLLM.Error.Validation.Error.exception(
+           tag: :custom_validation_failed,
+           reason: if(is_binary(reason), do: reason, else: inspect(reason)),
+           context: [data: data]
+         )}
+
+      other ->
+        {:error,
+         ReqLLM.Error.Validation.Error.exception(
+           tag: :custom_validation_failed,
+           reason:
+             "expected the validator to return {:ok, value} or {:error, reason}, got: #{inspect(other)}",
+           context: [data: data]
          )}
     end
   end

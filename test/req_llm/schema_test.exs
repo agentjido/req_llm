@@ -866,6 +866,35 @@ defmodule ReqLLM.SchemaTest do
   end
 
   describe "validate/2 with JSON Schema (JSV)" do
+    test "runs a json_schema/2 validator after the JSON Schema checks" do
+      schema =
+        ReqLLM.json_schema([email: [type: :string, required: true]],
+          validate: fn %{"email" => email} = value ->
+            if String.contains?(email, "@"), do: {:ok, value}, else: {:error, "invalid email"}
+          end
+        )
+
+      assert {:ok, %{"email" => "a@b.c"}} = Schema.validate(%{"email" => "a@b.c"}, schema)
+
+      assert {:error, %ReqLLM.Error.Validation.Error{tag: :custom_validation_failed} = error} =
+               Schema.validate(%{"email" => "nope"}, schema)
+
+      assert Exception.message(error) =~ "invalid email"
+
+      assert {:error, %ReqLLM.Error.Validation.Error{tag: :json_schema_validation_failed}} =
+               Schema.validate(%{}, schema)
+
+      odd = ReqLLM.json_schema([email: [type: :string]], validate: fn _ -> :ok end)
+
+      assert {:error, %ReqLLM.Error.Validation.Error{tag: :custom_validation_failed}} =
+               Schema.validate(%{"email" => "x"}, odd)
+
+      refute Map.has_key?(Schema.to_json(schema), :validate)
+      assert {:ok, %{schema: json, validate: validator}} = Schema.compile(schema)
+      refute Map.has_key?(json, :validate)
+      assert is_function(validator, 1)
+    end
+
     test "rejects indeterminate patternProperties matches" do
       schema = %{
         "type" => "object",
