@@ -351,16 +351,11 @@ defmodule ReqLLMTest do
       assert plain["type"] == "object"
       assert get_in(plain, ["properties", "name", "type"]) == "string"
 
-      schema =
-        ReqLLM.json_schema(
-          [name: [type: :string, required: true]],
-          validate: fn value -> {:ok, value} end
-        )
-
       validator = fn value -> {:ok, value} end
+      schema = ReqLLM.json_schema([name: [type: :string, required: true]], validate: validator)
 
-      assert ReqLLM.json_schema([name: [type: :string]], validate: validator)[:validate] ==
-               validator
+      assert schema[:validate] == validator
+      assert get_in(schema, ["properties", "name", "type"]) == "string"
 
       for invalid <- [true, :email, fn _value, _opts -> :ok end] do
         assert_raise ArgumentError, ~r/1-arity function/, fn ->
@@ -496,6 +491,17 @@ defmodule ReqLLMTest do
         end)
 
       assert warning =~ "ReqLLM.stream_object!/4 is deprecated"
+      assert warning =~ "returns :ok and no longer streams"
+    end
+
+    test "docs for the deprecated helpers say they return :ok instead of a stream" do
+      {:docs_v1, _, _, _, _, _, docs} = Code.fetch_docs(ReqLLM)
+
+      for {name, arity} <- [stream_text!: 3, stream_object!: 4] do
+        [doc] = for {{:function, ^name, ^arity}, _, _, %{"en" => doc}, _} <- docs, do: doc
+        assert doc =~ "returns `:ok`"
+        refute doc =~ ~r/#{name}\(.*\)\s*\|>/s
+      end
     end
   end
 

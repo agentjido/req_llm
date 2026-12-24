@@ -544,8 +544,9 @@ defmodule ReqLLM do
 
   ## Legacy Behavior
 
-  This function currently returns `:ok` and logs a deprecation warning.
-  It will be formally removed in the next major version.
+  This function logs a deprecation warning and returns `:ok`. It produces no
+  stream, so code that enumerates its result raises. It will be removed in the
+  next major version.
   """
   @deprecated "Use stream_text/3 with StreamResponse instead"
   @spec stream_text!(generation_model_input(), ReqLLM.Context.prompt(), keyword()) :: :ok
@@ -555,7 +556,7 @@ defmodule ReqLLM do
 
     Please migrate to the new streaming API:
 
-    Old code:
+    This call returns :ok and no longer streams. Replace calls like:
         ReqLLM.stream_text!(model, messages) |> Enum.each(&IO.write/1)
 
     New code:
@@ -852,14 +853,11 @@ defmodule ReqLLM do
 
       object = ReqLLM.StreamResponse.object(response)
 
-  ## Legacy Parameters
+  ## Legacy Behavior
 
-  Same as `stream_object/4`.
-
-  ## Legacy Examples
-
-      ReqLLM.stream_object!("anthropic:claude-3-sonnet", "Generate a character", schema)
-      |> Enum.each(&IO.inspect/1)
+  This function takes the same arguments as `stream_object/4`, logs a
+  deprecation warning and returns `:ok`. It produces no stream, so code that
+  enumerates its result raises. It will be removed in the next major version.
 
   """
   @deprecated "Use stream_object/4 with StreamResponse instead"
@@ -875,7 +873,7 @@ defmodule ReqLLM do
 
     Please migrate to the new streaming API:
 
-    Old code:
+    This call returns :ok and no longer streams. Replace calls like:
         ReqLLM.stream_object!(model, messages, schema) |> Enum.each(&IO.inspect/1)
 
     New code:
@@ -1272,8 +1270,12 @@ defmodule ReqLLM do
 
   ## Options
 
-    * `:validate` - Custom validation function of arity 1 (optional). Any other
-      value raises `ArgumentError`.
+    * `:validate` - Custom validation function of arity 1 (optional). It receives
+      the decoded object after JSON Schema validation and returns `{:ok, value}`
+      or `{:error, reason}`. `generate_object/4` and `ReqLLM.Schema.validate/2`
+      run it; an error becomes a `ReqLLM.Error.Validation.Error`. The function is
+      removed from the JSON schema sent to the provider. Any other value raises
+      `ArgumentError`.
 
   ## Examples
 

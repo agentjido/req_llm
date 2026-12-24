@@ -5,8 +5,15 @@ defmodule Plumbline.Api.SchemaTest do
     @spec apply_property_ordering(term()) :: term()
     @spec compile(any() | keyword() | map() | struct()) ::
             {:error, ReqLLM.Error.t()}
-            | {:ok, %{schema: keyword() | map(), compiled: NimbleOptions.t() | nil}}
+            | {:ok,
+               %{
+                 :schema => keyword() | map(),
+                 :compiled => NimbleOptions.t() | nil,
+                 optional(:validate) => (term() -> term())
+               }}
     @spec nimble_type_to_json_schema(atom() | tuple(), keyword()) :: map()
+    @spec run_validator((term() -> term()) | nil, term()) ::
+            {:error, ReqLLM.Error.t()} | {:ok, term()}
     @spec to_anthropic_format(ReqLLM.Tool.t()) :: map()
     @spec to_bedrock_converse_format(ReqLLM.Tool.t()) :: map()
     @spec to_google_format(ReqLLM.Tool.t()) :: map()
