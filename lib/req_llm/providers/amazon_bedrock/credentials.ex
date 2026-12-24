@@ -7,6 +7,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.Credentials do
 
   @aws_credential_keys [:api_key, :access_key_id, :secret_access_key, :session_token, :region]
 
+  @type api_key_credentials :: %{api_key: term(), region: String.t()}
+  @type aws_credentials :: api_key_credentials() | AWSAuthAdapter.credentials()
+  @type endpoint :: :mantle | :runtime
+  @type model_family :: String.t() | :converse | nil
+
+  @spec extract_aws_credentials(keyword(), LLMDB.Model.t(), ReqLLM.Provider.operation()) ::
+          {aws_credentials() | nil, keyword()}
   def extract_aws_credentials(opts, model, operation) do
     passed_creds =
       case ReqLLM.Provider.Options.Precedence.resolve(
@@ -58,6 +65,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Credentials do
   defp with_region(creds, nil), do: creds
   defp with_region(creds, region), do: %{creds | region: region}
 
+  @spec validate_aws_credentials!(aws_credentials() | nil) :: :ok
   def validate_aws_credentials!(nil) do
     raise ArgumentError, """
     AWS credentials required for Bedrock. Please provide either:
@@ -107,6 +115,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Credentials do
     """
   end
 
+  @spec extract_region(aws_credentials() | nil) :: String.t()
   def extract_region(aws_creds) do
     case aws_creds do
       %{region: r} when is_binary(r) -> r
@@ -114,6 +123,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.Credentials do
     end
   end
 
+  @spec put_aws_sigv4(Req.Request.t(), aws_credentials(), endpoint(), model_family()) ::
+          Req.Request.t()
   def put_aws_sigv4(request, %{api_key: api_key}, endpoint, model_family)
       when is_binary(api_key) do
     {name, value} = api_key_header(api_key, endpoint, model_family)
@@ -128,6 +139,13 @@ defmodule ReqLLM.Providers.AmazonBedrock.Credentials do
     end
   end
 
+  @spec sign_aws_request(
+          Finch.Request.t(),
+          aws_credentials(),
+          String.t(),
+          endpoint(),
+          model_family()
+        ) :: Finch.Request.t()
   def sign_aws_request(finch_request, %{api_key: api_key}, _base_url, endpoint, model_family)
       when is_binary(api_key) do
     normalized_headers =

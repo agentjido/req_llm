@@ -11,6 +11,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.Usage do
   }
 
   # Client functions are executed by the caller, not supplier-hosted tools.
+  @spec tool_usage_key_from_call_type(String.t()) :: atom() | String.t() | nil
   def tool_usage_key_from_call_type("function_call"), do: nil
 
   def tool_usage_key_from_call_type(call_type) when is_binary(call_type) do
@@ -24,6 +25,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.Usage do
     Map.get(@tool_usage_type_atoms, base_type, base_type)
   end
 
+  @spec merge_tool_usage_counts(term(), term()) :: term()
   def merge_tool_usage_counts(usage, counts) when is_map(usage) and is_map(counts) do
     Enum.reduce(counts, usage, fn {tool, count}, acc ->
       merge_tool_usage_count(acc, tool, count)
@@ -89,6 +91,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.Usage do
     end
   end
 
+  @spec normalize_responses_usage(map(), map()) :: map()
   def normalize_responses_usage(usage, response_data) do
     usage_data = response_usage(response_data)
 
@@ -219,9 +222,15 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.Usage do
     merge_tool_counts(counts_from_details, counts_from_requests)
   end
 
+  @spec response_usage(term()) :: map()
   def response_usage(%{"usage" => usage}) when is_map(usage), do: usage
   def response_usage(_response_data), do: %{}
 
+  @spec response_token_usage(map()) :: %{
+          input_tokens: term(),
+          output_tokens: term(),
+          total_tokens: term()
+        }
   def response_token_usage(usage) do
     input = first_usage_counter([Map.get(usage, "input_tokens")], 0)
     output = first_usage_counter([Map.get(usage, "output_tokens")], 0)

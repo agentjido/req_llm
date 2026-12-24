@@ -9,15 +9,18 @@ defmodule ReqLLM.Providers.OpenAI.PersistentReasoning do
   @reasoning %{"experimental" => %{"persistent" => @persistent}}
   @mapping %{"reasoning" => @reasoning, "tools" => [@clock]}
 
+  @spec enabled?(keyword() | map()) :: boolean()
   def enabled?(opts) do
     opts[:persistent_reasoning] == true or
       get_in(opts, [:provider_options, :persistent_reasoning]) == true
   end
 
+  @spec replay?(map(), keyword() | map()) :: boolean()
   def replay?(%{"reasoning" => @reasoning}, _opts), do: true
   def replay?(_response, %{json: %{"reasoning" => @reasoning}}), do: true
   def replay?(_response, opts), do: enabled?(opts)
 
+  @spec validate!(LLMDB.Model.t() | map(), term()) :: nil
   def validate!(model, effort) do
     unless supported?(model) do
       Astra.invalid!(
@@ -49,6 +52,7 @@ defmodule ReqLLM.Providers.OpenAI.PersistentReasoning do
 
   defp supported_mode?(_), do: false
 
+  @spec put_mode(map(), boolean()) :: map()
   def put_mode(body, true) do
     reasoning = Map.merge(Map.delete(body["reasoning"] || %{}, "effort"), @reasoning)
     tools = Enum.reject(body["tools"] || [], &(&1["type"] == "clock"))
@@ -60,6 +64,7 @@ defmodule ReqLLM.Providers.OpenAI.PersistentReasoning do
 
   def put_mode(body, _disabled), do: body
 
+  @spec validate_native!(map(), LLMDB.Model.t() | map()) :: :ok | nil
   def validate_native!(
         %{"reasoning" => %{"experimental" => %{"persistent" => config}}} = body,
         model

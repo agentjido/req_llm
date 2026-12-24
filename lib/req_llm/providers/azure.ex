@@ -1186,6 +1186,8 @@ defmodule ReqLLM.Providers.Azure do
   Note: This is not yet a formal Provider callback but is called by
   Options.process/4 if the provider exports it.
   """
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def pre_validate_options(operation, model, opts) do
     model_id = ModelFamily.effective_model_id(model)
     formatter = ModelFamily.get_formatter(model_id, model)

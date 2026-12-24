@@ -69,6 +69,7 @@ defmodule ReqLLM.Usage.Image do
 
   def count_inline_parts(_), do: 0
 
+  @spec inline_part?(term()) :: boolean()
   def inline_part?(%{"inlineData" => %{"mimeType" => mime}}) when is_binary(mime) do
     String.starts_with?(mime, "image/")
   end

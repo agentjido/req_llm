@@ -17,6 +17,7 @@ defmodule ReqLLM.Providers do
 
   alias ReqLLM.Provider.Registry
 
+  @spec initialize() :: :ok | :aborted
   def initialize do
     providers = discover_providers()
 
@@ -52,6 +53,7 @@ defmodule ReqLLM.Providers do
   @doc "Lists the registered provider IDs in sorted order."
   defdelegate list(), to: Registry
 
+  @spec register(module()) :: {:ok, atom()} | {:error, Exception.t()} | :error | :aborted
   def register(module) when is_atom(module) do
     with {:ok, provider_id} <- validate_provider_module(module),
          :ok <- update_registry(provider_id, module) do
@@ -59,6 +61,7 @@ defmodule ReqLLM.Providers do
     end
   end
 
+  @spec register!(module()) :: atom()
   def register!(module) do
     case register(module) do
       {:ok, provider_id} -> provider_id
@@ -66,10 +69,12 @@ defmodule ReqLLM.Providers do
     end
   end
 
+  @spec unregister(atom()) :: :ok | :aborted
   def unregister(provider_id) when is_atom(provider_id) do
     mutate_registry(&Map.delete(&1, provider_id))
   end
 
+  @spec get_env_key(atom()) :: String.t() | nil
   def get_env_key(provider_id) do
     case get(provider_id) do
       {:ok, module} ->

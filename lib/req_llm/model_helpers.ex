@@ -58,6 +58,7 @@ defmodule ReqLLM.ModelHelpers do
         iex> ReqLLM.ModelHelpers.#{function_name}(model)
         false
     """
+    @spec unquote(function_name)(term()) :: boolean()
     def unquote(function_name)(%LLMDB.Model{} = model) do
       get_in(model.capabilities, unquote(path)) == true
     end
@@ -75,6 +76,7 @@ defmodule ReqLLM.ModelHelpers do
       iex> ReqLLM.ModelHelpers.list_helpers()
       [:chat?, :json_native?, :json_schema?, :json_strict?, :reasoning_enabled?, ...]
   """
+  @spec list_helpers() :: [atom()]
   def list_helpers do
     @capability_checks
     |> Enum.map(fn {name, _path} -> name end)
@@ -93,6 +95,7 @@ defmodule ReqLLM.ModelHelpers do
       iex> ReqLLM.ModelHelpers.adaptive_thinking_required?(model)
       true
   """
+  @spec adaptive_thinking_required?(term()) :: boolean()
   def adaptive_thinking_required?(%LLMDB.Model{} = model) do
     model_adaptive_thinking_required?(model) or
       hosted_anthropic_adaptive_thinking_required?(model)

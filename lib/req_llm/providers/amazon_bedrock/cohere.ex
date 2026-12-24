@@ -60,12 +60,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.Cohere do
                                response_type: Zoi.optional(Zoi.string())
                              })
 
+  @spec embedding_request_schema() :: Zoi.schema()
   def embedding_request_schema, do: @embedding_request_schema
+  @spec embedding_response_schema() :: Zoi.schema()
   def embedding_response_schema, do: @embedding_response_schema
 
   @doc """
   Formats text, images, or mixed content into Cohere embedding request format for Bedrock.
   """
+  @spec format_embedding_request(String.t(), String.t() | [String.t()] | nil, keyword()) ::
+          {:ok, map()} | {:error, Exception.t()}
   def format_embedding_request(_model_id, text, opts) do
     provider_opts = opts[:provider_options] || []
 
@@ -138,6 +142,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Cohere do
   @doc """
   Parses Cohere embedding response into OpenAI-compatible format.
   """
+  @spec parse_embedding_response(term()) :: {:ok, map()} | {:error, Exception.t()}
   def parse_embedding_response(response) when is_map(response) do
     case Zoi.parse(@embedding_response_schema, atomize_keys(response)) do
       {:ok, validated} ->

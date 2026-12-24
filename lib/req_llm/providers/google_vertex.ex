@@ -757,6 +757,8 @@ defmodule ReqLLM.Providers.GoogleVertex do
   end
 
   @doc false
+  @spec decode_embedding_response({Req.Request.t(), Req.Response.t()}) ::
+          {Req.Request.t(), Req.Response.t() | Exception.t()}
   def decode_embedding_response({request, %Req.Response{status: status} = response})
       when status in 200..299 do
     body =
@@ -1080,6 +1082,8 @@ defmodule ReqLLM.Providers.GoogleVertex do
   defp auth_source(_access_token, _service_account_json), do: :adc
 
   # Decode response
+  @spec decode_response({Req.Request.t(), Req.Response.t()}) ::
+          {Req.Request.t(), Req.Response.t() | Exception.t()}
   def decode_response({request, %Req.Response{status: status} = response})
       when status not in 200..299 do
     error =
@@ -1186,6 +1190,8 @@ defmodule ReqLLM.Providers.GoogleVertex do
     end
   end
 
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def pre_validate_options(operation, model, opts) do
     model_family = get_model_family(model)
 

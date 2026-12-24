@@ -34,6 +34,7 @@ defmodule ReqLLM.Providers.AlibabaCN do
 
   @provider_schema Shared.provider_schema()
 
+  @spec supported_provider_options() :: [atom()]
   def supported_provider_options, do: Shared.supported_provider_options()
 
   @impl ReqLLM.Provider

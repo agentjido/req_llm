@@ -7,10 +7,14 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
   @ai_studio_host "https://generativelanguage.googleapis.com"
   @interactions_metadata_key "google_interactions_steps"
 
+  @spec api_revision() :: String.t()
   def api_revision, do: @api_revision
+  @spec ai_studio_host() :: String.t()
   def ai_studio_host, do: @ai_studio_host
+  @spec interactions_metadata_key() :: String.t()
   def interactions_metadata_key, do: @interactions_metadata_key
 
+  @spec resolve_api_version(term()) :: String.t()
   def resolve_api_version(opts) do
     case get_opt(opts, :google_api_version) do
       version when version in ["v1", "v1beta"] ->
@@ -34,6 +38,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
     |> Enum.any?(&(is_binary(&1) and String.starts_with?(&1, "v1beta_")))
   end
 
+  @spec effective_base_url(keyword() | map()) :: String.t()
   def effective_base_url(opts) do
     base_url = get_opt(opts, :base_url)
     version = resolve_api_version(opts)
@@ -46,6 +51,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
     end
   end
 
+  @spec effective_base_url(term(), keyword()) :: String.t()
   def effective_base_url(raw_opts, processed_opts) do
     raw_base = get_opt(raw_opts, :base_url)
 
@@ -59,6 +65,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
     end
   end
 
+  @spec use_header_auth?(term()) :: boolean()
   def use_header_auth?(opts) do
     case get_opt(opts, :google_auth_header) do
       false -> false
@@ -66,14 +73,17 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
     end
   end
 
+  @spec redact_api_key(String.t()) :: String.t()
   def redact_api_key(text) when is_binary(text) do
     Regex.replace(~r/([?&]key=)[^&\s"'}\]]+/, text, "\\1[REDACTED]")
   end
 
+  @spec encode_path_segment(String.t()) :: String.t()
   def encode_path_segment(segment) when is_binary(segment) do
     URI.encode(segment, &URI.char_unreserved?/1)
   end
 
+  @spec lookup_google_model(String.t()) :: LLMDB.Model.t()
   def lookup_google_model(model_id) when is_binary(model_id) and model_id != "" do
     normalized = normalize_model_id(model_id)
 
@@ -83,6 +93,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
     end
   end
 
+  @spec normalize_model_id(LLMDB.Model.t() | String.t()) :: String.t()
   def normalize_model_id(%LLMDB.Model{} = model) do
     normalize_model_id(model.provider_model_id || model.model || model.id)
   end
@@ -104,9 +115,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
     raise Parameter, parameter: "Interactions API requires a non-empty model or agent ID"
   end
 
+  @spec model_id_fallback(LLMDB.Model.t() | term()) :: String.t() | nil
   def model_id_fallback(%LLMDB.Model{id: id}), do: id
   def model_id_fallback(_), do: nil
 
+  @spec get_opt(term(), atom()) :: term()
   def get_opt(opts, key) when is_list(opts) do
     case Keyword.fetch(opts, key) do
       {:ok, value} when not is_nil(value) -> value
@@ -141,6 +154,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
 
   defp get_nested_provider_opt(_, _), do: nil
 
+  @spec fetch_map_opt(map(), atom()) :: {:ok, term()} | :error
   def fetch_map_opt(map, key) when is_atom(key) do
     case Map.fetch(map, key) do
       {:ok, val} when not is_nil(val) -> {:ok, val}
@@ -149,6 +163,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
     end
   end
 
+  @spec explicit_option?(term(), atom()) :: boolean()
   def explicit_option?(opts, key) when is_list(opts) do
     Keyword.get(opts, key) != nil or
       explicit_provider_option?(Keyword.get(opts, :provider_options), key)
@@ -181,6 +196,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
     end
   end
 
+  @spec update_provider_options_if_present(keyword(), (keyword() | map() -> term())) :: keyword()
   def update_provider_options_if_present(opts, fun) do
     case Keyword.fetch(opts, :provider_options) do
       {:ok, provider_opts} when is_list(provider_opts) or is_map(provider_opts) ->
@@ -191,17 +207,22 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
     end
   end
 
+  @spec delete_option(keyword(), atom()) :: keyword()
+  @spec delete_option(map(), atom()) :: map()
   def delete_option(opts, key) when is_list(opts), do: Keyword.delete(opts, key)
 
   def delete_option(opts, key) when is_map(opts) do
     Map.drop(opts, [key, Atom.to_string(key)])
   end
 
+  @spec truthy_opt?(term(), atom()) :: boolean()
   def truthy_opt?(opts, key), do: get_opt(opts, key) == true
 
+  @spec non_empty_binary?(term()) :: boolean()
   def non_empty_binary?(val) when is_binary(val), do: String.trim(val) != ""
   def non_empty_binary?(_), do: false
 
+  @spec strip_schema_meta(term()) :: term()
   def strip_schema_meta(nil), do: nil
   def strip_schema_meta(%_{} = struct), do: struct
 
@@ -227,6 +248,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
   def strip_schema_meta(list) when is_list(list), do: Enum.map(list, &strip_schema_meta/1)
   def strip_schema_meta(value), do: value
 
+  @spec stringify_keys(term()) :: term()
   def stringify_keys(%_{} = struct) do
     case Jason.Encoder.impl_for(struct) do
       impl when impl in [nil, Jason.Encoder.Any] ->
@@ -248,9 +270,11 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
 
   def stringify_keys(value), do: value
 
+  @spec stringify_if_map(term()) :: map() | nil
   def stringify_if_map(val) when is_map(val), do: stringify_keys(val)
   def stringify_if_map(_), do: nil
 
+  @spec keywords_to_maps(term()) :: term()
   def keywords_to_maps(%_{} = struct), do: struct
 
   def keywords_to_maps(map) when is_map(map) do
@@ -267,6 +291,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
 
   def keywords_to_maps(value), do: value
 
+  @spec json_response_format?(term()) :: boolean()
   def json_response_format?(list) when is_list(list) and list != [] do
     if Keyword.keyword?(list) do
       list |> keywords_to_maps() |> json_response_format?()
@@ -292,46 +317,58 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.Helpers do
   def json_response_format?(%{schema: schema}) when is_map(schema), do: true
   def json_response_format?(_), do: false
 
+  @spec maybe_put_string(map(), term(), term()) :: map()
   def maybe_put_string(map, key, val) when is_binary(val) do
     if non_empty_binary?(val), do: Map.put(map, key, val), else: map
   end
 
   def maybe_put_string(map, _key, _val), do: map
 
+  @spec maybe_put_int(map(), term(), term()) :: map()
   def maybe_put_int(map, key, val) when is_integer(val), do: Map.put(map, key, val)
   def maybe_put_int(map, _key, _val), do: map
 
+  @spec maybe_put_number(map(), term(), term()) :: map()
   def maybe_put_number(map, key, val) when is_number(val), do: Map.put(map, key, val)
   def maybe_put_number(map, _key, _val), do: map
 
+  @spec maybe_put_boolean(map(), term(), term()) :: map()
   def maybe_put_boolean(map, key, val) when is_boolean(val), do: Map.put(map, key, val)
   def maybe_put_boolean(map, _key, _val), do: map
 
+  @spec maybe_put_true(map(), term(), term()) :: map()
   def maybe_put_true(map, key, true), do: Map.put(map, key, true)
   def maybe_put_true(map, _key, _), do: map
 
+  @spec maybe_put_map(map(), term(), term()) :: map()
   def maybe_put_map(map, key, val) when is_map(val), do: Map.put(map, key, stringify_keys(val))
   def maybe_put_map(map, _key, _val), do: map
 
+  @spec maybe_put_non_empty_map(map(), term(), term()) :: map()
   def maybe_put_non_empty_map(map, key, val) when is_map(val) and map_size(val) > 0,
     do: Map.put(map, key, val)
 
   def maybe_put_non_empty_map(map, _key, _val), do: map
 
+  @spec maybe_put_list(map(), term(), term()) :: map()
   def maybe_put_list(map, key, val) when is_list(val), do: Map.put(map, key, stringify_keys(val))
   def maybe_put_list(map, _key, _val), do: map
 
+  @spec maybe_put_non_empty_list(map(), term(), term()) :: map()
   def maybe_put_non_empty_list(map, key, val) when is_list(val) and val != [],
     do: Map.put(map, key, val)
 
   def maybe_put_non_empty_list(map, _key, _val), do: map
 
+  @spec maybe_put_atom_key(map(), term(), term()) :: map()
   def maybe_put_atom_key(map, _key, nil), do: map
   def maybe_put_atom_key(map, key, val), do: Map.put(map, key, val)
 
+  @spec maybe_put_finish_reason(map(), term()) :: map()
   def maybe_put_finish_reason(map, nil), do: map
   def maybe_put_finish_reason(map, reason), do: Map.put(map, :finish_reason, reason)
 
+  @spec maybe_put_usage_meta(map(), term()) :: map()
   def maybe_put_usage_meta(map, nil), do: map
   def maybe_put_usage_meta(map, usage), do: Map.put(map, :usage, usage)
 end

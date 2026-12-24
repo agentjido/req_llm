@@ -8,6 +8,10 @@ defmodule ReqLLM.Providers.Anthropic.Subscription do
   @claude_subscription_billing_positions [4, 7, 20]
   @claude_subscription_entrypoint "sdk-cli"
 
+  @spec shape_subscription_body(
+          map(),
+          Req.Request.t() | {ReqLLM.Providers.Anthropic.Headers.credential(), keyword() | map()}
+        ) :: map()
   def shape_subscription_body(body, %Req.Request{} = request) do
     case Req.Request.get_private(request, :req_llm_claude_subscription?) do
       true -> do_shape_subscription_body(body, request.options)

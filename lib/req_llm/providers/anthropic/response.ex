@@ -137,6 +137,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
   def decode_stream_event(_, _model), do: []
 
   @doc false
+  @spec init_stream_state() :: map()
   def init_stream_state do
     %{
       thinking_blocks: %{},

@@ -548,6 +548,7 @@ defmodule ReqLLM do
   It will be formally removed in the next major version.
   """
   @deprecated "Use stream_text/3 with StreamResponse instead"
+  @spec stream_text!(generation_model_input(), ReqLLM.Context.prompt(), keyword()) :: :ok
   def stream_text!(_model_spec, _messages, _opts \\ []) do
     IO.warn("""
     ReqLLM.stream_text!/3 is deprecated and will be removed in a future version.
@@ -858,6 +859,12 @@ defmodule ReqLLM do
 
   """
   @deprecated "Use stream_object/4 with StreamResponse instead"
+  @spec stream_object!(
+          generation_model_input(),
+          ReqLLM.Context.prompt(),
+          keyword() | Zoi.Type.t(),
+          keyword()
+        ) :: :ok
   def stream_object!(_model_spec, _messages, _schema, _opts \\ []) do
     IO.warn("""
     ReqLLM.stream_object!/4 is deprecated and will be removed in a future version.

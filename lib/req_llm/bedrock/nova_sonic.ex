@@ -34,6 +34,8 @@ defmodule ReqLLM.Bedrock.NovaSonic do
   @output_sample_rate 24_000
   @input_sample_rate 16_000
 
+  @type event :: %{required(String.t()) => %{required(String.t()) => map()}}
+
   defmodule Session do
     @moduledoc "A running Nova Sonic conversation."
     @enforce_keys [:conn, :prompt_name]
@@ -169,6 +171,7 @@ defmodule ReqLLM.Bedrock.NovaSonic do
   # --- event builders (pure) ---
 
   @doc false
+  @spec session_start(keyword()) :: event()
   def session_start(opts \\ []) do
     wrap("sessionStart", %{
       "inferenceConfiguration" => %{
@@ -180,6 +183,7 @@ defmodule ReqLLM.Bedrock.NovaSonic do
   end
 
   @doc false
+  @spec prompt_start(String.t(), keyword()) :: event()
   def prompt_start(prompt_name, opts \\ []) do
     wrap("promptStart", %{
       "promptName" => prompt_name,
@@ -197,6 +201,7 @@ defmodule ReqLLM.Bedrock.NovaSonic do
   end
 
   @doc false
+  @spec content_start_text(String.t(), String.t(), String.t()) :: event()
   def content_start_text(prompt_name, content_name, role) do
     wrap("contentStart", %{
       "promptName" => prompt_name,
@@ -209,6 +214,7 @@ defmodule ReqLLM.Bedrock.NovaSonic do
   end
 
   @doc false
+  @spec content_start_audio(String.t(), String.t(), keyword()) :: event()
   def content_start_audio(prompt_name, content_name, opts \\ []) do
     wrap("contentStart", %{
       "promptName" => prompt_name,
@@ -228,6 +234,7 @@ defmodule ReqLLM.Bedrock.NovaSonic do
   end
 
   @doc false
+  @spec text_input(String.t(), String.t(), String.t()) :: event()
   def text_input(prompt_name, content_name, content) do
     wrap("textInput", %{
       "promptName" => prompt_name,
@@ -237,6 +244,7 @@ defmodule ReqLLM.Bedrock.NovaSonic do
   end
 
   @doc false
+  @spec audio_input(String.t(), String.t(), binary()) :: event()
   def audio_input(prompt_name, content_name, pcm) when is_binary(pcm) do
     wrap("audioInput", %{
       "promptName" => prompt_name,
@@ -246,14 +254,17 @@ defmodule ReqLLM.Bedrock.NovaSonic do
   end
 
   @doc false
+  @spec content_end(String.t(), String.t()) :: event()
   def content_end(prompt_name, content_name) do
     wrap("contentEnd", %{"promptName" => prompt_name, "contentName" => content_name})
   end
 
   @doc false
+  @spec prompt_end(String.t()) :: event()
   def prompt_end(prompt_name), do: wrap("promptEnd", %{"promptName" => prompt_name})
 
   @doc false
+  @spec session_end() :: event()
   def session_end, do: wrap("sessionEnd", %{})
 
   # --- helpers ---

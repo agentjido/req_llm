@@ -13,6 +13,7 @@ defmodule ReqLLM.Providers.Google.DecisionsAPI do
   alias ReqLLM.Provider.Utils
 
   @doc false
+  @spec request_private_key() :: :req_llm_google_decisions
   def request_private_key, do: :req_llm_google_decisions
 
   @doc false
@@ -29,6 +30,8 @@ defmodule ReqLLM.Providers.Google.DecisionsAPI do
   end
 
   @doc false
+  @spec decode_response({Req.Request.t(), Req.Response.t()}) ::
+          {Req.Request.t(), Req.Response.t() | Exception.t()}
   def decode_response({request, %Req.Response{status: status} = response})
       when status in 200..299 do
     body = Utils.ensure_parsed_body(response.body)

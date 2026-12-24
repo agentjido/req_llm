@@ -7,6 +7,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoding do
   import ReqLLM.Provider.Utils,
     only: [maybe_put: 3]
 
+  @spec encode_image_body(Req.Request.t()) :: map()
   def encode_image_body(request) do
     if imagen_model_id?(request.options[:model]) do
       encode_imagen_image_body(request)
@@ -170,6 +171,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoding do
 
   defp maybe_put_google_response_modalities(config, _), do: config
 
+  @spec encode_chat_body(Req.Request.t()) :: map()
   def encode_chat_body(request) do
     model_name = request.options[:model]
 
@@ -258,6 +260,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoding do
     |> maybe_put(:labels, request.options[:labels])
   end
 
+  @spec encode_embedding_body(Req.Request.t()) :: map()
   def encode_embedding_body(request) do
     text = request.options[:text]
     model_id = request.options[:id] || request.options[:model]
@@ -281,6 +284,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoding do
     end
   end
 
+  @spec encode_object_body(Req.Request.t()) :: map()
   def encode_object_body(request) do
     model_name = request.options[:model]
 
@@ -500,6 +504,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoding do
     end
   end
 
+  @spec imagen_model_id?(term()) :: boolean()
   def imagen_model_id?(id) when is_binary(id), do: String.contains?(id, "imagen")
   def imagen_model_id?(_), do: false
 end

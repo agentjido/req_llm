@@ -7,6 +7,7 @@ defmodule ReqLLM.Evaluation.AnswerValidation do
 
   @protocols ["typesafe_systemone", "openrouter_decisions"]
 
+  @spec validate_protocol(LLMDB.Model.t(), :strict | nil) :: :ok | {:error, Exception.t()}
   def validate_protocol(_model, nil), do: :ok
 
   def validate_protocol(model, :strict) do
@@ -21,6 +22,7 @@ defmodule ReqLLM.Evaluation.AnswerValidation do
     end
   end
 
+  @spec attach(Req.Request.t(), :strict | nil, map()) :: Req.Request.t()
   def attach(request, nil, _questions), do: request
 
   def attach(request, :strict, questions) do

@@ -66,6 +66,7 @@ defmodule ReqLLM.StreamServer.Chunks do
     end)
   end
 
+  @spec enqueue_chunks([StreamChunk.t()], ReqLLM.StreamServer.t()) :: ReqLLM.StreamServer.t()
   def enqueue_chunks(chunks, state) do
     {new_queue, updated_metadata, new_obj_acc, telemetry, message_acc, builtin_timing} =
       Enum.reduce(
@@ -248,6 +249,7 @@ defmodule ReqLLM.StreamServer.Chunks do
 
   defp update_builtin_timing(timing, _chunk), do: timing
 
+  @spec semantic_progress_chunk?(term()) :: boolean()
   def semantic_progress_chunk?(%StreamChunk{type: type})
       when type in [:content, :content_part, :thinking, :tool_call],
       do: true

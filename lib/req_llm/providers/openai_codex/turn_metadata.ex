@@ -6,6 +6,7 @@ defmodule ReqLLM.Providers.OpenAICodex.TurnMetadata do
   @keys @required ++ @optional
 
   @doc false
+  @spec validate(term()) :: {:ok, map()} | {:error, String.t()}
   def validate(value) when is_map(value) do
     entries = Enum.map(value, fn {key, value} -> {normalize_key(key), value} end)
     metadata = Map.new(entries)
@@ -22,6 +23,7 @@ defmodule ReqLLM.Providers.OpenAICodex.TurnMetadata do
   def validate(_value), do: {:error, "Codex turn metadata must be a map"}
 
   @doc false
+  @spec telemetry(keyword()) :: map()
   def telemetry(options) do
     with {:ok, metadata} <- validate(options[:codex_turn_metadata]),
          true <- valid_identity?(options[:session_id]),
@@ -42,6 +44,7 @@ defmodule ReqLLM.Providers.OpenAICodex.TurnMetadata do
   end
 
   @doc false
+  @spec headers(keyword()) :: [{String.t(), String.t()}]
   def headers(options) do
     case client_metadata(options) do
       nil ->
@@ -58,6 +61,7 @@ defmodule ReqLLM.Providers.OpenAICodex.TurnMetadata do
   end
 
   @doc false
+  @spec put_body(map(), keyword()) :: map()
   def put_body(body, options) do
     case client_metadata(options) do
       nil -> body

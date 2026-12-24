@@ -9,6 +9,7 @@ defmodule ReqLLM.Providers.Google.MessageEncoding do
 
   require Logger
 
+  @spec encode_context_messages_for_gemini(ReqLLM.Context.t(), String.t()) :: [map()]
   def encode_context_messages_for_gemini(%ReqLLM.Context{} = ctx, model_name) do
     normalized_context = normalize_context_video_urls(ctx)
 
@@ -185,6 +186,8 @@ defmodule ReqLLM.Providers.Google.MessageEncoding do
   defp tool_call_id(_), do: nil
 
   # Split messages into system instruction and contents for Google Gemini
+  @spec split_messages_for_gemini([map()], String.t() | LLMDB.Model.t(), boolean()) ::
+          {map() | nil, [map()]}
   def split_messages_for_gemini(messages, model, replay_function_history? \\ false) do
     {system_msgs, chat_msgs} =
       Enum.split_with(messages, fn message ->

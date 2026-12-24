@@ -11,6 +11,13 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
   @claude_subscription_x_app "claude-code"
   @claude_subscription_code_version "2.1.322"
 
+  @type credential :: %{
+          required(:kind) => ReqLLM.Auth.credential_kind(),
+          required(:token) => String.t(),
+          optional(atom()) => term()
+        }
+
+  @spec build_request_headers(keyword(), credential()) :: [{String.t(), String.t()}]
   def build_request_headers(opts, credential) do
     [
       {"content-type", "application/json"}
@@ -20,18 +27,23 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
       [{"anthropic-version", get_anthropic_version(opts)}]
   end
 
+  @spec put_auth_headers(Req.Request.t(), credential()) :: Req.Request.t()
   def put_auth_headers(request, credential) do
     Enum.reduce(auth_header_list(credential), request, fn {name, value}, req ->
       Req.Request.put_header(req, name, value)
     end)
   end
 
+  @spec put_subscription_headers(Req.Request.t(), credential(), keyword() | map()) ::
+          Req.Request.t()
   def put_subscription_headers(request, credential, opts) do
     Enum.reduce(subscription_header_list(credential, opts), request, fn {name, value}, req ->
       Req.Request.put_header(req, name, value)
     end)
   end
 
+  @spec put_subscription_beta_param(Req.Request.t(), credential(), keyword() | map()) ::
+          Req.Request.t()
   def put_subscription_beta_param(request, credential, opts) do
     if claude_subscription?(credential, opts) do
       params = put_request_param(request.options[:params], :beta, "true")
@@ -63,6 +75,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
     [{"x-api-key", token}]
   end
 
+  @spec resolve_credential(LLMDB.Model.t(), keyword()) :: credential()
   def resolve_credential(model, opts) do
     scheme =
       Anthropic.get_option(opts, :auth_scheme) ||
@@ -90,6 +103,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
     end
   end
 
+  @spec add_subscription_beta_query(String.t(), {credential(), keyword() | map()}) :: String.t()
   def add_subscription_beta_query(url, {credential, opts}) do
     if claude_subscription?(credential, opts) do
       uri = URI.parse(url)
@@ -101,6 +115,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
     end
   end
 
+  @spec build_beta_headers(keyword(), credential()) :: [{String.t(), String.t()}]
   def build_beta_headers(opts, credential) do
     case beta_features(opts, credential) do
       [] ->
@@ -124,10 +139,12 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
     end
   end
 
+  @spec get_anthropic_version(keyword()) :: String.t()
   def get_anthropic_version(user_opts) do
     Keyword.get(user_opts, :anthropic_version, @default_anthropic_version)
   end
 
+  @spec claude_subscription?(term(), keyword() | map()) :: boolean()
   def claude_subscription?(%{kind: :oauth_access_token}, opts) do
     provider_opts = Anthropic.get_option(opts, :provider_options, []) || []
 
@@ -137,6 +154,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
 
   def claude_subscription?(_credential, _opts), do: false
 
+  @spec claude_subscription_code_version(keyword() | map()) :: String.t()
   def claude_subscription_code_version(opts) do
     provider_opts = Anthropic.get_option(opts, :provider_options, []) || []
 
@@ -145,6 +163,7 @@ defmodule ReqLLM.Providers.Anthropic.Headers do
       @claude_subscription_code_version
   end
 
+  @spec put_beta_header(Req.Request.t(), keyword(), credential()) :: Req.Request.t()
   def put_beta_header(request, user_opts, credential) do
     case beta_features(user_opts, credential) do
       [] ->

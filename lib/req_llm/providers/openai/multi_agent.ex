@@ -5,6 +5,7 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
 
   @beta "responses_multi_agent=v1"
 
+  @spec configuration(map() | keyword(), String.t() | nil) :: map() | nil
   def configuration(opts, model_name) do
     opts = Map.new(opts)
     provider_opts = Map.new(opts[:provider_options] || [])
@@ -12,6 +13,7 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
     normalize(value, model_name, Map.merge(provider_opts, opts))
   end
 
+  @spec validate_body!(map(), String.t() | nil) :: map()
   def validate_body!(body, model_name) do
     configuration(
       %{
@@ -31,6 +33,7 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
     body
   end
 
+  @spec headers(map() | keyword(), String.t() | nil) :: [{String.t(), String.t()}]
   def headers(opts, model_name) do
     case configuration(opts, model_name) do
       %{"enabled" => true} -> [{"OpenAI-Beta", @beta}]
@@ -38,6 +41,7 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
     end
   end
 
+  @spec put_http_header(Req.Request.t(), String.t() | nil) :: Req.Request.t()
   def put_http_header(request, model_name) do
     Enum.reduce(headers(request.options, model_name), request, fn {key, value}, req ->
       existing = Req.Request.get_header(req, key)
@@ -46,8 +50,10 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
     end)
   end
 
+  @spec agent(map()) :: term()
   def agent(item), do: item["agent"] || item[:agent]
 
+  @spec metadata(map()) :: %{optional(:agent) => term()}
   def metadata(item) do
     case agent(item) do
       nil -> %{}
@@ -55,6 +61,7 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
     end
   end
 
+  @spec root_item?(map()) :: boolean()
   def root_item?(item) do
     case agent(item) do
       %{"agent_name" => name} -> name == "/root"
@@ -63,14 +70,17 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
     end
   end
 
+  @spec rendered_items([map()]) :: [map()]
   def rendered_items(items) do
     Enum.filter(items, fn item ->
       item["type"] not in ["message", "reasoning"] or root_item?(item)
     end)
   end
 
+  @spec attributed?([map()]) :: boolean()
   def attributed?(items), do: Enum.any?(items, &(agent(&1) != nil))
 
+  @spec stamp_chunks([ReqLLM.StreamChunk.t()], term()) :: [ReqLLM.StreamChunk.t()]
   def stamp_chunks(chunks, data) when is_map(data) do
     attribution = agent(data) || agent(data["item"] || data[:item] || %{})
 
@@ -89,6 +99,7 @@ defmodule ReqLLM.Providers.OpenAI.MultiAgent do
 
   def stamp_chunks(chunks, _data), do: chunks
 
+  @spec rendered_chunks([ReqLLM.StreamChunk.t()]) :: [ReqLLM.StreamChunk.t()]
   def rendered_chunks(chunks) do
     Enum.filter(chunks, fn chunk ->
       chunk.type not in [:content, :thinking, :content_part] or root_item?(chunk.metadata)

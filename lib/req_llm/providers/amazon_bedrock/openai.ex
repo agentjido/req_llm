@@ -15,6 +15,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   @doc """
   Returns whether this model family supports toolChoice in Bedrock Converse API.
   """
+  @spec supports_converse_tool_choice?() :: false
   def supports_converse_tool_choice?, do: false
 
   @doc """
@@ -26,6 +27,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   For :object operations, creates a synthetic "structured_output" tool to
   leverage tool calling for structured JSON output.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(model_id, context, opts) do
     operation = opts[:operation]
 
@@ -128,6 +130,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
 
   For :object operations, extracts the structured output from the tool call.
   """
+  @spec parse_response(map(), keyword() | map()) ::
+          {:ok, ReqLLM.Response.t()} | {:error, String.t()}
   def parse_response(body, opts) when is_map(body) do
     # OpenAI response format has choices array with message object
     with {:ok, choices} <- Map.fetch(body, "choices"),
@@ -244,6 +248,8 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
   Unwraps the Bedrock-specific encoding then delegates to standard OpenAI
   SSE event parsing. Handles Bedrock-specific usage metrics.
   """
+  @spec parse_stream_chunk(map(), keyword() | map()) ::
+          {:ok, ReqLLM.StreamChunk.t() | [ReqLLM.StreamChunk.t()] | nil} | {:error, term()}
   def parse_stream_chunk(chunk, opts) when is_map(chunk) do
     # First, unwrap the Bedrock AWS event stream encoding
     with {:ok, event} <- AmazonBedrock.Response.unwrap_stream_chunk(chunk) do
@@ -284,6 +290,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.OpenAI do
 
   Delegates to standard OpenAI usage extraction.
   """
+  @spec extract_usage(term(), LLMDB.Model.t()) :: {:ok, map()} | {:error, :no_usage}
   def extract_usage(body, _model) when is_map(body) do
     case Map.get(body, "usage") do
       %{"prompt_tokens" => input, "completion_tokens" => output} = usage ->

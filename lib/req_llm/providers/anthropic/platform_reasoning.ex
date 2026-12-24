@@ -41,6 +41,8 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
       #   thinking: %{type: "enabled", budget_tokens: 4000}
       # }
   """
+  @spec add_reasoning_to_additional_fields(keyword(), pos_integer() | nil, LLMDB.Model.t() | nil) ::
+          keyword()
   def add_reasoning_to_additional_fields(opts, budget_tokens, model \\ nil) do
     provider_opts = Keyword.get(opts, :provider_options, [])
 
@@ -69,6 +71,8 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
   warnings from `ReqLLM.Providers.Anthropic.translate_options/3`, such as a
   dropped `:temperature`, for the caller's `pre_validate_options/3` to return.
   """
+  @spec prepare_adaptive_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def prepare_adaptive_options(operation, model, opts) do
     {provider_opts, opts} = Keyword.pop(opts, :provider_options, [])
     {provider_effort, provider_opts} = Keyword.pop(provider_opts, :reasoning_effort)
@@ -119,6 +123,7 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
   Moves native thinking and output configuration into platform request fields.
   Preserves other platform fields and output configuration entries.
   """
+  @spec move_fields(keyword()) :: keyword()
   def move_fields(opts) do
     {native_fields, opts} = Keyword.split(opts, [:thinking, :output_config])
     provider_opts = Keyword.get(opts, :provider_options, [])
@@ -177,6 +182,8 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
   for adaptive-thinking-only Claude models, where effort (not a token budget) is
   what controls thinking depth. A no-op for budget-thinking models.
   """
+  @spec maybe_add_effort_to_additional_fields(keyword(), atom() | String.t(), LLMDB.Model.t()) ::
+          keyword()
   def maybe_add_effort_to_additional_fields(opts, reasoning_effort, model) do
     if ReqLLM.ModelHelpers.adaptive_thinking_required?(model) do
       provider_opts = Keyword.get(opts, :provider_options, [])
@@ -226,6 +233,8 @@ defmodule ReqLLM.Providers.Anthropic.PlatformReasoning do
       opts = maybe_clean_thinking_after_translation(opts, :object)
       # Removes thinking from additional_model_request_fields if incompatible
   """
+  @spec maybe_clean_thinking_after_translation(keyword(), ReqLLM.Provider.operation()) ::
+          keyword()
   def maybe_clean_thinking_after_translation(opts, operation) do
     tool_choice = opts[:tool_choice]
     mode = ReqLLM.Providers.Anthropic.AdapterHelpers.structured_output_mode(opts)

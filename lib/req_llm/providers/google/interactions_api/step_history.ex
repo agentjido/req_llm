@@ -41,6 +41,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StepHistory do
 
   def verified_interactions_steps(_message), do: nil
 
+  @spec slice_latest_turn_steps(term()) :: [map()]
   def slice_latest_turn_steps(steps) when is_list(steps) do
     {turn_steps, _resolved_call_ids} = slice_latest_turn_with_resolved(steps)
     Enum.map(turn_steps, fn {step, _idx} -> step end)
@@ -48,11 +49,13 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StepHistory do
 
   def slice_latest_turn_steps(_), do: []
 
+  @spec slice_latest_turn_steps_with_index([map()]) :: [{map(), non_neg_integer()}]
   def slice_latest_turn_steps_with_index(steps) when is_list(steps) do
     {turn_steps, _resolved_call_ids} = slice_latest_turn_with_resolved(steps)
     turn_steps
   end
 
+  @spec slice_latest_turn_with_resolved(term()) :: {[{map(), non_neg_integer()}], MapSet.t()}
   def slice_latest_turn_with_resolved(steps) when is_list(steps) do
     indexed = Enum.with_index(steps)
 
@@ -125,6 +128,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StepHistory do
     end
   end
 
+  @spec extract_resolved_call_ids(term()) :: MapSet.t()
   def extract_resolved_call_ids(steps) when is_list(steps) do
     {_turn_steps, resolved_call_ids} = slice_latest_turn_with_resolved(steps)
     resolved_call_ids
@@ -132,6 +136,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StepHistory do
 
   def extract_resolved_call_ids(_), do: MapSet.new()
 
+  @spec select_stateful_delta([Message.t()], term()) :: [Message.t()]
   def select_stateful_delta(chat_messages, prev_id) do
     case find_matching_assistant_index(chat_messages, prev_id) do
       idx when is_integer(idx) ->

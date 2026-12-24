@@ -1042,6 +1042,7 @@ defmodule ReqLLM.Provider.Defaults do
         |> Map.put(:body, Jason.encode!(body))
       end
   """
+  @spec build_openai_chat_body(Req.Request.t()) :: map()
   def build_openai_chat_body(request), do: encode_chat_body(request)
 
   defp encode_chat_body(request) do

@@ -9,6 +9,7 @@ defmodule ReqLLM.Telemetry.Payload do
   alias ReqLLM.Telemetry.Values
   alias ReqLLM.Tool
 
+  @spec summarize_request(atom(), term()) :: map()
   def summarize_request(operation, %Context{} = context)
       when operation in [:chat, :object, :image] do
     context_summary(context)
@@ -112,6 +113,7 @@ defmodule ReqLLM.Telemetry.Payload do
 
   defp embedding_input_bytes(input), do: byte_size(to_string(input))
 
+  @spec request_payload(atom(), term(), ReqLLM.Telemetry.payload_mode()) :: term()
   def request_payload(_operation, _request_input, :none), do: nil
 
   def request_payload(operation, %Context{} = context, :raw)
@@ -144,6 +146,7 @@ defmodule ReqLLM.Telemetry.Payload do
 
   def request_payload(_operation, input, :raw), do: sanitize_generic_payload(input)
 
+  @spec response_payload(atom(), term(), ReqLLM.Telemetry.payload_mode()) :: term()
   def response_payload(_operation, _response, :none), do: nil
 
   def response_payload(operation, %Req.Response{body: body}, :raw) do
@@ -495,6 +498,7 @@ defmodule ReqLLM.Telemetry.Payload do
 
   defp reasoning_text_bytes(_value), do: 0
 
+  @spec summarize_response(atom(), term()) :: map()
   def summarize_response(operation, %Response{} = response) do
     summary = %{
       text_bytes: byte_size(Response.text(response) || ""),

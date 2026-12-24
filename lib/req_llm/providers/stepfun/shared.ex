@@ -11,6 +11,7 @@ defmodule ReqLLM.Providers.StepFun.Shared do
   @speech_models ~w(stepaudio-3-tts stepaudio-2.5-tts)
   @transcription_models ~w(stepaudio-3-asr-max stepaudio-2.5-asr)
 
+  @spec provider_schema() :: keyword()
   def provider_schema do
     [
       reasoning_format: [type: {:in, ~w(general deepseek-style)}, doc: "Reasoning response field"],
@@ -26,6 +27,8 @@ defmodule ReqLLM.Providers.StepFun.Shared do
     ]
   end
 
+  @spec prepare_request(module(), ReqLLM.Provider.operation(), term(), term(), keyword()) ::
+          {:ok, Req.Request.t()} | {:error, Exception.t()}
   def prepare_request(provider, :speech, model_spec, text, opts) do
     with {:ok, model} <- ReqLLM.model(model_spec),
          :ok <- require_model(model, @speech_models, :speech),
@@ -111,12 +114,15 @@ defmodule ReqLLM.Providers.StepFun.Shared do
     invalid("StepFun does not support #{operation} through this provider")
   end
 
+  @spec attach_stream(module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+          {:ok, Finch.Request.t()} | {:error, Exception.t()}
   def attach_stream(provider, model, context, opts, finch_name) do
     with :ok <- require_chat_model(model) do
       Defaults.default_attach_stream(provider, model, context, opts, finch_name)
     end
   end
 
+  @spec build_body(Req.Request.t()) :: map()
   def build_body(request) do
     context = request.options[:context]
     wire_context = encode_media_context(context)
@@ -131,6 +137,8 @@ defmodule ReqLLM.Providers.StepFun.Shared do
     |> put_optional(:reasoning_effort, reasoning_effort(request.options[:reasoning_effort]))
   end
 
+  @spec decode_transcription_response({Req.Request.t(), Req.Response.t()}) ::
+          {Req.Request.t(), Req.Response.t() | Exception.t()}
   def decode_transcription_response(
         {request, %Req.Response{status: status, body: body} = response}
       )

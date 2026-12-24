@@ -10,10 +10,12 @@ defmodule ReqLLM.Providers.Google.ToolHistory do
   function call ID. Replay keeps signatures on their original parts and lets
   a later function result refer to the original call.
   """
+  @spec replay_parts([map()]) :: [map()] | nil
   def replay_parts(parts) do
     if Enum.any?(parts, &tool_history_part?/1), do: parts
   end
 
+  @spec preserve(ReqLLM.Response.t(), [map()] | nil) :: ReqLLM.Response.t()
   def preserve(%{message: %Message{} = message} = response, [_ | _] = parts) do
     history = %{"parts" => parts, "fingerprint" => fingerprint(message)}
     metadata = Map.put(message.metadata, @metadata_key, history)
@@ -22,6 +24,7 @@ defmodule ReqLLM.Providers.Google.ToolHistory do
 
   def preserve(response, _parts), do: response
 
+  @spec parts(Message.t() | term()) :: [map()] | nil
   def parts(%Message{role: :assistant, metadata: metadata} = message) do
     with %{"parts" => [_ | _] = parts, "fingerprint" => stored} when is_binary(stored) <-
            Map.get(metadata, @metadata_key),
@@ -47,6 +50,7 @@ defmodule ReqLLM.Providers.Google.ToolHistory do
     end
   end
 
+  @spec server_tools?([map()]) :: boolean()
   def server_tools?(parts), do: Enum.any?(parts, &server_tool_part?/1)
 
   defp server_tool_part?(%{"toolCall" => %{}}), do: true

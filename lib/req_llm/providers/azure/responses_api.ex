@@ -38,6 +38,7 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
 
   Delegates to the native OpenAI Responses API encoder.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(model_id, context, opts) when is_list(opts) do
     provider_opts = opts[:provider_options] || []
 
@@ -74,6 +75,7 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
 
   Delegates to `ReqLLM.Providers.OpenAI.ResponsesAPI.build_compact_body/4`.
   """
+  @spec format_compact_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_compact_request(model_id, context, opts) when is_list(opts) do
     fake_request = %{
       options: %{
@@ -110,6 +112,8 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
 
   Delegates to the native OpenAI ResponsesAPI decoder.
   """
+  @spec parse_response(map(), LLMDB.Model.t(), keyword()) ::
+          {:ok, ReqLLM.Response.t() | map()} | {:error, Exception.t()}
   def parse_response(body, model, opts) do
     fake_request = %{
       options: %{
@@ -140,11 +144,14 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
 
   Delegates to the native OpenAI ResponsesAPI.
   """
+  @spec decode_stream_event(map(), LLMDB.Model.t()) :: [ReqLLM.StreamChunk.t()]
   def decode_stream_event(event, model) do
     {chunks, _state} = decode_stream_event(event, model, nil)
     chunks
   end
 
+  @spec decode_stream_event(map(), LLMDB.Model.t(), map() | nil) ::
+          {[ReqLLM.StreamChunk.t()], map()}
   def decode_stream_event(event, model, state) do
     ResponsesAPI.decode_stream_event(event, model, state)
   end
@@ -152,6 +159,7 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
   @doc """
   Extracts usage from Azure Responses API payloads.
   """
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) :: {:ok, map()} | {:error, :no_usage_found}
   def extract_usage(body, _model) do
     parsed_body = ReqLLM.Provider.Utils.ensure_parsed_body(body)
 
@@ -187,6 +195,7 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
   @doc """
   Azure Responses API models do not support embeddings.
   """
+  @spec format_embedding_request(String.t(), term(), keyword()) :: {:error, Exception.t()}
   def format_embedding_request(_model_id, _text, _opts) do
     {:error,
      ReqLLM.Error.Invalid.Parameter.exception(

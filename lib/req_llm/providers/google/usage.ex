@@ -1,6 +1,7 @@
 defmodule ReqLLM.Providers.Google.Usage do
   @moduledoc false
 
+  @spec extract_fallback_image_usage(map()) :: {:ok, map()} | {:error, :no_usage_found}
   def extract_fallback_image_usage(body) do
     image_usage = google_image_usage(body)
 
@@ -11,6 +12,7 @@ defmodule ReqLLM.Providers.Google.Usage do
     end
   end
 
+  @spec normalize_google_usage(term()) :: map()
   def normalize_google_usage(usage_metadata) do
     google_usage_from_metadata(usage_metadata)
   end
@@ -63,6 +65,7 @@ defmodule ReqLLM.Providers.Google.Usage do
 
   # The OpenAI-format parser reads the converted usage, where a cache read Google
   # left out and a zero one look alike. Carry the fact from Google's own usage.
+  @spec put_google_cache_fact(ReqLLM.Response.t(), term()) :: ReqLLM.Response.t()
   def put_google_cache_fact(%ReqLLM.Response{usage: usage} = response, body)
       when is_map(usage) do
     reported =
@@ -136,6 +139,7 @@ defmodule ReqLLM.Providers.Google.Usage do
     }
   end
 
+  @spec google_tool_usage(map(), LLMDB.Model.t() | map() | nil) :: map()
   def google_tool_usage(body, model) do
     queries =
       body
@@ -163,6 +167,7 @@ defmodule ReqLLM.Providers.Google.Usage do
     end
   end
 
+  @spec google_image_usage(map()) :: map()
   def google_image_usage(body) when is_map(body) do
     candidates = Map.get(body, "candidates", [])
 
@@ -175,6 +180,7 @@ defmodule ReqLLM.Providers.Google.Usage do
     ReqLLM.Usage.Image.build_generated(count)
   end
 
+  @spec maybe_put_image_usage(map(), map()) :: map()
   def maybe_put_image_usage(usage, image_usage) do
     if map_size(image_usage) > 0 do
       Map.put(usage, :image_usage, image_usage)

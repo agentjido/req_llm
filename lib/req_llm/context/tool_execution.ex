@@ -4,6 +4,7 @@ defmodule ReqLLM.Context.ToolExecution do
   alias ReqLLM.Context
   alias ReqLLM.ToolResult
 
+  @spec execute_tool_call(ReqLLM.ToolCall.t() | map(), [ReqLLM.Tool.t()]) :: ReqLLM.Message.t()
   def execute_tool_call(tool_call, available_tools) do
     {name, id} = extract_tool_call_info(tool_call)
 

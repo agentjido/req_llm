@@ -28,6 +28,8 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   Pre-validates and transforms options for Claude models on Vertex AI.
   Handles reasoning_effort/reasoning_token_budget translation to thinking config.
   """
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def pre_validate_options(operation, model, opts) do
     if ModelHelpers.adaptive_thinking_required?(model) do
       PlatformReasoning.prepare_adaptive_options(operation, model, opts)
@@ -50,6 +52,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
     * otherwise (`:auto`) — injects a synthetic `structured_output` tool and
       forces tool choice, relying on Claude's best-effort tool calling.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(_model_id, context, opts) do
     operation = opts[:operation]
     mode = AdapterHelpers.structured_output_mode(opts)
@@ -122,6 +125,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   caller must forward `anthropic_structured_output_mode` into response decoding
   (see `decode_response/1`).
   """
+  @spec parse_response(map(), LLMDB.Model.t(), keyword()) :: {:ok, ReqLLM.Response.t()}
   def parse_response(body, %LLMDB.Model{} = vertex_model, opts) when is_map(body) do
     # Create an Anthropic model struct for decode_response
     # Use the model ID from the response body, or fall back to the Vertex model
@@ -155,6 +159,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
 
   Vertex Claude uses Anthropic's native SSE format.
   """
+  @spec decode_stream_event(map(), LLMDB.Model.t()) :: [ReqLLM.StreamChunk.t()]
   def decode_stream_event(event, model) do
     Anthropic.Response.decode_stream_event(event, model)
   end
@@ -162,6 +167,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   @doc """
   Initializes streaming state for Claude thinking blocks.
   """
+  @spec init_stream_state() :: map()
   def init_stream_state do
     Anthropic.Response.init_stream_state()
   end
@@ -169,6 +175,8 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   @doc """
   Decodes Server-Sent Events with stateful thinking-block assembly.
   """
+  @spec decode_stream_event(map(), LLMDB.Model.t(), map() | nil) ::
+          {[ReqLLM.StreamChunk.t()], map()}
   def decode_stream_event(event, model, state) do
     Anthropic.Response.decode_stream_event(event, model, state)
   end
@@ -176,6 +184,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   @doc """
   Flushes any buffered streaming thinking blocks.
   """
+  @spec flush_stream_state(LLMDB.Model.t(), map() | nil) :: {[ReqLLM.StreamChunk.t()], map()}
   def flush_stream_state(model, state) do
     Anthropic.Response.flush_stream_state(model, state)
   end
@@ -185,6 +194,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
 
   Delegates to the native Anthropic provider.
   """
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) :: {:ok, map()} | {:error, term()}
   def extract_usage(body, model) do
     # Delegate to native Anthropic extract_usage
     Anthropic.extract_usage(body, model)
@@ -235,6 +245,8 @@ defmodule ReqLLM.Providers.GoogleVertex.Anthropic do
   Delegates to shared PlatformReasoning module.
   See `ReqLLM.Providers.Anthropic.PlatformReasoning.maybe_clean_thinking_after_translation/2`.
   """
+  @spec maybe_clean_thinking_after_translation(keyword(), ReqLLM.Provider.operation()) ::
+          keyword()
   def maybe_clean_thinking_after_translation(opts, operation) do
     PlatformReasoning.maybe_clean_thinking_after_translation(opts, operation)
   end

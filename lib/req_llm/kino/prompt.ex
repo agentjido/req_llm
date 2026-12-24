@@ -37,6 +37,7 @@ defmodule ReqLLM.Kino.Prompt do
   end
 
   @doc false
+  @spec fields(keyword()) :: [prompt: Kino.Input.t(), system: Kino.Input.t()]
   def fields(opts) do
     [
       prompt: Kino.Input.textarea("Prompt", default: opts[:default_prompt]),
@@ -45,6 +46,7 @@ defmodule ReqLLM.Kino.Prompt do
   end
 
   @doc false
+  @spec messages(map()) :: String.t() | [ReqLLM.Message.t()]
   def messages(%{prompt: prompt, system: system}) when is_binary(system) do
     if String.trim(system) == "" do
       prompt

@@ -8,6 +8,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   @doc """
   Conditionally add a parameter to a map if the value is not nil.
   """
+  @spec maybe_add_param(map(), atom(), term()) :: map()
   def maybe_add_param(body, _key, nil), do: body
   def maybe_add_param(body, key, value), do: Map.put(body, key, value)
 
@@ -21,6 +22,8 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   `output_config.format` path instead of this tool — see
   `structured_output_mode/1` and `strict_json_schema/1`.
   """
+  @spec prepare_structured_output_context(ReqLLM.Context.t(), keyword()) ::
+          {ReqLLM.Context.t(), keyword()}
   def prepare_structured_output_context(context, opts) do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
 
@@ -47,6 +50,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   Resolve the `anthropic_structured_output_mode` from opts (top-level or nested
   under `:provider_options`), defaulting to `:auto`.
   """
+  @spec structured_output_mode(keyword() | map()) :: atom()
   def structured_output_mode(opts) do
     provider_opts = get_opt(opts, :provider_options) || []
 
@@ -64,6 +68,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   Array length (`minItems`/`maxItems`) cannot be expressed, so callers that need
   an exact count must re-validate it on the response.
   """
+  @spec strict_json_schema(%{required(:schema) => term(), optional(atom()) => term()}) :: map()
   def strict_json_schema(compiled_schema) do
     compiled_schema.schema
     |> ReqLLM.Schema.to_json()
@@ -91,6 +96,8 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   Add `output_config.format` for an `:object` request in `:json_schema` mode,
   keeping any other `output_config` field such as `effort`.
   """
+  @spec maybe_add_output_format(map(), ReqLLM.Provider.operation(), atom(), keyword()) ::
+          map()
   def maybe_add_output_format(body, :object, :json_schema, opts) do
     compiled_schema = Keyword.fetch!(opts, :compiled_schema)
 
@@ -108,6 +115,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   Set the response object from the message text, where `:json_schema` mode
   returns it instead of a `structured_output` tool call.
   """
+  @spec extract_object_from_text(ReqLLM.Response.t(), keyword()) :: ReqLLM.Response.t()
   def extract_object_from_text(response, opts) do
     object =
       case ReqLLM.JSON.decode(ReqLLM.Response.text(response), opts) do
@@ -132,6 +140,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   Extended thinking doesn't work when tool_choice forces a specific tool.
   See: https://docs.claude.com/en/docs/build-with-claude/extended-thinking
   """
+  @spec maybe_add_thinking(map(), keyword()) :: map()
   def maybe_add_thinking(body, opts) do
     thinking_config =
       get_in(opts, [:provider_options, :additional_model_request_fields, :thinking])
@@ -172,6 +181,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   @doc """
   Adds platform output configuration while preserving existing body entries.
   """
+  @spec maybe_add_output_config(map(), keyword()) :: map()
   def maybe_add_output_config(body, opts) do
     case get_in(opts, [:provider_options, :additional_model_request_fields, :output_config]) do
       config when is_map(config) ->
@@ -195,6 +205,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
 
   Used for :object operations to get the final structured output.
   """
+  @spec extract_and_set_object(ReqLLM.Response.t()) :: ReqLLM.Response.t()
   def extract_and_set_object(response) do
     extracted_object =
       response
@@ -259,6 +270,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   annotation (which `ReqLLM.Schema.to_json/1` emits but Anthropic's strict tool
   rejects) from the schema and every nested `properties`/`items` subschema.
   """
+  @spec strip_constraints_recursive(term()) :: term()
   def strip_constraints_recursive(schema) when is_map(schema) do
     schema
     |> Map.drop([
@@ -299,6 +311,7 @@ defmodule ReqLLM.Providers.Anthropic.AdapterHelpers do
   in the schema: every property is marked required and `additionalProperties`
   is set to `false`.
   """
+  @spec enforce_strict_schema_requirements(term()) :: term()
   def enforce_strict_schema_requirements(%{} = schema) when not is_struct(schema) do
     schema
     |> Map.new(&enforce_entry/1)

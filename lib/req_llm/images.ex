@@ -223,6 +223,7 @@ defmodule ReqLLM.Images do
   end
 
   @doc false
+  @spec validate_binary(term()) :: {:ok, binary()} | {:error, String.t()}
   def validate_binary(value) when is_binary(value), do: {:ok, value}
   def validate_binary(_value), do: {:error, "expected binary"}
 

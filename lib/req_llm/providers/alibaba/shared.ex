@@ -55,16 +55,19 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   @doc """
   Returns the DashScope-specific provider schema.
   """
+  @spec provider_schema() :: keyword()
   def provider_schema, do: @provider_schema
 
   @doc """
   Returns the list of DashScope-specific option keys.
   """
+  @spec dashscope_keys() :: [atom()]
   def dashscope_keys, do: @dashscope_keys
 
   @doc """
   Returns the provider option keys that must be registered on requests.
   """
+  @spec supported_provider_options() :: [atom()]
   def supported_provider_options, do: @dashscope_keys ++ [:dashscope_parameters, :response_format]
 
   @doc """
@@ -74,6 +77,8 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   into a `:dashscope_parameters` keyword, leaving standard OpenAI options
   untouched.
   """
+  @spec translate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) ::
+          {keyword(), [String.t()]}
   def translate_options(_operation, _model, opts) do
     dashscope_opts = Keyword.take(opts, @dashscope_keys)
     remaining_opts = Keyword.drop(opts, @dashscope_keys)
@@ -97,6 +102,8 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   Overrides the default request preparation for :object operations to inject
   the appropriate `response_format` for DashScope's native structured output (JSON output).
   """
+  @spec prepare_request(module(), ReqLLM.Provider.operation(), term(), term(), keyword()) ::
+          {:ok, Req.Request.t()} | {:error, Exception.t()}
   def prepare_request(provider_mod, operation, model_spec, prompt, opts) do
     case operation do
       :object ->
@@ -158,6 +165,7 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   @doc """
   Builds the request body map with DashScope-specific parameters merged in.
   """
+  @spec build_body(Req.Request.t()) :: map()
   def build_body(request) do
     dashscope_params = request.options[:dashscope_parameters]
 
@@ -176,6 +184,7 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   @doc """
   Encodes the request body using the DashScope body builder.
   """
+  @spec encode_body(Req.Request.t()) :: Req.Request.t()
   def encode_body(request) do
     body = build_body(request)
     ReqLLM.Provider.Defaults.encode_body_from_map(request, body)
@@ -184,6 +193,8 @@ defmodule ReqLLM.Providers.Alibaba.Shared do
   @doc """
   Builds a streaming request with validated and translated options.
   """
+  @spec attach_stream(module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+          {:ok, Finch.Request.t()} | {:error, Exception.t()}
   def attach_stream(provider_mod, model, context, opts, finch_name) do
     processed_opts =
       ReqLLM.Provider.Options.process_stream!(

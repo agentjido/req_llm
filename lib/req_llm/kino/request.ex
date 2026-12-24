@@ -4,12 +4,20 @@ defmodule ReqLLM.Kino.Request do
   alias ReqLLM.Kino.ModelPicker
   alias ReqLLM.Response
 
+  @type request :: {LLMDB.Model.t(), keyword()}
+
+  @spec resolve!(ReqLLM.model_input(), atom(), keyword()) :: request()
   def resolve!(model_spec, operation, request_options) do
     model = ReqLLM.model!(model_spec)
     options = ReqLLM.ModelInput.merge_tuple_defaults(model_spec, operation, request_options)
     {model, options}
   end
 
+  @spec run(
+          (LLMDB.Model.t(), term(), keyword() -> {:ok, Response.t()} | {:error, term()}),
+          request(),
+          term()
+        ) :: {:ok, Response.t()} | {:error, String.t()}
   def run(generate, {model, options}, input) do
     options = Keyword.merge(ModelPicker.request_options(model), options)
 
@@ -29,6 +37,7 @@ defmodule ReqLLM.Kino.Request do
     :exit, _reason -> {:error, "Could not complete the request."}
   end
 
+  @spec measurements(Response.t()) :: [String.t()]
   def measurements(%Response{usage: usage}) do
     usage = usage || %{}
     tokens = if is_number(usage[:total_tokens]), do: "Tokens: #{usage.total_tokens}"

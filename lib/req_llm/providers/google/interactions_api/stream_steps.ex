@@ -6,6 +6,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamSteps do
   alias ReqLLM.Providers.Google.InteractionsAPI.Helpers
   alias ReqLLM.StreamChunk
 
+  @spec merge_started_step_entry(map() | nil, map()) :: map()
   def merge_started_step_entry(nil, step), do: init_stream_step_entry(step)
 
   def merge_started_step_entry(existing, step) when is_map(existing) and is_map(step) do
@@ -47,6 +48,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamSteps do
     end)
   end
 
+  @spec merge_stopped_step_entry(map(), map()) :: map()
   def merge_stopped_step_entry(entry, step) when is_map(entry) and is_map(step) do
     effective_type = prefer_populated(step["type"], entry["type"])
     summary_chunks = Map.get(entry, "_summary_chunks", [])
@@ -138,6 +140,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamSteps do
 
   defp prefer_populated(val, _fallback), do: val
 
+  @spec init_stream_step_entry(map()) :: map()
   def init_stream_step_entry(%{"type" => "function_call"} = step) do
     step
     |> Map.put("_arg_chunks", [])
@@ -177,6 +180,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamSteps do
 
   def init_stream_step_entry(step) when is_map(step), do: step
 
+  @spec infer_step_type_from_delta(term()) :: String.t()
   def infer_step_type_from_delta(%{"type" => "text"}), do: "model_output"
 
   def infer_step_type_from_delta(%{"type" => "text_annotation"}), do: "model_output"
@@ -199,6 +203,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamSteps do
 
   def infer_step_type_from_delta(_), do: "model_output"
 
+  @spec apply_step_delta(map(), map(), non_neg_integer()) :: {[StreamChunk.t()], map()}
   def apply_step_delta(%{"type" => "text"} = delta, entry, _index) do
     text = delta["text"]
     anns = delta["annotations"]
@@ -336,6 +341,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamSteps do
 
   defp merge_delta_field(_key, _v1, v2), do: v2
 
+  @spec finalize_step_entry(map() | nil, non_neg_integer(), boolean(), String.t() | nil) ::
+          {[StreamChunk.t()], map() | nil, map() | nil}
   def finalize_step_entry(nil, _index, _open?, _interaction_id), do: {[], nil, nil}
 
   def finalize_step_entry(%{"type" => type}, _index, _open?, _interaction_id)
@@ -647,6 +654,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.StreamSteps do
     end
   end
 
+  @spec extract_thought_summary_text(term()) :: String.t()
   def extract_thought_summary_text(summary) do
     summary
     |> List.wrap()

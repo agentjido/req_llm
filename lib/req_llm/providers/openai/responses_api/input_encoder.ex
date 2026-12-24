@@ -6,6 +6,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.InputEncoder do
 
   @replayed_item_types ItemTypes.replayed_item_types()
 
+  @spec encode_ordered_assistant_items(ReqLLM.Message.t(), atom()) :: [map()]
   def encode_ordered_assistant_items(msg, target_provider) do
     if Enum.any?(msg.content, &replayed_item_part?/1) do
       msg.content
@@ -43,6 +44,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.InputEncoder do
 
   defp replayed_item_part?(_part), do: false
 
+  @spec encode_tool_message_inline(ReqLLM.Message.t()) :: map()
   def encode_tool_message_inline(%ReqLLM.Message{role: :tool} = msg) do
     if has_image_content?(msg.content) do
       output_parts =
@@ -81,6 +83,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.InputEncoder do
     end
   end
 
+  @spec encode_assistant_message_items(ReqLLM.Message.t()) :: [map()]
   def encode_assistant_message_items(%ReqLLM.Message{} = msg) do
     phase_items = encode_phase_items_from_metadata(msg.metadata)
 
@@ -169,6 +172,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.InputEncoder do
 
   defp has_image_content?(_), do: false
 
+  @spec encode_input_content_part(term(), String.t()) :: [map()]
   def encode_input_content_part(
         %ReqLLM.Message.ContentPart{type: :text, text: text, metadata: metadata},
         type
@@ -282,6 +286,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI.InputEncoder do
     end
   end
 
+  @spec maybe_put_string(map(), String.t(), term()) :: map()
   def maybe_put_string(map, _key, nil), do: map
   def maybe_put_string(map, key, value), do: Map.put(map, key, value)
 

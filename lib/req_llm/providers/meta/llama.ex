@@ -10,6 +10,7 @@ defmodule ReqLLM.Providers.Meta.Llama do
   @doc """
   Formats a ReqLLM context into Meta's native Llama request format.
   """
+  @spec format_request(ReqLLM.Context.t(), keyword()) :: map()
   def format_request(context, opts \\ []) do
     %{"prompt" => format_llama_prompt(context.messages)}
     |> maybe_add_param("max_gen_len", opts[:max_tokens])
@@ -20,6 +21,7 @@ defmodule ReqLLM.Providers.Meta.Llama do
   @doc """
   Formats messages using the Llama 3 prompt token convention.
   """
+  @spec format_llama_prompt([ReqLLM.Message.t()]) :: String.t()
   def format_llama_prompt(messages) do
     formatted = Enum.map_join(messages, "", &format_message/1)
 
@@ -29,6 +31,7 @@ defmodule ReqLLM.Providers.Meta.Llama do
   @doc """
   Parses a native Llama response into a ReqLLM response.
   """
+  @spec parse_response(map(), keyword()) :: {:ok, ReqLLM.Response.t()} | {:error, String.t()}
   def parse_response(body, opts) when is_map(body) do
     with {:ok, generation} <- Map.fetch(body, "generation"),
          {:ok, usage} <- extract_usage(body) do
@@ -66,6 +69,7 @@ defmodule ReqLLM.Providers.Meta.Llama do
   @doc """
   Extracts token usage from a native Llama response.
   """
+  @spec extract_usage(term()) :: {:ok, map()} | {:error, :no_usage}
   def extract_usage(body) when is_map(body) do
     case {Map.get(body, "prompt_token_count"), Map.get(body, "generation_token_count")} do
       {input, output} when is_integer(input) and is_integer(output) ->
@@ -88,6 +92,7 @@ defmodule ReqLLM.Providers.Meta.Llama do
   @doc """
   Normalizes Meta's native stop reason.
   """
+  @spec parse_stop_reason(term()) :: :stop | :length
   def parse_stop_reason("stop"), do: :stop
   def parse_stop_reason("length"), do: :length
   def parse_stop_reason(_reason), do: :stop

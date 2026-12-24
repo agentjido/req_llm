@@ -23,6 +23,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
 
   Uses the standard OpenAI-compatible body builder from Provider.Defaults.
   """
+  @spec format_request(String.t(), ReqLLM.Context.t(), keyword()) :: map()
   def format_request(model_id, context, opts) do
     operation = opts[:operation]
 
@@ -65,6 +66,8 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
   an `"error"` key. Otherwise delegates to Provider.Defaults for standard
   OpenAI response decoding.
   """
+  @spec parse_response(map() | [map()], LLMDB.Model.t(), keyword()) ::
+          {:ok, ReqLLM.Response.t()} | {:error, Exception.t()}
   def parse_response([body], model, opts) when is_map(body) do
     parse_response(body, model, opts)
   end
@@ -103,6 +106,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
 
   OpenAI-compatible format has standard usage field.
   """
+  @spec extract_usage(term(), LLMDB.Model.t() | nil) :: {:ok, map()} | {:error, term()}
   def extract_usage(body, model) do
     Defaults.default_extract_usage(body, model)
   end
@@ -112,6 +116,7 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompat do
 
   Uses the standard OpenAI SSE format decoder from Provider.Defaults.
   """
+  @spec decode_stream_event(map(), LLMDB.Model.t()) :: [ReqLLM.StreamChunk.t()]
   def decode_stream_event(event, model) do
     Defaults.default_decode_stream_event(event, model)
   end

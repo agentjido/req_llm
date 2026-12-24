@@ -1,6 +1,12 @@
 defmodule ReqLLM.Providers.Google.JsonArrayStream do
   @moduledoc false
 
+  @type parse_result ::
+          {:ok, [map()], {:json_array, map()} | nil}
+          | {:incomplete, {:json_array, map()}}
+          | {:error, term()}
+
+  @spec json_array_protocol_start?(String.t(), term()) :: boolean()
   def json_array_protocol_start?(chunk, state) when state in [nil, ""] do
     chunk |> String.trim_leading() |> String.starts_with?("[")
   end
@@ -11,13 +17,16 @@ defmodule ReqLLM.Providers.Google.JsonArrayStream do
 
   def json_array_protocol_start?(_chunk, _state), do: false
 
+  @spec json_array_buffer(term()) :: String.t()
   def json_array_buffer(buffer) when is_binary(buffer), do: buffer
   def json_array_buffer(_state), do: ""
 
+  @spec parse_json_array_protocol(binary()) :: parse_result()
   def parse_json_array_protocol(data) do
     parse_json_array_protocol("", json_array_state(data, false))
   end
 
+  @spec parse_json_array_protocol(binary(), map()) :: parse_result()
   def parse_json_array_protocol(chunk, %{buffer: buffer} = state) do
     state = normalize_json_array_state(state)
 

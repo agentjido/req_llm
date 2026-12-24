@@ -12,6 +12,24 @@ defmodule ReqLLM.Telemetry.Reasoning do
   @thinking_toggle_providers [:zai, :zai_coder]
   @alibaba_providers [:alibaba, :alibaba_cn]
 
+  @type reasoning :: %{
+          supported?: boolean(),
+          requested?: boolean(),
+          effective?: boolean(),
+          requested_mode: :enabled | :disabled,
+          requested_effort: atom() | nil,
+          requested_budget_tokens: pos_integer() | nil,
+          effective_mode: :enabled | :disabled,
+          effective_effort: atom() | nil,
+          effective_budget_tokens: pos_integer() | nil
+        }
+
+  @spec requested_reasoning(
+          LLMDB.Model.t(),
+          atom(),
+          keyword(),
+          ReqLLM.Telemetry.reasoning_contract()
+        ) :: reasoning()
   def requested_reasoning(%LLMDB.Model{} = model, operation, opts, contract) do
     supported? = reasoning_supported?(model, operation)
 
@@ -31,6 +49,7 @@ defmodule ReqLLM.Telemetry.Reasoning do
     }
   end
 
+  @spec disable_effective_reasoning(reasoning()) :: reasoning()
   def disable_effective_reasoning(requested_reasoning) do
     requested_reasoning
     |> Map.put(:effective?, false)
@@ -39,6 +58,12 @@ defmodule ReqLLM.Telemetry.Reasoning do
     |> Map.put(:effective_budget_tokens, nil)
   end
 
+  @spec effective_reasoning(
+          LLMDB.Model.t(),
+          atom(),
+          term(),
+          ReqLLM.Telemetry.reasoning_contract()
+        ) :: reasoning()
   def effective_reasoning(model, operation, request_source, contract) do
     supported? = reasoning_supported?(model, operation)
     source = request_body_source(request_source)
@@ -576,6 +601,8 @@ defmodule ReqLLM.Telemetry.Reasoning do
     operation in @reasoning_operations and ModelHelpers.reasoning_enabled?(model)
   end
 
+  @spec request_reasoning_contract(term(), LLMDB.Model.t()) ::
+          ReqLLM.Telemetry.reasoning_contract() | nil
   def request_reasoning_contract(%Req.Request{} = request, model) do
     request_contract_from_formatter(Req.Request.get_private(request, :formatter)) ||
       request_contract_from_model_family(model.provider, request.options[:model_family]) ||
@@ -688,6 +715,7 @@ defmodule ReqLLM.Telemetry.Reasoning do
       not is_nil(Values.fetch_value(body, :reasoning_effort))
   end
 
+  @spec reasoning_contract(term()) :: ReqLLM.Telemetry.reasoning_contract()
   def reasoning_contract(%LLMDB.Model{provider: provider})
       when provider in @openai_reasoning_providers do
     :openai_effort

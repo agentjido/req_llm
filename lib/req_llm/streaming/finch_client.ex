@@ -119,6 +119,8 @@ defmodule ReqLLM.Streaming.FinchClient do
   end
 
   @doc false
+  @spec build_stream_request(module(), LLMDB.Model.t(), ReqLLM.Context.t(), keyword(), atom()) ::
+          {:ok, Finch.Request.t(), HTTPContext.t(), map()} | {:error, term()}
   def build_stream_request(provider_mod, model, context, opts, finch_name) do
     build_request(opts, finch_name, fn ->
       Adapter.attach_stream(provider_mod, model, context, opts, finch_name)
@@ -217,6 +219,7 @@ defmodule ReqLLM.Streaming.FinchClient do
   end
 
   @doc false
+  @spec run_stream(Finch.Request.t(), pid(), atom(), keyword()) :: :ok | {:error, term()}
   def run_stream(finch_request, stream_server_pid, finch_name, opts) do
     stream_opts =
       finch_request

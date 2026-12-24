@@ -34,6 +34,7 @@ defmodule ReqLLM.ModelResolution do
     }
   }
 
+  @spec resolve(term()) :: {:ok, LLMDB.Model.t()} | {:error, term()}
   def resolve(%LLMDB.Model{id: id}) when not is_binary(id) do
     {:error, ReqLLM.Error.validation_error(:invalid_model_spec, "Model :id must be a string")}
   end

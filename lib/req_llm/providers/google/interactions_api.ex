@@ -664,6 +664,12 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   @doc false
+  @spec wrap_stream_with_v1beta_fallback(
+          ReqLLM.StreamResponse.t(),
+          LLMDB.Model.t(),
+          Context.t(),
+          keyword()
+        ) :: ReqLLM.StreamResponse.t()
   def wrap_stream_with_v1beta_fallback(primary, model, context, fallback_opts) do
     {:ok, coordinator} =
       FallbackCoordinator.start_link(self(), fn ->
@@ -859,6 +865,8 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI do
   end
 
   @doc false
+  @spec validate_no_prefill_for_request(LLMDB.Model.t(), Context.t(), keyword()) ::
+          :ok | {:error, struct()}
   def validate_no_prefill_for_request(model, context, opts) do
     prev_id = Helpers.get_opt(opts, :previous_interaction_id)
 

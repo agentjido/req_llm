@@ -96,6 +96,7 @@ defmodule ReqLLM.StreamEvent do
   defstruct Zoi.Struct.struct_fields(@schema)
 
   @doc "Returns the Zoi schema for canonical stream events."
+  @spec schema() :: Zoi.schema()
   def schema, do: @schema
 
   @doc "Returns all stable stream event types."

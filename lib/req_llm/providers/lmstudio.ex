@@ -35,6 +35,7 @@ defmodule ReqLLM.Providers.LMStudio do
   ]
 
   @doc "Returns the provider name used in diagnostics."
+  @spec display_name() :: String.t()
   def display_name, do: "LM Studio"
 
   @doc """

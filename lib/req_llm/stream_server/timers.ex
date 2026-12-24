@@ -3,6 +3,8 @@ defmodule ReqLLM.StreamServer.Timers do
 
   alias ReqLLM.StreamServer.Chunks
 
+  @spec reset_metadata_waiter_timeouts(ReqLLM.StreamServer.t(), [ReqLLM.StreamChunk.t()]) ::
+          ReqLLM.StreamServer.t()
   def reset_metadata_waiter_timeouts(state, chunks) do
     if Enum.any?(chunks, &Chunks.semantic_progress_chunk?/1) do
       waiting_callers = Enum.map(state.waiting_callers, &reset_metadata_waiter_timeout/1)
@@ -21,18 +23,21 @@ defmodule ReqLLM.StreamServer.Timers do
 
   defp reset_metadata_waiter_timeout(caller), do: caller
 
+  @spec start_waiting_caller_timer(reference(), timeout()) :: reference() | nil
   def start_waiting_caller_timer(_token, :infinity), do: nil
 
   def start_waiting_caller_timer(token, timeout) do
     Process.send_after(self(), {:caller_timeout, token}, timeout)
   end
 
+  @spec cancel_waiting_caller_timer(ReqLLM.StreamServer.waiting_caller()) :: :ok
   def cancel_waiting_caller_timer(%{timer: nil}), do: :ok
 
   def cancel_waiting_caller_timer(%{timer: timer}) do
     Process.cancel_timer(timer, async: true, info: false)
   end
 
+  @spec start_timeout_budgets(ReqLLM.StreamServer.t()) :: ReqLLM.StreamServer.t()
   def start_timeout_budgets(state) do
     state
     |> cancel_timeout_budgets()
@@ -64,6 +69,8 @@ defmodule ReqLLM.StreamServer.Timers do
 
   defp start_stream_idle_timeout(state), do: state
 
+  @spec reset_stream_idle_timeout(ReqLLM.StreamServer.t(), [ReqLLM.StreamChunk.t()]) ::
+          ReqLLM.StreamServer.t()
   def reset_stream_idle_timeout(state, chunks) do
     if Enum.any?(chunks, &Chunks.semantic_progress_chunk?/1) do
       state
@@ -74,6 +81,7 @@ defmodule ReqLLM.StreamServer.Timers do
     end
   end
 
+  @spec cancel_timeout_budgets(ReqLLM.StreamServer.t()) :: ReqLLM.StreamServer.t()
   def cancel_timeout_budgets(state) do
     state
     |> cancel_total_timeout()
@@ -99,6 +107,8 @@ defmodule ReqLLM.StreamServer.Timers do
       :queue.is_empty(state.queue)
   end
 
+  @spec finalize_lifecycle(ReqLLM.StreamServer.t()) ::
+          {:stop, ReqLLM.StreamServer.t()} | {:continue, ReqLLM.StreamServer.t()}
   def finalize_lifecycle(state) do
     cond do
       ready_to_stop?(state) ->
@@ -112,12 +122,14 @@ defmodule ReqLLM.StreamServer.Timers do
     end
   end
 
+  @spec should_schedule_completion_cleanup?(ReqLLM.StreamServer.t()) :: boolean()
   def should_schedule_completion_cleanup?(state) do
     terminal_status?(state.status) and state.metadata_delivered? and not state.stream_requested? and
       not state.terminal_delivered? and is_integer(state.completion_cleanup_after) and
       state.completion_cleanup_after >= 0
   end
 
+  @spec terminal_status?(term()) :: boolean()
   def terminal_status?(:done), do: true
 
   def terminal_status?({:error, _reason}), do: true
@@ -135,6 +147,7 @@ defmodule ReqLLM.StreamServer.Timers do
 
   defp ensure_completion_cleanup_timer(state), do: state
 
+  @spec cancel_completion_cleanup(ReqLLM.StreamServer.t()) :: ReqLLM.StreamServer.t()
   def cancel_completion_cleanup(%{completion_cleanup_timer: nil} = state), do: state
 
   def cancel_completion_cleanup(%{completion_cleanup_timer: ref} = state) do

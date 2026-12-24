@@ -11,6 +11,15 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
 
   require Logger
 
+  @type credential_source ::
+          :adc
+          | :metadata
+          | {:service_account, map() | String.t()}
+          | {:refresh_token, map()}
+          | {:workload_identity, map()}
+          | map()
+          | String.t()
+
   @token_uri "https://oauth2.googleapis.com/token"
   @scope "https://www.googleapis.com/auth/cloud-platform"
   @token_lifetime_seconds 3600
@@ -28,6 +37,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
 
   Returns `{:ok, access_token}` or `{:error, reason}`.
   """
+  @spec get_access_token(credential_source()) :: {:ok, String.t()} | {:error, term()}
   def get_access_token(service_account) do
     case fetch_access_token(service_account) do
       {:ok, %{token: token}} -> {:ok, token}
@@ -41,6 +51,8 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
   Accepts `:adc`, `{:service_account, credentials}`, or the legacy direct
   service account credential formats accepted by `get_access_token/1`.
   """
+  @spec fetch_access_token(credential_source(), keyword()) ::
+          {:ok, %{token: String.t(), expires_at: integer()}} | {:error, term()}
   def fetch_access_token(source, opts \\ [])
 
   def fetch_access_token(:adc, opts) do
@@ -73,6 +85,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
   end
 
   @doc false
+  @spec request_with_finch(keyword()) :: {:ok, Finch.Response.t()} | {:error, Exception.t()}
   def request_with_finch(options) do
     {method, options} = Keyword.pop!(options, :method)
     {url, options} = Keyword.pop!(options, :url)
@@ -226,6 +239,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
   @doc false
   # Cheap check whether local ADC credentials appear to be configured, without
   # reading or validating them. Used by ReqLLM.Availability.
+  @spec adc_credentials_present?() :: boolean()
   def adc_credentials_present? do
     adc_location([]) != :metadata
   end
@@ -234,6 +248,8 @@ defmodule ReqLLM.Providers.GoogleVertex.Auth do
   # Identifies which local ADC credentials resolve_adc_source/1 would pick up,
   # so the token cache can key tokens per credential location instead of one
   # global ADC slot (a runtime credential swap must not serve stale tokens).
+  @spec adc_cache_scope(keyword()) ::
+          {:path, String.t()} | {:json, non_neg_integer()} | :metadata
   def adc_cache_scope(opts \\ []) do
     case adc_location(opts) do
       {:json, json} -> {:json, :erlang.phash2(json)}

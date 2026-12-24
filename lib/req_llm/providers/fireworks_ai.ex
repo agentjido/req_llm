@@ -180,6 +180,7 @@ defmodule ReqLLM.Providers.FireworksAI do
     ReqLLM.Provider.Defaults.prepare_request(__MODULE__, operation, model_spec, input, opts)
   end
 
+  @spec pre_validate_options(ReqLLM.Provider.operation(), LLMDB.Model.t(), keyword()) :: keyword()
   def pre_validate_options(_operation, _model, opts) do
     opts
     |> hoist_provider_option(:top_k)

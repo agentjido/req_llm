@@ -9,6 +9,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
     presence_penalty frequency_penalty logprobs top_logprobs response_format
   )a
 
+  @spec translate_reasoning_effort(keyword(), LLMDB.Model.t(), boolean()) :: keyword()
   def translate_reasoning_effort(opts, model, adaptive?) do
     {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
     {reasoning_budget, opts} = Keyword.pop(opts, :reasoning_token_budget)
@@ -28,6 +29,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
     end
   end
 
+  @spec thinking_off_warnings(keyword(), LLMDB.Model.t(), boolean()) :: [String.t()]
   def thinking_off_warnings(opts, model, adaptive?) do
     explicit_thinking = Keyword.get(opts, :thinking)
 
@@ -59,6 +61,8 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
       is_nil(ReqLLM.ModelHelpers.anthropic_thinking_off_type(model))
   end
 
+  @spec sampling_parameter_warnings(keyword(), keyword(), LLMDB.Model.t(), boolean()) ::
+          [String.t()]
   def sampling_parameter_warnings(opts, translated_opts, model, drop_sampling?) do
     Enum.flat_map(@sampling_parameters, fn key ->
       before = Keyword.get(opts, key)
@@ -133,6 +137,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
     |> adjust_top_p_for_thinking()
   end
 
+  @spec normalize_thinking_for_model(keyword(), LLMDB.Model.t(), boolean()) :: keyword()
   def normalize_thinking_for_model(opts, model, adaptive?) do
     if adaptive? do
       case Keyword.get(opts, :thinking) do
@@ -252,6 +257,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
 
   defp normalized_effort_values(_values), do: []
 
+  @spec remove_model_unsupported_parameters(keyword(), boolean()) :: keyword()
   def remove_model_unsupported_parameters(opts, true),
     do: Keyword.drop(opts, [:temperature, :top_p, :top_k, :anthropic_top_k])
 
@@ -260,6 +266,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
   defp model_capability(%LLMDB.Model{capabilities: capabilities}, path),
     do: get_nested(capabilities, path)
 
+  @spec model_extra(term(), [atom()]) :: term()
   def model_extra(%LLMDB.Model{extra: extra}, path), do: get_nested(extra, path)
   def model_extra(_, _path), do: nil
 
@@ -290,6 +297,8 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
     end
   end
 
+  @spec disable_thinking_for_forced_tool_choice(keyword(), ReqLLM.Provider.operation()) ::
+          keyword()
   def disable_thinking_for_forced_tool_choice(opts, operation) do
     thinking = Keyword.get(opts, :thinking)
     tool_choice = Keyword.get(opts, :tool_choice)
@@ -353,6 +362,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
     end
   end
 
+  @spec remove_conflicting_sampling_params(keyword()) :: keyword()
   def remove_conflicting_sampling_params(opts) do
     has_temperature = Keyword.has_key?(opts, :temperature)
     has_top_p = Keyword.has_key?(opts, :top_p)
@@ -364,6 +374,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
     end
   end
 
+  @spec translate_stop_parameter(keyword()) :: keyword()
   def translate_stop_parameter(opts) do
     case Keyword.get(opts, :stop) do
       nil ->
@@ -377,6 +388,7 @@ defmodule ReqLLM.Providers.Anthropic.OptionTranslation do
     end
   end
 
+  @spec translate_unsupported_parameters(keyword()) :: keyword()
   def translate_unsupported_parameters(opts) do
     Enum.reduce(@unsupported_parameters, opts, fn key, acc -> Keyword.delete(acc, key) end)
   end

@@ -1,6 +1,7 @@
 defmodule ReqLLM.Telemetry.Values do
   @moduledoc false
 
+  @spec fetch_value(term(), atom()) :: term()
   def fetch_value(data, key) do
     cond do
       is_map(data) ->
@@ -18,12 +19,14 @@ defmodule ReqLLM.Telemetry.Values do
     end
   end
 
+  @spec fetch_value(term(), atom(), atom()) :: term()
   def fetch_value(data, key1, key2) do
     data
     |> fetch_value(key1)
     |> fetch_value(key2)
   end
 
+  @spec fetch_value(term(), atom(), atom(), atom()) :: term()
   def fetch_value(data, key1, key2, key3) do
     data
     |> fetch_value(key1)

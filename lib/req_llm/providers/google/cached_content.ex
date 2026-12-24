@@ -177,6 +177,7 @@ defmodule ReqLLM.Providers.Google.CachedContent do
         ttl: "3600s"
       )
   """
+  @spec create(keyword()) :: {:ok, map()} | {:error, term()}
   def create(opts) do
     provider = Keyword.fetch!(opts, :provider)
 
@@ -211,6 +212,7 @@ defmodule ReqLLM.Providers.Google.CachedContent do
   - `:receive_timeout` - Optional response timeout in milliseconds (defaults to 120000)
   - `:req_http_options` - Optional `Req` options for the underlying request
   """
+  @spec list(keyword()) :: {:ok, term()} | {:error, term()}
   def list(opts) do
     provider = Keyword.fetch!(opts, :provider)
 
@@ -236,6 +238,7 @@ defmodule ReqLLM.Providers.Google.CachedContent do
   - `:receive_timeout` - Optional response timeout in milliseconds (defaults to 120000)
   - `:req_http_options` - Optional `Req` options for the underlying request
   """
+  @spec get(keyword()) :: {:ok, map()} | {:error, term()}
   def get(opts) do
     provider = Keyword.fetch!(opts, :provider)
 
@@ -262,6 +265,7 @@ defmodule ReqLLM.Providers.Google.CachedContent do
   - `:receive_timeout` - Optional response timeout in milliseconds (defaults to 120000)
   - `:req_http_options` - Optional `Req` options for the underlying request
   """
+  @spec update(keyword()) :: {:ok, map()} | {:error, term()}
   def update(opts) do
     provider = Keyword.fetch!(opts, :provider)
 
@@ -287,6 +291,7 @@ defmodule ReqLLM.Providers.Google.CachedContent do
   - `:receive_timeout` - Optional response timeout in milliseconds (defaults to 120000)
   - `:req_http_options` - Optional `Req` options for the underlying request
   """
+  @spec delete(keyword()) :: :ok | {:error, term()}
   def delete(opts) do
     provider = Keyword.fetch!(opts, :provider)
 
