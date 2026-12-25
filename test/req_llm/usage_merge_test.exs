@@ -48,10 +48,20 @@ defmodule ReqLLM.UsageMergeTest do
              }
     end
 
-    test "keeps the existing groups when the incoming value is nil" do
+    test "keeps the existing groups when the incoming value is nil or not a map" do
       existing = %{cache_write_tokens_by_ttl: %{"5m" => 10}}
 
-      assert Usage.merge(existing, %{cache_write_tokens_by_ttl: nil}).cache_write_tokens_by_ttl ==
+      for incoming <- [nil, "bad", [], 7] do
+        assert Usage.merge(existing, %{cache_write_tokens_by_ttl: incoming}).cache_write_tokens_by_ttl ==
+                 %{"5m" => 10},
+               "incoming #{inspect(incoming)}"
+      end
+    end
+
+    test "takes valid groups over an earlier value that is not a map" do
+      incoming = %{cache_write_tokens_by_ttl: %{"5m" => 10}}
+
+      assert Usage.merge(%{cache_write_tokens_by_ttl: "bad"}, incoming).cache_write_tokens_by_ttl ==
                %{"5m" => 10}
     end
   end

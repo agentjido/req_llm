@@ -242,7 +242,7 @@ defmodule ReqLLM.Usage do
     end)
   end
 
-  defp merge_value(:cache_write_tokens_by_ttl, existing, nil) when is_map(existing),
+  defp merge_value(:cache_write_tokens_by_ttl, existing, _incoming) when is_map(existing),
     do: existing
 
   defp merge_value(:provider_cost, existing, nil) when is_map(existing),
