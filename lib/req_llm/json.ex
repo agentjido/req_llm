@@ -65,10 +65,10 @@ defmodule ReqLLM.JSON do
       nil ->
         trimmed
 
-      {start_index, _opening, closing} ->
+      {start_index, _opening, _closing} ->
         candidate = String.slice(trimmed, start_index..-1//1)
 
-        case last_grapheme_index(candidate, closing) do
+        case balanced_end_index(candidate) do
           nil -> candidate
           end_index -> String.slice(candidate, 0, end_index + 1)
         end
@@ -86,14 +86,20 @@ defmodule ReqLLM.JSON do
     end)
   end
 
-  defp last_grapheme_index(json, target) do
+  defp balanced_end_index(json) do
     json
     |> String.graphemes()
     |> Enum.with_index()
-    |> Enum.reduce(nil, fn
-      {^target, index}, _acc -> index
-      _, acc -> acc
+    |> Enum.reduce_while({[], false, false}, fn {char, index}, state ->
+      case track_delimiters(char, state) do
+        {[], false, false} -> {:halt, index}
+        next_state -> {:cont, next_state}
+      end
     end)
+    |> case do
+      index when is_integer(index) -> index
+      _state -> nil
+    end
   end
 
   defp remove_trailing_commas(json) do
