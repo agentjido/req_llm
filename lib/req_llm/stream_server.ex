@@ -458,6 +458,23 @@ defmodule ReqLLM.StreamServer do
   Failed streams return `{:ok, metadata}` with `:finish_reason` set to `:error`
   and the structured failure under `:error`.
 
+  ## Finish reason
+
+  `:finish_reason` holds the value the provider's stream decoder reported, with
+  these adjustments:
+
+    * the strings `"stop"`, `"length"`, `"cancelled"` and `"incomplete"` become
+      the atoms `:stop`, `:length`, `:cancelled` and `:incomplete`
+    * a stream that ends cleanly without a finish reason reports `:stop`, and one
+      that ends without terminating reports `:incomplete`
+    * a failed stream reports `:error`
+
+  Any other value is kept as the decoder sent it. Most decoders send atoms, but
+  some send provider strings such as `"tool_calls"`, `"tool_use"` or
+  `"content_filter"`. Use `ReqLLM.StreamResponse.finish_reason/1` for the
+  normalized atom. A future major version will normalize this value to atoms as
+  well.
+
   ## Examples
 
       case ReqLLM.StreamServer.await_metadata(server, 10_000) do

@@ -679,7 +679,16 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
       "length" => :length,
       "tool_calls" => :tool_calls,
       "cancelled" => :cancelled,
-      "incomplete" => :incomplete
+      "incomplete" => :incomplete,
+      "stop" => :stop,
+      "tool_use" => :tool_calls,
+      "content_filter" => :content_filter,
+      "error" => :error,
+      "end_turn" => :stop,
+      "max_tokens" => :length,
+      "max_output_tokens" => :length,
+      "completed" => :stop,
+      "SAFETY" => :unknown
     }
 
     for {wire, canonical} <- expected do
