@@ -450,6 +450,8 @@ defmodule ReqLLM.Providers.GoogleVertex do
 
       {:ok, request}
     end
+  rescue
+    error in ReqLLM.Error.Invalid.Parameter -> {:error, error}
   end
 
   defp validate_no_prefill(model, context) do

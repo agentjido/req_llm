@@ -225,7 +225,15 @@ defmodule ReqLLM.Providers.Google.MessageEncoding do
         convert_message_with_tool_history(message, model, replay_function_history?, call_ids)
       end)
 
-    merge_consecutive_roles(contents)
+    case Enum.reject(contents, &(&1.parts == [])) do
+      [] when contents != [] ->
+        raise ReqLLM.Error.Invalid.Parameter.exception(
+                parameter: "messages: Gemini needs at least one message with content"
+              )
+
+      nonempty ->
+        merge_consecutive_roles(nonempty)
+    end
   end
 
   defp sort_tool_results_by_call_order(messages) do
@@ -351,16 +359,9 @@ defmodule ReqLLM.Providers.Google.MessageEncoding do
       end
 
     tool_call_parts =
-      case message do
-        %{"tool_calls" => tool_calls} when is_list(tool_calls) ->
-          Enum.map(tool_calls, &convert_tool_call_to_function_call/1)
-
-        %{tool_calls: tool_calls} when is_list(tool_calls) ->
-          Enum.map(tool_calls, &convert_tool_call_to_function_call/1)
-
-        _ ->
-          []
-      end
+      message
+      |> message_tool_calls()
+      |> Enum.map(&convert_tool_call_to_function_call/1)
 
     tool_result_parts =
       if tool_result? do
@@ -475,43 +476,27 @@ defmodule ReqLLM.Providers.Google.MessageEncoding do
   # See: https://ai.google.dev/gemini-api/docs/thought-signatures
   @thought_sig_dummy Base.encode64("skip_thought_signature_validator")
 
-  defp convert_tool_call_to_function_call(
-         %ReqLLM.ToolCall{
-           type: "function",
-           function: %{name: name, arguments: args}
-         } = tool_call
-       ) do
-    %{
-      functionCall: %{name: name, args: Jason.decode!(args)},
-      thoughtSignature: tool_call_thought_signature(tool_call)
-    }
-  end
+  defp convert_tool_call_to_function_call(tool_call) do
+    type = ReqLLM.MapAccess.get_raw(tool_call, :type)
+    function = ReqLLM.MapAccess.get_raw(tool_call, :function)
+    name = ReqLLM.MapAccess.get_raw(function, :name)
+    args = ReqLLM.MapAccess.get_raw(function, :arguments)
 
-  defp convert_tool_call_to_function_call(
-         %{
-           "type" => "function",
-           "function" => %{"name" => name, "arguments" => args}
-         } = tool_call
-       ) do
-    %{
-      functionCall: %{name: name, args: Jason.decode!(args)},
-      thoughtSignature: tool_call_thought_signature(tool_call)
-    }
+    if type in [nil, "function", :function] and name not in [nil, true, false] and
+         (is_binary(name) or is_atom(name)) and is_binary(args) do
+      %{
+        functionCall: %{name: name, args: Jason.decode!(args)},
+        thoughtSignature: tool_call_thought_signature(tool_call)
+      }
+    else
+      raise ReqLLM.Error.Invalid.Parameter.exception(
+              parameter:
+                "tool_calls: Gemini accepts only function calls with a name and JSON arguments, " <>
+                  "got call #{inspect(ReqLLM.MapAccess.get_raw(tool_call, :id))} " <>
+                  "of type #{inspect(type)}"
+            )
+    end
   end
-
-  defp convert_tool_call_to_function_call(
-         %{
-           type: "function",
-           function: %{name: name, arguments: args}
-         } = tool_call
-       ) do
-    %{
-      functionCall: %{name: name, args: Jason.decode!(args)},
-      thoughtSignature: tool_call_thought_signature(tool_call)
-    }
-  end
-
-  defp convert_tool_call_to_function_call(_), do: nil
 
   defp tool_call_thought_signature(tool_call) do
     metadata = ReqLLM.ToolCall.metadata(tool_call)

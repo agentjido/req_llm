@@ -60,13 +60,39 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
       assert List.last(body["contents"])["parts"] == [%{"text" => "no role"}]
     end
 
-    test "a message with nil content adds no text parts" do
+    test "a message with nil content and no tool calls is left out" do
       body = encode([%{role: :user, content: "Hi"}, %{role: :assistant, content: nil}])
 
-      assert hd(body["contents"]) == %{"role" => "user", "parts" => [%{"text" => "Hi"}]}
+      assert body["contents"] == [%{"role" => "user", "parts" => [%{"text" => "Hi"}]}]
+    end
 
-      assert body["contents"] |> Enum.flat_map(& &1["parts"]) |> Enum.filter(&is_map/1) ==
-               [%{"text" => "Hi"}]
+    test "messages without parts are left out before same-role messages merge" do
+      body =
+        encode([
+          %{role: :user, content: nil},
+          %{role: :assistant, content: "x"},
+          %{role: :user, content: "a"},
+          %{role: :assistant, content: nil},
+          %{role: :user, content: "b"}
+        ])
+
+      assert body["contents"] == [
+               %{"role" => "model", "parts" => [%{"text" => "x"}]},
+               %{"role" => "user", "parts" => [%{"text" => "a"}, %{"text" => "b"}]}
+             ]
+    end
+
+    test "a request with only system messages sends no contents and does not raise" do
+      body = encode([%{role: :system, content: "sys"}])
+
+      assert body["systemInstruction"] == %{"parts" => [%{"text" => "sys"}]}
+      assert body["contents"] == []
+    end
+
+    test "raises when no message has any parts" do
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/at least one message/, fn ->
+        encode([%{role: :system, content: "sys"}, %{role: :assistant, content: nil}])
+      end
     end
   end
 
@@ -88,8 +114,7 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
                 "id" => "call_a",
                 "type" => "function",
                 "function" => %{"name" => "get_weather", "arguments" => ~s({"city":"Oslo"})}
-              },
-              %{"id" => "ignored", "type" => "retrieval"}
+              }
             ]
           },
           %{role: :tool, tool_call_id: "call_a", name: "get_weather", content: "rainy"},
@@ -105,7 +130,7 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
 
       assert model_entry["role"] == "model"
 
-      assert model_entry["parts"] |> Enum.filter(&is_map/1) |> Enum.map(& &1["functionCall"]) ==
+      assert model_entry["parts"] |> Enum.map(& &1["functionCall"]) ==
                [
                  %{"name" => "get_time", "args" => %{"tz" => "UTC"}},
                  %{"name" => "get_weather", "args" => %{"city" => "Oslo"}}
@@ -117,6 +142,110 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
                "get_time",
                "get_weather"
              ]
+    end
+
+    test "function calls with an atom type, no type or mixed keys become functionCall parts" do
+      calls = [
+        %{id: "c1", type: :function, function: %{name: "f", arguments: ~s({"a":1})}},
+        %{"id" => "c1", "function" => %{"name" => "f", "arguments" => ~s({"a":1})}},
+        %{"id" => "c1", "type" => "function", "function" => %{name: "f", arguments: ~s({"a":1})}},
+        %{id: "c1", type: "function", function: %{"name" => "f", "arguments" => ~s({"a":1})}},
+        %{id: "c1", type: "function", function: %{name: :f, arguments: ~s({"a":1})}},
+        %ReqLLM.ToolCall{
+          id: "c1",
+          type: "function",
+          function: %{name: :f, arguments: ~s({"a":1})}
+        }
+      ]
+
+      for call <- calls do
+        body =
+          encode([
+            %{role: :user, content: "q"},
+            %{role: :assistant, content: "", tool_calls: [call]},
+            %{role: :tool, tool_call_id: "c1", name: "f", content: "r"}
+          ])
+
+        assert Enum.map(
+                 body["contents"],
+                 &{&1["role"],
+                  Enum.map(&1["parts"], fn part -> Map.delete(part, "thoughtSignature") end)}
+               ) ==
+                 [
+                   {"user", [%{"text" => "q"}]},
+                   {"model", [%{"functionCall" => %{"name" => "f", "args" => %{"a" => 1}}}]},
+                   {"user",
+                    [%{"functionResponse" => %{"name" => "f", "response" => %{"content" => "r"}}}]}
+                 ],
+               "call: #{inspect(call)}"
+      end
+    end
+
+    test "tool calls Gemini cannot represent raise instead of being dropped" do
+      custom = %{
+        "id" => "c9",
+        "type" => "custom",
+        "custom" => %{"name" => "apply_patch", "input" => "*** Begin Patch"}
+      }
+
+      messages = [
+        %{"role" => "user", "content" => "Patch the file"},
+        %{"role" => "assistant", "content" => "", "tool_calls" => [custom]},
+        %{"role" => "tool", "tool_call_id" => "c9", "name" => "apply_patch", "content" => "ok"},
+        %{"role" => "user", "content" => "Thanks, next?"}
+      ]
+
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/"c9".*"custom"/, fn -> encode(messages) end
+
+      retrieval = [
+        %{role: :user, content: "q"},
+        %{
+          role: :assistant,
+          content: "",
+          tool_calls: [
+            %{id: "c1", type: "function", function: %{name: "f", arguments: "{}"}},
+            %{id: "r1", type: "retrieval"}
+          ]
+        }
+      ]
+
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/"r1".*"retrieval"/, fn ->
+        encode(retrieval)
+      end
+
+      for {id, function} <- [
+            {"no_name", %{arguments: "{}"}},
+            {"nil_name", %{name: nil, arguments: "{}"}},
+            {"no_args", %{name: "f"}},
+            {"map_args", %{name: "f", arguments: %{"a" => 1}}}
+          ] do
+        assert_raise ReqLLM.Error.Invalid.Parameter, ~r/"#{id}"/, fn ->
+          encode([
+            %{role: :user, content: "q"},
+            %{
+              role: :assistant,
+              content: "",
+              tool_calls: [%{id: id, type: "function", function: function}]
+            }
+          ])
+        end
+      end
+
+      context =
+        ReqLLM.Context.new([
+          ReqLLM.Context.user("Patch it"),
+          ReqLLM.Context.assistant("",
+            tool_calls: [%{ReqLLM.ToolCall.new("c9", "apply_patch", "{}") | type: "custom"}]
+          ),
+          ReqLLM.Context.tool_result("c9", "apply_patch", "ok"),
+          ReqLLM.Context.user("next?")
+        ])
+
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/"c9".*"custom"/, fn ->
+        Google.encode_body(%Req.Request{
+          options: [model: "gemini-2.5-flash", operation: :chat, stream: false, context: context]
+        })
+      end
     end
 
     test "tool results without a name are attributed to an unknown function" do
@@ -319,6 +448,68 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
       assert second == %{"fileData" => %{"fileUri" => "https://youtu.be/xyz"}}
     end
   end
+
+  describe "non-streaming calls" do
+    @no_request [plug: &__MODULE__.no_request/1, retry: false]
+    @vertex [access_token: "t", project_id: "p", region: "us-central1"]
+
+    test "return encoding errors as Invalid.Parameter tuples on Google and Vertex" do
+      context =
+        ReqLLM.Context.new([
+          ReqLLM.Context.user("Patch it"),
+          ReqLLM.Context.assistant("",
+            tool_calls: [%{ReqLLM.ToolCall.new("c9", "apply_patch", "{}") | type: "custom"}]
+          ),
+          ReqLLM.Context.tool_result("c9", "apply_patch", "ok")
+        ])
+
+      tuple_schema = %{
+        "type" => "object",
+        "properties" => %{
+          "pair" => %{"type" => "array", "items" => [%{"type" => "string"}]}
+        }
+      }
+
+      calls = [
+        {~r/"c9".*"custom"/,
+         fn -> ReqLLM.generate_text("google:gemini-2.5-flash", context, google_opts()) end},
+        {~r/"c9".*"custom"/,
+         fn ->
+           ReqLLM.generate_object(
+             "google:gemini-2.5-flash",
+             context,
+             [name: [type: :string]],
+             google_opts()
+           )
+         end},
+        {~r/tuple arrays not supported/,
+         fn ->
+           ReqLLM.generate_object("google:gemini-2.0-flash", "Hi", tuple_schema, google_opts())
+         end},
+        {~r/"c9".*"custom"/,
+         fn -> ReqLLM.generate_text("google_vertex:gemini-2.5-flash", context, vertex_opts()) end},
+        {~r/"c9".*"custom"/,
+         fn ->
+           ReqLLM.generate_object(
+             "google_vertex:gemini-2.5-flash",
+             context,
+             [name: [type: :string]],
+             vertex_opts()
+           )
+         end}
+      ]
+
+      for {message, call} <- calls do
+        assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} = call.()
+        assert Exception.message(error) =~ message
+      end
+    end
+
+    defp google_opts, do: [api_key: "test-key", req_http_options: @no_request]
+    defp vertex_opts, do: @vertex ++ [req_http_options: @no_request]
+  end
+
+  def no_request(_conn), do: flunk("the request should not be sent")
 
   defp encode(messages) do
     %Req.Request{
