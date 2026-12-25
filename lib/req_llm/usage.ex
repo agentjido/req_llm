@@ -215,6 +215,16 @@ defmodule ReqLLM.Usage do
     end)
   end
 
+  defp merge_value(key, existing, incoming)
+       when key in [:cache_write_tokens_by_ttl, :cache_creation] and is_map(existing) and
+              is_map(incoming) do
+    Map.merge(existing, incoming, fn
+      _key, old, new when is_number(old) and is_number(new) -> max(old, new)
+      _key, old, new when is_number(old) or is_nil(new) -> old
+      _key, _old, new -> new
+    end)
+  end
+
   defp merge_value(key, existing, incoming) when key in @counter_keys do
     cond do
       is_number(existing) and is_number(incoming) -> max(existing, incoming)
@@ -231,15 +241,6 @@ defmodule ReqLLM.Usage do
 
   defp merge_value(:billing_usage_complete, existing, incoming) do
     existing and incoming
-  end
-
-  defp merge_value(:cache_write_tokens_by_ttl, existing, incoming)
-       when is_map(existing) and is_map(incoming) do
-    Map.merge(existing, incoming, fn
-      _key, old, new when is_number(old) and is_number(new) -> max(old, new)
-      _key, old, new when is_number(old) or is_nil(new) -> old
-      _key, _old, new -> new
-    end)
   end
 
   defp merge_value(:cache_write_tokens_by_ttl, existing, _incoming) when is_map(existing),

@@ -66,6 +66,34 @@ defmodule ReqLLM.UsageMergeTest do
     end
   end
 
+  describe "merge/2 Anthropic cache_creation groups" do
+    test "merges the groups per TTL instead of replacing them" do
+      existing = %{
+        cache_creation: %{"ephemeral_5m_input_tokens" => 0, "ephemeral_1h_input_tokens" => 1}
+      }
+
+      malformed = %{
+        cache_creation: %{"ephemeral_5m_input_tokens" => 0, "ephemeral_1h_input_tokens" => "x"}
+      }
+
+      partial = %{cache_creation: %{"ephemeral_5m_input_tokens" => 2}}
+
+      expected_existing = %{"ephemeral_5m_input_tokens" => 0, "ephemeral_1h_input_tokens" => 1}
+      assert Usage.merge(existing, malformed).cache_creation == expected_existing
+
+      assert Usage.merge(existing, partial).cache_creation == %{
+               "ephemeral_5m_input_tokens" => 2,
+               "ephemeral_1h_input_tokens" => 1
+             }
+    end
+
+    test "still takes a normalized count over raw groups" do
+      existing = %{cache_creation: %{"ephemeral_5m_input_tokens" => 3}}
+
+      assert Usage.merge(existing, %{cache_creation: 3}).cache_creation == 3
+    end
+  end
+
   describe "zero/1" do
     test "returns the zero usage map for non-map input" do
       zero = Usage.zero(nil)
