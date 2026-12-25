@@ -18,7 +18,7 @@ defmodule ReqLLM.Providers.UberLLM do
 
       ReqLLM.generate_text("uberllm:deepseek/deepseek-v4.1-flash", "Hello!")
 
-      ReqLLM.stream_text("uberllm:anthropic/claude-sonnet-5", "Tell me a story",
+      ReqLLM.stream_text("uberllm:google/gemini-3.7-flash", "Tell me a story",
         max_tokens: 512
       )
   """
