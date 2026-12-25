@@ -28,6 +28,8 @@ defmodule ReqLLM.OCR do
   - `pages` — list of `%{index: integer, markdown: String.t(), images: [map()]}`
   """
 
+  require Logger
+
   alias LLMDB.Model
   alias ReqLLM.RequestPlan
   alias ReqLLM.Runtime
@@ -159,6 +161,7 @@ defmodule ReqLLM.OCR do
   Process a file at the given path through an OCR model.
 
   Reads the file, detects document type from extension, and delegates to `ocr/3`.
+  A file that cannot be read returns `{:error, %ReqLLM.Error.Invalid.Parameter{}}`.
 
   ## Examples
 
@@ -184,12 +187,23 @@ defmodule ReqLLM.OCR do
         ocr(model_spec, binary, Keyword.put_new(opts, :document_type, doc_type))
 
       {:error, reason} ->
-        {:error, "Cannot read #{path}: #{reason}"}
+        Logger.warning(
+          "ReqLLM.ocr_file/3 cannot read #{inspect(path)} (#{reason}). It now returns " <>
+            "{:error, %ReqLLM.Error.Invalid.Parameter{}} instead of a string error, and " <>
+            "ocr_file!/3 raises that error instead of RuntimeError."
+        )
+
+        {:error,
+         ReqLLM.Error.Invalid.Parameter.exception(
+           parameter: "path: could not read file #{path} (#{reason})"
+         )}
     end
   end
 
   @doc """
   Process a file through an OCR model. Raises on error.
+
+  A file that cannot be read raises `ReqLLM.Error.Invalid.Parameter`.
   """
   @spec ocr_file!(String.t() | struct(), String.t(), keyword()) :: ocr_result()
   def ocr_file!(model_spec, path, opts \\ []) do
