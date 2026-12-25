@@ -44,7 +44,7 @@ defmodule ReqLLM.StreamServer.Metadata do
     |> Map.put(:error, reason)
   end
 
-  @spec maybe_emit_stream_stop(ReqLLM.StreamServer.t(), atom() | String.t()) ::
+  @spec maybe_emit_stream_stop(ReqLLM.StreamServer.t(), atom()) ::
           ReqLLM.StreamServer.t()
   def maybe_emit_stream_stop(%{telemetry: nil} = state, _finish_reason), do: state
 
@@ -59,7 +59,7 @@ defmodule ReqLLM.StreamServer.Metadata do
       ReqLLM.Telemetry.stop_request(
         telemetry,
         state.metadata,
-        finish_reason: normalize_telemetry_stream_finish_reason(finish_reason),
+        finish_reason: finish_reason,
         http_status: state.http_status,
         usage: usage,
         builtin_tool_timing: state.builtin_tool_timing,
@@ -90,21 +90,7 @@ defmodule ReqLLM.StreamServer.Metadata do
 
   defp maybe_put_request_id(meta, telemetry), do: Map.put(meta, :request_id, telemetry.request_id)
 
-  defp normalize_public_stream_finish_reason(%{finish_reason: "stop"} = meta),
-    do: %{meta | finish_reason: :stop}
-
-  defp normalize_public_stream_finish_reason(%{finish_reason: "length"} = meta),
-    do: %{meta | finish_reason: :length}
-
-  defp normalize_public_stream_finish_reason(%{finish_reason: "cancelled"} = meta),
-    do: %{meta | finish_reason: :cancelled}
-
-  defp normalize_public_stream_finish_reason(%{finish_reason: "incomplete"} = meta),
-    do: %{meta | finish_reason: :incomplete}
-
-  defp normalize_public_stream_finish_reason(meta), do: meta
-
-  @telemetry_finish_reasons %{
+  @finish_reasons %{
     "stop" => :stop,
     "completed" => :stop,
     "end_turn" => :stop,
@@ -116,11 +102,25 @@ defmodule ReqLLM.StreamServer.Metadata do
     "content_filter" => :content_filter,
     "error" => :error,
     "cancelled" => :cancelled,
-    "incomplete" => :incomplete
+    "incomplete" => :incomplete,
+    "unknown" => :unknown
   }
 
-  defp normalize_telemetry_stream_finish_reason(finish_reason) when is_binary(finish_reason),
-    do: Map.get(@telemetry_finish_reasons, finish_reason, :unknown)
+  @canonical_finish_reasons @finish_reasons |> Map.values() |> Enum.uniq()
 
-  defp normalize_telemetry_stream_finish_reason(finish_reason), do: finish_reason
+  defp normalize_public_stream_finish_reason(%{finish_reason: reason} = meta)
+       when not is_nil(reason),
+       do: %{meta | finish_reason: normalize_finish_reason(reason)}
+
+  defp normalize_public_stream_finish_reason(meta), do: meta
+
+  defp normalize_finish_reason(reason) when reason in @canonical_finish_reasons, do: reason
+
+  defp normalize_finish_reason(reason) when is_atom(reason),
+    do: Map.get(@finish_reasons, Atom.to_string(reason), :unknown)
+
+  defp normalize_finish_reason(reason) when is_binary(reason),
+    do: Map.get(@finish_reasons, reason, :unknown)
+
+  defp normalize_finish_reason(_reason), do: :unknown
 end
