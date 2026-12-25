@@ -103,7 +103,10 @@ defmodule ReqLLM.JSON do
   end
 
   defp remove_trailing_commas(json) do
-    Regex.replace(~r/,\s*([}\]])/, json, "\\1")
+    Regex.replace(~r/"(?:[^"\\]|\\.)*"|,\s*([}\]])/s, json, fn
+      match, "" -> match
+      _match, closing -> closing
+    end)
   end
 
   defp close_unbalanced_delimiters(json) do
