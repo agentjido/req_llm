@@ -466,6 +466,20 @@ defmodule ReqLLM.EvaluationTest do
     end
   end
 
+  test "rejects TypeSafe context text that is not valid UTF-8 before HTTP" do
+    for role <- [:user, :system, :assistant] do
+      context = ReqLLM.Context.new([ReqLLM.Context.text(role, <<255>>)])
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               ReqLLM.evaluate("typesafe:jev-1.13.0", context, @questions,
+                 api_key: "test-key",
+                 req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               )
+
+      assert message =~ "valid UTF-8"
+    end
+  end
+
   test "rejects context state for evaluators that take only text or JSON before HTTP" do
     context = ReqLLM.Context.new([ReqLLM.Context.user("Please refund me")])
 

@@ -205,9 +205,11 @@ defmodule ReqLLM.Providers.TypeSafe do
   defp compile_message(_message, _assets),
     do: invalid("TypeSafe context messages must be ReqLLM.Message structs")
 
-  defp compile_content_part(_role, %ContentPart{type: :text, text: text}, assets)
-       when is_binary(text),
-       do: {:ok, text, assets}
+  defp compile_content_part(_role, %ContentPart{type: :text, text: text}, assets) do
+    if is_binary(text) and String.valid?(text),
+      do: {:ok, text, assets},
+      else: invalid("TypeSafe message text must be valid UTF-8")
+  end
 
   defp compile_content_part(
          :user,
