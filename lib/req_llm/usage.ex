@@ -237,7 +237,7 @@ defmodule ReqLLM.Usage do
        when is_map(existing) and is_map(incoming) do
     Map.merge(existing, incoming, fn
       _key, old, new when is_number(old) and is_number(new) -> max(old, new)
-      _key, old, nil -> old
+      _key, old, new when is_number(old) or is_nil(new) -> old
       _key, _old, new -> new
     end)
   end

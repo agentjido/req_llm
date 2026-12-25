@@ -37,6 +37,17 @@ defmodule ReqLLM.UsageMergeTest do
              }
     end
 
+    test "keeps the valid count per TTL when the other side is malformed" do
+      existing = %{cache_write_tokens_by_ttl: %{"1d" => 1, "5m" => "bad", "1h" => "old"}}
+      incoming = %{cache_write_tokens_by_ttl: %{"1d" => "x", "5m" => 3, "1h" => nil}}
+
+      assert Usage.merge(existing, incoming).cache_write_tokens_by_ttl == %{
+               "1d" => 1,
+               "5m" => 3,
+               "1h" => "old"
+             }
+    end
+
     test "keeps the existing groups when the incoming value is nil" do
       existing = %{cache_write_tokens_by_ttl: %{"5m" => 10}}
 
