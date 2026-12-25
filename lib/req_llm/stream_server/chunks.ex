@@ -69,8 +69,9 @@ defmodule ReqLLM.StreamServer.Chunks do
   @spec enqueue_chunks([StreamChunk.t()], ReqLLM.StreamServer.t()) :: ReqLLM.StreamServer.t()
   def enqueue_chunks(chunks, state) do
     {new_queue, updated_metadata, new_obj_acc, telemetry, message_acc, builtin_timing} =
-      Enum.reduce(
-        chunks,
+      chunks
+      |> Enum.reject(&progress_only_chunk?/1)
+      |> Enum.reduce(
         {state.queue, state.metadata, state.object_acc, state.telemetry, state.message_acc,
          state.builtin_tool_timing},
         fn chunk, {queue, metadata, obj_acc, telemetry, msg_acc, timing} ->
@@ -172,6 +173,13 @@ defmodule ReqLLM.StreamServer.Chunks do
         builtin_tool_timing: builtin_timing
     }
   end
+
+  # A provider's sign of life that carries nothing. The idle and metadata-waiter
+  # timers are given every chunk, so it resets them; it goes no further.
+  defp progress_only_chunk?(%StreamChunk{type: :meta, metadata: %{progress_only?: true}}),
+    do: true
+
+  defp progress_only_chunk?(_chunk), do: false
 
   # The start of a server-side builtin tool call (e.g. a web search) stays
   # visible to stream consumers as `builtin_tool_started: %{id, name, index}`

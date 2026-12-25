@@ -126,6 +126,36 @@ defmodule ReqLLM.Providers.Anthropic.StreamEventDecodingTest do
     end
   end
 
+  describe "decode_stream_event/3 empty thinking deltas" do
+    test "answer a chunk that only says the model is still thinking", %{model: model} do
+      {_chunks, state} =
+        decode(model, [start(0, %{"type" => "thinking", "thinking" => ""})])
+
+      for key <- ["thinking", "text"] do
+        data = delta(0, %{"type" => "thinking_delta", key => ""})
+
+        assert {[%StreamChunk{type: :meta, metadata: %{progress_only?: true}}], _state} =
+                 Anthropic.decode_stream_event(event(data), model, state)
+      end
+    end
+
+    test "answer the same after a server tool, where the block is kept raw", %{model: model} do
+      result = %{
+        "type" => "web_search_tool_result",
+        "tool_use_id" => "srvtoolu_1",
+        "content" => []
+      }
+
+      {_chunks, state} =
+        decode(model, [start(0, result), start(1, %{"type" => "thinking", "thinking" => ""})])
+
+      data = delta(1, %{"type" => "thinking_delta", "thinking" => ""})
+
+      assert {[%StreamChunk{type: :meta, metadata: %{progress_only?: true}}], _state} =
+               Anthropic.decode_stream_event(event(data), model, state)
+    end
+  end
+
   describe "decode_stream_event/3 content block replay" do
     test "blocks that do not start at index 0 are not replayed", %{model: model} do
       events = [

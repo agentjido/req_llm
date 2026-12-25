@@ -522,9 +522,11 @@ defmodule ReqLLM do
 
   Use `total_timeout: ...` for a whole-call deadline that includes retries and
   `stream_idle_timeout: ...` to fail a stream that stops making semantic
-  progress. Existing `receive_timeout` behavior remains the provider-transport
-  inactivity control. See the configuration guide for precedence and terminal
-  error semantics.
+  progress. An empty `thinking_delta` in Anthropic's Messages format, which
+  Claude sends while it thinks with no words to show, counts as progress; a
+  ping does not. Existing `receive_timeout` behavior remains the
+  provider-transport inactivity control. See the configuration guide for
+  precedence and terminal error semantics.
 
   """
   defdelegate stream_text(model_spec, messages, opts \\ []), to: Generation

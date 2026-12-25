@@ -19,6 +19,11 @@ defmodule ReqLLM.ToolCallJSONRepairTest do
       assert args_map(~s([{"a":1},{"b":[2)) == [%{"a" => 1}, %{"b" => [2]}]
     end
 
+    test "keeps every element of a truncated payload with earlier closed containers" do
+      assert args_map(~s([{"a":[1]},{"b":[2)) == [%{"a" => [1]}, %{"b" => [2]}]
+      assert args_map(~s({"a":{"b":1},"c":2)) == %{"a" => %{"b" => 1}, "c" => 2}
+    end
+
     test "keeps commas and closing delimiters inside string values" do
       assert args_map(~s({"note":"a, }","n":1,})) == %{"note" => "a, }", "n" => 1}
     end
