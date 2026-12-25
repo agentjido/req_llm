@@ -447,17 +447,17 @@ defmodule ReqLLM.Schema do
 
         # Handle :in type for enums and ranges
         {:in, choices} when is_list(choices) ->
-          %{"type" => "string", "enum" => choices}
+          enum_schema(choices)
 
         {:in, first..last//_step} ->
           %{"type" => "integer", "minimum" => first, "maximum" => last}
 
         {:in, %MapSet{} = choices} ->
-          %{"type" => "string", "enum" => MapSet.to_list(choices)}
+          enum_schema(MapSet.to_list(choices))
 
         {:in, choices} when is_struct(choices) ->
           try do
-            %{"type" => "string", "enum" => Enum.to_list(choices)}
+            enum_schema(Enum.to_list(choices))
           rescue
             _ -> %{"type" => "string"}
           end
@@ -476,6 +476,19 @@ defmodule ReqLLM.Schema do
       doc -> Map.put(base_schema, "description", doc)
     end
   end
+
+  defp enum_schema(choices), do: %{"type" => enum_type(choices), "enum" => choices}
+
+  defp enum_type([_ | _] = choices) do
+    cond do
+      Enum.all?(choices, &is_integer/1) -> "integer"
+      Enum.all?(choices, &is_number/1) -> "number"
+      Enum.all?(choices, &is_boolean/1) -> "boolean"
+      true -> "string"
+    end
+  end
+
+  defp enum_type(_choices), do: "string"
 
   defp build_or_schema(subtypes) do
     nullable? = Enum.any?(subtypes, &is_nil/1)

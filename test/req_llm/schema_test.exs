@@ -266,6 +266,17 @@ defmodule ReqLLM.SchemaTest do
       assert result == %{"type" => "string", "enum" => ["small", "medium", "large"]}
     end
 
+    test "converts :in type with non-string choices to a matching type" do
+      assert Schema.nimble_type_to_json_schema({:in, [1, 2, 3]}, []) ==
+               %{"type" => "integer", "enum" => [1, 2, 3]}
+
+      assert Schema.nimble_type_to_json_schema({:in, [0.5, 1]}, []) ==
+               %{"type" => "number", "enum" => [0.5, 1]}
+
+      assert Schema.nimble_type_to_json_schema({:in, [true, false]}, []) ==
+               %{"type" => "boolean", "enum" => [true, false]}
+    end
+
     test "converts :in type with range choices" do
       result = Schema.nimble_type_to_json_schema({:in, 1..10}, [])
       assert result == %{"type" => "integer", "minimum" => 1, "maximum" => 10}
