@@ -484,10 +484,10 @@ defmodule ReqLLMTest do
         end
       end
 
-      assert {:error, "Cannot read " <> _} =
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
                ReqLLM.ocr_file("mistral:mistral-ocr-latest", missing <> ".pdf")
 
-      assert_raise RuntimeError, ~r/OCR failed: .*Cannot read/, fn ->
+      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/could not read file .*enoent/, fn ->
         ReqLLM.ocr_file!("mistral:mistral-ocr-latest", missing <> ".pdf")
       end
     end
