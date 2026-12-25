@@ -576,6 +576,29 @@ defmodule ReqLLM.EvaluationTest do
              )
   end
 
+  test "rejects context state with invalid UTF-8 before a request" do
+    alias ReqLLM.Message.ContentPart
+
+    parts = [
+      ContentPart.text(<<255>>),
+      ContentPart.image_url("https://example.com/" <> <<255>> <> ".png"),
+      ContentPart.image("png-bytes", "image/" <> <<255>>),
+      %ContentPart{type: :file, file_id: <<255>>, media_type: "application/pdf"}
+    ]
+
+    for spec <- ["openai:gpt-6-luna", "google:gemini-decision-1"], part <- parts do
+      context = ReqLLM.Context.new([ReqLLM.Context.user([ContentPart.text("Page 1:"), part])])
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               ReqLLM.evaluate(spec, context, @questions,
+                 api_key: "test-key",
+                 req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               )
+
+      assert message =~ "valid UTF-8"
+    end
+  end
+
   test "rejects invalid state and questions before a request" do
     assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
              ReqLLM.evaluate("typesafe:jev-latest", 123, @questions, api_key: "test-key")

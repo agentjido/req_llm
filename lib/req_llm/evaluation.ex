@@ -277,10 +277,28 @@ defmodule ReqLLM.Evaluation do
     )
   end
 
+  defp validate_state(%ReqLLM.Context{messages: messages}) when is_list(messages) do
+    parts = for %{content: content} when is_list(content) <- messages, part <- content, do: part
+
+    if Enum.all?(parts, &encodable_part?/1),
+      do: :ok,
+      else:
+        {:error,
+         invalid_parameter("context text, URLs, file IDs, and media types must be valid UTF-8")}
+  end
+
   defp validate_state(state) when is_binary(state) or is_map(state) or is_list(state), do: :ok
 
   defp validate_state(_),
     do: {:error, invalid_parameter("state must be text, JSON data, or a ReqLLM.Context")}
+
+  defp encodable_part?(%ReqLLM.Message.ContentPart{} = part) do
+    [part.text, part.url, part.file_id, part.media_type]
+    |> Enum.filter(&is_binary/1)
+    |> Enum.all?(&String.valid?/1)
+  end
+
+  defp encodable_part?(_part), do: true
 
   defp json_input(%ReqLLM.Context{}, questions), do: %{questions: questions}
   defp json_input(state, questions), do: %{state: state, questions: questions}
