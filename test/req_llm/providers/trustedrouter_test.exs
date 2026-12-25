@@ -38,6 +38,24 @@ defmodule ReqLLM.Providers.TrustedRouterTest do
     refute Map.has_key?(body, "max_completion_tokens")
   end
 
+  test "sends the ReqLLM app title on chat and streaming requests" do
+    assert {:ok, request} =
+             TrustedRouter.prepare_request(:chat, trustedrouter_model(), "Hello", [])
+
+    assert Req.Request.get_header(request, "x-title") == ["ReqLLM"]
+
+    assert {:ok, stream} =
+             TrustedRouter.attach_stream(
+               trustedrouter_model(),
+               context_fixture(),
+               [api_key: "test-key"],
+               :finch
+             )
+
+    assert {"x-title", "ReqLLM"} in stream.headers
+    assert {"Authorization", "Bearer test-key"} in stream.headers
+  end
+
   test "prepares object requests with a structured-output tool" do
     assert {:ok, schema} = ReqLLM.Schema.compile(answer: [type: :string, required: true])
 
