@@ -19,6 +19,10 @@ defmodule ReqLLM.ToolCallJSONRepairTest do
       assert args_map(~s([{"a":1},{"b":[2)) == [%{"a" => 1}, %{"b" => [2]}]
     end
 
+    test "keeps commas and closing delimiters inside string values" do
+      assert args_map(~s({"note":"a, }","n":1,})) == %{"note" => "a, }", "n" => 1}
+    end
+
     test "extracts an array payload surrounded by prose" do
       assert args_map(~s(Result: [1, 2, 3] as requested)) == [1, 2, 3]
     end
