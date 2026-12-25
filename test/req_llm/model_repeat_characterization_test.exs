@@ -606,11 +606,14 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
   end
 
   describe "invalid inputs" do
-    test "unparseable and unknown-provider strings return bare atoms" do
+    test "unparseable strings return bare atoms and unknown providers return a provider error" do
       assert ReqLLM.model("") == {:error, :invalid_format}
       assert ReqLLM.model("no-colon") == {:error, :invalid_format}
-      assert ReqLLM.model("not_a_provider:model") == {:error, :unknown_provider}
-      assert ReqLLM.model("azure-openai:model") == {:error, :unknown_provider}
+
+      for spec <- ["not_a_provider:model", "model@not_a_provider", "azure-openai:model"] do
+        assert {:error, %ReqLLM.Error.Invalid.Provider{} = error} = ReqLLM.model(spec)
+        assert Exception.message(error) == "Unknown provider in model specification"
+      end
     end
 
     test "structs without a provider return Zoi errors" do

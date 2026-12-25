@@ -16,6 +16,8 @@ defmodule ReqLLM.ModelResolution do
   # callback resolves its input. A caller may skip a resolution only when it holds a
   # model with this provenance and the skipped resolution returns its input unchanged.
 
+  require Logger
+
   @inline_model_example "%{provider: :openai, id: \"gpt-4o\"}"
   @inline_model_fields LLMDB.Model.__struct__(provider: :openai, id: "__inline__")
                        |> Map.from_struct()
@@ -94,6 +96,7 @@ defmodule ReqLLM.ModelResolution do
         spec
         |> resolve_string_model_fallback(error)
         |> normalize_model_result()
+        |> unknown_provider_error(spec)
     end
   end
 
@@ -381,6 +384,19 @@ defmodule ReqLLM.ModelResolution do
   end
 
   defp resolve_string_model_fallback(_spec, original_error), do: original_error
+
+  defp unknown_provider_error({:error, :unknown_provider}, spec) do
+    Logger.warning(
+      "Unknown provider in model specification #{inspect(spec)}. ReqLLM now returns " <>
+        "{:error, %ReqLLM.Error.Invalid.Provider{}} for it instead of {:error, :unknown_provider}; " <>
+        "update code that matches the bare atom."
+    )
+
+    {:error,
+     ReqLLM.Error.Invalid.Provider.exception(message: "Unknown provider in model specification")}
+  end
+
+  defp unknown_provider_error(result, _spec), do: result
 
   defp resolve_provider_model_fallback(:openai_codex, model_id, _original_error) do
     case LLMDB.model(:openai, model_id) do

@@ -121,7 +121,8 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "rejects unsupported providers" do
-      assert {:error, :unknown_provider} = Embedding.validate_model("unsupported:model")
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               Embedding.validate_model("unsupported:model")
     end
 
     test "handles various model input formats" do
@@ -163,7 +164,8 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "rejects unsupported providers" do
-      assert {:error, :unknown_provider} = Embedding.embed("unsupported:model", "Hello")
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               Embedding.embed("unsupported:model", "Hello")
     end
 
     test "enforces the total timeout for non-generation model calls" do

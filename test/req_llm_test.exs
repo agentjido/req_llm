@@ -383,30 +383,58 @@ defmodule ReqLLMTest do
 
   describe "top-level delegated APIs" do
     test "delegate wrappers return provider errors without additional setup" do
-      assert {:error, :unknown_provider} = ReqLLM.generate_text("invalid:model", "Hello")
-      assert {:error, :unknown_provider} = ReqLLM.stream_text("invalid:model", "Hello")
-      assert {:error, :unknown_provider} = ReqLLM.generate_object("invalid:model", "Hello", [])
-      assert {:error, :unknown_provider} = ReqLLM.stream_object("invalid:model", "Hello", [])
-      assert {:error, :unknown_provider} = ReqLLM.embed("invalid:model", "Hello")
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               ReqLLM.generate_text("invalid:model", "Hello")
 
-      assert {:error, :unknown_provider} =
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               ReqLLM.stream_text("invalid:model", "Hello")
+
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               ReqLLM.generate_object("invalid:model", "Hello", [])
+
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               ReqLLM.stream_object("invalid:model", "Hello", [])
+
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} = ReqLLM.embed("invalid:model", "Hello")
+
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
                ReqLLM.rerank("invalid:model", query: "x", documents: ["Doc"])
 
-      assert {:error, :unknown_provider} =
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
                ReqLLM.transcribe("invalid:model", {:binary, <<0, 1, 2>>, "audio/mpeg"})
 
-      assert {:error, :unknown_provider} = ReqLLM.speak("invalid:model", "Hello")
-      assert {:error, :unknown_provider} = ReqLLM.generate_image("invalid:model", "Hello")
-      assert {:error, :unknown_provider} = ReqLLM.ocr("invalid:model", <<0, 1, 2>>)
-      assert {:error, :unknown_provider} = ReqLLM.generate_video("invalid:model", prompt: "x")
-      assert {:error, :unknown_provider} = ReqLLM.query_video("invalid:model", "task-1")
-      assert {:error, :unknown_provider} = ReqLLM.wait_video("invalid:model", "task-1")
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} = ReqLLM.speak("invalid:model", "Hello")
+
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               ReqLLM.generate_image("invalid:model", "Hello")
+
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} = ReqLLM.ocr("invalid:model", <<0, 1, 2>>)
+
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               ReqLLM.generate_video("invalid:model", prompt: "x")
+
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               ReqLLM.query_video("invalid:model", "task-1")
+
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               ReqLLM.wait_video("invalid:model", "task-1")
+    end
+
+    test "warns that an unknown provider no longer returns the bare atom" do
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+                   ReqLLM.generate_text("invalid:model", "Hello")
+        end)
+
+      assert log =~ ~s(Unknown provider in model specification "invalid:model")
+      assert log =~ "instead of {:error, :unknown_provider}"
     end
 
     test "raising APIs report an unknown model provider before making any request" do
       spec = "nonexistent_provider:model-x"
       audio = {:binary, <<0, 1, 2>>, "audio/mpeg"}
-      assert {:error, :unknown_provider} = ReqLLM.model(spec)
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} = ReqLLM.model(spec)
 
       for call <- [
             fn -> ReqLLM.model!(spec) end,
