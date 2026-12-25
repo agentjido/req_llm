@@ -323,7 +323,7 @@ defmodule ReqLLM.Providers.Anthropic.Response do
     chunks =
       case delta do
         %{"type" => "thinking_delta"} ->
-          raw_thinking_stream_chunks(delta["thinking"] || delta["text"])
+          raw_thinking_delta_chunks(delta["thinking"] || delta["text"])
 
         _ ->
           []
@@ -334,14 +334,12 @@ defmodule ReqLLM.Providers.Anthropic.Response do
 
   defp decode_content_block_delta(%{"type" => "thinking_delta", "thinking" => text}, index, state)
        when is_binary(text) do
-    chunks = if text == "", do: [], else: [ReqLLM.StreamChunk.thinking(text, thinking_metadata())]
-    {chunks, append_thinking_text(state, index, text)}
+    {thinking_delta_chunks(text), append_thinking_text(state, index, text)}
   end
 
   defp decode_content_block_delta(%{"type" => "thinking_delta", "text" => text}, index, state)
        when is_binary(text) do
-    chunks = if text == "", do: [], else: [ReqLLM.StreamChunk.thinking(text, thinking_metadata())]
-    {chunks, append_thinking_text(state, index, text)}
+    {thinking_delta_chunks(text), append_thinking_text(state, index, text)}
   end
 
   defp decode_content_block_delta(
@@ -717,6 +715,17 @@ defmodule ReqLLM.Providers.Anthropic.Response do
     do: Map.put(block, "signature", signature)
 
   defp merge_thinking_delta(block, _delta), do: block
+
+  # Claude sends empty thinking deltas while it thinks with no words to show.
+  defp progress_only_chunk, do: ReqLLM.StreamChunk.meta(%{progress_only?: true})
+
+  defp thinking_delta_chunks(""), do: [progress_only_chunk()]
+
+  defp thinking_delta_chunks(text),
+    do: [ReqLLM.StreamChunk.thinking(text, thinking_metadata())]
+
+  defp raw_thinking_delta_chunks(""), do: [progress_only_chunk()]
+  defp raw_thinking_delta_chunks(text), do: raw_thinking_stream_chunks(text)
 
   defp raw_thinking_stream_chunks(text, block \\ %{})
 
