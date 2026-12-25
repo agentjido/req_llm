@@ -383,7 +383,8 @@ defmodule ReqLLM.GenerationTest do
     end
 
     test "returns error for invalid model spec" do
-      assert {:error, :unknown_provider} = Generation.generate_text("invalid:model", "Hello")
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               Generation.generate_text("invalid:model", "Hello")
     end
 
     test "returns error for invalid role in message list" do
@@ -521,7 +522,8 @@ defmodule ReqLLM.GenerationTest do
 
   describe "stream_text/3 error cases" do
     test "returns error for invalid model spec" do
-      assert {:error, :unknown_provider} = Generation.stream_text("invalid:model", "Hello")
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
+               Generation.stream_text("invalid:model", "Hello")
     end
   end
 
@@ -606,7 +608,7 @@ defmodule ReqLLM.GenerationTest do
 
   describe "generate_object/4 basic errors and bang helpers" do
     test "returns an error for invalid model specs" do
-      assert {:error, :unknown_provider} =
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
                Generation.generate_object("invalid:model", "Return a person", [])
     end
 
@@ -873,7 +875,7 @@ defmodule ReqLLM.GenerationTest do
     end
 
     test "returns an error for invalid model specs" do
-      assert {:error, :unknown_provider} =
+      assert {:error, %ReqLLM.Error.Invalid.Provider{}} =
                Generation.stream_object("invalid:model", "Hello", [])
     end
   end

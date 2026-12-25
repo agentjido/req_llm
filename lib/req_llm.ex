@@ -293,6 +293,12 @@ defmodule ReqLLM do
       ReqLLM.model!({:anthropic, id: "claude-3-sonnet"})
       #=> %LLMDB.Model{provider: :anthropic, model: "claude-3-sonnet"}
 
+      ReqLLM.model("not_a_provider:some-model")
+      #=> {:error, %ReqLLM.Error.Invalid.Provider{}}
+
+  An unknown provider returns `{:error, %ReqLLM.Error.Invalid.Provider{}}` from
+  `model/1` and from every facade function that takes a model, for every spec form.
+
   """
   @spec model(static_model_input()) :: {:ok, LLMDB.Model.t()} | {:error, term()}
   def model(model_spec), do: ReqLLM.ModelResolution.resolve(model_spec)
