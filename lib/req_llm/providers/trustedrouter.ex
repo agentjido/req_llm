@@ -12,9 +12,7 @@ defmodule ReqLLM.Providers.TrustedRouter do
 
       TRUSTEDROUTER_API_KEY=your-trustedrouter-api-key
 
-  Create a key at https://trustedrouter.com/console/api-keys?utm_source=reqllm.
-
-  Requests carry a fixed `X-Title: ReqLLM` header so TrustedRouter can tell which app they come from.
+  Create a key at https://trustedrouter.com/console/api-keys.
 
   ## Examples
 
@@ -34,7 +32,6 @@ defmodule ReqLLM.Providers.TrustedRouter do
 
   @provider_schema []
   @supported_operations [:chat, :object]
-  @app_title "ReqLLM"
 
   @impl ReqLLM.Provider
   def prepare_request(operation, model_spec, input, opts)
@@ -44,25 +41,6 @@ defmodule ReqLLM.Providers.TrustedRouter do
 
   def prepare_request(operation, _model_spec, _input, _opts) do
     unsupported_operation(operation)
-  end
-
-  @impl ReqLLM.Provider
-  def attach(request, model, opts) do
-    request
-    |> Req.Request.put_new_header("x-title", @app_title)
-    |> then(&Defaults.default_attach(__MODULE__, &1, model, opts))
-  end
-
-  @doc false
-  def streaming_http(_model, api_key, _opts) do
-    %{
-      path: "/chat/completions",
-      headers: [
-        {"Authorization", "Bearer " <> api_key},
-        {"Content-Type", "application/json"},
-        {"x-title", @app_title}
-      ]
-    }
   end
 
   defp unsupported_operation(operation) do
