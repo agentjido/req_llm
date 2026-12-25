@@ -275,7 +275,7 @@ defmodule ReqLLM.StreamServer.StreamingTest do
       assert metadata.finish_reason == :incomplete
     end
 
-    test "preserves provider-supplied finish_reason" do
+    test "converts a provider-supplied finish_reason to its canonical atom" do
       server = start_server()
 
       sse_data = ~s(data: {"choices": [{"delta": {"content": "hi"}}]}\n\n)
@@ -287,7 +287,7 @@ defmodule ReqLLM.StreamServer.StreamingTest do
       StreamServer.http_event(server, :done)
 
       assert {:ok, metadata} = StreamServer.await_metadata(server, 500)
-      assert metadata.finish_reason == "tool_use"
+      assert metadata.finish_reason == :tool_calls
     end
   end
 

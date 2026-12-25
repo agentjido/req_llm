@@ -636,7 +636,7 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
     StreamServer.cancel(server)
   end
 
-  test "preserves public stream finish reasons while telemetry canonicalizes them" do
+  test "reports the same canonical finish reason in public metadata and telemetry" do
     model = reasoning_model()
     server = start_server(provider_mod: ReqLLM.StreamServer.TelemetryProvider, model: model)
     _task = mock_http_task(server)
@@ -661,7 +661,7 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
     StreamServer.http_event(server, :done)
 
     assert {:ok, metadata} = StreamServer.await_metadata(server, 500)
-    assert metadata.finish_reason == "tool_use"
+    assert metadata.finish_reason == :tool_calls
 
     assert_receive {:telemetry_event, [:req_llm, :request, :start], _, _}
     assert_receive {:telemetry_event, [:req_llm, :reasoning, :start], _, _}
@@ -674,7 +674,7 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
     StreamServer.cancel(server)
   end
 
-  test "canonicalizes every provider finish reason string on the telemetry stop event" do
+  test "canonicalizes every provider finish reason string in metadata and on the telemetry stop event" do
     expected = %{
       "length" => :length,
       "tool_calls" => :tool_calls,
@@ -714,7 +714,7 @@ defmodule ReqLLM.StreamServer.TelemetryTest do
       )
 
       StreamServer.http_event(server, :done)
-      assert {:ok, _metadata} = StreamServer.await_metadata(server, 500)
+      assert {:ok, %{finish_reason: ^canonical}} = StreamServer.await_metadata(server, 500)
 
       assert_receive {:telemetry_event, [:req_llm, :request, :stop], _,
                       %{request_id: ^request_id} = stop_meta}
