@@ -253,6 +253,20 @@ defmodule ReqLLM.Providers.Google.DecisionsAPITest do
     end
   end
 
+  test "rejects invalid UTF-8 in media types from URL metadata before HTTP" do
+    for part <- [
+          ContentPart.image_url("https://example.com/photo", %{mime_type: "image/" <> <<255>>}),
+          ContentPart.video_url("https://example.com/clip", %{"mime_type" => "video/" <> <<255>>})
+        ] do
+      context = ReqLLM.Context.new([ReqLLM.Context.user([part])])
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: reason}} =
+               ReqLLM.evaluate(@model, context, @questions, no_http_options())
+
+      assert reason =~ "valid UTF-8"
+    end
+  end
+
   test "rejects v1 evaluation without sending a request" do
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: reason}} =
              ReqLLM.evaluate(
