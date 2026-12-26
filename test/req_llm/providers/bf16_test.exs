@@ -57,6 +57,7 @@ defmodule ReqLLM.Providers.BF16Test do
   test "sends chat and streaming requests with a bearer key" do
     assert {:ok, request} = BF16.prepare_request(:chat, bf16_model(), "Hello", [])
     assert request.options[:base_url] == "https://api.bf16.ai/v1"
+    assert Req.Request.get_header(request, "authorization") == ["Bearer test-key-12345"]
 
     assert {:ok, stream} =
              BF16.attach_stream(
@@ -69,6 +70,21 @@ defmodule ReqLLM.Providers.BF16Test do
     assert stream.host == "api.bf16.ai"
     assert stream.path == "/v1/chat/completions"
     assert {"Authorization", "Bearer test-key"} in stream.headers
+  end
+
+  test "returns a late provider error after the server has sent HTTP 200" do
+    body = %{"error" => %{"message" => "model unavailable", "type" => "server_error"}}
+
+    plug = fn conn ->
+      conn
+      |> Plug.Conn.put_resp_content_type("application/json")
+      |> Plug.Conn.send_resp(200, "  " <> Jason.encode!(body))
+    end
+
+    assert {:error, %ReqLLM.Error.API.Request{status: 200, response_body: ^body} = error} =
+             ReqLLM.generate_text(bf16_model(), "Hello", req_http_options: [plug: plug])
+
+    assert error.reason =~ "model unavailable"
   end
 
   test "prepares object requests with a structured-output tool" do

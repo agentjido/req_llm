@@ -47,6 +47,25 @@ defmodule ReqLLM.Providers.BF16 do
     unsupported_operation(operation)
   end
 
+  @impl ReqLLM.Provider
+  def decode_response({request, %Req.Response{status: 200} = response}) do
+    case ReqLLM.Provider.Utils.ensure_parsed_body(response.body) do
+      %{"error" => error} = body when is_map(error) or is_binary(error) ->
+        {request,
+         ReqLLM.Error.API.Response.exception(
+           reason: "BF16 API error",
+           status: response.status,
+           response_body: body,
+           headers: Map.take(response.headers, ["retry-after"])
+         )}
+
+      body ->
+        Defaults.default_decode_response({request, %{response | body: body}})
+    end
+  end
+
+  def decode_response(pair), do: Defaults.default_decode_response(pair)
+
   defp unsupported_operation(operation) do
     {:error,
      ReqLLM.Error.Invalid.Parameter.exception(
