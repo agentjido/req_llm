@@ -54,6 +54,7 @@ show the module's broad scope. The selected model can support fewer operations.
 | [Anthropic](https://llmcatalog.dev/?providers=anthropic) | `anthropic` | text | [Guide](guides/anthropic.md) |
 | Atlas Cloud | `atlascloud` | text | — |
 | [Azure OpenAI](https://llmcatalog.dev/?providers=azure) | `azure` | text, embedding, image | [Guide](guides/azure.md) |
+| [bf16.ai](https://bf16.ai/docs) | `bf16` | text | — |
 | [Cerebras](https://llmcatalog.dev/?providers=cerebras) | `cerebras` | text | [Guide](guides/cerebras.md) |
 | [Cheaper Inference](https://api.cheaperinference.com/docs) | `cheaperinference` | text | — |
 | [Cohere](https://llmcatalog.dev/?providers=cohere) | `cohere` | text, rerank | [Guide](guides/rerank.md) |
