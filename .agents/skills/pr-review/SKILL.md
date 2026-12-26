@@ -11,6 +11,8 @@ This skill is for review-only work. Prefer `gh pr checkout <number> --detach` so
 
 Analyze the quality of the code, the tests and the overall change. Check for merge conflicts with `main`, advise on fixes if a conflict exists.
 
+Read the Release preview job summary for the default squash message. If the merger plans different wording, run `.agents/release-impact --base origin/main --title "$title" --message-file "$body_file"` with the proposed squash subject and body. Report the difference from the base. The bump level alone never blocks a merge.
+
 Prioritize findings:
 
 1. Correctness bugs and behavior regressions
