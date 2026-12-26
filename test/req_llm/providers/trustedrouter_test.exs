@@ -72,13 +72,105 @@ defmodule ReqLLM.Providers.TrustedRouterTest do
     assert [%ReqLLM.Tool{name: "structured_output"}] = request.options[:tools]
   end
 
+  test "sends the privacy requirement on chat and streaming requests" do
+    opts = [api_key: "test-key", provider_options: [provider: %{min_privacy: "confidential"}]]
+    model = trustedrouter_model()
+    assert {:ok, request} = TrustedRouter.prepare_request(:chat, model, "Hello", opts)
+    assert {:ok, stream} = TrustedRouter.attach_stream(model, context_fixture(), opts, :finch)
+
+    for body <- [
+          ReqLLM.Test.Helpers.json_body(TrustedRouter.encode_body(request)),
+          Jason.decode!(stream.body)
+        ] do
+      assert body["provider"] == %{"min_privacy" => "confidential"}
+    end
+  end
+
+  test "encodes a batch of embedding inputs" do
+    assert {:ok, request} =
+             TrustedRouter.prepare_request(:embedding, trustedrouter_model(), ["a", "b"], [])
+
+    assert request.url.path == "/embeddings"
+    assert TrustedRouter.build_body(request).input == ["a", "b"]
+  end
+
+  test "builds speech and multipart transcription requests" do
+    assert {:ok, speech} =
+             TrustedRouter.prepare_request(:speech, trustedrouter_model(), "Hello", voice: "eve")
+
+    assert speech.url.path == "/audio/speech"
+
+    assert %{"voice" => "eve", "input" => "Hello", "response_format" => "mp3"} =
+             Jason.decode!(speech.body)
+
+    assert {:ok, transcription} =
+             TrustedRouter.prepare_request(:transcription, trustedrouter_model(), "audio",
+               media_type: "audio/wav",
+               provider_options: [provider: %{min_privacy: "confidential"}]
+             )
+
+    assert transcription.url.path == "/audio/transcriptions"
+
+    fields = transcription.options.form_multipart
+    assert fields[:response_format] == "json"
+    assert Jason.decode!(fields[:provider]) == %{"min_privacy" => "confidential"}
+
+    assert {"audio", [filename: "audio.wav", content_type: "audio/wav"]} =
+             transcription.options.form_multipart[:file]
+  end
+
+  test "reranks documents and retains the result indices and usage" do
+    input = %{query: "capital", documents: ["Paris", "France"]}
+    opts = [top_n: 1, provider_options: [return_documents: false]]
+
+    assert {:ok, request} =
+             TrustedRouter.prepare_request(:rerank, trustedrouter_model(), input, opts)
+
+    assert request.url.path == "/rerank"
+
+    assert TrustedRouter.build_body(request) ==
+             Map.merge(input, %{
+               model: trustedrouter_model().id,
+               top_n: 1,
+               return_documents: false
+             })
+
+    body = %{
+      "results" => [%{"index" => 0, "relevance_score" => 0.9}],
+      "usage" => %{"total_tokens" => 8}
+    }
+
+    assert {_, %{body: ^body}} =
+             TrustedRouter.decode_response(
+               {request, Req.Response.new(status: 200, body: Jason.encode!(body))}
+             )
+  end
+
+  test "returns the original document when the gateway only sends scores" do
+    model = %{provider: :trustedrouter, id: "voyage/rerank-2.5", capabilities: %{rerank: true}}
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert conn.request_path == "/v1/rerank"
+      assert conn.body_params["return_documents"] == false
+      assert conn.body_params["model"] == model.id
+      Req.Test.json(conn, %{"results" => [%{"index" => 1, "relevance_score" => 0.9}]})
+    end)
+
+    assert {:ok, response} =
+             ReqLLM.rerank(model,
+               query: "capital",
+               documents: ["France", "Paris"],
+               top_n: 1,
+               provider_options: [return_documents: false],
+               req_http_options: [plug: {Req.Test, __MODULE__}]
+             )
+
+    assert [%{index: 1, document: "Paris"}] = response.results
+  end
+
   test "rejects every unsupported operation with an accurate error" do
     for operation <- [
-          :embedding,
           :image,
-          :speech,
-          :transcription,
-          :rerank,
           :ocr,
           :video,
           :compact,
@@ -94,7 +186,9 @@ defmodule ReqLLM.Providers.TrustedRouterTest do
                )
 
       assert error.parameter =~ "operation: #{inspect(operation)} not supported"
-      assert error.parameter =~ "Supported operations: [:chat, :object]"
+
+      assert error.parameter =~
+               "Supported operations: [:chat, :object, :embedding, :speech, :transcription, :rerank]"
     end
   end
 end
