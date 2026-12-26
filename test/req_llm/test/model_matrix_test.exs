@@ -115,12 +115,6 @@ defmodule ReqLLM.Test.ModelMatrixTest do
       assert Enum.any?(specs, &String.starts_with?(&1, "anthropic:"))
       assert Enum.any?(specs, &String.starts_with?(&1, "openai:"))
     end
-
-    test "handles 'all' keyword" do
-      specs = ModelMatrix.selected_specs([env: %{"REQ_LLM_MODELS" => "all"}] ++ @opts)
-
-      assert length(specs) == 10
-    end
   end
 
   describe "selected_specs/0 with sampling" do
@@ -151,26 +145,17 @@ defmodule ReqLLM.Test.ModelMatrixTest do
       assert Enum.any?(specs, &String.starts_with?(&1, "google:"))
     end
 
-    test "ignores invalid sample values" do
-      specs =
-        ModelMatrix.selected_specs(
-          [
-            env: %{"REQ_LLM_MODELS" => "all", "REQ_LLM_SAMPLE" => "invalid"}
-          ] ++ @opts
-        )
+    test "ignores invalid and negative sample values" do
+      for sample <- ["invalid", "-1"] do
+        specs =
+          ModelMatrix.selected_specs(
+            [
+              env: %{"REQ_LLM_MODELS" => "all", "REQ_LLM_SAMPLE" => sample}
+            ] ++ @opts
+          )
 
-      assert length(specs) == 10
-    end
-
-    test "ignores negative sample values" do
-      specs =
-        ModelMatrix.selected_specs(
-          [
-            env: %{"REQ_LLM_MODELS" => "all", "REQ_LLM_SAMPLE" => "-1"}
-          ] ++ @opts
-        )
-
-      assert length(specs) == 10
+        assert length(specs) == 10, "sample #{inspect(sample)}"
+      end
     end
   end
 
@@ -187,35 +172,22 @@ defmodule ReqLLM.Test.ModelMatrixTest do
       assert "openai:gpt-4o-mini" in specs
     end
 
-    test "handles multiple exclusions with comma" do
-      specs =
-        ModelMatrix.selected_specs(
-          [
-            env: %{
-              "REQ_LLM_MODELS" => "all",
-              "REQ_LLM_EXCLUDE" => "openai:gpt-4o,anthropic:claude-3-5-haiku-20241022"
-            }
-          ] ++ @opts
-        )
+    test "handles multiple exclusions with comma or space" do
+      for separator <- [",", " "] do
+        exclude =
+          Enum.join(["openai:gpt-4o", "anthropic:claude-3-5-haiku-20241022"], separator)
 
-      refute "openai:gpt-4o" in specs
-      refute "anthropic:claude-3-5-haiku-20241022" in specs
-      assert length(specs) == 8
-    end
+        specs =
+          ModelMatrix.selected_specs(
+            [env: %{"REQ_LLM_MODELS" => "all", "REQ_LLM_EXCLUDE" => exclude}] ++ @opts
+          )
 
-    test "handles multiple exclusions with space" do
-      specs =
-        ModelMatrix.selected_specs(
-          [
-            env: %{
-              "REQ_LLM_MODELS" => "all",
-              "REQ_LLM_EXCLUDE" => "openai:gpt-4o anthropic:claude-3-5-haiku-20241022"
-            }
-          ] ++ @opts
-        )
+        row = "separator #{inspect(separator)}"
 
-      refute "openai:gpt-4o" in specs
-      refute "anthropic:claude-3-5-haiku-20241022" in specs
+        refute "openai:gpt-4o" in specs, row
+        refute "anthropic:claude-3-5-haiku-20241022" in specs, row
+        assert length(specs) == 8, row
+      end
     end
   end
 
