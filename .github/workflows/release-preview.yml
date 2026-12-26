@@ -1,0 +1,44 @@
+name: Release preview
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Release preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
+        with:
+          otp-version: "29"
+          elixir-version: "1.20.4"
+      - run: mix deps.get --check-locked --only dev
+      - run: mix deps.compile git_ops --include-children
+      - name: Preview the default squash message
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+          COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          body="$RUNNER_TEMP/squash-body"
+          if [[ $COMMITS == 1 ]]; then
+            TITLE=$(git show -s --format=%s "$HEAD_SHA")
+            git show -s --format=%b "$HEAD_SHA" > "$body"
+          else
+            git log --reverse --no-merges --format='* %B' "$BASE..$HEAD_SHA" > "$body"
+          fi
+          echo '### Release preview (default squash message)' >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          .agents/release-impact --base "$BASE" --title="$TITLE" --message-file "$body" |
+            sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"

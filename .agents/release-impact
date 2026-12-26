@@ -1,0 +1,160 @@
+#!/usr/bin/env elixir
+
+unless Code.prepend_path(Path.expand("../_build/dev/lib/git_ops/ebin", __DIR__)) == true do
+  IO.puts(:stderr, "Run MIX_ENV=dev mix deps.compile git_ops --include-children first.")
+  System.halt(1)
+end
+
+defmodule ReleaseImpact do
+  alias GitOps.Commit
+
+  def run(args) do
+    {opts, []} =
+      OptionParser.parse!(args,
+        strict: [
+          base: :string,
+          title: :string,
+          message_file: :string,
+          json: :boolean,
+          help: :boolean
+        ]
+      )
+
+    if opts[:help] do
+      IO.puts("""
+      .agents/release-impact [--base REF] [--title TITLE [--message-file BODY]] [--json]
+      Defaults to HEAD alone. Supply the proposed squash subject and body separately.
+      Requires local history, release tags and compiled dev git_ops. No fetch or release.
+      """)
+    else
+      report = preview(opts)
+      IO.puts(if opts[:json], do: JSON.encode!(report), else: format(report))
+    end
+  end
+
+  defp git(args) do
+    case System.cmd("git", args, env: [{"GIT_NO_LAZY_FETCH", "1"}]) do
+      {output, 0} -> String.trim_trailing(output, "\n")
+      _ -> raise "Cannot read local Git history"
+    end
+  end
+
+  defp preview(opts) do
+    base =
+      git(["rev-parse", "--verify", "--end-of-options", (opts[:base] || "HEAD") <> "^{commit}"])
+
+    [_, current] = Regex.run(~r/^\s*@version "([^"]+)"/m, git(["show", "#{base}:mix.exs"]))
+
+    tag =
+      git(["tag", "--merged", base, "--sort=-creatordate", "--list", "v*"])
+      |> String.split("\n")
+      |> GitOps.Version.last_valid_non_rc_version("v")
+
+    unless tag, do: raise("No reachable release tag. Use a full checkout with tags.")
+
+    types = GitOps.Config.types()
+
+    commits =
+      git(["log", "-z", "--format=%H%x00%B", "refs/tags/#{tag}..#{base}", "--"])
+      |> String.split("\0")
+      |> Enum.chunk_every(2, 2, :discard)
+      |> Enum.flat_map(fn [sha, text] -> parse(sha, text, types) end)
+
+    candidate =
+      case opts[:title] do
+        nil ->
+          if opts[:message_file], do: raise("--message-file requires --title")
+          []
+
+        title ->
+          body = if opts[:message_file], do: File.read!(opts[:message_file]), else: ""
+          parse(nil, title <> "\n\n" <> body, types)
+      end
+
+    %{
+      current: current,
+      tag: tag,
+      base: forecast(current, tag, commits),
+      with_change: forecast(current, tag, candidate ++ commits)
+    }
+  end
+
+  defp parse(sha, text, types) do
+    case Commit.parse(text) do
+      :error ->
+        []
+
+      {:ok, entries} ->
+        entries = Enum.filter(entries, &Map.has_key?(types, String.downcase(&1.type)))
+
+        info = %{
+          sha: sha,
+          subject: hd(String.split(text, "\n", parts: 2)),
+          bang: Regex.match?(~r/^\s*[^\s:!(]+(?:\([^\n]*?\))?!:/m, text),
+          footer: Regex.match?(~r/^\s*BREAKING CHANGE:/m, text),
+          footer_counts:
+            Enum.any?(entries, &String.starts_with?(&1.body || "", "BREAKING CHANGE:"))
+        }
+
+        Enum.map(entries, &{&1, info})
+    end
+  end
+
+  defp forecast(current, tag, entries) do
+    levels = [
+      {:major, &Commit.breaking?/1},
+      {:minor, &Commit.feature?/1},
+      {:patch, &Commit.fix?/1}
+    ]
+
+    Enum.find_value(levels, %{version: current, level: :none, drivers: []}, fn {level, matches} ->
+      drivers = for {entry, info} <- entries, matches.(entry), uniq: true, do: info
+
+      if drivers != [] do
+        "v" <> version =
+          GitOps.Version.determine_new_version(
+            current,
+            "v",
+            Enum.map(entries, &elem(&1, 0)),
+            tag,
+            []
+          )
+
+        %{version: version, level: level, drivers: drivers}
+      end
+    end)
+  end
+
+  defp format(%{base: base, with_change: change} = report) do
+    lines = [
+      "Current: #{report.current} (latest tag: #{report.tag})",
+      "Base: #{base.version} (#{base.level})",
+      "With change: #{change.version} (#{change.level})"
+    ]
+
+    drivers = Enum.uniq(change.drivers ++ base.drivers)
+
+    details =
+      Enum.map(Enum.take(drivers, 16), fn driver ->
+        sha = if driver.sha, do: String.slice(driver.sha, 0, 8), else: "candidate"
+        level = if driver in change.drivers, do: change.level, else: base.level
+        bang = if driver.bang, do: " [!]", else: ""
+
+        footer =
+          cond do
+            driver.footer_counts -> " [BREAKING CHANGE: counted]"
+            driver.footer -> " [BREAKING CHANGE: present, not counted]"
+            true -> ""
+          end
+
+        "#{level} #{sha} #{driver.subject}#{bang}#{footer}"
+      end)
+
+    more =
+      if length(drivers) > 16, do: ["See --json for all #{length(drivers)} drivers."], else: []
+
+    Enum.join(lines ++ details ++ more, "\n")
+  end
+end
+
+ReleaseImpact.run(System.argv())
