@@ -21,4 +21,7 @@ unless Code.ensure_loaded?(Plumbline.APICase) do
 end
 
 # Run all offline tests by default. Integration tests require live services.
-ExUnit.start(capture_log: true, exclude: [:integration])
+# A passing assert_receive returns as soon as the message arrives, so the longer
+# timeout only costs time when a test is about to fail. The 100 ms default failed
+# several WebSocket tests on loaded CI runners.
+ExUnit.start(capture_log: true, exclude: [:integration], assert_receive_timeout: 1_000)

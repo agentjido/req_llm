@@ -79,7 +79,7 @@ defmodule ReqLLM.TimeoutBudgetTest do
         receive do
           :attempt_started ->
             :erlang.suspend_process(caller)
-            Process.sleep(500)
+            Process.sleep(250)
             :erlang.resume_process(caller)
         end
       end)

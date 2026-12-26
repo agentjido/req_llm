@@ -109,11 +109,11 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
     {:ok, session} =
       WebSocketSession.start_link(url,
         headers: [{"authorization", "Bearer test-token"}],
-        connect_timeout: 1_000,
+        connect_timeout: 5_000,
         req_http_options: [connect_options: [transport_opts: [cacerts: cacerts]]]
       )
 
-    assert :ok = WebSocketSession.await_connected(session, 1_000)
+    assert :ok = WebSocketSession.await_connected(session, 5_000)
     assert_receive {:web_socket_tls_request, %{"authorization" => "Bearer test-token"}}
     assert :ok = WebSocketSession.close(session)
   end
@@ -124,11 +124,11 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
   } do
     {:ok, session} =
       WebSocketSession.start_link(url,
-        connect_timeout: 1_000,
+        connect_timeout: 5_000,
         req_http_options: %{connect_options: %{transport_opts: %{cacerts: cacerts}}}
       )
 
-    assert :ok = WebSocketSession.await_connected(session, 1_000)
+    assert :ok = WebSocketSession.await_connected(session, 5_000)
     assert_receive {:web_socket_tls_request, _headers}
     assert :ok = WebSocketSession.close(session)
   end
@@ -141,11 +141,11 @@ defmodule ReqLLM.Streaming.WebSocketTLSTest do
 
     {:ok, session} =
       WebSocketSession.start_link(url,
-        connect_timeout: 1_000,
+        connect_timeout: 5_000,
         req_http_options: [connect_options: [transport_opts: [cacertfile: cacertfile]]]
       )
 
-    assert :ok = WebSocketSession.await_connected(session, 1_000)
+    assert :ok = WebSocketSession.await_connected(session, 5_000)
     assert_receive {:web_socket_tls_request, _headers}
     assert :ok = WebSocketSession.close(session)
   end
