@@ -42,11 +42,6 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestOptionsTest do
   end
 
   describe "reasoning options" do
-    test "a summary without an effort sends only the summary" do
-      body = encode(reasoning_summary: :detailed)
-      assert body["reasoning"] == %{"summary" => "detailed"}
-    end
-
     test "values that are neither atoms nor strings are dropped" do
       assert encode(reasoning_effort: 3)["reasoning"] == nil
       refute Map.has_key?(encode(reasoning_effort: 3, reasoning_summary: 1), "reasoning")

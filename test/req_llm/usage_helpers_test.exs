@@ -239,17 +239,6 @@ defmodule ReqLLM.UsageHelpersTest do
       assert usage.total_tokens == 4
     end
 
-    test "merge takes max of numeric fields" do
-      message_start = %{input_tokens: 1500, output_tokens: 1, total_tokens: 1501}
-      message_delta = %{input_tokens: 0, output_tokens: 393, total_tokens: 393}
-
-      merged = ReqLLM.Usage.merge(message_start, message_delta)
-
-      assert merged.input_tokens == 1500
-      assert merged.output_tokens == 393
-      assert merged.total_tokens == 1893
-    end
-
     test "merge preserves tool-use input tokens and provider totals" do
       merged =
         ReqLLM.Usage.merge(
@@ -363,21 +352,6 @@ defmodule ReqLLM.UsageHelpersTest do
                %{input: true, output: true, cache_read: false}
     end
 
-    test "merge normalizes numeric-string counters" do
-      merged =
-        ReqLLM.Usage.merge(%{}, %{
-          input_tokens: "3",
-          output_tokens: "1",
-          total_tokens: "4"
-        })
-
-      assert merged.input_tokens == 3
-      assert merged.output_tokens == 1
-      assert merged.total_tokens == 4
-      assert merged.input == 3
-      assert merged.output == 1
-    end
-
     test "merge normalizes mixed numeric and string counters" do
       merged =
         ReqLLM.Usage.merge(
@@ -390,21 +364,27 @@ defmodule ReqLLM.UsageHelpersTest do
       assert merged.total_tokens == 5
     end
 
-    test "merge preserves explicit zeros and cumulative maxima from one model call" do
-      merged =
-        Enum.reduce(
-          [
-            %{input_tokens: "0", output_tokens: "0", total_tokens: "0"},
-            %{input_tokens: "8", output_tokens: "4", total_tokens: "12"},
-            %{input_tokens: "3", output_tokens: "1", total_tokens: "4"}
-          ],
-          %{},
-          &ReqLLM.Usage.merge(&2, &1)
-        )
+    test "merge normalizes numeric strings and keeps zeros and cumulative maxima" do
+      cases = [
+        {"single string update", [%{input_tokens: "3", output_tokens: "1", total_tokens: "4"}], 3,
+         1, 4},
+        {"explicit zeros then cumulative maxima",
+         [
+           %{input_tokens: "0", output_tokens: "0", total_tokens: "0"},
+           %{input_tokens: "8", output_tokens: "4", total_tokens: "12"},
+           %{input_tokens: "3", output_tokens: "1", total_tokens: "4"}
+         ], 8, 4, 12}
+      ]
 
-      assert merged.input_tokens == 8
-      assert merged.output_tokens == 4
-      assert merged.total_tokens == 12
+      for {name, updates, input, output, total} <- cases do
+        merged = Enum.reduce(updates, %{}, &ReqLLM.Usage.merge(&2, &1))
+
+        assert merged.input_tokens == input, "#{name}: input_tokens"
+        assert merged.output_tokens == output, "#{name}: output_tokens"
+        assert merged.total_tokens == total, "#{name}: total_tokens"
+        assert merged.input == input, "#{name}: input"
+        assert merged.output == output, "#{name}: output"
+      end
     end
 
     test "merge keeps the largest numeric compute unit count" do

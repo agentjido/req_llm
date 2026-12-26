@@ -23,11 +23,11 @@ defmodule ReqLLM.Providers.Anthropic.ThinkingProgressTest do
   end
 
   test "empty thinking deltas keep a stream open past the idle timeout" do
-    server = start_anthropic_server(stream_idle_timeout: 600)
+    server = start_anthropic_server(stream_idle_timeout: 400)
     send_events(server, opening())
 
-    for _ <- 1..4 do
-      Process.sleep(200)
+    for _ <- 1..5 do
+      Process.sleep(100)
       send_events(server, [@empty_delta])
     end
 
@@ -41,10 +41,10 @@ defmodule ReqLLM.Providers.Anthropic.ThinkingProgressTest do
   end
 
   test "pings do not keep a stream open past the idle timeout" do
-    server = start_anthropic_server(stream_idle_timeout: 300)
+    server = start_anthropic_server(stream_idle_timeout: 200)
     send_events(server, opening())
 
-    for _ <- 1..5 do
+    for _ <- 1..3 do
       Process.sleep(100)
       send_events(server, [%{"type" => "ping"}])
     end

@@ -813,54 +813,54 @@ defmodule ReqLLM.Providers.OpenAICodexTest do
                  }
         end
       end
+    end
 
-      test "#{transport} preserves Codex output replay items without duplicating them" do
-        model = ReqLLM.model!("openai_codex:gpt-5.3-codex-spark")
-        items = [codex_reasoning_item(), codex_function_call_item()]
+    test "preserves Codex output replay items without duplicating them" do
+      model = ReqLLM.model!("openai_codex:gpt-5.3-codex-spark")
+      items = [codex_reasoning_item(), codex_function_call_item()]
+
+      assistant =
+        ReqLLM.Context.assistant("",
+          metadata: %{
+            response_id: "resp_reasoning",
+            responses_replay: %{provider: :openai_codex, items: items}
+          }
+        )
+
+      context = ReqLLM.context([assistant, ReqLLM.Context.tool_result("call_add", "add", "5")])
+      body = codex_replay_body(:buffered, model, context)
+      assert Enum.take(body["input"], 2) == items
+      assert Enum.count(body["input"], &(&1["type"] == "reasoning")) == 1
+      assert Enum.count(body["input"], &(&1["type"] == "function_call")) == 1
+      refute Map.has_key?(body, "previous_response_id")
+    end
+
+    test "does not replay reasoning or raw items from another provider" do
+      model = ReqLLM.model!("openai_codex:gpt-5.3-codex-spark")
+
+      for provider <- [:openai, :azure, :meta, :anthropic] do
+        detail = %ReqLLM.Message.ReasoningDetails{
+          provider: provider,
+          format: "openai-responses-v1",
+          index: 0,
+          encrypted?: true,
+          signature: "foreign-encrypted",
+          provider_data: %{"id" => "rs_foreign", "type" => "reasoning"}
+        }
 
         assistant =
-          ReqLLM.Context.assistant("",
+          ReqLLM.Context.assistant("Previous answer",
+            reasoning_details: [detail],
             metadata: %{
-              response_id: "resp_reasoning",
-              responses_replay: %{provider: :openai_codex, items: items}
+              responses_replay: %{provider: provider, items: [codex_reasoning_item()]}
             }
           )
 
-        context = ReqLLM.context([assistant, ReqLLM.Context.tool_result("call_add", "add", "5")])
-        body = codex_replay_body(@replay_transport, model, context)
-        assert Enum.take(body["input"], 2) == items
-        assert Enum.count(body["input"], &(&1["type"] == "reasoning")) == 1
-        assert Enum.count(body["input"], &(&1["type"] == "function_call")) == 1
-        refute Map.has_key?(body, "previous_response_id")
-      end
-
-      test "#{transport} does not replay reasoning or raw items from another provider" do
-        model = ReqLLM.model!("openai_codex:gpt-5.3-codex-spark")
-
-        for provider <- [:openai, :azure, :meta, :anthropic] do
-          detail = %ReqLLM.Message.ReasoningDetails{
-            provider: provider,
-            format: "openai-responses-v1",
-            index: 0,
-            encrypted?: true,
-            signature: "foreign-encrypted",
-            provider_data: %{"id" => "rs_foreign", "type" => "reasoning"}
-          }
-
-          assistant =
-            ReqLLM.Context.assistant("Previous answer",
-              reasoning_details: [detail],
-              metadata: %{
-                responses_replay: %{provider: provider, items: [codex_reasoning_item()]}
-              }
-            )
-
-          context = ReqLLM.context([assistant, ReqLLM.Context.user("Continue")])
-          body = codex_replay_body(@replay_transport, model, context)
-          refute Enum.any?(body["input"], &(&1["type"] == "reasoning"))
-          refute Jason.encode!(body) =~ "foreign-encrypted"
-          refute Jason.encode!(body) =~ "codex-encrypted"
-        end
+        context = ReqLLM.context([assistant, ReqLLM.Context.user("Continue")])
+        body = codex_replay_body(:buffered, model, context)
+        refute Enum.any?(body["input"], &(&1["type"] == "reasoning"))
+        refute Jason.encode!(body) =~ "foreign-encrypted"
+        refute Jason.encode!(body) =~ "codex-encrypted"
       end
     end
 

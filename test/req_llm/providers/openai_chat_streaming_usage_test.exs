@@ -16,7 +16,7 @@ defmodule ReqLLM.Providers.OpenAI.ChatStreamingUsageTest do
   Chat-completion finish_reason chunks must remain non-terminal so the stream
   finalizes on `[DONE]` after the trailing usage chunk is accumulated.
   """
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias ReqLLM.{Context, Response, StreamResponse, StreamServer}
   alias ReqLLM.Providers.OpenAI.ChatAPI

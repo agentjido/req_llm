@@ -48,17 +48,17 @@ defmodule ReqLLM.RerankTest do
     end
 
     test "accepts inline rerank models outside the catalog" do
-      assert {:ok, %LLMDB.Model{provider: :cohere, id: "rerank-v3.5"}} =
-               Rerank.validate_model(%{provider: :cohere, id: "rerank-v3.5"})
-    end
+      rows = [
+        %{provider: :cohere, id: "rerank-v3.5"},
+        %{provider: :cohere, id: "custom-rerank", capabilities: %{rerank: true}}
+      ]
 
-    test "accepts inline rerank models declared through capabilities" do
-      assert {:ok, %LLMDB.Model{provider: :cohere, id: "custom-rerank"}} =
-               Rerank.validate_model(%{
-                 provider: :cohere,
-                 id: "custom-rerank",
-                 capabilities: %{rerank: true}
-               })
+      for %{id: id} = spec <- rows do
+        result = Rerank.validate_model(spec)
+
+        assert match?({:ok, %LLMDB.Model{provider: :cohere, id: ^id}}, result),
+               "row #{inspect(spec)} returned #{inspect(result)}"
+      end
     end
 
     test "rejects non-rerank models" do

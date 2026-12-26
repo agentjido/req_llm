@@ -44,22 +44,6 @@ defmodule ReqLLM.Providers.Azure.ProviderRequestTest do
       assert url_string =~ "/deployments/gpt-4o/chat/completions"
     end
 
-    test "uses custom api_version from provider_options" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          provider_options: [api_version: "2023-05-15"]
-        )
-
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2023-05-15"
-    end
-
     test "passes logprobs options to Azure Chat Completions" do
       {{:ok, request}, log} =
         with_log(fn -> prepare_chat_with_logprobs(traditional_openai_model()) end)

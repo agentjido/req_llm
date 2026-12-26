@@ -215,7 +215,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.AnthropicTest do
   end
 
   describe "format_request/3 tool_choice normalization" do
-    test "normalizes atom :auto to Anthropic map format" do
+    test "normalizes tool_choice to Anthropic map format" do
       tool =
         ReqLLM.Tool.new!(
           name: "bash",
@@ -226,45 +226,18 @@ defmodule ReqLLM.Providers.AmazonBedrock.AnthropicTest do
 
       context = Context.new([Context.user("hello")])
 
-      body =
-        Anthropic.format_request("test-model", context, tools: [tool], tool_choice: :auto)
+      cases = [
+        {:auto, %{type: "auto"}},
+        {:required, %{type: "any"}},
+        {%{type: "tool", name: "bash"}, %{type: "tool", name: "bash"}}
+      ]
 
-      assert body[:tool_choice] == %{type: "auto"}
-    end
+      for {choice, expected} <- cases do
+        body =
+          Anthropic.format_request("test-model", context, tools: [tool], tool_choice: choice)
 
-    test "normalizes atom :required to Anthropic any format" do
-      tool =
-        ReqLLM.Tool.new!(
-          name: "bash",
-          description: "Run bash",
-          parameter_schema: [command: [type: :string, required: true]],
-          callback: fn _ -> {:ok, "ok"} end
-        )
-
-      context = Context.new([Context.user("hello")])
-
-      body =
-        Anthropic.format_request("test-model", context, tools: [tool], tool_choice: :required)
-
-      assert body[:tool_choice] == %{type: "any"}
-    end
-
-    test "passes through map tool_choice unchanged" do
-      tool =
-        ReqLLM.Tool.new!(
-          name: "bash",
-          description: "Run bash",
-          parameter_schema: [command: [type: :string, required: true]],
-          callback: fn _ -> {:ok, "ok"} end
-        )
-
-      context = Context.new([Context.user("hello")])
-      choice = %{type: "tool", name: "bash"}
-
-      body =
-        Anthropic.format_request("test-model", context, tools: [tool], tool_choice: choice)
-
-      assert body[:tool_choice] == %{type: "tool", name: "bash"}
+        assert body[:tool_choice] == expected, "tool_choice #{inspect(choice)}"
+      end
     end
 
     test "omits tool_choice when not specified" do
@@ -526,19 +499,10 @@ defmodule ReqLLM.Providers.AmazonBedrock.AnthropicTest do
     end
 
     test "handles malformed chunk" do
-      chunk = %{"invalid" => "format"}
-
-      assert {:error, reason} = Anthropic.parse_stream_chunk(chunk, [])
-      # Error is now a tuple from unwrap_stream_chunk
-      assert reason == :unknown_chunk_format
-    end
-
-    test "handles missing bytes field" do
-      chunk = %{"chunk" => %{}}
-
-      assert {:error, reason} = Anthropic.parse_stream_chunk(chunk, [])
-      # Error is now a tuple from unwrap_stream_chunk
-      assert reason == :unknown_chunk_format
+      for chunk <- [%{"invalid" => "format"}, %{"chunk" => %{}}] do
+        assert Anthropic.parse_stream_chunk(chunk, []) == {:error, :unknown_chunk_format},
+               "chunk #{inspect(chunk)}"
+      end
     end
 
     test "handles invalid base64" do

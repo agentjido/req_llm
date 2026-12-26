@@ -111,24 +111,6 @@ defmodule ReqLLM.Providers.GoogleVertex.GeminiTest do
       # Should not have tools key if no grounding and no function tools
       refute Map.has_key?(body, "tools")
     end
-
-    test "works with google_grounding at top level (as Options.process provides)" do
-      # After Options.process, google_grounding is hoisted to top level
-      # This test verifies format_request works with that structure
-      context = context_fixture("What's the news?")
-
-      # Simulates opts AFTER Options.process (which hoists provider_options to top level)
-      opts = [
-        max_tokens: 1000,
-        google_grounding: %{enable: true},
-        provider_options: [google_grounding: %{enable: true}]
-      ]
-
-      body = Gemini.format_request("gemini-2.5-flash", context, opts)
-
-      assert %{"tools" => tools} = body
-      assert Enum.any?(tools, &match?(%{"google_search" => %{}}, &1))
-    end
   end
 
   describe "format_request/3 labels" do
@@ -715,19 +697,12 @@ defmodule ReqLLM.Providers.GoogleVertex.GeminiTest do
   describe "option translation for Gemini thinking" do
     alias ReqLLM.Providers.GoogleVertex
 
-    test "google_thinking_budget is in the Vertex provider schema" do
+    test "Gemini options are in the Vertex provider schema" do
       schema_keys = GoogleVertex.provider_schema().schema |> Keyword.keys()
-      assert :google_thinking_budget in schema_keys
-    end
 
-    test "google_thinking_level is in the Vertex provider schema" do
-      schema_keys = GoogleVertex.provider_schema().schema |> Keyword.keys()
-      assert :google_thinking_level in schema_keys
-    end
-
-    test "google_url_context is in the Vertex provider schema" do
-      schema_keys = GoogleVertex.provider_schema().schema |> Keyword.keys()
-      assert :google_url_context in schema_keys
+      for key <- [:google_thinking_budget, :google_thinking_level, :google_url_context] do
+        assert key in schema_keys, "#{inspect(key)} is missing from the Vertex provider schema"
+      end
     end
 
     test "translate_options maps reasoning_token_budget to google_thinking_budget for Gemini 2.5 models" do

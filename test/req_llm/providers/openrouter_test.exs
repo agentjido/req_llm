@@ -136,25 +136,6 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       assert decoded["usage"] == %{"include" => true}
     end
 
-    test "encode_body with openrouter_plugins option" do
-      {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
-      context = context_fixture()
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          openrouter_plugins: [%{id: "web"}]
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert decoded["plugins"] == [%{"id" => "web"}]
-    end
-
     test "encode_body with multiple openrouter_plugins" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       context = context_fixture()
@@ -213,7 +194,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       refute Map.has_key?(decoded, "safety_settings")
     end
 
-    test "encode_body with file-parser plugin encodes PDF files in OpenRouter format" do
+    test "encode_body with and without file-parser encodes PDF files in OpenRouter format" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
       pdf_data = "%PDF test"
 
@@ -225,65 +206,35 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          openrouter_plugins: [%{id: "file-parser", pdf: %{engine: "mistral-ocr"}}]
-        ]
-      }
+      rows = [
+        {"with file-parser",
+         [openrouter_plugins: [%{id: "file-parser", pdf: %{engine: "mistral-ocr"}}]]},
+        {"without file-parser", []}
+      ]
 
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      for {row, plugin_opts} <- rows do
+        mock_request = %Req.Request{
+          options: [context: context, model: model.model, stream: false] ++ plugin_opts
+        }
 
-      [message] = decoded["messages"]
-      [text_part, file_part] = message["content"]
+        updated_request = OpenRouter.encode_body(mock_request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      assert text_part == %{"type" => "text", "text" => "Summarize this PDF"}
+        [message] = decoded["messages"]
+        [text_part, file_part] = message["content"]
 
-      assert file_part == %{
-               "type" => "file",
-               "file" => %{
-                 "filename" => "document.pdf",
-                 "file_data" => "data:application/pdf;base64,#{Base.encode64(pdf_data)}"
-               }
-             }
-    end
+        assert text_part == %{"type" => "text", "text" => "Summarize this PDF"},
+               "unexpected text part #{row}"
 
-    test "encode_body without file-parser encodes PDF files in OpenRouter format" do
-      {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
-      pdf_data = "%PDF test"
-
-      context =
-        Context.new([
-          Context.user([
-            ContentPart.text("Summarize this PDF"),
-            ContentPart.file(pdf_data, "document.pdf", "application/pdf")
-          ])
-        ])
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      [message] = decoded["messages"]
-      [_, file_part] = message["content"]
-
-      assert file_part == %{
-               "type" => "file",
-               "file" => %{
-                 "filename" => "document.pdf",
-                 "file_data" => "data:application/pdf;base64,#{Base.encode64(pdf_data)}"
-               }
-             }
+        assert file_part == %{
+                 "type" => "file",
+                 "file" => %{
+                   "filename" => "document.pdf",
+                   "file_data" => "data:application/pdf;base64,#{Base.encode64(pdf_data)}"
+                 }
+               },
+               "unexpected file part #{row}"
+      end
     end
 
     test "encode_body preserves mixed content while encoding PDF files" do
@@ -471,7 +422,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
                    end
     end
 
-    test "attach_stream with file-parser plugin encodes PDF files in OpenRouter format" do
+    test "attach_stream with and without file-parser encodes PDF files in OpenRouter format" do
       model = ReqLLM.model!("openrouter:openai/gpt-4")
       pdf_data = "%PDF stream"
 
@@ -483,57 +434,32 @@ defmodule ReqLLM.Providers.OpenRouterTest do
           ])
         ])
 
-      opts = [openrouter_plugins: [%{id: "file-parser", pdf: %{engine: "mistral-ocr"}}]]
+      rows = [
+        {"with file-parser",
+         [openrouter_plugins: [%{id: "file-parser", pdf: %{engine: "mistral-ocr"}}]],
+         {:ok, [%{"id" => "file-parser", "pdf" => %{"engine" => "mistral-ocr"}}]}},
+        {"without file-parser", [], :error}
+      ]
 
-      {:ok, finch_request} = OpenRouter.attach_stream(model, context, opts, MyApp.Finch)
+      for {row, opts, expected_plugins} <- rows do
+        {:ok, finch_request} = OpenRouter.attach_stream(model, context, opts, MyApp.Finch)
 
-      decoded = Jason.decode!(finch_request.body)
-      [message] = decoded["messages"]
-      [_, file_part] = message["content"]
+        decoded = Jason.decode!(finch_request.body)
+        [message] = decoded["messages"]
+        [_, file_part] = message["content"]
 
-      assert decoded["stream"] == true
+        assert decoded["stream"] == true, "expected streaming body #{row}"
+        assert Map.fetch(decoded, "plugins") == expected_plugins, "unexpected plugins #{row}"
 
-      assert decoded["plugins"] == [
-               %{"id" => "file-parser", "pdf" => %{"engine" => "mistral-ocr"}}
-             ]
-
-      assert file_part == %{
-               "type" => "file",
-               "file" => %{
-                 "filename" => "stream.pdf",
-                 "file_data" => "data:application/pdf;base64,#{Base.encode64(pdf_data)}"
-               }
-             }
-    end
-
-    test "attach_stream without file-parser encodes PDF files in OpenRouter format" do
-      model = ReqLLM.model!("openrouter:openai/gpt-4")
-      pdf_data = "%PDF stream"
-
-      context =
-        Context.new([
-          Context.user([
-            ContentPart.text("Summarize this PDF"),
-            ContentPart.file(pdf_data, "stream.pdf", "application/pdf")
-          ])
-        ])
-
-      {:ok, finch_request} = OpenRouter.attach_stream(model, context, [], MyApp.Finch)
-
-      decoded = Jason.decode!(finch_request.body)
-      [message] = decoded["messages"]
-      [_, file_part] = message["content"]
-
-      assert decoded["stream"] == true
-      refute Map.has_key?(decoded, "plugins")
-
-      assert file_part == %{
-               "type" => "file",
-               "file" => %{
-                 "filename" => "stream.pdf",
-                 "file_data" => "data:application/pdf;base64,#{Base.encode64(pdf_data)}"
-               }
-             }
+        assert file_part == %{
+                 "type" => "file",
+                 "file" => %{
+                   "filename" => "stream.pdf",
+                   "file_data" => "data:application/pdf;base64,#{Base.encode64(pdf_data)}"
+                 }
+               },
+               "unexpected file part #{row}"
+      end
     end
 
     test "attach_stream encodes wav file parts as OpenRouter input_audio" do
@@ -902,11 +828,6 @@ defmodule ReqLLM.Providers.OpenRouterTest do
   end
 
   describe "option translation" do
-    test "provider implements translate_options/3" do
-      # OpenRouter implements translate_options/3 for various alias handling
-      assert function_exported?(OpenRouter, :translate_options, 3)
-    end
-
     test "translate_options validates openrouter_top_k with OpenAI models" do
       {:ok, openai_model} = ReqLLM.model("openrouter:openai/gpt-4")
 
@@ -960,19 +881,6 @@ defmodule ReqLLM.Providers.OpenRouterTest do
       assert warning_text =~ "models is deprecated"
       assert warning_text =~ "route is deprecated"
       assert warning_text =~ "top_k is deprecated"
-    end
-
-    test "provider-specific option handling" do
-      # Test that provider-specific options are present in the provider schema
-      schema_keys = OpenRouter.provider_schema().schema |> Keyword.keys()
-
-      # Test that these options are supported
-      supported_opts = OpenRouter.supported_provider_options()
-
-      for provider_option <- schema_keys do
-        assert provider_option in supported_opts,
-               "Expected #{provider_option} to be in supported options"
-      end
     end
   end
 
@@ -1030,86 +938,7 @@ defmodule ReqLLM.Providers.OpenRouterTest do
     end
   end
 
-  describe "error handling & robustness" do
-  end
-
   describe "OpenRouter-specific features" do
-    test "model routing parameters are encoded correctly" do
-      {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
-      context = context_fixture()
-
-      routing_opts = %{
-        openrouter_models: ["openai/gpt-4", "anthropic/claude-3-haiku"],
-        openrouter_route: "fallback",
-        openrouter_provider: %{require_parameters: true}
-      }
-
-      mock_request = %Req.Request{
-        options:
-          [
-            context: context,
-            model: model.model
-          ] ++ Map.to_list(routing_opts)
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert decoded["models"] == ["openai/gpt-4", "anthropic/claude-3-haiku"]
-      assert decoded["route"] == "fallback"
-      assert decoded["provider"] == %{"require_parameters" => true}
-    end
-
-    test "transform parameters are encoded correctly" do
-      {:ok, model} = ReqLLM.model("openrouter:anthropic/claude-3-haiku")
-      context = context_fixture()
-
-      transforms = ["middle-out", "prompt-simplify"]
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          openrouter_transforms: transforms
-        ]
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert decoded["transforms"] == transforms
-    end
-
-    test "sampling parameters are encoded correctly" do
-      {:ok, model} = ReqLLM.model("openrouter:anthropic/claude-3-haiku")
-      context = context_fixture()
-
-      sampling_opts = [
-        openrouter_top_k: 40,
-        openrouter_repetition_penalty: 1.05,
-        openrouter_min_p: 0.05,
-        openrouter_top_a: 0.2,
-        openrouter_top_logprobs: 3
-      ]
-
-      mock_request = %Req.Request{
-        options:
-          [
-            context: context,
-            model: model.model
-          ] ++ sampling_opts
-      }
-
-      updated_request = OpenRouter.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert decoded["top_k"] == 40
-      assert decoded["repetition_penalty"] == 1.05
-      assert decoded["min_p"] == 0.05
-      assert decoded["top_a"] == 0.2
-      assert decoded["top_logprobs"] == 3
-    end
-
     test "app attribution headers are added correctly" do
       {:ok, model} = ReqLLM.model("openrouter:openai/gpt-4")
 

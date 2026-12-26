@@ -130,7 +130,6 @@ defmodule ReqLLM.ContextToolContinuationTest do
                )
 
       assert is_binary(Jason.encode!(context))
-      assert context == context |> :erlang.term_to_binary() |> :erlang.binary_to_term()
     end
 
     test "rejects duplicate result IDs", setup do

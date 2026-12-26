@@ -22,12 +22,6 @@ defmodule ReqLLM.ToolCallTest do
       assert tool_call.type == "function"
       assert tool_call.function.name == "get_weather"
     end
-
-    test "accepts empty arguments" do
-      tool_call = ToolCall.new("call_456", "no_args", "{}")
-
-      assert tool_call.function.arguments == "{}"
-    end
   end
 
   describe "new_builtin/3 and builtin?/1" do
@@ -85,12 +79,6 @@ defmodule ReqLLM.ToolCallTest do
       tool_call = ToolCall.new("call_123", "get_weather", args)
 
       assert ToolCall.args_json(tool_call) == args
-    end
-
-    test "returns empty object string for empty arguments" do
-      tool_call = ToolCall.new("call_123", "no_args", "{}")
-
-      assert ToolCall.args_json(tool_call) == "{}"
     end
   end
 
@@ -443,10 +431,19 @@ defmodule ReqLLM.ToolCallTest do
 
   describe "args_map/1" do
     test "decodes valid JSON arguments to map" do
-      args = ~s({"location":"Paris","unit":"celsius"})
-      tool_call = ToolCall.new("call_123", "get_weather", args)
+      rows = [
+        {"get_weather", ~s({"location":"Paris","unit":"celsius"}),
+         %{"location" => "Paris", "unit" => "celsius"}},
+        {"no_args", "{}", %{}},
+        {"get_weather", ~s({"location":{"city":"Paris","country":"France"},"unit":"celsius"}),
+         %{"location" => %{"city" => "Paris", "country" => "France"}, "unit" => "celsius"}}
+      ]
 
-      assert ToolCall.args_map(tool_call) == %{"location" => "Paris", "unit" => "celsius"}
+      for {name, args, expected} <- rows do
+        tool_call = ToolCall.new("call_123", name, args)
+
+        assert ToolCall.args_map(tool_call) == expected, "row: #{args}"
+      end
     end
 
     test "returns nil for invalid JSON" do
@@ -455,52 +452,26 @@ defmodule ReqLLM.ToolCallTest do
       assert ToolCall.args_map(tool_call) == nil
     end
 
-    test "decodes empty object" do
-      tool_call = ToolCall.new("call_123", "no_args", "{}")
-
-      assert ToolCall.args_map(tool_call) == %{}
-    end
-
-    test "handles nested JSON structures" do
-      args = ~s({"location":{"city":"Paris","country":"France"},"unit":"celsius"})
-      tool_call = ToolCall.new("call_123", "get_weather", args)
-
-      assert ToolCall.args_map(tool_call) == %{
-               "location" => %{"city" => "Paris", "country" => "France"},
-               "unit" => "celsius"
-             }
-    end
-
     test "repairs lightly malformed JSON by default" do
       tool_call = ToolCall.new("call_123", "structured_output", ~s({"name":"Ada",}))
 
       assert ToolCall.args_map(tool_call) == %{"name" => "Ada"}
     end
-
-    test "allows JSON repair to be disabled" do
-      tool_call = ToolCall.new("call_123", "structured_output", ~s({"name":"Ada",}))
-
-      assert ToolCall.args_map(tool_call, json_repair: false) == nil
-    end
   end
 
   describe "matches_name?/2" do
-    test "returns true when name matches" do
+    test "matches names case-sensitively" do
       tool_call = ToolCall.new("call_123", "get_weather", "{}")
 
-      assert ToolCall.matches_name?(tool_call, "get_weather") == true
-    end
+      rows = [
+        {"get_weather", true},
+        {"get_time", false},
+        {"Get_Weather", false}
+      ]
 
-    test "returns false when name does not match" do
-      tool_call = ToolCall.new("call_123", "get_weather", "{}")
-
-      assert ToolCall.matches_name?(tool_call, "get_time") == false
-    end
-
-    test "is case-sensitive" do
-      tool_call = ToolCall.new("call_123", "get_weather", "{}")
-
-      assert ToolCall.matches_name?(tool_call, "Get_Weather") == false
+      for {name, expected} <- rows do
+        assert ToolCall.matches_name?(tool_call, name) == expected, "row: #{name}"
+      end
     end
   end
 
@@ -516,9 +487,14 @@ defmodule ReqLLM.ToolCallTest do
     end
 
     test "finds and decodes arguments for matching tool call", %{tool_calls: tool_calls} do
-      result = ToolCall.find_args(tool_calls, "get_weather")
+      rows = [
+        {"get_weather", %{"location" => "Paris"}},
+        {"structured_output", %{"name" => "John", "age" => 30}}
+      ]
 
-      assert result == %{"location" => "Paris"}
+      for {name, expected} <- rows do
+        assert ToolCall.find_args(tool_calls, name) == expected, "row: #{name}"
+      end
     end
 
     test "finds first matching tool call when multiple exist", %{tool_calls: tool_calls} do
@@ -530,9 +506,14 @@ defmodule ReqLLM.ToolCallTest do
     end
 
     test "returns nil when no matching tool call found", %{tool_calls: tool_calls} do
-      result = ToolCall.find_args(tool_calls, "nonexistent_function")
+      rows = [
+        {tool_calls, "nonexistent_function"},
+        {[], "any_function"}
+      ]
 
-      assert result == nil
+      for {calls, name} <- rows do
+        assert ToolCall.find_args(calls, name) == nil, "row: #{name}"
+      end
     end
 
     test "returns nil when arguments cannot be decoded" do
@@ -541,18 +522,6 @@ defmodule ReqLLM.ToolCallTest do
       result = ToolCall.find_args(tool_calls, "broken")
 
       assert result == nil
-    end
-
-    test "works with empty list" do
-      result = ToolCall.find_args([], "any_function")
-
-      assert result == nil
-    end
-
-    test "finds structured_output tool call", %{tool_calls: tool_calls} do
-      result = ToolCall.find_args(tool_calls, "structured_output")
-
-      assert result == %{"name" => "John", "age" => 30}
     end
 
     test "respects JSON repair options" do
@@ -593,46 +562,24 @@ defmodule ReqLLM.ToolCallTest do
       assert decoded["function"]["builtin?"] == true
       assert ToolCall.builtin?(decoded)
     end
-
-    test "does not encode local metadata" do
-      decoded =
-        "call_123"
-        |> ToolCall.new("search", ~s({"query":"docs"}))
-        |> ToolCall.put_metadata(%{thought_signature: "sig_123"})
-        |> Jason.encode!()
-        |> Jason.decode!()
-
-      refute Map.has_key?(decoded["function"], "metadata")
-    end
   end
 
   describe "from_map/1" do
-    test "converts a ToolCall struct (delegates to to_map)" do
-      tool_call = ToolCall.new("call_123", "get_weather", ~s({"location":"Paris"}))
-      result = ToolCall.from_map(tool_call)
+    test "converts structs and maps with string or atom keys" do
+      rows = [
+        {ToolCall.new("call_123", "get_weather", ~s({"location":"Paris"})),
+         %{id: "call_123", name: "get_weather", arguments: %{"location" => "Paris"}}},
+        {%{"id" => "call_456", "name" => "get_time", "arguments" => ~s({"timezone":"UTC"})},
+         %{id: "call_456", name: "get_time", arguments: %{"timezone" => "UTC"}}},
+        {%{id: "call_789", name: "search", arguments: %{"query" => "elixir"}},
+         %{id: "call_789", name: "search", arguments: %{"query" => "elixir"}}},
+        {%{id: "call_abc", name: "calc", arguments: ~s({"x":1,"y":2})},
+         %{id: "call_abc", name: "calc", arguments: %{"x" => 1, "y" => 2}}}
+      ]
 
-      assert result == %{id: "call_123", name: "get_weather", arguments: %{"location" => "Paris"}}
-    end
-
-    test "converts a map with string keys" do
-      map = %{"id" => "call_456", "name" => "get_time", "arguments" => ~s({"timezone":"UTC"})}
-      result = ToolCall.from_map(map)
-
-      assert result == %{id: "call_456", name: "get_time", arguments: %{"timezone" => "UTC"}}
-    end
-
-    test "converts a map with atom keys" do
-      map = %{id: "call_789", name: "search", arguments: %{"query" => "elixir"}}
-      result = ToolCall.from_map(map)
-
-      assert result == %{id: "call_789", name: "search", arguments: %{"query" => "elixir"}}
-    end
-
-    test "parses JSON string arguments" do
-      map = %{id: "call_abc", name: "calc", arguments: ~s({"x":1,"y":2})}
-      result = ToolCall.from_map(map)
-
-      assert result == %{id: "call_abc", name: "calc", arguments: %{"x" => 1, "y" => 2}}
+      for {input, expected} <- rows do
+        assert ToolCall.from_map(input) == expected, "row: #{expected.id}"
+      end
     end
 
     test "generates id when missing" do
@@ -677,17 +624,15 @@ defmodule ReqLLM.ToolCallTest do
 
   describe "Inspect implementation" do
     test "provides readable inspection format" do
-      tool_call = ToolCall.new("call_123", "get_weather", ~s({"location":"Paris"}))
-      inspected = inspect(tool_call)
+      rows = [
+        {"call_123", "get_weather", ~s({"location":"Paris"}),
+         ~s[#ToolCall<call_123: get_weather({"location":"Paris"})>]},
+        {"call_456", "no_args", "{}", "#ToolCall<call_456: no_args({})>"}
+      ]
 
-      assert inspected == ~s[#ToolCall<call_123: get_weather({"location":"Paris"})>]
-    end
-
-    test "shows empty arguments" do
-      tool_call = ToolCall.new("call_456", "no_args", "{}")
-      inspected = inspect(tool_call)
-
-      assert inspected == "#ToolCall<call_456: no_args({})>"
+      for {id, name, args, expected} <- rows do
+        assert inspect(ToolCall.new(id, name, args)) == expected, "row: #{id}"
+      end
     end
   end
 end

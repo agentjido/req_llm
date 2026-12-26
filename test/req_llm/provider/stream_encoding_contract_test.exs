@@ -98,12 +98,7 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
   end
 
   test "provider streaming uses the generated default processing path" do
-    providers = [
-      ReqLLM.Providers.Groq,
-      ReqLLM.Providers.Mistral,
-      ReqLLM.Providers.Minimax,
-      ReqLLM.Providers.ZaiCodingPlan
-    ]
+    provider = ReqLLM.Providers.Mistral
 
     cases = [
       [api_key: "probe"],
@@ -116,7 +111,7 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
       [api_key: "probe", temperature: :invalid]
     ]
 
-    for provider <- providers, opts <- cases do
+    for opts <- cases do
       model = %LLMDB.Model{provider: provider.provider_id(), id: "probe"}
       context = Context.new([Context.user("probe")])
 
@@ -131,7 +126,7 @@ defmodule ReqLLM.Provider.StreamEncodingContractTest do
           Defaults.default_attach_stream(provider, model, context, processed, ReqLLM.Finch)
         end)
 
-      assert current == default
+      assert current == default, "differs from default processing for #{inspect(opts)}"
     end
   end
 

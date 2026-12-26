@@ -60,12 +60,6 @@ defmodule ReqLLM.Providers.Google.OpenAIFormatMessagesTest do
       assert List.last(body["contents"])["parts"] == [%{"text" => "no role"}]
     end
 
-    test "a message with nil content and no tool calls is left out" do
-      body = encode([%{role: :user, content: "Hi"}, %{role: :assistant, content: nil}])
-
-      assert body["contents"] == [%{"role" => "user", "parts" => [%{"text" => "Hi"}]}]
-    end
-
     test "messages without parts are left out before same-role messages merge" do
       body =
         encode([

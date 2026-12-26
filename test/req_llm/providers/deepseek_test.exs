@@ -35,43 +35,24 @@ defmodule ReqLLM.Providers.DeepseekTest do
   end
 
   describe "request preparation" do
-    test "prepare_request maps reasoning_effort: :xhigh to high" do
-      model = deepseek_model("deepseek-reasoner")
-      prompt = "Hello world"
-      opts = [reasoning_effort: :xhigh]
+    test "prepare_request maps reasoning_effort to the encoded value" do
+      for {model_id, effort, expected} <- [
+            {"deepseek-reasoner", :xhigh, "high"},
+            {"deepseek-flash", :low, "low"},
+            {"deepseek-flash", :ultra, "max"}
+          ] do
+        model = deepseek_model(model_id)
+        row = "#{model_id} #{inspect(effort)}"
 
-      {:ok, request} = Deepseek.prepare_request(:chat, model, prompt, opts)
-      assert request.options[:reasoning_effort] == "high"
+        {:ok, request} =
+          Deepseek.prepare_request(:chat, model, "Hello world", reasoning_effort: effort)
 
-      encoded = Deepseek.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-      assert body["reasoning_effort"] == "high"
-    end
+        assert request.options[:reasoning_effort] == expected, "request options for #{row}"
 
-    test "prepare_request preserves reasoning_effort: :low in the encoded body" do
-      model = deepseek_model("deepseek-flash")
-      prompt = "Hello world"
-      opts = [reasoning_effort: :low]
-
-      {:ok, request} = Deepseek.prepare_request(:chat, model, prompt, opts)
-      assert request.options[:reasoning_effort] == "low"
-
-      encoded = Deepseek.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-      assert body["reasoning_effort"] == "low"
-    end
-
-    test "prepare_request accepts :ultra and encodes max effort" do
-      model = deepseek_model("deepseek-flash")
-
-      {:ok, request} =
-        Deepseek.prepare_request(:chat, model, "Hello world", reasoning_effort: :ultra)
-
-      assert request.options[:reasoning_effort] == "max"
-
-      encoded = Deepseek.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-      assert body["reasoning_effort"] == "max"
+        encoded = Deepseek.encode_body(request)
+        body = ReqLLM.Test.Helpers.json_body(encoded)
+        assert body["reasoning_effort"] == expected, "encoded body for #{row}"
+      end
     end
   end
 
@@ -123,13 +104,6 @@ defmodule ReqLLM.Providers.DeepseekTest do
       end
     end
 
-    test "omits the API effort when the canonical default is requested" do
-      model = deepseek_model()
-
-      assert {opts, []} = Deepseek.translate_options(:chat, model, reasoning_effort: :default)
-      refute Keyword.has_key?(opts, :reasoning_effort)
-    end
-
     test "passes through string reasoning_effort values unchanged" do
       model = deepseek_model()
 
@@ -140,14 +114,15 @@ defmodule ReqLLM.Providers.DeepseekTest do
       assert opts[:reasoning_effort] == "max"
     end
 
-    test "handles nil reasoning_effort" do
+    test "omits the API effort for default, nil and absent reasoning_effort" do
       model = deepseek_model()
 
-      assert {opts, []} = Deepseek.translate_options(:chat, model, reasoning_effort: nil)
-      refute Keyword.has_key?(opts, :reasoning_effort)
+      for input <- [[reasoning_effort: :default], [reasoning_effort: nil], []] do
+        assert {opts, []} = Deepseek.translate_options(:chat, model, input)
 
-      assert {opts, []} = Deepseek.translate_options(:chat, model, [])
-      refute Keyword.has_key?(opts, :reasoning_effort)
+        refute Keyword.has_key?(opts, :reasoning_effort),
+               "expected no :reasoning_effort for #{inspect(input)}"
+      end
     end
   end
 

@@ -6,49 +6,25 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
   alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
   describe "encode_body/1" do
-    test "encodes reasoning effort with atom" do
-      request = build_request(reasoning_effort: :medium)
+    test "encodes reasoning effort without summary" do
+      rows = [
+        {:medium, "medium"},
+        {"high", "high"},
+        {:none, "none"},
+        {:minimal, "minimal"},
+        {:xhigh, "xhigh"},
+        {:low, "low"}
+      ]
 
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+      for {effort, expected} <- rows do
+        request = build_request(reasoning_effort: effort)
 
-      assert body["reasoning"] == %{"effort" => "medium"}
-    end
+        encoded = ResponsesAPI.encode_body(request)
+        body = ReqLLM.Test.Helpers.json_body(encoded)
 
-    test "encodes reasoning effort with string" do
-      request = build_request(reasoning_effort: "high")
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["reasoning"] == %{"effort" => "high"}
-    end
-
-    test "encodes reasoning effort :none" do
-      request = build_request(reasoning_effort: :none)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["reasoning"] == %{"effort" => "none"}
-    end
-
-    test "encodes reasoning effort :minimal" do
-      request = build_request(reasoning_effort: :minimal)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["reasoning"] == %{"effort" => "minimal"}
-    end
-
-    test "encodes reasoning effort :xhigh" do
-      request = build_request(reasoning_effort: :xhigh)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["reasoning"] == %{"effort" => "xhigh"}
+        assert body["reasoning"] == %{"effort" => expected},
+               "reasoning_effort #{inspect(effort)}"
+      end
     end
 
     test "encodes reasoning summary alongside effort" do
@@ -77,15 +53,6 @@ defmodule Provider.OpenAI.ResponsesAPI.ReasoningTest do
 
       assert body["reasoning"] == %{"summary" => "auto"}
       refute Map.has_key?(body["reasoning"], "effort")
-    end
-
-    test "keeps backward-compatible reasoning shape without summary" do
-      request = build_request(reasoning_effort: :low)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["reasoning"] == %{"effort" => "low"}
     end
 
     test "omits reasoning effort when nil" do

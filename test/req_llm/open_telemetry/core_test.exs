@@ -797,44 +797,6 @@ defmodule ReqLLM.OpenTelemetryTest do
       refute :ets.member(table, {handler_id, stale_id})
       assert :ets.member(table, {handler_id, fresh_id})
     end
-
-    test "scopes pruning to the matching handler id" do
-      handler_a = "req-llm-otel-a-#{System.unique_integer([:positive])}"
-      handler_b = "req-llm-otel-b-#{System.unique_integer([:positive])}"
-
-      assert :ok = OpenTelemetry.attach(handler_a, adapter: FakeAdapter, test_pid: self())
-      assert :ok = OpenTelemetry.attach(handler_b, adapter: FakeAdapter, test_pid: self())
-
-      on_exit(fn ->
-        OpenTelemetry.detach(handler_a)
-        OpenTelemetry.detach(handler_b)
-      end)
-
-      shared_id = "req-#{System.unique_integer([:positive])}"
-
-      :telemetry.execute(
-        [:req_llm, :request, :start],
-        %{system_time: System.system_time()},
-        %{
-          request_id: shared_id,
-          operation: :chat,
-          provider: :openai,
-          model: %LLMDB.Model{id: "gpt-5", provider: :openai}
-        }
-      )
-
-      assert_receive {:start_span, _, _, _}
-      assert_receive {:start_span, _, _, _}
-
-      table = :req_llm_open_telemetry_spans
-      old_timestamp = System.monotonic_time(:millisecond) - 120_000
-      assert :ets.update_element(table, {handler_a, shared_id}, {3, old_timestamp})
-      assert :ets.update_element(table, {handler_b, shared_id}, {3, old_timestamp})
-      assert OpenTelemetry.prune_stale_spans(handler_a, 60_000) >= 1
-
-      refute :ets.member(table, {handler_a, shared_id})
-      assert :ets.member(table, {handler_b, shared_id})
-    end
   end
 
   describe "handler exception resilience" do

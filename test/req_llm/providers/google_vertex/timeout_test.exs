@@ -10,14 +10,12 @@ defmodule ReqLLM.Providers.GoogleVertex.TimeoutTest do
     end
   end
 
-  for timeout <- [240_000, :infinity] do
-    test "honors an explicit receive_timeout of #{timeout}" do
-      for reasoning? <- [false, true] do
-        assert {:ok, request} =
-                 prepare_request(reasoning?, receive_timeout: unquote(timeout))
+  test "honors an explicit receive_timeout" do
+    for timeout <- [240_000, :infinity] do
+      assert {:ok, request} = prepare_request(true, receive_timeout: timeout)
 
-        assert request.options.receive_timeout == unquote(timeout)
-      end
+      assert request.options.receive_timeout == timeout,
+             "receive_timeout: #{inspect(timeout)}"
     end
   end
 

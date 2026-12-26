@@ -64,21 +64,25 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1Test do
            }
   end
 
-  test "a successful create response that is not JSON is malformed" do
-    assert %ReqLLM.Error.API.Response{
-             reason: "MiniMax Video API error: missing task_id in response",
-             response_body: "accepted"
-           } = decode(:video, 200, "accepted")
-  end
-
   test "preserves non-JSON proxy errors and malformed error bodies" do
-    for body <- ["<html>Bad Gateway</html>", [], nil, %{"base_resp" => "bad gateway"}] do
-      assert %ReqLLM.Error.API.Response{
-               reason: "MiniMax Video API error",
-               status: 502,
-               response_body: ^body
-             } =
-               decode(:video, 502, body)
+    for {status, body} <- [
+          {502, "<html>Bad Gateway</html>"},
+          {502, []},
+          {502, nil},
+          {502, %{"base_resp" => "bad gateway"}},
+          {500, %{"message" => "internal"}}
+        ] do
+      result = decode(:video, status, body)
+
+      assert match?(
+               %ReqLLM.Error.API.Response{
+                 reason: "MiniMax Video API error",
+                 status: ^status,
+                 response_body: ^body
+               },
+               result
+             ),
+             "status #{status}, body #{inspect(body)}: got #{inspect(result)}"
     end
   end
 
@@ -87,11 +91,6 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1Test do
 
     assert %ReqLLM.Error.API.Response{reason: "MiniMax error 1004: auth failed", status: 401} =
              decode(:video, 401, body)
-  end
-
-  test "non-2xx JSON bodies without base_resp get a generic reason" do
-    assert %ReqLLM.Error.API.Response{reason: "MiniMax Video API error", status: 500} =
-             decode(:video, 500, %{"message" => "internal"})
   end
 
   test "base_resp failures surface on retrieve and upload" do
@@ -104,10 +103,19 @@ defmodule ReqLLM.Providers.Minimax.VideoAPIV1Test do
   end
 
   test "a create response without task_id is malformed" do
-    assert %ReqLLM.Error.API.Response{
-             reason: "MiniMax Video API error: missing task_id in response",
-             status: 200
-           } = decode(:video, 200, %{"base_resp" => %{"status_code" => 0}})
+    for body <- ["accepted", %{"base_resp" => %{"status_code" => 0}}] do
+      result = decode(:video, 200, body)
+
+      assert match?(
+               %ReqLLM.Error.API.Response{
+                 reason: "MiniMax Video API error: missing task_id in response",
+                 status: 200,
+                 response_body: ^body
+               },
+               result
+             ),
+             "body #{inspect(body)}: got #{inspect(result)}"
+    end
   end
 
   test "a non-Fail query with a base_resp error code is an error" do

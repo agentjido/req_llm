@@ -203,35 +203,6 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
       assert IO.iodata_to_binary(acc.arg_fragments[0]) == ""
     end
 
-    test "collects reasoning_details across meta chunks in arrival order" do
-      details_a = %{provider: :openai, text: "first"}
-      details_b = %{provider: :openai, text: "second"}
-
-      acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{reasoning_details: [details_a]}
-        })
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{reasoning_details: [details_b]}
-        })
-
-      assert ChunkAccumulator.finalize_reasoning_details(acc) == [details_a, details_b]
-    end
-
-    test "collects logprobs across meta chunks in arrival order" do
-      acc =
-        ChunkAccumulator.new()
-        |> ChunkAccumulator.push(%StreamChunk{
-          type: :meta,
-          metadata: %{logprobs: [%{token: "a"}, %{token: "b"}]}
-        })
-
-      assert ChunkAccumulator.finalize_logprobs(acc) == [%{token: "a"}, %{token: "b"}]
-    end
-
     test "collects annotations across meta chunks in arrival order" do
       acc =
         ChunkAccumulator.new()
@@ -664,16 +635,6 @@ defmodule ReqLLM.Provider.ChunkAccumulatorTest do
   end
 
   describe "push/2 - finish_reason from meta" do
-    test "captures finish_reason from a single meta chunk" do
-      acc =
-        ChunkAccumulator.push(
-          ChunkAccumulator.new(),
-          %StreamChunk{type: :meta, metadata: %{finish_reason: "stop"}}
-        )
-
-      assert ChunkAccumulator.finalize_finish_reason(acc) == "stop"
-    end
-
     test "latest finish_reason wins across multiple meta chunks" do
       acc =
         ChunkAccumulator.new()

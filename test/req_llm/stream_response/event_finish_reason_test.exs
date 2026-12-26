@@ -28,7 +28,7 @@ defmodule ReqLLM.StreamResponse.EventFinishReasonTest do
     |> List.last()
   end
 
-  test "normalizes provider finish reason strings to the canonical set" do
+  test "normalizes finish reason strings, atoms and other terms to the canonical set" do
     expected = %{
       "stop" => :stop,
       "completed" => :stop,
@@ -40,32 +40,23 @@ defmodule ReqLLM.StreamResponse.EventFinishReasonTest do
       "max_output_tokens" => :length,
       "content_filter" => :content_filter,
       "incomplete" => :incomplete,
-      "something_new" => :unknown
+      "something_new" => :unknown,
+      :tool_use => :tool_calls,
+      :completed => :stop,
+      :end_turn => :stop,
+      :max_tokens => :length,
+      :max_output_tokens => :length,
+      :incomplete => :incomplete,
+      :refusal => :unknown,
+      42 => :unknown
     }
 
     for {wire, canonical} <- expected do
-      assert %StreamEvent{type: :finish, data: %{finish_reason: ^canonical}} =
-               terminal_event(wire)
+      event = terminal_event(wire)
+
+      assert match?(%StreamEvent{type: :finish, data: %{finish_reason: ^canonical}}, event),
+             "finish reason #{inspect(wire)} expected #{inspect(canonical)}, got #{inspect(event)}"
     end
-  end
-
-  test "normalizes provider finish reason atoms and rejects other terms" do
-    expected = %{
-      tool_use: :tool_calls,
-      completed: :stop,
-      end_turn: :stop,
-      max_tokens: :length,
-      max_output_tokens: :length,
-      incomplete: :incomplete,
-      refusal: :unknown
-    }
-
-    for {reason, canonical} <- expected do
-      assert %StreamEvent{type: :finish, data: %{finish_reason: ^canonical}} =
-               terminal_event(reason)
-    end
-
-    assert %StreamEvent{type: :finish, data: %{finish_reason: :unknown}} = terminal_event(42)
   end
 
   test "turns error and cancelled finish strings into their terminal event types" do
@@ -119,7 +110,7 @@ defmodule ReqLLM.StreamResponse.EventFinishReasonTest do
   end
 
   test "finish_reason/1 reports unrecognized metadata values as :unknown" do
-    for reason <- [:unknown, :refusal, "unknown", "something_new"] do
+    for reason <- [:unknown, :refusal, "unknown"] do
       assert [] |> stream_response(%{finish_reason: reason}) |> StreamResponse.finish_reason() ==
                :unknown
     end

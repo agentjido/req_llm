@@ -24,22 +24,15 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
       assert body["stream"] == nil
     end
 
-    test "normalizes max_completion_tokens to max_output_tokens" do
-      request = build_request(max_completion_tokens: 2048)
+    test "normalizes max_completion_tokens and max_tokens to max_output_tokens" do
+      for {key, value} <- [max_completion_tokens: 2048, max_tokens: 512] do
+        request = build_request([{key, value}])
 
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+        encoded = ResponsesAPI.encode_body(request)
+        body = ReqLLM.Test.Helpers.json_body(encoded)
 
-      assert body["max_output_tokens"] == 2048
-    end
-
-    test "normalizes max_tokens to max_output_tokens" do
-      request = build_request(max_tokens: 512)
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["max_output_tokens"] == 512
+        assert body["max_output_tokens"] == value, "#{key}"
+      end
     end
 
     test "prioritizes max_output_tokens over other token limits" do
@@ -377,7 +370,7 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
     end
 
     test "encodes response_format with direct JSON schema (pass-through)" do
-      json_schema = %{
+      weather_schema = %{
         "type" => "object",
         "properties" => %{
           "location" => %{"type" => "string", "description" => "City name"},
@@ -387,70 +380,40 @@ defmodule Provider.OpenAI.ResponsesAPI.RequestEncodingTest do
         "additionalProperties" => false
       }
 
-      response_format = %{
-        type: "json_schema",
-        json_schema: %{
-          name: "weather_schema",
-          strict: true,
-          schema: json_schema
-        }
-      }
-
-      request = build_request(provider_options: [response_format: response_format])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["text"]["format"]["type"] == "json_schema"
-      assert body["text"]["format"]["name"] == "weather_schema"
-      assert body["text"]["format"]["strict"] == true
-      # Schema should pass through unchanged
-      assert body["text"]["format"]["schema"] == json_schema
-    end
-
-    test "encodes response_format with string keys" do
-      json_schema = %{
+      search_schema = %{
         "type" => "object",
         "properties" => %{"query" => %{"type" => "string"}},
         "required" => ["query"]
       }
 
-      response_format = %{
-        "type" => "json_schema",
-        "json_schema" => %{
-          "name" => "search_schema",
-          "strict" => true,
-          "schema" => json_schema
-        }
-      }
+      rows = [
+        {"atom keys", "weather_schema", weather_schema,
+         %{
+           type: "json_schema",
+           json_schema: %{name: "weather_schema", strict: true, schema: weather_schema}
+         }},
+        {"string keys", "search_schema", search_schema,
+         %{
+           "type" => "json_schema",
+           "json_schema" => %{
+             "name" => "search_schema",
+             "strict" => true,
+             "schema" => search_schema
+           }
+         }}
+      ]
 
-      request = build_request(provider_options: [response_format: response_format])
+      for {row, name, json_schema, response_format} <- rows do
+        request = build_request(provider_options: [response_format: response_format])
 
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
+        encoded = ResponsesAPI.encode_body(request)
+        body = ReqLLM.Test.Helpers.json_body(encoded)
 
-      assert body["text"]["format"]["type"] == "json_schema"
-      assert body["text"]["format"]["name"] == "search_schema"
-      assert body["text"]["format"]["strict"] == true
-      assert body["text"]["format"]["schema"] == json_schema
-    end
-
-    test "encodes verbosity when provided as atom" do
-      request = build_request(provider_options: [verbosity: :low])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["text"]["verbosity"] == "low"
-    end
-
-    test "encodes verbosity when provided as string" do
-      request = build_request(provider_options: [verbosity: "high"])
-
-      encoded = ResponsesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["text"]["verbosity"] == "high"
+        assert body["text"]["format"]["type"] == "json_schema", row
+        assert body["text"]["format"]["name"] == name, row
+        assert body["text"]["format"]["strict"] == true, row
+        assert body["text"]["format"]["schema"] == json_schema, row
+      end
     end
 
     test "omits text field when no verbosity or response_format" do

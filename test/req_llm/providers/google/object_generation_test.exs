@@ -8,26 +8,6 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
   alias ReqLLM.Providers.Google
 
   describe "object generation with native JSON mode" do
-    test "prepare_request for :object rejects tools" do
-      {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
-      context = context_fixture()
-      {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string])
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "test_tool",
-          description: "A test",
-          parameter_schema: [],
-          callback: fn _ -> {:ok, "ok"} end
-        )
-
-      opts = [compiled_schema: schema, tools: [tool]]
-      {:error, error} = Google.prepare_request(:object, model, context, opts)
-
-      assert %ReqLLM.Error.Invalid.Parameter{} = error
-      assert error.parameter =~ "tools are not supported"
-    end
-
     test "prepare_request for :object allows tools on Gemini 3" do
       {:ok, model} = ReqLLM.model(%{provider: :google, id: "gemini-3-flash"})
       context = context_fixture()
@@ -47,8 +27,7 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       assert request.options[:tools] == [tool]
     end
 
-    test "prepare_request for :object rejects tools on Gemini 2.5" do
-      {:ok, model} = ReqLLM.model("google:gemini-2.5-flash")
+    test "prepare_request for :object rejects tools on pre-Gemini-3 models" do
       context = context_fixture()
       {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string])
 
@@ -61,12 +40,16 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
         )
 
       opts = [compiled_schema: schema, tools: [tool]]
-      {:error, error} = Google.prepare_request(:object, model, context, opts)
 
-      assert %ReqLLM.Error.Invalid.Parameter{} = error
-      assert error.parameter =~ "tools are not supported"
-      assert error.parameter =~ "pre-Gemini-3"
-      assert error.parameter =~ "gemini-2.5-flash"
+      for model_id <- ["gemini-1.5-flash", "gemini-2.5-flash"] do
+        {:ok, model} = ReqLLM.model("google:#{model_id}")
+
+        assert {:error, error} = Google.prepare_request(:object, model, context, opts), model_id
+        assert %ReqLLM.Error.Invalid.Parameter{} = error, model_id
+        assert error.parameter =~ "tools are not supported", model_id
+        assert error.parameter =~ "pre-Gemini-3", model_id
+        assert error.parameter =~ model_id, model_id
+      end
     end
 
     test "prepare_request for :object allows an empty tools list on Gemini 1.5" do
@@ -208,7 +191,7 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
       assert response_schema["propertyOrdering"] == ["summary", "answer", "confidence"]
     end
 
-    test "encode_object_body uses responseJsonSchema for Gemini 2.5" do
+    test "encode_object_body uses responseJsonSchema for Gemini 2.5 and 3.1" do
       context = context_fixture()
 
       {:ok, schema} =
@@ -217,22 +200,26 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
           age: [type: :pos_integer]
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-2.5-flash",
-          operation: :object,
-          compiled_schema: schema
-        ]
-      }
+      for model <- ["gemini-2.5-flash", "gemini-3.1-pro-preview"] do
+        mock_request = %Req.Request{
+          options: [
+            context: context,
+            model: model,
+            operation: :object,
+            compiled_schema: schema
+          ]
+        }
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        updated_request = Google.encode_body(mock_request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      response_json_schema = decoded["generationConfig"]["responseJsonSchema"]
-      assert response_json_schema["type"] == "object"
-      assert Map.has_key?(response_json_schema, "properties")
-      refute Map.has_key?(decoded["generationConfig"], "responseSchema")
+        response_json_schema = decoded["generationConfig"]["responseJsonSchema"]
+        assert response_json_schema["type"] == "object", model
+        assert Map.has_key?(response_json_schema, "properties"), model
+        refute Map.has_key?(decoded["generationConfig"], "responseSchema"), model
+        refute Map.has_key?(decoded, "tools"), model
+        refute Map.has_key?(decoded, "toolConfig"), model
+      end
     end
 
     test "encode_object_body preserves responseJsonSchema propertyOrdering for Gemini 2.5" do
@@ -259,35 +246,6 @@ defmodule ReqLLM.Providers.Google.ObjectGenerationTest do
 
       response_json_schema = decoded["generationConfig"]["responseJsonSchema"]
       assert response_json_schema["propertyOrdering"] == ["summary", "answer", "confidence"]
-    end
-
-    test "encode_object_body uses responseJsonSchema for Gemini 3.1" do
-      context = context_fixture()
-
-      {:ok, schema} =
-        ReqLLM.Schema.compile(
-          name: [type: :string, required: true],
-          age: [type: :pos_integer]
-        )
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-3.1-pro-preview",
-          operation: :object,
-          compiled_schema: schema
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      response_json_schema = decoded["generationConfig"]["responseJsonSchema"]
-      assert response_json_schema["type"] == "object"
-      assert Map.has_key?(response_json_schema, "properties")
-      refute Map.has_key?(decoded["generationConfig"], "responseSchema")
-      refute Map.has_key?(decoded, "tools")
-      refute Map.has_key?(decoded, "toolConfig")
     end
 
     # A Zoi schema's JSON carries "$schema", which Vertex rejects inside the

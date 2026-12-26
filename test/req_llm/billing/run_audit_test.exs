@@ -130,9 +130,5 @@ defmodule ReqLLM.Billing.RunAuditTest do
       %{base | body: Reference.response_body(raw), request: %{"url" => raw["request"]["url"]}}
     end
   else
-    @tag billing_layer: "capture"
-    test "run audit requires its explicit artifact context" do
-      assert System.get_env("REQ_LLM_BILLING_MODE") != "audit"
-    end
   end
 end

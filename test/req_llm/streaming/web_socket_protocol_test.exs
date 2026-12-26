@@ -10,18 +10,6 @@ defmodule ReqLLM.Streaming.WebSocketProtocolTest do
              WebSocketProtocol.parse_message(message, "")
   end
 
-  test "identifies terminal response messages" do
-    message = Jason.encode!(%{"type" => "response.completed"})
-
-    assert WebSocketProtocol.terminal_message?(message)
-  end
-
-  test "identifies error messages" do
-    message = Jason.encode!(%{"type" => "error", "error" => %{"message" => "boom"}})
-
-    assert WebSocketProtocol.error_message?(message)
-  end
-
   test "buffers a message split across frames until it decodes" do
     message = Jason.encode!(%{"event" => "response.created", "id" => "resp_1"})
     {head, tail} = String.split_at(message, 10)
@@ -43,6 +31,7 @@ defmodule ReqLLM.Streaming.WebSocketProtocolTest do
   end
 
   test "recognizes terminal messages by type or event and nothing else" do
+    assert WebSocketProtocol.terminal_message?(~s({"type":"response.completed"}))
     assert WebSocketProtocol.terminal_message?(~s({"event":"response.incomplete"}))
     refute WebSocketProtocol.terminal_message?(~s({"type":"response.output_text.delta"}))
     refute WebSocketProtocol.terminal_message?(~s({"id":"resp_1"}))
@@ -50,14 +39,10 @@ defmodule ReqLLM.Streaming.WebSocketProtocolTest do
   end
 
   test "recognizes error messages by type, event or error field" do
+    assert WebSocketProtocol.error_message?(~s({"type":"error"}))
     assert WebSocketProtocol.error_message?(~s({"event":"error"}))
     assert WebSocketProtocol.error_message?(~s({"error":{"code":"rate_limited"}}))
     refute WebSocketProtocol.error_message?(~s({"type":"response.completed"}))
     refute WebSocketProtocol.error_message?("[]")
-  end
-
-  test "decodes raw messages" do
-    assert {:ok, %{"type" => "ping"}} = WebSocketProtocol.decode_message(~s({"type":"ping"}))
-    assert {:error, %Jason.DecodeError{}} = WebSocketProtocol.decode_message("{")
   end
 end

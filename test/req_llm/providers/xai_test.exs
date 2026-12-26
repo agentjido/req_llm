@@ -459,39 +459,25 @@ defmodule ReqLLM.Providers.XAITest do
       assert max_tokens == model.limits.output
     end
 
-    test "enforces minimum 200 tokens", %{compiled_schema: schema} do
-      {:ok, request} =
-        XAI.prepare_request(:object, "xai:grok-3", "Generate data",
-          compiled_schema: schema,
-          max_tokens: 50
-        )
+    test "clamps max_tokens to at least 200 and preserves adequate values", %{
+      compiled_schema: schema
+    } do
+      for {requested, comparison, expected} <- [{50, &>=/2, 200}, {2048, &==/2, 2048}] do
+        {:ok, request} =
+          XAI.prepare_request(:object, "xai:grok-3", "Generate data",
+            compiled_schema: schema,
+            max_tokens: requested
+          )
 
-      max_tokens = request.options[:max_completion_tokens] || request.options[:max_tokens]
-      assert max_tokens >= 200
-    end
+        max_tokens = request.options[:max_completion_tokens] || request.options[:max_tokens]
 
-    test "preserves adequate max_tokens value", %{compiled_schema: schema} do
-      {:ok, request} =
-        XAI.prepare_request(:object, "xai:grok-3", "Generate data",
-          compiled_schema: schema,
-          max_tokens: 2048
-        )
-
-      max_tokens = request.options[:max_completion_tokens] || request.options[:max_tokens]
-      assert max_tokens == 2048
+        assert comparison.(max_tokens, expected),
+               "max_tokens: #{requested} produced #{inspect(max_tokens)}, expected #{expected}"
+      end
     end
   end
 
   describe "schema naming" do
-    test "uses schema name from compiled_schema", %{compiled_schema: schema} do
-      {:ok, request} =
-        XAI.prepare_request(:object, "xai:grok-3", "Generate data", compiled_schema: schema)
-
-      provider_options = request.options[:provider_options] || []
-      json_schema = provider_options[:response_format][:json_schema]
-      assert json_schema[:name] == "test_output"
-    end
-
     test "defaults to output_schema when name not provided" do
       compiled_schema_no_name = %{schema: @test_schema}
 
@@ -663,25 +649,21 @@ defmodule ReqLLM.Providers.XAITest do
   end
 
   describe "attachment validation" do
-    test "accepts image attachments" do
+    test "accepts png, jpeg, gif, and webp attachments" do
       {:ok, model} = ReqLLM.model("xai:grok-3")
 
-      image_part = ReqLLM.Message.ContentPart.file(<<1, 2, 3>>, "image.png", "image/png")
-      message = %ReqLLM.Message{role: :user, content: [image_part]}
-      context = %ReqLLM.Context{messages: [message]}
-
-      {:ok, _request} = XAI.prepare_request(:chat, model, context, [])
-    end
-
-    test "accepts jpeg, gif, and webp attachments" do
-      {:ok, model} = ReqLLM.model("xai:grok-3")
-
-      for mime <- ~w(image/jpeg image/gif image/webp) do
-        part = ReqLLM.Message.ContentPart.file(<<1, 2, 3>>, "image", mime)
+      for {filename, mime} <- [
+            {"image.png", "image/png"},
+            {"image", "image/jpeg"},
+            {"image", "image/gif"},
+            {"image", "image/webp"}
+          ] do
+        part = ReqLLM.Message.ContentPart.file(<<1, 2, 3>>, filename, mime)
         message = %ReqLLM.Message{role: :user, content: [part]}
         context = %ReqLLM.Context{messages: [message]}
 
-        assert {:ok, _request} = XAI.prepare_request(:chat, model, context, [])
+        assert match?({:ok, _request}, XAI.prepare_request(:chat, model, context, [])),
+               "#{filename} (#{mime}) was not accepted"
       end
     end
 
@@ -723,8 +705,5 @@ defmodule ReqLLM.Providers.XAITest do
 
       {:ok, _request} = XAI.prepare_request(:chat, model, context, [])
     end
-  end
-
-  describe "context validation" do
   end
 end

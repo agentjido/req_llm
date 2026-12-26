@@ -196,21 +196,21 @@ defmodule ReqLLM.StreamResponseTest do
       assert StreamResponse.text(stream_response) == "Hello world!"
     end
 
-    test "handles empty stream" do
-      stream_response = create_stream_response(stream: [])
-
-      assert StreamResponse.text(stream_response) == ""
-    end
-
-    test "handles stream with no content chunks" do
-      chunks = [
-        StreamChunk.meta(%{finish_reason: :stop}),
-        StreamChunk.tool_call("test", %{arg: "value"})
+    test "returns an empty string when the stream has no content chunks" do
+      cases = [
+        {"empty stream", []},
+        {"meta and tool_call chunks only",
+         [
+           StreamChunk.meta(%{finish_reason: :stop}),
+           StreamChunk.tool_call("test", %{arg: "value"})
+         ]}
       ]
 
-      stream_response = create_stream_response(stream: chunks)
+      for {name, chunks} <- cases do
+        stream_response = create_stream_response(stream: chunks)
 
-      assert StreamResponse.text(stream_response) == ""
+        assert StreamResponse.text(stream_response) == "", "case: #{name}"
+      end
     end
 
     test "handles large text efficiently" do

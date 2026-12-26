@@ -110,7 +110,7 @@ defmodule ReqLLM.ModelPrefixResolutionTest do
     end
   end
 
-  test "requests use the same resolved profile for all spec forms and transports" do
+  test "requests use the resolved profile for both transports" do
     context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
     opts = [
@@ -121,16 +121,14 @@ defmodule ReqLLM.ModelPrefixResolutionTest do
       max_tokens: 32
     ]
 
-    for spec <- specs(:amazon_bedrock, "eu.sonnet") do
-      model = ReqLLM.model!(spec)
-      assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-      assert request.url.path == "/model/eu.#{@sonnet}/invoke"
+    model = ReqLLM.model!("amazon_bedrock:eu.sonnet")
+    assert {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+    assert request.url.path == "/model/eu.#{@sonnet}/invoke"
 
-      assert {:ok, stream_request} =
-               AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
+    assert {:ok, stream_request} =
+             AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
 
-      assert stream_request.path == "/model/eu.#{@sonnet}/invoke-with-response-stream"
-    end
+    assert stream_request.path == "/model/eu.#{@sonnet}/invoke-with-response-stream"
   end
 
   test "unprefixed aliases retain their catalog API ID" do

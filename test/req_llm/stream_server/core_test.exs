@@ -22,14 +22,6 @@ defmodule ReqLLM.StreamServer.CoreTest do
   end
 
   describe "initialization and basic operations" do
-    test "starts with correct initial state" do
-      server = start_server()
-
-      assert Process.alive?(server)
-
-      assert :ok = StreamServer.cancel(server)
-    end
-
     test "requires a positive high watermark" do
       assert_raise ArgumentError, ":high_watermark must be a positive integer, got: 0", fn ->
         start_server(high_watermark: 0)
@@ -140,50 +132,28 @@ defmodule ReqLLM.StreamServer.CoreTest do
   end
 
   describe "HTTP event processing" do
-    test "processes status and headers events" do
-      server = start_server([])
-      _task = mock_http_task(server)
+    test "processes SSE data whole and across chunk boundaries" do
+      rows = [
+        {[~s(data: {"choices": [{"delta": {"content": "Hello"}}]}\n\n)], "Hello"},
+        {[~s(data: {"choices": [{"delta": {"content": "Hel), ~s(lo World"}}]}\n\n)],
+         "Hello World"}
+      ]
 
-      assert :ok = GenServer.call(server, {:http_event, {:status, 200}})
+      for {data_chunks, expected_text} <- rows do
+        server = start_server([])
+        _task = mock_http_task(server)
+        row = "row #{inspect(data_chunks)}"
 
-      assert :ok =
-               GenServer.call(
-                 server,
-                 {:http_event, {:headers, [{"content-type", "text/event-stream"}]}}
-               )
+        for data <- data_chunks do
+          assert GenServer.call(server, {:http_event, {:data, data}}) == :ok, row
+        end
 
-      StreamServer.cancel(server)
-    end
+        assert {:ok, chunk} = StreamServer.next(server, 200), row
+        assert chunk.type == :content, row
+        assert chunk.text == expected_text, row
 
-    test "processes simple SSE data chunks" do
-      server = start_server([])
-      _task = mock_http_task(server)
-
-      sse_data = ~s(data: {"choices": [{"delta": {"content": "Hello"}}]}\n\n)
-      assert :ok = GenServer.call(server, {:http_event, {:data, sse_data}})
-
-      assert {:ok, chunk} = StreamServer.next(server, 100)
-      assert chunk.type == :content
-      assert chunk.text == "Hello"
-
-      StreamServer.cancel(server)
-    end
-
-    test "handles SSE events across chunk boundaries" do
-      server = start_server([])
-      _task = mock_http_task(server)
-
-      chunk1 = ~s(data: {"choices": [{"delta": {"content": "Hel)
-      chunk2 = ~s(lo World"}}]}\n\n)
-
-      assert :ok = GenServer.call(server, {:http_event, {:data, chunk1}})
-      assert :ok = GenServer.call(server, {:http_event, {:data, chunk2}})
-
-      assert {:ok, chunk} = StreamServer.next(server, 200)
-      assert chunk.type == :content
-      assert chunk.text == "Hello World"
-
-      StreamServer.cancel(server)
+        StreamServer.cancel(server)
+      end
     end
 
     test "detects completion via [DONE] signal" do
@@ -287,19 +257,18 @@ defmodule ReqLLM.StreamServer.CoreTest do
 
       consumers =
         for _ <- 1..3 do
-          Task.async(fn ->
-            case StreamServer.next(server, 100) do
-              {:ok, chunk} -> chunk.text
-              _ -> nil
-            end
-          end)
+          Task.async(fn -> StreamServer.next(server, 100) end)
         end
 
-      results = Task.await_many(consumers)
+      texts =
+        consumers
+        |> Task.await_many()
+        |> Enum.map(fn result ->
+          assert {:ok, chunk} = result
+          chunk.text
+        end)
 
-      assert Enum.all?(results, fn result ->
-               result in ["1", "2", "3", "4", "5"] or is_nil(result)
-             end)
+      assert Enum.sort(texts) == ["1", "2", "3"]
 
       StreamServer.cancel(server)
     end

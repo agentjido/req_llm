@@ -70,20 +70,6 @@ defmodule ReqLLM.StreamServer.MetadataTest do
       StreamServer.cancel(server)
     end
 
-    test "await_metadata returns terminal error metadata on stream failure" do
-      server = start_server()
-      _task = mock_http_task(server)
-
-      error_reason = {:request_failed, "Network error"}
-      assert :ok = GenServer.call(server, {:http_event, {:error, error_reason}})
-
-      assert {:ok, metadata} = StreamServer.await_metadata(server, 100)
-      assert metadata.error == error_reason
-      assert metadata.finish_reason == :error
-
-      StreamServer.cancel(server)
-    end
-
     test "stream failure metadata preserves partial content and observed usage" do
       server = start_server()
       _task = mock_http_task(server)

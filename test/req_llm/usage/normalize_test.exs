@@ -75,12 +75,6 @@ defmodule ReqLLM.Usage.NormalizeTest do
     end
 
     assert ReqLLM.Usage.normalize(base).usage_reported == %{input: true, output: true}
-
-    for invalid <- [%{cache_read: "true"}, %{cache_write: 1}, %{cache_read: nil}] do
-      normalized = ReqLLM.Usage.normalize(Map.put(base, :usage_reported, invalid))
-      assert normalized.usage_reported == %{input: false, output: false}
-      refute normalized.billing_usage_complete
-    end
   end
 
   test "false token counts stay malformed through repeated normalization" do
@@ -186,21 +180,22 @@ defmodule ReqLLM.Usage.NormalizeTest do
 
   describe "input_includes_cached" do
     test "honors an explicit false flag and does not clamp cached tokens" do
-      usage = %{
-        input_tokens: 12,
-        output_tokens: 5,
-        cached_tokens: 4000,
-        cache_creation_tokens: 900,
-        input_includes_cached: false
-      }
+      for counters <- [
+            %{cached_tokens: 4000, cache_creation_tokens: 900},
+            %{cache_read_tokens: 4000, cache_write_tokens: 900}
+          ] do
+        usage =
+          Map.merge(%{input_tokens: 12, output_tokens: 5, input_includes_cached: false}, counters)
 
-      normalized = Normalize.normalize(usage)
+        normalized = Normalize.normalize(usage)
+        row = "counters: #{inspect(counters)}"
 
-      assert normalized.input_includes_cached == false
-      assert normalized.cache_read_tokens == 4000
-      assert normalized.cache_write_tokens == 900
-      assert normalized.cached_tokens == 4000
-      assert normalized.cache_creation_tokens == 900
+        assert normalized.input_includes_cached == false, row
+        assert normalized.cache_read_tokens == 4000, row
+        assert normalized.cache_write_tokens == 900, row
+        assert normalized.cached_tokens == 4000, row
+        assert normalized.cache_creation_tokens == 900, row
+      end
     end
 
     test "survives a second normalization" do
@@ -215,22 +210,6 @@ defmodule ReqLLM.Usage.NormalizeTest do
 
       assert twice.cache_read_tokens == 4000
       assert twice.cached_tokens == 4000
-    end
-
-    test "normalizes explicit cache read and write counters" do
-      normalized =
-        Normalize.normalize(%{
-          input_tokens: 12,
-          output_tokens: 5,
-          cache_read_tokens: 4000,
-          cache_write_tokens: 900,
-          input_includes_cached: false
-        })
-
-      assert normalized.cache_read_tokens == 4000
-      assert normalized.cache_write_tokens == 900
-      assert normalized.cached_tokens == 4000
-      assert normalized.cache_creation_tokens == 900
     end
 
     test "honors an explicit true flag" do

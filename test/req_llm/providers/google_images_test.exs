@@ -114,37 +114,29 @@ defmodule ReqLLM.Providers.GoogleImagesTest do
   test "prepare_request/4 normalizes image response modalities to Gemini enums" do
     {:ok, model} = ReqLLM.model("google:gemini-2.5-flash-image")
 
-    {:ok, request} =
-      Google.prepare_request(
-        :image,
-        model,
-        "Generate an image",
-        response_modalities: ["Image"]
-      )
+    cases = [
+      {"Generate an image", ["Image"], ["IMAGE"]},
+      {"Describe and draw something", ["Text", "Image"], ["TEXT", "IMAGE"]}
+    ]
 
-    encoded = Google.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
+    for {prompt, modalities, expected} <- cases do
+      {:ok, request} =
+        Google.prepare_request(
+          :image,
+          model,
+          prompt,
+          response_modalities: modalities
+        )
 
-    assert request.options[:response_modalities] == ["IMAGE"]
-    assert get_in(body, ["generationConfig", "responseModalities"]) == ["IMAGE"]
-  end
+      encoded = Google.encode_body(request)
+      body = ReqLLM.Test.Helpers.json_body(encoded)
 
-  test "prepare_request/4 normalizes multiple image response modalities" do
-    {:ok, model} = ReqLLM.model("google:gemini-2.5-flash-image")
+      assert request.options[:response_modalities] == expected,
+             "request options for #{inspect(modalities)}"
 
-    {:ok, request} =
-      Google.prepare_request(
-        :image,
-        model,
-        "Describe and draw something",
-        response_modalities: ["Text", "Image"]
-      )
-
-    encoded = Google.encode_body(request)
-    body = ReqLLM.Test.Helpers.json_body(encoded)
-
-    assert request.options[:response_modalities] == ["TEXT", "IMAGE"]
-    assert get_in(body, ["generationConfig", "responseModalities"]) == ["TEXT", "IMAGE"]
+      assert get_in(body, ["generationConfig", "responseModalities"]) == expected,
+             "request body for #{inspect(modalities)}"
+    end
   end
 
   test "prepare_request/4 passes google_thinking_level into generationConfig.thinkingConfig" do

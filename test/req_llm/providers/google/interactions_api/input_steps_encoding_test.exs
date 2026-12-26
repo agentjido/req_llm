@@ -16,17 +16,17 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.InputStepsEncodingTest do
   @api_key "test-google-key"
 
   describe "single user input" do
-    test "empty content is sent as an empty string" do
-      assert body([%Message{role: :user, content: []}])["input"] == ""
-    end
+    test "empty content and all-empty text parts are sent as an empty string" do
+      contents = [
+        {"empty content list", []},
+        {"empty and nil text parts",
+         [%ContentPart{type: :text, text: ""}, %ContentPart{type: :text, text: nil}]}
+      ]
 
-    test "parts that are all empty text collapse to an empty string" do
-      message = %Message{
-        role: :user,
-        content: [%ContentPart{type: :text, text: ""}, %ContentPart{type: :text, text: nil}]
-      }
-
-      assert body([message])["input"] == ""
+      for {label, content} <- contents do
+        assert body([%Message{role: :user, content: content}])["input"] == "",
+               "expected an empty string input for #{label}"
+      end
     end
   end
 

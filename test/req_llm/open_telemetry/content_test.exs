@@ -43,40 +43,22 @@ defmodule ReqLLM.OpenTelemetry.ContentTest do
       assert parts == [%{"type" => "text", "content" => "hello"}]
     end
 
-    test "renders :image_url parts with modality image" do
-      messages = [
-        %Message{
-          role: :user,
-          content: [%ContentPart{type: :image_url, url: "https://example.com/cat.png"}]
-        }
-      ]
+    test "renders :image_url and :video_url parts as uri parts with their modality" do
+      for {type, url, modality} <- [
+            {:image_url, "https://example.com/cat.png", "image"},
+            {:video_url, "https://example.com/clip.mp4", "video"}
+          ] do
+        messages = [%Message{role: :user, content: [%ContentPart{type: type, url: url}]}]
 
-      assert [%{"parts" => parts}] =
-               %{request_payload: %{messages: messages}}
-               |> Content.input_messages()
-               |> decode_all()
+        assert [%{"parts" => parts}] =
+                 %{request_payload: %{messages: messages}}
+                 |> Content.input_messages()
+                 |> decode_all(),
+               "expected one message with parts for #{type}"
 
-      assert parts == [
-               %{"type" => "uri", "uri" => "https://example.com/cat.png", "modality" => "image"}
-             ]
-    end
-
-    test "renders :video_url parts with modality video" do
-      messages = [
-        %Message{
-          role: :user,
-          content: [%ContentPart{type: :video_url, url: "https://example.com/clip.mp4"}]
-        }
-      ]
-
-      assert [%{"parts" => parts}] =
-               %{request_payload: %{messages: messages}}
-               |> Content.input_messages()
-               |> decode_all()
-
-      assert parts == [
-               %{"type" => "uri", "uri" => "https://example.com/clip.mp4", "modality" => "video"}
-             ]
+        assert parts == [%{"type" => "uri", "uri" => url, "modality" => modality}],
+               "unexpected parts for #{type}"
+      end
     end
 
     test "renders sanitized :image parts as metadata-only descriptors (never raw bytes)" do

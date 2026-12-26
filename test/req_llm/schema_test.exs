@@ -220,13 +220,6 @@ defmodule ReqLLM.SchemaTest do
              }
     end
 
-    test "converts nested list types recursively" do
-      assert Schema.nimble_type_to_json_schema({:list, :atom}, []) == %{
-               "type" => "array",
-               "items" => %{"type" => "string"}
-             }
-    end
-
     test "converts map types" do
       assert Schema.nimble_type_to_json_schema({:map, :any}, []) == %{"type" => "object"}
       assert Schema.nimble_type_to_json_schema(:keyword_list, []) == %{"type" => "object"}
@@ -1321,25 +1314,8 @@ defmodule ReqLLM.SchemaTest do
       assert is_map(result["toolSpec"]["inputSchema"]["json"])
     end
 
-    test "does not include strict key in toolSpec when tool has strict disabled" do
-      tool = %Tool{
-        name: "non_strict_tool",
-        description: "A non-strict tool",
-        parameter_schema: [
-          name: [type: :string, required: true, doc: "A name"]
-        ],
-        callback: fn _ -> {:ok, "result"} end,
-        strict: false
-      }
-
-      result = Schema.to_bedrock_converse_format(tool)
-
-      refute Map.has_key?(result["toolSpec"], "strict")
-      assert result["toolSpec"]["name"] == "non_strict_tool"
-    end
-
-    test "does not include strict key in toolSpec by default" do
-      tool = %Tool{
+    test "does not include strict key in toolSpec when strict is disabled or omitted" do
+      default_tool = %Tool{
         name: "default_tool",
         description: "A default tool",
         parameter_schema: [
@@ -1348,10 +1324,22 @@ defmodule ReqLLM.SchemaTest do
         callback: fn _ -> {:ok, "result"} end
       }
 
-      result = Schema.to_bedrock_converse_format(tool)
+      disabled_tool = %Tool{
+        default_tool
+        | name: "non_strict_tool",
+          description: "A non-strict tool",
+          strict: false
+      }
 
-      refute Map.has_key?(result["toolSpec"], "strict")
-      assert result["toolSpec"]["name"] == "default_tool"
+      for {row, tool, name} <- [
+            {"strict: false", disabled_tool, "non_strict_tool"},
+            {"strict omitted", default_tool, "default_tool"}
+          ] do
+        result = Schema.to_bedrock_converse_format(tool)
+
+        refute Map.has_key?(result["toolSpec"], "strict"), "unexpected strict key for #{row}"
+        assert result["toolSpec"]["name"] == name, "wrong tool name for #{row}"
+      end
     end
   end
 

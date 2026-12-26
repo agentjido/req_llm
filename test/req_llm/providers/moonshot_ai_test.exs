@@ -96,7 +96,6 @@ defmodule ReqLLM.Providers.MoonshotAITest do
       refute Keyword.has_key?(translated, :provider_options)
       assert translated[:reasoning_effort] == :max
       assert Enum.any?(warnings, &String.contains?(&1, "translated max_tokens"))
-      assert Enum.any?(warnings, &String.contains?(&1, "K2.x thinking"))
     end
 
     test "removes K2.x thinking through the public option pipeline" do
@@ -156,28 +155,20 @@ defmodule ReqLLM.Providers.MoonshotAITest do
 
   describe "request encoding" do
     test "sends K2.x thinking from provider_options" do
-      {:ok, request} =
-        MoonshotAI.prepare_request(:chat, "moonshotai:kimi-k2.6", "Hello",
-          provider_options: [thinking: %{type: "disabled"}],
-          api_key: "test-key"
-        )
+      for {type, stream_opts} <- [{"disabled", []}, {:disabled, [stream: true]}] do
+        {:ok, request} =
+          MoonshotAI.prepare_request(
+            :chat,
+            "moonshotai:kimi-k2.6",
+            "Hello",
+            [provider_options: [thinking: %{type: type}], api_key: "test-key"] ++ stream_opts
+          )
 
-      body = request |> MoonshotAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
+        body = request |> MoonshotAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
 
-      assert body["thinking"] == %{"type" => "disabled"}
-    end
-
-    test "sends K2.x thinking with atom values for streaming requests" do
-      {:ok, request} =
-        MoonshotAI.prepare_request(:chat, "moonshotai:kimi-k2.6", "Hello",
-          provider_options: [thinking: %{type: :disabled}],
-          stream: true,
-          api_key: "test-key"
-        )
-
-      body = request |> MoonshotAI.encode_body() |> ReqLLM.Test.Helpers.json_body()
-
-      assert body["thinking"] == %{"type" => "disabled"}
+        assert body["thinking"] == %{"type" => "disabled"},
+               "thinking type #{inspect(type)} with #{inspect(stream_opts)}"
+      end
     end
 
     test "builds the K3 body without incompatible parameters" do

@@ -16,7 +16,7 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
   alias ReqLLM.StreamResponse
   alias ReqLLM.Test.ProviderRegistration
 
-  @total_timeout 1_000
+  @total_timeout 500
   @model %{provider: :stream_timeout_probe, id: "probe-model"}
 
   defmodule Provider do
@@ -132,7 +132,7 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
 
   test "an endpoint that finishes inside the budget completes normally" do
     redirect = serve(:finish)
-    {:ok, %StreamResponse{} = response} = stream(redirect)
+    {:ok, %StreamResponse{} = response} = stream(redirect, 5_000)
 
     assert StreamResponse.text(response) == "Hello"
     assert_receive {:endpoint_hit, :finish}, 1_000
@@ -167,17 +167,15 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
     assert_receive {:DOWN, ^handle_ref, :process, ^handle, _reason}, 5_000
   end
 
-  defp stream(redirect, extra \\ []) do
+  defp stream(redirect, total_timeout \\ @total_timeout) do
     ReqLLM.stream_text(
       @model,
       "Hello",
-      [
-        api_key: "test-key",
-        on_finch_request: redirect,
-        max_retries: 0,
-        receive_timeout: 5_000,
-        total_timeout: @total_timeout
-      ] ++ extra
+      api_key: "test-key",
+      on_finch_request: redirect,
+      max_retries: 0,
+      receive_timeout: 5_000,
+      total_timeout: total_timeout
     )
   end
 

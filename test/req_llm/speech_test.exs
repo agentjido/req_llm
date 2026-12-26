@@ -87,39 +87,6 @@ defmodule ReqLLM.SpeechTest do
     :ok
   end
 
-  describe "Result struct" do
-    test "creates result with defaults" do
-      result = %Result{}
-      assert result.audio == <<>>
-      assert result.media_type == "audio/mpeg"
-      assert result.format == "mp3"
-      assert result.duration_in_seconds == nil
-
-      assert Map.from_struct(result) == %{
-               audio: <<>>,
-               media_type: "audio/mpeg",
-               format: "mp3",
-               duration_in_seconds: nil
-             }
-    end
-
-    test "creates result with all fields" do
-      audio_data = <<1, 2, 3, 4, 5>>
-
-      result = %Result{
-        audio: audio_data,
-        media_type: "audio/wav",
-        format: "wav",
-        duration_in_seconds: 2.5
-      }
-
-      assert result.audio == audio_data
-      assert result.media_type == "audio/wav"
-      assert result.format == "wav"
-      assert result.duration_in_seconds == 2.5
-    end
-  end
-
   describe "schema/0" do
     test "returns NimbleOptions schema" do
       schema = Speech.schema()
@@ -306,25 +273,6 @@ defmodule ReqLLM.SpeechTest do
       assert Exception.message(detailed_error) == Exception.message(legacy_error)
       assert detailed_error.status == legacy_error.status
       assert detailed_error.response_body == legacy_error.response_body
-    end
-  end
-
-  describe "ReqLLM facade delegation" do
-    test "speak/3 is delegated" do
-      assert function_exported?(ReqLLM, :speak, 3)
-      assert function_exported?(ReqLLM, :speak, 2)
-    end
-
-    test "speak!/3 is delegated" do
-      assert function_exported?(ReqLLM, :speak!, 3)
-      assert function_exported?(ReqLLM, :speak!, 2)
-    end
-
-    test "detailed speech functions are delegated" do
-      assert function_exported?(ReqLLM, :speak_detailed, 3)
-      assert function_exported?(ReqLLM, :speak_detailed, 2)
-      assert function_exported?(ReqLLM, :speak_detailed!, 3)
-      assert function_exported?(ReqLLM, :speak_detailed!, 2)
     end
   end
 end

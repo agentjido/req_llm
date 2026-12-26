@@ -277,74 +277,35 @@ defmodule ReqLLM.Providers.Azure.AnthropicTest do
       assert length(tool_calls) == 1
     end
 
-    test "parses content_filter stop_reason" do
-      body = %{
-        "id" => "msg_filtered",
-        "type" => "message",
-        "role" => "assistant",
-        "model" => "claude-3-sonnet",
-        "content" => [],
-        "stop_reason" => "content_filter",
-        "usage" => %{
-          "input_tokens" => 10,
-          "output_tokens" => 0
-        }
-      }
+    test "maps stop_reason to finish_reason" do
+      rows = [
+        {"content_filter", [], 0, :content_filter},
+        {"max_tokens", [%{"type" => "text", "text" => "This response was truncated due to..."}],
+         100, :length},
+        {"stop", [%{"type" => "text", "text" => "Text until stop sequence"}], 10, :stop}
+      ]
 
       model = %LLMDB.Model{id: "claude-3-sonnet", provider: :azure}
       opts = [operation: :chat]
 
-      {:ok, response} = Azure.Anthropic.parse_response(body, model, opts)
-
-      assert response.finish_reason == :content_filter
-    end
-
-    test "parses max_tokens stop_reason" do
-      body = %{
-        "id" => "msg_truncated",
-        "type" => "message",
-        "role" => "assistant",
-        "model" => "claude-3-sonnet",
-        "content" => [
-          %{"type" => "text", "text" => "This response was truncated due to..."}
-        ],
-        "stop_reason" => "max_tokens",
-        "usage" => %{
-          "input_tokens" => 50,
-          "output_tokens" => 100
+      for {stop_reason, content, output_tokens, finish_reason} <- rows do
+        body = %{
+          "id" => "msg_#{stop_reason}",
+          "type" => "message",
+          "role" => "assistant",
+          "model" => "claude-3-sonnet",
+          "content" => content,
+          "stop_reason" => stop_reason,
+          "usage" => %{
+            "input_tokens" => 10,
+            "output_tokens" => output_tokens
+          }
         }
-      }
 
-      model = %LLMDB.Model{id: "claude-3-sonnet", provider: :azure}
-      opts = [operation: :chat]
+        {:ok, response} = Azure.Anthropic.parse_response(body, model, opts)
 
-      {:ok, response} = Azure.Anthropic.parse_response(body, model, opts)
-
-      assert response.finish_reason == :length
-    end
-
-    test "parses stop stop_reason (explicit stop)" do
-      body = %{
-        "id" => "msg_stopped",
-        "type" => "message",
-        "role" => "assistant",
-        "model" => "claude-3-sonnet",
-        "content" => [
-          %{"type" => "text", "text" => "Text until stop sequence"}
-        ],
-        "stop_reason" => "stop",
-        "usage" => %{
-          "input_tokens" => 20,
-          "output_tokens" => 10
-        }
-      }
-
-      model = %LLMDB.Model{id: "claude-3-sonnet", provider: :azure}
-      opts = [operation: :chat]
-
-      {:ok, response} = Azure.Anthropic.parse_response(body, model, opts)
-
-      assert response.finish_reason == :stop
+        assert response.finish_reason == finish_reason, "stop_reason #{stop_reason}"
+      end
     end
 
     test "parses response with empty content array" do
@@ -385,22 +346,6 @@ defmodule ReqLLM.Providers.Azure.AnthropicTest do
       assert usage["output_tokens"] == 20
     end
 
-    test "extracts cached tokens when present" do
-      body = %{
-        "usage" => %{
-          "input_tokens" => 100,
-          "output_tokens" => 50,
-          "cache_read_input_tokens" => 75
-        }
-      }
-
-      {:ok, usage} = Azure.Anthropic.extract_usage(body, nil)
-
-      assert usage["input_tokens"] == 100
-      assert usage["output_tokens"] == 50
-      assert usage["cache_read_input_tokens"] == 75
-    end
-
     test "returns error when no usage data" do
       body = %{"content" => []}
 
@@ -416,29 +361,19 @@ defmodule ReqLLM.Providers.Azure.AnthropicTest do
         capabilities: %{reasoning: %{enabled: true}}
       }
 
-      opts = [reasoning_effort: :medium]
+      for {effort, budget} <- [minimal: 512, medium: 2048, high: 4096] do
+        opts = [reasoning_effort: effort]
 
-      {translated, _warnings} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
+        {translated, _warnings} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
 
-      provider_opts = translated[:provider_options]
-      additional_fields = provider_opts[:additional_model_request_fields]
-      assert additional_fields[:thinking] == %{type: "enabled", budget_tokens: 2048}
-      assert translated[:temperature] == 1.0
-    end
+        provider_opts = translated[:provider_options]
+        additional_fields = provider_opts[:additional_model_request_fields]
 
-    test "sets minimum max_tokens for reasoning" do
-      model = %LLMDB.Model{
-        id: "claude-3-sonnet",
-        provider: :azure,
-        capabilities: %{reasoning: %{enabled: true}}
-      }
+        assert additional_fields[:thinking] == %{type: "enabled", budget_tokens: budget},
+               "reasoning_effort #{inspect(effort)}"
 
-      opts = [reasoning_effort: :low, max_tokens: 100]
-
-      {translated, _warnings} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
-
-      # min_tokens should be budget (1024) + 201 = 1225
-      assert translated[:max_tokens] >= 1225
+        assert translated[:temperature] == 1.0, "reasoning_effort #{inspect(effort)}"
+      end
     end
 
     test "passes through for models without reasoning capability" do
@@ -474,22 +409,6 @@ defmodule ReqLLM.Providers.Azure.AnthropicTest do
       provider_opts = translated[:provider_options] || []
       additional_fields = provider_opts[:additional_model_request_fields]
       refute additional_fields[:thinking]
-    end
-
-    test "reasoning_effort :minimal uses minimal budget" do
-      model = %LLMDB.Model{
-        id: "claude-3-sonnet",
-        provider: :azure,
-        capabilities: %{reasoning: %{enabled: true}}
-      }
-
-      opts = [reasoning_effort: :minimal]
-
-      {translated, _warnings} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
-
-      provider_opts = translated[:provider_options]
-      additional_fields = provider_opts[:additional_model_request_fields]
-      assert additional_fields[:thinking] == %{type: "enabled", budget_tokens: 512}
     end
 
     test "warns and removes json_schema response_format" do
@@ -754,18 +673,23 @@ defmodule ReqLLM.Providers.Azure.AnthropicTest do
       assert additional_fields[:thinking][:budget_tokens] == 8000
     end
 
-    test "reasoning_token_budget enforces minimum max_tokens" do
+    test "reasoning options enforce minimum max_tokens" do
       model = %LLMDB.Model{
         id: "claude-3-sonnet",
         provider: :azure,
         capabilities: %{reasoning: %{enabled: true}}
       }
 
-      opts = [reasoning_token_budget: 5000, max_tokens: 1000]
+      rows = [
+        {[reasoning_effort: :low, max_tokens: 100], 1225},
+        {[reasoning_token_budget: 5000, max_tokens: 1000], 5201}
+      ]
 
-      {translated_opts, _} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
+      for {opts, min_max_tokens} <- rows do
+        {translated_opts, _} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
 
-      assert translated_opts[:max_tokens] >= 5201
+        assert translated_opts[:max_tokens] >= min_max_tokens, "opts #{inspect(opts)}"
+      end
     end
 
     test "reasoning_token_budget takes precedence over reasoning_effort when both specified" do

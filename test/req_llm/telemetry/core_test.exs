@@ -770,21 +770,16 @@ defmodule ReqLLM.TelemetryTest do
       assert is_integer(context.first_chunk_at)
     end
 
-    test "does not stamp on empty content chunks" do
-      context =
-        streaming_context()
-        |> ReqLLM.Telemetry.observe_stream_chunk(ReqLLM.StreamChunk.text(""))
+    test "does not stamp on empty content, thinking or meta chunks" do
+      for {label, chunk} <- [
+            {"empty content", ReqLLM.StreamChunk.text("")},
+            {"thinking", ReqLLM.StreamChunk.thinking("reasoning")},
+            {"meta", ReqLLM.StreamChunk.meta(%{usage: %{output: 1}})}
+          ] do
+        context = ReqLLM.Telemetry.observe_stream_chunk(streaming_context(), chunk)
 
-      assert context.first_chunk_at == nil
-    end
-
-    test "does not stamp on thinking or meta chunks" do
-      context =
-        streaming_context()
-        |> ReqLLM.Telemetry.observe_stream_chunk(ReqLLM.StreamChunk.thinking("reasoning"))
-        |> ReqLLM.Telemetry.observe_stream_chunk(ReqLLM.StreamChunk.meta(%{usage: %{output: 1}}))
-
-      assert context.first_chunk_at == nil
+        assert context.first_chunk_at == nil, "#{label} chunk stamped first_chunk_at"
+      end
     end
 
     test "does not overwrite first_chunk_at on subsequent chunks" do

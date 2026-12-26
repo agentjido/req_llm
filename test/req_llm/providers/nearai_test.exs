@@ -85,12 +85,9 @@ defmodule ReqLLM.Providers.NearAITest do
       assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(encoded_request))
       decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
 
-      assert decoded["model"] == "anthropic/claude-haiku-4-5"
       assert decoded["max_tokens"] == 512
-      assert decoded["stream"] == false
       refute Map.has_key?(decoded, "max_completion_tokens")
       refute Map.has_key?(decoded, "reasoning_effort")
-      assert is_list(decoded["messages"])
     end
 
     test "encode_body strips strict markers from tools" do

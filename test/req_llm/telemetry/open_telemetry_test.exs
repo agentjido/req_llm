@@ -821,30 +821,25 @@ defmodule ReqLLM.TelemetryOpenTelemetryTest do
       assert stub.attributes["openai.request.service_tier"] == "priority"
     end
 
-    test "infers openai.api.type=responses from /responses path" do
-      metadata = %{
-        operation: :chat,
-        provider: :openai,
-        model: %LLMDB.Model{provider: :openai, id: "gpt-5"},
-        server: %{address: "api.openai.com", port: 443, path: "/v1/responses"}
-      }
+    test "infers openai.api.type from the server path" do
+      rows = [
+        {:chat, "gpt-5", "/v1/responses", "responses"},
+        {:embedding, "text-embedding-3-small", "/v1/embeddings", "embeddings"}
+      ]
 
-      stub = OpenTelemetry.request_start(metadata)
+      for {operation, model_id, path, expected} <- rows do
+        metadata = %{
+          operation: operation,
+          provider: :openai,
+          model: %LLMDB.Model{provider: :openai, id: model_id},
+          server: %{address: "api.openai.com", port: 443, path: path}
+        }
 
-      assert stub.attributes["openai.api.type"] == "responses"
-    end
+        stub = OpenTelemetry.request_start(metadata)
 
-    test "infers openai.api.type=embeddings from /embeddings path" do
-      metadata = %{
-        operation: :embedding,
-        provider: :openai,
-        model: %LLMDB.Model{provider: :openai, id: "text-embedding-3-small"},
-        server: %{address: "api.openai.com", port: 443, path: "/v1/embeddings"}
-      }
-
-      stub = OpenTelemetry.request_start(metadata)
-
-      assert stub.attributes["openai.api.type"] == "embeddings"
+        assert stub.attributes["openai.api.type"] == expected,
+               "wrong openai.api.type for #{operation} #{path}"
+      end
     end
 
     test "emits openai.response.{service_tier,system_fingerprint} from response payload provider_meta" do

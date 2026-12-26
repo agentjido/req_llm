@@ -7,18 +7,16 @@ defmodule ReqLLM.Providers.OpenAI.ChatRequestLimitsTest do
   @context Context.new([Context.user("Hi")])
 
   describe "token limits" do
-    test "GPT-4.1 sends max_tokens as max_completion_tokens" do
-      body = Request.build_body(@context, "gpt-4.1-mini", [max_tokens: 64], :chat)
+    test "sends max_tokens under the field each model accepts" do
+      for {model, expected, omitted} <- [
+            {"gpt-4.1-mini", :max_completion_tokens, :max_tokens},
+            {"gpt-5-chat-latest", :max_tokens, :max_completion_tokens}
+          ] do
+        body = Request.build_body(@context, model, [max_tokens: 64], :chat)
 
-      assert body[:max_completion_tokens] == 64
-      refute Map.has_key?(body, :max_tokens)
-    end
-
-    test "gpt-5-chat-latest keeps the standard max_tokens field" do
-      body = Request.build_body(@context, "gpt-5-chat-latest", [max_tokens: 64], :chat)
-
-      assert body[:max_tokens] == 64
-      refute Map.has_key?(body, :max_completion_tokens)
+        assert body[expected] == 64, "#{model}: expected #{expected} to be 64"
+        refute Map.has_key?(body, omitted), "#{model}: expected no #{omitted}"
+      end
     end
   end
 

@@ -90,6 +90,7 @@ defmodule ReqLLM.AvailabilityTest do
       models = ReqLLM.available_models(scope: "openai", require: [embeddings: true])
       assert models == ReqLLM.available_models(scope: :openai, require: [embeddings: true])
       assert "openai:text-embedding-3-small" in models
+      refute "openai:gpt-4o" in models
       assert Enum.all?(models, &String.starts_with?(&1, "openai:"))
     end
 
@@ -102,15 +103,6 @@ defmodule ReqLLM.AvailabilityTest do
       end
 
       assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
-    end
-
-    test "forwards capability filters to model selection" do
-      System.put_env("OPENAI_API_KEY", "openai-test-key")
-
-      models = ReqLLM.available_models(scope: :openai, require: [embeddings: true])
-
-      assert "openai:text-embedding-3-small" in models
-      refute "openai:gpt-4o" in models
     end
 
     test "accepts oauth provider options for scoped discovery" do

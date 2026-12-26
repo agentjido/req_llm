@@ -145,25 +145,23 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
   end
 
   describe "prepare_request(:embedding, ...) content parts" do
-    test "sends image data inline" do
+    test "sends image and file data inline" do
       png = <<137, 80, 78, 71>>
 
-      assert body(@multimodal_spec, ContentPart.image(png, "image/png")) == %{
-               "content" => %{
-                 "parts" => [
-                   %{"inlineData" => %{"mimeType" => "image/png", "data" => Base.encode64(png)}}
-                 ]
-               }
-             }
-    end
-
-    test "sends file data inline" do
-      part = ContentPart.file("%PDF-1.7", "doc.pdf", "application/pdf")
-
-      assert %{"content" => %{"parts" => [%{"inlineData" => inline}]}} =
-               body(@multimodal_spec, part)
-
-      assert inline == %{"mimeType" => "application/pdf", "data" => Base.encode64("%PDF-1.7")}
+      for {part, mime, bytes} <- [
+            {ContentPart.image(png, "image/png"), "image/png", png},
+            {ContentPart.file("%PDF-1.7", "doc.pdf", "application/pdf"), "application/pdf",
+             "%PDF-1.7"}
+          ] do
+        assert body(@multimodal_spec, part) == %{
+                 "content" => %{
+                   "parts" => [
+                     %{"inlineData" => %{"mimeType" => mime, "data" => Base.encode64(bytes)}}
+                   ]
+                 }
+               },
+               "inline data body for #{mime}"
+      end
     end
 
     test "sends a Cloud Storage URL as fileData, inferring the media type from the path" do
@@ -187,25 +185,18 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
       assert file_data == %{"fileUri" => "gs://bucket/clip.mov", "mimeType" => "video/mp4"}
     end
 
-    test "rejects a URL whose media type cannot be inferred" do
-      assert {:error, error} =
-               GoogleVertex.prepare_request(
-                 :embedding,
-                 @multimodal_spec,
-                 ContentPart.video_url("gs://bucket/clip"),
-                 @base_opts
-               )
+    test "rejects a URL or file ID whose media type cannot be inferred" do
+      for part <- [
+            ContentPart.video_url("gs://bucket/clip"),
+            %ContentPart{type: :file, file_id: "gs://bucket/upload"}
+          ] do
+        assert {:error, error} =
+                 GoogleVertex.prepare_request(:embedding, @multimodal_spec, part, @base_opts),
+               "expected an error for #{inspect(part)}"
 
-      assert Exception.message(error) =~ "set the part's media_type"
-    end
-
-    test "rejects a file ID with no media type that cannot be inferred" do
-      part = %ContentPart{type: :file, file_id: "gs://bucket/upload"}
-
-      assert {:error, error} =
-               GoogleVertex.prepare_request(:embedding, @multimodal_spec, part, @base_opts)
-
-      assert Exception.message(error) =~ "set the part's media_type"
+        assert Exception.message(error) =~ "set the part's media_type",
+               "unexpected error message for #{inspect(part)}"
+      end
     end
 
     test "sends a file ID as fileData with its media type" do
@@ -341,11 +332,6 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
                "us-central1-aiplatform.googleapis.com/v1/projects/test-project/locations/us-central1/publishers/google/models/text-embedding-005:predict"
     end
 
-    test "formats single text as instances array" do
-      assert %{"instances" => [%{"content" => "Hello world"}]} =
-               body(@predict_spec, "Hello world")
-    end
-
     test "includes outputDimensionality in parameters when dimensions specified" do
       assert %{"parameters" => %{"outputDimensionality" => 768}} =
                body(@predict_spec, "Hello", dimensions: 768)
@@ -356,7 +342,10 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
                body(@predict_spec, "Hello", task_type: "RETRIEVAL_QUERY")
     end
 
-    test "formats multiple texts as instances array" do
+    test "formats single and multiple texts as instances array" do
+      assert %{"instances" => [%{"content" => "Hello world"}]} =
+               body(@predict_spec, "Hello world")
+
       assert %{
                "instances" => [
                  %{"content" => "Hello"},
@@ -465,33 +454,29 @@ defmodule ReqLLM.Providers.GoogleVertex.EmbeddingTest do
              }
     end
 
-    test "normalizes single prediction to OpenAI format" do
-      body = %{
-        "predictions" => [
-          %{
-            "embeddings" => %{
-              "values" => [0.1, -0.2, 0.3],
-              "statistics" => %{"token_count" => 2}
-            }
-          }
-        ]
-      }
+    test "normalizes single and multiple predictions preserving order" do
+      for {label, predictions, expected} <- [
+            {"single prediction",
+             [
+               %{
+                 "embeddings" => %{
+                   "values" => [0.1, -0.2, 0.3],
+                   "statistics" => %{"token_count" => 2}
+                 }
+               }
+             ], [{0, [0.1, -0.2, 0.3]}]},
+            {"multiple predictions",
+             [
+               %{"embeddings" => %{"values" => [0.1, 0.2]}},
+               %{"embeddings" => %{"values" => [0.3, 0.4]}},
+               %{"embeddings" => %{"values" => [0.5, 0.6]}}
+             ], [{0, [0.1, 0.2]}, {1, [0.3, 0.4]}, {2, [0.5, 0.6]}]}
+          ] do
+        decoded = decode(%{"predictions" => predictions})
 
-      assert %{"data" => [%{"index" => 0, "embedding" => [0.1, -0.2, 0.3]}]} = decode(body)
-    end
-
-    test "normalizes multiple predictions preserving order" do
-      body = %{
-        "predictions" => [
-          %{"embeddings" => %{"values" => [0.1, 0.2]}},
-          %{"embeddings" => %{"values" => [0.3, 0.4]}},
-          %{"embeddings" => %{"values" => [0.5, 0.6]}}
-        ]
-      }
-
-      assert %{"data" => data} = decode(body)
-      assert Enum.map(data, & &1["index"]) == [0, 1, 2]
-      assert Enum.map(data, & &1["embedding"]) == [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]]
+        assert Enum.map(decoded["data"], &{&1["index"], &1["embedding"]}) == expected,
+               "normalized data for #{label}"
+      end
     end
 
     test "rejects a batch entry with no vector" do

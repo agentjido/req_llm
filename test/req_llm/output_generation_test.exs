@@ -172,36 +172,28 @@ defmodule ReqLLM.OutputGenerationTest do
       assert_receive {:request_body, _body}
     end
 
-    test "array output projects the wrapped array while retaining raw arguments" do
-      output = Output.array([name: [type: :string, required: true]], name: "people")
-      value = [%{"name" => "Ada"}, %{"name" => "Grace"}]
-      stub = stub_tool_response(%{"value" => value})
+    test "wrapped outputs project the value while retaining raw arguments" do
+      rows = [
+        {"array", Output.array([name: [type: :string, required: true]], name: "people"),
+         [%{"name" => "Ada"}, %{"name" => "Grace"}]},
+        {"choice", Output.choice(["sunny", "rainy", "snowy"]), "sunny"},
+        {"json", Output.json(description: "Any JSON value"), [1, %{"nested" => true}, nil]}
+      ]
 
-      assert {:ok, response} = generate_structured(output, stub)
-      assert Response.output(response, output) == value
-      assert response.object == %{"value" => value}
+      for {row, output, value} <- rows do
+        stub = stub_tool_response(%{"value" => value})
+        result = generate_structured(output, stub)
 
-      assert [%ToolCall{} = tool_call] = Response.tool_calls(response)
-      assert ToolCall.args_map(tool_call) == %{"value" => value}
-    end
+        assert match?({:ok, _response}, result), "#{row}: #{inspect(result)}"
+        {:ok, response} = result
+        assert Response.output(response, output) == value, "#{row}: projected output"
+        assert response.object == %{"value" => value}, "#{row}: response object"
 
-    test "choice output projects one string choice" do
-      output = Output.choice(["sunny", "rainy", "snowy"])
-      stub = stub_tool_response(%{"value" => "sunny"})
-
-      assert {:ok, response} = generate_structured(output, stub)
-      assert Response.output(response, output) == "sunny"
-      assert response.object == %{"value" => "sunny"}
-    end
-
-    test "JSON output projects any JSON value" do
-      output = Output.json(description: "Any JSON value")
-      value = [1, %{"nested" => true}, nil]
-      stub = stub_tool_response(%{"value" => value})
-
-      assert {:ok, response} = generate_structured(output, stub)
-      assert Response.output(response, output) == value
-      assert response.object == %{"value" => value}
+        tool_calls = Response.tool_calls(response)
+        assert match?([%ToolCall{}], tool_calls), "#{row}: #{inspect(tool_calls)}"
+        [tool_call] = tool_calls
+        assert ToolCall.args_map(tool_call) == %{"value" => value}, "#{row}: tool call arguments"
+      end
     end
 
     test "returns descriptor errors before making a request" do

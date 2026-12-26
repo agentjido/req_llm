@@ -1,5 +1,5 @@
 defmodule Provider.OpenAI.ResponsesAPI.ResponseBuilderTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [refusal_message_item: 2]
 
@@ -12,21 +12,30 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseBuilderTest do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
       context = %ReqLLM.Context{messages: []}
 
-      chunks = [
-        ReqLLM.StreamChunk.tool_call("get_weather", %{"city" => "SF"}),
-        ReqLLM.StreamChunk.text("Calling a tool")
+      rows = [
+        {:stop, "get_weather",
+         [
+           ReqLLM.StreamChunk.tool_call("get_weather", %{"city" => "SF"}),
+           ReqLLM.StreamChunk.text("Calling a tool")
+         ]},
+        {"stop", "search", [ReqLLM.StreamChunk.tool_call("search", %{"query" => "docs"})]}
       ]
 
-      {:ok, response} =
-        ResponseBuilder.build_response(
-          chunks,
-          %{finish_reason: :stop},
-          context: context,
-          model: model
-        )
+      for {finish_reason, tool_name, chunks} <- rows do
+        {:ok, response} =
+          ResponseBuilder.build_response(
+            chunks,
+            %{finish_reason: finish_reason},
+            context: context,
+            model: model
+          )
 
-      assert response.finish_reason == :tool_calls
-      assert [%ReqLLM.ToolCall{function: %{name: "get_weather"}}] = response.message.tool_calls
+        row = "finish_reason #{inspect(finish_reason)}"
+
+        assert response.finish_reason == :tool_calls, row
+
+        assert Enum.map(response.message.tool_calls, & &1.function.name) == [tool_name], row
+      end
     end
 
     test "keeps a streamed refusal's content_filter finish reason when tool chunks are present" do
@@ -104,25 +113,6 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseBuilderTest do
       assert response.finish_reason == :stop
       assert [%ReqLLM.ToolCall{} = tool_call] = response.message.tool_calls
       assert ReqLLM.ToolCall.builtin?(tool_call)
-    end
-
-    test "upgrades string stop finish reason to tool_calls when tool chunks are present" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = %ReqLLM.Context{messages: []}
-
-      chunks = [
-        ReqLLM.StreamChunk.tool_call("search", %{"query" => "docs"})
-      ]
-
-      {:ok, response} =
-        ResponseBuilder.build_response(
-          chunks,
-          %{finish_reason: "stop"},
-          context: context,
-          model: model
-        )
-
-      assert response.finish_reason == :tool_calls
     end
 
     test "preserves non-stop finish reason when tool chunks are present" do

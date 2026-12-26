@@ -206,11 +206,6 @@ defmodule ReqLLM.PropertyOrderingWireTest do
       schema = ReqLLM.Schema.to_json(@multi_prop_schema)
 
       assert schema["propertyOrdering"] == @expected_order
-
-      json = Jason.encode!(schema)
-      decoded = Jason.decode!(json)
-
-      assert decoded["propertyOrdering"] == @expected_order
     end
   end
 

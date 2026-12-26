@@ -356,9 +356,25 @@ defmodule ReqLLM.Test.VCRTest do
 
     test "cancelling early stops the feeder instead of crashing it" do
       Process.flag(:trap_exit, true)
-      transcript = record_sse_transcript("cancelled", 20_000)
+      transcript = record_sse_transcript("cancelled", 0)
 
-      stream = VCR.replay_as_stream(transcript, ReqLLM.Providers.OpenAI, model())
+      feeder = fn server, transcript ->
+        ReqLLM.StreamServer.http_event(server, {:status, 200})
+
+        ReqLLM.StreamServer.http_event(
+          server,
+          {:headers, [{"content-type", "text/event-stream"}]}
+        )
+
+        for frame <- VCR.replay_stream(transcript) do
+          ReqLLM.StreamServer.http_event(server, {:data, frame})
+        end
+
+        send_keepalives_forever(server)
+      end
+
+      stream =
+        VCR.replay_as_stream(transcript, ReqLLM.Providers.OpenAI, model(), feeder: feeder)
 
       assert [_chunk] = Enum.take(stream, 1)
       refute_receive {:EXIT, _feeder, {_reason, {GenServer, :call, _args}}}, 100
@@ -502,34 +518,6 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   describe "round-trip consistency" do
-    test "streaming: record then replay preserves data" do
-      {:ok, collector} = ChunkCollector.start_link()
-      original_chunks = ["data: first\n\n", "data: second\n\n", "data: third\n\n"]
-
-      Enum.each(original_chunks, &ChunkCollector.add_chunk(collector, &1))
-
-      path = Path.join(@fixture_dir, "roundtrip_stream.json")
-
-      :ok =
-        VCR.record(path,
-          provider: :anthropic,
-          model: "claude-3-sonnet",
-          request: %{
-            method: "POST",
-            url: "https://api.anthropic.com/v1/messages",
-            headers: [],
-            canonical_json: %{}
-          },
-          response: %{status: 200, headers: []},
-          collector: collector
-        )
-
-      transcript = VCR.load!(path)
-      replayed = Enum.to_list(VCR.replay_stream(transcript))
-
-      assert replayed == original_chunks
-    end
-
     test "non-streaming: record then replay preserves data" do
       original_body = ~s({"data":[1,2,3],"result":"success"})
       path = Path.join(@fixture_dir, "roundtrip_body.json")
@@ -554,6 +542,11 @@ defmodule ReqLLM.Test.VCRTest do
   end
 
   defp model, do: ReqLLM.model!("openai:gpt-4o")
+
+  defp send_keepalives_forever(server) do
+    ReqLLM.StreamServer.http_event(server, {:data, ": keepalive\n\n"})
+    send_keepalives_forever(server)
+  end
 
   defp record_sse_transcript(name, trailing_frames) do
     path = Path.join(@fixture_dir, "#{name}.json")

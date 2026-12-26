@@ -79,16 +79,17 @@ defmodule ReqLLM.OCRTest do
       assert body.include_image_base64 == false
     end
 
-    test "includes pages parameter when provided" do
-      body = OCR.build_ocr_body("mistral-ocr-2505", "hello", pages: [0, 1, 2])
+    test "includes pages parameter only when provided" do
+      rows = [
+        {[pages: [0, 1, 2]], {:ok, [0, 1, 2]}},
+        {[], :error}
+      ]
 
-      assert body[:pages] == [0, 1, 2]
-    end
+      for {opts, expected} <- rows do
+        body = OCR.build_ocr_body("mistral-ocr-2505", "hello", opts)
 
-    test "omits pages parameter when not provided" do
-      body = OCR.build_ocr_body("mistral-ocr-2505", "hello", [])
-
-      refute Map.has_key?(body, :pages)
+        assert Map.fetch(body, :pages) == expected, "unexpected :pages for opts #{inspect(opts)}"
+      end
     end
 
     test "base64 encodes document binary" do
@@ -209,32 +210,55 @@ defmodule ReqLLM.OCRTest do
         end)
 
       assert log =~ "ReqLLM.ocr_file/3 cannot read #{inspect(path)} (enoent)"
-      assert log =~ "instead of RuntimeError"
 
       assert_raise ReqLLM.Error.Invalid.Parameter, expected, fn ->
         OCR.ocr_file!("invalid:model", path)
       end
     end
 
-    test "detects document type from extension" do
-      # Create temp files with different extensions
-      for {ext, _expected_type} <- [
-            {".pdf", "application/pdf"},
-            {".png", "image/png"},
-            {".jpg", "image/jpeg"},
-            {".jpeg", "image/jpeg"},
-            {".webp", "image/webp"},
-            {".xyz", "application/pdf"}
-          ] do
-        path = Path.join(System.tmp_dir!(), "ocr_test#{ext}")
+    @tag :tmp_dir
+    test "detects document type from extension", %{tmp_dir: tmp_dir} do
+      test_pid = self()
+
+      Req.Test.stub(SuccessHTTP, fn conn ->
+        send(test_pid, {:ocr_request_body, Jason.decode!(Req.Test.raw_body(conn))})
+
+        conn
+        |> Plug.Conn.put_resp_content_type("application/json")
+        |> Plug.Conn.send_resp(200, Jason.encode!(%{"pages" => []}))
+      end)
+
+      model = %{provider: :google_vertex, id: "mistral-ocr-2505"}
+
+      opts = [
+        provider_options: [
+          access_token: "test-token",
+          project_id: "test-project",
+          region: "us-central1"
+        ],
+        req_http_options: [plug: {Req.Test, SuccessHTTP}],
+        max_retries: 0
+      ]
+
+      rows = [
+        {".pdf", "application/pdf"},
+        {".png", "image/png"},
+        {".jpg", "image/jpeg"},
+        {".JPG", "image/jpeg"},
+        {".jpeg", "image/jpeg"},
+        {".webp", "image/webp"},
+        {".xyz", "application/pdf"}
+      ]
+
+      for {ext, type} <- rows do
+        path = Path.join(tmp_dir, "document#{ext}")
         File.write!(path, @tiny_pdf)
 
-        # We can't test the full flow without a real API, but we can verify
-        # the function attempts to process (it will fail at model resolution)
-        result = OCR.ocr_file("invalid:model", path)
-        assert {:error, _} = result
+        assert {:ok, _} = OCR.ocr_file(model, path, opts), "ocr_file failed for #{ext}"
+        assert_received {:ocr_request_body, body}, "no request sent for #{ext}"
 
-        File.rm!(path)
+        assert String.starts_with?(body["document"]["document_url"], "data:#{type};base64,"),
+               "expected #{type} for #{ext}"
       end
     end
   end

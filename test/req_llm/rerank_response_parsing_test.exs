@@ -71,14 +71,16 @@ defmodule ReqLLM.RerankResponseParsingTest do
   end
 
   describe "response validation" do
-    test "rejects a response whose results are not a list" do
-      assert {:error, %ReqLLM.Error.API.Response{reason: "Invalid rerank response format"}} =
-               rerank(["a"], fn _ -> %{"results" => %{"index" => 0}} end)
-    end
+    test "rejects results that are not a list of objects" do
+      for results <- [%{"index" => 0}, [0]] do
+        result = rerank(["a"], fn _ -> %{"results" => results} end)
 
-    test "rejects results that are not objects" do
-      assert {:error, %ReqLLM.Error.API.Response{reason: "Invalid rerank response format"}} =
-               rerank(["a"], fn _ -> %{"results" => [0]} end)
+        assert match?(
+                 {:error, %ReqLLM.Error.API.Response{reason: "Invalid rerank response format"}},
+                 result
+               ),
+               "results #{inspect(results)} returned #{inspect(result)}"
+      end
     end
 
     test "rejects results without a numeric relevance score" do

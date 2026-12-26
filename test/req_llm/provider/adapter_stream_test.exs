@@ -65,14 +65,6 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
       default_base_url: "https://adapter.example/v1"
   end
 
-  defmodule ExplicitDefaultsProvider do
-    use ReqLLM.Provider,
-      id: :adapter_stream_explicit,
-      default_base_url: "https://adapter.example/v1"
-
-    use ReqLLM.Provider.Defaults
-  end
-
   defmodule LegacyProvider do
     use ReqLLM.Provider,
       id: :adapter_stream_legacy,
@@ -116,11 +108,6 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
   setup do
     {:ok, context} = ReqLLM.Context.normalize("Hello")
     %{model: %LLMDB.Model{provider: :external_adapter, id: "custom-model"}, context: context}
-  end
-
-  test "optional stream selectors retain the HTTP and nil fallbacks", %{model: model} do
-    assert Adapter.stream_transport(MinimalProvider, model, []) == :http
-    assert Adapter.stream_protocol_parser(MinimalProvider, model, []) == nil
   end
 
   test "custom selectors return every transport and the exact parser", %{model: model} do
@@ -253,8 +240,6 @@ defmodule ReqLLM.Provider.AdapterStreamTest do
 
   for {provider, path, auth_header} <- [
         {DefaultProvider, "/v1/chat/completions", {"Authorization", "Bearer adapter-test-key"}},
-        {ExplicitDefaultsProvider, "/v1/chat/completions",
-         {"Authorization", "Bearer adapter-test-key"}},
         {LegacyProvider, "/v1/legacy/custom-model", {"x-legacy-key", "adapter-test-key"}}
       ] do
     @provider provider

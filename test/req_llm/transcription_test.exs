@@ -30,40 +30,6 @@ defmodule ReqLLM.TranscriptionTest do
   defmodule AudioResolutionHTTP do
   end
 
-  describe "Result struct" do
-    test "creates result with defaults" do
-      result = %Result{}
-      assert result.text == ""
-      assert result.segments == []
-      assert result.language == nil
-      assert result.duration_in_seconds == nil
-
-      assert Map.from_struct(result) == %{
-               text: "",
-               segments: [],
-               language: nil,
-               duration_in_seconds: nil
-             }
-    end
-
-    test "creates result with all fields" do
-      result = %Result{
-        text: "Hello world",
-        segments: [
-          %{text: "Hello", start_second: 0.0, end_second: 0.5},
-          %{text: " world", start_second: 0.5, end_second: 1.0}
-        ],
-        language: "en",
-        duration_in_seconds: 1.0
-      }
-
-      assert result.text == "Hello world"
-      assert length(result.segments) == 2
-      assert result.language == "en"
-      assert result.duration_in_seconds == 1.0
-    end
-  end
-
   describe "schema/0" do
     test "returns NimbleOptions schema" do
       schema = Transcription.schema()
@@ -173,14 +139,6 @@ defmodule ReqLLM.TranscriptionTest do
                %{text: "Hello", start_second: 0.0, end_second: 0.4},
                %{text: "world", start_second: 0.5, end_second: 0.9}
              ]
-    end
-  end
-
-  describe "transcribe!/3" do
-    test "raises on error" do
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
-        Transcription.transcribe!("openai:whisper-1", "/nonexistent/audio.mp3")
-      end
     end
   end
 

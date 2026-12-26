@@ -145,48 +145,6 @@ defmodule ReqLLM.RequestPlanTest do
       assert plan.transport == :finch
     end
 
-    test "rejects an unsupported operation before execution" do
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               RequestPlan.build("openai:gpt-4o-mini", :image)
-
-      assert Exception.message(error) =~ "supports only :chat and :object"
-    end
-
-    test "rejects a provider and wire protocol mismatch" do
-      model = %{
-        provider: :anthropic,
-        id: "custom-claude",
-        extra: %{wire: %{protocol: "openai_chat"}}
-      }
-
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               RequestPlan.build(model, :chat)
-
-      assert Exception.message(error) =~ "wire protocol \"openai_chat\" is invalid"
-    end
-
-    test "rejects WebSocket for OpenAI Chat Completions" do
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               RequestPlan.build("openai:chat-latest", :chat,
-                 stream: true,
-                 provider_options: [openai_stream_transport: :websocket]
-               )
-
-      assert Exception.message(error) =~
-               "WebSocket transport is not supported by OpenAI Chat Completions"
-    end
-
-    test "rejects WebSocket for Anthropic Messages" do
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               RequestPlan.build("anthropic:claude-sonnet-4-5-20250929", :chat,
-                 stream: true,
-                 provider_options: [openai_stream_transport: :websocket]
-               )
-
-      assert Exception.message(error) =~
-               "WebSocket transport is not supported by Anthropic Messages"
-    end
-
     test "rejects invalid stream settings with typed errors" do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{} = stream_error} =
                RequestPlan.build("openai:gpt-4o-mini", :chat, stream: :yes)

@@ -73,36 +73,44 @@ defmodule ReqLLM.OutputRepairAndDescriptorTest do
     )
   end
 
-  defp failed_reason(repair) do
-    assert {:ok, response} =
-             generate(person_output(), stub_tool_response(%{"name" => "Ada"}),
-               output_validation: :compatible,
-               output_repair: repair
-             )
+  defp assert_failed_reason(row, repair, expected) do
+    {status, response} =
+      generate(person_output(), stub_tool_response(%{"name" => "Ada"}),
+        output_validation: :compatible,
+        output_repair: repair
+      )
 
-    assert %Result{valid?: false, repairs: [%{type: :callback, status: :failed, reason: reason}]} =
-             result = Response.output_result(response, person_output())
+    assert status == :ok, "#{row}: #{inspect(response)}"
+    result = Response.output_result(response, person_output())
 
-    assert "Local output repair callback failed: #{reason}" in result.warnings
-    reason
+    assert match?(
+             %Result{valid?: false, repairs: [%{type: :callback, status: :failed}]},
+             result
+           ),
+           "#{row}: #{inspect(result)}"
+
+    [%{reason: reason}] = result.repairs
+    assert reason == expected, "#{row}: got reason #{inspect(reason)}"
+
+    assert "Local output repair callback failed: #{reason}" in result.warnings,
+           "#{row}: got warnings #{inspect(result.warnings)}"
   end
 
   describe "repair callback failures" do
-    test "record the message of an exception raised by the callback" do
-      assert failed_reason(fn _result -> raise "repair crashed" end) == "repair crashed"
-    end
+    test "record a reason for every kind of callback failure" do
+      rows = [
+        {"raised exception", fn _result -> raise "repair crashed" end, "repair crashed"},
+        {"throw", fn _result -> throw(:gave_up) end, "callback returned an error"},
+        {"error string", fn _result -> {:error, "no idea"} end, "no idea"},
+        {"error exception", fn _result -> {:error, %RuntimeError{message: "bad"}} end, "bad"},
+        {"error atom", fn _result -> {:error, :timeout} end, ":timeout"},
+        {"error other term", fn _result -> {:error, {:nested, 1}} end,
+         "callback returned an error"}
+      ]
 
-    test "record a generic reason when the callback throws" do
-      assert failed_reason(fn _result -> throw(:gave_up) end) == "callback returned an error"
-    end
-
-    test "record the reason of an {:error, reason} return" do
-      assert failed_reason(fn _result -> {:error, "no idea"} end) == "no idea"
-      assert failed_reason(fn _result -> {:error, %RuntimeError{message: "bad"}} end) == "bad"
-      assert failed_reason(fn _result -> {:error, :timeout} end) == ":timeout"
-
-      assert failed_reason(fn _result -> {:error, {:nested, 1}} end) ==
-               "callback returned an error"
+      for {row, repair, expected} <- rows do
+        assert_failed_reason(row, repair, expected)
+      end
     end
   end
 

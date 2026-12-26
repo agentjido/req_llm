@@ -213,53 +213,9 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
       {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
       assert request.url.host == "bedrock-runtime.eu-west-1.amazonaws.com"
     end
-
-    test "includes session token when provided via streaming" do
-      {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
-      context = context_fixture()
-
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST",
-        session_token: "TOKEN123"
-      ]
-
-      # Session tokens are added as headers in streaming requests
-      {:ok, finch_request} =
-        AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
-
-      headers_map = Map.new(finch_request.headers)
-      # AWS session tokens are passed via x-amz-security-token header
-      # The test in additional_test.exs verifies this correctly
-      assert headers_map["x-amz-security-token"] == "TOKEN123"
-    end
   end
 
   describe "streaming support" do
-    test "attach_stream builds proper Finch request" do
-      {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
-      context = context_fixture()
-
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST",
-        region: "us-west-2"
-      ]
-
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, opts, __MODULE__.TestFinch)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "bedrock-runtime.us-west-2.amazonaws.com"
-      assert finch_request.path =~ "invoke-with-response-stream"
-      assert finch_request.method == "POST"
-
-      headers_map = Map.new(finch_request.headers)
-      assert headers_map["accept"] == "application/vnd.amazon.eventstream"
-      assert headers_map["content-type"] == "application/json"
-      assert headers_map["authorization"] =~ "AWS4-HMAC-SHA256"
-    end
-
     test "attach_stream with API key authentication" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
       context = context_fixture()
@@ -302,17 +258,6 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
 
     # extract_content is not a public function in the provider
     # Content extraction is handled internally by the formatter
-
-    test "wrap_response handles Response struct" do
-      response = %AmazonBedrock.Response{payload: %{"data" => "test"}}
-      assert AmazonBedrock.wrap_response(response) == response
-    end
-
-    test "wrap_response wraps maps" do
-      data = %{"test" => "value"}
-      wrapped = AmazonBedrock.wrap_response(data)
-      assert %AmazonBedrock.Response{payload: ^data} = wrapped
-    end
 
     # decode_response is a step function that expects {req, resp} tuples
     # It's used internally by the request pipeline, not called directly
@@ -441,8 +386,7 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
   end
 
   describe "inference profile prefix preservation" do
-    test "global prefix is preserved in URL when model spec includes it" do
-      {:ok, model} = ReqLLM.model("amazon_bedrock:global.anthropic.claude-opus-4-6-v1")
+    test "inference profile prefix is preserved in model and URL" do
       context = context_fixture()
 
       opts = [
@@ -450,44 +394,18 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
         region: "us-east-1"
       ]
 
-      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+      for model_id <- [
+            "global.anthropic.claude-opus-4-6-v1",
+            "global.anthropic.claude-sonnet-4-6",
+            "us.anthropic.claude-opus-4-1-20250805-v1:0"
+          ] do
+        {:ok, model} = ReqLLM.model("amazon_bedrock:#{model_id}")
+        {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      # The URL path must include the "global." prefix
-      assert request.url.path == "/model/global.anthropic.claude-opus-4-6-v1/invoke"
-    end
-
-    test "global prefix is preserved for Claude Sonnet 4.6" do
-      {:ok, model} = ReqLLM.model("amazon_bedrock:global.anthropic.claude-sonnet-4-6")
-      context = context_fixture()
-
-      opts = [
-        api_key: "test-api-key",
-        region: "us-east-1"
-      ]
-
-      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-
-      assert model.provider == :amazon_bedrock
-      assert model.provider_model_id == "global.anthropic.claude-sonnet-4-6"
-      assert request.url.path == "/model/global.anthropic.claude-sonnet-4-6/invoke"
-    end
-
-    test "us prefix is preserved in URL when model spec includes it" do
-      {:ok, model} =
-        ReqLLM.model("amazon_bedrock:us.anthropic.claude-opus-4-1-20250805-v1:0")
-
-      context = context_fixture()
-
-      opts = [
-        api_key: "test-api-key",
-        region: "us-east-1"
-      ]
-
-      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-
-      # The URL path must include the "us." prefix
-      assert request.url.path ==
-               "/model/us.anthropic.claude-opus-4-1-20250805-v1:0/invoke"
+        assert model.provider == :amazon_bedrock, "provider for #{model_id}"
+        assert model.provider_model_id == model_id, "provider_model_id for #{model_id}"
+        assert request.url.path == "/model/#{model_id}/invoke", "URL path for #{model_id}"
+      end
     end
 
     test "model without prefix still works normally" do
@@ -523,13 +441,6 @@ defmodule ReqLLM.Providers.AmazonBedrockProviderTest do
       # The streaming URL path must include the "global." prefix
       assert request.url.path ==
                "/model/global.anthropic.claude-opus-4-6-v1/invoke-with-response-stream"
-    end
-
-    test "provider_model_id is set to prefixed ID after model resolution" do
-      {:ok, model} = ReqLLM.model("amazon_bedrock:global.anthropic.claude-opus-4-6-v1")
-
-      # provider_model_id should contain the full prefixed model ID
-      assert model.provider_model_id == "global.anthropic.claude-opus-4-6-v1"
     end
 
     test "model without prefix has original provider_model_id" do

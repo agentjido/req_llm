@@ -36,16 +36,13 @@ defmodule ReqLLMTest do
       assert {:error, _} = ReqLLM.model("invalid-format")
     end
 
-    test "normalizes codex model wire protocol to openai_responses" do
-      {:ok, model} = ReqLLM.model("openai:gpt-5.3-codex")
+    test "normalizes model wire protocol to openai_responses" do
+      for spec <- ["openai:gpt-5.3-codex", "openai:gpt-4o"] do
+        {:ok, model} = ReqLLM.model(spec)
 
-      assert get_in(model, [Access.key(:extra, %{}), :wire, :protocol]) == "openai_responses"
-    end
-
-    test "normalizes gpt-4o model wire protocol to openai_responses when metadata lags" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-
-      assert get_in(model, [Access.key(:extra, %{}), :wire, :protocol]) == "openai_responses"
+        assert get_in(model, [Access.key(:extra, %{}), :wire, :protocol]) == "openai_responses",
+               "unexpected wire protocol for #{spec}"
+      end
     end
 
     test "fills the legacy model field for sparse catalog models" do
@@ -181,19 +178,20 @@ defmodule ReqLLMTest do
   end
 
   describe "model/1 with map-based specs (custom providers)" do
-    test "creates model from map with id and provider" do
-      assert {:ok, %LLMDB.Model{provider: :custom, id: "my-model", provider_model_id: "my-model"}} =
-               ReqLLM.model(%{id: "my-model", provider: :custom})
-    end
+    test "creates model from map with atom or string keys and providers" do
+      for {input, provider, id} <- [
+            {%{id: "my-model", provider: :custom}, :custom, "my-model"},
+            {%{"id" => "acme-chat", "provider" => :acme}, :acme, "acme-chat"},
+            {%{"id" => "gpt-4o", "provider" => "openai"}, :openai, "gpt-4o"}
+          ] do
+        result = ReqLLM.model(input)
 
-    test "creates model from map with string keys" do
-      assert {:ok, %LLMDB.Model{provider: :acme, id: "acme-chat"}} =
-               ReqLLM.model(%{"id" => "acme-chat", "provider" => :acme})
-    end
-
-    test "creates model from map with provider string" do
-      assert {:ok, %LLMDB.Model{provider: :openai, id: "gpt-4o"}} =
-               ReqLLM.model(%{"id" => "gpt-4o", "provider" => "openai"})
+        assert match?(
+                 {:ok, %LLMDB.Model{provider: ^provider, id: ^id, provider_model_id: ^id}},
+                 result
+               ),
+               "unexpected model for #{inspect(input)}: #{inspect(result)}"
+      end
     end
 
     test "does not warn for explicit inline model specs" do
@@ -206,27 +204,24 @@ defmodule ReqLLMTest do
       assert output == ""
     end
 
-    test "enriches inline models with derived fields" do
-      assert {:ok,
-              %LLMDB.Model{
-                provider: :openai,
-                id: "gpt-5.3-codex",
-                provider_model_id: "gpt-5.3-codex",
-                family: "gpt-5.3"
-              }} =
-               ReqLLM.model(%{id: "gpt-5.3-codex", provider: :openai})
-    end
+    test "enriches inline maps and LLMDB.Model structs with derived fields" do
+      attrs = %{id: "gpt-5.3-codex", provider: :openai}
 
-    test "enriches existing LLMDB.Model structs before returning them" do
-      model = LLMDB.Model.new!(%{id: "gpt-5.3-codex", provider: :openai})
+      for input <- [attrs, LLMDB.Model.new!(attrs)] do
+        result = ReqLLM.model(input)
 
-      assert {:ok,
-              %LLMDB.Model{
-                provider: :openai,
-                id: "gpt-5.3-codex",
-                provider_model_id: "gpt-5.3-codex",
-                family: "gpt-5.3"
-              }} = ReqLLM.model(model)
+        assert match?(
+                 {:ok,
+                  %LLMDB.Model{
+                    provider: :openai,
+                    id: "gpt-5.3-codex",
+                    provider_model_id: "gpt-5.3-codex",
+                    family: "gpt-5.3"
+                  }},
+                 result
+               ),
+               "unexpected derived fields for #{inspect(input)}: #{inspect(result)}"
+      end
     end
 
     test "returns error for map missing required fields" do

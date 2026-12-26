@@ -4,12 +4,11 @@ defmodule ReqLLM.Telemetry.RequestOptionsTest do
   alias ReqLLM.Telemetry.RequestOptions
 
   describe "extract/2" do
-    test "drops nil values" do
-      assert RequestOptions.extract(:sync, []) == %{stream?: false}
-    end
-
-    test "stamps stream? true when mode is :stream" do
-      assert RequestOptions.extract(:stream, []) == %{stream?: true}
+    test "drops nil values and stamps stream? from the mode" do
+      for {mode, stream?} <- [sync: false, stream: true] do
+        assert RequestOptions.extract(mode, []) == %{stream?: stream?},
+               "mode #{inspect(mode)}"
+      end
     end
 
     test "promotes scalar inference parameters" do
@@ -41,14 +40,15 @@ defmodule ReqLLM.Telemetry.RequestOptionsTest do
       assert %{n: 3} = RequestOptions.extract(:sync, n: 3)
     end
 
-    test "wraps single encoding_format binary into a list" do
-      assert %{encoding_formats: ["float"]} =
-               RequestOptions.extract(:sync, encoding_format: "float")
-    end
+    test "normalizes encoding_format into a list" do
+      for {input, expected} <- [
+            {"float", ["float"]},
+            {["float", "base64"], ["float", "base64"]}
+          ] do
+        result = RequestOptions.extract(:sync, encoding_format: input)
 
-    test "passes encoding_format list through unchanged" do
-      assert %{encoding_formats: ["float", "base64"]} =
-               RequestOptions.extract(:sync, encoding_format: ["float", "base64"])
+        assert result[:encoding_formats] == expected, "encoding_format #{inspect(input)}"
+      end
     end
 
     test "reads conversation_id from telemetry opt (keyword or map, atom or string key)" do

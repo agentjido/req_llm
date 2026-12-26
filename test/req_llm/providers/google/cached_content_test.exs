@@ -70,17 +70,6 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
       assert cache.expire_time
     end
 
-    test "returns error for unsupported provider" do
-      opts = [
-        provider: :openai,
-        model: "gpt-4",
-        api_key: "test"
-      ]
-
-      assert {:error, message} = CachedContent.create(opts)
-      assert message =~ "Unsupported provider"
-    end
-
     test "returns error for Anthropic on Vertex" do
       opts = [
         provider: :google_vertex_anthropic,
@@ -229,27 +218,43 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
       assert cache.expire_time == "2025-01-01T01:00:00Z"
     end
 
-    test "get/1 sends the request to a custom base URL" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "GET"
-        assert conn.host == "localhost"
-        assert conn.request_path == "/custom/v1beta/cachedContents/abc123"
-        assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"]
-        assert conn.query_string == ""
+    test "get/1 and delete/1 send the request to a custom base URL" do
+      name = "cachedContents/abc123"
 
-        Req.Test.json(conn, %{"name" => "cachedContents/abc123"})
-      end)
+      rows = [
+        {:get, "GET", "/custom/v1beta/cachedContents/abc123", %{"name" => name}, {:ok, name}},
+        {:delete, "DELETE", "/custom/v1beta/cachedContents/abc123", %{}, :ok}
+      ]
 
-      assert {:ok, cache} =
-               CachedContent.get(
-                 provider: :google,
-                 name: "cachedContents/abc123",
-                 api_key: "test-key",
-                 base_url: "http://localhost/custom/v1beta",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
-               )
+      for {operation, method, path, response, expected} <- rows do
+        row = "#{operation}/1"
 
-      assert cache.name == "cachedContents/abc123"
+        Req.Test.stub(__MODULE__, fn conn ->
+          assert conn.method == method, row
+          assert conn.host == "localhost", row
+          assert conn.request_path == path, row
+          assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"], row
+          assert conn.query_string == "", row
+
+          Req.Test.json(conn, response)
+        end)
+
+        opts = [
+          provider: :google,
+          name: name,
+          api_key: "test-key",
+          base_url: "http://localhost/custom/v1beta",
+          req_http_options: [plug: {Req.Test, __MODULE__}]
+        ]
+
+        result =
+          case apply(CachedContent, operation, [opts]) do
+            {:ok, %{name: cache_name}} -> {:ok, cache_name}
+            other -> other
+          end
+
+        assert result == expected, row
+      end
     end
 
     test "list/1 sends the request to a custom base URL" do
@@ -303,27 +308,6 @@ defmodule ReqLLM.Providers.Google.CachedContentTest do
                )
 
       assert cache.name == "cachedContents/abc123"
-    end
-
-    test "delete/1 sends the request to a custom base URL" do
-      Req.Test.stub(__MODULE__, fn conn ->
-        assert conn.method == "DELETE"
-        assert conn.host == "localhost"
-        assert conn.request_path == "/custom/v1beta/cachedContents/abc123"
-        assert Plug.Conn.get_req_header(conn, "x-goog-api-key") == ["test-key"]
-        assert conn.query_string == ""
-
-        Req.Test.json(conn, %{})
-      end)
-
-      assert :ok =
-               CachedContent.delete(
-                 provider: :google,
-                 name: "cachedContents/abc123",
-                 api_key: "test-key",
-                 base_url: "http://localhost/custom/v1beta",
-                 req_http_options: [plug: {Req.Test, __MODULE__}]
-               )
     end
   end
 

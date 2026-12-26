@@ -3,37 +3,6 @@ defmodule ReqLLM.Test.TranscriptTest do
 
   alias ReqLLM.Test.Transcript
 
-  describe "Transcript.new/1" do
-    test "creates transcript with all required fields" do
-      transcript =
-        Transcript.new(
-          provider: :anthropic,
-          model_spec: "anthropic:claude-3-haiku-20240307",
-          captured_at: DateTime.utc_now(),
-          request: %{
-            method: "POST",
-            url: "https://api.anthropic.com/v1/messages",
-            headers: [{"content-type", "application/json"}],
-            canonical_json: %{"model" => "claude-3-haiku-20240307"}
-          },
-          response_meta: %{
-            status: 200,
-            headers: [{"content-type", "application/json"}]
-          },
-          events: [
-            {:status, 200},
-            {:headers, [{"content-type", "application/json"}]},
-            {:data, ~s({"content": "Hello"})},
-            {:done, :ok}
-          ]
-        )
-
-      assert transcript.provider == :anthropic
-      assert transcript.model_spec == "anthropic:claude-3-haiku-20240307"
-      assert length(transcript.events) == 4
-    end
-  end
-
   describe "Transcript.validate/1" do
     test "validates correct transcript" do
       transcript = valid_transcript()
@@ -284,45 +253,31 @@ defmodule ReqLLM.Test.TranscriptTest do
     end
 
     test "sanitizes sensitive URL query parameters" do
-      transcript = %{
-        valid_transcript()
-        | request: %{
-            method: "POST",
-            url:
-              "https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent?key=AIzaSyA8A-ZQ8x7fImehoOYbWtuHelAYzGjH-bw",
-            headers: [],
-            canonical_json: %{}
-          }
-      }
+      for {url, redacted_keys, kept_pairs, secrets} <- [
+            {"https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent?key=AIzaSyA8A-ZQ8x7fImehoOYbWtuHelAYzGjH-bw",
+             ["key"], [], ["AIzaSyA8A-ZQ8x7fImehoOYbWtuHelAYzGjH-bw"]},
+            {"https://api.example.com/endpoint?api_key=secret123&model=gpt-4&token=abc&other=value",
+             ["api_key", "token"], ["model=gpt-4", "other=value"], ["secret123", "abc"]}
+          ] do
+        transcript = %{
+          valid_transcript()
+          | request: %{method: "POST", url: url, headers: [], canonical_json: %{}}
+        }
 
-      json_map = Transcript.to_map(transcript)
-      url = json_map["request"]["url"]
+        sanitized = Transcript.to_map(transcript)["request"]["url"]
 
-      assert url =~ "key=[REDACTED]"
-      refute url =~ "AIzaSyA8A-ZQ8x7fImehoOYbWtuHelAYzGjH-bw"
-    end
+        for key <- redacted_keys do
+          assert sanitized =~ "#{key}=[REDACTED]", "#{url}: #{key} was not redacted"
+        end
 
-    test "sanitizes multiple URL query parameters" do
-      transcript = %{
-        valid_transcript()
-        | request: %{
-            method: "POST",
-            url:
-              "https://api.example.com/endpoint?api_key=secret123&model=gpt-4&token=abc&other=value",
-            headers: [],
-            canonical_json: %{}
-          }
-      }
+        for pair <- kept_pairs do
+          assert sanitized =~ pair, "#{url}: #{pair} was not kept"
+        end
 
-      json_map = Transcript.to_map(transcript)
-      url = json_map["request"]["url"]
-
-      assert url =~ "api_key=[REDACTED]"
-      assert url =~ "token=[REDACTED]"
-      assert url =~ "model=gpt-4"
-      assert url =~ "other=value"
-      refute url =~ "secret123"
-      refute url =~ "abc"
+        for secret <- secrets do
+          refute sanitized =~ secret, "#{url}: #{secret} leaked"
+        end
+      end
     end
 
     test "preserves list-shaped canonical_json (multipart image edit requests)" do

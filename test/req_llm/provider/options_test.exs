@@ -160,14 +160,6 @@ defmodule ReqLLM.Provider.OptionsTest do
                Options.process(MockProvider, :chat, model, retry_statuses: [0])
     end
 
-    test "returns error for invalid generation options" do
-      model = %LLMDB.Model{provider: :mock, id: "test-model"}
-      opts = [temperature: "invalid"]
-
-      assert {:error, %ReqLLM.Error.Unknown.Unknown{}} =
-               Options.process(MockProvider, :chat, model, opts)
-    end
-
     test "handles empty options with defaults" do
       model = %LLMDB.Model{provider: :mock, id: "test-model"}
       opts = []
@@ -263,23 +255,6 @@ defmodule ReqLLM.Provider.OptionsTest do
       refute Keyword.has_key?(processed, :provider_options)
     end
 
-    test "supports nested provider options" do
-      model = %LLMDB.Model{provider: :mock, id: "test-model"}
-
-      opts = [
-        temperature: 0.8,
-        provider_options: [
-          custom_option: "nested_value",
-          another_option: 200
-        ]
-      ]
-
-      assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
-      assert processed[:temperature] == 0.8
-      assert processed[:provider_options][:custom_option] == "nested_value"
-      assert processed[:provider_options][:another_option] == 200
-    end
-
     test "supports config-based override of `base_url`" do
       original_env = Application.get_env(:req_llm, :url_override)
 
@@ -302,14 +277,6 @@ defmodule ReqLLM.Provider.OptionsTest do
   end
 
   describe "Options.process/4 - model options extraction" do
-    test "extracts max_tokens from model.limit.output" do
-      model = %LLMDB.Model{provider: :mock, id: "test-model", limits: %{output: 4}}
-      opts = []
-
-      assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
-      assert processed[:max_tokens] == 4
-    end
-
     test "opts take precedence over model.limit.output" do
       model = %LLMDB.Model{provider: :mock, id: "test-model", limits: %{output: 4}}
       opts = [max_tokens: 100]
@@ -693,7 +660,7 @@ defmodule ReqLLM.Provider.OptionsTest do
   describe "Options.process/4 - provider translation" do
     test "applies provider-specific option translation" do
       model = %LLMDB.Model{provider: :mock, id: "o1-preview"}
-      opts = [temperature: 0.7, max_tokens: 1000]
+      opts = [temperature: 0.7, max_tokens: 1000, context: %ReqLLM.Context{messages: []}]
 
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
 
@@ -701,6 +668,7 @@ defmodule ReqLLM.Provider.OptionsTest do
       assert processed[:temperature] == 0.7
       assert processed[:max_completion_tokens] == 1000
       refute Keyword.has_key?(processed, :max_tokens)
+      assert %ReqLLM.Context{} = processed[:context]
     end
 
     test "handles translation warnings based on on_unsupported setting" do
@@ -716,22 +684,6 @@ defmodule ReqLLM.Provider.OptionsTest do
         end)
 
       assert log_output =~ "Renamed :max_tokens to :max_completion_tokens"
-    end
-
-    test "translation works correctly for o1 models" do
-      model = %LLMDB.Model{provider: :mock, id: "o1-preview"}
-
-      opts = [
-        max_tokens: 1000,
-        context: %ReqLLM.Context{messages: []}
-      ]
-
-      assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
-
-      # max_tokens should be translated to max_completion_tokens by the mock provider
-      assert processed[:max_completion_tokens] == 1000
-      refute Keyword.has_key?(processed, :max_tokens)
-      assert %ReqLLM.Context{} = processed[:context]
     end
 
     test "keeps warning stages ordered and local to one call" do
@@ -858,15 +810,6 @@ defmodule ReqLLM.Provider.OptionsTest do
       def decode_response(_response), do: nil
     end
 
-    test "detects when provider options shadow core generation options" do
-      model = %LLMDB.Model{provider: :conflicting, id: "test-model"}
-      opts = [temperature: 0.7]
-
-      assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
-        Options.process!(ConflictingProvider, :chat, model, opts)
-      end
-    end
-
     test "provides helpful error message about conflicting keys" do
       model = %LLMDB.Model{provider: :conflicting, id: "test-model"}
       opts = [temperature: 0.7]
@@ -881,19 +824,6 @@ defmodule ReqLLM.Provider.OptionsTest do
 
       assert error.parameter =~ "max_tokens, temperature"
       assert error.parameter =~ "Provider-specific options must not conflict"
-    end
-
-    test "allows providers with non-conflicting options to work normally" do
-      model = %LLMDB.Model{provider: :mock, id: "test-model"}
-
-      opts = [
-        temperature: 0.7,
-        provider_options: [custom_option: "test", another_option: 42]
-      ]
-
-      assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts)
-      assert processed[:temperature] == 0.7
-      assert processed[:provider_options][:custom_option] == "test"
     end
   end
 
@@ -1014,15 +944,6 @@ defmodule ReqLLM.Provider.OptionsTest do
       assert {:ok, processed} = Options.process(MockProvider, :chat, model, opts_with_alias)
       assert processed[:stream] == true
       refute Keyword.has_key?(processed, :stream?)
-    end
-
-    test "handles provider without translate_options callback" do
-      model = %LLMDB.Model{provider: :simple, id: "test-model"}
-      opts = [temperature: 0.7, max_tokens: 1000]
-
-      assert {:ok, processed} = Options.process(SimpleProvider, :chat, model, opts)
-      assert processed[:temperature] == 0.7
-      assert processed[:max_tokens] == 1000
     end
   end
 

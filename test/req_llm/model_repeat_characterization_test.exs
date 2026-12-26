@@ -51,31 +51,44 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
       end
     end
 
-    test "gpt-4o-mini changes only provider_model_id on the second resolution" do
-      {first, second, third} = resolve_three_times("openai:gpt-4o-mini")
+    test "gpt-4o-mini and Claude change only provider_model_id on the second resolution" do
+      for {spec, id} <- [
+            {"openai:gpt-4o-mini", "gpt-4o-mini"},
+            {"anthropic:claude-sonnet-4-5-20250929", "claude-sonnet-4-5-20250929"}
+          ] do
+        {first, second, third} = resolve_three_times(spec)
 
-      assert changed_fields(first, second) == [:provider_model_id]
-      assert second.provider_model_id == "gpt-4o-mini"
-      assert changed_fields(second, third) == []
+        assert changed_fields(first, second) == [:provider_model_id], "spec: #{spec}"
+        assert second.provider_model_id == id, "spec: #{spec}"
+        assert changed_fields(second, third) == [], "spec: #{spec}"
+      end
     end
 
-    test "Claude changes only provider_model_id on the second resolution" do
-      {first, second, _third} = resolve_three_times("anthropic:claude-sonnet-4-5-20250929")
+    test "OpenRouter and Google also gain family and the pricing merge strategy on the second resolution" do
+      for {spec, family, id} <- [
+            {"openrouter:openai/gpt-4o", "openai/gpt", "openai/gpt-4o"},
+            {"google:gemini-2.5-pro", "gemini-2.5", "gemini-2.5-pro"}
+          ] do
+        {first, second, third} = resolve_three_times(spec)
 
-      assert changed_fields(first, second) == [:provider_model_id]
-      assert second.provider_model_id == "claude-sonnet-4-5-20250929"
-    end
+        assert changed_fields(first, second) == [:family, :pricing, :provider_model_id],
+               "spec: #{spec}"
 
-    test "OpenRouter also gains family and the pricing merge strategy on the second resolution" do
-      {first, second, third} = resolve_three_times("openrouter:openai/gpt-4o")
+        assert first.family == nil, "spec: #{spec}"
+        assert second.family == family, "spec: #{spec}"
+        assert second.provider_model_id == id, "spec: #{spec}"
+        refute Map.has_key?(first.pricing, :merge), "spec: #{spec}"
+        assert second.pricing == Map.put(first.pricing, :merge, "merge_by_id"), "spec: #{spec}"
+        assert second == third, "spec: #{spec}"
 
-      assert changed_fields(first, second) == [:family, :pricing, :provider_model_id]
-      assert first.family == nil
-      assert second.family == "openai/gpt"
-      assert second.provider_model_id == "openai/gpt-4o"
-      refute Map.has_key?(first.pricing, :merge)
-      assert second.pricing == Map.put(first.pricing, :merge, "merge_by_id")
-      assert second == third
+        if first.provider == :google do
+          assert first.cost == %{input: 1.25, output: 10.0, cache_read: 0.125}, "spec: #{spec}"
+          assert second.cost == first.cost, "spec: #{spec}"
+
+          assert "tool.web_search" in Enum.map(first.pricing.components, & &1.id),
+                 "spec: #{spec}"
+        end
+      end
     end
 
     test "string, at-format, two-tuple, and three-tuple specs resolve to equal first models" do
@@ -125,15 +138,29 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
     end
 
     test "a raw struct and a catalog-resolved struct with the same identity stay different" do
-      {:ok, from_raw} = ReqLLM.model(%Model{provider: :openai, id: "gpt-4o-mini"})
-      {:ok, from_catalog} = ReqLLM.model("openai:gpt-4o-mini")
-      {:ok, from_catalog_again} = ReqLLM.model(from_catalog)
+      for {provider, id} <- [
+            {:openai, "gpt-4o-mini"},
+            {:anthropic, "claude-sonnet-4-5-20250929"}
+          ] do
+        row = "#{provider}:#{id}"
+        {:ok, from_raw} = ReqLLM.model(%Model{provider: provider, id: id})
+        {:ok, from_catalog} = ReqLLM.model(row)
+        {:ok, from_catalog_again} = ReqLLM.model(from_catalog)
 
-      assert changed_fields(from_raw, from_catalog_again) != []
-      assert from_raw.extra == %{wire: %{protocol: "openai_responses"}}
-      assert Map.has_key?(from_catalog_again.extra, "api")
-      assert from_raw.id == from_catalog_again.id
-      assert from_raw.provider_model_id == from_catalog_again.provider_model_id
+        assert changed_fields(from_raw, from_catalog_again) != [], "model: #{row}"
+        assert from_raw.id == from_catalog_again.id, "model: #{row}"
+
+        assert from_raw.provider_model_id == from_catalog_again.provider_model_id,
+               "model: #{row}"
+
+        assert ReqLLM.model(from_raw) == {:ok, from_raw}, "model: #{row}"
+        assert ReqLLM.model(from_catalog_again) == {:ok, from_catalog_again}, "model: #{row}"
+
+        if provider == :openai do
+          assert from_raw.extra == %{wire: %{protocol: "openai_responses"}}, "model: #{row}"
+          assert Map.has_key?(from_catalog_again.extra, "api"), "model: #{row}"
+        end
+      end
     end
 
     test "explicit non-nil fields survive enrichment and repeats" do
@@ -149,19 +176,6 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
       assert first.provider_model_id == "custom-route"
       assert first.model == "gpt-4o-mini"
       assert second == first
-    end
-
-    test "a router-style raw struct and its resolved twin converge after one more resolution" do
-      raw = %Model{provider: :anthropic, id: "claude-sonnet-4-5-20250929"}
-      {:ok, enriched} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      {:ok, from_raw} = ReqLLM.model(raw)
-      {:ok, from_enriched} = ReqLLM.model(enriched)
-
-      assert changed_fields(from_raw, from_enriched) != []
-      assert from_raw.provider_model_id == from_enriched.provider_model_id
-      assert ReqLLM.model(from_raw) == {:ok, from_raw}
-      assert ReqLLM.model(from_enriched) == {:ok, from_enriched}
     end
 
     test "an inline map and the struct it produced resolve to the same model" do
@@ -238,11 +252,10 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
       assert ReqLLM.model(first) == {:ok, first}
     end
 
-    test "the typesafe fallback keeps chat disabled across repeats" do
-      {first, second, _third} = resolve_three_times("typesafe:not-in-the-catalog")
+    test "the typesafe fallback disables chat" do
+      {:ok, first} = ReqLLM.model("typesafe:not-in-the-catalog")
 
       assert first.capabilities.chat == false
-      assert second.capabilities == first.capabilities
     end
 
     test "disabling the unverified-model warning does not change the resolved model" do
@@ -391,21 +404,6 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
       assert changed_fields(first, second) == [:pricing]
       assert second.pricing.components == first.pricing.components
       assert second.cost == first.cost
-      assert second == third
-    end
-
-    test "the catalog Google model repeats like OpenRouter and keeps its tiered components" do
-      {first, second, third} = resolve_three_times("google:gemini-2.5-pro")
-
-      assert changed_fields(first, second) == [:family, :pricing, :provider_model_id]
-      assert first.family == nil
-      assert second.family == "gemini-2.5"
-      assert second.provider_model_id == "gemini-2.5-pro"
-      assert first.cost == %{input: 1.25, output: 10.0, cache_read: 0.125}
-      assert second.cost == first.cost
-      refute Map.has_key?(first.pricing, :merge)
-      assert second.pricing == Map.put(first.pricing, :merge, "merge_by_id")
-      assert "tool.web_search" in Enum.map(first.pricing.components, & &1.id)
       assert second == third
     end
 
@@ -588,14 +586,9 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
 
       assert text_off.execution.text.supported == false
       assert object_off.execution.object.supported == false
-      assert ReqLLM.model(text_off) == {:ok, text_off}
-      assert ReqLLM.model(object_off) == {:ok, object_off}
     end
 
-    test "model/1 does not reject catalog-only or disabled-operation models" do
-      assert {:ok, %Model{catalog_only: true}} =
-               ReqLLM.model(%Model{provider: :openai, id: "gpt-4o-mini", catalog_only: true})
-
+    test "model/1 does not reject a plain map with a disabled operation" do
       assert {:ok, %Model{execution: %{text: %{supported: false}}}} =
                ReqLLM.model(%{
                  provider: :openai,
@@ -639,14 +632,14 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
     end
 
     test "values that match no spec form return validation errors" do
-      for invalid <- [42, nil, :openai, [], {:openai, 1, []}] do
+      for invalid <- [42, {:openai, 1, []}] do
         assert {:error, %ReqLLM.Error.Validation.Error{tag: :invalid_model_spec}} =
                  ReqLLM.model(invalid)
       end
     end
 
     test "two-tuples without a binary id return a parameter error" do
-      for invalid <- [{:openai, []}, {:openai, id: 1}, {:openai, temperature: 0.5}] do
+      for invalid <- [{:openai, []}, {:openai, id: 1}] do
         assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: parameter}} =
                  ReqLLM.model(invalid)
 

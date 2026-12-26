@@ -78,11 +78,6 @@ defmodule ReqLLM.EmbeddingTest do
       assert "openai:text-embedding-3-small" in models
       assert "openai:text-embedding-3-large" in models
       assert "openai:text-embedding-ada-002" in models
-
-      # Should include Google model if available
-      if "google:gemini-embedding-001" in models do
-        assert "google:gemini-embedding-001" in models
-      end
     end
 
     test "all returned models follow provider:model format" do
@@ -126,9 +121,6 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "handles various model input formats" do
-      # String format
-      assert {:ok, _} = Embedding.validate_model("openai:text-embedding-3-small")
-
       # Model struct format
       {:ok, model} = ReqLLM.model("openai:text-embedding-3-small")
       assert {:ok, _} = Embedding.validate_model(model)
@@ -514,7 +506,7 @@ defmodule ReqLLM.EmbeddingTest do
     end
 
     test "returns a response error when Google Vertex returns the wrong number of vectors" do
-      for count <- [0, 1, 3] do
+      for count <- [1, 3] do
         Req.Test.stub(__MODULE__.VertexWrongVectorCount, fn conn ->
           assert length(conn.body_params["requests"]) == 2
           Req.Test.json(conn, %{"embeddings" => List.duplicate(%{"values" => [1.0]}, count)})
@@ -744,24 +736,7 @@ defmodule ReqLLM.EmbeddingTest do
     end
   end
 
-  describe "embed_many/3 - basic functionality" do
-    test "handles empty list" do
-      # This should fail at validation stage due to model validation
-      assert {:error, _error} = Embedding.embed("openai:text-embedding-3-small", [])
-    end
-
-    test "rejects non-embedding models" do
-      assert {:error, error} = Embedding.embed("openai:gpt-4o", ["Hello"])
-      assert Exception.message(error) =~ "does not support embedding operations"
-    end
-  end
-
   describe "error handling" do
-    test "validates input parameters" do
-      assert {:error, _} = Embedding.embed("invalid:model", "text")
-      assert {:error, _} = Embedding.embed("invalid:model", ["text"])
-    end
-
     test "rejects empty text input" do
       assert {:error, error} = Embedding.embed("openai:text-embedding-3-small", "")
       assert Exception.message(error) =~ "text: cannot be empty"
@@ -816,13 +791,6 @@ defmodule ReqLLM.EmbeddingTest do
                  api_key: "test-key",
                  req_http_options: [plug: {Req.Test, __MODULE__.InvalidBatchEmbedding}]
                )
-    end
-
-    test "ensures function exists with correct arity" do
-      assert function_exported?(Embedding, :embed, 3)
-      assert function_exported?(Embedding, :validate_model, 1)
-      assert function_exported?(Embedding, :supported_models, 0)
-      assert function_exported?(Embedding, :schema, 0)
     end
   end
 

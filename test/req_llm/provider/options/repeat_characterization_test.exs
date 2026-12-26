@@ -258,23 +258,17 @@ defmodule ReqLLM.Provider.Options.RepeatCharacterizationTest do
          %{model: model} do
       put_app_defaults(custom_option: "app", another_option: 1)
 
-      {first, _, second, _} =
-        normalize_twice(model, provider_options: [custom_option: "explicit"])
+      for {row, provider_options} <- [
+            flat: [custom_option: "explicit"],
+            namespaced: [options_repeat: [custom_option: "explicit"]]
+          ] do
+        {first, _, second, _} = normalize_twice(model, provider_options: provider_options)
 
-      assert first == [provider_options: [another_option: 1, custom_option: "explicit"]]
-      assert second == first
-    end
+        assert first == [provider_options: [another_option: 1, custom_option: "explicit"]],
+               "first pass failed for #{row} explicit options: #{inspect(first)}"
 
-    test "namespaced explicit values replace defaults the same way", %{model: model} do
-      put_app_defaults(custom_option: "app", another_option: 1)
-
-      {first, _, second, _} =
-        normalize_twice(model,
-          provider_options: [options_repeat: [custom_option: "explicit"]]
-        )
-
-      assert first == [provider_options: [another_option: 1, custom_option: "explicit"]]
-      assert second == first
+        assert second == first, "second pass failed for #{row} explicit options"
+      end
     end
 
     test "model defaults beat application defaults and explicit values beat both", %{model: model} do
@@ -501,17 +495,6 @@ defmodule ReqLLM.Provider.Options.RepeatCharacterizationTest do
       assert third[:telemetry_original_opts] == second[:telemetry_original_opts]
     end
 
-    test "stream? is rewritten to stream on the first pass", %{openai_model: model} do
-      assert {:ok, processed} =
-               Options.process(ReqLLM.Providers.OpenAI, :chat, model,
-                 max_tokens: 5,
-                 stream?: true
-               )
-
-      assert processed[:stream] == true
-      refute Keyword.has_key?(processed, :stream?)
-    end
-
     test "req_http_options and custom headers pass through every pass untouched", %{
       openai_model: model
     } do
@@ -736,17 +719,6 @@ defmodule ReqLLM.Provider.Options.RepeatCharacterizationTest do
       assert_received {:processed, {:ok, processed}}
       assert warning_count(log) == 1
       assert processed[:provider_options] == [custom_option: "namespaced", another_option: 2]
-    end
-
-    test "mixed application defaults log the same warning twice", %{model: model, opts: opts} do
-      put_app_defaults([{:custom_option, "app"}, {:options_repeat, [another_option: 1]}])
-
-      {result, log} = generate(model, opts)
-
-      assert {:error, _reason} = result
-      assert_received {:processed, {:ok, processed}}
-      assert warning_count(log) == 2
-      assert processed[:provider_options] == [custom_option: "app", another_option: 1]
     end
 
     test "the ignore policy silences both passes", %{model: model, opts: opts} do

@@ -68,37 +68,18 @@ defmodule ReqLLM.Providers.OpenAIRequestPreparationTest do
       end)
     end
 
-    test "prepare_request routes gpt-4o models to Responses API" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
+    test "prepare_request routes gpt-4o, gpt-4.1 and codex models to Responses API" do
       context = context_fixture()
 
-      {:ok, request} = OpenAI.prepare_request(:chat, model, context, [])
+      for model_id <- ["gpt-4o", "gpt-4.1-mini", "gpt-5.3-codex"] do
+        {:ok, model} = ReqLLM.model("openai:#{model_id}")
 
-      assert %Req.Request{} = request
-      assert request.url.path == "/responses"
-      assert request.method == :post
-    end
+        {:ok, request} = OpenAI.prepare_request(:chat, model, context, [])
 
-    test "prepare_request routes gpt-4.1 models to Responses API" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4.1-mini")
-      context = context_fixture()
-
-      {:ok, request} = OpenAI.prepare_request(:chat, model, context, [])
-
-      assert %Req.Request{} = request
-      assert request.url.path == "/responses"
-      assert request.method == :post
-    end
-
-    test "prepare_request routes codex models to Responses API" do
-      {:ok, model} = ReqLLM.model("openai:gpt-5.3-codex")
-      context = context_fixture()
-
-      {:ok, request} = OpenAI.prepare_request(:chat, model, context, [])
-
-      assert %Req.Request{} = request
-      assert request.url.path == "/responses"
-      assert request.method == :post
+        assert %Req.Request{} = request, "#{model_id}: expected a Req.Request"
+        assert request.url.path == "/responses", "#{model_id}: path #{request.url.path}"
+        assert request.method == :post, "#{model_id}: method #{request.method}"
+      end
     end
 
     test "prepare_request uses json transcription format for gpt-4o transcribe variants" do
@@ -207,7 +188,7 @@ defmodule ReqLLM.Providers.OpenAIRequestPreparationTest do
       assert message =~ "Responses API model"
     end
 
-    test "attach_stream defaults chat max_tokens from model output limit" do
+    test "attach_stream defaults chat max_tokens from model output limit unless explicit" do
       model = %LLMDB.Model{
         provider: :openai,
         id: "chat-test-model",
@@ -217,64 +198,36 @@ defmodule ReqLLM.Providers.OpenAIRequestPreparationTest do
 
       context = context_fixture()
 
-      {:ok, request} = OpenAI.attach_stream(model, context, [api_key: "test-key"], nil)
+      for {extra_opts, expected} <- [{[], model.limits.output}, {[max_tokens: 123], 123}] do
+        {:ok, request} =
+          OpenAI.attach_stream(model, context, [api_key: "test-key"] ++ extra_opts, nil)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["max_tokens"] == model.limits.output
+        body = ReqLLM.Test.Helpers.json_body(request)
+
+        assert body["max_tokens"] == expected,
+               "#{inspect(extra_opts)}: max_tokens #{inspect(body["max_tokens"])}"
+      end
     end
 
-    test "attach_stream preserves explicit chat max_tokens" do
-      model = %LLMDB.Model{
-        provider: :openai,
-        id: "chat-test-model",
-        limits: %{output: 4096},
-        extra: %{wire: %{protocol: "openai_chat"}}
-      }
-
-      context = context_fixture()
-
-      {:ok, request} =
-        OpenAI.attach_stream(model, context, [api_key: "test-key", max_tokens: 123], nil)
-
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["max_tokens"] == 123
-    end
-
-    test "attach_stream defaults responses max_output_tokens from model output limit" do
+    test "attach_stream defaults responses max_output_tokens from model output limit unless explicit" do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
       context = context_fixture()
 
-      {:ok, request} = OpenAI.attach_stream(model, context, [api_key: "test-key"], nil)
+      cases = [
+        {[], model.limits.output},
+        {[max_completion_tokens: 456], 456},
+        {[max_output_tokens: 789], 789}
+      ]
 
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["max_output_tokens"] == model.limits.output
-    end
+      for {extra_opts, expected} <- cases do
+        {:ok, request} =
+          OpenAI.attach_stream(model, context, [api_key: "test-key"] ++ extra_opts, nil)
 
-    test "attach_stream preserves explicit responses max_completion_tokens" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
+        body = ReqLLM.Test.Helpers.json_body(request)
 
-      {:ok, request} =
-        OpenAI.attach_stream(
-          model,
-          context,
-          [api_key: "test-key", max_completion_tokens: 456],
-          nil
-        )
-
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["max_output_tokens"] == 456
-    end
-
-    test "attach_stream preserves explicit responses max_output_tokens" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
-
-      {:ok, request} =
-        OpenAI.attach_stream(model, context, [api_key: "test-key", max_output_tokens: 789], nil)
-
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["max_output_tokens"] == 789
+        assert body["max_output_tokens"] == expected,
+               "#{inspect(extra_opts)}: max_output_tokens #{inspect(body["max_output_tokens"])}"
+      end
     end
 
     test "attach_stream accepts translated reasoning effort strings" do

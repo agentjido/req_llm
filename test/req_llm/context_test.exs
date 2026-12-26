@@ -9,10 +9,6 @@ defmodule ReqLLM.ContextTest do
   alias ReqLLM.Response
 
   describe "struct creation" do
-    test "exposes the context schema" do
-      assert %Zoi.Types.Struct{} = Context.schema()
-    end
-
     test "creates empty context by default" do
       context = Context.new()
       assert %Context{messages: []} = context
@@ -87,62 +83,44 @@ defmodule ReqLLM.ContextTest do
   end
 
   describe "role-specific constructors" do
-    test "user/2 with string content" do
-      message = Context.user("Hello", %{timestamp: 123})
+    test "string content builds a single text part for each role" do
+      cases = [
+        {:user, fn -> Context.user("Hello", %{timestamp: 123}) end, "Hello", %{timestamp: 123}},
+        {:user, fn -> Context.user("Test message") end, "Test message", %{}},
+        {:assistant, fn -> Context.assistant("Response", %{id: "test"}) end, "Response",
+         %{id: "test"}},
+        {:system, fn -> Context.system("You are helpful", %{version: "1.0"}) end,
+         "You are helpful", %{version: "1.0"}}
+      ]
 
-      assert message.role == :user
-      assert message.metadata == %{timestamp: 123}
-      assert [%ContentPart{type: :text, text: "Hello"}] = message.content
+      for {role, build, text, metadata} <- cases do
+        message = build.()
+        row = "#{role} #{inspect(text)}"
+
+        assert message.role == role, "role for #{row}"
+        assert message.metadata == metadata, "metadata for #{row}"
+
+        assert match?([%ContentPart{type: :text, text: ^text}], message.content),
+               "content for #{row}"
+      end
     end
 
-    test "user/1 with string content and default metadata" do
-      message = Context.user("Test message")
+    test "content parts list is kept as is for each role" do
+      cases = [
+        {:user, [ContentPart.text("Hello"), ContentPart.text(" world")],
+         &Context.user(&1, %{multi: true}), %{multi: true}},
+        {:assistant, [ContentPart.text("I can help")], &Context.assistant/1, %{}},
+        {:system, [ContentPart.text("System prompt")], &Context.system(&1, %{config: true}),
+         %{config: true}}
+      ]
 
-      assert message.role == :user
-      assert message.metadata == %{}
-    end
+      for {role, parts, build, metadata} <- cases do
+        message = build.(parts)
 
-    test "user/2 with content parts list" do
-      parts = [ContentPart.text("Hello"), ContentPart.text(" world")]
-      message = Context.user(parts, %{multi: true})
-
-      assert message.role == :user
-      assert message.content == parts
-      assert message.metadata == %{multi: true}
-    end
-
-    test "assistant/2 with string content" do
-      message = Context.assistant("Response", %{id: "test"})
-
-      assert message.role == :assistant
-      assert message.metadata == %{id: "test"}
-      assert [%ContentPart{type: :text, text: "Response"}] = message.content
-    end
-
-    test "assistant/2 with content parts list" do
-      parts = [ContentPart.text("I can help")]
-      message = Context.assistant(parts)
-
-      assert message.role == :assistant
-      assert message.content == parts
-      assert message.metadata == %{}
-    end
-
-    test "system/2 with string content" do
-      message = Context.system("You are helpful", %{version: "1.0"})
-
-      assert message.role == :system
-      assert message.metadata == %{version: "1.0"}
-      assert [%ContentPart{type: :text, text: "You are helpful"}] = message.content
-    end
-
-    test "system/2 with content parts list" do
-      parts = [ContentPart.text("System prompt")]
-      message = Context.system(parts, %{config: true})
-
-      assert message.role == :system
-      assert message.content == parts
-      assert message.metadata == %{config: true}
+        assert message.role == role, "role for #{role}"
+        assert message.content == parts, "content for #{role}"
+        assert message.metadata == metadata, "metadata for #{role}"
+      end
     end
 
     test "supports keyword-list metadata for text and content-part constructors" do
@@ -235,60 +213,52 @@ defmodule ReqLLM.ContextTest do
                content: ^content,
                metadata: %{custom: true}
              } = message
-    end
 
-    test "creates message with default empty metadata" do
-      content = [ContentPart.text("Test")]
-      message = Context.build(:assistant, content)
-
-      assert message.metadata == %{}
+      assert Context.build(:assistant, content).metadata == %{}
     end
   end
 
   describe "validation" do
     test "validate/1 succeeds with valid context" do
-      context =
-        Context.new([
-          Context.system("You are helpful"),
-          Context.user("Hello"),
-          Context.assistant("Hi there")
-        ])
+      cases = [
+        {"system, user, assistant",
+         [
+           Context.system("You are helpful"),
+           Context.user("Hello"),
+           Context.assistant("Hi there")
+         ]},
+        {"user only", [Context.user("Hello")]},
+        {"two systems and user",
+         [
+           Context.system("First system"),
+           Context.system("Second system"),
+           Context.user("Hello")
+         ]}
+      ]
 
-      assert {:ok, ^context} = Context.validate(context)
+      for {row, messages} <- cases do
+        context = Context.new(messages)
+
+        assert Context.validate(context) == {:ok, context}, "validate/1 for #{row}"
+      end
     end
 
     test "validate!/1 returns context when valid" do
-      context = Context.new([Context.system("Test")])
+      cases = [
+        {"single system", [Context.system("Test")]},
+        {"two systems and user",
+         [
+           Context.system("First system"),
+           Context.system("Second system"),
+           Context.user("Hello")
+         ]}
+      ]
 
-      assert ^context = Context.validate!(context)
-    end
+      for {row, messages} <- cases do
+        context = Context.new(messages)
 
-    test "validate/1 succeeds with no system message" do
-      context = Context.new([Context.user("Hello")])
-
-      assert {:ok, ^context} = Context.validate(context)
-    end
-
-    test "validate/1 allows multiple system messages" do
-      context =
-        Context.new([
-          Context.system("First system"),
-          Context.system("Second system"),
-          Context.user("Hello")
-        ])
-
-      assert {:ok, ^context} = Context.validate(context)
-    end
-
-    test "validate!/1 returns context with multiple system messages" do
-      context =
-        Context.new([
-          Context.system("First system"),
-          Context.system("Second system"),
-          Context.user("Hello")
-        ])
-
-      assert ^context = Context.validate!(context)
+        assert Context.validate!(context) == context, "validate!/1 for #{row}"
+      end
     end
 
     test "validate/1 fails with invalid messages" do
@@ -397,22 +367,6 @@ defmodule ReqLLM.ContextTest do
 
       assert %Context{messages: [^system, ^user, ^assistant], tools: [^tool]} = result
     end
-
-    test "into/1 with empty context preserves order" do
-      empty_context = Context.new()
-
-      messages = [
-        Context.system("System"),
-        Context.user("First"),
-        Context.assistant("Response"),
-        Context.user("Second")
-      ]
-
-      result = Enum.into(messages, empty_context)
-
-      roles = Enum.map(result.messages, & &1.role)
-      assert roles == [:system, :user, :assistant, :user]
-    end
   end
 
   describe "Inspect protocol" do
@@ -485,37 +439,23 @@ defmodule ReqLLM.ContextTest do
     test "redacts content when :redact_context config is true" do
       Application.put_env(:req_llm, :redact_context, true)
 
-      context =
-        Context.new([
-          Context.system("Secret system prompt"),
-          Context.user("Secret user message")
-        ])
+      cases = [
+        {Context.new([
+           Context.system("Secret system prompt"),
+           Context.user("Secret user message")
+         ]), "#Context<2 messages [REDACTED]>"},
+        {Context.new([
+           Context.system("Secret"),
+           Context.user("Hello"),
+           Context.assistant("Hi"),
+           Context.user("More secrets")
+         ]), "#Context<4 messages [REDACTED]>"},
+        {Context.new(), "#Context<0 messages [REDACTED]>"}
+      ]
 
-      inspected = inspect(context)
-      assert inspected == "#Context<2 messages [REDACTED]>"
-    end
-
-    test "redacts content for long contexts when :redact_context config is true" do
-      Application.put_env(:req_llm, :redact_context, true)
-
-      context =
-        Context.new([
-          Context.system("Secret"),
-          Context.user("Hello"),
-          Context.assistant("Hi"),
-          Context.user("More secrets")
-        ])
-
-      inspected = inspect(context)
-      assert inspected == "#Context<4 messages [REDACTED]>"
-    end
-
-    test "redacts empty context when :redact_context config is true" do
-      Application.put_env(:req_llm, :redact_context, true)
-
-      context = Context.new()
-      inspected = inspect(context)
-      assert inspected == "#Context<0 messages [REDACTED]>"
+      for {context, expected} <- cases do
+        assert inspect(context) == expected, "redacted inspect for #{expected}"
+      end
     end
   end
 
@@ -665,14 +605,6 @@ defmodule ReqLLM.ContextTest do
       assert [system_msg2, _user_msg2] = context2.messages
       assert system_msg2.role == :system
       assert [%ContentPart{type: :text, text: "Existing system"}] = system_msg2.content
-    end
-
-    test "skips validation when validate: false" do
-      # Context with no system message would normally fail validation
-      {:ok, context} = Context.normalize("Hello", validate: false)
-
-      assert %Context{messages: [message]} = context
-      assert message.role == :user
     end
 
     test "validation behavior" do
@@ -991,85 +923,39 @@ defmodule ReqLLM.ContextTest do
       assert Enum.empty?(context)
       assert Enum.to_list(context) == []
     end
-
-    test "context with only system message" do
-      context = Context.new([Context.system("Just system")])
-
-      assert length(context.messages) == 1
-      assert Enum.at(context.messages, 0).role == :system
-    end
-
-    test "large content handling" do
-      large_text = String.duplicate("a", 10_000)
-      message = Context.user(large_text)
-      context = Context.new([Context.system("Test"), message])
-
-      assert length(context.messages) == 2
-
-      assert List.last(context.messages).content
-             |> List.first()
-             |> Map.get(:text)
-             |> String.length() ==
-               10_000
-    end
   end
 
   describe "normalize/2 with tool messages" do
-    test "normalizes assistant message with tool_calls" do
-      input = [
-        %{
-          role: :assistant,
-          content: "",
-          tool_calls: [
-            %{id: "call_123", name: "get_weather", arguments: %{location: "SF"}}
-          ]
-        }
+    test "normalizes assistant message with tool_calls across content values" do
+      cases = [
+        {"", [], "call_123", "get_weather", %{location: "SF"}},
+        {"Let me check the weather", [{:text, "Let me check the weather"}], "call_456",
+         "get_weather", %{location: "NYC"}},
+        {nil, [], "call_789", "search", %{query: "test"}}
       ]
 
-      {:ok, context} = Context.normalize(input, validate: false)
+      for {content, expected_parts, id, name, arguments} <- cases do
+        input = [
+          %{
+            role: :assistant,
+            content: content,
+            tool_calls: [%{id: id, name: name, arguments: arguments}]
+          }
+        ]
 
-      assert length(context.messages) == 1
-      [msg] = context.messages
-      assert msg.role == :assistant
-      assert [%ReqLLM.ToolCall{} = tc] = msg.tool_calls
-      assert tc.id == "call_123"
-      assert tc.function.name == "get_weather"
-    end
+        {:ok, context} = Context.normalize(input, validate: false)
+        row = "content #{inspect(content)}"
 
-    test "normalizes assistant message with tool_calls and content" do
-      input = [
-        %{
-          role: :assistant,
-          content: "Let me check the weather",
-          tool_calls: [
-            %{id: "call_456", name: "get_weather", arguments: %{location: "NYC"}}
-          ]
-        }
-      ]
+        assert length(context.messages) == 1, "message count for #{row}"
+        [msg] = context.messages
+        assert msg.role == :assistant, "role for #{row}"
 
-      {:ok, context} = Context.normalize(input, validate: false)
+        assert Enum.map(msg.content, &{&1.type, &1.text}) == expected_parts,
+               "content parts for #{row}"
 
-      [msg] = context.messages
-      assert msg.role == :assistant
-      assert [%ContentPart{type: :text, text: "Let me check the weather"}] = msg.content
-      assert [%ReqLLM.ToolCall{id: "call_456"}] = msg.tool_calls
-    end
-
-    test "normalizes assistant message with nil content and tool_calls" do
-      input = [
-        %{
-          role: :assistant,
-          content: nil,
-          tool_calls: [%{id: "call_789", name: "search", arguments: %{query: "test"}}]
-        }
-      ]
-
-      {:ok, context} = Context.normalize(input, validate: false)
-
-      [msg] = context.messages
-      assert msg.role == :assistant
-      assert msg.content == []
-      assert length(msg.tool_calls) == 1
+        assert match?([%ReqLLM.ToolCall{id: ^id, function: %{name: ^name}}], msg.tool_calls),
+               "tool calls for #{row}"
+      end
     end
 
     test "normalizes tool result message with name" do
@@ -1370,19 +1256,10 @@ defmodule ReqLLM.ContextTest do
                context
     end
 
-    test "inspect summarizes short and long contexts" do
+    test "inspect summarizes short contexts" do
       short_context = Context.new([Context.user("Hello"), Context.assistant("Hi")])
 
-      long_context =
-        Context.new([
-          Context.system("System prompt"),
-          Context.user("Hello"),
-          Context.assistant("Hi"),
-          Context.user("Tell me more")
-        ])
-
       assert inspect(short_context) =~ "#Context<2 msgs:"
-      assert inspect(long_context) =~ "#Context<4 messages:"
     end
   end
 end

@@ -345,40 +345,35 @@ defmodule ReqLLM.Compatibility.ScenarioCatalogTest do
       )
     end
 
-    test "rejects empty or duplicated modality and transport lists" do
-      assert_invalid_scenario(
-        scenario("basic", input_modalities: []),
-        ~s(scenario "basic" has invalid input_modalities: [])
-      )
+    test "rejects invalid scenario field values" do
+      rows = [
+        {[input_modalities: []], ~s(scenario "basic" has invalid input_modalities: [])},
+        {[transports: [:websocket, :websocket]],
+         ~s(scenario "basic" has invalid transports: [:websocket, :websocket])},
+        {[proof: :anecdotal], ~s(scenario "basic" has invalid proof: :anecdotal)},
+        {[applicability: :everywhere],
+         ~s(scenario "basic" has invalid applicability: :everywhere)},
+        {[fixtures: ["openai/basic"]],
+         ~s(scenario "basic" has invalid fixtures: ["openai/basic"])},
+        {[fixtures: ["basic", "basic"]],
+         ~s(scenario "basic" has invalid fixtures: ["basic", "basic"])}
+      ]
 
-      assert_invalid_scenario(
-        scenario("basic", transports: [:websocket, :websocket]),
-        ~s(scenario "basic" has invalid transports: [:websocket, :websocket])
-      )
-    end
+      for {overrides, message} <- rows do
+        result =
+          try do
+            ScenarioCatalog.validate!(
+              @operations,
+              [core_capability()],
+              [scenario("basic", overrides)],
+              []
+            )
+          rescue
+            error in ArgumentError -> Exception.message(error)
+          end
 
-    test "rejects unknown proof and applicability values" do
-      assert_invalid_scenario(
-        scenario("basic", proof: :anecdotal),
-        ~s(scenario "basic" has invalid proof: :anecdotal)
-      )
-
-      assert_invalid_scenario(
-        scenario("basic", applicability: :everywhere),
-        ~s(scenario "basic" has invalid applicability: :everywhere)
-      )
-    end
-
-    test "rejects fixture names that are paths or duplicates" do
-      assert_invalid_scenario(
-        scenario("basic", fixtures: ["openai/basic"]),
-        ~s(scenario "basic" has invalid fixtures: ["openai/basic"])
-      )
-
-      assert_invalid_scenario(
-        scenario("basic", fixtures: ["basic", "basic"]),
-        ~s(scenario "basic" has invalid fixtures: ["basic", "basic"])
-      )
+        assert result == message, "row #{inspect(overrides)} got #{inspect(result)}"
+      end
     end
 
     test "requires a non-empty list of unique provider atoms" do

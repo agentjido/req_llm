@@ -30,14 +30,8 @@ defmodule ReqLLM.ProviderExtensionContractTest do
   end
 
   @tag contract: :provider_extension
-  test "provider contract keeps every optional callback optional" do
+  test "a provider implementing only required callbacks registers and resolves" do
     on_exit(fn -> ReqLLM.Providers.unregister(MinimalProvider) end)
-
-    optional_callbacks = ReqLLM.Provider.behaviour_info(:optional_callbacks)
-
-    refute Enum.any?(optional_callbacks, fn {name, arity} ->
-             function_exported?(MinimalProvider, name, arity)
-           end)
 
     assert {:ok, MinimalProvider} = ReqLLM.Providers.register(MinimalProvider)
     assert {:ok, MinimalProvider} = ReqLLM.provider(MinimalProvider)

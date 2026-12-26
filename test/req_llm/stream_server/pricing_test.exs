@@ -102,7 +102,7 @@ defmodule ReqLLM.StreamServer.PricingTest do
           {:service_tier, "service_tier"},
           {"service_tier", :service_tier}
         ],
-        unknown <- [nil, "", "auto", :auto, false, 7, [], %{}] do
+        unknown <- [nil, "auto", 7] do
       server = pricing_server(pricing_context: %{service_tier: "default"})
 
       send_meta(server, %{

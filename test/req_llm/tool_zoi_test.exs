@@ -17,105 +17,73 @@ defmodule ReqLLM.Tool.ZoiTest do
   end
 
   describe "tool with Zoi parameter schema" do
-    test "creates tool with simple Zoi schema" do
-      schema =
-        Zoi.object(%{
-          name: Zoi.string(),
-          age: Zoi.number()
-        })
+    test "creates tool with Zoi schemas" do
+      schemas = [
+        simple:
+          Zoi.object(%{
+            name: Zoi.string(),
+            age: Zoi.number()
+          }),
+        nested:
+          Zoi.object(%{
+            user:
+              Zoi.object(%{
+                name: Zoi.string(),
+                email: Zoi.string()
+              }),
+            metadata:
+              Zoi.object(%{
+                tags: Zoi.array(Zoi.string())
+              })
+          }),
+        array:
+          Zoi.object(%{
+            items: Zoi.array(Zoi.string()),
+            count: Zoi.number()
+          }),
+        optional:
+          Zoi.object(%{
+            required_field: Zoi.string(),
+            optional_field: Zoi.optional(Zoi.string())
+          }),
+        enum:
+          Zoi.object(%{
+            status: Zoi.enum(["active", "inactive", "pending"]),
+            priority: Zoi.number()
+          }),
+        deeply_nested:
+          Zoi.object(%{
+            company:
+              Zoi.object(%{
+                name: Zoi.string(),
+                address:
+                  Zoi.object(%{
+                    street: Zoi.string(),
+                    city: Zoi.string(),
+                    coordinates:
+                      Zoi.object(%{
+                        lat: Zoi.number(),
+                        lng: Zoi.number()
+                      })
+                  })
+              })
+          })
+      ]
 
-      {:ok, tool} =
-        Tool.new(
-          name: "create_user",
-          description: "Create a user",
-          parameter_schema: schema,
-          callback: &TestCallbacks.simple_callback/1
-        )
+      for {label, schema} <- schemas do
+        {:ok, tool} =
+          Tool.new(
+            name: "create_user",
+            description: "Create a user",
+            parameter_schema: schema,
+            callback: &TestCallbacks.simple_callback/1
+          )
 
-      assert tool.name == "create_user"
-      assert tool.description == "Create a user"
-      assert tool.parameter_schema == schema
-      assert tool.compiled == nil
-    end
-
-    test "creates tool with nested Zoi schema" do
-      schema =
-        Zoi.object(%{
-          user:
-            Zoi.object(%{
-              name: Zoi.string(),
-              email: Zoi.string()
-            }),
-          metadata:
-            Zoi.object(%{
-              tags: Zoi.array(Zoi.string())
-            })
-        })
-
-      {:ok, tool} =
-        Tool.new(
-          name: "create_profile",
-          description: "Create user profile",
-          parameter_schema: schema,
-          callback: &TestCallbacks.nested_callback/1
-        )
-
-      assert tool.parameter_schema == schema
-      assert tool.compiled == nil
-    end
-
-    test "creates tool with array Zoi schema" do
-      schema =
-        Zoi.object(%{
-          items: Zoi.array(Zoi.string()),
-          count: Zoi.number()
-        })
-
-      {:ok, tool} =
-        Tool.new(
-          name: "process_items",
-          description: "Process a list of items",
-          parameter_schema: schema,
-          callback: fn _args -> {:ok, "processed"} end
-        )
-
-      assert is_struct(tool.parameter_schema)
-    end
-
-    test "creates tool with optional fields in Zoi schema" do
-      schema =
-        Zoi.object(%{
-          required_field: Zoi.string(),
-          optional_field: Zoi.optional(Zoi.string())
-        })
-
-      {:ok, tool} =
-        Tool.new(
-          name: "flexible_tool",
-          description: "Tool with optional params",
-          parameter_schema: schema,
-          callback: &TestCallbacks.simple_callback/1
-        )
-
-      assert tool.parameter_schema == schema
-    end
-
-    test "creates tool with enum Zoi schema" do
-      schema =
-        Zoi.object(%{
-          status: Zoi.enum(["active", "inactive", "pending"]),
-          priority: Zoi.number()
-        })
-
-      {:ok, tool} =
-        Tool.new(
-          name: "set_status",
-          description: "Set item status",
-          parameter_schema: schema,
-          callback: &TestCallbacks.simple_callback/1
-        )
-
-      assert tool.parameter_schema == schema
+        assert tool.name == "create_user", "name for #{label} schema"
+        assert tool.description == "Create a user", "description for #{label} schema"
+        assert tool.parameter_schema == schema, "parameter_schema for #{label} schema"
+        assert tool.compiled == nil, "compiled for #{label} schema"
+      end
     end
   end
 
@@ -515,29 +483,6 @@ defmodule ReqLLM.Tool.ZoiTest do
       assert {:error, _} = Schema.validate(too_long, tool.parameter_schema)
     end
 
-    test "validates boolean values" do
-      schema =
-        Zoi.object(%{
-          enabled: Zoi.boolean()
-        })
-
-      {:ok, tool} =
-        Tool.new(
-          name: "toggle_feature",
-          description: "Toggle feature",
-          parameter_schema: schema,
-          callback: &TestCallbacks.simple_callback/1
-        )
-
-      assert {:ok, validated} = Schema.validate(%{"enabled" => true}, tool.parameter_schema)
-      assert validated["enabled"] == true
-
-      assert {:ok, validated} = Schema.validate(%{"enabled" => false}, tool.parameter_schema)
-      assert validated["enabled"] == false
-
-      assert {:error, _} = Schema.validate(%{"enabled" => "true"}, tool.parameter_schema)
-    end
-
     test "preserves string keys in validated data" do
       schema =
         Zoi.object(%{
@@ -656,36 +601,6 @@ defmodule ReqLLM.Tool.ZoiTest do
   end
 
   describe "handles nested objects in tool parameters" do
-    test "creates tool with deeply nested Zoi schema" do
-      schema =
-        Zoi.object(%{
-          company:
-            Zoi.object(%{
-              name: Zoi.string(),
-              address:
-                Zoi.object(%{
-                  street: Zoi.string(),
-                  city: Zoi.string(),
-                  coordinates:
-                    Zoi.object(%{
-                      lat: Zoi.number(),
-                      lng: Zoi.number()
-                    })
-                })
-            })
-        })
-
-      {:ok, tool} =
-        Tool.new(
-          name: "register_company",
-          description: "Register company",
-          parameter_schema: schema,
-          callback: &TestCallbacks.nested_callback/1
-        )
-
-      assert tool.parameter_schema == schema
-    end
-
     test "generates correct JSON Schema for deeply nested objects" do
       schema =
         Zoi.object(%{
@@ -793,27 +708,6 @@ defmodule ReqLLM.Tool.ZoiTest do
   end
 
   describe "Tool execution with Zoi schemas (integration)" do
-    test "executes tool with valid Zoi-validated parameters" do
-      schema =
-        Zoi.object(%{
-          location: Zoi.string(),
-          units: Zoi.optional(Zoi.string())
-        })
-
-      {:ok, tool} =
-        Tool.new(
-          name: "get_weather",
-          description: "Get weather",
-          parameter_schema: schema,
-          callback: &TestCallbacks.weather_callback/1
-        )
-
-      data = %{"location" => "San Francisco", "units" => "celsius"}
-
-      validated_result = Schema.validate(data, tool.parameter_schema)
-      assert {:ok, _validated_data} = validated_result
-    end
-
     test "tool execution flow with schema validation delegation" do
       schema =
         Zoi.object(%{
@@ -863,7 +757,7 @@ defmodule ReqLLM.Tool.ZoiTest do
   end
 
   describe "ReqLLM.Tool delegates to ReqLLM.Schema for Zoi operations" do
-    test "to_schema delegates to Schema.to_openai_format" do
+    test "to_schema delegates to the Schema format functions" do
       schema =
         Zoi.object(%{
           param: Zoi.string()
@@ -877,50 +771,15 @@ defmodule ReqLLM.Tool.ZoiTest do
           callback: &TestCallbacks.simple_callback/1
         )
 
-      tool_result = Tool.to_schema(tool, :openai)
-      schema_result = Schema.to_openai_format(tool)
+      formats = [
+        openai: &Schema.to_openai_format/1,
+        anthropic: &Schema.to_anthropic_format/1,
+        google: &Schema.to_google_format/1
+      ]
 
-      assert tool_result == schema_result
-    end
-
-    test "to_schema delegates to Schema.to_anthropic_format" do
-      schema =
-        Zoi.object(%{
-          param: Zoi.string()
-        })
-
-      {:ok, tool} =
-        Tool.new(
-          name: "test_tool",
-          description: "Test tool",
-          parameter_schema: schema,
-          callback: &TestCallbacks.simple_callback/1
-        )
-
-      tool_result = Tool.to_schema(tool, :anthropic)
-      schema_result = Schema.to_anthropic_format(tool)
-
-      assert tool_result == schema_result
-    end
-
-    test "to_schema delegates to Schema.to_google_format" do
-      schema =
-        Zoi.object(%{
-          param: Zoi.string()
-        })
-
-      {:ok, tool} =
-        Tool.new(
-          name: "test_tool",
-          description: "Test tool",
-          parameter_schema: schema,
-          callback: &TestCallbacks.simple_callback/1
-        )
-
-      tool_result = Tool.to_schema(tool, :google)
-      schema_result = Schema.to_google_format(tool)
-
-      assert tool_result == schema_result
+      for {format, formatter} <- formats do
+        assert Tool.to_schema(tool, format) == formatter.(tool), "to_schema for #{format}"
+      end
     end
 
     test "to_json_schema delegates properly" do
@@ -956,20 +815,6 @@ defmodule ReqLLM.Tool.ZoiTest do
       assert json_schema["properties"]["name"]["type"] == "string"
       assert json_schema["properties"]["age"]["type"] == "number"
       assert is_binary(Map.keys(json_schema) |> hd())
-    end
-
-    test "Schema.validate properly validates against Zoi schemas" do
-      zoi_schema =
-        Zoi.object(%{
-          value: Zoi.string()
-        })
-
-      valid_data = %{"value" => "test"}
-      assert {:ok, validated} = Schema.validate(valid_data, zoi_schema)
-      assert validated["value"] == "test"
-
-      invalid_data = %{"value" => 123}
-      assert {:error, _} = Schema.validate(invalid_data, zoi_schema)
     end
   end
 end

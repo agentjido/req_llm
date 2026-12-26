@@ -3,22 +3,6 @@ defmodule ReqLLM.Test.ChunkCollectorTest do
 
   alias ReqLLM.Test.ChunkCollector
 
-  describe "start_link/0" do
-    test "starts a collector" do
-      assert {:ok, pid} = ChunkCollector.start_link()
-      assert Process.alive?(pid)
-      ChunkCollector.stop(pid)
-    end
-  end
-
-  describe "start_link/1 with name" do
-    test "starts a named collector" do
-      assert {:ok, _pid} = ChunkCollector.start_link(name: :test_collector)
-      assert Process.whereis(:test_collector) != nil
-      ChunkCollector.stop(:test_collector)
-    end
-  end
-
   describe "add_chunk/2" do
     test "adds chunk with automatic timestamp" do
       {:ok, collector} = ChunkCollector.start_link()
@@ -38,27 +22,17 @@ defmodule ReqLLM.Test.ChunkCollectorTest do
       ChunkCollector.stop(collector)
     end
 
-    test "handles empty binaries" do
-      {:ok, collector} = ChunkCollector.start_link()
+    test "handles empty binaries and large chunks" do
+      for {label, binary} <- [empty: "", large: String.duplicate("x", 10_000)] do
+        {:ok, collector} = ChunkCollector.start_link()
 
-      ChunkCollector.add_chunk(collector, "")
-      chunks = ChunkCollector.get_chunks(collector)
+        ChunkCollector.add_chunk(collector, binary)
+        chunks = ChunkCollector.get_chunks(collector)
 
-      assert [%{bin: "", t_us: _}] = chunks
+        assert match?([%{bin: ^binary, t_us: _}], chunks), "#{label} chunk did not round-trip"
 
-      ChunkCollector.stop(collector)
-    end
-
-    test "handles large chunks" do
-      {:ok, collector} = ChunkCollector.start_link()
-
-      large_chunk = String.duplicate("x", 10_000)
-      ChunkCollector.add_chunk(collector, large_chunk)
-
-      chunks = ChunkCollector.get_chunks(collector)
-      assert [%{bin: ^large_chunk}] = chunks
-
-      ChunkCollector.stop(collector)
+        ChunkCollector.stop(collector)
+      end
     end
   end
 
@@ -74,14 +48,6 @@ defmodule ReqLLM.Test.ChunkCollectorTest do
       binaries = Enum.map(chunks, & &1.bin)
 
       assert binaries == ["1", "2", "3"]
-
-      ChunkCollector.stop(collector)
-    end
-
-    test "returns empty list when no chunks collected" do
-      {:ok, collector} = ChunkCollector.start_link()
-
-      assert [] = ChunkCollector.get_chunks(collector)
 
       ChunkCollector.stop(collector)
     end
@@ -116,14 +82,9 @@ defmodule ReqLLM.Test.ChunkCollectorTest do
   end
 
   describe "empty?/1" do
-    test "returns true when no chunks" do
+    test "returns true only while no chunks" do
       {:ok, collector} = ChunkCollector.start_link()
       assert ChunkCollector.empty?(collector)
-      ChunkCollector.stop(collector)
-    end
-
-    test "returns false when chunks present" do
-      {:ok, collector} = ChunkCollector.start_link()
       ChunkCollector.add_chunk(collector, "chunk")
       refute ChunkCollector.empty?(collector)
       ChunkCollector.stop(collector)
@@ -184,17 +145,6 @@ defmodule ReqLLM.Test.ChunkCollectorTest do
       assert [%{bin: "new", t_us: t}] = chunks
       assert is_integer(t)
       assert t >= 0
-
-      ChunkCollector.stop(collector)
-    end
-
-    test "does not stop the collector" do
-      {:ok, collector} = ChunkCollector.start_link()
-
-      ChunkCollector.add_chunk(collector, "chunk")
-      ChunkCollector.clear(collector)
-
-      assert Process.alive?(collector)
 
       ChunkCollector.stop(collector)
     end

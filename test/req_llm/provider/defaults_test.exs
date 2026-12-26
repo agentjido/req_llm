@@ -159,10 +159,18 @@ defmodule ReqLLM.Provider.DefaultsTest do
         ]
       }
 
-      context = %Context{messages: [message]}
+      content_with_ttl = %ContentPart{
+        type: :text,
+        text: "Cached with TTL",
+        metadata: %{cache_control: %{type: "ephemeral", ttl: 3600}}
+      }
+
+      system_message = %Message{role: :system, content: [content_with_ttl]}
+
+      context = %Context{messages: [message, system_message]}
       result = Defaults.encode_context_to_openai_format(context, "gpt-4")
 
-      [encoded_message] = result.messages
+      [encoded_message, encoded_system_message] = result.messages
       [cached_block, normal_block] = encoded_message.content
 
       assert cached_block == %{
@@ -172,22 +180,8 @@ defmodule ReqLLM.Provider.DefaultsTest do
              }
 
       assert normal_block == %{type: "text", text: "Normal content"}
-    end
 
-    test "handles cache_control with TTL in metadata" do
-      content_with_ttl = %ContentPart{
-        type: :text,
-        text: "Cached with TTL",
-        metadata: %{cache_control: %{type: "ephemeral", ttl: 3600}}
-      }
-
-      message = %Message{role: :system, content: [content_with_ttl]}
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
-
-      assert encoded_message.content == [
+      assert encoded_system_message.content == [
                %{
                  type: "text",
                  text: "Cached with TTL",
@@ -269,17 +263,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
 
       refute Map.has_key?(content_block, :custom_field)
       refute Map.has_key?(content_block, :another_field)
-    end
-
-    test "empty metadata does not add extra fields" do
-      content_empty_meta = %ContentPart{type: :text, text: "No metadata", metadata: %{}}
-
-      message = %Message{role: :user, content: [content_empty_meta]}
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
-      assert encoded_message.content == "No metadata"
     end
 
     test "preserves cache_control metadata in image content blocks" do
@@ -498,34 +481,22 @@ defmodule ReqLLM.Provider.DefaultsTest do
       assert encoded_message.content == "I'll help with that."
     end
 
-    test "does not include reasoning_details key when nil" do
-      message = %Message{
-        role: :assistant,
-        content: [%ContentPart{type: :text, text: "Hello"}],
-        reasoning_details: nil
-      }
+    test "does not include reasoning_details key when nil or empty" do
+      for reasoning_details <- [nil, []] do
+        message = %Message{
+          role: :assistant,
+          content: [%ContentPart{type: :text, text: "Hello"}],
+          reasoning_details: reasoning_details
+        }
 
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
+        context = %Context{messages: [message]}
+        result = Defaults.encode_context_to_openai_format(context, "gpt-4")
 
-      [encoded_message] = result.messages
+        [encoded_message] = result.messages
 
-      refute Map.has_key?(encoded_message, :reasoning_details)
-    end
-
-    test "does not include reasoning_details key when empty list" do
-      message = %Message{
-        role: :assistant,
-        content: [%ContentPart{type: :text, text: "Hello"}],
-        reasoning_details: []
-      }
-
-      context = %Context{messages: [message]}
-      result = Defaults.encode_context_to_openai_format(context, "gpt-4")
-
-      [encoded_message] = result.messages
-
-      refute Map.has_key?(encoded_message, :reasoning_details)
+        refute Map.has_key?(encoded_message, :reasoning_details),
+               "expected no reasoning_details key for #{inspect(reasoning_details)}"
+      end
     end
 
     test "strips :thinking content parts from encoding and emits reasoning_content for assistant" do
@@ -629,7 +600,6 @@ defmodule ReqLLM.Provider.DefaultsTest do
       refute Map.has_key?(encoded_message, :metadata)
       assert encoded_message.name == "identify_patient"
       assert Jason.decode!(encoded_message.content) == %{"found" => false, "patients" => []}
-      assert ReqLLM.ToolResult.output_from_message(tool_message) == %{found: false, patients: []}
     end
 
     test "keeps message metadata when include_metadata? is true" do

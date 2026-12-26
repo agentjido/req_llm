@@ -78,41 +78,4 @@ defmodule ReqLLM.GenerationObjectCoercionTest do
              }
     end
   end
-
-  describe "generate_object!/3" do
-    test "returns the coerced object" do
-      name = :"#{__MODULE__}.bang"
-
-      Req.Test.stub(name, fn conn ->
-        Req.Test.json(conn, %{
-          "id" => "cmpl_object",
-          "model" => "gpt-4-turbo",
-          "choices" => [
-            %{
-              "message" => %{
-                "role" => "assistant",
-                "tool_calls" => [
-                  %{
-                    "id" => "call_1",
-                    "type" => "function",
-                    "function" => %{"name" => "structured_output", "arguments" => ~s({"n":"3"})}
-                  }
-                ]
-              },
-              "finish_reason" => "tool_calls"
-            }
-          ],
-          "usage" => %{"prompt_tokens" => 1, "completion_tokens" => 1, "total_tokens" => 2}
-        })
-      end)
-
-      assert Generation.generate_object!(
-               @chat_model,
-               "Return n",
-               [n: [type: :integer, required: true]],
-               api_key: "test-key",
-               req_http_options: [plug: {Req.Test, name}]
-             ) == %{"n" => 3}
-    end
-  end
 end

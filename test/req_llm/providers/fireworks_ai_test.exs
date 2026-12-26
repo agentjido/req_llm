@@ -354,32 +354,23 @@ defmodule ReqLLM.Providers.FireworksAITest do
       model: model,
       compiled: compiled
     } do
-      {:ok, request} =
-        FireworksAI.prepare_request(:object, model, "Make a person",
-          compiled_schema: compiled,
-          temperature: 0.0,
-          fireworks_json_schema_strict: false
-        )
+      for strict_opts <- [
+            [fireworks_json_schema_strict: false],
+            [provider_options: [fireworks_json_schema_strict: false]]
+          ] do
+        {:ok, request} =
+          FireworksAI.prepare_request(
+            :object,
+            model,
+            "Make a person",
+            [compiled_schema: compiled, temperature: 0.0] ++ strict_opts
+          )
 
-      body = ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(request))
+        body = ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(request))
 
-      assert body["response_format"]["json_schema"]["strict"] == false
-    end
-
-    test "provider_options fireworks_json_schema_strict: false leaves schema untouched", %{
-      model: model,
-      compiled: compiled
-    } do
-      {:ok, request} =
-        FireworksAI.prepare_request(:object, model, "Make a person",
-          compiled_schema: compiled,
-          temperature: 0.0,
-          provider_options: [fireworks_json_schema_strict: false]
-        )
-
-      body = ReqLLM.Test.Helpers.json_body(FireworksAI.encode_body(request))
-
-      assert body["response_format"]["json_schema"]["strict"] == false
+        assert body["response_format"]["json_schema"]["strict"] == false,
+               "expected strict == false for #{inspect(strict_opts)}"
+      end
     end
 
     test ":tool mode falls back to tool-call workaround", %{model: model, compiled: compiled} do

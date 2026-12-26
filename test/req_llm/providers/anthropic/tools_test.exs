@@ -179,7 +179,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
       assert is_map(encoded_tool["input_schema"])
     end
 
-    test "encode_body normalizes tool_choice :required to Anthropic format" do
+    test "encode_body normalizes tool_choice to Anthropic format" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
@@ -191,79 +191,29 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          tools: [tool],
-          tool_choice: :required
-        ]
-      }
+      rows = [
+        {:required, %{"type" => "any"}},
+        {:auto, %{"type" => "auto"}},
+        {{:tool, "test_tool"}, %{"type" => "tool", "name" => "test_tool"}}
+      ]
 
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      for {tool_choice, expected} <- rows do
+        mock_request = %Req.Request{
+          options: [
+            context: context,
+            model: model.model,
+            stream: false,
+            tools: [tool],
+            tool_choice: tool_choice
+          ]
+        }
 
-      # :required should be normalized to %{type: "any"} for Anthropic
-      assert decoded["tool_choice"] == %{"type" => "any"}
-    end
+        updated_request = Anthropic.encode_body(mock_request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-    test "encode_body normalizes tool_choice :auto to Anthropic format" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-      context = context_fixture()
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "test_tool",
-          description: "A test tool",
-          parameter_schema: [name: [type: :string, required: true]],
-          callback: fn _ -> {:ok, "result"} end
-        )
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          tools: [tool],
-          tool_choice: :auto
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # :auto should be normalized to %{type: "auto"} for Anthropic
-      assert decoded["tool_choice"] == %{"type" => "auto"}
-    end
-
-    test "encode_body normalizes tool_choice {:tool, name} to Anthropic format" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-      context = context_fixture()
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "test_tool",
-          description: "A test tool",
-          parameter_schema: [name: [type: :string, required: true]],
-          callback: fn _ -> {:ok, "result"} end
-        )
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          tools: [tool],
-          tool_choice: {:tool, "test_tool"}
-        ]
-      }
-
-      updated_request = Anthropic.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # {:tool, name} should be normalized to %{type: "tool", name: "..."} for Anthropic
-      assert decoded["tool_choice"] == %{"type" => "tool", "name" => "test_tool"}
+        assert decoded["tool_choice"] == expected,
+               "tool_choice #{inspect(tool_choice)} encoded to #{inspect(decoded["tool_choice"])}"
+      end
     end
 
     test "encode_body emits is_error on tool_result when metadata contains is_error" do
@@ -645,7 +595,7 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
 
   describe "map-based parameter schemas (JSON Schema pass-through)" do
     test "tool with map parameter_schema serializes to Anthropic format correctly" do
-      json_schema = %{
+      simple_schema = %{
         "type" => "object",
         "properties" => %{
           "location" => %{"type" => "string", "description" => "City name"},
@@ -655,21 +605,43 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
         "additionalProperties" => false
       }
 
-      tool =
-        ReqLLM.Tool.new!(
-          name: "get_weather",
-          description: "Get weather information",
-          parameter_schema: json_schema,
-          callback: fn _ -> {:ok, %{}} end
-        )
+      complex_schema = %{
+        "type" => "object",
+        "properties" => %{
+          "filter" => %{
+            "oneOf" => [
+              %{"type" => "string"},
+              %{
+                "type" => "object",
+                "properties" => %{
+                  "field" => %{"type" => "string"}
+                }
+              }
+            ]
+          }
+        }
+      }
 
-      schema = ReqLLM.Schema.to_anthropic_format(tool)
+      rows = [
+        {"get_weather", "Get weather information", simple_schema},
+        {"search", "Search", complex_schema}
+      ]
 
-      # Verify Anthropic format
-      assert schema["name"] == "get_weather"
-      assert schema["description"] == "Get weather information"
-      # The JSON schema should pass through unchanged
-      assert schema["input_schema"] == json_schema
+      for {name, description, json_schema} <- rows do
+        tool =
+          ReqLLM.Tool.new!(
+            name: name,
+            description: description,
+            parameter_schema: json_schema,
+            callback: fn _ -> {:ok, %{}} end
+          )
+
+        schema = ReqLLM.Schema.to_anthropic_format(tool)
+
+        assert schema["name"] == name, "name mismatch for #{name}"
+        assert schema["description"] == description, "description mismatch for #{name}"
+        assert schema["input_schema"] == json_schema, "input_schema mismatch for #{name}"
+      end
     end
 
     test "map-based schema works with Anthropic prepare_request pipeline" do
@@ -702,39 +674,6 @@ defmodule ReqLLM.Providers.Anthropic.ToolsTest do
 
       assert %Req.Request{} = request
       assert request.options[:tools] == [tool]
-    end
-
-    test "complex JSON Schema features preserved in Anthropic format" do
-      complex_schema = %{
-        "type" => "object",
-        "properties" => %{
-          "filter" => %{
-            "oneOf" => [
-              %{"type" => "string"},
-              %{
-                "type" => "object",
-                "properties" => %{
-                  "field" => %{"type" => "string"}
-                }
-              }
-            ]
-          }
-        }
-      }
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "search",
-          description: "Search",
-          parameter_schema: complex_schema,
-          callback: fn _ -> {:ok, []} end
-        )
-
-      schema = ReqLLM.Schema.to_anthropic_format(tool)
-
-      # Complex schema should pass through unchanged
-      assert schema["input_schema"] == complex_schema
-      assert schema["input_schema"]["properties"]["filter"]["oneOf"]
     end
   end
 end

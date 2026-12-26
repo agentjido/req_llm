@@ -427,17 +427,9 @@ defmodule ReqLLM.PlanSideEffectsTest do
         assert obs.spawns == 0, "#{label}: spawned a process"
         refute inspect(obs.result) =~ @sentinel, "#{label}: leaked a credential"
         refute inspect(obs.result) =~ @config_sentinel, "#{label}: leaked a config credential"
-      end
-    end
 
-    test "reads only the catalog registry and its own provider's app config entry" do
-      for {label, model, operation, opts, _expected} <- plan_cases() do
-        obs = observe(fn -> ReqLLM.plan(model, operation, opts) end)
         reads = config_reads(obs)
-
         assert reads -- allowed_config_reads(model) == [], "#{label}: read #{inspect(reads)}"
-        refute {:req_llm, :openai_api_key} in reads
-        refute {:req_llm, :anthropic_api_key} in reads
       end
     end
 

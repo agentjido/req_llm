@@ -500,21 +500,15 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseContentTest do
                encode_part(ContentPart.file(@pdf, "report.pdf"))
     end
 
-    test "prefers the media type over the filename extension" do
-      part = ContentPart.file("a,b", "export.bin", "text/csv")
-
-      assert %{"document" => %{"format" => "csv"}} = encode_part(part)
-    end
-
-    test "ignores media type parameters" do
-      part = ContentPart.file("notes", "notes.txt", "text/plain; charset=utf-8")
-
-      assert %{"document" => %{"format" => "txt"}} = encode_part(part)
-    end
-
-    test "passes unknown formats through for Amazon to refuse" do
-      assert %{"document" => %{"format" => "rtf"}} =
-               encode_part(ContentPart.file("x", "notes.rtf"))
+    test "resolves the document format from the media type or filename" do
+      for {part, format} <- [
+            {ContentPart.file("a,b", "export.bin", "text/csv"), "csv"},
+            {ContentPart.file("notes", "notes.txt", "text/plain; charset=utf-8"), "txt"},
+            {ContentPart.file("x", "notes.rtf"), "rtf"}
+          ] do
+        assert encode_part(part)["document"]["format"] == format,
+               "expected #{part.filename} (#{part.media_type}) to resolve to #{format}"
+      end
     end
 
     test "names a document from its title metadata or its filename and passes context" do

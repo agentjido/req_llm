@@ -1,5 +1,5 @@
 defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import ReqLLM.Test.OpenAI.ResponsesAPIHelpers,
     only: [build_response: 2, build_response: 3, refusal_message_item: 2]
@@ -626,26 +626,6 @@ defmodule Provider.OpenAI.ResponsesAPI.ResponseDecodingTest do
       assert logs["logs"] == "4\n"
       assert interpretation["type"] == "code_interpreter_interpretation"
       assert interpretation["text"] == "Four."
-    end
-
-    test "counts code_interpreter usage in tool_usage" do
-      response_body = %{
-        "id" => "resp_123",
-        "model" => "gpt-5",
-        "output" => [
-          %{
-            "type" => "code_interpreter_call",
-            "id" => "ci_xxx",
-            "code" => "print(2+2)",
-            "status" => "completed"
-          }
-        ],
-        "usage" => %{"input_tokens" => 5, "output_tokens" => 10}
-      }
-
-      {_req, resp} = ResponsesAPI.decode_response(build_response(200, response_body))
-
-      assert resp.body.usage.tool_usage == %{code_interpreter: %{count: 1, unit: :call}}
     end
 
     test "keeps text and function calls separate from code_interpreter items" do

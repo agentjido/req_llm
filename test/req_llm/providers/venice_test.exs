@@ -123,17 +123,6 @@ defmodule ReqLLM.Providers.VeniceTest do
       refute Map.has_key?(venice_params, :character_slug)
       assert venice_params[:enable_web_search] == "on"
     end
-
-    test "returns empty venice_parameters when no Venice options provided" do
-      opts = [temperature: 0.7, max_tokens: 100]
-
-      {translated, warnings} = Venice.translate_options(:chat, nil, opts)
-
-      assert warnings == []
-      refute Keyword.has_key?(translated, :venice_parameters)
-      assert translated[:temperature] == 0.7
-      assert translated[:max_tokens] == 100
-    end
   end
 
   describe "body encoding" do
@@ -316,8 +305,5 @@ defmodule ReqLLM.Providers.VeniceTest do
       assert model2.provider == :venice
       assert model2.id == "zai-org-glm-4.7"
     end
-  end
-
-  describe "context validation" do
   end
 end

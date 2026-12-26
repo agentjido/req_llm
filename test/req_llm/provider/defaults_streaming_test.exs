@@ -390,41 +390,22 @@ defmodule ReqLLM.Provider.DefaultsStreamingTest do
       assert detail.provider == :openai
     end
 
-    test "does not emit reasoning_details meta when list is empty", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{
-                "content" => "Hello",
-                "reasoning_details" => []
-              }
-            }
-          ]
-        }
-      }
+    test "does not emit reasoning_details meta when list is empty or key is missing", %{
+      model: model
+    } do
+      deltas = [
+        {"empty list", %{"content" => "Hello", "reasoning_details" => []}},
+        {"key missing", %{"content" => "Hello"}}
+      ]
 
-      chunks = Defaults.default_decode_stream_event(event, model)
+      for {row, delta} <- deltas do
+        event = %{data: %{"choices" => [%{"delta" => delta}]}}
 
-      assert [%StreamChunk{type: :content, text: "Hello"}] = chunks
-    end
+        chunks = Defaults.default_decode_stream_event(event, model)
 
-    test "does not emit reasoning_details meta when key is missing", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{
-                "content" => "Hello"
-              }
-            }
-          ]
-        }
-      }
-
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      assert [%StreamChunk{type: :content, text: "Hello"}] = chunks
+        assert match?([%StreamChunk{type: :content, text: "Hello"}], chunks),
+               "#{row}: got #{inspect(chunks)}"
+      end
     end
 
     test "reasoning_details included with finish_reason meta", %{model: model} do
@@ -604,30 +585,23 @@ defmodule ReqLLM.Provider.DefaultsStreamingTest do
       assert response.message.reasoning_details == details1 ++ details2
     end
 
-    test "sets reasoning_details to nil when no meta chunks have reasoning_details", %{
+    test "sets reasoning_details to nil when no meta chunks have non-empty reasoning_details", %{
       model: model,
       context: context
     } do
-      chunks = [
-        StreamChunk.text("Hello world")
+      chunk_lists = [
+        {"no meta chunk", [StreamChunk.text("Hello world")]},
+        {"meta chunk with empty list",
+         [StreamChunk.text("Hello"), StreamChunk.meta(%{reasoning_details: []})]}
       ]
 
-      {:ok, response} =
-        ResponseBuilder.build_response(chunks, %{}, model: model, context: context)
+      for {row, chunks} <- chunk_lists do
+        {:ok, response} =
+          ResponseBuilder.build_response(chunks, %{}, model: model, context: context)
 
-      assert response.message.reasoning_details == nil
-    end
-
-    test "handles empty reasoning_details list in meta chunk", %{model: model, context: context} do
-      chunks = [
-        StreamChunk.text("Hello"),
-        StreamChunk.meta(%{reasoning_details: []})
-      ]
-
-      {:ok, response} =
-        ResponseBuilder.build_response(chunks, %{}, model: model, context: context)
-
-      assert response.message.reasoning_details == nil
+        assert response.message.reasoning_details == nil,
+               "#{row}: got #{inspect(response.message.reasoning_details)}"
+      end
     end
 
     test "preserves reasoning_details alongside tool calls", %{model: model, context: context} do
@@ -689,23 +663,6 @@ defmodule ReqLLM.Provider.DefaultsStreamingTest do
       model = %LLMDB.Model{provider: :openai, id: "gpt-4"}
       context = %Context{messages: []}
       %{model: model, context: context}
-    end
-
-    test "sets provider_meta logprobs from meta chunks", %{model: model, context: context} do
-      tokens = [
-        %{"token" => "Hello", "logprob" => -0.5, "bytes" => [72, 101, 108, 108, 111]},
-        %{"token" => " world", "logprob" => -0.3, "bytes" => [32, 119, 111, 114, 108, 100]}
-      ]
-
-      chunks = [
-        StreamChunk.text("Hello world"),
-        StreamChunk.meta(%{logprobs: tokens})
-      ]
-
-      {:ok, response} =
-        ResponseBuilder.build_response(chunks, %{}, model: model, context: context)
-
-      assert response.provider_meta[:logprobs] == tokens
     end
 
     test "accumulates logprobs across multiple meta chunks", %{model: model, context: context} do
@@ -790,54 +747,24 @@ defmodule ReqLLM.Provider.DefaultsStreamingTest do
       assert logprobs_chunk.metadata.logprobs == tokens
     end
 
-    test "does not emit logprobs meta chunk when logprobs is nil", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{"content" => "Hello"},
-              "logprobs" => nil
-            }
-          ]
-        }
-      }
+    test "does not emit logprobs meta chunk when logprobs is nil, absent or empty", %{
+      model: model
+    } do
+      choices = [
+        {"logprobs nil", %{"delta" => %{"content" => "Hello"}, "logprobs" => nil}},
+        {"logprobs key absent", %{"delta" => %{"content" => "Hello"}}},
+        {"logprobs content empty",
+         %{"delta" => %{"content" => "Hello"}, "logprobs" => %{"content" => []}}}
+      ]
 
-      chunks = Defaults.default_decode_stream_event(event, model)
+      for {row, choice} <- choices do
+        event = %{data: %{"choices" => [choice]}}
 
-      assert Enum.any?(chunks, &(&1.type == :content))
+        chunks = Defaults.default_decode_stream_event(event, model)
 
-      refute Enum.any?(chunks, fn c -> c.type == :meta and Map.has_key?(c.metadata, :logprobs) end)
-    end
-
-    test "does not emit logprobs meta chunk when logprobs key is absent", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{"delta" => %{"content" => "Hello"}}
-          ]
-        }
-      }
-
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      assert [%StreamChunk{type: :content, text: "Hello"}] = chunks
-    end
-
-    test "does not emit logprobs meta chunk when logprobs content is empty list", %{model: model} do
-      event = %{
-        data: %{
-          "choices" => [
-            %{
-              "delta" => %{"content" => "Hello"},
-              "logprobs" => %{"content" => []}
-            }
-          ]
-        }
-      }
-
-      chunks = Defaults.default_decode_stream_event(event, model)
-
-      refute Enum.any?(chunks, fn c -> c.type == :meta and Map.has_key?(c.metadata, :logprobs) end)
+        assert match?([%StreamChunk{type: :content, text: "Hello"}], chunks),
+               "#{row}: got #{inspect(chunks)}"
+      end
     end
   end
 end

@@ -149,17 +149,18 @@ defmodule ReqLLM.Provider.AdapterTest do
       assert request.request_steps[:llm_encode_body] == (&provider.encode_body/1)
       assert request.response_steps[:llm_decode_response] == (&provider.decode_response/1)
     end
+  end
 
-    test "#{inspect(provider)} preserves its unsupported-operation error" do
-      provider = @provider
-      model = %LLMDB.Model{provider: provider.provider_id(), id: "external-model"}
+  test "#{inspect(DefaultProvider)} preserves its unsupported-operation error" do
+    model = %LLMDB.Model{provider: DefaultProvider.provider_id(), id: "external-model"}
 
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-               Adapter.prepare_request(provider, :ocr, model, "document", [])
+    assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
+             Adapter.prepare_request(DefaultProvider, :ocr, model, "document", [])
 
-      assert {:error, direct_error} = provider.prepare_request(:ocr, model, "document", [])
-      assert %{error | stacktrace: direct_error.stacktrace} === direct_error
-      assert Exception.message(error) =~ "operation: :ocr not supported by #{inspect(provider)}"
-    end
+    assert {:error, direct_error} = DefaultProvider.prepare_request(:ocr, model, "document", [])
+    assert %{error | stacktrace: direct_error.stacktrace} === direct_error
+
+    assert Exception.message(error) =~
+             "operation: :ocr not supported by #{inspect(DefaultProvider)}"
   end
 end

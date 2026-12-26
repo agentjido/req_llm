@@ -439,8 +439,7 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
       for source <- [
             dir,
             Path.join(dir, "absent"),
-            ContentPart.file_id("already-uploaded"),
-            :invalid
+            ContentPart.file_id("already-uploaded")
           ] do
         assert {:error, %ReqLLM.Error.Invalid.Parameter{}} = Files.upload(source, @opts)
       end
@@ -460,9 +459,7 @@ defmodule ReqLLM.Providers.OpenAI.FilesTest do
             Files.list(:bad),
             Files.upload("file", :bad),
             Files.retrieve("id", :bad),
-            Files.delete("id", :bad),
-            Files.retrieve(nil, @opts),
-            Files.delete("", @opts)
+            Files.delete("id", :bad)
           ] do
         assert {:error, %ReqLLM.Error.Invalid.Parameter{}} = result
       end

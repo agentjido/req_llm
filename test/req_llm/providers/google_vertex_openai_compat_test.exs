@@ -88,42 +88,34 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
       assert body[:response_format] == %{type: "json_object"}
     end
 
-    test "response_format is warned and stripped for Claude models" do
-      {:ok, model} = ReqLLM.model("google_vertex:claude-haiku-4-5@20251001")
-      context = context_fixture()
+    test "response_format is warned and stripped for Claude and Gemini models" do
+      for {model_spec, family} <- [
+            {"google_vertex:claude-haiku-4-5@20251001", "Claude"},
+            {"google_vertex:gemini-2.5-flash", "Gemini"}
+          ] do
+        {:ok, model} = ReqLLM.model(model_spec)
+        context = context_fixture()
 
-      opts = [
-        access_token: "fake-token",
-        project_id: "test-project",
-        region: "us-central1",
-        provider_options: [response_format: %{type: "json_object"}]
-      ]
+        opts = [
+          access_token: "fake-token",
+          project_id: "test-project",
+          region: "us-central1",
+          provider_options: [response_format: %{type: "json_object"}]
+        ]
 
-      assert ExUnit.CaptureLog.capture_log(fn ->
-               {:ok, request} = GoogleVertex.prepare_request(:chat, model, context, opts)
+        log =
+          ExUnit.CaptureLog.capture_log(fn ->
+            {:ok, request} = GoogleVertex.prepare_request(:chat, model, context, opts)
 
-               body = request.options[:json]
-               refute Map.has_key?(body, :response_format)
-             end) =~ "response_format is not supported for Claude models on Vertex AI"
-    end
+            body = request.options[:json]
 
-    test "response_format is warned and stripped for Gemini models" do
-      {:ok, model} = ReqLLM.model("google_vertex:gemini-2.5-flash")
-      context = context_fixture()
+            refute Map.has_key?(body, :response_format),
+                   "response_format was not stripped for #{model_spec}"
+          end)
 
-      opts = [
-        access_token: "fake-token",
-        project_id: "test-project",
-        region: "us-central1",
-        provider_options: [response_format: %{type: "json_object"}]
-      ]
-
-      assert ExUnit.CaptureLog.capture_log(fn ->
-               {:ok, request} = GoogleVertex.prepare_request(:chat, model, context, opts)
-
-               body = request.options[:json]
-               refute Map.has_key?(body, :response_format)
-             end) =~ "response_format is not supported for Gemini models on Vertex AI"
+        assert log =~ "response_format is not supported for #{family} models on Vertex AI",
+               "missing #{family} warning for #{model_spec}"
+      end
     end
   end
 
@@ -171,24 +163,20 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
   end
 
   describe "model family resolution" do
-    test "GLM model resolves to openai_compat formatter via extra.family" do
-      {:ok, model} = ReqLLM.model(@glm_model)
+    test "GLM and GPT-OSS models resolve to openai_compat formatter via extra.family" do
+      for {model_spec, family} <- [
+            {@glm_model, "glm"},
+            {"google_vertex:openai/gpt-oss-120b-maas", "gpt-oss"}
+          ] do
+        {:ok, model} = ReqLLM.model(model_spec)
 
-      assert model.extra[:family] == "glm"
+        assert model.extra[:family] == family, "unexpected family for #{model_spec}"
 
-      # Verify it doesn't raise and routes through the openai_compat path
-      # by calling extract_usage (which internally calls get_formatter -> get_model_family)
-      body = %{"usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5}}
-      assert {:ok, _} = GoogleVertex.extract_usage(body, model)
-    end
+        body = %{"usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5}}
 
-    test "GPT-OSS model resolves to openai_compat formatter via extra.family" do
-      {:ok, model} = ReqLLM.model("google_vertex:openai/gpt-oss-120b-maas")
-
-      assert model.extra[:family] == "gpt-oss"
-
-      body = %{"usage" => %{"prompt_tokens" => 10, "completion_tokens" => 5}}
-      assert {:ok, _} = GoogleVertex.extract_usage(body, model)
+        assert match?({:ok, _}, GoogleVertex.extract_usage(body, model)),
+               "extract_usage failed for #{model_spec}"
+      end
     end
 
     test "Claude model still resolves via prefix matching" do
@@ -214,19 +202,20 @@ defmodule ReqLLM.Providers.GoogleVertex.OpenAICompatTest do
       assert {:ok, _} = GoogleVertex.extract_usage(body, model)
     end
 
-    test "model with no extra.family raises ArgumentError" do
-      model = LLMDB.Model.new!(%{id: "unknown-model", provider: :google_vertex})
+    test "model with no extra.family or nil extra raises ArgumentError" do
+      for attrs <- [
+            %{id: "unknown-model", provider: :google_vertex},
+            %{id: "unknown-model", provider: :google_vertex, extra: nil}
+          ] do
+        model = LLMDB.Model.new!(attrs)
 
-      assert_raise ArgumentError, ~r/Unknown model family/, fn ->
-        GoogleVertex.extract_usage(%{}, model)
-      end
-    end
+        error =
+          assert_raise ArgumentError, fn ->
+            GoogleVertex.extract_usage(%{}, model)
+          end
 
-    test "model with nil extra raises ArgumentError" do
-      model = LLMDB.Model.new!(%{id: "unknown-model", provider: :google_vertex, extra: nil})
-
-      assert_raise ArgumentError, ~r/Unknown model family/, fn ->
-        GoogleVertex.extract_usage(%{}, model)
+        assert error.message =~ "Unknown model family",
+               "unexpected error for #{inspect(attrs)}: #{error.message}"
       end
     end
   end

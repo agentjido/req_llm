@@ -62,34 +62,17 @@ defmodule ReqLLM.ResponseTest do
   end
 
   describe "struct validation and defaults" do
-    test "creates response with required fields" do
-      context = Context.new([Context.system("Test")])
-      message = Context.assistant("Hello")
-
-      response = create_response(id: "test-123", context: context, message: message)
+    test "applies schema defaults" do
+      response = create_response()
 
       # Test all default values efficiently
       assert_fields(response,
-        id: "test-123",
-        model: "test-model",
-        context: context,
-        message: message,
         object: nil,
         stream?: false,
         stream: nil,
-        usage: nil,
-        finish_reason: nil,
         provider_meta: %{},
         error: nil
       )
-    end
-
-    test "struct enforces required fields" do
-      assert_raise ArgumentError, fn -> struct!(Response, %{}) end
-
-      assert_raise ArgumentError, fn ->
-        struct!(Response, %{id: "test", context: Context.new([]), message: nil})
-      end
     end
 
     test "Jason encoding excludes stream field" do
@@ -172,30 +155,6 @@ defmodule ReqLLM.ResponseTest do
                name: "get_weather",
                arguments: %{"location" => "NYC"}
              }
-
-      assert_raise UndefinedFunctionError, fn -> tool_call[:id] end
-    end
-  end
-
-  describe "accessor functions" do
-    # Table-driven tests for simple accessor functions
-    accessor_tests = [
-      {:finish_reason, :stop},
-      {:finish_reason, "length"},
-      {:finish_reason, nil},
-      {:usage, %{input_tokens: 15, output_tokens: 25}},
-      {:usage, %{input_tokens: 10}},
-      {:usage, nil},
-      {:object, %{result: "success", data: [1, 2, 3]}},
-      {:object, %{}},
-      {:object, nil}
-    ]
-
-    for {field, value} <- accessor_tests do
-      test "#{field}/1 returns #{inspect(value)}" do
-        response = create_response([{unquote(field), unquote(Macro.escape(value))}])
-        assert Response.unquote(field)(response) == unquote(Macro.escape(value))
-      end
     end
   end
 
@@ -475,14 +434,6 @@ defmodule ReqLLM.ResponseTest do
   end
 
   describe "decode object functions" do
-    test "decode_object/3 processes tool calls for structured output" do
-      tool_calls = [%{name: "structured_output", arguments: %{result: "success", count: 42}}]
-      message = tool_message(tool_calls)
-      response = create_response(message: message)
-
-      assert Response.tool_calls(response) == tool_calls
-    end
-
     test "decode_object_stream/3 delegates to decode_response" do
       data = %{"test" => "streaming_data"}
       _result = Response.decode_object_stream(data, "groq:llama3-8b-8192", [])
@@ -665,19 +616,6 @@ defmodule ReqLLM.ResponseTest do
 
       assert Response.text(response) == large_text
       assert String.length(Response.text(response)) == 100_000
-    end
-
-    test "handles complex usage objects" do
-      complex_usage = %{
-        input_tokens: 100,
-        output_tokens: 50,
-        total_tokens: 150,
-        cache_read_tokens: 25,
-        breakdown: %{prompt: %{tokens: 100, cost: 0.001}}
-      }
-
-      response = create_response(usage: complex_usage)
-      assert Response.usage(response) == complex_usage
     end
 
     test "handles mixed content types correctly" do

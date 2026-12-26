@@ -46,15 +46,19 @@ defmodule ReqLLM.OpenTelemetry.MetricsTest do
   end
 
   test "stop/2 records token.usage once per type with token boundaries" do
-    records = Metrics.stop(base_metadata(), one_second())
-    tokens = by_name(records, "gen_ai.client.token.usage")
+    for {input, output} <- [{100, 50}, {100, 0}] do
+      row = "input #{input}, output #{output}"
+      metadata = base_metadata(%{usage: %{tokens: %{input: input, output: output}}})
+      records = Metrics.stop(metadata, one_second())
+      tokens = by_name(records, "gen_ai.client.token.usage")
 
-    assert length(tokens) == 2
-    assert Enum.all?(tokens, &(&1.unit == "{token}"))
-    assert Enum.all?(tokens, &(&1.boundaries == Metrics.token_boundaries()))
+      assert length(tokens) == 2, row
+      assert Enum.all?(tokens, &(&1.unit == "{token}")), row
+      assert Enum.all?(tokens, &(&1.boundaries == Metrics.token_boundaries())), row
 
-    by_type = Map.new(tokens, &{&1.attributes["gen_ai.token.type"], &1.value})
-    assert by_type == %{"input" => 100, "output" => 50}
+      by_type = Map.new(tokens, &{&1.attributes["gen_ai.token.type"], &1.value})
+      assert by_type == %{"input" => input, "output" => output}, row
+    end
   end
 
   test "stop/2 emits no streaming records for sync requests" do
@@ -152,15 +156,6 @@ defmodule ReqLLM.OpenTelemetry.MetricsTest do
   test "stop/2 returns no records for nil duration" do
     metadata = base_metadata(%{usage: nil})
     assert Metrics.stop(metadata, nil) == []
-  end
-
-  test "stop/2 still records token.usage when value is zero" do
-    metadata = base_metadata(%{usage: %{tokens: %{input: 100, output: 0}}})
-    records = Metrics.stop(metadata, one_second())
-    tokens = by_name(records, "gen_ai.client.token.usage")
-
-    by_type = Map.new(tokens, &{&1.attributes["gen_ai.token.type"], &1.value})
-    assert by_type == %{"input" => 100, "output" => 0}
   end
 
   test "exception/2 returns no records for nil duration" do

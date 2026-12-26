@@ -3,12 +3,15 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   Characterizes which planning phases fall inside and outside each operation's
   `total_timeout` deadline today. It records current behavior, not desired behavior.
 
-  Every phase is probed the same way. A hook sleeps for twice as long as the deadline.
+  Every phase is probed the same way. A hook sleeps for longer than the deadline.
   A phase inside the deadline turns the call into a total timeout. A phase outside
   it lets the call finish, because the full budget starts after the hook returns.
 
-  The margins are wide so the cases hold under CPU contention: the deadline is
-  700 ms, a delay is 1.4 s, and an undelayed local request takes milliseconds.
+  The deadline is 400 ms and an undelayed local request takes milliseconds. The
+  transport and response decoding run in the task that the deadline is waiting on,
+  so their hooks sleep for twice the deadline (800 ms) to keep the finished response
+  well clear of the expiring timer. Every other phase runs in the calling process,
+  where the outcome does not depend on a race, and sleeps for 500 ms.
   When a delay in `attach_stream/4` or `translate_options/3` has already spent the
   budget, the local endpoint never answers. A completed response cannot then race the
   expired timer, and the stream must fail promptly instead of one deadline later.
@@ -37,8 +40,10 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   alias ReqLLM.Video
   alias ReqLLM.Video.Task, as: VideoTask
 
-  @total_timeout 700
-  @delay 1_400
+  @total_timeout 400
+  @delay 800
+  @caller_delay 500
+  @task_phases [:transport, :decode_response]
   @model %{provider: :deadline_probe, id: "probe-model"}
   @video_model %{provider: :minimax, id: "MiniMax-H3-custom", capabilities: %{video: true}}
   @object_schema [count: [type: :integer, required: true]]
@@ -217,10 +222,8 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   end
 
   describe "generation deadline" do
-    for operation <- [:generate_text, :generate_object] do
-      @operation operation
-
-      for {phase, boundary} <- [
+    for {operation, phases} <- [
+          generate_text: [
             router: :outside,
             cache_get: :outside,
             prepare_request: :inside,
@@ -229,7 +232,12 @@ defmodule ReqLLM.DeadlineBoundariesTest do
             transport: :inside,
             decode_response: :inside,
             cache_put: :outside
-          ] do
+          ],
+          generate_object: [prepare_request: :inside, decode_response: :inside]
+        ] do
+      @operation operation
+
+      for {phase, boundary} <- phases do
         @phase phase
         @boundary boundary
         @timeout_before_transport boundary == :inside and
@@ -238,7 +246,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
         test "#{operation}: a delay in #{phase} longer than total_timeout is #{boundary} the deadline" do
           operation = @operation
           phase = @phase
-          Hooks.configure(self(), [{phase, @delay}])
+          Hooks.configure(self(), [{phase, delay_for(phase)}])
 
           result = call(operation, phase)
 
@@ -264,7 +272,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
       test "stream_text: a delay in #{phase} longer than total_timeout is #{boundary} the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @delay}])
+        Hooks.configure(self(), [{phase, delay_for(phase)}])
 
         result = call(:stream_text, phase)
 
@@ -278,7 +286,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
       test "stream_text: a delay in #{phase} longer than total_timeout is inside the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @delay}])
+        Hooks.configure(self(), [{phase, @caller_delay}])
 
         {:ok, %StreamResponse{} = response} =
           with_stream_endpoint(:silent, fn redirect ->
@@ -300,7 +308,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
       test "stream_text never calls #{phase}, so a delay in #{phase} cannot expire the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @delay}])
+        Hooks.configure(self(), [{phase, @caller_delay}])
 
         assert_outcome(:outside, :stream_text, call(:stream_text, phase))
         refute_received {:hook, ^phase}
@@ -310,7 +318,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
   describe "evaluation deadline" do
     test "starts after provider preparation, so a slow prepare_request is outside it" do
-      Hooks.configure(self(), [{:prepare_request, @delay}])
+      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
 
       assert {:ok, %Response{}} = evaluate(plug: &evaluation_plug/1)
       assert_received {:hook, :prepare_request}
@@ -328,7 +336,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
   describe "video deadline" do
     test "generate_video starts its deadline before planning, so a slow prepare_request is inside it" do
-      Hooks.configure(self(), [{:prepare_request, @delay}])
+      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
 
       assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} =
                Video.generate_video(@video_model, [prompt: "A cat"],
@@ -339,7 +347,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     end
 
     test "query_video starts its deadline before planning, so a slow prepare_request is inside it" do
-      Hooks.configure(self(), [{:prepare_request, @delay}])
+      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
 
       assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} =
                Video.query_video(@video_model, "task-1", total_timeout: @total_timeout)
@@ -348,7 +356,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     end
 
     test "wait_video prepares the poll request before either the wait budget or the poll budget starts" do
-      Hooks.configure(self(), [{:prepare_request, @delay}])
+      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
 
       assert {:ok, %VideoTask{status: :succeeded}} =
                Video.wait_video(@video_model, "task-1",
@@ -389,6 +397,9 @@ defmodule ReqLLM.DeadlineBoundariesTest do
       []
     )
   end
+
+  defp delay_for(phase) when phase in @task_phases, do: @delay
+  defp delay_for(_phase), do: @caller_delay
 
   defp options do
     [

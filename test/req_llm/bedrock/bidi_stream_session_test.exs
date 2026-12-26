@@ -115,7 +115,7 @@ defmodule ReqLLM.Bedrock.BidiStreamSessionTest do
     test "close/1 closes the transport and stops the client", %{conn: conn, pid: pid} do
       ref = Process.monitor(pid)
 
-      assert :ok = BidiStream.close(conn)
+      assert :ok = NovaSonic.close(%NovaSonic.Session{conn: conn, prompt_name: "p1"})
       assert_received {:transport, :close}
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
     end
@@ -173,13 +173,6 @@ defmodule ReqLLM.Bedrock.BidiStreamSessionTest do
              ]
 
       assert_received {:transport, :done_sending}
-    end
-
-    test "close/1 closes the client", %{conn: conn, pid: pid} do
-      ref = Process.monitor(pid)
-
-      assert :ok = NovaSonic.close(%NovaSonic.Session{conn: conn, prompt_name: "p1"})
-      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
     end
 
     test "session_start/0 uses the default inference configuration" do

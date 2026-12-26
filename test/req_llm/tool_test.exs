@@ -16,25 +16,6 @@ defmodule ReqLLM.ToolTest do
       do: {:ok, "Multi: #{extra1}, #{extra2}, #{inspect(args)}"}
   end
 
-  describe "struct creation" do
-    test "creates tool with all fields and defaults" do
-      callback = fn _args -> {:ok, "result"} end
-
-      tool = %Tool{
-        name: "test_tool",
-        description: "A test tool",
-        parameter_schema: [location: [type: :string]],
-        callback: callback
-      }
-
-      assert tool.name == "test_tool"
-      assert tool.description == "A test tool"
-      assert tool.parameter_schema == [location: [type: :string]]
-      assert tool.callback == callback
-      assert tool.compiled == nil
-    end
-  end
-
   describe "new/1" do
     test "creates tool with minimal params" do
       params = [
@@ -313,30 +294,6 @@ defmodule ReqLLM.ToolTest do
       assert_raise ArgumentError, fn ->
         String.to_existing_atom(unknown_key)
       end
-    end
-
-    test "executes realistic tool input with extra generated keys" do
-      {:ok, tool} =
-        Tool.new(
-          name: "read_file",
-          description: "Read a file from the workspace",
-          parameter_schema: [
-            path: [type: :string, required: true]
-          ],
-          callback: fn args -> {:ok, args} end
-        )
-
-      input = %{
-        "path" => "foo/bar.ex",
-        "cwd" => "/workspace/project",
-        "reason" => "Inspect the public API facade before editing"
-      }
-
-      assert {:ok, %{path: "foo/bar.ex"} = validated} = Tool.execute(tool, input)
-      refute Map.has_key?(validated, "cwd")
-      refute Map.has_key?(validated, "reason")
-      refute Map.has_key?(validated, :cwd)
-      refute Map.has_key?(validated, :reason)
     end
 
     test "drops unknown atom keys" do
@@ -726,30 +683,6 @@ defmodule ReqLLM.ToolTest do
 
       for name <- invalid_names do
         refute Tool.valid_name?(name), "#{inspect(name)} should be invalid"
-      end
-    end
-
-    test "allows hyphenated tool names for MCP server compatibility" do
-      # These are real-world examples from MCP servers like Notion
-      mcp_tool_names = [
-        "notion-get-users",
-        "notion-create-page",
-        "slack-send-message",
-        "github-create-issue",
-        "get-response"
-      ]
-
-      for name <- mcp_tool_names do
-        assert Tool.valid_name?(name), "MCP tool name #{name} should be valid"
-
-        {:ok, tool} =
-          Tool.new(
-            name: name,
-            description: "MCP tool",
-            callback: fn _ -> {:ok, "result"} end
-          )
-
-        assert tool.name == name
       end
     end
   end

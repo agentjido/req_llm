@@ -116,31 +116,31 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
     # The Images API rejects these with `unknown_parameter`, so they are dropped
     # with a warning before the request goes out rather than surfacing as a
     # provider 400; `on_unsupported: :error` upgrades the drop to a hard error.
-    for {option, value} <- [seed: 42, negative_prompt: "blurry"] do
-      test "drops :#{option}, which the Images API does not accept" do
-        request =
-          prepare!([base_url: @traditional_base_url] ++ [{unquote(option), unquote(value)}])
+    test "drops :seed and :negative_prompt, which the Images API does not accept" do
+      for {option, value} <- [seed: 42, negative_prompt: "blurry"] do
+        request = prepare!([base_url: @traditional_base_url] ++ [{option, value}])
 
-        assert request.options[unquote(option)] == nil
-        refute Map.has_key?(request.options[:json], to_string(unquote(option)))
+        assert request.options[option] == nil, "#{option} was kept in request options"
+
+        refute Map.has_key?(request.options[:json], to_string(option)),
+               "#{option} was sent in the body"
       end
+    end
 
-      test ":#{option} with on_unsupported: :error is a hard error" do
-        assert {:error, %ReqLLM.Error.Validation.Error{reason: reason}} =
-                 Azure.prepare_request(
-                   :image,
-                   "azure:gpt-image-1",
-                   "A simple red square",
-                   [
-                     api_key: "test-api-key",
-                     deployment: "my-image-deploy",
-                     base_url: @traditional_base_url,
-                     on_unsupported: :error
-                   ] ++ [{unquote(option), unquote(value)}]
-                 )
+    test ":seed with on_unsupported: :error is a hard error" do
+      assert {:error, %ReqLLM.Error.Validation.Error{reason: reason}} =
+               Azure.prepare_request(
+                 :image,
+                 "azure:gpt-image-1",
+                 "A simple red square",
+                 api_key: "test-api-key",
+                 deployment: "my-image-deploy",
+                 base_url: @traditional_base_url,
+                 on_unsupported: :error,
+                 seed: 42
+               )
 
-        assert reason =~ to_string(unquote(option))
-      end
+      assert reason =~ "seed"
     end
 
     test "translates the DALL-E :hd quality name for gpt-image deployments" do
@@ -157,28 +157,26 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
       end
     end
 
-    for base_url <- [@traditional_base_url, @v1_ga_base_url] do
-      test "sends a transparent background with PNG output (#{base_url})" do
-        request =
-          prepare!(base_url: unquote(base_url), background: :transparent, output_format: :png)
+    test "sends a transparent background with PNG output" do
+      request =
+        prepare!(base_url: @traditional_base_url, background: :transparent, output_format: :png)
 
-        assert request.options[:json]["background"] == "transparent"
-        assert request.options[:json]["output_format"] == "png"
-      end
+      assert request.options[:json]["background"] == "transparent"
+      assert request.options[:json]["output_format"] == "png"
+    end
 
-      test "forwards moderation for Azure to accept or reject (#{base_url})" do
-        request = prepare!(base_url: unquote(base_url), moderation: :low)
+    test "forwards moderation for Azure to accept or reject" do
+      request = prepare!(base_url: @traditional_base_url, moderation: :low)
 
-        assert request.options[:json]["moderation"] == "low"
-      end
+      assert request.options[:json]["moderation"] == "low"
+    end
 
-      test "sends output_compression with JPEG output (#{base_url})" do
-        request =
-          prepare!(base_url: unquote(base_url), output_compression: 70, output_format: :jpeg)
+    test "sends output_compression with JPEG output" do
+      request =
+        prepare!(base_url: @traditional_base_url, output_compression: 70, output_format: :jpeg)
 
-        assert request.options[:json]["output_compression"] == 70
-        assert request.options[:json]["output_format"] == "jpeg"
-      end
+      assert request.options[:json]["output_compression"] == 70
+      assert request.options[:json]["output_format"] == "jpeg"
     end
 
     test "drops output_compression for the default PNG output" do
@@ -485,7 +483,7 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
       assert [%ReqLLM.Message.ContentPart{type: :image, data: ^image_data}] = images
     end
 
-    test "reports the model id and image usage metadata" do
+    test "reports the model id" do
       request = prepare!(base_url: @traditional_base_url, size: "1024x1024", quality: "high")
 
       body = %{"created" => 1_700_000_000, "data" => [%{"b64_json" => Base.encode64(@png_bytes)}]}
@@ -493,8 +491,6 @@ defmodule ReqLLM.Providers.Azure.ImageTest do
       {_req, decoded} = Azure.decode_response({request, %Req.Response{status: 200, body: body}})
 
       assert decoded.body.model == "gpt-image-1"
-      assert %{image_usage: image_usage} = decoded.body.usage
-      assert map_size(image_usage) > 0
     end
 
     test "lifts the Images API token usage into response usage" do

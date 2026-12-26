@@ -20,24 +20,26 @@ defmodule ReqLLM.StreamChunkTest do
   end
 
   describe "constructor functions" do
-    test "text/2 creates content chunks" do
-      basic_chunk = StreamChunk.text("Hello")
-      with_meta = StreamChunk.text("Hello", %{token_count: 5})
+    test "text/2 and thinking/2 create text chunks" do
+      rows = [
+        {:text, :content, "Hello", "Hello", %{token_count: 5}},
+        {:thinking, :thinking, "Consider this...", "Step 1...", %{step: 1}}
+      ]
 
-      assert_chunk_fields(basic_chunk, type: :content, text: "Hello", metadata: %{})
-      assert_nil_fields(basic_chunk, [:name, :arguments])
+      for {constructor, type, basic_text, meta_text, metadata} <- rows do
+        basic_chunk = apply(StreamChunk, constructor, [basic_text])
+        with_meta = apply(StreamChunk, constructor, [meta_text, metadata])
 
-      assert_chunk_fields(with_meta, type: :content, text: "Hello", metadata: %{token_count: 5})
-    end
+        assert {basic_chunk.type, basic_chunk.text, basic_chunk.metadata} ==
+                 {type, basic_text, %{}},
+               "#{constructor}/1 fields"
 
-    test "thinking/2 creates thinking chunks" do
-      basic_chunk = StreamChunk.thinking("Consider this...")
-      with_meta = StreamChunk.thinking("Step 1...", %{step: 1})
+        assert {basic_chunk.name, basic_chunk.arguments} == {nil, nil},
+               "#{constructor}/1 name and arguments"
 
-      assert_chunk_fields(basic_chunk, type: :thinking, text: "Consider this...", metadata: %{})
-      assert_nil_fields(basic_chunk, [:name, :arguments])
-
-      assert_chunk_fields(with_meta, type: :thinking, text: "Step 1...", metadata: %{step: 1})
+        assert {with_meta.type, with_meta.text, with_meta.metadata} == {type, meta_text, metadata},
+               "#{constructor}/2 fields"
+      end
     end
 
     test "content_part/2 creates multimodal content chunks" do
@@ -185,22 +187,6 @@ defmodule ReqLLM.StreamChunkTest do
       meta_chunk = StreamChunk.meta(complex_meta, %{extra: true})
       assert meta_chunk.metadata.usage == %{input: 10, output: 25}
       assert meta_chunk.metadata.extra == true
-    end
-  end
-
-  describe "struct behavior" do
-    test "enforces required type field" do
-      assert_raise ArgumentError, fn ->
-        struct!(StreamChunk, %{text: "missing type"})
-      end
-    end
-
-    test "provides default metadata and pattern matching" do
-      chunk = struct!(StreamChunk, %{type: :content, text: "test"})
-      assert chunk.metadata == %{}
-
-      # Test pattern matching works
-      assert %StreamChunk{type: :content, text: "test", metadata: %{}} = chunk
     end
   end
 

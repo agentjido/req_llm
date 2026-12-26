@@ -6,6 +6,14 @@ defmodule ReqLLM.Providers.AnthropicPlannedRequestTest do
   alias ReqLLM.Runtime
   alias ReqLLM.Test.CallTrace
 
+  @catalog_model_ids ~w(
+    claude-fable-5
+    claude-sonnet-5
+    claude-haiku-4-5-20251001
+    claude-sonnet-4-6
+    claude-opus-4-20250514
+  )
+
   defmodule DelegatingAnthropic do
     def prepare_request(operation, model, input, opts),
       do: ReqLLM.Providers.Anthropic.prepare_request(operation, model, input, opts)
@@ -28,9 +36,15 @@ defmodule ReqLLM.Providers.AnthropicPlannedRequestTest do
   setup do
     {:ok, context} = ReqLLM.Context.normalize("Hello")
 
+    catalog_models =
+      Enum.map(@catalog_model_ids, fn id ->
+        {:ok, model} = LLMDB.model(:anthropic, id)
+        model
+      end)
+
     models =
-      LLMDB.models(:anthropic) ++
-        Enum.map(LLMDB.models(:anthropic), &ReqLLM.model!/1) ++
+      catalog_models ++
+        Enum.map(catalog_models, &ReqLLM.model!/1) ++
         [ReqLLM.model!(%{provider: :anthropic, id: "planned-claude"})]
 
     %{context: context, models: models}

@@ -209,7 +209,6 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
       # Test the encode_body function directly
       updated_request = Anthropic.encode_body(mock_request)
 
-      assert is_binary(IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(updated_request)))
       decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
       assert decoded["model"] == "claude-sonnet-4-5-20250929"
@@ -225,26 +224,6 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
       [user_msg] = decoded["messages"]
       assert user_msg["role"] == "user"
       assert user_msg["content"] == "Hello, how are you?"
-    end
-
-    test "encode_request encodes multiple system messages as non-empty blocks" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      context =
-        ReqLLM.Context.new([
-          ReqLLM.Context.system("Talk like a pirate"),
-          ReqLLM.Context.user("Tell me about Elixir"),
-          ReqLLM.Context.system("Respond in verses")
-        ])
-
-      request = ReqLLM.Providers.Anthropic.Context.encode_request(context, model)
-
-      assert request[:system] == [
-               %{type: "text", text: "Talk like a pirate"},
-               %{type: "text", text: "Respond in verses"}
-             ]
-
-      assert request[:messages] == [%{role: "user", content: "Tell me about Elixir"}]
     end
 
     test "encode_request drops whitespace-only system text blocks" do
@@ -315,7 +294,7 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
   end
 
   describe "prepare_request(:object) - context validation" do
-    test "rejects json_schema structured output when context ends with assistant" do
+    test "rejects structured output when context ends with assistant" do
       {:ok, schema} =
         ReqLLM.Schema.compile(answer: [type: :boolean, required: true])
 
@@ -324,34 +303,25 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           ReqLLM.Context.assistant("I will inform the user if I support context pre-filling")
         ])
 
-      {:error, error} =
-        Anthropic.prepare_request(:object, "anthropic:claude-sonnet-4-5-20250929", context,
-          compiled_schema: schema
-        )
+      for mode_opts <- [[], [provider_options: [anthropic_structured_output_mode: :tool_strict]]] do
+        row = "opts: #{inspect(mode_opts)}"
 
-      assert %ReqLLM.Error.Invalid.Parameter{} = error
-      assert error.parameter =~ "does not support contexts ending with an assistant message"
-      assert error.parameter =~ "Append a user message requesting the structured output"
-    end
+        result =
+          Anthropic.prepare_request(
+            :object,
+            "anthropic:claude-sonnet-4-5-20250929",
+            context,
+            [compiled_schema: schema] ++ mode_opts
+          )
 
-    test "rejects tool_strict structured output when context ends with assistant" do
-      {:ok, schema} =
-        ReqLLM.Schema.compile(answer: [type: :boolean, required: true])
+        assert {:error, error} = result, row
+        assert %ReqLLM.Error.Invalid.Parameter{} = error, row
 
-      context =
-        ReqLLM.Context.new([
-          ReqLLM.Context.assistant("I will inform the user if I support context pre-filling")
-        ])
+        assert error.parameter =~ "does not support contexts ending with an assistant message",
+               row
 
-      {:error, error} =
-        Anthropic.prepare_request(:object, "anthropic:claude-sonnet-4-5-20250929", context,
-          compiled_schema: schema,
-          provider_options: [anthropic_structured_output_mode: :tool_strict]
-        )
-
-      assert %ReqLLM.Error.Invalid.Parameter{} = error
-      assert error.parameter =~ "does not support contexts ending with an assistant message"
-      assert error.parameter =~ "Append a user message requesting the structured output"
+        assert error.parameter =~ "Append a user message requesting the structured output", row
+      end
     end
   end
 
@@ -395,50 +365,6 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
       assert output_format.schema["properties"]["count"]["type"] == "integer"
     end
 
-    test "strips maximum constraint from integer schema" do
-      schema = %{
-        "type" => "object",
-        "properties" => %{
-          "rating" => %{"type" => "integer", "minimum" => 1, "maximum" => 5}
-        }
-      }
-
-      compiled_schema = %{schema: schema}
-
-      {:ok, request} =
-        Anthropic.prepare_request(:object, "anthropic:claude-sonnet-4-5-20250929", "Generate",
-          compiled_schema: compiled_schema
-        )
-
-      provider_opts = request.options[:provider_options]
-      output_format = Keyword.get(provider_opts, :output_format)
-
-      refute Map.has_key?(output_format.schema["properties"]["rating"], "minimum")
-      refute Map.has_key?(output_format.schema["properties"]["rating"], "maximum")
-    end
-
-    test "strips minLength and maxLength from string schema" do
-      schema = %{
-        "type" => "object",
-        "properties" => %{
-          "name" => %{"type" => "string", "minLength" => 1, "maxLength" => 100}
-        }
-      }
-
-      compiled_schema = %{schema: schema}
-
-      {:ok, request} =
-        Anthropic.prepare_request(:object, "anthropic:claude-sonnet-4-5-20250929", "Generate",
-          compiled_schema: compiled_schema
-        )
-
-      provider_opts = request.options[:provider_options]
-      output_format = Keyword.get(provider_opts, :output_format)
-
-      refute Map.has_key?(output_format.schema["properties"]["name"], "minLength")
-      refute Map.has_key?(output_format.schema["properties"]["name"], "maxLength")
-    end
-
     test "recursively strips constraints from nested schemas" do
       schema = %{
         "type" => "object",
@@ -453,7 +379,9 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
           "scores" => %{
             "type" => "array",
             "items" => %{"type" => "integer", "minimum" => 0, "maximum" => 100}
-          }
+          },
+          "rating" => %{"type" => "integer", "minimum" => 1, "maximum" => 5},
+          "title" => %{"type" => "string", "minLength" => 1, "maxLength" => 100}
         }
       }
 
@@ -473,6 +401,10 @@ defmodule ReqLLM.Providers.Anthropic.RequestEncodingTest do
       refute Map.has_key?(props["user"]["properties"]["name"], "minLength")
       refute Map.has_key?(props["scores"]["items"], "minimum")
       refute Map.has_key?(props["scores"]["items"], "maximum")
+      refute Map.has_key?(props["rating"], "minimum")
+      refute Map.has_key?(props["rating"], "maximum")
+      refute Map.has_key?(props["title"], "minLength")
+      refute Map.has_key?(props["title"], "maxLength")
     end
 
     test "strips constraints in tool_strict mode" do

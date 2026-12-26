@@ -103,18 +103,14 @@ defmodule ReqLLM.Providers.MinimaxTest do
   end
 
   describe "request preparation" do
-    test "prepare_request caps a metadata-derived token limit at the recommended value" do
-      {:ok, request} =
-        Minimax.prepare_request(:chat, minimax_m3_1_model(), "Hello world", [])
+    test "prepare_request caps a metadata-derived token limit and preserves an explicit one" do
+      for {opts, expected} <- [{[], 131_072}, {[max_tokens: 524_288], 524_288}] do
+        {:ok, request} =
+          Minimax.prepare_request(:chat, minimax_m3_1_model(), "Hello world", opts)
 
-      assert request.options[:max_completion_tokens] == 131_072
-    end
-
-    test "prepare_request preserves an explicit token limit at the model output budget" do
-      {:ok, request} =
-        Minimax.prepare_request(:chat, minimax_m3_1_model(), "Hello world", max_tokens: 524_288)
-
-      assert request.options[:max_completion_tokens] == 524_288
+        assert request.options[:max_completion_tokens] == expected,
+               "wrong max_completion_tokens for opts #{inspect(opts)}"
+      end
     end
 
     test "prepare_request caps the object-generation token default" do
@@ -289,10 +285,8 @@ defmodule ReqLLM.Providers.MinimaxTest do
       assert decoded["reasoning_split"] == true
       refute Map.has_key?(decoded, "max_tokens")
       assert is_list(decoded["messages"])
-    end
 
-    test "encode_body can disable reasoning_split explicitly" do
-      request = %Req.Request{
+      disabled_request = %Req.Request{
         options: [
           context: context_fixture(),
           model: "MiniMax-M2.7",
@@ -301,10 +295,13 @@ defmodule ReqLLM.Providers.MinimaxTest do
         ]
       }
 
-      encoded_request = Minimax.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(encoded_request)
+      disabled =
+        disabled_request
+        |> Minimax.encode_body()
+        |> ReqLLM.Test.Helpers.json_body()
 
-      assert decoded["reasoning_split"] == false
+      assert disabled["reasoning_split"] == false,
+             "explicit reasoning_split: false was not encoded"
     end
 
     test "encode_body forwards reasoning_effort and thinking" do
@@ -455,30 +452,21 @@ defmodule ReqLLM.Providers.MinimaxTest do
       refute Map.has_key?(decoded, "presence_penalty")
     end
 
-    test "attach_stream caps the metadata-derived token limit at the recommended value" do
-      {:ok, finch_request} =
-        Minimax.attach_stream(
-          minimax_m3_1_model(),
-          context_fixture(),
-          [api_key: "test-key-12345"],
-          MyApp.Finch
-        )
+    test "attach_stream caps a metadata-derived token limit and preserves an explicit one" do
+      for {opts, expected} <- [{[], 131_072}, {[max_tokens: 524_288], 524_288}] do
+        {:ok, finch_request} =
+          Minimax.attach_stream(
+            minimax_m3_1_model(),
+            context_fixture(),
+            [api_key: "test-key-12345"] ++ opts,
+            MyApp.Finch
+          )
 
-      decoded = Jason.decode!(finch_request.body)
-      assert decoded["max_completion_tokens"] == 131_072
-    end
+        decoded = Jason.decode!(finch_request.body)
 
-    test "attach_stream preserves an explicit token limit at the model output budget" do
-      {:ok, finch_request} =
-        Minimax.attach_stream(
-          minimax_m3_1_model(),
-          context_fixture(),
-          [api_key: "test-key-12345", max_tokens: 524_288],
-          MyApp.Finch
-        )
-
-      decoded = Jason.decode!(finch_request.body)
-      assert decoded["max_completion_tokens"] == 524_288
+        assert decoded["max_completion_tokens"] == expected,
+               "wrong max_completion_tokens for opts #{inspect(opts)}"
+      end
     end
 
     test "stream response builder assembles MiniMax reasoning fragments" do
@@ -724,28 +712,6 @@ defmodule ReqLLM.Providers.MinimaxTest do
         )
 
       encoded = ImagesAPI.encode_body(request)
-      body = ReqLLM.Test.Helpers.json_body(encoded)
-
-      assert body["subject_reference"] == [
-               %{"type" => "character", "image_file" => "https://example.com/face.jpg"}
-             ]
-    end
-
-    test "prepare_request and encode_body accept a string-keyed subject_reference map" do
-      model = minimax_image_model()
-
-      {:ok, request} =
-        Minimax.prepare_request(:image, model, "A girl by a window",
-          api_key: "test-key",
-          provider_options: [
-            subject_reference: %{
-              "type" => "character",
-              "image_file" => "https://example.com/face.jpg"
-            }
-          ]
-        )
-
-      encoded = Minimax.encode_body(request)
       body = ReqLLM.Test.Helpers.json_body(encoded)
 
       assert body["subject_reference"] == [

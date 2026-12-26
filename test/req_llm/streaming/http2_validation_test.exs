@@ -114,19 +114,6 @@ defmodule ReqLLM.Streaming.HTTP2ValidationTest do
 
       assert {:ok, %Finch.Request{}, _http_context, _canonical_json} = result
     end
-
-    test "error is caught by streaming module and logged" do
-      configure_http2_pools!()
-
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      large_prompt = String.duplicate("Large content ", 5000)
-      {:ok, context} = Context.normalize(large_prompt)
-
-      result = build_request(model, context)
-
-      assert {:error, {:provider_build_failed, {:http2_body_too_large, _body_size, _protocols}}} =
-               result
-    end
   end
 
   defp build_request(model, context, opts \\ []) do

@@ -79,17 +79,6 @@ defmodule ReqLLM.Providers.GoogleVertex.TokenCacheTest do
     end
 
     @tag :integration
-    test "fetches token on first call" do
-      service_account_path = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON")
-      assert service_account_path, "GOOGLE_SERVICE_ACCOUNT_JSON env var required"
-      assert File.exists?(service_account_path), "File not found: #{service_account_path}"
-
-      assert {:ok, token} = TokenCache.get_or_refresh(service_account_path)
-      assert is_binary(token)
-      assert String.starts_with?(token, "ya29.")
-    end
-
-    @tag :integration
     test "returns cached token on subsequent calls within TTL" do
       service_account_path = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON")
       assert service_account_path, "GOOGLE_SERVICE_ACCOUNT_JSON env var required"
@@ -100,11 +89,6 @@ defmodule ReqLLM.Providers.GoogleVertex.TokenCacheTest do
 
       # Same token should be returned from cache
       assert token1 == token2
-    end
-
-    test "handles file not found error" do
-      result = TokenCache.get_or_refresh("/nonexistent/service-account.json")
-      assert {:error, _reason} = result
     end
 
     test "handles invalid JSON error" do
@@ -118,41 +102,6 @@ defmodule ReqLLM.Providers.GoogleVertex.TokenCacheTest do
       File.rm!(temp_path)
     end
 
-    test "handles JSON string with invalid JSON" do
-      # JSON string that starts with { but is invalid
-      json_string = ~s({"client_email": "test@example.com", invalid})
-
-      result = TokenCache.get_or_refresh(json_string)
-      assert {:error, _reason} = result
-    end
-
-    test "handles JSON string with valid JSON but no private_key" do
-      # Valid JSON but missing required fields for auth
-      json_string = ~s({"client_email": "test@example.com"})
-
-      result = TokenCache.get_or_refresh(json_string)
-      # Will fail in JWT signing since no private_key
-      assert {:error, _reason} = result
-    end
-
-    test "handles map with missing private_key" do
-      # Map missing required fields for auth
-      map = %{"client_email" => "test@example.com"}
-
-      result = TokenCache.get_or_refresh(map)
-      # Will fail in JWT signing since no private_key
-      assert {:error, _reason} = result
-    end
-
-    test "handles map with atom keys" do
-      # Users might pass atom keys instead of string keys
-      map = %{client_email: "test@example.com"}
-
-      result = TokenCache.get_or_refresh(map)
-      # Should normalize keys and fail in JWT signing (no private_key)
-      assert {:error, _reason} = result
-    end
-
     test "returns clear error for invalid credentials string" do
       # Not a file, not valid JSON
       result = TokenCache.get_or_refresh("not-a-file-and-not-json")
@@ -163,101 +112,64 @@ defmodule ReqLLM.Providers.GoogleVertex.TokenCacheTest do
     end
 
     @tag :integration
-    test "fetches token with JSON string credentials" do
+    test "fetches token from every credential input form" do
       service_account_path = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON")
       assert service_account_path, "GOOGLE_SERVICE_ACCOUNT_JSON env var required"
       assert File.exists?(service_account_path), "File not found: #{service_account_path}"
 
       json_content = File.read!(service_account_path)
-
-      assert {:ok, token} = TokenCache.get_or_refresh(json_content)
-      assert is_binary(token)
-      assert String.starts_with?(token, "ya29.")
-    end
-
-    @tag :integration
-    test "fetches token with map credentials" do
-      service_account_path = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON")
-      assert service_account_path, "GOOGLE_SERVICE_ACCOUNT_JSON env var required"
-      assert File.exists?(service_account_path), "File not found: #{service_account_path}"
-
-      {:ok, map} = service_account_path |> File.read!() |> Jason.decode()
-
-      assert {:ok, token} = TokenCache.get_or_refresh(map)
-      assert is_binary(token)
-      assert String.starts_with?(token, "ya29.")
-    end
-
-    @tag :integration
-    test "fetches token with map using atom keys" do
-      service_account_path = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON")
-      assert service_account_path, "GOOGLE_SERVICE_ACCOUNT_JSON env var required"
-      assert File.exists?(service_account_path), "File not found: #{service_account_path}"
-
-      {:ok, string_map} = service_account_path |> File.read!() |> Jason.decode()
-
-      # Convert to atom keys
+      {:ok, string_map} = Jason.decode(json_content)
       atom_map = Map.new(string_map, fn {k, v} -> {String.to_atom(k), v} end)
 
-      assert {:ok, token} = TokenCache.get_or_refresh(atom_map)
-      assert is_binary(token)
-      assert String.starts_with?(token, "ya29.")
-    end
+      rows = [
+        {"file path", service_account_path},
+        {"JSON string", json_content},
+        {"map", string_map},
+        {"map with atom keys", atom_map}
+      ]
 
-    @tag :integration
-    test "uses client_email as cache key for JSON string" do
-      service_account_path = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON")
-      assert service_account_path, "GOOGLE_SERVICE_ACCOUNT_JSON env var required"
-      assert File.exists?(service_account_path), "File not found: #{service_account_path}"
+      for {label, credentials} <- rows do
+        TokenCache.clear_all()
 
-      json_content = File.read!(service_account_path)
-      {:ok, parsed} = Jason.decode(json_content)
-      client_email = parsed["client_email"]
+        result = TokenCache.get_or_refresh(credentials)
 
-      # First call - fetches token
-      {:ok, token1} = TokenCache.get_or_refresh(json_content)
-
-      # Invalidate by client_email (the cache key for JSON strings)
-      :ok = TokenCache.invalidate(client_email)
-
-      # Second call - should fetch new token (cache was invalidated)
-      {:ok, token2} = TokenCache.get_or_refresh(json_content)
-
-      # Both should be valid tokens
-      assert is_binary(token1)
-      assert is_binary(token2)
+        assert match?({:ok, _}, result), "#{label}: expected {:ok, token}"
+        {:ok, token} = result
+        assert is_binary(token), "#{label}: token is not a binary"
+        assert String.starts_with?(token, "ya29."), "#{label}: token lacks ya29. prefix"
+      end
     end
   end
 
   describe "invalidate/1" do
-    test "removes cached token by file path" do
-      # This is a unit test, so we can't actually verify token behavior
-      # but we can verify the invalidate function doesn't crash
-      assert :ok = TokenCache.invalidate("/some/path.json")
-    end
-
-    test "removes cached token by client_email" do
-      # For inline JSON credentials, client_email is the cache key
-      assert :ok = TokenCache.invalidate("test@example.iam.gserviceaccount.com")
-    end
-
     @tag :integration
-    test "next call fetches fresh token after invalidation" do
+    test "next call fetches a token after invalidation or clear_all" do
       service_account_path = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON")
       assert service_account_path, "GOOGLE_SERVICE_ACCOUNT_JSON env var required"
       assert File.exists?(service_account_path), "File not found: #{service_account_path}"
 
-      {:ok, _token1} = TokenCache.get_or_refresh(service_account_path)
+      json_content = File.read!(service_account_path)
+      {:ok, %{"client_email" => client_email}} = Jason.decode(json_content)
 
-      # Invalidate the cache
-      :ok = TokenCache.invalidate(service_account_path)
+      rows = [
+        {"file path, invalidate path", service_account_path,
+         fn -> TokenCache.invalidate(service_account_path) end},
+        {"JSON string, invalidate client_email", json_content,
+         fn -> TokenCache.invalidate(client_email) end},
+        {"file path, clear_all", service_account_path, &TokenCache.clear_all/0}
+      ]
 
-      # Next call should fetch a new token
-      {:ok, token2} = TokenCache.get_or_refresh(service_account_path)
+      for {label, credentials, reset} <- rows do
+        TokenCache.clear_all()
 
-      # Note: In practice tokens might be the same if fetched quickly,
-      # but the important thing is that it made a new request
-      assert is_binary(token2)
+        first = TokenCache.get_or_refresh(credentials)
+        assert match?({:ok, token} when is_binary(token), first), "#{label}: first fetch failed"
+
+        assert reset.() == :ok, "#{label}: reset did not return :ok"
+
+        second = TokenCache.get_or_refresh(credentials)
+        assert match?({:ok, token} when is_binary(token), second), "#{label}: second fetch failed"
+      end
     end
   end
 
@@ -266,77 +178,39 @@ defmodule ReqLLM.Providers.GoogleVertex.TokenCacheTest do
       # Verify clear_all doesn't crash
       assert :ok = TokenCache.clear_all()
     end
-
-    @tag :integration
-    test "all subsequent calls fetch fresh tokens after clear" do
-      service_account_path = System.get_env("GOOGLE_SERVICE_ACCOUNT_JSON")
-      assert service_account_path, "GOOGLE_SERVICE_ACCOUNT_JSON env var required"
-      assert File.exists?(service_account_path), "File not found: #{service_account_path}"
-
-      {:ok, _token1} = TokenCache.get_or_refresh(service_account_path)
-
-      # Clear all cache
-      :ok = TokenCache.clear_all()
-
-      # Next call should fetch a new token
-      {:ok, token2} = TokenCache.get_or_refresh(service_account_path)
-      assert is_binary(token2)
-    end
-  end
-
-  describe "concurrent requests" do
-    test "handles concurrent requests without crashing" do
-      # Spawn multiple concurrent requests
-      tasks =
-        for _ <- 1..10 do
-          Task.async(fn ->
-            # Use an invalid path so we get consistent errors
-            TokenCache.get_or_refresh("/nonexistent.json")
-          end)
-        end
-
-      results = Task.await_many(tasks)
-
-      # All should return errors
-      assert Enum.all?(results, fn result -> match?({:error, _}, result) end)
-    end
   end
 
   describe "cache key behavior" do
-    test "file path uses path as cache key" do
-      # Create a temp file with valid JSON structure but invalid key
-      # (so it fails at JWT signing, not parsing)
-      temp_path = Path.join(System.tmp_dir!(), "test_service_account.json")
-      json = Jason.encode!(%{"client_email" => "test@example.com", "private_key" => "invalid"})
-      File.write!(temp_path, json)
+    test "every credential input form errors on a bad key and accepts invalidate" do
+      temp_path =
+        Path.join(
+          System.tmp_dir!(),
+          "token-cache-key-#{System.unique_integer([:positive])}.json"
+        )
 
-      # First call - will fail at JWT signing
-      {:error, _} = TokenCache.get_or_refresh(temp_path)
+      File.write!(
+        temp_path,
+        Jason.encode!(%{"client_email" => "test@example.com", "private_key" => "invalid"})
+      )
 
-      # Verify we can invalidate by file path
-      assert :ok = TokenCache.invalidate(temp_path)
+      on_exit(fn -> File.rm(temp_path) end)
 
-      File.rm!(temp_path)
-    end
+      rows = [
+        {"file path", temp_path, temp_path},
+        {"JSON string", ~s({"client_email": "cache-test@example.com", "private_key": "invalid"}),
+         "cache-test@example.com"},
+        {"map", %{"client_email" => "map-test@example.com", "private_key" => "invalid"},
+         "map-test@example.com"},
+        {"map with atom keys", %{client_email: "atom-test@example.com", private_key: "invalid"},
+         "atom-test@example.com"}
+      ]
 
-    test "JSON string uses client_email as cache key" do
-      json = ~s({"client_email": "cache-test@example.com", "private_key": "invalid"})
+      for {label, credentials, cache_key} <- rows do
+        result = TokenCache.get_or_refresh(credentials)
+        assert match?({:error, _}, result), "#{label}: expected an error from JWT signing"
 
-      # First call - will fail at JWT signing
-      {:error, _} = TokenCache.get_or_refresh(json)
-
-      # Should be able to invalidate by client_email (not the JSON string)
-      assert :ok = TokenCache.invalidate("cache-test@example.com")
-    end
-
-    test "map uses client_email as cache key" do
-      map = %{"client_email" => "map-test@example.com", "private_key" => "invalid"}
-
-      # First call - will fail at JWT signing
-      {:error, _} = TokenCache.get_or_refresh(map)
-
-      # Should be able to invalidate by client_email
-      assert :ok = TokenCache.invalidate("map-test@example.com")
+        assert TokenCache.invalidate(cache_key) == :ok, "#{label}: invalidate did not return :ok"
+      end
     end
 
     test "inline credentials share a cached token only when the private key matches" do
@@ -440,16 +314,6 @@ defmodule ReqLLM.Providers.GoogleVertex.TokenCacheTest do
 
       assert {:error, "Invalid service account credentials: missing client_email"} =
                TokenCache.get_or_refresh(%{"private_key" => "key"}, token_fetcher: denied)
-    end
-
-    test "map with atom keys normalizes to string keys" do
-      map = %{client_email: "atom-test@example.com", private_key: "invalid"}
-
-      # First call - will fail at JWT signing
-      {:error, _} = TokenCache.get_or_refresh(map)
-
-      # Should be able to invalidate by client_email (string)
-      assert :ok = TokenCache.invalidate("atom-test@example.com")
     end
   end
 end

@@ -37,41 +37,40 @@ defmodule ReqLLM.Message.ContentPartTest do
     end
   end
 
-  describe "image_url/1 and image_url/2" do
-    test "creates image URL content part" do
-      url = "https://example.com/image.jpg"
-      part = ContentPart.image_url(url)
+  describe "image_url and video_url constructors" do
+    test "creates URL content parts" do
+      rows = [
+        {:image_url, &ContentPart.image_url/1, "https://example.com/image.jpg"},
+        {:video_url, &ContentPart.video_url/1, "https://example.com/video.mp4"}
+      ]
 
-      assert %ContentPart{type: :image_url, url: ^url} = part
-      assert part.data == nil
-      assert part.media_type == nil
+      for {type, build, url} <- rows do
+        part = build.(url)
+
+        assert match?(%ContentPart{}, part), "#{type} struct"
+        assert part.type == type, "#{type} type"
+        assert part.url == url, "#{type} url"
+        assert part.data == nil, "#{type} data"
+        assert part.media_type == nil, "#{type} media_type"
+      end
     end
 
-    test "creates image URL with metadata" do
-      url = "https://example.com/image.jpg"
+    test "creates URL content parts with metadata" do
+      rows = [
+        {:image_url, &ContentPart.image_url/2, "https://example.com/image.jpg"},
+        {:video_url, &ContentPart.video_url/2, "https://example.com/video.mp4"}
+      ]
+
       metadata = %{cache_control: %{type: "ephemeral"}}
-      part = ContentPart.image_url(url, metadata)
 
-      assert %ContentPart{type: :image_url, url: ^url, metadata: ^metadata} = part
-    end
-  end
+      for {type, build, url} <- rows do
+        part = build.(url, metadata)
 
-  describe "video_url/1 and video_url/2" do
-    test "creates video URL content part" do
-      url = "https://example.com/video.mp4"
-      part = ContentPart.video_url(url)
-
-      assert %ContentPart{type: :video_url, url: ^url} = part
-      assert part.data == nil
-      assert part.media_type == nil
-    end
-
-    test "creates video URL with metadata" do
-      url = "https://example.com/video.mp4"
-      metadata = %{cache_control: %{type: "ephemeral"}}
-      part = ContentPart.video_url(url, metadata)
-
-      assert %ContentPart{type: :video_url, url: ^url, metadata: ^metadata} = part
+        assert match?(%ContentPart{}, part), "#{type} struct"
+        assert part.type == type, "#{type} type"
+        assert part.url == url, "#{type} url"
+        assert part.metadata == metadata, "#{type} metadata"
+      end
     end
   end
 
@@ -129,22 +128,16 @@ defmodule ReqLLM.Message.ContentPartTest do
              } = part
     end
 
-    test "creates file with custom media type", %{file_data: data, filename: name} do
-      part = ContentPart.file(data, name, "text/plain")
+    test "creates file with metadata", %{file_data: data, filename: name} do
+      part = ContentPart.file(data, name, "text/plain", %{title: "Notes"})
 
       assert %ContentPart{
                type: :file,
                data: ^data,
                filename: ^name,
-               media_type: "text/plain"
+               media_type: "text/plain",
+               metadata: %{title: "Notes"}
              } = part
-    end
-
-    test "creates file with metadata", %{file_data: data, filename: name} do
-      part = ContentPart.file(data, name, "text/plain", %{title: "Notes"})
-
-      assert %ContentPart{type: :file, media_type: "text/plain", metadata: %{title: "Notes"}} =
-               part
     end
 
     test "creates file reference content part with default media type" do
@@ -328,21 +321,6 @@ defmodule ReqLLM.Message.ContentPartTest do
   end
 
   describe "struct validation and edge cases" do
-    test "requires type field" do
-      assert_raise ArgumentError, fn ->
-        struct!(ContentPart, %{})
-      end
-    end
-
-    test "accepts valid content types" do
-      valid_types = [:text, :image_url, :video_url, :image, :file, :thinking]
-
-      for type <- valid_types do
-        part = struct!(ContentPart, %{type: type})
-        assert part.type == type
-      end
-    end
-
     test "valid?/1 returns true for valid content parts" do
       part = ContentPart.text("hello")
       assert ContentPart.valid?(part)
@@ -357,17 +335,6 @@ defmodule ReqLLM.Message.ContentPartTest do
 
       refute ContentPart.valid?(nil)
       refute ContentPart.valid?(%{})
-    end
-
-    test "has proper default values" do
-      part = struct!(ContentPart, %{type: :text})
-
-      assert part.text == nil
-      assert part.url == nil
-      assert part.data == nil
-      assert part.media_type == nil
-      assert part.filename == nil
-      assert part.metadata == %{}
     end
   end
 
@@ -401,22 +368,19 @@ defmodule ReqLLM.Message.ContentPartTest do
       refute String.length(output) > 100
     end
 
-    test "inspects image_url content part" do
-      part = ContentPart.image_url("https://example.com/pic.jpg")
-      output = inspect(part)
+    test "inspects URL content parts" do
+      rows = [
+        {"image_url", &ContentPart.image_url/1, "https://example.com/pic.jpg"},
+        {"video_url", &ContentPart.video_url/1, "https://example.com/clip.mp4"}
+      ]
 
-      assert output =~ "#ContentPart<"
-      assert output =~ "image_url"
-      assert output =~ "url: https://example.com/pic.jpg"
-    end
+      for {label, build, url} <- rows do
+        output = inspect(build.(url))
 
-    test "inspects video_url content part" do
-      part = ContentPart.video_url("https://example.com/clip.mp4")
-      output = inspect(part)
-
-      assert output =~ "#ContentPart<"
-      assert output =~ "video_url"
-      assert output =~ "url: https://example.com/clip.mp4"
+        assert output =~ "#ContentPart<", "#{label} prefix"
+        assert output =~ label, "#{label} type label"
+        assert output =~ "url: #{url}", "#{label} url"
+      end
     end
 
     test "inspects image content part" do

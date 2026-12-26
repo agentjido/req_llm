@@ -89,12 +89,6 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
                "embed_usage",
                "embed_batch"
              ]
-
-      assert ModelCompat.scenarios_for_opts([capability: "core"], :text) == [
-               "basic",
-               "usage",
-               "token_limit"
-             ]
     end
 
     test "raises for unknown capabilities" do
@@ -376,84 +370,28 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
   end
 
   describe "test_args_for/3" do
-    test "routes generic text scenarios to comprehensive tests" do
-      assert ModelCompat.test_args_for(:google, :text, "basic") == [
-               "test",
-               "test/coverage/google/comprehensive_test.exs",
-               "--only",
-               "scenario:basic"
-             ]
-    end
+    test "routes text scenarios to their coverage test files" do
+      routes = [
+        {:google, "basic", "test/coverage/google/comprehensive_test.exs"},
+        {:google, "grounding_basic", "test/coverage/google/grounding_test.exs"},
+        {:google, "multimodal_tool_result",
+         "test/coverage/google/multimodal_tool_result_test.exs"},
+        {:xai, "web_search_basic", "test/coverage/xai/web_search_test.exs"},
+        {:xai, "object_streaming_json_schema",
+         "test/coverage/xai/streaming_structured_output_test.exs"},
+        {:openai, "logprobs_non_streaming", "test/coverage/openai/logprobs_test.exs"},
+        {:anthropic, "web_fetch_basic", "test/coverage/anthropic/web_fetch_test.exs"},
+        {:azure, "object_streaming_claude_auto",
+         "test/coverage/azure/streaming_structured_output_test.exs"},
+        {:google_vertex, "basic", "test/coverage/google_vertex_gemini/comprehensive_test.exs"},
+        {:stepfun_ai, "basic", "test/coverage/stepfun_ai/api_test.exs"}
+      ]
 
-    test "routes Google-specific scenarios to focused test files" do
-      assert ModelCompat.test_args_for(:google, :text, "grounding_basic") == [
-               "test",
-               "test/coverage/google/grounding_test.exs",
-               "--only",
-               "scenario:grounding_basic"
-             ]
-
-      assert ModelCompat.test_args_for(:google, :text, "multimodal_tool_result") == [
-               "test",
-               "test/coverage/google/multimodal_tool_result_test.exs",
-               "--only",
-               "scenario:multimodal_tool_result"
-             ]
-    end
-
-    test "routes xAI-specific scenarios to focused test files" do
-      assert ModelCompat.test_args_for(:xai, :text, "web_search_basic") == [
-               "test",
-               "test/coverage/xai/web_search_test.exs",
-               "--only",
-               "scenario:web_search_basic"
-             ]
-
-      assert ModelCompat.test_args_for(:xai, :text, "object_streaming_json_schema") == [
-               "test",
-               "test/coverage/xai/streaming_structured_output_test.exs",
-               "--only",
-               "scenario:object_streaming_json_schema"
-             ]
-    end
-
-    test "routes consolidated focused scenarios through the catalog" do
-      assert ModelCompat.test_args_for(:openai, :text, "logprobs_non_streaming") == [
-               "test",
-               "test/coverage/openai/logprobs_test.exs",
-               "--only",
-               "scenario:logprobs_non_streaming"
-             ]
-
-      assert ModelCompat.test_args_for(:anthropic, :text, "web_fetch_basic") == [
-               "test",
-               "test/coverage/anthropic/web_fetch_test.exs",
-               "--only",
-               "scenario:web_fetch_basic"
-             ]
-
-      assert ModelCompat.test_args_for(:azure, :text, "object_streaming_claude_auto") == [
-               "test",
-               "test/coverage/azure/streaming_structured_output_test.exs",
-               "--only",
-               "scenario:object_streaming_claude_auto"
-             ]
-    end
-
-    test "routes providers whose suites live outside the default layout" do
-      assert ModelCompat.test_args_for(:google_vertex, :text, "basic") == [
-               "test",
-               "test/coverage/google_vertex_gemini/comprehensive_test.exs",
-               "--only",
-               "scenario:basic"
-             ]
-
-      assert ModelCompat.test_args_for(:stepfun_ai, :text, "basic") == [
-               "test",
-               "test/coverage/stepfun_ai/api_test.exs",
-               "--only",
-               "scenario:basic"
-             ]
+      for {provider, scenario, file} <- routes do
+        assert ModelCompat.test_args_for(provider, :text, scenario) ==
+                 ["test", file, "--only", "scenario:#{scenario}"],
+               "wrong route for #{provider} #{scenario}"
+      end
     end
 
     test "preserves operation-specific and unknown explicit scenario fallback routes" do

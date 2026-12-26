@@ -153,8 +153,8 @@ defmodule ReqLLM.RerankExecutionTest do
 
   test "shares the original total timeout across batches and preparation" do
     owner = self()
-    total_timeout = 1_000
-    batch_delay = 600
+    total_timeout = 500
+    batch_delay = 300
 
     prepare = fn :rerank, _model, %{documents: documents}, _opts ->
       send(owner, {:prepared_batch, documents})

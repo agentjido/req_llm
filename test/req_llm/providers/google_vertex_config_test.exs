@@ -192,34 +192,24 @@ defmodule ReqLLM.Providers.GoogleVertex.ConfigTest do
       assert url =~ "locations/global"
     end
 
-    test "us multi-region uses the REP host" do
+    test "us and eu multi-regions use the REP host" do
       {:ok, model} = ReqLLM.model("google_vertex:gemini-2.5-pro")
 
-      {:ok, request} =
-        GoogleVertex.prepare_request(:chat, model, context_fixture(),
-          project_id: "config-project",
-          region: "us"
-        )
+      for region <- ["us", "eu"] do
+        {:ok, request} =
+          GoogleVertex.prepare_request(:chat, model, context_fixture(),
+            project_id: "config-project",
+            region: region
+          )
 
-      url = URI.to_string(request.url)
+        url = URI.to_string(request.url)
 
-      assert url =~ "https://aiplatform.us.rep.googleapis.com"
-      assert url =~ "locations/us/"
-    end
+        assert url =~ "https://aiplatform.#{region}.rep.googleapis.com",
+               "region #{region}: unexpected host in #{url}"
 
-    test "eu multi-region uses the REP host" do
-      {:ok, model} = ReqLLM.model("google_vertex:gemini-2.5-pro")
-
-      {:ok, request} =
-        GoogleVertex.prepare_request(:chat, model, context_fixture(),
-          project_id: "config-project",
-          region: "eu"
-        )
-
-      url = URI.to_string(request.url)
-
-      assert url =~ "https://aiplatform.eu.rep.googleapis.com"
-      assert url =~ "locations/eu/"
+        assert url =~ "locations/#{region}/",
+               "region #{region}: unexpected location in #{url}"
+      end
     end
 
     test "a specific region still uses the regional host" do

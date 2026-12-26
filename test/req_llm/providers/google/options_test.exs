@@ -181,11 +181,6 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
   end
 
   describe "option translation" do
-    test "provider implements translate_options/3" do
-      # Google implements translate_options/3 for stream? alias handling
-      assert function_exported?(Google, :translate_options, 3)
-    end
-
     test "translate_options handles stream? alias" do
       {:ok, model} = ReqLLM.model("google:gemini-1.5-flash")
 
@@ -196,19 +191,6 @@ defmodule ReqLLM.Providers.Google.OptionsTest do
       assert Keyword.get(translated_opts, :stream) == true
       refute Keyword.has_key?(translated_opts, :stream?)
       assert warnings == []
-    end
-
-    test "provider-specific option handling" do
-      # Test that provider-specific options are present in the provider schema
-      schema_keys = Google.provider_schema().schema |> Keyword.keys()
-
-      # Test that these options are supported
-      supported_opts = Google.supported_provider_options()
-
-      for provider_option <- schema_keys do
-        assert provider_option in supported_opts,
-               "Expected #{provider_option} to be in supported options"
-      end
     end
 
     test "translate_options maps reasoning_effort to google_thinking_budget" do

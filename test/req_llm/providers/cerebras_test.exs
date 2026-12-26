@@ -171,17 +171,22 @@ defmodule ReqLLM.Providers.CerebrasTest do
       )
     end
 
-    test "accepts top level parallel_tool_calls and encodes it" do
-      {:ok, request} =
-        Cerebras.prepare_request(:chat, "cerebras:gpt-oss-120b", "hi",
-          tools: [parallel_tool()],
-          parallel_tool_calls: false,
-          api_key: "k"
-        )
+    test "accepts top level and provider_options parallel_tool_calls and encodes it" do
+      options = [parallel_tool_calls: false]
 
-      decoded = request |> Cerebras.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      for opts <- [options, [provider_options: options]] do
+        {:ok, request} =
+          Cerebras.prepare_request(
+            :chat,
+            "cerebras:gpt-oss-120b",
+            "hi",
+            [tools: [parallel_tool()], api_key: "k"] ++ opts
+          )
 
-      assert decoded["parallel_tool_calls"] == false
+        decoded = request |> Cerebras.encode_body() |> ReqLLM.Test.Helpers.json_body()
+
+        assert decoded["parallel_tool_calls"] == false, "row #{inspect(opts)}"
+      end
     end
 
     test "preserves an explicit false value through Finch with flat and nested options" do
@@ -201,19 +206,6 @@ defmodule ReqLLM.Providers.CerebrasTest do
         assert body["stream"] == true
         assert body["parallel_tool_calls"] == false
       end
-    end
-
-    test "accepts parallel_tool_calls in provider_options and encodes it" do
-      {:ok, request} =
-        Cerebras.prepare_request(:chat, "cerebras:gpt-oss-120b", "hi",
-          tools: [parallel_tool()],
-          provider_options: [parallel_tool_calls: false],
-          api_key: "k"
-        )
-
-      decoded = request |> Cerebras.encode_body() |> ReqLLM.Test.Helpers.json_body()
-
-      assert decoded["parallel_tool_calls"] == false
     end
   end
 end

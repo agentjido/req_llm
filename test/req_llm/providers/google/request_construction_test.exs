@@ -174,48 +174,6 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
       assert gen_config["candidateCount"] == 2
     end
 
-    test "encode_body includes thinkingLevel in generationConfig" do
-      context = context_fixture()
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-3-flash",
-          stream: false,
-          google_thinking_level: :medium
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      thinking_config = decoded["generationConfig"]["thinkingConfig"]
-      assert thinking_config["thinkingLevel"] == "medium"
-      assert thinking_config["includeThoughts"] == true
-      refute Map.has_key?(thinking_config, "thinkingBudget")
-    end
-
-    test "encode_body includes thinkingBudget in generationConfig" do
-      context = context_fixture()
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: "gemini-2.5-flash",
-          stream: false,
-          google_thinking_budget: 8_192
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      thinking_config = decoded["generationConfig"]["thinkingConfig"]
-      assert thinking_config["thinkingBudget"] == 8_192
-      assert thinking_config["includeThoughts"] == true
-      refute Map.has_key?(thinking_config, "thinkingLevel")
-    end
-
     for {model_id, thinking_opts, expected} <- [
           {"gemini-2.5-flash", [google_thinking_budget: 2048], %{"thinkingBudget" => 2048}},
           {"gemini-3.1-pro-preview", [google_thinking_level: :low], %{"thinkingLevel" => "low"}}
@@ -329,45 +287,44 @@ defmodule ReqLLM.Providers.Google.RequestConstructionTest do
       {:ok, model: ReqLLM.model!("google:gemini-2.5-flash"), tool: tool, schema: schema}
     end
 
-    test "chat body carries top-level cacheControl", %{model: model} do
-      assert {:ok, request} =
-               Google.prepare_request(:chat, model, "Hello",
-                 api_key: "test",
-                 provider_options: [google_cache_control: %{mode: "OFF"}]
-               )
+    test "chat, tool and object bodies carry top-level cacheControl", %{
+      model: model,
+      tool: tool,
+      schema: schema
+    } do
+      rows = [
+        {"chat", :chat, "Hello", [],
+         fn body ->
+           refute Map.has_key?(body["generationConfig"] || %{}, "cacheControl"),
+                  "chat: generationConfig must not carry cacheControl"
+         end},
+        {"chat with tools", :chat, "Weather in Madrid?", [tools: [tool]],
+         fn body ->
+           assert match?(
+                    [%{"functionDeclarations" => [%{"name" => "get_weather"}]}],
+                    body["tools"]
+                  ),
+                  "chat with tools: unexpected tools #{inspect(body["tools"])}"
+         end},
+        {"object", :object, context_fixture(), [compiled_schema: schema],
+         fn body ->
+           assert body["generationConfig"]["responseMimeType"] == "application/json",
+                  "object: unexpected responseMimeType"
+         end}
+      ]
 
-      body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
+      for {row, operation, prompt, extra_opts, check} <- rows do
+        opts =
+          [api_key: "test", provider_options: [google_cache_control: %{mode: "OFF"}]] ++
+            extra_opts
 
-      assert body["cacheControl"] == %{"mode" => "OFF"}
-      refute Map.has_key?(body["generationConfig"] || %{}, "cacheControl")
-    end
+        assert {:ok, request} = Google.prepare_request(operation, model, prompt, opts)
 
-    test "tool body carries top-level cacheControl", %{model: model, tool: tool} do
-      assert {:ok, request} =
-               Google.prepare_request(:chat, model, "Weather in Madrid?",
-                 api_key: "test",
-                 tools: [tool],
-                 provider_options: [google_cache_control: %{mode: "OFF"}]
-               )
+        body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
 
-      body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
-
-      assert body["cacheControl"] == %{"mode" => "OFF"}
-      assert [%{"functionDeclarations" => [%{"name" => "get_weather"}]}] = body["tools"]
-    end
-
-    test "object body carries top-level cacheControl", %{model: model, schema: schema} do
-      assert {:ok, request} =
-               Google.prepare_request(:object, model, context_fixture(),
-                 api_key: "test",
-                 compiled_schema: schema,
-                 provider_options: [google_cache_control: %{mode: "OFF"}]
-               )
-
-      body = request |> Google.encode_body() |> ReqLLM.Test.Helpers.json_body()
-
-      assert body["cacheControl"] == %{"mode" => "OFF"}
-      assert body["generationConfig"]["responseMimeType"] == "application/json"
+        assert body["cacheControl"] == %{"mode" => "OFF"}, "#{row}: unexpected cacheControl"
+        check.(body)
+      end
     end
 
     test "streaming body carries top-level cacheControl", %{model: model, tool: tool} do

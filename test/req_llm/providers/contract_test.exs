@@ -137,95 +137,89 @@ defmodule ReqLLM.Providers.ContractTest do
      }, :id, "openai/gpt-4", "openrouter:openai/gpt-4", "Openrouter API error"}
   ]
 
-  for {provider, provider_id, base_url, env_key} <- @contracts do
-    @provider provider
-    @provider_id provider_id
-    @base_url base_url
-    @env_key env_key
+  test "providers expose their configured identity" do
+    for {provider, provider_id, base_url, env_key} <- @contracts do
+      assert provider.provider_id() == provider_id, "#{provider_id}: provider_id"
+      assert provider.base_url() == base_url, "#{provider_id}: base_url"
 
-    test "#{provider_id} exposes its configured identity" do
-      assert @provider.provider_id() == @provider_id
-      assert @provider.base_url() == @base_url
-
-      if @env_key do
-        assert default_env_key(@provider) == @env_key
+      if env_key do
+        assert default_env_key(provider) == env_key, "#{provider_id}: default_env_key"
       else
-        refute function_exported?(@provider, :default_env_key, 0)
+        refute function_exported?(provider, :default_env_key, 0),
+               "#{provider_id}: default_env_key/0 should not be exported"
       end
     end
+  end
 
-    test "#{provider_id} keeps provider options separate and extends the core schema" do
-      provider_keys = @provider.provider_schema().schema |> Keyword.keys()
+  test "providers keep provider options separate and extend the core schema" do
+    for {provider, provider_id, _base_url, _env_key} <- @contracts do
+      provider_keys = provider.provider_schema().schema |> Keyword.keys()
       core_keys = ReqLLM.Provider.Options.generation_schema().schema |> Keyword.keys()
       overlap = MapSet.intersection(MapSet.new(provider_keys), MapSet.new(core_keys))
 
       assert MapSet.size(overlap) == 0,
-             "Schema overlap detected: #{inspect(MapSet.to_list(overlap))}"
+             "#{provider_id}: schema overlap detected: #{inspect(MapSet.to_list(overlap))}"
 
-      extended_keys = @provider.provider_extended_generation_schema().schema |> Keyword.keys()
+      extended_keys = provider.provider_extended_generation_schema().schema |> Keyword.keys()
       expected_keys = Enum.uniq(core_keys ++ provider_keys)
       missing_keys = expected_keys -- extended_keys
 
       assert missing_keys == [],
-             "Extended provider schema is missing keys: #{inspect(missing_keys)}"
+             "#{provider_id}: extended provider schema is missing keys: #{inspect(missing_keys)}"
     end
   end
 
-  for {provider, provider_id, model_id, base_url} <- @openai_compatible_contracts do
-    @provider provider
-    @provider_id provider_id
-    @model_id model_id
-    @base_url base_url
+  test "OpenAI-compatible providers wire chat requests" do
+    for {provider, provider_id, model_id, base_url} <- @openai_compatible_contracts do
+      model = compatible_model(provider_id, model_id)
+      result = provider.prepare_request(:chat, model, "Hello", temperature: 0.7)
 
-    defp compatible_model(unquote(provider_id), model_id) do
-      %LLMDB.Model{
-        id: model_id,
-        model: model_id,
-        provider_model_id: model_id,
-        provider: unquote(provider_id),
-        capabilities: %{chat: true, tools: %{enabled: true}},
-        extra: %{wire: %{protocol: "openai_chat"}}
-      }
+      assert match?({:ok, %Req.Request{}}, result), "#{provider_id}: #{inspect(result)}"
+      {:ok, request} = result
+      assert request.method == :post, "#{provider_id}: method"
+      assert request.url.path == "/chat/completions", "#{provider_id}: path"
+      assert request.options[:base_url] == base_url, "#{provider_id}: base_url"
+
+      override =
+        provider.prepare_request(:chat, model, "Hello", base_url: "https://proxy.example.com/v1")
+
+      assert match?({:ok, _}, override), "#{provider_id}: #{inspect(override)}"
+      {:ok, overridden} = override
+
+      assert overridden.options[:base_url] == "https://proxy.example.com/v1",
+             "#{provider_id}: base_url override"
     end
+  end
 
-    test "#{provider_id} wires OpenAI-compatible chat requests" do
-      model = compatible_model(@provider_id, @model_id)
-
-      assert {:ok, %Req.Request{} = request} =
-               @provider.prepare_request(:chat, model, "Hello", temperature: 0.7)
-
-      assert request.method == :post
-      assert request.url.path == "/chat/completions"
-      assert request.options[:base_url] == @base_url
-
-      assert {:ok, overridden} =
-               @provider.prepare_request(:chat, model, "Hello",
-                 base_url: "https://proxy.example.com/v1"
-               )
-
-      assert overridden.options[:base_url] == "https://proxy.example.com/v1"
-    end
-
-    test "#{provider_id} wires OpenAI-compatible authentication and pipeline steps" do
-      model = compatible_model(@provider_id, @model_id)
+  test "OpenAI-compatible providers wire authentication and pipeline steps" do
+    for {provider, provider_id, model_id, _base_url} <- @openai_compatible_contracts do
+      model = compatible_model(provider_id, model_id)
 
       request =
-        @provider.attach(Req.new(), model,
+        provider.attach(Req.new(), model,
           api_key: "contract-key",
           temperature: 0.5,
           max_tokens: 50
         )
 
-      assert request.headers["authorization"] == ["Bearer contract-key"]
-      assert request.options[:model] == model.model
-      assert request.options[:temperature] == 0.5
-      assert request.options[:max_tokens] == 50
-      assert :llm_encode_body in Keyword.keys(request.request_steps)
-      assert :llm_decode_response in Keyword.keys(request.response_steps)
-    end
+      assert request.headers["authorization"] == ["Bearer contract-key"],
+             "#{provider_id}: authorization header"
 
-    test "#{provider_id} wires OpenAI-compatible request and response codecs" do
-      model = compatible_model(@provider_id, @model_id)
+      assert request.options[:model] == model.model, "#{provider_id}: model"
+      assert request.options[:temperature] == 0.5, "#{provider_id}: temperature"
+      assert request.options[:max_tokens] == 50, "#{provider_id}: max_tokens"
+
+      assert :llm_encode_body in Keyword.keys(request.request_steps),
+             "#{provider_id}: request steps"
+
+      assert :llm_decode_response in Keyword.keys(request.response_steps),
+             "#{provider_id}: response steps"
+    end
+  end
+
+  test "OpenAI-compatible providers wire request and response codecs" do
+    for {provider, provider_id, model_id, _base_url} <- @openai_compatible_contracts do
+      model = compatible_model(provider_id, model_id)
 
       request = %Req.Request{
         options: [
@@ -236,22 +230,27 @@ defmodule ReqLLM.Providers.ContractTest do
         ]
       }
 
-      encoded = @provider.encode_body(request)
+      encoded = provider.encode_body(request)
       body = ReqLLM.Test.Helpers.json_body(encoded)
 
-      assert is_binary(IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(encoded)))
+      assert is_binary(IO.iodata_to_binary(ReqLLM.Test.Helpers.json_iodata(encoded))),
+             "#{provider_id}: encoded body"
+
       ReqLLM.ProviderCase.assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(encoded))
-      assert body["model"] == @model_id
-      assert [%{"role" => "system"}, %{"role" => "user"}] = body["messages"]
-      assert body["stream"] == false
-      assert body["temperature"] == 0.7
-      refute Map.has_key?(body, "tools")
+      assert body["model"] == model_id, "#{provider_id}: body model"
+
+      assert match?([%{"role" => "system"}, %{"role" => "user"}], body["messages"]),
+             "#{provider_id}: #{inspect(body["messages"])}"
+
+      assert body["stream"] == false, "#{provider_id}: body stream"
+      assert body["temperature"] == 0.7, "#{provider_id}: body temperature"
+      refute Map.has_key?(body, "tools"), "#{provider_id}: body tools"
 
       response = %Req.Response{
         status: 200,
         body:
           ReqLLM.ProviderCase.openai_format_json_fixture(
-            model: @model_id,
+            model: model_id,
             content: "contract response"
           )
       }
@@ -259,28 +258,33 @@ defmodule ReqLLM.Providers.ContractTest do
       request = %Req.Request{
         options: [
           context: ReqLLM.ProviderCase.context_fixture(),
-          model: @model_id,
+          model: model_id,
           operation: :chat
         ]
       }
 
-      {_request, decoded} = @provider.decode_response({request, response})
+      {_request, decoded} = provider.decode_response({request, response})
 
-      assert %ReqLLM.Response{} = response = decoded.body
-      assert is_binary(response.id)
-      assert response.model == @model_id
-      assert response.stream? == false
-      assert response.message.role == :assistant
-      assert response.finish_reason == :stop
-      assert ReqLLM.Response.text(response) == "contract response"
-      assert response.usage.input_tokens == 10
-      assert response.usage.output_tokens == 8
-      assert response.usage.total_tokens == 18
-      assert length(response.context.messages) == 3
+      assert match?(%ReqLLM.Response{}, decoded.body),
+             "#{provider_id}: #{inspect(decoded.body)}"
+
+      response = decoded.body
+      assert is_binary(response.id), "#{provider_id}: response id"
+      assert response.model == model_id, "#{provider_id}: response model"
+      assert response.stream? == false, "#{provider_id}: response stream?"
+      assert response.message.role == :assistant, "#{provider_id}: message role"
+      assert response.finish_reason == :stop, "#{provider_id}: finish_reason"
+      assert ReqLLM.Response.text(response) == "contract response", "#{provider_id}: text"
+      assert response.usage.input_tokens == 10, "#{provider_id}: input_tokens"
+      assert response.usage.output_tokens == 8, "#{provider_id}: output_tokens"
+      assert response.usage.total_tokens == 18, "#{provider_id}: total_tokens"
+      assert length(response.context.messages) == 3, "#{provider_id}: context messages"
     end
+  end
 
-    test "#{provider_id} encodes OpenAI-compatible tools and tool choice" do
-      model = compatible_model(@provider_id, @model_id)
+  test "OpenAI-compatible providers encode tools and tool choice" do
+    for {provider, provider_id, model_id, _base_url} <- @openai_compatible_contracts do
+      model = compatible_model(provider_id, model_id)
 
       tool =
         ReqLLM.Tool.new!(
@@ -299,26 +303,30 @@ defmodule ReqLLM.Providers.ContractTest do
         ]
       }
 
-      encoded = @provider.encode_body(request)
+      encoded = provider.encode_body(request)
       body = ReqLLM.Test.Helpers.json_body(encoded)
 
       ReqLLM.ProviderCase.assert_no_duplicate_json_keys(ReqLLM.Test.Helpers.json_iodata(encoded))
-      refute Map.has_key?(body, "tool_choice")
+      refute Map.has_key?(body, "tool_choice"), "#{provider_id}: unexpected tool_choice"
 
-      assert [
-               %{
-                 "type" => "function",
-                 "function" => %{
-                   "name" => "contract_tool",
-                   "description" => "A contract tool",
-                   "parameters" => %{
-                     "type" => "object",
-                     "properties" => %{"name" => %{"type" => "string"}},
-                     "required" => ["name"]
+      assert match?(
+               [
+                 %{
+                   "type" => "function",
+                   "function" => %{
+                     "name" => "contract_tool",
+                     "description" => "A contract tool",
+                     "parameters" => %{
+                       "type" => "object",
+                       "properties" => %{"name" => %{"type" => "string"}},
+                       "required" => ["name"]
+                     }
                    }
                  }
-               }
-             ] = body["tools"]
+               ],
+               body["tools"]
+             ),
+             "#{provider_id}: #{inspect(body["tools"])}"
 
       chosen_request = %{
         request
@@ -331,17 +339,20 @@ defmodule ReqLLM.Providers.ContractTest do
 
       chosen_body =
         chosen_request
-        |> @provider.encode_body()
+        |> provider.encode_body()
         |> ReqLLM.Test.Helpers.json_body()
 
       assert chosen_body["tool_choice"] == %{
                "type" => "function",
                "function" => %{"name" => "contract_tool"}
-             }
+             },
+             "#{provider_id}: tool_choice"
     end
+  end
 
-    test "#{provider_id} extracts OpenAI-compatible usage" do
-      model = compatible_model(@provider_id, @model_id)
+  test "OpenAI-compatible providers extract usage" do
+    for {provider, provider_id, model_id, _base_url} <- @openai_compatible_contracts do
+      model = compatible_model(provider_id, model_id)
 
       usage = %{
         "prompt_tokens" => 10,
@@ -349,16 +360,21 @@ defmodule ReqLLM.Providers.ContractTest do
         "total_tokens" => 30
       }
 
-      assert {:ok, extracted} = @provider.extract_usage(%{"usage" => usage}, model)
+      result = provider.extract_usage(%{"usage" => usage}, model)
+
+      assert match?({:ok, _}, result), "#{provider_id}: #{inspect(result)}"
+      {:ok, extracted} = result
 
       for {key, value} <- usage do
-        assert extracted[key] == value
+        assert extracted[key] == value, "#{provider_id}: usage #{key}"
       end
 
-      assert {:error, :no_usage_found} = @provider.extract_usage(%{"choices" => []}, model)
+      assert provider.extract_usage(%{"choices" => []}, model) == {:error, :no_usage_found},
+             "#{provider_id}: missing usage"
 
       for invalid <- ["invalid", nil, 123] do
-        assert {:error, :invalid_body} = @provider.extract_usage(invalid, model)
+        assert provider.extract_usage(invalid, model) == {:error, :invalid_body},
+               "#{provider_id}: invalid body #{inspect(invalid)}"
       end
     end
   end
@@ -462,6 +478,17 @@ defmodule ReqLLM.Providers.ContractTest do
 
       assert sufficient_limit_request.options[:max_tokens] == 1000
     end
+  end
+
+  defp compatible_model(provider_id, model_id) do
+    %LLMDB.Model{
+      id: model_id,
+      model: model_id,
+      provider_model_id: model_id,
+      provider: provider_id,
+      capabilities: %{chat: true, tools: %{enabled: true}},
+      extra: %{wire: %{protocol: "openai_chat"}}
+    }
   end
 
   defp private_for_model(nil), do: %{}

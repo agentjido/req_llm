@@ -221,17 +221,18 @@ defmodule ReqLLM.ImagesTest do
     end
 
     test "rejects OpenAI models outside the image families" do
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               Images.stream_image("openai:gpt-4o", "A red square")
+      for {model_spec, id} <- [
+            {"openai:gpt-4o", "gpt-4o"},
+            {%{provider: :openai, id: "dall-e-3"}, "dall-e-3"}
+          ] do
+        result = Images.stream_image(model_spec, "A red square")
 
-      assert message =~ "gpt-4o"
-    end
+        assert match?({:error, %ReqLLM.Error.Invalid.Parameter{}}, result),
+               "#{id}: #{inspect(result)}"
 
-    test "rejects DALL-E models" do
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               Images.stream_image(%{provider: :openai, id: "dall-e-3"}, "A red square")
-
-      assert message =~ "dall-e-3"
+        {:error, %{parameter: message}} = result
+        assert message =~ id, "#{id}: #{message}"
+      end
     end
 
     test "rejects edits and multi-image requests" do
@@ -290,19 +291,22 @@ defmodule ReqLLM.ImagesTest do
     end
   end
 
-  test "generate_image/3 rejects stream: true" do
-    assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-             Images.generate_image("openai:gpt-image-1.5", "A red square", stream: true)
+  test "generate_image/3 rejects streaming options" do
+    for {opts, expected} <- [
+          {[stream: true], ["stream_image/3"]},
+          {[partial_images: 2], ["partial_images", "stream_image/3"]}
+        ] do
+      result = Images.generate_image("openai:gpt-image-1.5", "A red square", opts)
 
-    assert message =~ "stream_image/3"
-  end
+      assert match?({:error, %ReqLLM.Error.Invalid.Parameter{}}, result),
+             "#{inspect(opts)}: #{inspect(result)}"
 
-  test "generate_image/3 rejects partial_images" do
-    assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-             Images.generate_image("openai:gpt-image-1.5", "A red square", partial_images: 2)
+      {:error, %{parameter: message}} = result
 
-    assert message =~ "partial_images"
-    assert message =~ "stream_image/3"
+      for substring <- expected do
+        assert message =~ substring, "#{inspect(opts)}: missing #{substring} in #{message}"
+      end
+    end
   end
 
   describe "stream_image!/3" do

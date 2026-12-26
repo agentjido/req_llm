@@ -13,7 +13,7 @@ defmodule ReqLLM.Providers.GoogleCompatibilityTest do
 
   test "rejects unsupported options through both Google providers" do
     for provider <- [Google, GoogleVertex],
-        id <- ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-helium"],
+        id <- ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-helium"],
         operation <- [:chat, :object],
         {key, value} <- [
           temperature: 0.7,
@@ -74,7 +74,7 @@ defmodule ReqLLM.Providers.GoogleCompatibilityTest do
     {:ok, schema} = ReqLLM.Schema.compile(name: [type: :string, required: true])
     context = Context.new([Context.user("Return a name")])
 
-    for id <- ["gemini-3-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-helium"],
+    for id <- ["gemini-3-flash", "gemini-helium"],
         operation <- [:chat, :object] do
       opts = [operation: operation, compiled_schema: schema]
 

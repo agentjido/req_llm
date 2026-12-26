@@ -8,22 +8,16 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
   alias ReqLLM.Providers.Azure
 
   describe "verbosity option" do
-    test "OpenAI models include verbosity when provided as atom" do
+    test "OpenAI models include verbosity when provided as atom or string" do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-      opts = [stream: false, provider_options: [verbosity: :low]]
 
-      body = Azure.OpenAI.format_request("gpt-4o", context, opts)
+      for {input, expected} <- [{:low, "low"}, {"high", "high"}] do
+        opts = [stream: false, provider_options: [verbosity: input]]
 
-      assert body[:verbosity] == "low"
-    end
+        body = Azure.OpenAI.format_request("gpt-4o", context, opts)
 
-    test "OpenAI models include verbosity when provided as string" do
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-      opts = [stream: false, provider_options: [verbosity: "high"]]
-
-      body = Azure.OpenAI.format_request("gpt-4o", context, opts)
-
-      assert body[:verbosity] == "high"
+        assert body[:verbosity] == expected, "verbosity #{inspect(input)}"
+      end
     end
 
     test "OpenAI models omit verbosity when not provided" do
@@ -159,22 +153,16 @@ defmodule ReqLLM.Providers.Azure.ProviderOpenAICompatibilityTest do
              ) == %{"model" => "gpt-5.4", "previous_response_id" => "resp_1"}
     end
 
-    test "Responses API models forward openai_parallel_tool_calls from provider_options" do
+    test "Responses API models forward parallel tool calls and its alias from provider_options" do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-      opts = [stream: false, provider_options: [openai_parallel_tool_calls: false]]
 
-      body = Azure.ResponsesAPI.format_request("gpt-5-codex", context, opts)
+      for {key, value} <- [openai_parallel_tool_calls: false, parallel_tool_calls: true] do
+        opts = [stream: false, provider_options: [{key, value}]]
 
-      assert body["parallel_tool_calls"] == false
-    end
+        body = Azure.ResponsesAPI.format_request("gpt-5-codex", context, opts)
 
-    test "Responses API models accept parallel_tool_calls alias in provider_options" do
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-      opts = [stream: false, provider_options: [parallel_tool_calls: true]]
-
-      body = Azure.ResponsesAPI.format_request("gpt-5-codex", context, opts)
-
-      assert body["parallel_tool_calls"] == true
+        assert body["parallel_tool_calls"] == value, "provider option #{key}: #{value}"
+      end
     end
 
     test "Responses API models omit parallel_tool_calls when not provided" do

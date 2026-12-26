@@ -38,31 +38,6 @@ defmodule ReqLLM.ToolCallIdCompatTest do
       assert tool_msg_2.tool_call_id == "calc_mul_1"
     end
 
-    test "keeps mapping stable across assistant tool calls and tool results" do
-      context =
-        %Context{
-          messages: [
-            %Message{
-              role: :assistant,
-              content: [],
-              tool_calls: [ToolCall.new("functions.add:0", "add", ~s({"a":1,"b":2}))]
-            },
-            %Message{role: :tool, tool_call_id: "functions.add:0", content: "3"}
-          ]
-        }
-
-      updated =
-        ToolCallIdCompat.apply_context_with_policy(context, %{mode: :sanitize},
-          tool_call_id_compat: :auto
-        )
-
-      [assistant_msg, tool_msg] = updated.messages
-      [tool_call] = assistant_msg.tool_calls
-
-      assert tool_call.id == "functions_add_0"
-      assert tool_msg.tool_call_id == tool_call.id
-    end
-
     test "avoids collisions when multiple IDs sanitize to the same value" do
       context =
         %Context{

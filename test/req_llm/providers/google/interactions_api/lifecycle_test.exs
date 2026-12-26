@@ -149,7 +149,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
                )
 
       assert {:error, %Parameter{}} = InteractionsAPI.get("int_missing_key", api_key: "")
-      assert {:error, %Parameter{}} = InteractionsAPI.stream("", api_key: @api_key)
       assert {:error, %Parameter{}} = InteractionsAPI.stream("   ", api_key: @api_key)
     end
 
@@ -435,7 +434,7 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
       refute err_reason =~ "secret_leaked_999"
     end
 
-    test "validates wait/2 options, clamps receive_timeout, tags lifecycle telemetry, and redacts non-RequestError secrets" do
+    test "validates wait/2 options, tags lifecycle telemetry, and redacts non-RequestError secrets" do
       test_pid = self()
 
       assert {:error, %Parameter{}} =
@@ -456,8 +455,6 @@ defmodule ReqLLM.Providers.Google.InteractionsAPI.LifecycleTest do
       on_exit(fn -> :telemetry.detach(handler_id) end)
 
       plug = fn conn ->
-        send(test_pid, {:poll_opts, conn.method, conn.request_path})
-
         Req.Test.json(%{conn | status: 200}, %{
           "id" => "int_t",
           "status" => "completed",

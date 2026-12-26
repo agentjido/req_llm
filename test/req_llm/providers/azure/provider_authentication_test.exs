@@ -175,7 +175,7 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
       assert header_map["api-key"] == "sk-test_key+with/special=chars"
     end
 
-    test "trims whitespace from api_key" do
+    test "passes a non-Bearer api_key through unchanged" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
 
       {:ok, request} =
@@ -188,67 +188,63 @@ defmodule ReqLLM.Providers.Azure.ProviderAuthenticationTest do
         )
 
       api_key_header = get_header(request.headers, "api-key")
-      assert api_key_header == "test-api-key" or api_key_header == "  test-api-key  "
+      assert api_key_header == "  test-api-key  "
     end
 
     test "rejects empty Bearer token" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
 
-      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/Bearer token cannot be empty/, fn ->
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          api_key: "Bearer ",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-      end
-    end
+      for api_key <- [
+            "Bearer ",
+            "Bearer    "
+          ] do
+        result =
+          try do
+            Azure.prepare_request(
+              :chat,
+              model,
+              "Hello",
+              api_key: api_key,
+              base_url: "https://my-resource.openai.azure.com/openai"
+            )
+          rescue
+            error in ReqLLM.Error.Invalid.Parameter -> error
+          end
 
-    test "rejects Bearer token with only whitespace" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
+        assert is_struct(result, ReqLLM.Error.Invalid.Parameter),
+               "expected a parameter error for #{inspect(api_key)}, got: #{inspect(result)}"
 
-      assert_raise ReqLLM.Error.Invalid.Parameter, ~r/Bearer token cannot be empty/, fn ->
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          api_key: "Bearer    ",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
+        assert Exception.message(result) =~ ~r/Bearer token cannot be empty/,
+               "unexpected error message for #{inspect(api_key)}"
       end
     end
 
     test "rejects Bearer token with newline characters (header injection protection)" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
 
-      assert_raise ReqLLM.Error.Invalid.Parameter,
-                   ~r/Bearer token contains invalid characters/,
-                   fn ->
-                     Azure.prepare_request(
-                       :chat,
-                       model,
-                       "Hello",
-                       api_key: "Bearer token\nX-Injected-Header: malicious",
-                       base_url: "https://my-resource.openai.azure.com/openai"
-                     )
-                   end
-    end
+      for api_key <- [
+            "Bearer token\nX-Injected-Header: malicious",
+            "Bearer token\r\nX-Injected-Header: malicious"
+          ] do
+        result =
+          try do
+            Azure.prepare_request(
+              :chat,
+              model,
+              "Hello",
+              api_key: api_key,
+              base_url: "https://my-resource.openai.azure.com/openai"
+            )
+          rescue
+            error in ReqLLM.Error.Invalid.Parameter -> error
+          end
 
-    test "rejects Bearer token with carriage return characters" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
+        assert is_struct(result, ReqLLM.Error.Invalid.Parameter),
+               "expected a parameter error for #{inspect(api_key)}, got: #{inspect(result)}"
 
-      assert_raise ReqLLM.Error.Invalid.Parameter,
-                   ~r/Bearer token contains invalid characters/,
-                   fn ->
-                     Azure.prepare_request(
-                       :chat,
-                       model,
-                       "Hello",
-                       api_key: "Bearer token\r\nX-Injected-Header: malicious",
-                       base_url: "https://my-resource.openai.azure.com/openai"
-                     )
-                   end
+        assert Exception.message(result) =~ ~r/Bearer token contains invalid characters/,
+               "unexpected error message for #{inspect(api_key)}"
+      end
     end
 
     test "trims whitespace from Bearer token value" do

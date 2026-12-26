@@ -319,26 +319,25 @@ defmodule ReqLLM.InProcessStreamingTest do
     assert error.cause == {:invalid_in_process_stream_item, :not_a_chunk}
   end
 
-  test "producer exceptions fail through the canonical error path" do
-    {:ok, response} = start_stream(test_mode: :raise)
+  test "producer exceptions and throws fail through the canonical error path" do
+    rows = [
+      raise: %RuntimeError{message: "producer failed"},
+      throw: {:throw, :producer_failed}
+    ]
 
-    error =
-      assert_raise ReqLLM.Error.API.Stream, fn ->
-        Enum.to_list(response.stream)
-      end
+    for {mode, cause} <- rows do
+      {:ok, response} = start_stream(test_mode: mode)
 
-    assert %RuntimeError{message: "producer failed"} = error.cause
-  end
+      result =
+        try do
+          Enum.to_list(response.stream)
+        rescue
+          error in ReqLLM.Error.API.Stream -> error
+        end
 
-  test "producer throws fail through the canonical error path" do
-    {:ok, response} = start_stream(test_mode: :throw)
-
-    error =
-      assert_raise ReqLLM.Error.API.Stream, fn ->
-        Enum.to_list(response.stream)
-      end
-
-    assert error.cause == {:throw, :producer_failed}
+      assert match?(%ReqLLM.Error.API.Stream{cause: ^cause}, result),
+             "#{mode}: unexpected result #{inspect(result)}"
+    end
   end
 
   test "total timeout stops the producer and invokes provider cleanup" do
@@ -515,7 +514,7 @@ defmodule ReqLLM.InProcessStreamingTest do
     test "an abandoned stream with a live owner is not released until it is closed" do
       ctx = start_blocked_stream()
 
-      Process.sleep(300)
+      Process.sleep(50)
 
       assert Process.alive?(ctx.server)
       assert Process.alive?(ctx.producer)

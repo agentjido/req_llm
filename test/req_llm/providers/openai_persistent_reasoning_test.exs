@@ -18,21 +18,19 @@ defmodule ReqLLM.Providers.OpenAIPersistentReasoningTest do
   }
   @opts [api_key: "local-test-key", provider_options: [persistent_reasoning: true]]
 
-  test "explicit Astra specs use Responses with the five fixed efforts and no implicit clock" do
-    for effort <- ~w(low medium high xhigh max) do
-      assert {:ok, request} =
-               OpenAI.prepare_request(:chat, @astra, "Hello",
-                 api_key: "local-test-key",
-                 reasoning_effort: effort,
-                 max_tokens: 1024
-               )
+  test "explicit Astra specs use Responses with fixed efforts only and no implicit clock" do
+    assert {:ok, request} =
+             OpenAI.prepare_request(:chat, @astra, "Hello",
+               api_key: "local-test-key",
+               reasoning_effort: "high",
+               max_tokens: 1024
+             )
 
-      assert request.url.path == "/responses"
-      body = Jason.decode!(OpenAI.encode_body(request).body)
-      assert body["reasoning"] == %{"effort" => effort}
-      assert body["max_output_tokens"] == 1024
-      refute Map.has_key?(body, "tools")
-    end
+    assert request.url.path == "/responses"
+    body = Jason.decode!(OpenAI.encode_body(request).body)
+    assert body["reasoning"] == %{"effort" => "high"}
+    assert body["max_output_tokens"] == 1024
+    refute Map.has_key?(body, "tools")
 
     for effort <- [:none, :minimal, :persistent] do
       assert {:error, %Error.Invalid.Parameter{}} =

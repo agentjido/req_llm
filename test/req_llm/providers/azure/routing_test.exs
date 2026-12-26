@@ -7,7 +7,6 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
   - Model family validation
   - Cross-family model switching
   - Deployment name variations
-  - Deployment name edge cases
   """
 
   use ExUnit.Case, async: true
@@ -224,77 +223,9 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
 
       assert Exception.message(error) =~ "@model_families in ReqLLM.Providers.Azure.ModelFamily"
     end
-
-    test "recognizes gpt family" do
-      model = traditional_openai_model()
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-
-      url = URI.to_string(request.url)
-      assert url =~ "/chat/completions"
-    end
-
-    test "recognizes text-embedding family" do
-      model = ReqLLM.Test.AzureModelHelpers.embedding_model("text-embedding-3-small")
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :embedding,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-
-      url = URI.to_string(request.url)
-      assert url =~ "/embeddings"
-    end
-
-    test "provider_model_id takes precedence over id for model family routing" do
-      model = %LLMDB.Model{
-        id: "my-custom-alias",
-        provider: :azure,
-        provider_model_id: "gpt-4o",
-        capabilities: %{chat: true},
-        extra: %{}
-      }
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-
-      url = URI.to_string(request.url)
-      assert url =~ "/chat/completions"
-    end
   end
 
   describe "cross-family model switching" do
-    test "routes OpenAI models to chat/completions endpoint" do
-      model = ReqLLM.Test.AzureModelHelpers.chat_model("gpt-4o")
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "gpt-deployment"
-        )
-
-      url = URI.to_string(request.url)
-      assert url =~ "/chat/completions"
-      refute url =~ "/messages"
-    end
-
     test "applies correct formatter for OpenAI models (no model field, string keys)" do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
       body = Azure.OpenAI.format_request("gpt-4o", context, stream: false)
@@ -381,37 +312,31 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
   end
 
   describe "deployment name variations" do
-    test "uses explicit deployment option over model ID" do
-      model = ReqLLM.Test.AzureModelHelpers.chat_model("gpt-4o")
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "my-custom-deployment"
-        )
-
-      url = URI.to_string(request.url)
-      assert url =~ "/deployments/my-custom-deployment/"
-      refute url =~ "/deployments/gpt-4o/"
-    end
-
     test "handles deployment names with special characters" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("gpt-4o")
 
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "gpt-4o-prod-v2"
-        )
+      deployments = [
+        "gpt-4o-prod-v2",
+        "my-gpt-4o-deployment",
+        "my_gpt_4o_deployment",
+        "gpt4o-v2-20240101"
+      ]
 
-      url = URI.to_string(request.url)
-      assert url =~ "/deployments/gpt-4o-prod-v2/"
+      for deployment <- deployments do
+        {:ok, request} =
+          Azure.prepare_request(
+            :chat,
+            model,
+            "Hello",
+            base_url: "https://my-resource.openai.azure.com/openai",
+            deployment: deployment
+          )
+
+        url = URI.to_string(request.url)
+
+        assert url =~ "/deployments/#{deployment}/",
+               "deployment #{inspect(deployment)} produced URL #{url}"
+      end
     end
 
     test "falls back to model ID when deployment not specified" do
@@ -451,26 +376,36 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
     end
 
     test "provider_model_id IS used for model family routing" do
-      model = %LLMDB.Model{
-        id: "my-claude-alias",
-        provider: :azure,
-        capabilities: %{chat: true},
-        provider_model_id: "claude-3-5-sonnet-20241022"
-      }
+      rows = [
+        {"my-claude-alias", "claude-3-5-sonnet-20241022", "/messages", "/chat/completions"},
+        {"my-custom-alias", "gpt-4o", "/chat/completions", "/messages"}
+      ]
 
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          api_key: "test-key",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "claude-deployment"
-        )
+      for {id, provider_model_id, expected_path, refuted_path} <- rows do
+        model = %LLMDB.Model{
+          id: id,
+          provider: :azure,
+          capabilities: %{chat: true},
+          provider_model_id: provider_model_id,
+          extra: %{}
+        }
 
-      url = URI.to_string(request.url)
-      assert url =~ "/messages"
-      refute url =~ "/chat/completions"
+        {:ok, request} =
+          Azure.prepare_request(
+            :chat,
+            model,
+            "Hello",
+            api_key: "test-key",
+            base_url: "https://my-resource.openai.azure.com/openai",
+            deployment: "my-deployment"
+          )
+
+        url = URI.to_string(request.url)
+        row = "#{id} (#{provider_model_id}) produced URL #{url}"
+
+        assert url =~ expected_path, row
+        refute url =~ refuted_path, row
+      end
     end
 
     test "deployment precedence: explicit option > model.id" do
@@ -494,71 +429,6 @@ defmodule ReqLLM.Providers.Azure.RoutingTest do
       assert url =~ "/deployments/production-gpt4/"
       refute url =~ "/deployments/gpt-4o/"
       refute url =~ "/deployments/gpt-4o-2024-08-06/"
-    end
-  end
-
-  describe "deployment name edge cases" do
-    test "accepts deployment with hyphens" do
-      model = traditional_openai_model()
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "my-gpt-4o-deployment"
-        )
-
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/my-gpt-4o-deployment/"
-    end
-
-    test "accepts deployment with underscores" do
-      model = traditional_openai_model()
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "my_gpt_4o_deployment"
-        )
-
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/my_gpt_4o_deployment/"
-    end
-
-    test "accepts deployment with numbers" do
-      model = traditional_openai_model()
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "gpt4o-v2-20240101"
-        )
-
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/gpt4o-v2-20240101/"
-    end
-
-    test "uses model.id as default deployment" do
-      model = traditional_openai_model()
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai"
-        )
-
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "/deployments/gpt-4o/"
     end
   end
 

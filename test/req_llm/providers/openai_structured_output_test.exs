@@ -5,41 +5,31 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
   alias ReqLLM.Tool
 
   describe "openai_json_schema_strict option" do
-    test "openai_json_schema_strict defaults to true" do
+    test "openai_json_schema_strict defaults to true and can be set to false" do
       model = chat_completions_model()
 
       schema = [name: [type: :string, required: true]]
       {:ok, compiled_schema} = ReqLLM.Schema.compile(schema)
 
-      {:ok, request} =
-        ReqLLM.Providers.OpenAI.prepare_request(
-          :object,
-          model,
-          "test",
-          compiled_schema: compiled_schema
-        )
+      cases = [
+        {[], true},
+        {[provider_options: [openai_json_schema_strict: false]], false}
+      ]
 
-      response_format = get_in(request.options, [:provider_options, :response_format])
-      assert response_format[:json_schema][:strict] == true
-    end
+      for {extra_opts, expected} <- cases do
+        {:ok, request} =
+          ReqLLM.Providers.OpenAI.prepare_request(
+            :object,
+            model,
+            "test",
+            [compiled_schema: compiled_schema] ++ extra_opts
+          )
 
-    test "openai_json_schema_strict can be set to false" do
-      model = chat_completions_model()
+        response_format = get_in(request.options, [:provider_options, :response_format])
 
-      schema = [name: [type: :string, required: true]]
-      {:ok, compiled_schema} = ReqLLM.Schema.compile(schema)
-
-      {:ok, request} =
-        ReqLLM.Providers.OpenAI.prepare_request(
-          :object,
-          model,
-          "test",
-          compiled_schema: compiled_schema,
-          provider_options: [openai_json_schema_strict: false]
-        )
-
-      response_format = get_in(request.options, [:provider_options, :response_format])
-      assert response_format[:json_schema][:strict] == false
+        assert response_format[:json_schema][:strict] == expected,
+               "options #{inspect(extra_opts)}"
+      end
     end
 
     test "openai_json_schema_strict: false does not enforce strict schema requirements" do
@@ -159,21 +149,6 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       refute Map.has_key?(schema["function"], "strict")
     end
-
-    test "tool with strict: true includes strict in OpenAI format" do
-      tool =
-        Tool.new!(
-          name: "test_tool",
-          description: "Test tool",
-          parameter_schema: [location: [type: :string, required: true]],
-          callback: fn _ -> {:ok, %{}} end
-        )
-
-      tool = %{tool | strict: true}
-      schema = ReqLLM.Schema.to_openai_format(tool)
-
-      assert schema["function"]["strict"] == true
-    end
   end
 
   describe "capability detection" do
@@ -289,18 +264,6 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       assert mode == :tool_strict
     end
-
-    test "explicit :tool_strict mode on json_schema-capable model" do
-      model = chat_completions_model()
-
-      opts = [
-        provider_options: [openai_structured_output_mode: :tool_strict]
-      ]
-
-      mode = OpenAI.determine_output_mode(model, opts)
-
-      assert mode == :tool_strict
-    end
   end
 
   defp chat_completions_model do
@@ -313,8 +276,8 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
   end
 
   describe "map-based parameter schemas (JSON Schema pass-through)" do
-    test "tool with map parameter_schema serializes to OpenAI format correctly" do
-      json_schema = %{
+    test "tool with map parameter_schema serializes to OpenAI format with and without strict" do
+      weather_schema = %{
         "type" => "object",
         "properties" => %{
           "location" => %{"type" => "string", "description" => "City name"},
@@ -324,26 +287,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
         "additionalProperties" => false
       }
 
-      tool =
-        Tool.new!(
-          name: "get_weather",
-          description: "Get weather information",
-          parameter_schema: json_schema,
-          callback: fn _ -> {:ok, %{}} end
-        )
-
-      schema = ReqLLM.Schema.to_openai_format(tool)
-
-      # Verify the tool format is correct
-      assert schema["type"] == "function"
-      assert schema["function"]["name"] == "get_weather"
-      assert schema["function"]["description"] == "Get weather information"
-      # The JSON schema should pass through unchanged
-      assert schema["function"]["parameters"] == json_schema
-    end
-
-    test "tool with map parameter_schema and strict mode serializes correctly" do
-      json_schema = %{
+      search_schema = %{
         "type" => "object",
         "properties" => %{
           "query" => %{"type" => "string"}
@@ -352,21 +296,30 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
         "additionalProperties" => false
       }
 
-      tool =
-        Tool.new!(
-          name: "search",
-          description: "Search for items",
-          parameter_schema: json_schema,
-          strict: true,
-          callback: fn _ -> {:ok, %{}} end
-        )
+      cases = [
+        {"get_weather", "Get weather information", weather_schema, [], :error},
+        {"search", "Search for items", search_schema, [strict: true], {:ok, true}}
+      ]
 
-      schema = ReqLLM.Schema.to_openai_format(tool)
+      for {name, description, json_schema, extra_opts, expected_strict} <- cases do
+        tool =
+          Tool.new!(
+            [
+              name: name,
+              description: description,
+              parameter_schema: json_schema,
+              callback: fn _ -> {:ok, %{}} end
+            ] ++ extra_opts
+          )
 
-      # Verify strict mode is included
-      assert schema["function"]["strict"] == true
-      # Verify JSON schema passes through
-      assert schema["function"]["parameters"] == json_schema
+        schema = ReqLLM.Schema.to_openai_format(tool)
+
+        assert schema["type"] == "function", "tool #{name}"
+        assert schema["function"]["name"] == name, "tool #{name}"
+        assert schema["function"]["description"] == description, "tool #{name}"
+        assert schema["function"]["parameters"] == json_schema, "tool #{name}"
+        assert Map.fetch(schema["function"], "strict") == expected_strict, "tool #{name}"
+      end
     end
 
     test "tool with complex JSON Schema features passes through correctly" do
@@ -409,14 +362,7 @@ defmodule ReqLLM.Providers.OpenAI.StructuredOutputTest do
 
       schema = ReqLLM.Schema.to_openai_format(tool)
 
-      # Complex schema should pass through unchanged
       assert schema["function"]["parameters"] == complex_schema
-      # Verify complex features are preserved
-      assert schema["function"]["parameters"]["properties"]["filter"]["oneOf"]
-      assert schema["function"]["parameters"]["properties"]["timestamp"]["format"] == "date-time"
-
-      assert schema["function"]["parameters"]["properties"]["metadata"]["additionalProperties"] ==
-               true
     end
 
     test "map-based schema works with provider prepare_request pipeline" do

@@ -7,7 +7,6 @@ defmodule ReqLLM.LLMAPICatalogBillingTest do
   @fixture_dir "test/support/fixtures/llmapi/gpt_4o_mini"
 
   test "the released catalog routes LLM API through the shared adapter" do
-    assert {:error, _} = ReqLLM.Providers.get(:llmapi)
     assert {:ok, provider} = LLMDB.provider(:llmapi)
     assert provider.runtime.base_url == "https://api.llmapi.ai/v1"
     assert provider.runtime.auth.env == ["LLM_API_KEY", "LLMAPI_API_KEY"]

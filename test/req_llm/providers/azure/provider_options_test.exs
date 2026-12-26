@@ -79,10 +79,6 @@ defmodule ReqLLM.Providers.Azure.ProviderOptionsTest do
   end
 
   describe "translate_options/3" do
-    test "provider implements translate_options/3" do
-      assert function_exported?(Azure, :translate_options, 3)
-    end
-
     test "delegates to OpenAI for GPT models" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
 
@@ -93,40 +89,22 @@ defmodule ReqLLM.Providers.Azure.ProviderOptionsTest do
       assert warnings == []
     end
 
-    test "delegates to OpenAI for o1 reasoning models - translates max_tokens" do
-      {:ok, model} = ReqLLM.model("azure:o1")
+    test "delegates to OpenAI for o1, o3 and o4 reasoning models - translates max_tokens" do
+      for {spec, max_tokens, temperature} <- [
+            {"azure:o1", 1000, 0.7},
+            {"azure:o3-mini", 2000, 1.0},
+            {"azure:o4-mini", 3000, 0.8}
+          ] do
+        {:ok, model} = ReqLLM.model(spec)
 
-      opts = [max_tokens: 1000, temperature: 0.7]
-      {translated_opts, warnings} = Azure.translate_options(:chat, model, opts)
+        opts = [max_tokens: max_tokens, temperature: temperature]
+        {translated_opts, warnings} = Azure.translate_options(:chat, model, opts)
 
-      assert translated_opts[:max_completion_tokens] == 1000
-      refute Keyword.has_key?(translated_opts, :max_tokens)
-      refute Keyword.has_key?(translated_opts, :temperature)
-      assert length(warnings) == 2
-    end
-
-    test "delegates to OpenAI for o3 reasoning models - translates max_tokens" do
-      {:ok, model} = ReqLLM.model("azure:o3-mini")
-
-      opts = [max_tokens: 2000, temperature: 1.0]
-      {translated_opts, warnings} = Azure.translate_options(:chat, model, opts)
-
-      assert translated_opts[:max_completion_tokens] == 2000
-      refute Keyword.has_key?(translated_opts, :max_tokens)
-      refute Keyword.has_key?(translated_opts, :temperature)
-      assert length(warnings) == 2
-    end
-
-    test "delegates to OpenAI for o4 reasoning models - translates max_tokens" do
-      {:ok, model} = ReqLLM.model("azure:o4-mini")
-
-      opts = [max_tokens: 3000, temperature: 0.8]
-      {translated_opts, warnings} = Azure.translate_options(:chat, model, opts)
-
-      assert translated_opts[:max_completion_tokens] == 3000
-      refute Keyword.has_key?(translated_opts, :max_tokens)
-      refute Keyword.has_key?(translated_opts, :temperature)
-      assert length(warnings) == 2
+        assert translated_opts[:max_completion_tokens] == max_tokens, spec
+        refute Keyword.has_key?(translated_opts, :max_tokens), spec
+        refute Keyword.has_key?(translated_opts, :temperature), spec
+        assert length(warnings) == 2, spec
+      end
     end
 
     test "passes through options unchanged for non-chat operations" do
@@ -210,34 +188,24 @@ defmodule ReqLLM.Providers.Azure.ProviderOptionsTest do
       assert request.options[:receive_timeout] == 90_000
     end
 
-    test "uses extended timeout for DeepSeek models" do
-      {:ok, model} = ReqLLM.model(%{provider: :azure, id: "deepseek-r1"})
+    test "uses extended timeout for DeepSeek and mai-ds models" do
+      for {spec, deployment} <- [
+            {%{provider: :azure, id: "deepseek-r1"}, "deepseek-r1"},
+            {"azure:mai-ds-r1", "mai-ds-r1"}
+          ] do
+        {:ok, model} = ReqLLM.model(spec)
 
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.services.ai.azure.com/models",
-          deployment: "deepseek-r1"
-        )
+        {:ok, request} =
+          Azure.prepare_request(
+            :chat,
+            model,
+            "Hello",
+            base_url: "https://my-resource.services.ai.azure.com/models",
+            deployment: deployment
+          )
 
-      assert request.options[:receive_timeout] == 120_000
-    end
-
-    test "uses extended timeout for mai-ds models" do
-      {:ok, model} = ReqLLM.model("azure:mai-ds-r1")
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.services.ai.azure.com/models",
-          deployment: "mai-ds-r1"
-        )
-
-      assert request.options[:receive_timeout] == 120_000
+        assert request.options[:receive_timeout] == 120_000, deployment
+      end
     end
 
     test "custom timeout overrides default for DeepSeek models" do

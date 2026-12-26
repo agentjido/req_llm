@@ -50,7 +50,7 @@ defmodule ReqLLM.Providers.AnthropicPromptCacheTest do
   end
 
   describe "tool cache_control injection" do
-    test "injects cache_control into tools with default TTL" do
+    test "injects cache_control into tools with default and 1h TTL" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
@@ -64,49 +64,29 @@ defmodule ReqLLM.Providers.AnthropicPromptCacheTest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          tools: [tool],
-          anthropic_prompt_cache: true
-        )
+      rows = [
+        {"default TTL", [], %{"type" => "ephemeral"}},
+        {"1h TTL", [anthropic_prompt_cache_ttl: "1h"], %{"type" => "ephemeral", "ttl" => "1h"}}
+      ]
 
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      for {row, ttl_opts, expected} <- rows do
+        {:ok, request} =
+          Anthropic.prepare_request(
+            :chat,
+            model,
+            context,
+            [tools: [tool], anthropic_prompt_cache: true] ++ ttl_opts
+          )
 
-      assert is_list(decoded["tools"])
-      assert length(decoded["tools"]) == 1
+        updated_request = Anthropic.encode_body(request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      [encoded_tool] = decoded["tools"]
-      assert encoded_tool["cache_control"] == %{"type" => "ephemeral"}
-    end
+        assert is_list(decoded["tools"]), row
+        assert length(decoded["tools"]) == 1, row
 
-    test "injects cache_control into tools with 1h TTL" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-      context = context_fixture()
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "test_tool",
-          description: "A test tool",
-          parameter_schema: [
-            param: [type: :string, required: true, doc: "Test parameter"]
-          ],
-          callback: fn _ -> {:ok, "result"} end
-        )
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          tools: [tool],
-          anthropic_prompt_cache: true,
-          anthropic_prompt_cache_ttl: "1h"
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert is_list(decoded["tools"])
-      [encoded_tool] = decoded["tools"]
-      assert encoded_tool["cache_control"] == %{"type" => "ephemeral", "ttl" => "1h"}
+        [encoded_tool] = decoded["tools"]
+        assert encoded_tool["cache_control"] == expected, row
+      end
     end
 
     test "only injects cache_control into last tool with multiple tools" do
@@ -359,35 +339,6 @@ defmodule ReqLLM.Providers.AnthropicPromptCacheTest do
       [encoded_tool] = decoded["tools"]
       assert encoded_tool["cache_control"] == %{"type" => "ephemeral", "ttl" => "2h"}
     end
-
-    test "respects existing cache_control on tools" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      context = context_fixture()
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "test_tool",
-          description: "A test tool",
-          parameter_schema: [
-            param: [type: :string, required: true, doc: "Test parameter"]
-          ],
-          callback: fn _ -> {:ok, "result"} end
-        )
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          tools: [tool],
-          anthropic_prompt_cache: true
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert is_list(decoded["tools"])
-      [encoded_tool] = decoded["tools"]
-      assert encoded_tool["cache_control"] == %{"type" => "ephemeral"}
-    end
   end
 
   describe "message cache_control injection" do
@@ -477,58 +428,44 @@ defmodule ReqLLM.Providers.AnthropicPromptCacheTest do
       assert content_block["cache_control"] == %{"type" => "ephemeral", "ttl" => "1h"}
     end
 
-    test "does not add message cache_control when anthropic_cache_messages is false" do
+    test "does not add message cache_control when either caching flag is false" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
       context = context_fixture()
 
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: false
-        )
+      rows = [
+        {"anthropic_cache_messages false",
+         [anthropic_prompt_cache: true, anthropic_cache_messages: false]},
+        {"anthropic_prompt_cache false",
+         [anthropic_prompt_cache: false, anthropic_cache_messages: true]}
+      ]
 
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      for {row, opts} <- rows do
+        {:ok, request} = Anthropic.prepare_request(:chat, model, context, opts)
 
-      last_msg = List.last(decoded["messages"])
-      refute has_cache_control?(last_msg)
-    end
+        updated_request = Anthropic.encode_body(request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-    test "does not add message cache_control when anthropic_prompt_cache is false" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-      context = context_fixture()
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: false,
-          anthropic_cache_messages: true
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      last_msg = List.last(decoded["messages"])
-      refute has_cache_control?(last_msg)
+        last_msg = List.last(decoded["messages"])
+        refute has_cache_control?(last_msg), row
+      end
     end
 
     test "handles empty messages gracefully" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      # Context with only system message (no user/assistant messages)
       context = Context.new([Context.system("You are helpful.")])
 
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: true
-        )
+      for setting <- [true, 0] do
+        {:ok, request} =
+          Anthropic.prepare_request(:chat, model, context,
+            anthropic_prompt_cache: true,
+            anthropic_cache_messages: setting
+          )
 
-      # Should not crash
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        updated_request = Anthropic.encode_body(request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      # Should have empty messages array
-      assert decoded["messages"] == []
+        assert decoded["messages"] == [], "anthropic_cache_messages: #{inspect(setting)}"
+      end
     end
 
     test "caches messages alongside system and tools" do
@@ -570,37 +507,36 @@ defmodule ReqLLM.Providers.AnthropicPromptCacheTest do
     end
 
     test "respects existing cache_control on message content blocks" do
-      # Build body directly to test the caching function with pre-existing cache_control
-      body = %{
-        messages: [
-          %{
-            role: "user",
-            content: [
-              %{type: "text", text: "First part"},
-              %{type: "text", text: "Second part", cache_control: %{type: "ephemeral", ttl: "2h"}}
-            ]
-          }
-        ]
-      }
+      cached_content = [
+        %{type: "text", text: "First part"},
+        %{type: "text", text: "Second part", cache_control: %{type: "ephemeral", ttl: "2h"}}
+      ]
 
-      opts = [anthropic_prompt_cache: true, anthropic_cache_messages: true]
+      rows = [
+        {"anthropic_cache_messages true", [%{role: "user", content: cached_content}], true},
+        {"anthropic_cache_messages offset 1",
+         [
+           %{role: "user", content: [%{type: "text", text: "msg1"}]},
+           %{role: "assistant", content: cached_content}
+         ], 1}
+      ]
 
-      # Use the internal function directly
-      result = Anthropic.maybe_apply_prompt_caching(body, opts)
+      for {row, messages, setting} <- rows do
+        opts = [anthropic_prompt_cache: true, anthropic_cache_messages: setting]
+        result = Anthropic.maybe_apply_prompt_caching(%{messages: messages}, opts)
 
-      [msg] = result[:messages]
-      [first_block, last_block] = msg[:content]
+        assert length(result[:messages]) == length(messages), row
 
-      # First block should not have cache_control
-      refute Map.has_key?(first_block, :cache_control)
+        [first_block, last_block] = List.last(result[:messages])[:content]
 
-      # Last block should preserve existing cache_control (not overwritten)
-      assert last_block[:cache_control] == %{type: "ephemeral", ttl: "2h"}
+        refute Map.has_key?(first_block, :cache_control), row
+        assert last_block[:cache_control] == %{type: "ephemeral", ttl: "2h"}, row
+      end
     end
   end
 
   describe "message cache_control with offset" do
-    test "negative offset -1 caches last message" do
+    test "positive and negative offsets cache exactly the targeted message" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       context =
@@ -611,176 +547,53 @@ defmodule ReqLLM.Providers.AnthropicPromptCacheTest do
           Context.user("Second question")
         ])
 
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: -1
-        )
+      for {offset, cached_index} <- [{-1, 2}, {-2, 1}, {0, 0}, {1, 1}] do
+        {:ok, request} =
+          Anthropic.prepare_request(:chat, model, context,
+            anthropic_prompt_cache: true,
+            anthropic_cache_messages: offset
+          )
 
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        updated_request = Anthropic.encode_body(request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      messages = decoded["messages"]
-      assert length(messages) == 3
-
-      # -1 = last message (standard negative indexing)
-      [first_msg, second_msg, third_msg] = messages
-
-      refute has_cache_control?(first_msg)
-      refute has_cache_control?(second_msg)
-      assert has_cache_control?(third_msg)
-    end
-
-    test "negative offset -2 caches second-to-last message" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      context =
-        Context.new([
-          Context.system("You are helpful."),
-          Context.user("First question"),
-          Context.assistant("First answer"),
-          Context.user("Second question")
-        ])
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: -2
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      messages = decoded["messages"]
-      [first_msg, second_msg, third_msg] = messages
-
-      # -2 = second-to-last = assistant message (index 1)
-      refute has_cache_control?(first_msg)
-      assert has_cache_control?(second_msg)
-      refute has_cache_control?(third_msg)
-    end
-
-    test "offset 0 caches first message" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      context =
-        Context.new([
-          Context.system("You are helpful."),
-          Context.user("First question"),
-          Context.assistant("First answer"),
-          Context.user("Second question")
-        ])
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: 0
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      messages = decoded["messages"]
-      [first_msg, second_msg, third_msg] = messages
-
-      # 0 = first message
-      assert has_cache_control?(first_msg)
-      refute has_cache_control?(second_msg)
-      refute has_cache_control?(third_msg)
-    end
-
-    test "offset 1 caches second message" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      context =
-        Context.new([
-          Context.system("You are helpful."),
-          Context.user("First question"),
-          Context.assistant("First answer"),
-          Context.user("Second question")
-        ])
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: 1
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      messages = decoded["messages"]
-      [first_msg, second_msg, third_msg] = messages
-
-      # 1 = second message (assistant)
-      refute has_cache_control?(first_msg)
-      assert has_cache_control?(second_msg)
-      refute has_cache_control?(third_msg)
-    end
-
-    test "out-of-bounds positive offset returns body unchanged" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-      context = context_fixture()
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: 100
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # No message should have cache_control
-      for msg <- decoded["messages"] do
-        refute has_cache_control?(msg)
+        assert Enum.map(decoded["messages"], &has_cache_control?/1) ==
+                 Enum.map(0..2, &(&1 == cached_index)),
+               "offset #{offset}"
       end
     end
 
-    test "out-of-bounds negative offset returns body unchanged" do
+    test "out-of-bounds offsets return body unchanged" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-      context = context_fixture()
 
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: -100
-        )
+      single_message_context =
+        Context.new([
+          Context.system("You are helpful."),
+          Context.user("Only message")
+        ])
 
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+      rows = [
+        {"offset 100", context_fixture(), 100},
+        {"offset -100", context_fixture(), -100},
+        {"single message, offset -2", single_message_context, -2}
+      ]
 
-      # No message should have cache_control
-      for msg <- decoded["messages"] do
-        refute has_cache_control?(msg)
+      for {row, context, offset} <- rows do
+        {:ok, request} =
+          Anthropic.prepare_request(:chat, model, context,
+            anthropic_prompt_cache: true,
+            anthropic_cache_messages: offset
+          )
+
+        updated_request = Anthropic.encode_body(request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+
+        assert [only_msg] = decoded["messages"], row
+        refute has_cache_control?(only_msg), row
       end
     end
 
-    test "single message with offset -1 caches that message (last)" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      # Only one non-system message
-      context =
-        Context.new([
-          Context.system("You are helpful."),
-          Context.user("Only message")
-        ])
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: -1
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # -1 = last message, so the only message gets cached
-      [only_msg] = decoded["messages"]
-      assert has_cache_control?(only_msg)
-    end
-
-    test "single message with offset 0 caches that message" do
+    test "single message with offset -1 or 0 caches that message" do
       {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
 
       context =
@@ -789,59 +602,19 @@ defmodule ReqLLM.Providers.AnthropicPromptCacheTest do
           Context.user("Only message")
         ])
 
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: 0
-        )
+      for offset <- [-1, 0] do
+        {:ok, request} =
+          Anthropic.prepare_request(:chat, model, context,
+            anthropic_prompt_cache: true,
+            anthropic_cache_messages: offset
+          )
 
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        updated_request = Anthropic.encode_body(request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      [only_msg] = decoded["messages"]
-      assert has_cache_control?(only_msg)
-    end
-
-    test "single message with offset -2 returns unchanged (out of bounds)" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      context =
-        Context.new([
-          Context.system("You are helpful."),
-          Context.user("Only message")
-        ])
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: -2
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # -2 on single message is out of bounds
-      [only_msg] = decoded["messages"]
-      refute has_cache_control?(only_msg)
-    end
-
-    test "empty messages with offset 0 returns unchanged" do
-      {:ok, model} = ReqLLM.model("anthropic:claude-sonnet-4-5-20250929")
-
-      # Only system message, no other messages
-      context = Context.new([Context.system("You are helpful.")])
-
-      {:ok, request} =
-        Anthropic.prepare_request(:chat, model, context,
-          anthropic_prompt_cache: true,
-          anthropic_cache_messages: 0
-        )
-
-      updated_request = Anthropic.encode_body(request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      # No messages to cache
-      assert decoded["messages"] == []
+        assert [only_msg] = decoded["messages"], "offset #{offset}"
+        assert has_cache_control?(only_msg), "offset #{offset}"
+      end
     end
 
     test "invalid type for anthropic_cache_messages returns validation error" do
@@ -856,31 +629,6 @@ defmodule ReqLLM.Providers.AnthropicPromptCacheTest do
         )
 
       assert error.error.key == :anthropic_cache_messages
-    end
-
-    test "offset respects existing cache_control on message content blocks" do
-      # Directly test the internal function with pre-existing cache_control
-      body = %{
-        messages: [
-          %{role: "user", content: [%{type: "text", text: "msg1"}]},
-          %{
-            role: "assistant",
-            content: [
-              %{type: "text", text: "First part"},
-              %{type: "text", text: "Second part", cache_control: %{type: "ephemeral", ttl: "2h"}}
-            ]
-          }
-        ]
-      }
-
-      opts = [anthropic_prompt_cache: true, anthropic_cache_messages: 1]
-      result = Anthropic.maybe_apply_prompt_caching(body, opts)
-
-      [_first, second] = result[:messages]
-      [_first_block, last_block] = second[:content]
-
-      # Existing cache_control should be preserved, not overwritten
-      assert last_block[:cache_control] == %{type: "ephemeral", ttl: "2h"}
     end
   end
 

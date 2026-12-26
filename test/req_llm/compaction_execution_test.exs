@@ -101,25 +101,31 @@ defmodule ReqLLM.CompactionExecutionTest do
              {:ok, response}
   end
 
-  for status <- [200, 422] do
-    @status status
+  test "retains the compaction request error for non-Response bodies" do
+    body = %{"error" => "not a decoded response"}
 
-    test "retains the compaction request error for a #{@status} non-Response body" do
-      body = %{"error" => "not a decoded response"}
-
+    for status <- [200, 422] do
       prepare = fn :compact, _model, _input, _opts ->
-        {:ok, WorkflowHTTP.request(%Req.Response{status: @status, body: body})}
+        {:ok, WorkflowHTTP.request(%Req.Response{status: status, body: body})}
       end
 
-      assert {:error, %ReqLLM.Error.API.Request{} = error} =
-               ReqLLM.compact_context(@model, "Hello", prepare: prepare)
+      result = ReqLLM.compact_context(@model, "Hello", prepare: prepare)
 
-      assert error.status == @status
-      assert error.reason == "HTTP #{@status}: compaction request failed"
-      assert error.response_body == body
+      assert match?({:error, %ReqLLM.Error.API.Request{}}, result),
+             "status #{status}: unexpected result #{inspect(result)}"
+
+      {:error, error} = result
+
+      assert error.status == status, "status #{status}: wrong error status"
+
+      assert error.reason == "HTTP #{status}: compaction request failed",
+             "status #{status}: wrong error reason"
+
+      assert error.response_body == body, "status #{status}: wrong response body"
 
       assert Exception.message(error) ==
-               "API request failed (#{@status}): HTTP #{@status}: compaction request failed"
+               "API request failed (#{status}): HTTP #{status}: compaction request failed",
+             "status #{status}: wrong exception message"
     end
   end
 

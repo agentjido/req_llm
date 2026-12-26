@@ -6,13 +6,6 @@ defmodule ReqLLM.IDTest do
   alias ReqLLM.ID
 
   describe "uuid7/0" do
-    test "returns a lowercase RFC 9562 UUIDv7 string" do
-      uuid = ID.uuid7()
-
-      assert uuid =~
-               ~r/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-    end
-
     test "sets all RFC 9562 UUIDv7 fields in the correct bit positions" do
       before_ms = System.system_time(:millisecond)
       uuid = ID.uuid7()

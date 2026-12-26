@@ -65,26 +65,6 @@ defmodule ReqLLM.Providers.Azure.ToolsTest do
       assert is_list(user_message.content)
     end
 
-    test "routes vision-capable models correctly" do
-      model = %LLMDB.Model{
-        id: "gpt-4o",
-        provider: :azure,
-        capabilities: %{chat: true, vision: true}
-      }
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Describe this image",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "gpt-4o-vision"
-        )
-
-      url = URI.to_string(request.url)
-      assert url =~ "/chat/completions"
-    end
-
     test "OpenAI formatter includes stream option with multi-modal content" do
       image_part = %ReqLLM.Message.ContentPart{
         type: :image_url,
@@ -175,41 +155,6 @@ defmodule ReqLLM.Providers.Azure.ToolsTest do
   end
 
   describe "tool result round-trip conversations" do
-    test "OpenAI: multi-turn with tool call and result" do
-      tool =
-        ReqLLM.Tool.new!(
-          name: "get_weather",
-          description: "Get weather",
-          parameter_schema: [location: [type: :string, required: true]],
-          callback: fn _ -> {:ok, %{}} end
-        )
-
-      assistant_msg =
-        ReqLLM.Context.assistant("",
-          tool_calls: [
-            %{id: "call_abc123", name: "get_weather", arguments: %{"location" => "NYC"}}
-          ]
-        )
-
-      tool_result = ReqLLM.Context.tool_result("call_abc123", "get_weather", "Sunny, 72F")
-
-      context =
-        ReqLLM.Context.new([
-          ReqLLM.Context.user("What's the weather in NYC?"),
-          assistant_msg,
-          tool_result
-        ])
-
-      body = Azure.OpenAI.format_request("gpt-4o", context, tools: [tool], stream: false)
-
-      messages = body[:messages]
-      assert length(messages) >= 2
-
-      roles = Enum.map(messages, & &1[:role])
-      assert "user" in roles
-      assert "tool" in roles or "assistant" in roles
-    end
-
     test "OpenAI: multiple tool results in sequence" do
       tool_result_1 = ReqLLM.Context.tool_result("call_1", "get_weather", "Sunny")
       tool_result_2 = ReqLLM.Context.tool_result("call_2", "get_time", "10:00 AM")
@@ -226,38 +171,6 @@ defmodule ReqLLM.Providers.Azure.ToolsTest do
       messages = body[:messages]
       tool_msgs = Enum.filter(messages, &(&1[:role] == "tool"))
       assert length(tool_msgs) == 2
-    end
-
-    test "Claude: multi-turn with tool use and result" do
-      tool =
-        ReqLLM.Tool.new!(
-          name: "get_weather",
-          description: "Get weather",
-          parameter_schema: [location: [type: :string, required: true]],
-          callback: fn _ -> {:ok, %{}} end
-        )
-
-      assistant_msg =
-        ReqLLM.Context.assistant("",
-          tool_calls: [
-            %{id: "toolu_abc123", name: "get_weather", arguments: %{"location" => "NYC"}}
-          ]
-        )
-
-      tool_result = ReqLLM.Context.tool_result("toolu_abc123", "get_weather", "Sunny, 72F")
-
-      context =
-        ReqLLM.Context.new([
-          ReqLLM.Context.user("What's the weather in NYC?"),
-          assistant_msg,
-          tool_result
-        ])
-
-      body =
-        Azure.Anthropic.format_request("claude-3-sonnet", context, tools: [tool], stream: false)
-
-      assert is_list(body.messages)
-      assert length(body.messages) >= 2
     end
 
     test "Claude: tool result content is preserved" do

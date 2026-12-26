@@ -62,10 +62,7 @@ defmodule ReqLLM.CompactionTest do
       assert message =~ "Responses API model"
     end
 
-    test "is exposed on the ReqLLM facade" do
-      assert function_exported?(ReqLLM, :compact_context, 3)
-      assert function_exported?(ReqLLM, :compact_context!, 3)
-
+    test "raises from the ReqLLM facade bang variant" do
       assert_raise ReqLLM.Error.Invalid.Parameter, fn ->
         ReqLLM.compact_context!(@chat_model, "Hello", api_key: "k")
       end

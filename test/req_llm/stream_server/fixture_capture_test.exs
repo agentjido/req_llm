@@ -46,6 +46,7 @@ defmodule ReqLLM.StreamServer.FixtureCaptureTest do
 
       StreamServer.http_event(server, {:data, "chunk1"})
       StreamServer.http_event(server, {:data, "chunk2"})
+      StreamServer.http_event(server, {:data, "chunk3"})
 
       StreamServer.http_event(server, :done)
       StreamServer.http_event(server, :done)
@@ -56,7 +57,7 @@ defmodule ReqLLM.StreamServer.FixtureCaptureTest do
       [{context, path, canonical_json, _model, raw_iodata}] = calls
 
       assert path == "test/fixture.json"
-      assert IO.iodata_to_binary(raw_iodata) == "chunk1chunk2"
+      assert IO.iodata_to_binary(raw_iodata) == "chunk1chunk2chunk3"
       assert context == %{request: %{}, response: %{}}
       assert canonical_json == %{}
     end
@@ -98,25 +99,6 @@ defmodule ReqLLM.StreamServer.FixtureCaptureTest do
       calls = Agent.get(:fixture_calls, & &1)
 
       assert calls == []
-    end
-
-    test "accumulates raw_iodata correctly across multiple chunks" do
-      server =
-        start_server(fixture_path: "test/fixture.json", fixture_backend: __MODULE__.Backend)
-
-      StreamServer.set_fixture_context(server, %{request: %{}, response: %{}}, %{})
-
-      StreamServer.http_event(server, {:data, "first"})
-      StreamServer.http_event(server, {:data, "second"})
-      StreamServer.http_event(server, {:data, "third"})
-      StreamServer.http_event(server, :done)
-
-      calls = Agent.get(:fixture_calls, & &1)
-
-      assert length(calls) == 1
-      [{_context, _path, _canonical_json, _model, raw_iodata}] = calls
-
-      assert IO.iodata_to_binary(raw_iodata) == "firstsecondthird"
     end
   end
 end

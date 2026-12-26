@@ -83,7 +83,7 @@ defmodule ReqLLM.Providers.OpenAITest do
              }
     end
 
-    test "encode_body for chat with tool_choice as string" do
+    test "encode_body for chat with tool_choice as string or atom" do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
       context = context_fixture()
 
@@ -97,54 +97,23 @@ defmodule ReqLLM.Providers.OpenAITest do
           callback: fn _ -> {:ok, "result"} end
         )
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          tools: [tool],
-          tool_choice: "required"
-        ]
-      }
+      for tool_choice <- ["required", :required] do
+        mock_request = %Req.Request{
+          options: [
+            context: context,
+            model: model.model,
+            stream: false,
+            tools: [tool],
+            tool_choice: tool_choice
+          ]
+        }
 
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        updated_request = OpenAI.encode_body(mock_request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      assert is_list(decoded["tools"])
-
-      assert decoded["tool_choice"] == "required"
-    end
-
-    test "encode_body for chat with tool_choice as atom" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "specific_tool",
-          description: "A specific tool",
-          parameter_schema: [
-            value: [type: :string, required: true, doc: "A value parameter"]
-          ],
-          callback: fn _ -> {:ok, "result"} end
-        )
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          tools: [tool],
-          tool_choice: :required
-        ]
-      }
-
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert is_list(decoded["tools"])
-
-      assert decoded["tool_choice"] == "required"
+        assert is_list(decoded["tools"]), "tool_choice #{inspect(tool_choice)}"
+        assert decoded["tool_choice"] == "required", "tool_choice #{inspect(tool_choice)}"
+      end
     end
 
     test "encode_body preserves tool call IDs by default" do
@@ -212,93 +181,41 @@ defmodule ReqLLM.Providers.OpenAITest do
       assert Enum.map(tool_messages, & &1["tool_call_id"]) == ["call_1", "call_2"]
     end
 
-    test "encode_body for o1 models uses max_completion_tokens" do
-      {:ok, model} = ReqLLM.model("openai:o1-mini")
+    test "encode_body for o-series and gpt-5 models uses max_completion_tokens" do
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
+      rows = [
+        {"openai:o1-mini", "o1-mini", 1000, nil},
+        {%{provider: :openai, id: "o3-mini"}, "o3-mini", 2000, nil},
+        {%{provider: :openai, id: "o4-mini"}, "o4-mini", 3000, nil},
+        {"openai:gpt-5", "gpt-5", 2500, 0.7}
+      ]
+
+      for {spec, id, max_completion_tokens, temperature} <- rows do
+        {:ok, model} = ReqLLM.model(spec)
+
+        options = [
           context: context,
           model: model.model,
           stream: false,
-          max_completion_tokens: 1000
+          max_completion_tokens: max_completion_tokens
         ]
-      }
 
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        options = if temperature, do: options ++ [temperature: temperature], else: options
 
-      assert decoded["model"] == "o1-mini"
-      assert decoded["max_completion_tokens"] == 1000
-      refute Map.has_key?(decoded, "max_tokens")
-      refute Map.has_key?(decoded, "temperature")
-    end
+        updated_request = OpenAI.encode_body(%Req.Request{options: options})
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-    test "encode_body for o3 models uses max_completion_tokens" do
-      {:ok, model} = ReqLLM.model(%{provider: :openai, id: "o3-mini"})
-      context = context_fixture()
+        assert decoded["model"] == id, id
+        assert decoded["max_completion_tokens"] == max_completion_tokens, id
+        refute Map.has_key?(decoded, "max_tokens"), id
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          max_completion_tokens: 2000
-        ]
-      }
-
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert decoded["model"] == "o3-mini"
-      assert decoded["max_completion_tokens"] == 2000
-      refute Map.has_key?(decoded, "max_tokens")
-      refute Map.has_key?(decoded, "temperature")
-    end
-
-    test "encode_body for gpt-5 models uses max_completion_tokens" do
-      {:ok, model} = ReqLLM.model("openai:gpt-5")
-      context = context_fixture()
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          max_completion_tokens: 2500,
-          temperature: 0.7
-        ]
-      }
-
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert decoded["model"] == "gpt-5"
-      assert decoded["max_completion_tokens"] == 2500
-      assert decoded["temperature"] == 0.7
-      refute Map.has_key?(decoded, "max_tokens")
-    end
-
-    test "encode_body for o4 models uses max_completion_tokens" do
-      {:ok, model} = ReqLLM.model(%{provider: :openai, id: "o4-mini"})
-      context = context_fixture()
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          stream: false,
-          max_completion_tokens: 3000
-        ]
-      }
-
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert decoded["model"] == "o4-mini"
-      assert decoded["max_completion_tokens"] == 3000
-      refute Map.has_key?(decoded, "max_tokens")
-      refute Map.has_key?(decoded, "temperature")
+        if temperature do
+          assert decoded["temperature"] == temperature, id
+        else
+          refute Map.has_key?(decoded, "temperature"), id
+        end
+      end
     end
 
     test "encode_body for regular models uses max_tokens" do
@@ -349,72 +266,40 @@ defmodule ReqLLM.Providers.OpenAITest do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          service_tier: "auto"
-        ]
-      }
+      for service_tier <- ["auto", "flex"] do
+        mock_request = %Req.Request{
+          options: [
+            context: context,
+            model: model.model,
+            service_tier: service_tier
+          ]
+        }
 
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        updated_request = OpenAI.encode_body(mock_request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      assert decoded["service_tier"] == "auto"
+        assert decoded["service_tier"] == service_tier, "service_tier #{service_tier}"
+      end
     end
 
-    test "encode_body includes service_tier when provided as flex" do
+    test "encode_body includes verbosity when provided as atom or string" do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
       context = context_fixture()
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          service_tier: "flex"
-        ]
-      }
+      for {verbosity, expected} <- [{:low, "low"}, {"high", "high"}] do
+        mock_request = %Req.Request{
+          options: [
+            context: context,
+            model: model.model,
+            provider_options: [verbosity: verbosity]
+          ]
+        }
 
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        updated_request = OpenAI.encode_body(mock_request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      assert decoded["service_tier"] == "flex"
-    end
-
-    test "encode_body includes verbosity when provided as atom" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          provider_options: [verbosity: :low]
-        ]
-      }
-
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert decoded["verbosity"] == "low"
-    end
-
-    test "encode_body includes verbosity when provided as string" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-      context = context_fixture()
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          model: model.model,
-          provider_options: [verbosity: "high"]
-        ]
-      }
-
-      updated_request = OpenAI.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      assert decoded["verbosity"] == "high"
+        assert decoded["verbosity"] == expected, "verbosity #{inspect(verbosity)}"
+      end
     end
 
     test "encode_body omits verbosity when not provided" do
@@ -529,49 +414,42 @@ defmodule ReqLLM.Providers.OpenAITest do
   end
 
   describe "option translation" do
-    test "provider implements translate_options/3" do
-      assert function_exported?(OpenAI, :translate_options, 3)
-    end
+    test "translate_options for o-series and gpt-5 models renames max_tokens and drops params" do
+      sampling_dropped = [:max_tokens, :temperature, :top_p]
+      temperature_dropped = [:max_tokens, :temperature]
 
-    test "translate_options passes through normal options unchanged" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
+      rows = [
+        {"openai:o1-mini", [max_tokens: 1000, temperature: 0.7, top_p: 0.9], sampling_dropped, 3,
+         ["max_tokens", "sampling parameters"]},
+        {%{provider: :openai, id: "o3-mini"},
+         [max_tokens: 2000, temperature: 1.0, frequency_penalty: 0.1], temperature_dropped, 2,
+         ["max_tokens", ":temperature"]},
+        {"openai:gpt-5", [max_tokens: 1500, temperature: 0.7, top_p: 0.9], sampling_dropped, 3,
+         ["max_tokens", "sampling parameters"]},
+        {"openai:gpt-5-mini", [max_tokens: 2500, temperature: 0.5], temperature_dropped, 2,
+         ["max_tokens", "sampling parameters"]},
+        {%{provider: :openai, id: "o4-mini"}, [max_tokens: 3000, temperature: 0.8],
+         temperature_dropped, 2, ["max_tokens", ":temperature"]}
+      ]
 
-      # Test that normal translation returns options unchanged
-      opts = [temperature: 0.7, max_tokens: 1000]
-      {translated_opts, warnings} = OpenAI.translate_options(:chat, model, opts)
+      for {spec, opts, dropped, warning_count, substrings} <- rows do
+        {:ok, model} = ReqLLM.model(spec)
+        {translated_opts, warnings} = OpenAI.translate_options(:chat, model, opts)
+        row = inspect(spec)
 
-      assert translated_opts == opts
-      assert warnings == []
-    end
+        assert translated_opts[:max_completion_tokens] == opts[:max_tokens], row
+        assert translated_opts[:frequency_penalty] == opts[:frequency_penalty], row
 
-    test "translate_options for o1 models renames max_tokens and drops sampling params" do
-      {:ok, model} = ReqLLM.model("openai:o1-mini")
+        for key <- dropped do
+          refute Keyword.has_key?(translated_opts, key), "#{row} kept #{key}"
+        end
 
-      opts = [max_tokens: 1000, temperature: 0.7, top_p: 0.9]
-      {translated_opts, warnings} = OpenAI.translate_options(:chat, model, opts)
+        assert length(warnings) == warning_count, row
 
-      assert translated_opts[:max_completion_tokens] == 1000
-      refute Keyword.has_key?(translated_opts, :max_tokens)
-      refute Keyword.has_key?(translated_opts, :temperature)
-      refute Keyword.has_key?(translated_opts, :top_p)
-      assert length(warnings) == 3
-      assert Enum.any?(warnings, &(&1 =~ "max_tokens"))
-      assert Enum.any?(warnings, &(&1 =~ "sampling parameters"))
-    end
-
-    test "translate_options for o3 models renames max_tokens and drops temperature" do
-      {:ok, model} = ReqLLM.model(%{provider: :openai, id: "o3-mini"})
-
-      opts = [max_tokens: 2000, temperature: 1.0, frequency_penalty: 0.1]
-      {translated_opts, warnings} = OpenAI.translate_options(:chat, model, opts)
-
-      assert translated_opts[:max_completion_tokens] == 2000
-      assert translated_opts[:frequency_penalty] == 0.1
-      refute Keyword.has_key?(translated_opts, :max_tokens)
-      refute Keyword.has_key?(translated_opts, :temperature)
-      assert length(warnings) == 2
-      assert Enum.any?(warnings, &(&1 =~ "max_tokens"))
-      assert Enum.any?(warnings, &(&1 =~ ":temperature"))
+        for substring <- substrings do
+          assert Enum.any?(warnings, &(&1 =~ substring)), "#{row} missing warning #{substring}"
+        end
+      end
     end
 
     test "translate_options for regular models passes through unchanged" do
@@ -608,33 +486,6 @@ defmodule ReqLLM.Providers.OpenAITest do
       assert warnings == []
     end
 
-    test "translate_options for gpt-5 models renames max_tokens and drops sampling params" do
-      {:ok, model} = ReqLLM.model("openai:gpt-5")
-      opts = [max_tokens: 1500, temperature: 0.7, top_p: 0.9]
-      {translated_opts, warnings} = OpenAI.translate_options(:chat, model, opts)
-
-      assert translated_opts[:max_completion_tokens] == 1500
-      refute Keyword.has_key?(translated_opts, :temperature)
-      refute Keyword.has_key?(translated_opts, :top_p)
-      refute Keyword.has_key?(translated_opts, :max_tokens)
-      assert length(warnings) == 3
-      assert Enum.any?(warnings, &(&1 =~ "max_tokens"))
-      assert Enum.any?(warnings, &(&1 =~ "sampling parameters"))
-    end
-
-    test "translate_options for gpt-5-mini models renames max_tokens and drops sampling params" do
-      {:ok, model} = ReqLLM.model("openai:gpt-5-mini")
-      opts = [max_tokens: 2500, temperature: 0.5]
-      {translated_opts, warnings} = OpenAI.translate_options(:chat, model, opts)
-
-      assert translated_opts[:max_completion_tokens] == 2500
-      refute Keyword.has_key?(translated_opts, :temperature)
-      refute Keyword.has_key?(translated_opts, :max_tokens)
-      assert length(warnings) == 2
-      assert Enum.any?(warnings, &(&1 =~ "max_tokens"))
-      assert Enum.any?(warnings, &(&1 =~ "sampling parameters"))
-    end
-
     test "translate_options for gpt-5-pro forces high reasoning effort" do
       {:ok, model} = ReqLLM.model("openai:gpt-5-pro")
       opts = [max_tokens: 2500, reasoning_effort: :low]
@@ -653,19 +504,6 @@ defmodule ReqLLM.Providers.OpenAITest do
 
       assert translated_opts[:reasoning_effort] == "high"
       assert Enum.any?(warnings, &(&1 =~ "Set :reasoning_effort to high"))
-    end
-
-    test "translate_options for o4 models renames max_tokens and drops temperature" do
-      {:ok, model} = ReqLLM.model(%{provider: :openai, id: "o4-mini"})
-      opts = [max_tokens: 3000, temperature: 0.8]
-      {translated_opts, warnings} = OpenAI.translate_options(:chat, model, opts)
-
-      assert translated_opts[:max_completion_tokens] == 3000
-      refute Keyword.has_key?(translated_opts, :max_tokens)
-      refute Keyword.has_key?(translated_opts, :temperature)
-      assert length(warnings) == 2
-      assert Enum.any?(warnings, &(&1 =~ "max_tokens"))
-      assert Enum.any?(warnings, &(&1 =~ ":temperature"))
     end
 
     test "translate_options for non-chat operations passes through unchanged" do
@@ -937,16 +775,6 @@ defmodule ReqLLM.Providers.OpenAITest do
   end
 
   describe "attachment validation" do
-    test "accepts image attachments" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-
-      image_part = ReqLLM.Message.ContentPart.file(<<1, 2, 3>>, "image.png", "image/png")
-      message = %ReqLLM.Message{role: :user, content: [image_part]}
-      context = %ReqLLM.Context{messages: [message]}
-
-      {:ok, _request} = OpenAI.prepare_request(:chat, model, context, [])
-    end
-
     test "accepts jpeg, gif, and webp attachments" do
       {:ok, model} = ReqLLM.model("openai:gpt-4o")
 
@@ -972,19 +800,6 @@ defmodule ReqLLM.Providers.OpenAITest do
       assert %ReqLLM.Error.Invalid.Parameter{} = error
       assert error.parameter =~ "only supports image attachments"
       assert error.parameter =~ "application/pdf"
-    end
-
-    test "rejects text file attachments" do
-      {:ok, model} = ReqLLM.model("openai:gpt-4o")
-
-      text_part = ReqLLM.Message.ContentPart.file("content", "file.txt", "text/plain")
-      message = %ReqLLM.Message{role: :user, content: [text_part]}
-      context = %ReqLLM.Context{messages: [message]}
-
-      {:error, error} = OpenAI.prepare_request(:chat, model, context, [])
-
-      assert %ReqLLM.Error.Invalid.Parameter{} = error
-      assert error.parameter =~ "text/plain"
     end
 
     test "allows mixed text and image content" do

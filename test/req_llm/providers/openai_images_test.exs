@@ -60,13 +60,6 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
     assert body["response_format"] == "b64_json"
   end
 
-  test "OpenAI adapter keeps the multipart edit helper" do
-    opts = [model: "gpt-image-1", prompt: "Edit this", source_image: "image-bytes"]
-
-    assert ImagesAPI.edit_image_form_multipart(opts) ==
-             OpenAICompatible.edit_image_form_multipart(opts)
-  end
-
   test "decode_response/1 converts b64_json to ContentPart.image with revised_prompt metadata" do
     req =
       Req.new(url: ImagesAPI.path())
@@ -211,27 +204,23 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
                OpenAICompatible.translate_options([style: :vivid], "dall-e-3")
     end
 
-    test "resolves aspect_ratio to the gpt-image sizes" do
-      for {ratio, expected} <- [
-            {"1:1", "1024x1024"},
-            {"4:3", "1536x1024"},
-            {"16:9", "1536x1024"},
-            {"3:4", "1024x1536"},
-            {"9:16", "1024x1536"}
+    test "resolves aspect_ratio to the gpt-image and DALL-E 3 sizes" do
+      for {model_id, ratio, expected} <- [
+            {"gpt-image-1", "1:1", "1024x1024"},
+            {"gpt-image-1", "4:3", "1536x1024"},
+            {"gpt-image-1", "16:9", "1536x1024"},
+            {"gpt-image-1", "3:4", "1024x1536"},
+            {"gpt-image-1", "9:16", "1024x1536"},
+            {"dall-e-3", "16:9", "1792x1024"},
+            {"dall-e-3", "9:16", "1024x1792"}
           ] do
-        {opts, []} = OpenAICompatible.translate_options([aspect_ratio: ratio], "gpt-image-1")
+        row = "#{model_id} #{ratio}"
+        {opts, warnings} = OpenAICompatible.translate_options([aspect_ratio: ratio], model_id)
 
-        assert Keyword.get(opts, :size) == expected
-        refute Keyword.has_key?(opts, :aspect_ratio)
+        assert warnings == [], "#{row}: unexpected warnings #{inspect(warnings)}"
+        assert Keyword.get(opts, :size) == expected, "#{row}: size"
+        refute Keyword.has_key?(opts, :aspect_ratio), "#{row}: aspect_ratio kept"
       end
-    end
-
-    test "resolves aspect_ratio to the wider DALL-E 3 sizes" do
-      {opts, []} = OpenAICompatible.translate_options([aspect_ratio: "16:9"], "dall-e-3")
-      assert Keyword.get(opts, :size) == "1792x1024"
-
-      {opts, []} = OpenAICompatible.translate_options([aspect_ratio: "9:16"], "dall-e-3")
-      assert Keyword.get(opts, :size) == "1024x1792"
     end
 
     test "resolves to the nearest offered ratio, not just the orientation" do
@@ -480,19 +469,6 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
     assert message =~ "background"
   end
 
-  test "prepare_request/4 with on_unsupported: :error rejects output_compression on PNG" do
-    model = %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
-
-    assert {:error, %ReqLLM.Error.Validation.Error{reason: reason}} =
-             OpenAI.prepare_request(:image, model, "A lighthouse",
-               api_key: "test-key",
-               output_compression: 50,
-               on_unsupported: :error
-             )
-
-    assert reason =~ ":output_compression"
-  end
-
   test "prepare_request/4 puts the edit-only gpt-image options into the multipart form" do
     model = %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
 
@@ -627,14 +603,25 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
   test "prepare_request/4 with on_unsupported: :error makes dropped options a hard error" do
     model = %LLMDB.Model{id: "gpt-image-1.5", provider: :openai}
 
-    assert {:error, %ReqLLM.Error.Validation.Error{reason: reason}} =
-             OpenAI.prepare_request(:image, model, "A lighthouse",
-               api_key: "test-key",
-               seed: 7,
-               on_unsupported: :error
-             )
+    for {extra_opts, fragment} <- [
+          {[seed: 7], ":seed"},
+          {[output_compression: 50], ":output_compression"}
+        ] do
+      row = inspect(extra_opts)
 
-    assert reason =~ ":seed"
+      result =
+        OpenAI.prepare_request(
+          :image,
+          model,
+          "A lighthouse",
+          [api_key: "test-key", on_unsupported: :error] ++ extra_opts
+        )
+
+      assert {:error, %ReqLLM.Error.Validation.Error{reason: reason}} = result,
+             "#{row}: expected a validation error, got #{inspect(result)}"
+
+      assert reason =~ fragment, "#{row}: reason #{inspect(reason)}"
+    end
   end
 
   test "prepare_request/4 rejects a mask without a source_image" do
@@ -850,28 +837,6 @@ defmodule ReqLLM.Providers.OpenAIImagesTest do
 
     assert %Response{} = updated.body
     assert Response.image_data(updated.body) == "abc"
-  end
-
-  test "decode_response/1 decodes edit b64_json responses" do
-    req =
-      Req.new(url: ImagesAPI.path(:edit))
-      |> Req.Request.register_options([:model, :output_format, :context])
-      |> Req.Request.merge_options(
-        model: "gpt-image-1.5",
-        output_format: :png,
-        context: %Context{messages: []}
-      )
-
-    resp = %Req.Response{
-      status: 200,
-      headers: [],
-      body: %{"data" => [%{"b64_json" => Base.encode64("edit-bytes")}]}
-    }
-
-    {_req, updated} = ImagesAPI.decode_response({req, resp})
-
-    assert %Response{} = updated.body
-    assert Response.image_data(updated.body) == "edit-bytes"
   end
 
   describe "streaming image generation" do

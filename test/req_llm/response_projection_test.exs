@@ -126,7 +126,6 @@ defmodule ReqLLM.ResponseProjectionTest do
       response = response(message: %Message{role: :assistant, content: [object_part]})
 
       assert Response.output_items(response) == []
-      assert response.object == nil
     end
 
     test "projects retained reasoning details without duplicating thinking content" do
@@ -226,13 +225,12 @@ defmodule ReqLLM.ResponseProjectionTest do
              }
     end
 
-    test "keeps error and response values unchanged" do
+    test "keeps errors out of projected output and call metadata" do
       error = RuntimeError.exception("provider failed")
       response = response(message: nil, error: error, finish_reason: :error)
 
       assert Response.output_items(response) == []
       assert Response.call_metadata(response).finish_reason == :error
-      assert response.error == error
       refute Map.has_key?(Response.call_metadata(response), :error)
     end
   end

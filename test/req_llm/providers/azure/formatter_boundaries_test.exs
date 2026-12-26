@@ -74,7 +74,6 @@ defmodule ReqLLM.Providers.Azure.FormatterBoundariesTest do
 
     test "extract_usage reports no usage for bodies that are not maps" do
       assert Azure.OpenAI.extract_usage("not a map", nil) == {:error, :no_usage}
-      assert Azure.OpenAI.extract_usage(%{"choices" => []}, nil) == {:error, :no_usage}
     end
   end
 

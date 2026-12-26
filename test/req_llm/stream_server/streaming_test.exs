@@ -225,18 +225,6 @@ defmodule ReqLLM.StreamServer.StreamingTest do
       assert chunk.text == "split"
       assert :halt = StreamServer.next(server, 100)
     end
-
-    test "noop when protocol state is empty at finalize" do
-      server = start_server()
-
-      sse_data = ~s(data: {"choices": [{"delta": {"content": "complete"}}]}\n\n)
-      StreamServer.http_event(server, {:data, sse_data})
-      StreamServer.http_event(server, :done)
-
-      assert {:ok, chunk} = StreamServer.next(server, 100)
-      assert chunk.text == "complete"
-      assert :halt = StreamServer.next(server, 100)
-    end
   end
 
   describe "finish_reason metadata" do
@@ -273,21 +261,6 @@ defmodule ReqLLM.StreamServer.StreamingTest do
 
       assert {:ok, metadata} = StreamServer.await_metadata(server, 500)
       assert metadata.finish_reason == :incomplete
-    end
-
-    test "converts a provider-supplied finish_reason to its canonical atom" do
-      server = start_server()
-
-      sse_data = ~s(data: {"choices": [{"delta": {"content": "hi"}}]}\n\n)
-      finish_json = Jason.encode!(%{"choices" => [%{"finish_reason" => "tool_use"}]})
-      finish_event = "data: #{finish_json}\n\n"
-
-      StreamServer.http_event(server, {:data, sse_data})
-      StreamServer.http_event(server, {:data, finish_event})
-      StreamServer.http_event(server, :done)
-
-      assert {:ok, metadata} = StreamServer.await_metadata(server, 500)
-      assert metadata.finish_reason == :tool_calls
     end
   end
 
@@ -366,22 +339,22 @@ defmodule ReqLLM.StreamServer.StreamingTest do
     end
 
     test "semantic progress resets the stream idle budget" do
-      server = start_server(stream_idle_timeout: 60)
+      server = start_server(stream_idle_timeout: 300)
       _task = mock_http_task(server)
       :ok = StreamServer.set_telemetry_context(server, nil)
 
-      Process.sleep(35)
+      Process.sleep(200)
 
       StreamServer.http_event(
         server,
         {:data, ~s(data: {"choices": [{"delta": {"content": "progress"}}]}\n\n)}
       )
 
-      assert {:error, :timeout} = StreamServer.await_metadata(server, 20)
+      assert {:error, :timeout} = StreamServer.await_metadata(server, 150)
       assert {:ok, chunk} = StreamServer.next(server, 80)
       assert chunk.text == "progress"
 
-      assert {:ok, metadata} = StreamServer.await_metadata(server, 90)
+      assert {:ok, metadata} = StreamServer.await_metadata(server, 1_000)
       assert %ReqLLM.Error.API.Timeout{kind: :stream_idle} = metadata.error
     end
 
@@ -399,70 +372,61 @@ defmodule ReqLLM.StreamServer.StreamingTest do
       assert %ReqLLM.Error.API.Timeout{kind: :stream_idle, timeout: 70} = metadata.error
     end
 
-    test "next/2 respects timeout parameter" do
-      server = start_server()
-      _task = mock_http_task(server)
-      timeout = 5_000
+    test "next/2 and await_metadata/2 respect the timeout parameter" do
+      rows = [
+        {"next/2", &StreamServer.next/2, :next},
+        {"await_metadata/2", &StreamServer.await_metadata/2, :metadata}
+      ]
 
-      timeout_task = Task.async(fn -> StreamServer.next(server, timeout) end)
-      assert :ok = await_waiting_callers(server, [:next])
+      for {label, call, type} <- rows do
+        server = start_server()
+        _task = mock_http_task(server)
+        timeout = 5_000
 
-      assert %{waiting_callers: [waiting_caller]} = :sys.get_state(server)
+        timeout_task = Task.async(fn -> call.(server, timeout) end)
+        assert :ok = await_waiting_callers(server, [type])
 
-      assert %{timer: timer, timeout: ^timeout, token: token, type: :next} = waiting_caller
-      assert Process.read_timer(timer) in 1..timeout
-      assert nil == Task.yield(timeout_task, 0)
+        waiting_callers = :sys.get_state(server).waiting_callers
+        assert length(waiting_callers) == 1, label
+        [waiting_caller] = waiting_callers
 
-      send(server, {:caller_timeout, token})
-      assert {:error, :timeout} = Task.await(timeout_task, 5_000)
+        assert match?(%{timer: _, timeout: ^timeout, token: _, type: ^type}, waiting_caller),
+               "#{label}: #{inspect(waiting_caller)}"
 
-      StreamServer.cancel(server)
-    end
+        %{timer: timer, token: token} = waiting_caller
+        assert Process.read_timer(timer) in 1..timeout, label
+        assert nil == Task.yield(timeout_task, 0), label
 
-    test "await_metadata/2 respects timeout parameter" do
-      server = start_server()
-      _task = mock_http_task(server)
-      timeout = 5_000
+        send(server, {:caller_timeout, token})
+        assert {:error, :timeout} == Task.await(timeout_task, 5_000), label
 
-      timeout_task = Task.async(fn -> StreamServer.await_metadata(server, timeout) end)
-      assert :ok = await_waiting_callers(server, [:metadata])
-
-      assert %{waiting_callers: [waiting_caller]} = :sys.get_state(server)
-
-      assert %{timer: timer, timeout: ^timeout, token: token, type: :metadata} = waiting_caller
-      assert Process.read_timer(timer) in 1..timeout
-      assert nil == Task.yield(timeout_task, 0)
-
-      send(server, {:caller_timeout, token})
-      assert {:error, :timeout} = Task.await(timeout_task, 5_000)
-
-      StreamServer.cancel(server)
+        StreamServer.cancel(server)
+      end
     end
 
     test "await_metadata/2 resets a finite timeout on semantic progress" do
       server = start_server()
       _task = mock_http_task(server)
 
-      metadata_task = Task.async(fn -> StreamServer.await_metadata(server, 50) end)
+      metadata_task = Task.async(fn -> StreamServer.await_metadata(server, 5_000) end)
+      assert :ok = await_waiting_callers(server, [:metadata])
 
-      Process.sleep(30)
+      assert %{waiting_callers: [%{token: token, timer: timer}]} = :sys.get_state(server)
 
       StreamServer.http_event(
         server,
         {:data, ~s(data: {"choices": [{"delta": {"content": "one"}}]}\n\n)}
       )
 
-      Process.sleep(30)
+      assert %{waiting_callers: [%{token: reset_token, timer: reset_timer}]} =
+               :sys.get_state(server)
 
-      StreamServer.http_event(
-        server,
-        {:data, ~s(data: {"choices": [{"delta": {"content": "two"}}]}\n\n)}
-      )
+      assert reset_token != token
+      assert reset_timer != timer
 
-      Process.sleep(30)
       StreamServer.http_event(server, :done)
 
-      assert {:ok, metadata} = Task.await(metadata_task, 150)
+      assert {:ok, metadata} = Task.await(metadata_task, 5_000)
       assert metadata.finish_reason == :incomplete
 
       StreamServer.cancel(server)

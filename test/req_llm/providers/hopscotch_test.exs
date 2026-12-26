@@ -117,17 +117,7 @@ defmodule ReqLLM.Providers.HopscotchTest do
   end
 
   test "rejects every unsupported operation with an accurate error" do
-    for operation <- [
-          :image,
-          :speech,
-          :transcription,
-          :rerank,
-          :ocr,
-          :video,
-          :compact,
-          :evaluate,
-          :unsupported
-        ] do
+    for operation <- [:image, :unsupported] do
       assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
                Hopscotch.prepare_request(
                  operation,

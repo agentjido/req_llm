@@ -198,35 +198,19 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
       refute Map.has_key?(body, "parallel_tool_calls")
     end
 
-    test "Anthropic thinking config is not applicable to OpenAI models" do
+    test "Anthropic thinking options are not applicable to OpenAI models" do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      body =
-        Azure.OpenAI.format_request(
-          "gpt-4o",
-          context,
-          stream: false,
-          thinking: %{type: "enabled", budget_tokens: 10_000}
-        )
+      for option <- [
+            [thinking: %{type: "enabled", budget_tokens: 10_000}],
+            [reasoning_token_budget: 5000]
+          ] do
+        body = Azure.OpenAI.format_request("gpt-4o", context, [stream: false] ++ option)
 
-      refute Map.has_key?(body, :thinking)
-      refute Map.has_key?(body, "thinking")
-    end
-
-    test "reasoning_token_budget (Anthropic-specific) is not applicable to OpenAI models" do
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      body =
-        Azure.OpenAI.format_request(
-          "gpt-4o",
-          context,
-          stream: false,
-          reasoning_token_budget: 5000
-        )
-
-      refute Map.has_key?(body, :reasoning_token_budget)
-      refute Map.has_key?(body, "reasoning_token_budget")
-      refute Map.has_key?(body, :thinking)
+        for key <- [:thinking, "thinking", :reasoning_token_budget, "reasoning_token_budget"] do
+          refute Map.has_key?(body, key), "#{inspect(option)} added #{inspect(key)} to the body"
+        end
+      end
     end
   end
 
@@ -234,18 +218,22 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
     test "accepts valid api_version" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
 
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "my-deployment",
-          provider_options: [api_version: "2024-02-01"]
-        )
+      for api_version <- ["2024-02-01", "2024-08-01-preview"] do
+        {:ok, request} =
+          Azure.prepare_request(
+            :chat,
+            model,
+            "Hello",
+            base_url: "https://my-resource.openai.azure.com/openai",
+            deployment: "my-deployment",
+            provider_options: [api_version: api_version]
+          )
 
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2024-02-01"
+        url_string = URI.to_string(request.url)
+
+        assert url_string =~ "api-version=#{api_version}",
+               "api_version #{api_version} missing from #{url_string}"
+      end
     end
 
     test "accepts valid service_tier values" do
@@ -279,77 +267,40 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
       end
     end
 
-    test "accepts dimensions for embedding models" do
+    test "accepts dimensions and encoding_format for embedding models" do
       model = ReqLLM.Test.AzureModelHelpers.embedding_model("text-embedding-3-small")
 
-      {:ok, request} =
-        Azure.prepare_request(
-          :embedding,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "my-deployment",
-          provider_options: [dimensions: 512]
-        )
+      for provider_options <- [[dimensions: 512], [encoding_format: "base64"]] do
+        result =
+          Azure.prepare_request(
+            :embedding,
+            model,
+            "Hello",
+            base_url: "https://my-resource.openai.azure.com/openai",
+            deployment: "my-deployment",
+            provider_options: provider_options
+          )
 
-      assert %Req.Request{} = request
+        assert match?({:ok, %Req.Request{}}, result),
+               "#{inspect(provider_options)} returned #{inspect(result)}"
+      end
     end
 
-    test "accepts encoding_format for embedding models" do
-      model = ReqLLM.Test.AzureModelHelpers.embedding_model("text-embedding-3-small")
+    test "embedding format_request includes dimensions and encoding_format" do
+      for {provider_options, field, value} <- [
+            {[dimensions: 256], :dimensions, 256},
+            {[encoding_format: "base64"], :encoding_format, "base64"}
+          ] do
+        body =
+          Azure.OpenAI.format_embedding_request(
+            "text-embedding-3-small",
+            "Hello world",
+            provider_options: provider_options
+          )
 
-      {:ok, request} =
-        Azure.prepare_request(
-          :embedding,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "my-deployment",
-          provider_options: [encoding_format: "base64"]
-        )
-
-      assert %Req.Request{} = request
-    end
-
-    test "embedding format_request includes dimensions" do
-      body =
-        Azure.OpenAI.format_embedding_request(
-          "text-embedding-3-small",
-          "Hello world",
-          provider_options: [dimensions: 256]
-        )
-
-      assert body.input == "Hello world"
-      assert body.dimensions == 256
-    end
-
-    test "embedding format_request includes encoding_format" do
-      body =
-        Azure.OpenAI.format_embedding_request(
-          "text-embedding-3-small",
-          "Hello world",
-          provider_options: [encoding_format: "base64"]
-        )
-
-      assert body.input == "Hello world"
-      assert body.encoding_format == "base64"
-    end
-
-    test "accepts anthropic_prompt_cache for Claude models" do
-      model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          api_key: "test-key",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          deployment: "my-deployment",
-          provider_options: [anthropic_prompt_cache: true]
-        )
-
-      assert %Req.Request{} = request
+        assert body.input == "Hello world", "#{field} row lost the input"
+        assert Map.get(body, field) == value, "#{field} row has the wrong value"
+      end
     end
 
     test "accepts anthropic_prompt_cache_ttl for Claude models" do
@@ -434,51 +385,9 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
 
       assert %Req.Response{body: %ReqLLM.Response{}} = result
     end
-
-    test "Claude formatter does not include n parameter" do
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-      opts = [stream: false, n: 3]
-
-      body = Azure.Anthropic.format_request("claude-3-sonnet", context, opts)
-
-      refute Map.has_key?(body, :n)
-      refute Map.has_key?(body, "n")
-    end
   end
 
   describe "API version validation" do
-    test "accepts standard API version format" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          provider_options: [api_version: "2024-02-01"]
-        )
-
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2024-02-01"
-    end
-
-    test "accepts preview API version format" do
-      {:ok, model} = ReqLLM.model("azure:gpt-4o")
-
-      {:ok, request} =
-        Azure.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          base_url: "https://my-resource.openai.azure.com/openai",
-          provider_options: [api_version: "2024-08-01-preview"]
-        )
-
-      url_string = URI.to_string(request.url)
-      assert url_string =~ "api-version=2024-08-01-preview"
-    end
-
     test "uses default API version when not specified" do
       {:ok, model} = ReqLLM.model("azure:gpt-4o")
 
@@ -498,50 +407,29 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
   describe "Azure.OpenAI.pre_validate_options/3" do
     import ExUnit.CaptureLog
 
-    test "warns and removes anthropic_prompt_cache (Anthropic-specific option)" do
+    test "warns and removes each Anthropic-specific option" do
       model = %LLMDB.Model{id: "gpt-4o", provider: :azure, capabilities: %{}}
-      opts = [provider_options: [anthropic_prompt_cache: true]]
 
-      log =
-        capture_log(fn ->
-          {translated, _warnings} = Azure.OpenAI.pre_validate_options(:chat, model, opts)
-          provider_opts = translated[:provider_options] || []
-          refute Keyword.has_key?(provider_opts, :anthropic_prompt_cache)
-        end)
+      for {option, value} <- [
+            {:anthropic_prompt_cache, true},
+            {:anthropic_prompt_cache_ttl, "1h"},
+            {:anthropic_version, "2023-06-01"}
+          ] do
+        opts = [provider_options: [{option, value}]]
 
-      assert log =~ "anthropic_prompt_cache"
-      assert log =~ "Anthropic-specific"
-      assert log =~ "ignored for OpenAI models on Azure"
-    end
+        log =
+          capture_log(fn ->
+            {translated, _warnings} = Azure.OpenAI.pre_validate_options(:chat, model, opts)
+            provider_opts = translated[:provider_options] || []
+            refute Keyword.has_key?(provider_opts, option), "#{option} was not removed"
+          end)
 
-    test "warns and removes anthropic_prompt_cache_ttl (Anthropic-specific option)" do
-      model = %LLMDB.Model{id: "gpt-4o", provider: :azure, capabilities: %{}}
-      opts = [provider_options: [anthropic_prompt_cache_ttl: "1h"]]
+        assert log =~ to_string(option), "#{option} is not named in the log"
+        assert log =~ "Anthropic-specific", "#{option} log lacks Anthropic-specific"
 
-      log =
-        capture_log(fn ->
-          {translated, _warnings} = Azure.OpenAI.pre_validate_options(:chat, model, opts)
-          provider_opts = translated[:provider_options] || []
-          refute Keyword.has_key?(provider_opts, :anthropic_prompt_cache_ttl)
-        end)
-
-      assert log =~ "anthropic_prompt_cache_ttl"
-      assert log =~ "Anthropic-specific"
-    end
-
-    test "warns and removes anthropic_version (Anthropic-specific option)" do
-      model = %LLMDB.Model{id: "gpt-4o", provider: :azure, capabilities: %{}}
-      opts = [provider_options: [anthropic_version: "2023-06-01"]]
-
-      log =
-        capture_log(fn ->
-          {translated, _warnings} = Azure.OpenAI.pre_validate_options(:chat, model, opts)
-          provider_opts = translated[:provider_options] || []
-          refute Keyword.has_key?(provider_opts, :anthropic_version)
-        end)
-
-      assert log =~ "anthropic_version"
-      assert log =~ "Anthropic-specific"
+        assert log =~ "ignored for OpenAI models on Azure",
+               "#{option} log lacks the ignored notice"
+      end
     end
 
     test "warns and removes multiple Anthropic options at once" do
@@ -713,25 +601,6 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
       refute log =~ "thinking config is Anthropic-specific"
     end
 
-    test "pre_validate_options still strips thinking config for non-DeepSeek OpenAI models" do
-      model = %LLMDB.Model{id: "gpt-4o", provider: :azure, capabilities: %{}}
-
-      opts = [
-        provider_options: [
-          additional_model_request_fields: %{thinking: %{type: "enabled"}}
-        ]
-      ]
-
-      log =
-        capture_log(fn ->
-          {translated, _warnings} = Azure.OpenAI.pre_validate_options(:chat, model, opts)
-          provider_opts = translated[:provider_options] || []
-          refute Keyword.has_key?(provider_opts, :additional_model_request_fields)
-        end)
-
-      assert log =~ "thinking config is Anthropic-specific"
-    end
-
     test "pre_validate_options uses provider_model_id when available" do
       model = %LLMDB.Model{
         id: "some-alias",
@@ -757,12 +626,15 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
       refute log =~ "thinking config is Anthropic-specific"
     end
 
-    test "format_request does not add thinking by default for DeepSeek models" do
+    test "format_request does not add thinking by default" do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
-      body = Azure.OpenAI.format_request("deepseek-v3.1", context, stream: false)
+      for model_id <- ["deepseek-v3.1", "gpt-4o"] do
+        body = Azure.OpenAI.format_request(model_id, context, stream: false)
 
-      refute Map.has_key?(body, :thinking)
+        refute Map.has_key?(body, :thinking), "#{model_id} added :thinking"
+        refute Map.has_key?(body, "thinking"), "#{model_id} added \"thinking\""
+      end
     end
 
     test "format_request includes user-provided thinking config for DeepSeek models" do
@@ -797,15 +669,6 @@ defmodule ReqLLM.Providers.Azure.OptionsTest do
         )
 
       refute Map.has_key?(body, :thinking)
-    end
-
-    test "format_request does not add thinking for non-DeepSeek models" do
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      body = Azure.OpenAI.format_request("gpt-4o", context, stream: false)
-
-      refute Map.has_key?(body, :thinking)
-      refute Map.has_key?(body, "thinking")
     end
   end
 

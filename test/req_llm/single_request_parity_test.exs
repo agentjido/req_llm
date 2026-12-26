@@ -119,6 +119,10 @@ defmodule ReqLLM.SingleRequestParityTest do
       refute Map.has_key?(stop_meta, :response_payload)
       refute_received {:telemetry, [:req_llm, :request, :exception], _, _}
     end
+  end
+
+  for kind <- @kinds -- [:batch_embedding] do
+    @kind kind
 
     test "#{kind} returns the provider preparation error without sending" do
       error = ReqLLM.Error.Invalid.Parameter.exception(parameter: "preparation rejected")
@@ -410,7 +414,7 @@ defmodule ReqLLM.SingleRequestParityTest do
       object: %{"accepted" => %{"probability" => 0.9}}
     }
 
-  defp http_error_reason(kind) when kind in [:single_embedding, :batch_embedding, :image],
+  defp http_error_reason(kind) when kind in [:single_embedding, :image],
     do: "HTTP 422: Request failed"
 
   defp http_error_reason(:speech), do: "HTTP 422: Speech generation failed"

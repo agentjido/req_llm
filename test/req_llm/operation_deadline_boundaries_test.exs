@@ -14,7 +14,9 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
   (see `deadline_boundaries_test.exs`).
 
   A hook sleeps in one phase for longer than the deadline. A phase inside the deadline
-  turns the call into a total timeout; without a delay the same call succeeds.
+  turns the call into a total timeout; without a delay the same call succeeds. Batch
+  embeddings enter through the same `ReqLLM.embed/3` phases as a single embedding, so
+  only their transport phase is probed.
   """
 
   use ExUnit.Case, async: false
@@ -23,7 +25,7 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
   alias ReqLLM.Test.ProviderRegistration
   alias ReqLLM.Test.WorkflowHTTP
 
-  @total_timeout 700
+  @total_timeout 400
   @delay @total_timeout + 100
   @model %{
     provider: :operation_deadline_probe,
@@ -99,7 +101,7 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
     :ok
   end
 
-  @operations [:embed, :embed_batch, :rerank, :generate_image, :speak, :transcribe]
+  @operations [:embed, :rerank, :generate_image, :speak, :transcribe]
 
   for operation <- @operations do
     @operation operation
@@ -125,6 +127,15 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
         assert_received {:hook, :prepare_request}
         assert_received {:hook, :transport}
       end
+    end
+  end
+
+  describe "embed_batch" do
+    test "a delay in transport longer than total_timeout is inside the deadline" do
+      Hooks.configure(self(), transport: @delay)
+
+      assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} = call(:embed_batch)
+      assert_received {:hook, :transport}
     end
   end
 

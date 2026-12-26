@@ -20,10 +20,18 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
       assert chunk.text == "Hello"
     end
 
-    test "ignores empty output_text delta", %{model: model} do
-      event = %{data: %{"event" => "response.output_text.delta", "delta" => ""}}
+    test "ignores empty deltas", %{model: model} do
+      rows = [
+        %{"event" => "response.output_text.delta", "delta" => ""},
+        %{"event" => "response.reasoning.delta", "delta" => ""},
+        %{"event" => "response.reasoning_summary_text.delta", "delta" => ""},
+        %{"type" => "response.refusal.delta", "delta" => ""}
+      ]
 
-      assert [] = ResponsesAPI.decode_stream_event(event, model)
+      for data <- rows do
+        assert ResponsesAPI.decode_stream_event(%{data: data}, model) == [],
+               "expected no chunks for #{inspect(data)}"
+      end
     end
 
     test "decodes reasoning delta", %{model: model} do
@@ -32,12 +40,6 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
       assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
       assert chunk.type == :thinking
       assert chunk.text == "Thinking..."
-    end
-
-    test "ignores empty reasoning delta", %{model: model} do
-      event = %{data: %{"event" => "response.reasoning.delta", "delta" => ""}}
-
-      assert [] = ResponsesAPI.decode_stream_event(event, model)
     end
 
     test "decodes reasoning summary text delta", %{model: model} do
@@ -51,23 +53,6 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
       assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
       assert chunk.type == :thinking
       assert chunk.text == "Checking primality..."
-    end
-
-    test "ignores empty reasoning summary text delta", %{model: model} do
-      event = %{
-        data: %{
-          "event" => "response.reasoning_summary_text.delta",
-          "delta" => ""
-        }
-      }
-
-      assert [] = ResponsesAPI.decode_stream_event(event, model)
-    end
-
-    test "ignores reasoning summary text done event", %{model: model} do
-      event = %{data: %{"event" => "response.reasoning_summary_text.done"}}
-
-      assert [] = ResponsesAPI.decode_stream_event(event, model)
     end
 
     test "reasoning summary deltas carry the item id and part indexes", %{model: model} do
@@ -114,50 +99,37 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
                )
     end
 
-    test "reasoning summary part added marks a part boundary", %{model: model} do
-      event = %{
-        data: %{
-          "event" => "response.reasoning_summary_part.added",
-          "item_id" => "rs_123",
-          "output_index" => 0,
-          "summary_index" => 2,
-          "part" => %{"type" => "summary_text", "text" => ""}
+    test "reasoning summary part events carry the part status and text", %{model: model} do
+      rows = [
+        {"response.reasoning_summary_part.added", :added, 2, ""},
+        {"response.reasoning_summary_part.done", :done, 0, "Checked the constraints."}
+      ]
+
+      for {type, status, summary_index, text} <- rows do
+        event = %{
+          data: %{
+            "event" => type,
+            "item_id" => "rs_123",
+            "output_index" => 0,
+            "summary_index" => summary_index,
+            "part" => %{"type" => "summary_text", "text" => text}
+          }
         }
-      }
 
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.type == :meta
+        assert [chunk] = ResponsesAPI.decode_stream_event(event, model),
+               "expected one chunk for #{type}"
 
-      assert chunk.metadata.reasoning_summary_part == %{
-               status: :added,
-               item_id: "rs_123",
-               output_index: 0,
-               summary_index: 2,
-               text: ""
-             }
-    end
+        assert chunk.type == :meta, "expected a meta chunk for #{type}"
 
-    test "reasoning summary part done carries the completed part text", %{model: model} do
-      event = %{
-        data: %{
-          "event" => "response.reasoning_summary_part.done",
-          "item_id" => "rs_123",
-          "output_index" => 0,
-          "summary_index" => 0,
-          "part" => %{"type" => "summary_text", "text" => "Checked the constraints."}
-        }
-      }
-
-      assert [chunk] = ResponsesAPI.decode_stream_event(event, model)
-      assert chunk.type == :meta
-
-      assert chunk.metadata.reasoning_summary_part == %{
-               status: :done,
-               item_id: "rs_123",
-               output_index: 0,
-               summary_index: 0,
-               text: "Checked the constraints."
-             }
+        assert chunk.metadata.reasoning_summary_part == %{
+                 status: status,
+                 item_id: "rs_123",
+                 output_index: 0,
+                 summary_index: summary_index,
+                 text: text
+               },
+               "unexpected summary part for #{type}"
+      end
     end
 
     test "summary part meta chunks do not disturb the assembled response", %{model: model} do
@@ -262,10 +234,13 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
       assert chunk.metadata.usage.reasoning_tokens == 5
     end
 
-    test "ignores output_text done event", %{model: model} do
-      event = %{data: %{"event" => "response.output_text.done"}}
+    test "ignores text done events", %{model: model} do
+      for type <- ["response.reasoning_summary_text.done", "response.output_text.done"] do
+        event = %{data: %{"event" => type}}
 
-      assert [] = ResponsesAPI.decode_stream_event(event, model)
+        assert ResponsesAPI.decode_stream_event(event, model) == [],
+               "expected no chunks for #{type}"
+      end
     end
 
     test "decodes completed function_call output items", %{model: model} do
@@ -800,26 +775,6 @@ defmodule Provider.OpenAI.ResponsesAPI.StreamingTest do
 
       assert [%ReqLLM.StreamChunk{type: :content, text: "I can't help with that."}] =
                ResponsesAPI.decode_stream_event(event, model)
-
-      assert [] =
-               ResponsesAPI.decode_stream_event(
-                 %{data: %{"type" => "response.refusal.delta", "delta" => ""}},
-                 model
-               )
-    end
-
-    test "refusal done emits nothing", %{model: model} do
-      event = %{
-        data: %{
-          "type" => "response.refusal.done",
-          "item_id" => "msg_1",
-          "output_index" => 0,
-          "content_index" => 0,
-          "refusal" => "I can't help with that."
-        }
-      }
-
-      assert [] = ResponsesAPI.decode_stream_event(event, model)
     end
 
     test "response.completed with a refusal reports content_filter and the refusal", %{

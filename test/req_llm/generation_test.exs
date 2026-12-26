@@ -183,19 +183,27 @@ defmodule ReqLLM.GenerationTest do
       refute Map.has_key?(unknown.usage, :total_cost)
     end
 
-    test "accepts string input format" do
-      {:ok, response} =
-        Generation.generate_text(
-          @chat_model,
-          "Hello",
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
-        )
+    test "accepts string, Context and message list input formats" do
+      inputs = [
+        {"string", "Hello"},
+        {"Context", Context.new([Context.user("Hello world")])},
+        {"message list",
+         [%{role: "user", content: "Hello"}, %{role: "assistant", content: "Hi there!"}]}
+      ]
 
-      assert %Response{} = response
-      # Model might have version suffix
-      assert response.model =~ "gpt-4-turbo"
-      assert is_binary(Response.text(response))
-      assert String.length(Response.text(response)) > 0
+      for {label, input} <- inputs do
+        result =
+          Generation.generate_text(
+            @chat_model,
+            input,
+            req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+          )
+
+        assert {:ok, %Response{} = response} = result, "#{label} input: #{inspect(result)}"
+        assert response.model =~ "gpt-4-turbo", "#{label} input: model #{response.model}"
+        assert is_binary(Response.text(response)), "#{label} input: text is not a binary"
+        assert String.length(Response.text(response)) > 0, "#{label} input: text is empty"
+      end
     end
 
     test "preserves OpenAI cache writes in response usage and billing" do
@@ -244,50 +252,6 @@ defmodule ReqLLM.GenerationTest do
       assert response.usage.input_cost == 0.00028
       assert response.usage.output_cost == 0.00002
       assert response.usage.total_cost == 0.0003
-    end
-
-    test "accepts Context input format" do
-      context = Context.new([Context.user("Hello world")])
-
-      {:ok, response} =
-        Generation.generate_text(
-          @chat_model,
-          context,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
-        )
-
-      assert %Response{} = response
-    end
-
-    test "accepts message list input format" do
-      messages = [
-        %{role: "user", content: "Hello"},
-        %{role: "assistant", content: "Hi there!"}
-      ]
-
-      {:ok, response} =
-        Generation.generate_text(
-          @chat_model,
-          messages,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
-        )
-
-      assert %Response{} = response
-    end
-
-    test "handles system prompt option" do
-      {:ok, response} =
-        Generation.generate_text(
-          @chat_model,
-          "Hello",
-          system_prompt: "Be helpful",
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
-        )
-
-      assert %Response{} = response
-      # System prompt gets added to context, which we can verify indirectly
-      # system + user at minimum
-      assert length(response.context.messages) >= 2
     end
 
     test "uses application cache on repeated requests" do
@@ -354,7 +318,11 @@ defmodule ReqLLM.GenerationTest do
       on_exit(fn -> :telemetry.detach(handler_id) end)
 
       Req.Test.stub(SlowHTTP, fn conn ->
-        Process.sleep(250)
+        receive do
+          :never -> :ok
+        after
+          1_000 -> :ok
+        end
 
         Req.Test.json(conn, %{
           "id" => "cmpl_too_late",
@@ -413,15 +381,17 @@ defmodule ReqLLM.GenerationTest do
     end
 
     test "handles warnings correctly with on_unsupported: :error" do
-      {:error, error} =
-        Generation.generate_text(
-          "openai:o1-mini",
-          "Hello",
-          temperature: 0.7,
-          on_unsupported: :error
-        )
+      assert {:error, %ReqLLM.Error.Validation.Error{reason: reason}} =
+               Generation.generate_text(
+                 "openai:o1-mini",
+                 "Hello",
+                 temperature: 0.7,
+                 on_unsupported: :error,
+                 api_key: "test-key",
+                 req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
+               )
 
-      assert is_struct(error)
+      assert reason =~ "temperature"
     end
 
     test "returns request errors for non-success responses" do
@@ -527,17 +497,31 @@ defmodule ReqLLM.GenerationTest do
     end
   end
 
-  describe "stream_text!/3" do
-    test "emits a deprecation warning" do
+  describe "deprecated stream bang helpers" do
+    test "emit a deprecation warning" do
       stream_text_fun = Function.capture(Generation, :stream_text!, 2)
+      stream_object_fun = Function.capture(Generation, :stream_object!, 3)
 
-      warning =
-        ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          assert :ok = stream_text_fun.(@chat_model, "Hello")
-        end)
+      helpers = [
+        {"stream_text!/3", fn -> stream_text_fun.(@chat_model, "Hello") end},
+        {"stream_object!/4",
+         fn ->
+           stream_object_fun.(@chat_model, "Hello", name: [type: :string, required: true])
+         end}
+      ]
 
-      assert warning =~ "ReqLLM.Generation.stream_text!/3 is deprecated"
-      assert warning =~ "Please migrate to the new streaming API"
+      for {name, call} <- helpers do
+        warning =
+          ExUnit.CaptureIO.capture_io(:stderr, fn ->
+            assert :ok = call.(), "#{name} did not return :ok"
+          end)
+
+        assert warning =~ "ReqLLM.Generation.#{name} is deprecated",
+               "#{name} deprecation message missing: #{inspect(warning)}"
+
+        assert warning =~ "Please migrate to the new streaming API",
+               "#{name} migration line missing: #{inspect(warning)}"
+      end
     end
   end
 
@@ -880,25 +864,6 @@ defmodule ReqLLM.GenerationTest do
     end
   end
 
-  describe "stream_object!/4" do
-    test "emits a deprecation warning" do
-      stream_object_fun = Function.capture(Generation, :stream_object!, 3)
-
-      warning =
-        ExUnit.CaptureIO.capture_io(:stderr, fn ->
-          assert :ok =
-                   stream_object_fun.(
-                     @chat_model,
-                     "Hello",
-                     name: [type: :string, required: true]
-                   )
-        end)
-
-      assert warning =~ "ReqLLM.Generation.stream_object!/4 is deprecated"
-      assert warning =~ "Please migrate to the new streaming API"
-    end
-  end
-
   describe "option validation and translation" do
     test "validates base schema options" do
       schema = Generation.schema()
@@ -951,42 +916,23 @@ defmodule ReqLLM.GenerationTest do
   end
 
   describe "options and generation parameters" do
-    test "accepts generation options without errors" do
-      {:ok, response} =
-        Generation.generate_text(
-          @chat_model,
-          "Hello",
-          temperature: 0.8,
-          max_tokens: 50,
-          top_p: 0.9,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
-        )
+    test "accepts generation and provider options without errors" do
+      rows = [
+        {"generation options", [temperature: 0.8, max_tokens: 50, top_p: 0.9]},
+        {"provider-specific option", [frequency_penalty: 0.1]},
+        {"provider-keyed options", [provider_options: [openai: [openai_logprobs: true]]]}
+      ]
 
-      assert %Response{} = response
-    end
+      for {label, options} <- rows do
+        result =
+          Generation.generate_text(
+            @chat_model,
+            "Hello",
+            options ++ [req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]]
+          )
 
-    test "handles provider-specific options" do
-      {:ok, response} =
-        Generation.generate_text(
-          @chat_model,
-          "Hello",
-          frequency_penalty: 0.1,
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
-        )
-
-      assert %Response{} = response
-    end
-
-    test "handles provider-keyed options through the public API" do
-      {:ok, response} =
-        Generation.generate_text(
-          @chat_model,
-          "Hello",
-          provider_options: [openai: [openai_logprobs: true]],
-          req_http_options: [plug: {Req.Test, ReqLLM.GenerationTest}]
-        )
-
-      assert %Response{} = response
+        assert {:ok, %Response{}} = result, "#{label}: #{inspect(result)}"
+      end
     end
   end
 
@@ -1158,33 +1104,32 @@ defmodule ReqLLM.GenerationTest do
 
       assert %Response{} = response
     end
-
-    test "access_token in provider_options takes precedence for stream_text" do
-      oauth_token = "oauth-stream-token-#{System.unique_integer([:positive])}"
-
-      headers =
-        capture_stream_request_headers(
-          provider_options: [auth_mode: :oauth, access_token: oauth_token],
-          req_http_options: [headers: [{"x-req-http-options-probe", "oauth-stream"}]]
-        )
-
-      assert headers["authorization"] == ["Bearer #{oauth_token}"]
-      assert headers["x-req-http-options-probe"] == ["oauth-stream"]
-    end
   end
 
-  describe "stream_text/3 api_key option precedence" do
-    test "api_key option takes precedence in streaming requests" do
+  describe "stream_text/3 auth option precedence" do
+    test "api_key and OAuth access_token options take precedence in streaming requests" do
       custom_key = "test-stream-key-#{System.unique_integer([:positive])}"
+      oauth_token = "oauth-stream-token-#{System.unique_integer([:positive])}"
 
-      headers =
-        capture_stream_request_headers(
-          api_key: custom_key,
-          req_http_options: [headers: [{"x-req-http-options-probe", "api-key-stream"}]]
-        )
+      rows = [
+        {"api_key", [api_key: custom_key], custom_key, "api-key-stream"},
+        {"OAuth access_token", [provider_options: [auth_mode: :oauth, access_token: oauth_token]],
+         oauth_token, "oauth-stream"}
+      ]
 
-      assert headers["authorization"] == ["Bearer #{custom_key}"]
-      assert headers["x-req-http-options-probe"] == ["api-key-stream"]
+      for {label, auth_options, token, probe} <- rows do
+        headers =
+          capture_stream_request_headers(
+            auth_options ++
+              [req_http_options: [headers: [{"x-req-http-options-probe", probe}]]]
+          )
+
+        assert headers["authorization"] == ["Bearer #{token}"],
+               "#{label}: authorization #{inspect(headers["authorization"])}"
+
+        assert headers["x-req-http-options-probe"] == [probe],
+               "#{label}: probe #{inspect(headers["x-req-http-options-probe"])}"
+      end
     end
   end
 

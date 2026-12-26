@@ -85,52 +85,29 @@ defmodule ReqLLM.Providers.AmazonBedrock.EmbeddingTest do
       assert body["texts"] == ["First text", "Second text", "Third text"]
     end
 
-    test "supports custom input_type via provider_options" do
+    test "maps provider_options into the request body" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:cohere.embed-english-v3")
-      text = "Query text"
 
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST",
-        provider_options: [input_type: "search_query"]
+      rows = [
+        {[input_type: "search_query"], "input_type", "search_query"},
+        {[embedding_types: ["float", "int8"]], "embedding_types", ["float", "int8"]},
+        {[truncate: "RIGHT"], "truncate", "RIGHT"}
       ]
 
-      {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, text, opts)
+      for {provider_options, body_key, expected} <- rows do
+        opts = [
+          access_key_id: "AKIATEST",
+          secret_access_key: "secretTEST",
+          provider_options: provider_options
+        ]
 
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["input_type"] == "search_query"
-    end
+        {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, "Test text", opts)
 
-    test "supports embedding_types option" do
-      {:ok, model} = ReqLLM.model("amazon-bedrock:cohere.embed-english-v3")
-      text = "Test text"
+        body = ReqLLM.Test.Helpers.json_body(request)
 
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST",
-        provider_options: [embedding_types: ["float", "int8"]]
-      ]
-
-      {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, text, opts)
-
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["embedding_types"] == ["float", "int8"]
-    end
-
-    test "supports truncate option" do
-      {:ok, model} = ReqLLM.model("amazon-bedrock:cohere.embed-english-v3")
-      text = "Test text"
-
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST",
-        provider_options: [truncate: "RIGHT"]
-      ]
-
-      {:ok, request} = AmazonBedrock.prepare_request(:embedding, model, text, opts)
-
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["truncate"] == "RIGHT"
+        assert body[body_key] == expected,
+               "provider_options #{inspect(provider_options)}: unexpected #{body_key}"
+      end
     end
   end
 

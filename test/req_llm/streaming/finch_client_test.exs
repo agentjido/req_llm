@@ -148,9 +148,12 @@ defmodule ReqLLM.Streaming.FinchClientTest do
   defp restore_system_env(key, nil), do: System.delete_env(key)
   defp restore_system_env(key, value), do: System.put_env(key, value)
 
-  defp assert_finished(task_pid) do
-    assert_receive {task_ref, :ok}, 5_000
-    assert_receive {:DOWN, ^task_ref, :process, ^task_pid, :normal}, 5_000
+  defp assert_finished(task_pid, label \\ "stream task") do
+    assert_receive {task_ref, :ok}, 5_000, "#{label}: no task reply"
+
+    assert_receive {:DOWN, ^task_ref, :process, ^task_pid, :normal},
+                   5_000,
+                   "#{label}: task did not exit normally"
   end
 
   defp reserve_port do
@@ -524,65 +527,33 @@ defmodule ReqLLM.Streaming.FinchClientTest do
                )
     end
 
-    test "allows large request bodies when finch pool config is missing" do
-      Application.put_env(:req_llm, :finch, [])
-
-      {:ok, stream_server} = MockStreamServer.start_link()
+    test "allows large request bodies when finch config is missing or cannot be parsed" do
       {:ok, context} = Context.normalize("Test")
 
-      assert {:ok, task_pid, http_context, canonical_json} =
-               FinchClient.start_stream(
-                 LargeBodyProvider,
-                 %LLMDB.Model{provider: :test, id: "test"},
-                 context,
-                 [on_finch_request: local_stream_redirect(), max_retries: 0],
-                 stream_server
-               )
+      for finch_config <- [[], :invalid_config] do
+        Application.put_env(:req_llm, :finch, finch_config)
+        {:ok, stream_server} = MockStreamServer.start_link()
+        row = "finch config #{inspect(finch_config)}"
 
-      assert is_pid(task_pid)
-      assert %HTTPContext{} = http_context
-      assert canonical_json[:raw_body] != nil
-      assert_finished(task_pid)
-    end
+        result =
+          FinchClient.start_stream(
+            LargeBodyProvider,
+            %LLMDB.Model{provider: :test, id: "test"},
+            context,
+            [on_finch_request: local_stream_redirect(), max_retries: 0],
+            stream_server
+          )
 
-    test "accepts iodata request bodies when validating stream request size" do
-      Application.put_env(:req_llm, :finch, [])
+        assert match?(
+                 {:ok, pid, %HTTPContext{}, %{raw_body: raw_body}}
+                 when is_pid(pid) and not is_nil(raw_body),
+                 result
+               ),
+               "#{row}: #{inspect(result)}"
 
-      {:ok, stream_server} = MockStreamServer.start_link()
-      {:ok, context} = Context.normalize("Test")
-
-      assert {:ok, task_pid, _http_context, canonical_json} =
-               FinchClient.start_stream(
-                 IodataBodyProvider,
-                 %LLMDB.Model{provider: :test, id: "test"},
-                 context,
-                 [on_finch_request: local_stream_redirect(), max_retries: 0],
-                 stream_server
-               )
-
-      assert is_pid(task_pid)
-      assert canonical_json["stream"] == true
-      assert canonical_json["messages"] == [%{"role" => "user", "content" => "Test"}]
-      assert_finished(task_pid)
-    end
-
-    test "allows large request bodies when finch config cannot be parsed" do
-      Application.put_env(:req_llm, :finch, :invalid_config)
-
-      {:ok, stream_server} = MockStreamServer.start_link()
-      {:ok, context} = Context.normalize("Test")
-
-      assert {:ok, task_pid, _http_context, _canonical_json} =
-               FinchClient.start_stream(
-                 LargeBodyProvider,
-                 %LLMDB.Model{provider: :test, id: "test"},
-                 context,
-                 [on_finch_request: local_stream_redirect(), max_retries: 0],
-                 stream_server
-               )
-
-      assert is_pid(task_pid)
-      assert_finished(task_pid)
+        {:ok, task_pid, _http_context, _canonical_json} = result
+        assert_finished(task_pid, row)
+      end
     end
 
     test "uses the selected Finch instance and preserves tagged pool capacity" do
@@ -805,110 +776,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
     end
   end
 
-  describe "provider URL and endpoint mapping" do
-    test "maps provider modules to correct base URLs" do
-      # Test internal URL mapping by checking if FinchClient would build correct URLs
-      # We can't easily test the private functions directly, but we can verify
-      # the expected behavior through other means or by checking logged output
-
-      providers_and_expected_urls = [
-        {ReqLLM.Providers.OpenAI, "https://api.openai.com/v1", "/chat/completions"},
-        {ReqLLM.Providers.Anthropic, "https://api.anthropic.com", "/v1/messages"},
-        {ReqLLM.Providers.Google, "https://generativelanguage.googleapis.com/v1beta",
-         "/chat/completions"},
-        {ReqLLM.Providers.Groq, "https://api.groq.com/openai/v1", "/chat/completions"},
-        {ReqLLM.Providers.OpenRouter, "https://openrouter.ai/api/v1", "/chat/completions"},
-        {ReqLLM.Providers.Xai, "https://api.x.ai/v1", "/chat/completions"}
-      ]
-
-      Enum.each(providers_and_expected_urls, fn {provider_mod, base_url, endpoint} ->
-        expected_full_url = "#{base_url}#{endpoint}"
-
-        # We expect these to be the URLs that would be built
-        # This test documents the expected behavior even if we can't easily test it
-        assert is_atom(provider_mod)
-        assert String.starts_with?(base_url, "https://")
-        assert String.starts_with?(endpoint, "/")
-        assert String.contains?(expected_full_url, "api")
-      end)
-    end
-  end
-
-  describe "request body structure" do
-    test "fallback body builder creates valid streaming JSON" do
-      # Test the fallback body builder that should work when provider encode_body fails
-      {:ok, _context} = Context.normalize("Hello world")
-
-      # Since the actual fallback function is private, we test the expected structure
-      # by documenting what it should produce
-      expected_structure = %{
-        "model" => "gpt-4",
-        "messages" => [
-          %{
-            "role" => "user",
-            "content" => "Hello world"
-          }
-        ],
-        "stream" => true,
-        "temperature" => 0.7,
-        "max_tokens" => 100
-      }
-
-      # Verify the structure is valid JSON
-      json_string = Jason.encode!(expected_structure)
-      decoded = Jason.decode!(json_string)
-
-      assert decoded["model"] == "gpt-4"
-      assert decoded["stream"] == true
-      assert decoded["temperature"] == 0.7
-      assert decoded["max_tokens"] == 100
-      assert is_list(decoded["messages"])
-      assert length(decoded["messages"]) == 1
-
-      message = List.first(decoded["messages"])
-      assert message["role"] == "user"
-      assert message["content"] == "Hello world"
-    end
-
-    test "validates streaming headers are set correctly" do
-      expected_headers = %{
-        "Accept" => "text/event-stream",
-        "Content-Type" => "application/json",
-        "Cache-Control" => "no-cache"
-      }
-
-      # These should be the base headers set for all streaming requests
-      assert expected_headers["Accept"] == "text/event-stream"
-      assert expected_headers["Content-Type"] == "application/json"
-      assert expected_headers["Cache-Control"] == "no-cache"
-    end
-  end
-
-  describe "authentication header formats" do
-    test "documents expected authentication patterns" do
-      auth_patterns = [
-        {:openai, "Authorization", "Bearer sk-..."},
-        {:anthropic, "x-api-key", "anthropic-key..."},
-        {:google, "x-goog-api-key", "google-api-key..."},
-        {:groq, "Authorization", "Bearer gsk_..."},
-        {:openrouter, "Authorization", "Bearer sk-or-..."},
-        {:xai, "Authorization", "Bearer xai-..."}
-      ]
-
-      Enum.each(auth_patterns, fn {provider, header_name, pattern} ->
-        assert is_atom(provider)
-        assert is_binary(header_name)
-        assert is_binary(pattern)
-
-        case provider do
-          :anthropic -> assert header_name == "x-api-key"
-          :google -> assert header_name == "x-goog-api-key"
-          _ -> assert header_name == "Authorization" and String.starts_with?(pattern, "Bearer ")
-        end
-      end)
-    end
-  end
-
   describe "safe_http_event/2 graceful termination handling" do
     defmodule TerminatingStreamServer do
       use GenServer
@@ -922,20 +789,6 @@ defmodule ReqLLM.Streaming.FinchClientTest do
       def handle_call({:http_event, _event}, _from, state) do
         {:reply, :ok, state}
       end
-    end
-
-    test "handles :noproc when server is already dead" do
-      {:ok, pid} = TerminatingStreamServer.start_link()
-      GenServer.stop(pid)
-
-      result =
-        try do
-          ReqLLM.StreamServer.http_event(pid, {:data, "test"})
-        catch
-          :exit, {:noproc, _} -> :caught_noproc
-        end
-
-      assert result == :caught_noproc
     end
 
     test "FinchClient callback does not crash when server terminates" do

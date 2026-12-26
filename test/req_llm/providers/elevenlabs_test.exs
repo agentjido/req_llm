@@ -32,19 +32,20 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
   end
 
   describe "unsupported operations" do
-    test "rejects :chat operation" do
-      assert {:error, error} =
-               ElevenLabs.prepare_request(:chat, "elevenlabs:model", "hello", [])
+    test "rejects :chat and :embedding operations" do
+      for operation <- [:chat, :embedding] do
+        assert {:error, error} =
+                 ElevenLabs.prepare_request(operation, "elevenlabs:model", "hello", []),
+               "expected #{inspect(operation)} to be rejected"
 
-      assert Exception.message(error) =~ "not supported by ElevenLabs"
-      assert Exception.message(error) =~ ":chat"
-    end
+        message = Exception.message(error)
 
-    test "rejects :embedding operation" do
-      assert {:error, error} =
-               ElevenLabs.prepare_request(:embedding, "elevenlabs:model", "hello", [])
+        assert message =~ "not supported by ElevenLabs",
+               "unexpected message for #{inspect(operation)}: #{message}"
 
-      assert Exception.message(error) =~ "not supported by ElevenLabs"
+        assert message =~ inspect(operation),
+               "message does not name #{inspect(operation)}: #{message}"
+      end
     end
   end
 
@@ -59,14 +60,23 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
       assert url =~ "/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM"
     end
 
-    test "uses xi-api-key header (not Bearer)" do
-      model = %LLMDB.Model{id: "eleven_multilingual_v2", provider: :elevenlabs}
+    test "uses xi-api-key header (not Bearer) for speech and transcription" do
+      for {operation, model_id, input} <- [
+            {:speech, "eleven_multilingual_v2", "Hello world"},
+            {:transcription, "scribe_v2", "audio-bytes"}
+          ] do
+        model = %LLMDB.Model{id: model_id, provider: :elevenlabs}
 
-      assert {:ok, request} =
-               ElevenLabs.prepare_request(:speech, model, "Hello world", @api_key)
+        assert {:ok, request} =
+                 ElevenLabs.prepare_request(operation, model, input, @api_key),
+               "expected #{inspect(operation)} request to build"
 
-      assert Req.Request.get_header(request, "xi-api-key") == ["test-key-123"]
-      assert Req.Request.get_header(request, "authorization") == []
+        assert Req.Request.get_header(request, "xi-api-key") == ["test-key-123"],
+               "wrong xi-api-key header for #{inspect(operation)}"
+
+        assert Req.Request.get_header(request, "authorization") == [],
+               "unexpected authorization header for #{inspect(operation)}"
+      end
     end
 
     test "uses custom voice in URL when specified" do
@@ -84,46 +94,26 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
       assert url =~ "/v1/text-to-speech/custom-voice-id"
     end
 
-    test "maps :mp3 format to ElevenLabs format string" do
+    test "maps output formats to ElevenLabs format strings" do
       model = %LLMDB.Model{id: "eleven_multilingual_v2", provider: :elevenlabs}
 
-      assert {:ok, request} =
-               ElevenLabs.prepare_request(
-                 :speech,
-                 model,
-                 "Hello",
-                 @api_key ++ [output_format: :mp3]
-               )
+      for {format, expected} <- [
+            {:mp3, "mp3_44100_128"},
+            {:pcm, "pcm_44100"},
+            {:opus, "opus_48000_64"}
+          ] do
+        assert {:ok, request} =
+                 ElevenLabs.prepare_request(
+                   :speech,
+                   model,
+                   "Hello",
+                   @api_key ++ [output_format: format]
+                 ),
+               "expected #{inspect(format)} request to build"
 
-      assert request.options.params == [output_format: "mp3_44100_128"]
-    end
-
-    test "maps :pcm format to ElevenLabs format string" do
-      model = %LLMDB.Model{id: "eleven_multilingual_v2", provider: :elevenlabs}
-
-      assert {:ok, request} =
-               ElevenLabs.prepare_request(
-                 :speech,
-                 model,
-                 "Hello",
-                 @api_key ++ [output_format: :pcm]
-               )
-
-      assert request.options.params == [output_format: "pcm_44100"]
-    end
-
-    test "maps :opus format to ElevenLabs format string" do
-      model = %LLMDB.Model{id: "eleven_multilingual_v2", provider: :elevenlabs}
-
-      assert {:ok, request} =
-               ElevenLabs.prepare_request(
-                 :speech,
-                 model,
-                 "Hello",
-                 @api_key ++ [output_format: :opus]
-               )
-
-      assert request.options.params == [output_format: "opus_48000_64"]
+        assert request.options.params == [output_format: expected],
+               "wrong output_format for #{inspect(format)}"
+      end
     end
 
     test "includes model_id and text in body" do
@@ -198,16 +188,6 @@ defmodule ReqLLM.Providers.ElevenLabsTest do
 
       url = URI.to_string(request.url)
       assert url =~ "/v1/speech-to-text"
-    end
-
-    test "uses xi-api-key header for transcription" do
-      model = %LLMDB.Model{id: "scribe_v2", provider: :elevenlabs}
-
-      assert {:ok, request} =
-               ElevenLabs.prepare_request(:transcription, model, "audio-bytes", @api_key)
-
-      assert Req.Request.get_header(request, "xi-api-key") == ["test-key-123"]
-      assert Req.Request.get_header(request, "authorization") == []
     end
 
     test "includes model_id and language_code in multipart body" do

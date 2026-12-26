@@ -182,17 +182,6 @@ defmodule ReqLLM.Providers.AlibabaContract do
           refute Map.has_key?(dashscope_params, :enable_search)
           assert dashscope_params[:enable_thinking] == true
         end
-
-        test "returns no dashscope_parameters when no DashScope options provided" do
-          opts = [temperature: 0.7, max_tokens: 100]
-
-          {translated, warnings} = @provider.translate_options(:chat, nil, opts)
-
-          assert warnings == []
-          refute Keyword.has_key?(translated, :dashscope_parameters)
-          assert translated[:temperature] == 0.7
-          assert translated[:max_tokens] == 100
-        end
       end
 
       describe "body encoding" do

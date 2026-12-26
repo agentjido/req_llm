@@ -452,16 +452,6 @@ defmodule ReqLLM.Step.UsageTest do
       assert returned_req == request
       assert returned_resp == response
     end
-
-    test "handles invalid model in options" do
-      request = mock_request(id: "not_a_model_struct")
-      response = mock_response(%{"usage" => %{"prompt_tokens" => 100, "completion_tokens" => 50}})
-
-      {returned_req, returned_resp} = Usage.handle({request, response})
-
-      assert returned_req == request
-      assert returned_resp == response
-    end
   end
 
   describe "handle/1 - reasoning token edge cases" do
@@ -554,6 +544,11 @@ defmodule ReqLLM.Step.UsageTest do
       assert usage_data.cost == expected_cost.total
       assert usage_data.input_cost == expected_cost.input_cost
       assert usage_data.output_cost == expected_cost.output_cost
+
+      {measurements, _metadata} = assert_receive_usage_telemetry(model)
+      assert measurements.cost == expected_cost.total
+      assert measurements.input_cost == expected_cost.input_cost
+      assert measurements.output_cost == expected_cost.output_cost
     end
 
     test "reports unknown pricing when cached tokens have no cache rate" do
@@ -781,51 +776,6 @@ defmodule ReqLLM.Step.UsageTest do
       assert usage_data.output_cost == expected_cost.output_cost
       assert usage_data.cost == expected_cost.total
     end
-
-    test "handles edge cases with cached tokens" do
-      model = %LLMDB.Model{
-        provider: :openai,
-        id: "gpt-4",
-        pricing: pricing_from_cost(%{input: 0.01, output: 0.03, cached_input: 0.005})
-      }
-
-      request = mock_request(model: model)
-
-      test_cases = [
-        # Cached tokens > input tokens (should be clamped)
-        %{
-          "usage" => %{
-            "prompt_tokens" => 100,
-            "completion_tokens" => 50,
-            "prompt_tokens_details" => %{"cached_tokens" => 150}
-          }
-        },
-        # Cached tokens = 0
-        %{
-          "usage" => %{
-            "prompt_tokens" => 100,
-            "completion_tokens" => 50,
-            "prompt_tokens_details" => %{"cached_tokens" => 0}
-          }
-        },
-        # Non-integer cached tokens (should be converted)
-        %{
-          "usage" => %{
-            "prompt_tokens" => 100,
-            "completion_tokens" => 50,
-            "prompt_tokens_details" => %{"cached_tokens" => 80.7}
-          }
-        }
-      ]
-
-      for {response_body, expected_cached} <- Enum.zip(test_cases, [100, 0, 80]) do
-        response = mock_response(response_body)
-        {_req, updated_resp} = Usage.handle({request, response})
-
-        usage_data = updated_resp.private[:req_llm][:usage]
-        assert usage_data.tokens.cached_input == expected_cached
-      end
-    end
   end
 
   describe "token clamping behavior" do
@@ -926,7 +876,7 @@ defmodule ReqLLM.Step.UsageTest do
 
       request = mock_request(model: model)
 
-      invalid_values = ["string", nil, %{invalid: "map"}, [1, 2, 3]]
+      invalid_values = ["string", nil, 0, %{invalid: "map"}, [1, 2, 3]]
 
       for invalid_value <- invalid_values do
         response_body = %{
@@ -944,7 +894,7 @@ defmodule ReqLLM.Step.UsageTest do
         assert usage_data.tokens.input == 200
         assert usage_data.tokens.cached_input == 0
 
-        if is_nil(invalid_value) do
+        if invalid_value in [nil, 0] do
           assert is_number(usage_data.total_cost)
         else
           assert usage_data.pricing.status == :unknown
@@ -988,50 +938,6 @@ defmodule ReqLLM.Step.UsageTest do
         assert usage_data.pricing.status == :unknown
         refute Map.has_key?(usage_data, :total_cost)
       end
-    end
-
-    test "normal valid case with cached tokens between 0 and input tokens" do
-      model = %LLMDB.Model{
-        provider: :openai,
-        id: "gpt-4",
-        pricing: pricing_from_cost(%{input: 0.01, output: 0.03, cached_input: 0.005})
-      }
-
-      request = mock_request(model: model)
-
-      response_body = %{
-        "usage" => %{
-          "prompt_tokens" => 800,
-          "completion_tokens" => 300,
-          "prompt_tokens_details" => %{"cached_tokens" => 400}
-        }
-      }
-
-      response = mock_response(response_body)
-      {_req, updated_resp} = Usage.handle({request, response})
-
-      usage_data = updated_resp.private[:req_llm][:usage]
-      assert usage_data.tokens.input == 800
-      assert usage_data.tokens.cached_input == 400
-
-      # Cost calculation: 400 uncached at 0.01, 400 cached at 0.005
-      # 0.000004
-      uncached_cost = 400 * 0.01 / 1_000_000
-      # 0.000002
-      cached_cost = 400 * 0.005 / 1_000_000
-      expected_input_cost = Float.round(uncached_cost + cached_cost, 6)
-      expected_output_cost = Float.round(300 * 0.03 / 1_000_000, 6)
-      expected_total_cost = Float.round(expected_input_cost + expected_output_cost, 6)
-
-      assert usage_data.input_cost == expected_input_cost
-      assert usage_data.output_cost == expected_output_cost
-      assert usage_data.cost == expected_total_cost
-
-      # Verify telemetry includes clamped values
-      {measurements, _metadata} = assert_receive_usage_telemetry(model)
-      assert measurements.cost == expected_total_cost
-      assert measurements.input_cost == expected_input_cost
-      assert measurements.output_cost == expected_output_cost
     end
 
     test "clamping works with Response struct usage" do
@@ -1087,13 +993,19 @@ defmodule ReqLLM.Step.UsageTest do
 
       request = mock_request(model: model)
 
+      original_message = %ReqLLM.Message{
+        role: :assistant,
+        content: [%{type: :text, text: "Hello"}]
+      }
+
       response_body = %ReqLLM.Response{
         id: "test-id",
         model: model,
         context: %ReqLLM.Context{messages: []},
-        message: nil,
+        message: original_message,
         usage: %{input_tokens: 100, output_tokens: 50, total_tokens: 150},
-        finish_reason: nil
+        finish_reason: :stop,
+        provider_meta: %{custom: "data"}
       }
 
       response = mock_response(response_body)
@@ -1108,6 +1020,12 @@ defmodule ReqLLM.Step.UsageTest do
       assert usage_data.input_cost == 0.000001
       assert usage_data.output_cost == 0.000002
       assert usage_data.total_cost == 0.000003
+
+      assert updated_resp.body.id == "test-id"
+      assert updated_resp.body.model == model
+      assert updated_resp.body.message == original_message
+      assert updated_resp.body.finish_reason == :stop
+      assert updated_resp.body.provider_meta == %{custom: "data"}
 
       # Check Response.usage now includes cost fields
       response_usage = updated_resp.body.usage
@@ -1125,38 +1043,6 @@ defmodule ReqLLM.Step.UsageTest do
       assert measurements.output_cost == 0.000002
       assert measurements.total_cost == 0.000003
       assert metadata.model == model
-    end
-
-    test "adds cost data when missing from Response struct" do
-      model = %LLMDB.Model{
-        provider: :openai,
-        id: "gpt-4",
-        pricing: pricing_from_cost(%{input: 0.01, output: 0.03})
-      }
-
-      request = mock_request(model: model)
-
-      response_body = %ReqLLM.Response{
-        id: "test-id",
-        model: model,
-        context: %ReqLLM.Context{messages: []},
-        message: nil,
-        usage: %{input_tokens: 100, output_tokens: 50, total_tokens: 150},
-        finish_reason: nil
-      }
-
-      response = mock_response(response_body)
-
-      {_req, updated_resp} = Usage.handle({request, response})
-
-      # Check cost fields are added
-      response_usage = updated_resp.body.usage
-      assert response_usage.input_tokens == 100
-      assert response_usage.output_tokens == 50
-      assert response_usage.total_tokens == 150
-      assert is_number(response_usage.input_cost)
-      assert is_number(response_usage.output_cost)
-      assert is_number(response_usage.total_cost)
     end
 
     test "preserves compute units and does not price incomplete usage" do
@@ -1209,47 +1095,6 @@ defmodule ReqLLM.Step.UsageTest do
       refute Map.has_key?(response_usage, :input_cost)
       refute Map.has_key?(response_usage, :output_cost)
       refute Map.has_key?(response_usage, :total_cost)
-    end
-
-    test "preserves Response fields when adding cost breakdown" do
-      model = %LLMDB.Model{
-        provider: :openai,
-        id: "gpt-4",
-        pricing: pricing_from_cost(%{input: 0.01, output: 0.03})
-      }
-
-      request = mock_request(model: model)
-
-      original_message = %ReqLLM.Message{
-        role: :assistant,
-        content: [%{type: :text, text: "Hello"}]
-      }
-
-      response_body = %ReqLLM.Response{
-        id: "test-id",
-        model: model,
-        context: %ReqLLM.Context{messages: []},
-        message: original_message,
-        usage: %{input_tokens: 100, output_tokens: 50},
-        finish_reason: :stop,
-        provider_meta: %{custom: "data"}
-      }
-
-      response = mock_response(response_body)
-
-      {_req, updated_resp} = Usage.handle({request, response})
-
-      # All original fields should be preserved
-      assert updated_resp.body.id == "test-id"
-      assert updated_resp.body.model == model
-      assert updated_resp.body.message == original_message
-      assert updated_resp.body.finish_reason == :stop
-      assert updated_resp.body.provider_meta == %{custom: "data"}
-
-      # And cost fields should be added
-      assert updated_resp.body.usage.input_cost == 0.000001
-      assert updated_resp.body.usage.output_cost == 0.000002
-      assert updated_resp.body.usage.total_cost == 0.000003
     end
   end
 

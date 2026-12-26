@@ -76,17 +76,6 @@ defmodule ReqLLM.Response.StreamTest do
       assert func2.arguments == %{"b" => 2}
     end
 
-    test "extracts finish_reason from metadata" do
-      chunks = [
-        StreamChunk.text("Done"),
-        StreamChunk.meta(%{finish_reason: "stop"})
-      ]
-
-      summary = ResponseStream.summarize(chunks)
-
-      assert summary.finish_reason == :stop
-    end
-
     test "extracts usage from metadata" do
       chunks = [
         StreamChunk.text("Response"),
@@ -237,8 +226,7 @@ defmodule ReqLLM.Response.StreamTest do
 
       assert length(summary.tool_calls) == 1
 
-      assert is_binary(hd(summary.tool_calls).id) or
-               is_binary(to_string(hd(summary.tool_calls).id))
+      assert "call_" <> _ = hd(summary.tool_calls).id
     end
   end
 

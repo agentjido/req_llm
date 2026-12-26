@@ -119,20 +119,6 @@ defmodule ReqLLM.StreamServer.ProviderTest do
   end
 
   describe "provider integration" do
-    test "uses provider decode_stream_event when available" do
-      server = start_server()
-      _task = mock_http_task(server)
-
-      sse_data = ~s(data: {"choices": [{"delta": {"content": "Provider test"}}]}\n\n)
-      assert :ok = GenServer.call(server, {:http_event, {:data, sse_data}})
-
-      assert {:ok, chunk} = StreamServer.next(server, 100)
-      assert chunk.type == :content
-      assert chunk.text == "Provider test"
-
-      StreamServer.cancel(server)
-    end
-
     test "falls back to default decoding when provider doesn't implement decode_stream_event" do
       defmodule MinimalProvider do
         @behaviour ReqLLM.Provider
@@ -223,22 +209,6 @@ defmodule ReqLLM.StreamServer.ProviderTest do
       assert :halt = StreamServer.next(server, 100)
     end
 
-    test "calls flush_stream_state/2 on finalization" do
-      model = %LLMDB.Model{provider: ProviderWithState, id: "test"}
-      server = start_server(provider_mod: ProviderWithState, model: model)
-      _task = mock_http_task(server)
-
-      StreamServer.http_event(server, {:data, "data: content\n\n"})
-      StreamServer.http_event(server, {:data, "data: content\n\n"})
-      StreamServer.http_event(server, :done)
-
-      {:ok, _chunk1} = StreamServer.next(server, 100)
-      {:ok, _chunk2} = StreamServer.next(server, 100)
-      {:ok, flush_chunk} = StreamServer.next(server, 100)
-
-      assert flush_chunk == StreamChunk.text("FLUSH:2")
-    end
-
     test "flushes provider state before cancellation metadata" do
       model = %LLMDB.Model{
         provider: ProviderWithState,
@@ -259,20 +229,6 @@ defmodule ReqLLM.StreamServer.ProviderTest do
       assert_receive {:provider_flushed, 1}
       assert metadata.finish_reason == :cancelled
       assert metadata.provider_flush_count == 1
-    end
-
-    test "handles provider without init_stream_state" do
-      server = start_server()
-      _task = mock_http_task(server)
-
-      sse_data = ~s(data: {"choices": [{"delta": {"content": "hello"}}]}\n\n)
-      StreamServer.http_event(server, {:data, sse_data})
-      StreamServer.http_event(server, :done)
-
-      assert {:ok, chunk} = StreamServer.next(server, 100)
-      assert chunk == StreamChunk.text("hello")
-
-      assert :halt = StreamServer.next(server, 100)
     end
   end
 

@@ -13,12 +13,7 @@ defmodule ReqLLM.Providers.GoogleAuthTest do
         {:image, "gemini-2.5-flash-image", "A cat", "generateContent"},
         {:image, "imagen-4.0-generate-001", "A cat", "predict"}
       ],
-      mode <- [:default, true, false] do
-    provider_options =
-      if mode == :default,
-        do: [],
-        else: [provider_options: [google_auth_header: mode]]
-
+      mode <- [true, false] do
     authentication_assertions =
       if mode == false do
         quote do
@@ -44,8 +39,9 @@ defmodule ReqLLM.Providers.GoogleAuthTest do
           api_key: "google-auth-secret",
           compiled_schema: schema,
           base_url: "https://proxy.example.com/v1beta",
-          req_http_options: [headers: [{"x-custom-header", "preserved"}]]
-        ] ++ unquote(provider_options)
+          req_http_options: [headers: [{"x-custom-header", "preserved"}]],
+          provider_options: [google_auth_header: unquote(mode)]
+        ]
 
       assert {:ok, request} =
                Google.prepare_request(
@@ -61,5 +57,15 @@ defmodule ReqLLM.Providers.GoogleAuthTest do
 
       unquote(authentication_assertions)
     end
+  end
+
+  test "authentication defaults to the x-goog-api-key header" do
+    assert {:ok, request} =
+             Google.prepare_request(:chat, "google:gemini-2.5-flash", "Hello",
+               api_key: "google-auth-secret"
+             )
+
+    refute Keyword.has_key?(request.options[:params] || [], :key)
+    assert Req.Request.get_header(request, "x-goog-api-key") == ["google-auth-secret"]
   end
 end

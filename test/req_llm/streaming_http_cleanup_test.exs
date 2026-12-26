@@ -203,12 +203,16 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
   end
 
   defp assert_producer_and_server_released(ctx) do
-    assert wait_until(fn -> not Process.alive?(ctx.server) end), "StreamServer still alive"
-    assert wait_until(fn -> not Process.alive?(ctx.producer) end), "HTTP producer still alive"
+    assert wait_until(fn -> not Process.alive?(ctx.server) end),
+           "#{ctx[:row]} StreamServer still alive"
+
+    assert wait_until(fn -> not Process.alive?(ctx.producer) end),
+           "#{ctx[:row]} HTTP producer still alive"
 
     assert wait_until(fn ->
              ctx.producer not in Task.Supervisor.children(ReqLLM.TaskSupervisor)
-           end)
+           end),
+           "#{ctx[:row]} HTTP producer still supervised"
   end
 
   defp assert_handle_stays_until_closed(ctx) do
@@ -219,19 +223,26 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
 
   defp assert_connection_released(ctx) do
     assert wait_until(fn -> pool_checked_out(ctx.port) == 0 end),
-           "pool connection still checked out"
+           "#{ctx[:row]} pool connection still checked out"
   end
 
   defp assert_endpoint_saw_close(ctx) do
-    assert_receive {:sse_closed, handler, :closed}, 5_000
-    assert handler == ctx.handler
-    assert wait_until(fn -> not Process.alive?(ctx.handler) end)
+    assert_receive {:sse_closed, handler, :closed},
+                   5_000,
+                   "#{ctx[:row]} endpoint did not see the close"
+
+    assert handler == ctx.handler, "#{ctx[:row]} close reported by another handler"
+
+    assert wait_until(fn -> not Process.alive?(ctx.handler) end),
+           "#{ctx[:row]} endpoint handler still alive"
   end
 
   defp assert_fully_released(ctx) do
     assert_producer_and_server_released(ctx)
     assert_connection_released(ctx)
-    assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
+
+    assert wait_until(fn -> not Process.alive?(ctx.handle) end),
+           "#{ctx[:row]} metadata handle still alive"
   end
 
   describe "a consumer that stops or cancels while the endpoint is still sending" do
@@ -245,23 +256,24 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
       assert_endpoint_saw_close(ctx)
     end
 
-    test "StreamResponse.close before any read closes everything and is idempotent" do
-      ctx = start_stream(:hold)
+    test "StreamResponse.close or the cancel function before any read releases everything" do
+      close = &StreamResponse.close/1
+      cancel = fn response -> response.cancel.() end
 
-      assert :ok = StreamResponse.close(ctx.response)
-      assert_fully_released(ctx)
-      assert_endpoint_saw_close(ctx)
+      for {row, closer, repeats} <- [
+            {"StreamResponse.close/1", close, [close, cancel]},
+            {"cancel function", cancel, []}
+          ] do
+        ctx = Map.put(start_stream(:hold), :row, row)
 
-      assert :ok = StreamResponse.close(ctx.response)
-      assert :ok = ctx.response.cancel.()
-    end
+        assert closer.(ctx.response) == :ok, "#{row}: first call did not return :ok"
+        assert_fully_released(ctx)
+        assert_endpoint_saw_close(ctx)
 
-    test "the cancel function alone releases the producer, server and connection" do
-      ctx = start_stream(:hold)
-
-      assert :ok = ctx.response.cancel.()
-      assert_fully_released(ctx)
-      assert_endpoint_saw_close(ctx)
+        for repeat <- repeats do
+          assert repeat.(ctx.response) == :ok, "#{row}: repeated call did not return :ok"
+        end
+      end
     end
 
     test "a consumer killed inside its first chunk callback releases the transport but not the handle" do
@@ -370,7 +382,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     end
 
     test "total_timeout raises a total timeout and closes the connection" do
-      ctx = start_stream(:hold, total_timeout: 1_000)
+      ctx = start_stream(:hold, total_timeout: 500)
 
       assert {:error, %ReqLLM.Error.API.Stream{cause: %ReqLLM.Error.API.Timeout{kind: :total}}} =
                consume(ctx.response)

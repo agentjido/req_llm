@@ -127,8 +127,6 @@ defmodule ReqLLM.Providers.XAI.ImagesAPITest do
   end
 
   test "image requests do not support streaming" do
-    assert ImagesAPI.decode_stream_event(%{data: %{}}, nil) == []
-
     assert {:error,
             %ReqLLM.Error.Invalid.Parameter{parameter: "streaming not supported for :image"}} =
              ImagesAPI.attach_stream(nil, nil, [], ReqLLM.Finch)

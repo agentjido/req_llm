@@ -12,8 +12,6 @@ defmodule ReqLLM.Step.RetryTest do
       # Verify retry function is configured
       assert is_function(updated_request.options[:retry], 2)
       assert updated_request.options[:max_retries] == 3
-      # Note: retry_delay should NOT be set since retry returns {:delay, ms}
-      refute updated_request.options[:retry_delay]
       assert updated_request.options[:retry_log_level] == false
     end
 
@@ -208,25 +206,15 @@ defmodule ReqLLM.Step.RetryTest do
   end
 
   describe "should_retry?/2" do
-    test "returns {:delay, 0} for socket closed error" do
+    test "returns {:delay, 0} for transient transport errors" do
       request = Req.new()
-      error = %Req.TransportError{reason: :closed}
 
-      assert Retry.should_retry?(request, error) == {:delay, 0}
-    end
+      for reason <- [:closed, :timeout, :econnrefused] do
+        error = %Req.TransportError{reason: reason}
 
-    test "returns {:delay, 0} for timeout error" do
-      request = Req.new()
-      error = %Req.TransportError{reason: :timeout}
-
-      assert Retry.should_retry?(request, error) == {:delay, 0}
-    end
-
-    test "returns {:delay, 0} for econnrefused error" do
-      request = Req.new()
-      error = %Req.TransportError{reason: :econnrefused}
-
-      assert Retry.should_retry?(request, error) == {:delay, 0}
+        assert Retry.should_retry?(request, error) == {:delay, 0},
+               "expected {:delay, 0} for #{inspect(reason)}"
+      end
     end
 
     test "returns false for non-transient transport errors" do
@@ -236,20 +224,20 @@ defmodule ReqLLM.Step.RetryTest do
       assert Retry.should_retry?(request, error) == false
     end
 
-    test "returns {:delay, 0} for a transient transport error wrapped in ReqLLM.Error.API.Request" do
+    test "retries only transient transport errors wrapped in ReqLLM.Error.API.Request" do
       request = Req.new()
 
-      for reason <- [:closed, :timeout, :econnrefused] do
+      for {reason, expected} <- [
+            {:closed, {:delay, 0}},
+            {:timeout, {:delay, 0}},
+            {:econnrefused, {:delay, 0}},
+            {:nxdomain, false}
+          ] do
         wrapped = %ReqLLM.Error.API.Request{cause: %Finch.TransportError{reason: reason}}
-        assert Retry.should_retry?(request, wrapped) == {:delay, 0}
+
+        assert Retry.should_retry?(request, wrapped) == expected,
+               "expected #{inspect(expected)} for #{inspect(reason)}"
       end
-    end
-
-    test "returns false for a non-transient transport error wrapped in ReqLLM.Error.API.Request" do
-      request = Req.new()
-      wrapped = %ReqLLM.Error.API.Request{cause: %Finch.TransportError{reason: :nxdomain}}
-
-      assert Retry.should_retry?(request, wrapped) == false
     end
 
     test "returns false for non-transport errors" do
@@ -319,18 +307,18 @@ defmodule ReqLLM.Step.RetryTest do
       assert Retry.should_retry?(request, wrapped) == {:delay, 2_000}
     end
 
-    test "returns retry-after delay for 429 responses with list headers" do
+    test "returns retry-after delay for 429 responses with list and map headers" do
       request = Req.new()
-      response = Req.Response.new(status: 429, headers: [{"retry-after", "2"}])
 
-      assert Retry.should_retry?(request, response) == {:delay, 2_000}
-    end
+      for {headers, expected_delay} <- [
+            {[{"retry-after", "2"}], 2_000},
+            {%{"retry-after" => ["3"]}, 3_000}
+          ] do
+        response = Req.Response.new(status: 429, headers: headers)
 
-    test "returns retry-after delay for 429 responses with map headers" do
-      request = Req.new()
-      response = Req.Response.new(status: 429, headers: %{"retry-after" => ["3"]})
-
-      assert Retry.should_retry?(request, response) == {:delay, 3_000}
+        assert Retry.should_retry?(request, response) == {:delay, expected_delay},
+               "expected a #{expected_delay}ms delay for headers #{inspect(headers)}"
+      end
     end
 
     test "returns retry-after delay for 529 overload responses" do

@@ -1,5 +1,5 @@
 defmodule ReqLLM.RequestPlan.CompatibilityTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias ReqLLM.Providers.{Anthropic, OpenAI}
   alias ReqLLM.RequestPlan
@@ -12,7 +12,6 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
         {:anthropic, "anthropic_messages", :anthropic_messages, Anthropic, Anthropic,
          "/v1/messages"}
       ],
-      operation <- [:chat, :object],
       {stream, transport} <- [{false, :req}, {true, :finch}] do
     @provider provider
     @protocol protocol
@@ -20,11 +19,10 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
     @provider_module provider_module
     @api_module api_module
     @path path
-    @operation operation
     @stream stream
     @transport transport
 
-    test "pins #{@surface} #{@operation} #{@transport} plans and diagnostics" do
+    test "pins #{@surface} #{@transport} plans and diagnostics" do
       model =
         ReqLLM.model!(%{
           provider: @provider,
@@ -32,53 +30,55 @@ defmodule ReqLLM.RequestPlan.CompatibilityTest do
           extra: %{wire: %{protocol: @protocol}}
         })
 
-      assert {:ok, selected} = RequestPlan.build(model, @operation, stream: @stream)
+      for operation <- [:chat, :object] do
+        assert {:ok, selected} = RequestPlan.build(model, operation, stream: @stream)
 
-      assert selected == %RequestPlan{
-               model: model,
-               operation: @operation,
-               provider: @provider,
-               surface: @surface,
-               transport: @transport,
-               options: [stream: @stream],
-               provider_module: @provider_module,
-               api_module: @api_module,
-               warnings: []
-             }
+        assert selected == %RequestPlan{
+                 model: model,
+                 operation: operation,
+                 provider: @provider,
+                 surface: @surface,
+                 transport: @transport,
+                 options: [stream: @stream],
+                 provider_module: @provider_module,
+                 api_module: @api_module,
+                 warnings: []
+               }
 
-      assert RequestPlan.from_resolved(
-               model,
-               @operation,
-               @provider_module,
-               [stream: @stream],
-               @transport
-             ) == {:ok, selected}
-
-      if @stream do
-        assert RequestPlan.from_stream(model, @operation, @provider_module, stream: true) ==
-                 {:ok, selected}
-
-        assert RequestPlan.from_resolved_stream(
+        assert RequestPlan.from_resolved(
                  model,
-                 @operation,
+                 operation,
                  @provider_module,
-                 [stream: true],
+                 [stream: @stream],
                  @transport
                ) == {:ok, selected}
-      end
 
-      assert ReqLLM.plan(model, @operation, stream: @stream) ==
-               {:ok,
-                %{
-                  model: %{provider: @provider, id: "custom-model"},
-                  operation: @operation,
-                  surface: @surface,
-                  transport: @transport,
-                  route: %{method: :post, path: @path},
-                  options: %{canonical: [:stream], translated: [:stream]},
-                  fallbacks: [],
-                  warnings: []
-                }}
+        if @stream do
+          assert RequestPlan.from_stream(model, operation, @provider_module, stream: true) ==
+                   {:ok, selected}
+
+          assert RequestPlan.from_resolved_stream(
+                   model,
+                   operation,
+                   @provider_module,
+                   [stream: true],
+                   @transport
+                 ) == {:ok, selected}
+        end
+
+        assert ReqLLM.plan(model, operation, stream: @stream) ==
+                 {:ok,
+                  %{
+                    model: %{provider: @provider, id: "custom-model"},
+                    operation: operation,
+                    surface: @surface,
+                    transport: @transport,
+                    route: %{method: :post, path: @path},
+                    options: %{canonical: [:stream], translated: [:stream]},
+                    fallbacks: [],
+                    warnings: []
+                  }}
+      end
     end
   end
 

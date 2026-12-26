@@ -769,19 +769,11 @@ defmodule ReqLLM.Providers.AmazonBedrock.ConverseTest do
                result
     end
 
-    test "returns nil for messageStart" do
-      {:ok, result} = Converse.parse_stream_chunk(%{"messageStart" => %{}}, "test-model")
-      assert is_nil(result)
-    end
-
-    test "returns nil for contentBlockStart" do
-      {:ok, result} = Converse.parse_stream_chunk(%{"contentBlockStart" => %{}}, "test-model")
-      assert is_nil(result)
-    end
-
-    test "returns nil for contentBlockStop" do
-      {:ok, result} = Converse.parse_stream_chunk(%{"contentBlockStop" => %{}}, "test-model")
-      assert is_nil(result)
+    test "returns nil for message and content block boundary events" do
+      for event <- ["messageStart", "contentBlockStart", "contentBlockStop"] do
+        assert {:ok, nil} == Converse.parse_stream_chunk(%{event => %{}}, "test-model"),
+               "expected nil for #{event}"
+      end
     end
   end
 

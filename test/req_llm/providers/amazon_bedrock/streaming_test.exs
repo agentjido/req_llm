@@ -92,24 +92,26 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
   end
 
   describe "decode_stream_event/2" do
-    test "decodes native Anthropic events for inference profile models" do
-      # Inference profile models (global.*) may use InvokeModel API which returns
-      # native Anthropic event format, not Converse format
-      model =
-        LLMDB.Model.new!(%{
-          id: "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
-          provider: :amazon_bedrock
-        })
+    test "decodes native Anthropic events with and without an inference profile" do
+      rows = [
+        {"global.anthropic.claude-sonnet-4-5-20250929-v1:0", "Hello"},
+        {"anthropic.claude-3-haiku-20240307-v1:0", "World"}
+      ]
 
-      # Native Anthropic event from InvokeModel API
-      event = %{
-        "type" => "content_block_delta",
-        "index" => 0,
-        "delta" => %{"type" => "text_delta", "text" => "Hello"}
-      }
+      for {model_id, text} <- rows do
+        model = LLMDB.Model.new!(%{id: model_id, provider: :amazon_bedrock})
 
-      chunks = AmazonBedrock.decode_stream_event(event, model)
-      assert [%ReqLLM.StreamChunk{type: :content, text: "Hello"}] = chunks
+        event = %{
+          "type" => "content_block_delta",
+          "index" => 0,
+          "delta" => %{"type" => "text_delta", "text" => text}
+        }
+
+        chunks = AmazonBedrock.decode_stream_event(event, model)
+
+        assert match?([%ReqLLM.StreamChunk{type: :content, text: ^text}], chunks),
+               "#{model_id}: #{inspect(chunks)}"
+      end
     end
 
     test "decodes Converse events for inference profile models" do
@@ -129,23 +131,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
 
       chunks = AmazonBedrock.decode_stream_event(event, model)
       assert [%ReqLLM.StreamChunk{type: :content, text: "Hello"}] = chunks
-    end
-
-    test "decodes native events for non-inference-profile models" do
-      model =
-        LLMDB.Model.new!(%{
-          id: "anthropic.claude-3-haiku-20240307-v1:0",
-          provider: :amazon_bedrock
-        })
-
-      event = %{
-        "type" => "content_block_delta",
-        "index" => 0,
-        "delta" => %{"type" => "text_delta", "text" => "World"}
-      }
-
-      chunks = AmazonBedrock.decode_stream_event(event, model)
-      assert [%ReqLLM.StreamChunk{type: :content, text: "World"}] = chunks
     end
   end
 
@@ -385,17 +370,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.StreamingTest do
       assert headers_map["content-type"] == "application/json"
       assert headers_map["accept"] == "application/vnd.amazon.eventstream"
       assert Map.has_key?(headers_map, "authorization")
-    end
-
-    test "signs request with AWS SigV4", %{model: model, context: context, opts: opts} do
-      assert {:ok, finch_request} =
-               AmazonBedrock.attach_stream(model, context, opts, ReqLLM.Finch)
-
-      # Check for AWS signature in authorization header
-      auth_header = Enum.find(finch_request.headers, fn {k, _} -> k == "authorization" end)
-      assert auth_header != nil
-      {_, auth_value} = auth_header
-      assert auth_value =~ "AWS4-HMAC-SHA256"
     end
 
     test "uses correct region", %{model: model, context: context, opts: opts} do

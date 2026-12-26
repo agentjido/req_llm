@@ -11,6 +11,13 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
     age: [type: :pos_integer, doc: "Age"]
   ]
   @model_id "anthropic:claude-sonnet-4-5"
+  @branch_model_ids [
+    "claude-fable-5",
+    "claude-sonnet-5-5",
+    "claude-sonnet-5",
+    "claude-sonnet-4-5-20250929",
+    "claude-opus-4-1-20250805"
+  ]
 
   defmodule DelegatingAnthropic do
     def prepare_request(operation, model, input, opts),
@@ -51,9 +58,15 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
         callback: fn _args -> {:ok, "done"} end
       )
 
+    catalog =
+      Enum.map(@branch_model_ids, fn id ->
+        {:ok, model} = LLMDB.model(:anthropic, id)
+        model
+      end)
+
     models =
-      LLMDB.models(:anthropic) ++
-        Enum.map(LLMDB.models(:anthropic), &ReqLLM.model!/1) ++
+      catalog ++
+        Enum.map(catalog, &ReqLLM.model!/1) ++
         [ReqLLM.model!(%{provider: :anthropic, id: "planned-claude"})]
 
     %{compiled: compiled, tool: tool, models: models}

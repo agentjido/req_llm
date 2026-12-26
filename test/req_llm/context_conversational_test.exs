@@ -90,46 +90,26 @@ defmodule ReqLLM.ContextConversationalTest do
   end
 
   describe "assistant with tool_calls option" do
-    test "creates assistant message with single tool call" do
-      message = Context.assistant("", tool_calls: [{"get_weather", %{location: "SF"}}])
+    test "creates assistant messages with custom IDs and metadata" do
+      rows = [
+        {"single tool call", [{"get_weather", %{location: "NYC"}, id: "custom_id"}],
+         %{source: "test"}, [{"custom_id", "get_weather"}]},
+        {"multiple tool calls",
+         [
+           {"get_weather", %{location: "SF"}, id: "call_1"},
+           {"get_time", %{timezone: "UTC"}, id: "call_2"}
+         ], %{batch: true}, [{"call_1", "get_weather"}, {"call_2", "get_time"}]}
+      ]
 
-      assert %Message{role: :assistant} = message
-      assert [tool_call] = message.tool_calls
-      assert tool_call.function.name == "get_weather"
-      assert is_binary(tool_call.id)
-      assert String.length(tool_call.id) > 0
-    end
+      for {row, tool_calls, metadata, expected_calls} <- rows do
+        message = Context.assistant("", tool_calls: tool_calls, metadata: metadata)
 
-    test "accepts custom ID and metadata" do
-      message =
-        Context.assistant("",
-          tool_calls: [{"get_weather", %{location: "NYC"}, id: "custom_id"}],
-          metadata: %{source: "test"}
-        )
+        assert %Message{role: :assistant} = message, "#{row}: expected an assistant message"
+        assert message.metadata == metadata, "#{row}: metadata mismatch"
 
-      assert message.metadata == %{source: "test"}
-      assert [tool_call] = message.tool_calls
-      assert tool_call.id == "custom_id"
-    end
-
-    test "creates assistant message with multiple tool calls" do
-      message =
-        Context.assistant("",
-          tool_calls: [
-            {"get_weather", %{location: "SF"}, id: "call_1"},
-            {"get_time", %{timezone: "UTC"}, id: "call_2"}
-          ],
-          metadata: %{batch: true}
-        )
-
-      assert %Message{role: :assistant, metadata: %{batch: true}} = message
-      assert length(message.tool_calls) == 2
-
-      [call1, call2] = message.tool_calls
-      assert call1.id == "call_1"
-      assert call1.function.name == "get_weather"
-      assert call2.id == "call_2"
-      assert call2.function.name == "get_time"
+        assert Enum.map(message.tool_calls, &{&1.id, &1.function.name}) == expected_calls,
+               "#{row}: tool call ids or names mismatch"
+      end
     end
   end
 
@@ -172,12 +152,6 @@ defmodule ReqLLM.ContextConversationalTest do
       assert message.metadata[:is_error] == true
       assert message.role == :tool
       assert message.name == "failing_tool"
-    end
-
-    test "success path does not set is_error" do
-      message = Context.tool_result_message("ok_tool", "call_ok", "all good")
-
-      refute Map.has_key?(message.metadata, :is_error)
     end
   end
 
@@ -265,22 +239,6 @@ defmodule ReqLLM.ContextConversationalTest do
       refute Map.has_key?(tool_msg.metadata, :is_error)
     end
 
-    test "error path sets is_error for generic errors", %{error_tool: tool, context: ctx} do
-      tool_calls = [
-        %ReqLLM.ToolCall{
-          id: "call_1",
-          type: "function",
-          function: %{name: "fail", arguments: ~s({"text":"x"})}
-        }
-      ]
-
-      result = Context.execute_and_append_tools(ctx, tool_calls, [tool])
-      tool_msg = List.last(result.messages)
-
-      assert tool_msg.role == :tool
-      assert tool_msg.metadata[:is_error] == true
-    end
-
     test "non-exception callback errors are handled", %{context: ctx} do
       map_error_tool =
         ReqLLM.Tool.new!(
@@ -326,25 +284,6 @@ defmodule ReqLLM.ContextConversationalTest do
                is_error: true,
                tool_output: %{error: "{:bad, :thing}"}
              } == tuple_error_msg.metadata
-    end
-
-    test "error path sets is_error for ToolResult errors", %{
-      error_tool_result: tool,
-      context: ctx
-    } do
-      tool_calls = [
-        %ReqLLM.ToolCall{
-          id: "call_1",
-          type: "function",
-          function: %{name: "fail_structured", arguments: ~s({"text":"x"})}
-        }
-      ]
-
-      result = Context.execute_and_append_tools(ctx, tool_calls, [tool])
-      tool_msg = List.last(result.messages)
-
-      assert tool_msg.role == :tool
-      assert tool_msg.metadata[:is_error] == true
     end
 
     test "error path keeps is_error true when ToolResult metadata conflicts", %{

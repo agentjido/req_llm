@@ -50,19 +50,6 @@ defmodule ReqLLM.OpenTelemetry.AttributesTest do
       assert attributes["server.port"] == 443
     end
 
-    test "preserves stream? false when present (does not collapse to nil)" do
-      metadata = %{
-        operation: :chat,
-        provider: :openai,
-        model: %LLMDB.Model{provider: :openai, id: "gpt-5"},
-        request_options: %{stream?: false}
-      }
-
-      attributes = Attributes.start(metadata)
-
-      assert attributes["gen_ai.request.stream"] == false
-    end
-
     test "falls back to model.provider when metadata.provider is missing" do
       metadata = %{
         operation: :chat,
@@ -136,24 +123,7 @@ defmodule ReqLLM.OpenTelemetry.AttributesTest do
     end
 
     test "counts cache reads and writes into input tokens when the provider reports them apart" do
-      usage =
-        ReqLLM.Usage.normalize(%{
-          input_tokens: 3,
-          output_tokens: 250,
-          cache_read_tokens: 32_000,
-          cache_write_tokens: 4_600,
-          input_includes_cached: false
-        })
-
-      attributes = Attributes.terminal(%{operation: :chat, finish_reason: :stop, usage: usage})
-
-      assert attributes["gen_ai.usage.input_tokens"] == 36_603
-      assert attributes["gen_ai.usage.cache_read.input_tokens"] == 32_000
-      assert attributes["gen_ai.usage.cache_creation.input_tokens"] == 4_600
-    end
-
-    test "counts canonical cache read and write token fields into input tokens" do
-      usage = %{
+      raw = %{
         input_tokens: 3,
         output_tokens: 250,
         cache_read_tokens: 32_000,
@@ -161,11 +131,18 @@ defmodule ReqLLM.OpenTelemetry.AttributesTest do
         input_includes_cached: false
       }
 
-      attributes = Attributes.terminal(%{operation: :chat, finish_reason: :stop, usage: usage})
+      for {shape, usage} <- [canonical: raw, normalized: ReqLLM.Usage.normalize(raw)] do
+        attributes = Attributes.terminal(%{operation: :chat, finish_reason: :stop, usage: usage})
 
-      assert attributes["gen_ai.usage.input_tokens"] == 36_603
-      assert attributes["gen_ai.usage.cache_read.input_tokens"] == 32_000
-      assert attributes["gen_ai.usage.cache_creation.input_tokens"] == 4_600
+        assert attributes["gen_ai.usage.input_tokens"] == 36_603,
+               "input tokens for #{shape} usage"
+
+        assert attributes["gen_ai.usage.cache_read.input_tokens"] == 32_000,
+               "cache read tokens for #{shape} usage"
+
+        assert attributes["gen_ai.usage.cache_creation.input_tokens"] == 4_600,
+               "cache creation tokens for #{shape} usage"
+      end
     end
 
     test "keeps input tokens as reported when they already include the cache" do

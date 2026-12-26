@@ -87,14 +87,6 @@ defmodule ReqLLM.Streaming.SSETest do
       assert %{data: %{"message" => "hello", "type" => "text"}} = result
     end
 
-    test "leaves invalid JSON unchanged" do
-      event = %{data: "invalid json {"}
-
-      result = SSE.process_sse_event(event)
-
-      assert result == event
-    end
-
     test "handles non-string data unchanged" do
       event = %{data: nil}
       result = SSE.process_sse_event(event)
@@ -117,20 +109,22 @@ defmodule ReqLLM.Streaming.SSETest do
              } = result
     end
 
-    test "handles special SSE data values" do
-      event = %{data: "[DONE]"}
-      result = SSE.process_sse_event(event)
-      assert result == event
-
-      event = %{data: ""}
-      result = SSE.process_sse_event(event)
-      assert result == event
-    end
-
-    test "leaves non-object JSON data unchanged" do
-      for data <- ["[]", "true", "false", "null", "123", ~s("text")] do
+    test "leaves invalid or non-object JSON data unchanged" do
+      for data <- [
+            "invalid json {",
+            "[DONE]",
+            "",
+            "[]",
+            "true",
+            "false",
+            "null",
+            "123",
+            ~s("text")
+          ] do
         event = %{data: data}
-        assert SSE.process_sse_event(event) == event
+
+        assert SSE.process_sse_event(event) == event,
+               "expected data #{inspect(data)} to pass through unchanged"
       end
     end
 
@@ -213,6 +207,8 @@ defmodule ReqLLM.Streaming.SSETest do
       binary = """
       data: {"message": "hello"}
 
+      data: invalid json
+
       data: {"message": "world"}
 
       data: [DONE]
@@ -221,33 +217,13 @@ defmodule ReqLLM.Streaming.SSETest do
 
       events = SSE.parse_sse_binary(binary)
 
-      assert length(events) == 3
+      assert length(events) == 4
 
       assert [
                %{data: %{"message" => "hello"}},
+               %{data: "invalid json"},
                %{data: %{"message" => "world"}},
                %{data: "[DONE]"}
-             ] = events
-    end
-
-    test "handles binary with mixed valid/invalid JSON" do
-      binary = """
-      data: {"valid": true}
-
-      data: invalid json
-
-      data: {"also": "valid"}
-
-      """
-
-      events = SSE.parse_sse_binary(binary)
-
-      assert length(events) == 3
-
-      assert [
-               %{data: %{"valid" => true}},
-               %{data: "invalid json"},
-               %{data: %{"also" => "valid"}}
              ] = events
     end
 
@@ -280,14 +256,6 @@ defmodule ReqLLM.Streaming.SSETest do
   end
 
   describe "edge cases and error handling" do
-    test "handles malformed SSE format gracefully" do
-      chunk = "data: {\"incomplete\": true}"
-      {events, state} = SSE.accumulate_and_parse(chunk, nil)
-
-      assert events == []
-      assert_parser_state(state)
-    end
-
     test "handles very large JSON payloads" do
       large_data = %{"content" => String.duplicate("a", 10_000)}
       large_json = Jason.encode!(large_data)

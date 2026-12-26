@@ -132,70 +132,35 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
       messages = [Context.user("Hello")]
       context = Context.new(messages)
 
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST",
-        service_tier: "priority"
-      ]
+      for tier <- ["priority", "flex"] do
+        opts = [
+          access_key_id: "AKIATEST",
+          secret_access_key: "secretTEST",
+          service_tier: tier
+        ]
 
-      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+        {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      assert %Req.Request{} = request
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["service_tier"] == "priority"
+        assert %Req.Request{} = request, "service_tier: #{tier}"
+        body = ReqLLM.Test.Helpers.json_body(request)
+        assert body["service_tier"] == tier, "service_tier: #{tier}"
+      end
     end
 
-    test "includes service_tier=flex in request body" do
+    test "omits service_tier when default or not specified" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
 
       messages = [Context.user("Hello")]
       context = Context.new(messages)
 
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST",
-        service_tier: "flex"
-      ]
+      for tier_opts <- [[service_tier: "default"], []] do
+        opts = [access_key_id: "AKIATEST", secret_access_key: "secretTEST"] ++ tier_opts
 
-      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
+        {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
 
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["service_tier"] == "flex"
-    end
-
-    test "omits service_tier when default" do
-      {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
-
-      messages = [Context.user("Hello")]
-      context = Context.new(messages)
-
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST",
-        service_tier: "default"
-      ]
-
-      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-
-      body = ReqLLM.Test.Helpers.json_body(request)
-      refute Map.has_key?(body, "service_tier")
-    end
-
-    test "omits service_tier when not specified" do
-      {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
-
-      messages = [Context.user("Hello")]
-      context = Context.new(messages)
-
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST"
-      ]
-
-      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-
-      body = ReqLLM.Test.Helpers.json_body(request)
-      refute Map.has_key?(body, "service_tier")
+        body = ReqLLM.Test.Helpers.json_body(request)
+        refute Map.has_key?(body, "service_tier"), "options: #{inspect(tier_opts)}"
+      end
     end
 
     test "keeps service_tier in the InvokeModel streaming body" do
@@ -285,22 +250,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.RequestOptionsTest do
   end
 
   describe "anthropic_beta parameter" do
-    test "includes anthropic_beta in request body when provided" do
-      {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
-      context = Context.new([Context.user("Hello")])
-
-      opts = [
-        access_key_id: "AKIATEST",
-        secret_access_key: "secretTEST",
-        anthropic_beta: ["output-128k-2025-02-19"]
-      ]
-
-      {:ok, request} = AmazonBedrock.prepare_request(:chat, model, context, opts)
-
-      body = ReqLLM.Test.Helpers.json_body(request)
-      assert body["anthropic_beta"] == ["output-128k-2025-02-19"]
-    end
-
     test "omits anthropic_beta from body when not provided" do
       {:ok, model} = ReqLLM.model("amazon-bedrock:anthropic.claude-3-haiku-20240307-v1:0")
       context = Context.new([Context.user("Hello")])

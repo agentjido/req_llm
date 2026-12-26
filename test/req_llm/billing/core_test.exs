@@ -167,7 +167,7 @@ defmodule ReqLLM.BillingTest do
     assert cost.total == 2.6
   end
 
-  test "uses the standard pricing tier when input_tokens is at the threshold" do
+  test "selects the pricing tier by input_tokens on each side of the threshold" do
     model = %LLMDB.Model{
       provider: :test,
       id: "m1",
@@ -219,94 +219,33 @@ defmodule ReqLLM.BillingTest do
       }
     }
 
-    usage = %{
-      input_tokens: 200_000,
-      output_tokens: 50_000,
-      cached_tokens: 10_000,
-      input_includes_cached: true
-    }
+    rows = [
+      {200_000, 0.23875, 0.5, 0.73875, "standard_context"},
+      {250_000, 0.6025, 0.75, 1.3525, "long_context"}
+    ]
 
-    assert {:ok, cost} = Billing.calculate(usage, model)
-    assert cost.input_cost == 0.23875
-    assert cost.output_cost == 0.5
-    assert cost.total == 0.73875
-
-    assert Enum.map(cost.line_items, & &1.id) == [
-             "token.input.standard_context",
-             "token.output.standard_context",
-             "token.cache_read.standard_context"
-           ]
-  end
-
-  test "uses the long-context pricing tier when input_tokens exceeds the threshold" do
-    model = %LLMDB.Model{
-      provider: :test,
-      id: "m1",
-      pricing: %{
-        components: [
-          %{
-            id: "token.input.standard_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 1.25,
-            applies_when: %{input_tokens: %{lte: 200_000}}
-          },
-          %{
-            id: "token.input.long_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 2.5,
-            applies_when: %{input_tokens: %{gt: 200_000}}
-          },
-          %{
-            id: "token.output.standard_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 10.0,
-            applies_when: %{input_tokens: %{lte: 200_000}}
-          },
-          %{
-            id: "token.output.long_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 15.0,
-            applies_when: %{input_tokens: %{gt: 200_000}}
-          },
-          %{
-            id: "token.cache_read.standard_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 0.125,
-            applies_when: %{input_tokens: %{lte: 200_000}}
-          },
-          %{
-            id: "token.cache_read.long_context",
-            kind: "token",
-            per: 1_000_000,
-            rate: 0.25,
-            applies_when: %{input_tokens: %{gt: 200_000}}
-          }
-        ]
+    for {input_tokens, input_cost, output_cost, total, tier} <- rows do
+      usage = %{
+        input_tokens: input_tokens,
+        output_tokens: 50_000,
+        cached_tokens: 10_000,
+        input_includes_cached: true
       }
-    }
 
-    usage = %{
-      input_tokens: 250_000,
-      output_tokens: 50_000,
-      cached_tokens: 10_000,
-      input_includes_cached: true
-    }
+      row = "input_tokens: #{input_tokens}"
 
-    assert {:ok, cost} = Billing.calculate(usage, model)
-    assert cost.input_cost == 0.6025
-    assert cost.output_cost == 0.75
-    assert cost.total == 1.3525
+      assert {:ok, cost} = Billing.calculate(usage, model), row
+      assert cost.input_cost == input_cost, row
+      assert cost.output_cost == output_cost, row
+      assert cost.total == total, row
 
-    assert Enum.map(cost.line_items, & &1.id) == [
-             "token.input.long_context",
-             "token.output.long_context",
-             "token.cache_read.long_context"
-           ]
+      assert Enum.map(cost.line_items, & &1.id) == [
+               "token.input.#{tier}",
+               "token.output.#{tier}",
+               "token.cache_read.#{tier}"
+             ],
+             row
+    end
   end
 
   test "reasoning_cost is zero when no reasoning tokens" do

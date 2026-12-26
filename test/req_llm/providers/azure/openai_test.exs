@@ -113,7 +113,7 @@ defmodule ReqLLM.Providers.Azure.OpenAITest do
              }
     end
 
-    test "includes tool_choice auto" do
+    test "includes tool_choice auto, none and required" do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
 
       tool =
@@ -124,47 +124,13 @@ defmodule ReqLLM.Providers.Azure.OpenAITest do
           callback: fn _ -> {:ok, %{}} end
         )
 
-      opts = [stream: false, tools: [tool], tool_choice: :auto]
+      for tool_choice <- [:auto, :none, :required] do
+        opts = [stream: false, tools: [tool], tool_choice: tool_choice]
 
-      body = Azure.OpenAI.format_request("gpt-4o", context, opts)
+        body = Azure.OpenAI.format_request("gpt-4o", context, opts)
 
-      assert body[:tool_choice] == :auto
-    end
-
-    test "includes tool_choice none" do
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "test_tool",
-          description: "Test tool",
-          parameter_schema: [x: [type: :string]],
-          callback: fn _ -> {:ok, %{}} end
-        )
-
-      opts = [stream: false, tools: [tool], tool_choice: :none]
-
-      body = Azure.OpenAI.format_request("gpt-4o", context, opts)
-
-      assert body[:tool_choice] == :none
-    end
-
-    test "includes tool_choice required" do
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-
-      tool =
-        ReqLLM.Tool.new!(
-          name: "test_tool",
-          description: "Test tool",
-          parameter_schema: [x: [type: :string]],
-          callback: fn _ -> {:ok, %{}} end
-        )
-
-      opts = [stream: false, tools: [tool], tool_choice: :required]
-
-      body = Azure.OpenAI.format_request("gpt-4o", context, opts)
-
-      assert body[:tool_choice] == :required
+        assert body[:tool_choice] == tool_choice, "tool_choice #{inspect(tool_choice)}"
+      end
     end
 
     test "includes service_tier when specified" do
@@ -553,13 +519,16 @@ defmodule ReqLLM.Providers.Azure.OpenAITest do
   end
 
   describe "response_format handling" do
-    test "includes json_object response_format" do
+    test "passes through json_object and text response_format unchanged" do
       context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-      opts = [stream: false, provider_options: [response_format: %{type: "json_object"}]]
 
-      body = Azure.OpenAI.format_request("gpt-4o", context, opts)
+      for type <- ["json_object", "text"] do
+        opts = [stream: false, provider_options: [response_format: %{type: type}]]
 
-      assert body[:response_format] == %{type: "json_object"}
+        body = Azure.OpenAI.format_request("gpt-4o", context, opts)
+
+        assert body[:response_format] == %{type: type}, "response_format type #{type}"
+      end
     end
 
     test "includes json_schema response_format with schema" do
@@ -586,15 +555,6 @@ defmodule ReqLLM.Providers.Azure.OpenAITest do
       assert body[:response_format][:type] == "json_schema"
       assert body[:response_format][:json_schema][:name] == "person"
       assert is_map(body[:response_format][:json_schema][:schema])
-    end
-
-    test "passes through text response_format unchanged" do
-      context = ReqLLM.Context.new([ReqLLM.Context.user("Hello")])
-      opts = [stream: false, provider_options: [response_format: %{type: "text"}]]
-
-      body = Azure.OpenAI.format_request("gpt-4o", context, opts)
-
-      assert body[:response_format] == %{type: "text"}
     end
   end
 end

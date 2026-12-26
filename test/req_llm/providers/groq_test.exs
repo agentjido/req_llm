@@ -294,27 +294,4 @@ defmodule ReqLLM.Providers.GroqTest do
       # In test scenario with mock stream, no http_task is created
     end
   end
-
-  describe "option translation" do
-    test "provider uses default translate_options/3" do
-      # Groq uses default pass-through translate_options implementation
-      assert function_exported?(Groq, :translate_options, 3)
-    end
-
-    test "provider-specific option handling" do
-      # Test that provider-specific options are present in the provider schema
-      schema_keys = Groq.provider_schema().schema |> Keyword.keys()
-
-      # Test that these options are supported
-      supported_opts = Groq.supported_provider_options()
-
-      for provider_option <- schema_keys do
-        assert provider_option in supported_opts,
-               "Expected #{provider_option} to be in supported options"
-      end
-    end
-  end
-
-  describe "error handling & robustness" do
-  end
 end

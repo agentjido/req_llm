@@ -205,26 +205,13 @@ defmodule ReqLLM.StreamTransportRecordTest do
 
       assert %{plan: :finch, build: :finch} = decisions(opts)
 
+      assert %{plan: :finch, build: :finch} =
+               decisions(stream_opts(base_url, openai_stream_transport: :sse))
+
       assert {:ok, response} = ReqLLM.stream_text("openai:gpt-5", "hello", opts)
       assert StreamResponse.text(response) == "over sse"
 
       assert_receive {:wire, :sse_post, %{"model" => "gpt-5"}}
-      refute_received {:wire, :websocket_frame, _frame}
-      assert_receive {:finch_request, :post, "/v1/responses", %{transport: :finch}}
-      assert_telemetry(:finch)
-    end
-
-    test "explicit SSE is recorded as Finch everywhere and the request goes over Finch", %{
-      base_url: base_url
-    } do
-      opts = stream_opts(base_url, openai_stream_transport: :sse)
-
-      assert %{plan: :finch, build: :finch} = decisions(opts)
-
-      assert {:ok, response} = ReqLLM.stream_text("openai:gpt-5", "hello", opts)
-      assert StreamResponse.text(response) == "over sse"
-
-      assert_receive {:wire, :sse_post, _body}
       refute_received {:wire, :websocket_frame, _frame}
       assert_receive {:finch_request, :post, "/v1/responses", %{transport: :finch}}
       assert_telemetry(:finch)

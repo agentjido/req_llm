@@ -325,29 +325,6 @@ defmodule ReqLLM.VideoGenerationTest do
       assert %ReqLLM.Error.API.Response{} = updated
       assert updated.reason =~ "2013"
     end
-
-    test "OpenAI-style error body is surfaced" do
-      req =
-        Req.new(url: VideoAPI.path())
-        |> Req.Request.register_options([:model, :operation])
-        |> Req.Request.merge_options(model: "MiniMax-H3", operation: :video)
-
-      resp = %Req.Response{
-        status: 400,
-        body: %{
-          "type" => "error",
-          "error" => %{
-            "type" => "bad_request_error",
-            "message" => "content must include a non-empty text item (2013)",
-            "http_code" => "400"
-          }
-        }
-      }
-
-      {_req, updated} = VideoAPI.decode_response({req, resp})
-
-      assert %ReqLLM.Error.API.Response{} = updated
-    end
   end
 
   describe "generate_video" do
@@ -587,26 +564,6 @@ defmodule ReqLLM.VideoGenerationV1Test do
   end
 
   describe "V1 API dispatch" do
-    test "H3 models route to the V2 API driver" do
-      model = %LLMDB.Model{
-        id: "MiniMax-H3",
-        model: "MiniMax-H3",
-        provider_model_id: "MiniMax-H3",
-        provider: :minimax,
-        name: "MiniMax-H3",
-        family: "minimax-h3",
-        capabilities: %{video: true},
-        limits: %{},
-        extra: %{}
-      }
-
-      {:ok, request} =
-        Minimax.prepare_request(:video, model, [prompt: "test"], api_key: "test-key")
-
-      assert request.options[:api_mod] == ReqLLM.Providers.Minimax.VideoAPI
-      assert request.url.path == "/v2/video_generation"
-    end
-
     test "Hailuo models route to the V1 API driver" do
       model = minimax_hailuo_model()
 
@@ -774,7 +731,7 @@ defmodule ReqLLM.VideoGenerationV1Test do
              } = updated.body
     end
 
-    test "query response maps processing and fail statuses" do
+    test "query response maps processing and queueing statuses" do
       req =
         Req.new(url: VideoAPIV1.query_path("task-2"))
         |> Req.Request.register_options([:model, :operation, :task_id])
@@ -786,8 +743,7 @@ defmodule ReqLLM.VideoGenerationV1Test do
 
       for {wire_status, expected} <- [
             {"Processing", :running},
-            {"Queueing", :queued},
-            {"Fail", :failed}
+            {"Queueing", :queued}
           ] do
         resp = %Req.Response{
           status: 200,

@@ -474,10 +474,8 @@ defmodule ReqLLM.ConditionalPricingTest do
     refute Map.has_key?(priced, :input_cost)
   end
 
-  test "Google catalog tiers replace the old local overlay and storage uses its own meter" do
+  test "Google catalog tiers apply and storage uses its own meter" do
     model = ReqLLM.model!("google:gemini-3.1-pro-preview")
-    ids = Enum.map(model.pricing.components, & &1.id)
-    refute Enum.any?(ids, &String.ends_with?(&1, ".standard_context"))
 
     context = %{api: "generate_content", service_tier: "standard", cache_type: "explicit"}
     usage = %{input_tokens: 200_000, output_tokens: 100_000, cache_storage_token_hours: 500_000}

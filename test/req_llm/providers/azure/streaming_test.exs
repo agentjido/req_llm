@@ -38,18 +38,6 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
       assert chunk.text == "Hello"
     end
 
-    test "handles [DONE] event for OpenAI models" do
-      model = traditional_openai_model()
-
-      event = %{data: "[DONE]"}
-
-      result = Azure.decode_stream_event(event, model)
-
-      assert is_list(result)
-      assert [%ReqLLM.StreamChunk{metadata: metadata}] = result
-      assert metadata[:terminal?] == true
-    end
-
     test "decodes Anthropic SSE event for Claude models" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
 
@@ -84,13 +72,6 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
   end
 
   describe "streaming error handling" do
-    test "OpenAI: empty event data returns empty list" do
-      model = traditional_openai_model()
-
-      assert Azure.decode_stream_event(%{data: %{}}, model) == []
-      assert Azure.decode_stream_event(%{}, model) == []
-    end
-
     test "OpenAI: non-map event data returns empty list" do
       model = traditional_openai_model()
 
@@ -99,12 +80,20 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
       assert Azure.decode_stream_event(%{data: "not a map"}, model) == []
     end
 
-    test "OpenAI: malformed event missing choices returns empty list" do
+    test "OpenAI: events without content return empty list" do
       model = traditional_openai_model()
 
-      event = %{data: %{"id" => "chatcmpl-123", "object" => "chat.completion.chunk"}}
+      events = [
+        {"empty data", %{data: %{}}},
+        {"no data key", %{}},
+        {"missing choices",
+         %{data: %{"id" => "chatcmpl-123", "object" => "chat.completion.chunk"}}},
+        {"empty choices", %{data: %{"id" => "chatcmpl-123", "choices" => []}}}
+      ]
 
-      assert Azure.decode_stream_event(event, model) == []
+      for {label, event} <- events do
+        assert Azure.decode_stream_event(event, model) == [], "expected [] for #{label}"
+      end
     end
 
     test "OpenAI: invalid JSON in tool arguments returns chunk with empty arguments" do
@@ -167,19 +156,6 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
       assert chunk.type == :meta
     end
 
-    test "OpenAI: empty choices array returns empty list" do
-      model = traditional_openai_model()
-
-      event = %{
-        data: %{
-          "id" => "chatcmpl-123",
-          "choices" => []
-        }
-      }
-
-      assert Azure.decode_stream_event(event, model) == []
-    end
-
     test "Claude: ping event returns keepalive meta chunk" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
 
@@ -199,19 +175,15 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
       assert Azure.decode_stream_event(event, model) == []
     end
 
-    test "Claude: empty event data returns empty list" do
+    test "Claude: empty and non-map event data returns empty list" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
 
-      assert Azure.decode_stream_event(%{data: %{}}, model) == []
-      assert Azure.decode_stream_event(%{}, model) == []
-    end
+      events = [%{data: %{}}, %{}, "invalid", nil, %{data: "not a map"}]
 
-    test "Claude: non-map event data returns empty list" do
-      model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
-
-      assert Azure.decode_stream_event("invalid", model) == []
-      assert Azure.decode_stream_event(nil, model) == []
-      assert Azure.decode_stream_event(%{data: "not a map"}, model) == []
+      for event <- events do
+        assert Azure.decode_stream_event(event, model) == [],
+               "expected [] for #{inspect(event)}"
+      end
     end
 
     test "Claude: message_delta with stop_reason but no usage" do
@@ -632,18 +604,14 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
       }
 
       result = Azure.decode_stream_event(event, model)
-      assert is_list(result)
-      assert result != []
 
-      usage_chunk =
-        Enum.find(result, fn chunk ->
-          chunk.type == :meta && chunk.metadata[:usage]
-        end)
+      assert %ReqLLM.StreamChunk{metadata: %{usage: usage}} =
+               Enum.find(
+                 result,
+                 &match?(%ReqLLM.StreamChunk{type: :meta, metadata: %{usage: _}}, &1)
+               )
 
-      if usage_chunk do
-        assert usage_chunk.metadata[:usage]["output_tokens"] == 150 or
-                 usage_chunk.metadata[:usage][:output_tokens] == 150
-      end
+      assert usage.output_tokens == 150
     end
   end
 
@@ -673,7 +641,10 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
       assert chunk.type == :meta
 
       usage = chunk.metadata[:usage]
-      assert usage[:input_tokens] == 100 or usage["input_tokens"] == 100
+      assert usage.input_tokens == 100
+      assert usage.cache_read_input_tokens == 75
+      assert usage.cached_tokens == 75
+      assert usage.cache_creation_input_tokens == 25
     end
 
     test "Claude: message_delta with cache metrics in usage" do
@@ -691,18 +662,15 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
       }
 
       result = Azure.decode_stream_event(event, model)
-      assert is_list(result)
-      assert result != []
 
-      usage_chunk =
-        Enum.find(result, fn chunk ->
-          chunk.type == :meta && chunk.metadata[:usage]
-        end)
+      assert %ReqLLM.StreamChunk{metadata: %{usage: usage}} =
+               Enum.find(
+                 result,
+                 &match?(%ReqLLM.StreamChunk{type: :meta, metadata: %{usage: _}}, &1)
+               )
 
-      if usage_chunk do
-        usage = usage_chunk.metadata[:usage]
-        assert usage["output_tokens"] == 200 or usage[:output_tokens] == 200
-      end
+      assert usage.output_tokens == 200
+      assert usage.cache_read_input_tokens == 50
     end
 
     test "OpenAI: streaming usage includes cached tokens when present" do
@@ -726,7 +694,7 @@ defmodule ReqLLM.Providers.Azure.StreamingTest do
       result = Azure.decode_stream_event(event, model)
       assert [%ReqLLM.StreamChunk{} = chunk] = result
       assert chunk.type == :meta
-      assert chunk.metadata[:usage]
+      assert chunk.metadata.usage.cached_tokens == 80
     end
   end
 

@@ -33,25 +33,16 @@ defmodule ReqLLM.Providers.AmazonBedrock.CohereTest do
       assert result["embedding_types"] == ["float", "int8"]
     end
 
-    test "includes dimensions when specified" do
-      opts = [dimensions: 512]
-      {:ok, result} = Cohere.format_embedding_request("cohere.embed-v4:0", "text", opts)
+    test "includes dimensions, truncate and max_tokens when specified" do
+      for {opts, key, expected} <- [
+            {[dimensions: 512], "output_dimension", 512},
+            {[provider_options: [truncate: "LEFT"]], "truncate", "LEFT"},
+            {[provider_options: [max_tokens: 1024]], "max_tokens", 1024}
+          ] do
+        {:ok, result} = Cohere.format_embedding_request("cohere.embed-v4:0", "text", opts)
 
-      assert result["output_dimension"] == 512
-    end
-
-    test "includes truncate when specified" do
-      opts = [provider_options: [truncate: "LEFT"]]
-      {:ok, result} = Cohere.format_embedding_request("cohere.embed-v4:0", "text", opts)
-
-      assert result["truncate"] == "LEFT"
-    end
-
-    test "includes max_tokens when specified" do
-      opts = [provider_options: [max_tokens: 1024]]
-      {:ok, result} = Cohere.format_embedding_request("cohere.embed-v4:0", "text", opts)
-
-      assert result["max_tokens"] == 1024
+        assert result[key] == expected, "unexpected #{key} for #{inspect(opts)}"
+      end
     end
 
     test "formats image-only input" do
@@ -168,16 +159,6 @@ defmodule ReqLLM.Providers.AmazonBedrock.CohereTest do
 
       assert error.__struct__ == ReqLLM.Error.API.Response
       assert error.reason =~ "Expected map response"
-    end
-  end
-
-  describe "schema accessors" do
-    test "embedding_request_schema returns Zoi schema" do
-      assert %Zoi.Types.Map{} = Cohere.embedding_request_schema()
-    end
-
-    test "embedding_response_schema returns Zoi schema" do
-      assert %Zoi.Types.Map{} = Cohere.embedding_response_schema()
     end
   end
 end

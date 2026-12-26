@@ -7,28 +7,20 @@ defmodule ReqLLM.Schema.ZoiMetadataTest do
   @moduletag :zoi
 
   describe "to_json/1 preserves metadata descriptions" do
-    test "for string fields" do
-      schema = Zoi.string(metadata: [description: "User's full name"])
-      json = Schema.to_json(schema)
+    test "for scalar fields" do
+      cases = [
+        {Zoi.string(metadata: [description: "User's full name"]), "User's full name", "string"},
+        {Zoi.number(metadata: [description: "Age in years"]), "Age in years", "number"},
+        {Zoi.boolean(metadata: [description: "Whether user is active"]), "Whether user is active",
+         "boolean"}
+      ]
 
-      assert json["description"] == "User's full name"
-      assert json["type"] == "string"
-    end
+      for {schema, description, type} <- cases do
+        json = Schema.to_json(schema)
 
-    test "for number fields" do
-      schema = Zoi.number(metadata: [description: "Age in years"])
-      json = Schema.to_json(schema)
-
-      assert json["description"] == "Age in years"
-      assert json["type"] == "number"
-    end
-
-    test "for boolean fields" do
-      schema = Zoi.boolean(metadata: [description: "Whether user is active"])
-      json = Schema.to_json(schema)
-
-      assert json["description"] == "Whether user is active"
-      assert json["type"] == "boolean"
+        assert json["description"] == description, "description mismatch for #{type} field"
+        assert json["type"] == type, "type mismatch for #{type} field"
+      end
     end
 
     test "for enum fields" do

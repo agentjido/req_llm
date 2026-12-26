@@ -21,40 +21,93 @@ defmodule ReqLLM.BaseURLStreamingTest do
     :ok
   end
 
+  describe "base_url precedence across providers" do
+    setup do
+      google_path = ~r/^\/models\/gemini-2.0-flash-exp:streamGenerateContent/
+
+      providers = [
+        %{
+          provider: ReqLLM.Providers.OpenAI.ChatAPI,
+          app: :openai,
+          spec: "openai:gpt-4o-mini",
+          path: "/chat/completions",
+          default_host: "api.openai.com",
+          default_path: "/v1/chat/completions"
+        },
+        %{
+          provider: ReqLLM.Providers.Anthropic,
+          app: :anthropic,
+          spec: %{provider: :anthropic, id: "claude-3-haiku"},
+          path: "/v1/messages",
+          default_host: "api.anthropic.com",
+          default_path: "/v1/messages"
+        },
+        %{
+          provider: ReqLLM.Providers.OpenRouter,
+          app: :openrouter,
+          spec: "openrouter:anthropic/claude-3-haiku",
+          path: "/chat/completions",
+          default_host: "openrouter.ai",
+          default_path: "/api/v1/chat/completions"
+        },
+        %{
+          provider: ReqLLM.Providers.Google,
+          app: :google,
+          spec: "google:gemini-2.0-flash-exp",
+          path: google_path,
+          default_host: "generativelanguage.googleapis.com",
+          default_path: ~r/^\/v1beta\/models\/gemini-2.0-flash-exp:streamGenerateContent/
+        }
+      ]
+
+      {:ok, providers: providers, context: Context.new([Context.user("test")])}
+    end
+
+    test "opts[:base_url] takes precedence over app config", %{
+      providers: providers,
+      context: context
+    } do
+      for row <- providers do
+        Application.put_env(:req_llm, row.app, base_url: "https://config.example.com")
+
+        assert_stream_url(
+          row,
+          context,
+          [base_url: "https://opts.example.com"],
+          "opts.example.com",
+          row.path
+        )
+      end
+    end
+
+    test "app config is used when opts[:base_url] not provided", %{
+      providers: providers,
+      context: context
+    } do
+      for row <- providers do
+        Application.put_env(:req_llm, row.app, base_url: "https://config.example.com")
+
+        assert_stream_url(row, context, [], "config.example.com", row.path)
+      end
+    end
+
+    test "fallback to provider default when neither opts nor app config set", %{
+      providers: providers,
+      context: context
+    } do
+      for row <- providers do
+        Application.delete_env(:req_llm, row.app)
+
+        assert_stream_url(row, context, [], row.default_host, row.default_path)
+      end
+    end
+  end
+
   describe "OpenAI ChatAPI base_url precedence" do
     setup do
       {:ok, model} = ReqLLM.model("openai:gpt-4o-mini")
       context = Context.new([Context.user("test")])
       {:ok, model: model, context: context}
-    end
-
-    test "opts[:base_url] takes precedence over app config", %{model: model, context: context} do
-      Application.put_env(:req_llm, :openai, base_url: "https://config.example.com")
-
-      opts = [api_key: "test-openai", base_url: "https://opts.example.com"]
-
-      {:ok, finch_request} =
-        ReqLLM.Providers.OpenAI.ChatAPI.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "opts.example.com"
-      assert finch_request.path == "/chat/completions"
-    end
-
-    test "app config is used when opts[:base_url] not provided", %{
-      model: model,
-      context: context
-    } do
-      Application.put_env(:req_llm, :openai, base_url: "https://config.example.com")
-
-      opts = [api_key: "test-openai"]
-
-      {:ok, finch_request} =
-        ReqLLM.Providers.OpenAI.ChatAPI.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "config.example.com"
-      assert finch_request.path == "/chat/completions"
     end
 
     test "model base_url is used for streaming when present", %{model: model, context: context} do
@@ -70,129 +123,6 @@ defmodule ReqLLM.BaseURLStreamingTest do
       assert finch_request.host == "model.example.com"
       assert finch_request.path == "/v1/chat/completions"
     end
-
-    test "fallback to provider default when neither opts nor app config set", %{
-      model: model,
-      context: context
-    } do
-      Application.delete_env(:req_llm, :openai)
-
-      opts = [api_key: "[REDACTED:api-key]"]
-
-      {:ok, finch_request} =
-        ReqLLM.Providers.OpenAI.ChatAPI.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "api.openai.com"
-      assert finch_request.path == "/v1/chat/completions"
-    end
-  end
-
-  describe "Anthropic base_url precedence" do
-    setup do
-      {:ok, model} = ReqLLM.model(%{provider: :anthropic, id: "claude-3-haiku"})
-      context = Context.new([Context.user("test")])
-      {:ok, model: model, context: context}
-    end
-
-    test "opts[:base_url] takes precedence over app config", %{model: model, context: context} do
-      Application.put_env(:req_llm, :anthropic, base_url: "https://config.example.com")
-
-      opts = [api_key: "[REDACTED:api-key]", base_url: "https://opts.example.com"]
-
-      {:ok, finch_request} =
-        ReqLLM.Providers.Anthropic.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "opts.example.com"
-      assert finch_request.path == "/v1/messages"
-    end
-
-    test "app config is used when opts[:base_url] not provided", %{
-      model: model,
-      context: context
-    } do
-      Application.put_env(:req_llm, :anthropic, base_url: "https://config.example.com")
-
-      opts = [api_key: "[REDACTED:api-key]"]
-
-      {:ok, finch_request} =
-        ReqLLM.Providers.Anthropic.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "config.example.com"
-      assert finch_request.path == "/v1/messages"
-    end
-
-    test "fallback to provider default when neither opts nor app config set", %{
-      model: model,
-      context: context
-    } do
-      Application.delete_env(:req_llm, :anthropic)
-
-      opts = [api_key: "[REDACTED:api-key]"]
-
-      {:ok, finch_request} =
-        ReqLLM.Providers.Anthropic.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "api.anthropic.com"
-      assert finch_request.path == "/v1/messages"
-    end
-  end
-
-  describe "OpenRouter base_url precedence" do
-    setup do
-      {:ok, model} = ReqLLM.model("openrouter:anthropic/claude-3-haiku")
-
-      context = Context.new([Context.user("test")])
-      {:ok, model: model, context: context}
-    end
-
-    test "opts[:base_url] takes precedence over app config", %{model: model, context: context} do
-      Application.put_env(:req_llm, :openrouter, base_url: "https://config.example.com")
-
-      opts = [api_key: "[REDACTED:api-key]", base_url: "https://opts.example.com"]
-
-      {:ok, finch_request} =
-        ReqLLM.Providers.OpenRouter.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "opts.example.com"
-      assert finch_request.path == "/chat/completions"
-    end
-
-    test "app config is used when opts[:base_url] not provided", %{
-      model: model,
-      context: context
-    } do
-      Application.put_env(:req_llm, :openrouter, base_url: "https://config.example.com")
-
-      opts = [api_key: "[REDACTED:api-key]"]
-
-      {:ok, finch_request} =
-        ReqLLM.Providers.OpenRouter.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "config.example.com"
-      assert finch_request.path == "/chat/completions"
-    end
-
-    test "fallback to provider default when neither opts nor app config set", %{
-      model: model,
-      context: context
-    } do
-      Application.delete_env(:req_llm, :openrouter)
-
-      opts = [api_key: "[REDACTED:api-key]"]
-
-      {:ok, finch_request} =
-        ReqLLM.Providers.OpenRouter.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "openrouter.ai"
-      assert finch_request.path == "/api/v1/chat/completions"
-    end
   end
 
   describe "Google base_url precedence" do
@@ -200,50 +130,6 @@ defmodule ReqLLM.BaseURLStreamingTest do
       {:ok, model} = ReqLLM.model("google:gemini-2.0-flash-exp")
       context = Context.new([Context.user("test")])
       {:ok, model: model, context: context}
-    end
-
-    test "opts[:base_url] takes precedence over app config", %{model: model, context: context} do
-      Application.put_env(:req_llm, :google, base_url: "https://config.example.com")
-
-      opts = [api_key: "[REDACTED:api-key]", base_url: "https://opts.example.com"]
-
-      {:ok, finch_request} = ReqLLM.Providers.Google.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "opts.example.com"
-      assert finch_request.path =~ ~r/^\/models\/gemini-2.0-flash-exp:streamGenerateContent/
-    end
-
-    test "app config is used when opts[:base_url] not provided", %{
-      model: model,
-      context: context
-    } do
-      Application.put_env(:req_llm, :google, base_url: "https://config.example.com")
-
-      opts = [api_key: "[REDACTED:api-key]"]
-
-      {:ok, finch_request} = ReqLLM.Providers.Google.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "config.example.com"
-      assert finch_request.path =~ ~r/^\/models\/gemini-2.0-flash-exp:streamGenerateContent/
-    end
-
-    test "fallback to v1beta default when neither opts nor app config set", %{
-      model: model,
-      context: context
-    } do
-      Application.delete_env(:req_llm, :google)
-
-      opts = [api_key: "[REDACTED:api-key]"]
-
-      {:ok, finch_request} = ReqLLM.Providers.Google.attach_stream(model, context, opts, nil)
-
-      assert finch_request.scheme == :https
-      assert finch_request.host == "generativelanguage.googleapis.com"
-
-      assert finch_request.path =~
-               ~r/^\/v1beta\/models\/gemini-2.0-flash-exp:streamGenerateContent/
     end
 
     test "v1beta selected when grounding is enabled without explicit version", %{
@@ -422,4 +308,18 @@ defmodule ReqLLM.BaseURLStreamingTest do
     assert ReqLLM.Provider.Options.effective_base_url(ReqLLM.Providers.Cerebras, model, []) ==
              ReqLLM.Providers.Cerebras.default_base_url()
   end
+
+  defp assert_stream_url(row, context, options, expected_host, expected_path) do
+    {:ok, model} = ReqLLM.model(row.spec)
+    opts = [api_key: "test-key"] ++ options
+
+    {:ok, finch_request} = row.provider.attach_stream(model, context, opts, nil)
+
+    assert finch_request.scheme == :https, "scheme for #{row.app}"
+    assert finch_request.host == expected_host, "host for #{row.app}"
+    assert_path(finch_request.path, expected_path, "path for #{row.app}")
+  end
+
+  defp assert_path(path, %Regex{} = expected, message), do: assert(path =~ expected, message)
+  defp assert_path(path, expected, message), do: assert(path == expected, message)
 end

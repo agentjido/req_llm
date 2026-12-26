@@ -24,7 +24,6 @@ defmodule ReqLLM.StreamEventProjectionTest do
       refute StreamEvent.output?(StreamEvent.new(:usage, %{}))
       assert StreamEvent.terminal?(StreamEvent.new(:finish, %{finish_reason: :stop}))
       refute StreamEvent.terminal?(StreamEvent.new(:text_delta, "hello"))
-      assert StreamEvent.schema()
     end
   end
 
@@ -435,7 +434,7 @@ defmodule ReqLLM.StreamEventProjectionTest do
       refute inspect(events) =~ "sk-secret"
     end
 
-    test "projects provider-native items and files without changing chunks" do
+    test "projects provider-native items and files" do
       code_item = %{"type" => "code_interpreter_call", "id" => "ci_1"}
 
       file = %{
@@ -461,9 +460,6 @@ defmodule ReqLLM.StreamEventProjectionTest do
 
       assert file_item.data.media_type == "image/png"
       refute inspect(file_item.data) =~ "file-secret"
-
-      legacy_response = stream_response(chunks, %{finish_reason: :stop})
-      assert Enum.to_list(legacy_response.stream) == chunks
     end
 
     test "projects generated image chunks as output items" do
@@ -530,9 +526,6 @@ defmodule ReqLLM.StreamEventProjectionTest do
 
       token_response = stream_response(chunks, %{finish_reason: :stop})
       assert Enum.to_list(StreamResponse.tokens(token_response)) == ["hello"]
-
-      legacy_response = stream_response(chunks, %{finish_reason: :stop})
-      assert Enum.to_list(legacy_response.stream) == chunks
     end
   end
 

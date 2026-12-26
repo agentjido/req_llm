@@ -24,19 +24,13 @@ defmodule ReqLLM.Test.EnvTest do
   end
 
   describe "fixtures_mode/0" do
-    test "returns :record when REQ_LLM_FIXTURES_MODE=record" do
-      System.put_env("REQ_LLM_FIXTURES_MODE", "record")
-      assert :record = Env.fixtures_mode()
-    end
+    test "resolves the mode from REQ_LLM_FIXTURES_MODE, defaulting to :replay" do
+      for {value, expected} <- [{"record", :record}, {"replay", :replay}, {nil, :replay}] do
+        set_or_delete("REQ_LLM_FIXTURES_MODE", value)
 
-    test "returns :replay when REQ_LLM_FIXTURES_MODE=replay" do
-      System.put_env("REQ_LLM_FIXTURES_MODE", "replay")
-      assert :replay = Env.fixtures_mode()
-    end
-
-    test "defaults to :replay when no env var set" do
-      System.delete_env("REQ_LLM_FIXTURES_MODE")
-      assert :replay = Env.fixtures_mode()
+        assert Env.fixtures_mode() == expected,
+               "REQ_LLM_FIXTURES_MODE=#{inspect(value)} should resolve to #{inspect(expected)}"
+      end
     end
 
     test "raises on invalid value" do
@@ -61,31 +55,24 @@ defmodule ReqLLM.Test.EnvTest do
       assert 60_000 = Env.timeout()
     end
 
-    test "raises on invalid timeout" do
-      System.put_env("REQ_LLM_TIMEOUT", "not_a_number")
+    test "raises on invalid, negative and zero timeouts" do
+      for value <- ["not_a_number", "-1000", "0"] do
+        System.put_env("REQ_LLM_TIMEOUT", value)
 
-      assert_raise ArgumentError, ~r/Invalid REQ_LLM_TIMEOUT/, fn ->
-        Env.timeout()
-      end
+        result =
+          try do
+            {:ok, Env.timeout()}
+          rescue
+            error in ArgumentError -> {:error, Exception.message(error)}
+          end
 
-      System.delete_env("REQ_LLM_TIMEOUT")
-    end
+        assert match?({:error, _}, result),
+               "REQ_LLM_TIMEOUT=#{inspect(value)} should raise ArgumentError, got #{inspect(result)}"
 
-    test "raises on negative timeout" do
-      System.put_env("REQ_LLM_TIMEOUT", "-1000")
+        {:error, message} = result
 
-      assert_raise ArgumentError, ~r/Invalid REQ_LLM_TIMEOUT/, fn ->
-        Env.timeout()
-      end
-
-      System.delete_env("REQ_LLM_TIMEOUT")
-    end
-
-    test "raises on zero timeout" do
-      System.put_env("REQ_LLM_TIMEOUT", "0")
-
-      assert_raise ArgumentError, ~r/Invalid REQ_LLM_TIMEOUT/, fn ->
-        Env.timeout()
+        assert message =~ ~r/Invalid REQ_LLM_TIMEOUT/,
+               "REQ_LLM_TIMEOUT=#{inspect(value)} raised with message #{inspect(message)}"
       end
 
       System.delete_env("REQ_LLM_TIMEOUT")

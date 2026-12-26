@@ -6,19 +6,6 @@ defmodule ReqLLM.StreamResponse.MetadataHandleTest do
   alias ReqLLM.StreamResponse.MetadataHandle
 
   describe "MetadataHandle lifecycle" do
-    test "stop/1 terminates an in-progress collector" do
-      {:ok, metadata_handle} =
-        MetadataHandle.start_link(fn ->
-          receive do
-            :finish -> %{}
-          end
-        end)
-
-      assert :ok = MetadataHandle.stop(metadata_handle)
-      refute Process.alive?(metadata_handle)
-      assert :ok = MetadataHandle.stop(metadata_handle)
-    end
-
     test "stop/1 is safe for concurrent callers" do
       {:ok, metadata_handle} =
         MetadataHandle.start_link(fn ->
@@ -46,6 +33,7 @@ defmodule ReqLLM.StreamResponse.MetadataHandleTest do
 
       assert Enum.map(callers, &Task.await(&1)) == List.duplicate(:ok, 100)
       refute Process.alive?(metadata_handle)
+      assert :ok = MetadataHandle.stop(metadata_handle)
     end
 
     test "multiple readers share one fetch and the result remains available until stop" do

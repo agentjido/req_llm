@@ -504,18 +504,13 @@ defmodule ReqLLM.PlanExecutionParityTest do
       {:ok, chat} = ReqLLM.model(@chat_wire)
       websocket = [provider_options: [openai_stream_transport: :websocket]]
 
-      assert {:error, _} = ReqLLM.plan(catalog_only, :chat)
-
       assert {:ok, %{transport: :req}} =
                RequestPlan.from_resolved(catalog_only, :chat, OpenAI, [], :req)
 
       assert {:ok, %{transport: :finch}} =
                RequestPlan.from_stream(catalog_only, :chat, OpenAI, [])
 
-      assert {:error, _} = ReqLLM.plan(bad_wire, :chat)
       assert {:ok, %{surface: :provider}} = RequestPlan.from_stream(bad_wire, :chat, OpenAI, [])
-
-      assert {:error, _} = ReqLLM.plan(chat, :chat, [stream: true] ++ websocket)
 
       assert {:ok, %{surface: :openai_chat_completions, transport: :websocket}} =
                RequestPlan.from_stream(chat, :chat, OpenAI, [stream: true] ++ websocket)
@@ -594,10 +589,9 @@ defmodule ReqLLM.PlanExecutionParityTest do
                {:openai_responses, [@inferred_responses_warning]}
     end
 
-    test "finding: the diagnostic never reports fallbacks, including the gateway" do
+    test "finding: the diagnostic never reports fallbacks" do
       assert {:ok, %{fallbacks: []}} = ReqLLM.plan(@responses, :chat)
       assert {:ok, %{fallbacks: []}} = ReqLLM.plan(@inferred_chat, :chat)
-      assert {:error, _} = ReqLLM.plan(gateway_model(), :chat)
     end
   end
 

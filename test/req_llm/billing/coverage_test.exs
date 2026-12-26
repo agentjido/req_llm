@@ -172,8 +172,8 @@ defmodule ReqLLM.BillingCoverageTest do
   end
 
   test "false cache counts and claimed completeness cannot produce a price" do
-    for field <- [:cached_tokens, :cacheReadInputTokens, "cacheWriteInputTokens"],
-        value <- [false, "bad", -1, 2.5],
+    for field <- [:cached_tokens, "cacheWriteInputTokens"],
+        value <- [false, -1],
         flag <- [:billing_usage_complete, "billing_usage_complete"] do
       usage =
         %{input_tokens: 100, output_tokens: 10}

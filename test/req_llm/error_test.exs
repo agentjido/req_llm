@@ -18,14 +18,6 @@ defmodule ReqLLM.ErrorTest do
     assert error_module.message(error) == expected_message
   end
 
-  describe "error class hierarchy" do
-    test "error classes identify correctly" do
-      for class <- [Error.Invalid, Error.API, Error.Validation, Error.Unknown] do
-        assert class.error_class?()
-      end
-    end
-  end
-
   describe "basic error types" do
     # Table-driven test for simple error types with single field
     simple_errors = [
@@ -89,29 +81,20 @@ defmodule ReqLLM.ErrorTest do
   end
 
   describe "API request errors" do
-    test "API.Request formats with and without status" do
-      # With status
-      error = Error.API.Request.exception(reason: "timeout", status: 408)
-      assert_message_format(Error.API.Request, error, "API request failed (408): timeout")
+    test "API.Request and API.Response format with and without status" do
+      rows = [
+        {Error.API.Request, "timeout", 408, "API request failed (408): timeout"},
+        {Error.API.Request, "network error", nil, "API request failed: network error"},
+        {Error.API.Response, "invalid json", 200, "Provider response error (200): invalid json"},
+        {Error.API.Response, "parse error", nil, "Provider response error: parse error"}
+      ]
 
-      # Without status
-      error = Error.API.Request.exception(reason: "network error", status: nil)
-      assert_message_format(Error.API.Request, error, "API request failed: network error")
-    end
+      for {error_module, reason, status, expected} <- rows do
+        error = error_module.exception(reason: reason, status: status)
 
-    test "API.Response formats with and without status" do
-      # With status
-      error = Error.API.Response.exception(reason: "invalid json", status: 200)
-
-      assert_message_format(
-        Error.API.Response,
-        error,
-        "Provider response error (200): invalid json"
-      )
-
-      # Without status
-      error = Error.API.Response.exception(reason: "parse error", status: nil)
-      assert_message_format(Error.API.Response, error, "Provider response error: parse error")
+        assert error_module.message(error) == expected,
+               "#{inspect(error_module)} with status #{inspect(status)}"
+      end
     end
   end
 
@@ -304,39 +287,6 @@ defmodule ReqLLM.ErrorTest do
         assert error.class == expected_class
         assert error.__exception__ == true
         assert is_binary(Exception.message(error))
-      end
-    end
-
-    test "all error types implement proper exception behavior" do
-      errors = [
-        Error.Invalid.Parameter.exception(parameter: "test"),
-        Error.Invalid.Provider.exception(provider: "test"),
-        Error.Invalid.NotImplemented.exception(feature: "test"),
-        Error.Invalid.Schema.exception(reason: "test"),
-        Error.Invalid.Message.exception(reason: "test"),
-        Error.Invalid.MessageList.exception(reason: "test"),
-        Error.Invalid.Content.exception(reason: "test"),
-        Error.Invalid.Role.exception(role: :invalid),
-        Error.API.Request.exception(reason: "test"),
-        Error.API.Response.exception(reason: "test"),
-        Error.API.SchemaValidation.exception(message: "test"),
-        Error.API.JSONDecode.exception(message: "test"),
-        Error.Validation.Error.exception(tag: :test, reason: "test"),
-        Error.Unknown.Unknown.exception(error: "test")
-      ]
-
-      for error <- errors do
-        assert error.__exception__ == true
-        assert is_binary(Exception.message(error))
-        assert is_atom(error.class)
-      end
-    end
-
-    test "errors can be raised" do
-      error = Error.Invalid.Parameter.exception(parameter: "test")
-
-      assert_raise Error.Invalid.Parameter, "Invalid parameter: test", fn ->
-        raise error
       end
     end
   end

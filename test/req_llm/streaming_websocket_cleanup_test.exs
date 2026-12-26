@@ -105,16 +105,6 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
       assert :ok = ctx.response.cancel.()
     end
 
-    test "the cancel function alone releases the producer, server, owned session and connection",
-         %{
-           base_url: base_url
-         } do
-      ctx = start_stream(base_url)
-
-      assert :ok = ctx.response.cancel.()
-      assert_fully_released(ctx)
-    end
-
     test "a consumer killed inside its first chunk callback releases the transport but not the handle",
          %{base_url: base_url} do
       ctx = start_stream(base_url)
@@ -172,13 +162,14 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
     } do
       ctx = start_stream(base_url)
 
-      Process.sleep(300)
+      refute_receive {:ws_closed, _socket, _reason}, 50
+      _ = :sys.get_state(ctx.server)
+      _ = :sys.get_state(ctx.session)
 
       assert Process.alive?(ctx.server)
       assert Process.alive?(ctx.producer)
       assert Process.alive?(ctx.session)
       assert Process.alive?(ctx.handle)
-      refute_received {:ws_closed, _socket, _reason}
 
       assert :ok = StreamResponse.close(ctx.response)
       assert_fully_released(ctx)

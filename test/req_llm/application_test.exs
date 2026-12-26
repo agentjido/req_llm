@@ -3,7 +3,7 @@ defmodule ReqLLM.ApplicationTest do
 
   @dotenv_key "REQ_LLM_ISSUE_527_DOTENV_KEY"
 
-  setup do
+  setup context do
     original_req_llm_load_dotenv = Application.get_env(:req_llm, :load_dotenv)
     original_llm_db_load_dotenv = Application.get_env(:llm_db, :load_dotenv)
     original_finch = Application.get_env(:req_llm, :finch)
@@ -13,8 +13,11 @@ defmodule ReqLLM.ApplicationTest do
     original_dotenv_value = System.get_env(@dotenv_key)
 
     on_exit(fn ->
-      stop_app(:req_llm)
-      stop_app(:llm_db)
+      if context[:restarts_apps] do
+        stop_app(:req_llm)
+        stop_app(:llm_db)
+      end
+
       restore_app_env(:req_llm, :load_dotenv, original_req_llm_load_dotenv)
       restore_app_env(:llm_db, :load_dotenv, original_llm_db_load_dotenv)
       restore_app_env(:req_llm, :finch, original_finch)
@@ -28,8 +31,10 @@ defmodule ReqLLM.ApplicationTest do
         System.delete_env(@dotenv_key)
       end
 
-      Application.ensure_all_started(:req_llm)
-      LLMDB.load(custom: Application.get_env(:llm_db, :custom, %{}))
+      if context[:restarts_apps] do
+        Application.ensure_all_started(:req_llm)
+        LLMDB.load(custom: Application.get_env(:llm_db, :custom, %{}))
+      end
     end)
 
     :ok
@@ -103,6 +108,7 @@ defmodule ReqLLM.ApplicationTest do
       assert ReqLLM.Application.finch_name() == ReqLLM.Finch
     end
 
+    @tag :restarts_apps
     test "load_dotenv defaults to loading .env during startup under Mix" do
       assert Code.ensure_loaded?(Mix)
 
@@ -119,6 +125,7 @@ defmodule ReqLLM.ApplicationTest do
       end)
     end
 
+    @tag :restarts_apps
     test "load_dotenv true loads .env during startup" do
       with_apps_stopped(fn ->
         with_temp_dir(fn ->
@@ -133,6 +140,7 @@ defmodule ReqLLM.ApplicationTest do
       end)
     end
 
+    @tag :restarts_apps
     test "load_dotenv false prevents ReqLLM from loading .env during startup" do
       with_apps_stopped(fn ->
         with_temp_dir(fn ->
@@ -147,6 +155,7 @@ defmodule ReqLLM.ApplicationTest do
       end)
     end
 
+    @tag :restarts_apps
     test "startup does not overwrite existing env vars from .env files" do
       with_apps_stopped(fn ->
         with_temp_dir(fn ->
@@ -161,6 +170,7 @@ defmodule ReqLLM.ApplicationTest do
       end)
     end
 
+    @tag :restarts_apps
     test "llm_db load_dotenv configuration does not control ReqLLM startup" do
       with_apps_stopped(fn ->
         with_temp_dir(fn ->
@@ -185,6 +195,7 @@ defmodule ReqLLM.ApplicationTest do
       refute :llm_db in included_applications
     end
 
+    @tag :restarts_apps
     test "starts llm_db before req_llm" do
       with_apps_stopped(fn ->
         assert {:ok, started_applications} = Application.ensure_all_started(:req_llm)

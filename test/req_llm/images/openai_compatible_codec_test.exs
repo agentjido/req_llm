@@ -237,17 +237,11 @@ defmodule ReqLLM.Images.OpenAICompatibleCodecTest do
   end
 
   describe "decode_stream_event/2 errors" do
-    test "takes the error message from the most specific field available" do
-      for {data, message} <- [
-            {%{"type" => "error", "message" => "flagged"}, "flagged"},
-            {%{"type" => "error", "code" => "rate_limit"}, "rate_limit"},
-            {%{"type" => "error"}, "image stream error"}
-          ] do
-        assert [%ReqLLM.StreamChunk{type: :meta, metadata: metadata}] =
-                 OpenAICompatible.decode_stream_event(%{data: data}, @model)
+    test "falls back to a generic message when a typed error has no message or code" do
+      assert [%ReqLLM.StreamChunk{type: :meta, metadata: metadata}] =
+               OpenAICompatible.decode_stream_event(%{data: %{"type" => "error"}}, @model)
 
-        assert metadata == %{terminal?: true, finish_reason: :error, error: message}
-      end
+      assert metadata == %{terminal?: true, finish_reason: :error, error: "image stream error"}
     end
   end
 

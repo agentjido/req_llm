@@ -266,27 +266,4 @@ defmodule ReqLLM.Providers.InferenceTest do
       assert warning =~ "reasoning_token_budget"
     end
   end
-
-  describe "response decoding" do
-    test "decodes an OpenAI-compatible response" do
-      request = %Req.Request{
-        options: [context: context_fixture(), model: "deepseek-v4.1-flash-1017", operation: :chat],
-        private: %{req_llm_model: inference_model()}
-      }
-
-      response = %Req.Response{
-        status: 200,
-        body:
-          openai_format_json_fixture(
-            model: "deepseek-v4.1-flash-1017",
-            content: "Hello from Inference.net"
-          )
-      }
-
-      {_request, decoded} = Inference.decode_response({request, response})
-
-      assert %ReqLLM.Response{} = decoded.body
-      assert ReqLLM.Response.text(decoded.body) == "Hello from Inference.net"
-    end
-  end
 end

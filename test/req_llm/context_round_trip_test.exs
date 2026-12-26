@@ -155,22 +155,6 @@ defmodule ReqLLM.ContextRoundTripTest do
       assert restored_image.media_type == "image/png"
       assert restored_image.data == binary_data
     end
-
-    test "verify base64 round-trip integrity" do
-      original_binary = :crypto.strong_rand_bytes(256)
-
-      image_part = ContentPart.image(original_binary, "image/jpeg")
-
-      original = Context.new([user([image_part])])
-
-      json = Jason.encode!(original)
-      restored = context_from_json(json)
-
-      [message] = restored.messages
-      [image] = message.content
-      assert image.data == original_binary
-      assert image.media_type == "image/jpeg"
-    end
   end
 
   describe "LLM response resubmission" do

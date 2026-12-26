@@ -9,41 +9,52 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
 
   describe "file attachment support" do
     test "encode_body handles :file ContentPart with inline_data format" do
-      file_content = "test file content"
+      test_cases = [
+        {"application/pdf", "test file content"},
+        {"video/mp4", "fake video bytes"}
+      ]
 
-      file_part = %ReqLLM.Message.ContentPart{
-        type: :file,
-        data: file_content,
-        media_type: "application/pdf"
-      }
+      for {media_type, file_content} <- test_cases do
+        file_part = %ReqLLM.Message.ContentPart{
+          type: :file,
+          data: file_content,
+          media_type: media_type
+        }
 
-      message_with_file = %ReqLLM.Message{
-        role: :user,
-        content: [file_part]
-      }
+        message_with_file = %ReqLLM.Message{
+          role: :user,
+          content: [file_part]
+        }
 
-      context = %ReqLLM.Context{messages: [message_with_file]}
+        context = %ReqLLM.Context{messages: [message_with_file]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
+        mock_request = %Req.Request{
+          options: [
+            context: context,
+            id: "gemini-1.5-flash",
+            stream: false
+          ]
+        }
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        updated_request = Google.encode_body(mock_request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      [user_msg] = decoded["contents"]
-      parts = user_msg["parts"]
+        [user_msg] = decoded["contents"]
+        parts = user_msg["parts"]
 
-      assert length(parts) == 1, "Expected 1 part, got: #{inspect(parts)}"
-      [part] = parts
+        assert length(parts) == 1,
+               "Expected 1 part for #{media_type}, got: #{inspect(parts)}"
 
-      assert Map.has_key?(part, "inline_data")
-      assert part["inline_data"]["mime_type"] == "application/pdf"
-      assert Base.decode64!(part["inline_data"]["data"]) == file_content
+        [part] = parts
+
+        assert Map.has_key?(part, "inline_data"), "Missing inline_data for #{media_type}"
+
+        assert part["inline_data"]["mime_type"] == media_type,
+               "Wrong mime_type for #{media_type}"
+
+        assert Base.decode64!(part["inline_data"]["data"]) == file_content,
+               "Wrong data for #{media_type}"
+      end
     end
 
     test "encode_body consumes explicitly owned Google file references" do
@@ -76,41 +87,6 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
              }
 
       refute Jason.encode!(decoded) =~ "req_llm"
-    end
-
-    test "encode_body handles video ContentPart with inline_data format" do
-      video_content = "fake video bytes"
-
-      video_part = %ReqLLM.Message.ContentPart{
-        type: :file,
-        data: video_content,
-        media_type: "video/mp4"
-      }
-
-      message_with_video = %ReqLLM.Message{
-        role: :user,
-        content: [video_part]
-      }
-
-      context = %ReqLLM.Context{messages: [message_with_video]}
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      [user_msg] = decoded["contents"]
-      [part] = user_msg["parts"]
-
-      assert Map.has_key?(part, "inline_data")
-      assert part["inline_data"]["mime_type"] == "video/mp4"
-      assert Base.decode64!(part["inline_data"]["data"]) == video_content
     end
 
     test "encode_body handles image ContentPart with inline_data format" do
@@ -150,66 +126,40 @@ defmodule ReqLLM.Providers.Google.AttachmentsTest do
   end
 
   describe "image_url file URI support" do
-    test "encode_body converts HTTPS image_url to fileData format" do
-      url = "https://example.com/images/photo.jpg"
+    test "encode_body converts HTTP and HTTPS image_url to fileData format" do
+      test_cases = [
+        {"https://example.com/images/photo.jpg", "image/jpeg"},
+        {"http://example.com/images/photo.png", "image/png"}
+      ]
 
-      image_url_part = ReqLLM.Message.ContentPart.image_url(url)
+      for {url, expected_mime} <- test_cases do
+        image_url_part = ReqLLM.Message.ContentPart.image_url(url)
 
-      message = %ReqLLM.Message{
-        role: :user,
-        content: [image_url_part]
-      }
+        message = %ReqLLM.Message{
+          role: :user,
+          content: [image_url_part]
+        }
 
-      context = %ReqLLM.Context{messages: [message]}
+        context = %ReqLLM.Context{messages: [message]}
 
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
+        mock_request = %Req.Request{
+          options: [
+            context: context,
+            id: "gemini-1.5-flash",
+            stream: false
+          ]
+        }
 
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
+        updated_request = Google.encode_body(mock_request)
+        decoded = ReqLLM.Test.Helpers.json_body(updated_request)
 
-      [user_msg] = decoded["contents"]
-      [part] = user_msg["parts"]
+        [user_msg] = decoded["contents"]
+        [part] = user_msg["parts"]
 
-      assert Map.has_key?(part, "fileData")
-      assert part["fileData"]["fileUri"] == url
-      assert part["fileData"]["mimeType"] == "image/jpeg"
-    end
-
-    test "encode_body converts HTTP image_url to fileData format" do
-      url = "http://example.com/images/photo.png"
-
-      image_url_part = ReqLLM.Message.ContentPart.image_url(url)
-
-      message = %ReqLLM.Message{
-        role: :user,
-        content: [image_url_part]
-      }
-
-      context = %ReqLLM.Context{messages: [message]}
-
-      mock_request = %Req.Request{
-        options: [
-          context: context,
-          id: "gemini-1.5-flash",
-          stream: false
-        ]
-      }
-
-      updated_request = Google.encode_body(mock_request)
-      decoded = ReqLLM.Test.Helpers.json_body(updated_request)
-
-      [user_msg] = decoded["contents"]
-      [part] = user_msg["parts"]
-
-      assert Map.has_key?(part, "fileData")
-      assert part["fileData"]["fileUri"] == url
-      assert part["fileData"]["mimeType"] == "image/png"
+        assert Map.has_key?(part, "fileData"), "Missing fileData for #{url}"
+        assert part["fileData"]["fileUri"] == url, "Wrong fileUri for #{url}"
+        assert part["fileData"]["mimeType"] == expected_mime, "Wrong mimeType for #{url}"
+      end
     end
 
     test "encode_body converts OpenAI-format video_url to fileData format" do

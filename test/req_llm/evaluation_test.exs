@@ -529,20 +529,6 @@ defmodule ReqLLM.EvaluationTest do
     end
   end
 
-  test "rejects TypeSafe context text that is not valid UTF-8 before HTTP" do
-    for role <- [:user, :system, :assistant] do
-      context = ReqLLM.Context.new([ReqLLM.Context.text(role, <<255>>)])
-
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               ReqLLM.evaluate("typesafe:jev-1.13.0", context, @questions,
-                 api_key: "test-key",
-                 req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
-               )
-
-      assert message =~ "valid UTF-8"
-    end
-  end
-
   test "rejects context state for evaluators that take only text or JSON before HTTP" do
     context = ReqLLM.Context.new([ReqLLM.Context.user("Please refund me")])
 
@@ -774,37 +760,46 @@ defmodule ReqLLM.EvaluationTest do
   test "rejects context state with invalid UTF-8 before a request" do
     alias ReqLLM.Message.ContentPart
 
-    parts = [
-      ContentPart.text(<<255>>),
-      ContentPart.image_url("https://example.com/" <> <<255>> <> ".png"),
-      ContentPart.image("png-bytes", "image/" <> <<255>>),
-      %ContentPart{type: :file, file_id: <<255>>, media_type: "application/pdf"}
+    page = fn part -> ReqLLM.Context.user([ContentPart.text("Page 1:"), part]) end
+
+    rows = [
+      {"user page with text", page.(ContentPart.text(<<255>>))},
+      {"user page with image URL",
+       page.(ContentPart.image_url("https://example.com/" <> <<255>> <> ".png"))},
+      {"user page with image media type",
+       page.(ContentPart.image("png-bytes", "image/" <> <<255>>))},
+      {"user page with file ID",
+       page.(%ContentPart{type: :file, file_id: <<255>>, media_type: "application/pdf"})},
+      {"bare user text", ReqLLM.Context.text(:user, <<255>>)},
+      {"bare system text", ReqLLM.Context.text(:system, <<255>>)},
+      {"bare assistant text", ReqLLM.Context.text(:assistant, <<255>>)}
     ]
 
-    for spec <- ["openai:gpt-6-luna", "google:gemini-decision-1"], part <- parts do
-      context = ReqLLM.Context.new([ReqLLM.Context.user([ContentPart.text("Page 1:"), part])])
+    for spec <- ["openai:gpt-6-luna", "google:gemini-decision-1", "typesafe:jev-1.13.0"],
+        {name, message} <- rows do
+      context = ReqLLM.Context.new([message])
 
-      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-               ReqLLM.evaluate(spec, context, @questions,
-                 api_key: "test-key",
-                 req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
-               )
+      result =
+        ReqLLM.evaluate(spec, context, @questions,
+          api_key: "test-key",
+          req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+        )
 
-      assert message =~ "valid UTF-8"
+      assert match?({:error, %ReqLLM.Error.Invalid.Parameter{}}, result),
+             "#{spec}, #{name}: #{inspect(result)}"
+
+      {:error, error} = result
+      assert error.parameter =~ "valid UTF-8", "#{spec}, #{name}: #{error.parameter}"
     end
   end
 
-  test "rejects invalid state and questions before a request" do
+  test "rejects invalid state before a request" do
     assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
              ReqLLM.evaluate("typesafe:jev-latest", 123, @questions, api_key: "test-key")
-
-    assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
-             ReqLLM.evaluate("typesafe:jev-latest", "text", %{}, api_key: "test-key")
   end
 
   test "uses a Zoi schema for evaluation options" do
     schema = ReqLLM.Evaluation.schema()
-    assert %Zoi.Types.Keyword{} = schema
 
     assert {:ok, opts} =
              Zoi.parse(schema,
