@@ -22,7 +22,7 @@ jobs:
     secrets: inherit
     with:
       docs_command: mix docs -f html -f markdown
-      test_command: mix test
+      test_command: bash .github/scripts/test-partitions.sh
 
   standard:
     name: Plumbline standard
