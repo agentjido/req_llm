@@ -48,6 +48,7 @@ ReqLLM uses structured key/value tags for precise test filtering:
 - `bench/planning/run.sh` - Offline planning counters and timing in replay mode (not part of `mix test`)
 - `bench/planning/reference_metrics.sh` - Production code size and compile-graph references
 - `bench/planning/README.md` - Metric definitions and how to add a successor counter when a function is consolidated
+- `bench/plumbline/run.sh` - `mix plumbline` with the wall time of each check; `bench/plumbline/ci_runs.sh RUN_ID...` compares CI queue, wall time and runner minutes
 
 ### Code Quality
 - `mix format` - Format Elixir code

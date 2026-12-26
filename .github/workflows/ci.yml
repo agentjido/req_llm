@@ -48,5 +48,6 @@ jobs:
       - run: mix deps.get --check-locked
       - run: mix compile --warnings-as-errors
       # Reads saved evidence only. Live LLM reviews never run in CI.
+      # run.sh runs mix plumbline unchanged and adds a step time table to the job summary.
       - name: Assess with Plumbline
-        run: mix plumbline
+        run: bash bench/plumbline/run.sh
