@@ -1,5 +1,5 @@
 defmodule ReqLLM.RequestPlan.CompatibilityTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias ReqLLM.Providers.{Anthropic, OpenAI}
   alias ReqLLM.RequestPlan
