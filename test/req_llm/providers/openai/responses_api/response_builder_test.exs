@@ -1,5 +1,5 @@
 defmodule Provider.OpenAI.ResponsesAPI.ResponseBuilderTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import ReqLLM.Test.OpenAI.ResponsesAPIHelpers, only: [refusal_message_item: 2]
 
