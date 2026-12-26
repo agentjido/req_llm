@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Times each mix command that `mix plumbline` starts. bench/plumbline/run.sh
+# puts this directory first on PATH and sets PLUMBLINE_REAL_MIX and
+# PLUMBLINE_PROFILE_DIR. Output and exit status pass through unchanged.
+set -uo pipefail
+
+real=${PLUMBLINE_REAL_MIX:?PLUMBLINE_REAL_MIX must name the real mix}
+dir=${PLUMBLINE_PROFILE_DIR:-}
+depth=${PLUMBLINE_PROFILE_DEPTH:-0}
+
+# Mix commands started by tests or nested tasks are part of their parent's time.
+if [[ -z "$dir" || "$depth" != 0 ]]; then
+  exec "$real" "$@"
+fi
+
+now_ms() {
+  if [[ -n "${EPOCHREALTIME:-}" ]]; then
+    local t=${EPOCHREALTIME/[.,]/}
+    echo "${t:0:${#t}-3}"
+  else
+    date +%s%3N
+  fi
+}
+
+id=$(mktemp "$dir/cmd.XXXXXX")
+start=$(now_ms)
+printf 'start\t%s\t%s\t%s\t%s\n' "${id##*/}" "$start" "${MIX_ENV:-dev}" "$*" >> "$dir/events.tsv"
+
+PLUMBLINE_PROFILE_DEPTH=1 "$real" "$@" 2>&1 | tee "$id"
+code=${PIPESTATUS[0]}
+
+printf 'end\t%s\t%s\t%s\n' "${id##*/}" "$(now_ms)" "$code" >> "$dir/events.tsv"
+exit "$code"
