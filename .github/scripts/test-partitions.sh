@@ -2,6 +2,8 @@
 # The shared workflow has already compiled MIX_ENV=test with warnings as errors.
 set -euo pipefail
 
+# Limit CPU contention while four VMs share the public Linux runner.
+export ERL_FLAGS="${ERL_FLAGS:-} +S 2"
 partitions=4
 logs=$(mktemp -d)
 dirs=("$logs")
