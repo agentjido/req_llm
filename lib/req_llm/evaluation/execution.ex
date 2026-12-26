@@ -65,8 +65,15 @@ defmodule ReqLLM.Evaluation.Execution do
   @spec context_supported?(LLMDB.Model.t()) :: boolean()
   def context_supported?(model) do
     case contract(model) do
-      {:ok, %{wire_protocol: protocol}} -> protocol in ["openai_decisions", "google_decisions"]
-      _ -> false
+      {:ok, %{wire_protocol: protocol}}
+      when protocol in ["openai_decisions", "google_decisions"] ->
+        true
+
+      {:ok, %{wire_protocol: "typesafe_systemone"}} ->
+        model.provider == :typesafe
+
+      _ ->
+        false
     end
   end
 

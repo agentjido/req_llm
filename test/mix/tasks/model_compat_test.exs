@@ -43,7 +43,7 @@ defmodule Mix.Tasks.ReqLlm.ModelCompatTest do
       assert ModelCompat.scenarios_for_opts([capability: "evaluate"], :evaluate, :openrouter) ==
                ~w(evaluate_basic evaluate_negative evaluate_mixed)
 
-      for provider <- [:openai, :google] do
+      for provider <- [:openai, :google, :typesafe] do
         assert ModelCompat.scenarios_for_opts([capability: "evaluate"], :evaluate, provider) ==
                  ~w(evaluate_basic evaluate_negative evaluate_mixed evaluate_image)
       end

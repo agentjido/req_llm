@@ -1,0 +1,55 @@
+{
+  "captured_at": "2026-12-25T22:58:26.563399Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "typesafe:jev-1.13.0",
+  "provider": "typesafe",
+  "request": {
+    "canonical_json": {
+      "assets": {
+        "image-1-3be0647da0449dd0": {
+          "data_base64": "iVBORw0KGgoAAAANSUhEUgAAAUAAAAFACAIAAABC8jL9AAACr0lEQVR42u3TQQkAAAjAwPUvrR38CQeXYLCmgKckAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBiQAAwMGBgwMBgYMDBgYMDAYGDAwYGAwMGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwGlgAMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMBgYMDAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBiQAAwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMGBgMDBgYMDAYGDAwYGDAwGBgwMCAgQEDg4EBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYOBoAZd+h1PZeGNgAAAAAElFTkSuQmCC",
+          "format": "png",
+          "type": "image"
+        }
+      },
+      "model": "jev-1.13.0",
+      "questions": {
+        "color": {
+          "criteria": {
+            "blue": "Blue",
+            "green": "Green",
+            "red": "Red"
+          },
+          "instructions": "What is the dominant color of the image?",
+          "type": "choice"
+        }
+      },
+      "state": [
+        {
+          "content": [
+            "Inspect this image.",
+            "image-1-3be0647da0449dd0"
+          ],
+          "role": "user"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      191
+    ],
+    "raw": "{\"model\":\"jev-1.13.0\",\"answers\":{\"color\":{\"type\":\"choice\",\"choice\":\"red\",\"confidence\":1.0,\"probabilities\":{\"green\":0.0,\"red\":1.0,\"blue\":0.0}}},\"usage\":{\"input_tokens\":653,\"output_tokens\":38}}",
+    "sha256": "2a8c7347eab236eb3481fec22b56bdf16339650c7b610995a582d1597198db8e",
+    "status": 200
+  },
+  "transport": "req"
+}

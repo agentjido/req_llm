@@ -1,0 +1,35 @@
+{
+  "captured_at": "2026-12-25T22:58:26.406093Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "typesafe:jev-1.13.0",
+  "provider": "typesafe",
+  "request": {
+    "canonical_json": {
+      "model": "jev-1.13.0",
+      "questions": {
+        "late": {
+          "instructions": "Is the delivery late?",
+          "type": "noul"
+        }
+      },
+      "state": "The delivery arrived early."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      117
+    ],
+    "raw": "{\"model\":\"jev-1.13.0\",\"answers\":{\"late\":{\"type\":\"noul\",\"noul\":0.01}},\"usage\":{\"input_tokens\":276,\"output_tokens\":20}}",
+    "sha256": "9974e6956b412ff17b44a902ec19ddc277dcadc1548fada59b96677d65003021",
+    "status": 200
+  },
+  "transport": "req"
+}

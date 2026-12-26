@@ -348,11 +348,206 @@ defmodule ReqLLM.EvaluationTest do
     assert result.object["urgent"] == %{"type" => "boolean", "probability" => 0.91}
   end
 
-  test "rejects context state for evaluators other than OpenAI Decisions before HTTP" do
+  test "sends a context state's images to TypeSafe as assets, referenced in order" do
+    test_pid = self()
+
+    Req.Test.stub(__MODULE__.TypeSafeContext, fn conn ->
+      send(test_pid, {:request, conn.body_params, conn.req_headers})
+
+      Req.Test.json(conn, %{
+        "model" => "jev-1.13.0",
+        "answers" => %{"urgent" => %{"type" => "noul", "noul" => 0.91}},
+        "usage" => %{"input_tokens" => 900, "output_tokens" => 2}
+      })
+    end)
+
+    context =
+      ReqLLM.Context.new([
+        ReqLLM.Context.user([
+          ReqLLM.Message.ContentPart.text("Page 1:"),
+          ReqLLM.Message.ContentPart.image("png-bytes", "image/png"),
+          ReqLLM.Message.ContentPart.text("Page 2:"),
+          ReqLLM.Message.ContentPart.image("jpeg-bytes", "image/jpeg")
+        ])
+      ])
+
+    assert {:ok, result} =
+             ReqLLM.evaluate(
+               "typesafe:jev-1.13.0",
+               context,
+               %{urgent: %{type: :boolean, instructions: "Is this urgent?"}},
+               api_key: "test-key",
+               req_http_options: [plug: {Req.Test, __MODULE__.TypeSafeContext}]
+             )
+
+    assert result.object["urgent"] == %{"type" => "boolean", "probability" => 0.91}
+
+    assert_received {:request, body, headers}
+    assert {"typesafe-danger-zone-images", "true"} in headers
+
+    assert [%{"role" => "user", "content" => ["Page 1:", first, "Page 2:", second]}] =
+             body["state"]
+
+    assert first != second
+    assert first =~ ~r/\Aimage-1-[0-9a-f]{16}\z/
+
+    assert {:ok, _result} =
+             ReqLLM.evaluate(
+               "typesafe:jev-1.13.0",
+               context,
+               %{urgent: %{type: :boolean, instructions: "Is this urgent?"}},
+               api_key: "test-key",
+               req_http_options: [plug: {Req.Test, __MODULE__.TypeSafeContext}]
+             )
+
+    assert_received {:request, ^body, _headers}
+
+    assert body["assets"] == %{
+             first => %{
+               "type" => "image",
+               "format" => "png",
+               "data_base64" => Base.encode64("png-bytes")
+             },
+             second => %{
+               "type" => "image",
+               "format" => "jpg",
+               "data_base64" => Base.encode64("jpeg-bytes")
+             }
+           }
+  end
+
+  test "keeps literal TypeSafe image references in messages and questions as text" do
+    image = ReqLLM.Message.ContentPart.image(<<255, 216, 255>>, "image/jpeg")
+
+    prepare = fn messages, questions ->
+      input = %{state: ReqLLM.Context.new(messages), questions: questions}
+
+      assert {:ok, request} =
+               TypeSafe.prepare_request(:evaluate, "typesafe:jev-1.13.0", input,
+                 api_key: "test-key"
+               )
+
+      TypeSafe.build_body(request)
+    end
+
+    user = ReqLLM.Context.user([image])
+    [reference] = Map.keys(prepare.([user], @questions).assets)
+    literal = "Keep #{reference} as text."
+
+    for {text, questions} <- [
+          {literal, @questions},
+          {"Inspect the image.", put_in(@questions, [:urgent, :instructions], literal)},
+          {"Inspect the image.", put_in(@questions, [:department, :criteria, :billing], literal)}
+        ] do
+      messages = [ReqLLM.Context.system(text), user, ReqLLM.Context.assistant("Done."), user]
+      body = prepare.(messages, questions)
+
+      assert [
+               %{"role" => "system", "content" => [^text]},
+               %{"role" => "user", "content" => [first]},
+               %{"role" => "assistant", "content" => ["Done."]},
+               %{"role" => "user", "content" => [second]}
+             ] = body.state
+
+      assert first != second
+      assert Map.fetch!(body.assets, first) == Map.fetch!(body.assets, second)
+      assert body.questions == ReqLLM.Evaluation.Codec.normalize_questions(questions)
+      refute Enum.any?(Map.keys(body.assets), &String.contains?(literal, &1))
+      assert prepare.(messages, questions) == body
+    end
+  end
+
+  test "sends TypeSafe no assets and no images header for a state without images" do
+    test_pid = self()
+
+    Req.Test.stub(__MODULE__.TypeSafeTextContext, fn conn ->
+      send(test_pid, {:request, conn.body_params, conn.req_headers})
+
+      Req.Test.json(conn, %{
+        "model" => "jev-1.13.0",
+        "answers" => %{"urgent" => %{"type" => "noul", "noul" => 0.2}},
+        "usage" => %{"input_tokens" => 20, "output_tokens" => 2}
+      })
+    end)
+
+    context = ReqLLM.Context.new([ReqLLM.Context.user("Please refund me")])
+
+    assert {:ok, _result} =
+             ReqLLM.evaluate(
+               "typesafe:jev-1.13.0",
+               context,
+               %{urgent: %{type: :boolean, instructions: "Is this urgent?"}},
+               api_key: "test-key",
+               req_http_options: [plug: {Req.Test, __MODULE__.TypeSafeTextContext}]
+             )
+
+    assert_received {:request, body, headers}
+    assert body["state"] == [%{"role" => "user", "content" => ["Please refund me"]}]
+    refute Map.has_key?(body, "assets")
+    refute List.keymember?(headers, "typesafe-danger-zone-images", 0)
+  end
+
+  test "rejects TypeSafe context images it cannot send before HTTP" do
+    no_http = [plug: fn _conn -> flunk("unexpected HTTP request") end]
+    questions = %{urgent: %{type: :boolean, instructions: "Is this urgent?"}}
+
+    for {part, expected} <- [
+          {ReqLLM.Message.ContentPart.image("gif-bytes", "image/gif"), "PNG and JPEG"},
+          {ReqLLM.Message.ContentPart.image(<<>>), "non-empty"},
+          {%ReqLLM.Message.ContentPart{type: :image}, "non-empty"},
+          {ReqLLM.Message.ContentPart.image_url("https://example.com/a.png"), "not by URL"}
+        ] do
+      context = ReqLLM.Context.new([ReqLLM.Context.user([part])])
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               ReqLLM.evaluate("typesafe:jev-1.13.0", context, questions,
+                 api_key: "test-key",
+                 req_http_options: no_http
+               )
+
+      assert message =~ expected
+    end
+  end
+
+  test "rejects unsupported TypeSafe messages before HTTP" do
+    image = ReqLLM.Message.ContentPart.image("png-bytes")
+
+    for messages <- [
+          nil,
+          [],
+          [ReqLLM.Context.user([])],
+          [ReqLLM.Context.system([image])],
+          [ReqLLM.Context.assistant([image])],
+          [ReqLLM.Context.assistant("Check", tool_calls: [{"check", %{}}])],
+          [ReqLLM.Context.tool_result("id", "Done")]
+        ] do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               ReqLLM.evaluate("typesafe:jev-1.13.0", ReqLLM.Context.new(messages), @questions,
+                 api_key: "test-key",
+                 req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               )
+    end
+  end
+
+  test "rejects TypeSafe context text that is not valid UTF-8 before HTTP" do
+    for role <- [:user, :system, :assistant] do
+      context = ReqLLM.Context.new([ReqLLM.Context.text(role, <<255>>)])
+
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
+               ReqLLM.evaluate("typesafe:jev-1.13.0", context, @questions,
+                 api_key: "test-key",
+                 req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               )
+
+      assert message =~ "valid UTF-8"
+    end
+  end
+
+  test "rejects context state for evaluators that take only text or JSON before HTTP" do
     context = ReqLLM.Context.new([ReqLLM.Context.user("Please refund me")])
 
     assert {:error, %ReqLLM.Error.Invalid.Parameter{parameter: message}} =
-             ReqLLM.evaluate("typesafe:jev-latest", context, @questions,
+             ReqLLM.evaluate("openrouter:typesafe/jev-1.13", context, @questions,
                api_key: "test-key",
                req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
              )

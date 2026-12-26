@@ -371,7 +371,7 @@ config :req_llm, :sample_text_scenarios, text_sample
 
 config :req_llm,
        :sample_evaluate_models,
-       ~w(openrouter:typesafe/jev-1.13 openai:gpt-6-luna google:gemini-decision-1)
+       ~w(openrouter:typesafe/jev-1.13 openai:gpt-6-luna google:gemini-decision-1 typesafe:jev-1.13.0)
 
 config :req_llm, :sample_embedding_models, ~w(
     openai:text-embedding-3-small

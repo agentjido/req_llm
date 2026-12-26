@@ -1,0 +1,55 @@
+{
+  "captured_at": "2026-12-25T22:58:26.206469Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "typesafe:jev-1.13.0",
+  "provider": "typesafe",
+  "request": {
+    "canonical_json": {
+      "model": "jev-1.13.0",
+      "questions": {
+        "department": {
+          "criteria": {
+            "billing": "Payments and refunds",
+            "support": "Technical issues"
+          },
+          "instructions": "Which team should handle this ticket?",
+          "type": "choice"
+        },
+        "priority": {
+          "criteria": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "instructions": "Rate the stated priority.",
+          "type": "score"
+        },
+        "refund": {
+          "instructions": "Does the customer request a refund?",
+          "type": "noul"
+        }
+      },
+      "state": {
+        "priority": "high",
+        "ticket": "I was charged twice. Please refund the duplicate charge immediately."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.typesafe.ai/v1/systemone"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      376
+    ],
+    "raw": "{\"model\":\"jev-1.13.0\",\"answers\":{\"department\":{\"type\":\"choice\",\"choice\":\"billing\",\"confidence\":1.0,\"probabilities\":{\"support\":0.0,\"billing\":1.0}},\"priority\":{\"type\":\"score\",\"score\":2.0,\"confidence\":1.0,\"legend\":{\"0\":\"low\",\"1\":\"medium\",\"2\":\"high\"},\"probabilities\":{\"0\":0.0,\"1\":0.0,\"2\":1.0}},\"refund\":{\"type\":\"noul\",\"noul\":0.99}},\"usage\":{\"input_tokens\":386,\"output_tokens\":61}}",
+    "sha256": "510a9a06b8a0fcf65ff3b9150e91f850ac16a3654f06ade642b89b21a344a2e4",
+    "status": 200
+  },
+  "transport": "req"
+}
