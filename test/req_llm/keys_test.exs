@@ -102,14 +102,10 @@ defmodule ReqLLM.KeysTest do
     test "handles different provider names correctly" do
       System.put_env("OPENAI_API_KEY", "openai-key")
       System.put_env("ANTHROPIC_API_KEY", "anthropic-key")
+      System.put_env("GROQ_API_KEY", "groq-key")
 
       assert Keys.get!(:openai, []) == "openai-key"
       assert Keys.get!(:anthropic, []) == "anthropic-key"
-    end
-
-    test "works with different provider names" do
-      System.put_env("GROQ_API_KEY", "groq-key")
-
       assert Keys.get!(:groq, []) == "groq-key"
     end
   end

@@ -8,43 +8,41 @@ defmodule ReqLLM.RequestPlan.ResolvedTest do
     def stream_transport(_model, opts), do: Keyword.fetch!(opts, :selected_transport)
   end
 
-  for {operation, provider, provider_module} <- [
-        {:chat, :google, Providers.Google},
-        {:object, :amazon_bedrock, Providers.AmazonBedrock},
-        {:embedding, :openai, Providers.OpenAI},
-        {:image, :openai, Providers.OpenAI},
-        {:speech, :elevenlabs, Providers.ElevenLabs},
-        {:transcription, :openai, Providers.OpenAI},
-        {:rerank, :cohere, Providers.Cohere},
-        {:ocr, :google_vertex, Providers.GoogleVertex},
-        {:video, :minimax, Providers.Minimax},
-        {:video_query, :minimax, Providers.Minimax},
-        {:video_upload, :minimax, Providers.Minimax},
-        {:video_retrieve, :minimax, Providers.Minimax},
-        {:compact, :openai, Providers.OpenAI},
-        {:evaluate, :openai, Providers.OpenAI}
-      ] do
-    @operation operation
-    @provider provider
-    @provider_module provider_module
+  test "represents the resolved callback path for each provider operation" do
+    opts = [receive_timeout: 1234, provider_options: [custom_option: "unchanged"]]
 
-    test "represents the resolved #{@provider} #{@operation} callback path" do
-      model = LLMDB.Model.new!(%{provider: @provider, id: "custom-model"})
-      opts = [receive_timeout: 1234, provider_options: [custom_option: "unchanged"]]
+    for {operation, provider, provider_module} <- [
+          {:chat, :google, Providers.Google},
+          {:object, :amazon_bedrock, Providers.AmazonBedrock},
+          {:embedding, :openai, Providers.OpenAI},
+          {:image, :openai, Providers.OpenAI},
+          {:speech, :elevenlabs, Providers.ElevenLabs},
+          {:transcription, :openai, Providers.OpenAI},
+          {:rerank, :cohere, Providers.Cohere},
+          {:ocr, :google_vertex, Providers.GoogleVertex},
+          {:video, :minimax, Providers.Minimax},
+          {:video_query, :minimax, Providers.Minimax},
+          {:video_upload, :minimax, Providers.Minimax},
+          {:video_retrieve, :minimax, Providers.Minimax},
+          {:compact, :openai, Providers.OpenAI},
+          {:evaluate, :openai, Providers.OpenAI}
+        ] do
+      model = LLMDB.Model.new!(%{provider: provider, id: "custom-model"})
 
-      assert RequestPlan.from_resolved(model, @operation, @provider_module, opts, :req) ==
+      assert RequestPlan.from_resolved(model, operation, provider_module, opts, :req) ==
                {:ok,
                 %RequestPlan{
                   model: model,
-                  operation: @operation,
-                  provider: @provider,
-                  provider_module: @provider_module,
-                  api_module: @provider_module,
+                  operation: operation,
+                  provider: provider,
+                  provider_module: provider_module,
+                  api_module: provider_module,
                   surface: :provider,
                   transport: :req,
                   options: opts,
                   warnings: []
-                }}
+                }},
+             "resolved callback path for #{provider} #{operation}"
     end
   end
 
