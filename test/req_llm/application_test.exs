@@ -11,10 +11,19 @@ defmodule ReqLLM.ApplicationTest do
     original_stream_pool_size = Application.get_env(:req_llm, :stream_pool_size)
     original_stream_pool_count = Application.get_env(:req_llm, :stream_pool_count)
     original_dotenv_value = System.get_env(@dotenv_key)
+    original_supervisor = Process.whereis(ReqLLM.Supervisor)
+    original_catalog_epoch = LLMDB.epoch()
 
     on_exit(fn ->
-      stop_app(:req_llm)
-      stop_app(:llm_db)
+      restart? =
+        Process.whereis(ReqLLM.Supervisor) != original_supervisor or
+          not started?(:req_llm) or not started?(:llm_db)
+
+      if restart? do
+        stop_app(:req_llm)
+        stop_app(:llm_db)
+      end
+
       restore_app_env(:req_llm, :load_dotenv, original_req_llm_load_dotenv)
       restore_app_env(:llm_db, :load_dotenv, original_llm_db_load_dotenv)
       restore_app_env(:req_llm, :finch, original_finch)
@@ -28,8 +37,13 @@ defmodule ReqLLM.ApplicationTest do
         System.delete_env(@dotenv_key)
       end
 
-      Application.ensure_all_started(:req_llm)
-      LLMDB.load(custom: Application.get_env(:llm_db, :custom, %{}))
+      if restart? do
+        Application.ensure_all_started(:req_llm)
+      end
+
+      if LLMDB.epoch() != original_catalog_epoch do
+        LLMDB.load(custom: Application.get_env(:llm_db, :custom, %{}))
+      end
     end)
 
     :ok

@@ -7,8 +7,10 @@
 # Text output: a one-line verdict, one line per step and the first actionable
 # problem with its local log path; failure output stays in the log. --json
 # prints summary v1: schema_version, sha, dirty, worktree_digest, lock_digest,
-# tools, scope, seed, status, stale and steps with name, command, status,
-# exit_code, duration_ms, counts, log (relative to the run directory) and note.
+# tools, scope, partial, seed, status, stale and steps with name, command,
+# status, exit_code, duration_ms, counts, log (relative to the run directory)
+# and note. partial is true for a --changed run that tested only the selected
+# providers; it never counts as full verification before merge.
 #
 # Step and run status is passed, failed or incomplete. not_run steps and a
 # run that never finished make it incomplete. A run is stale when the
@@ -53,6 +55,8 @@ json_string() {
 }
 
 status=$(run_status "$run_dir")
+partial=false
+[[ $(meta scope) == changed ]] && partial=true
 stale=false
 if [[ $(meta sha) != "$(git_sha)" || $(meta lock_digest) != "$(lock_digest)" || $(meta worktree) != "$(worktree_digest)" ]]; then
   stale=true
@@ -62,9 +66,9 @@ if $json; then
   printf '{"schema_version":%s,"sha":%s,"dirty":%s,"worktree_digest":%s,"lock_digest":%s,' \
     "$(meta schema_version)" "$(json_string "$(meta sha)")" "$(meta dirty)" \
     "$(json_string "sha256:$(meta worktree)")" "$(json_string "$(meta lock_digest)")"
-  printf '"tools":{"elixir":%s,"otp":%s},"scope":%s,"seed":%s,"status":%s,"stale":%s,"steps":[' \
+  printf '"tools":{"elixir":%s,"otp":%s},"scope":%s,"partial":%s,"seed":%s,"status":%s,"stale":%s,"steps":[' \
     "$(json_string "$(meta elixir)")" "$(json_string "$(meta otp)")" "$(json_string "$(meta scope)")" \
-    "$(json_string "$(meta seed)")" "$(json_string "$status")" "$stale"
+    "$partial" "$(json_string "$(meta seed)")" "$(json_string "$status")" "$stale"
   sep=""
   while IFS=$'\037' read -r name step_status rc duration command log counts note; do
     counts_json=""
@@ -80,7 +84,10 @@ if $json; then
   printf ']}\n'
 else
   dirty=$(meta dirty)
-  echo "$(meta scope) verify at $(meta sha | cut -c1-7)$([[ $dirty == true ]] && echo " (dirty)"), elixir $(meta elixir): $status"
+  echo "$(meta scope) verify at $(meta sha | cut -c1-7)$([[ $dirty == true ]] && echo " (dirty)"), elixir $(meta elixir): $status$($partial && echo " (partial)")"
+  if [[ -n $(meta fallback) ]]; then
+    echo "  --changed ran the full scope: $(meta fallback)"
+  fi
   while IFS=$'\037' read -r name step_status rc duration command log counts note; do
     detail=""
     if [[ -n $counts ]]; then
@@ -98,6 +105,9 @@ else
   fi
 fi
 
+if $partial && ! $json; then
+  echo "partial: tested providers [$(meta providers)] since $(meta changed_base) only; this is not pre-merge verification. Run .agents/verify before merge."
+fi
 if $stale && ! $json; then
   echo "stale: recorded for $(meta sha | cut -c1-7) (dirty=$(meta dirty)); the checkout is $(git_sha | cut -c1-7) (dirty=$(git_dirty)) with a different revision, lockfile or working tree. Run it again."
 fi
