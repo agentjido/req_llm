@@ -2,6 +2,8 @@
 
 TrustedRouter routes requests to models from multiple vendors. ReqLLM uses
 `https://api.trustedrouter.com/v1` and sends the API key as a bearer token.
+The adapter has been tested against **mock responses** based on published
+contracts. Live recordings are still pending. Running these examples can incur charges.
 
 ## Configuration
 
@@ -44,6 +46,20 @@ rejects requests without the required privacy setting. If no route qualifies,
 the request fails. ReqLLM relies on the gateway for these checks. It does
 not verify hardware attestation or encrypt the prompt independently.
 
+For chat and structured output, `provider_options: [deidentify: true]` asks
+the gateway to mask detected personal information before forwarding the text.
+This costs extra and can miss identifiers. It does not guarantee anonymity.
+Use `provider_options: [tags: %{"team" => "support"}]` for
+[cost allocation](https://trustedrouter.com/docs/tagging) on chat and embeddings.
+Pass a `reasoning` map in `provider_options` for compatible chat and decision models.
+
+To request a [signed receipt](https://trustedrouter.com/docs/receipts) on chat,
+pass `req_http_options: [headers: [{"x-inference-receipt", "true"}]]`.
+This raises the service fee on managed prepaid calls. ReqLLM exposes the
+receipt in `response.provider_meta["inference_receipt"]` or in a stream
+metadata chunk. It does not verify the signature. Verification requires the
+exact wire bytes, which you cannot reconstruct from the parsed response.
+
 ## Operations
 
 | ReqLLM function | Request | Notes |
@@ -54,6 +70,9 @@ not verify hardware attestation or encrypt the prompt independently.
 | `speak/3` | Audio speech | Select a voice and format that the model supports. |
 | `transcribe/3` | Audio transcriptions | Upload MP3 or PCM WAV. JSON is the default response format. |
 | `rerank/2` | Rerank | Use the default host and prepaid credits. The confidential host does not support reranking. |
+| `generate_image/3` | Images | `ReqLLM.Response.images/1` returns decoded bytes and media types. |
+| `generate_video/3`, `query_video/3`, `wait_video/3` | Videos | Submit and poll a job. Download the result separately. |
+| `evaluate/4` | Decisions | Pass a shared state and named boolean, choice or score questions. |
 
 Use `provider_options: [session_id: "example"]` to group requests. For reranking,
 set `return_documents: false` in the same options to omit document text from the
@@ -71,14 +90,77 @@ ReqLLM.rerank(model,
 )
 ```
 
-## Limits
+## Images and video
 
-The adapter has no decoder for image output, no asynchronous video job
-handler, and no mapping for the decision API. It uses Chat Completions
-for text and objects. It does not implement Responses or Batch requests.
-There is no dedicated OCR or context compaction endpoint in the documented
-operation set.
+Choose settings from the route's supported parameters. For example, the
+[Gemini image route](https://github.com/Lore-Hex/quill-router/blob/main/docs/image-generation.md)
+selects its own output format. Pass `input_references` in `provider_options`
+for routes that accept reference image URLs.
+
+```elixir
+image = %{provider: :trustedrouter, id: "google/gemini-3.1-flash-image"}
+ReqLLM.generate_image(image, "A red boat", aspect_ratio: "16:9", provider_options: [resolution: "1K"])
+
+video = %{
+  provider: :trustedrouter, id: "bytedance/seedance-2.5",
+  modalities: %{input: [:text], output: [:video]}
+}
+
+{:ok, job} = ReqLLM.generate_video(video, [prompt: "A red boat sailing"], duration: 5, resolution: "720p")
+ReqLLM.wait_video(video, job.task_id)
+```
+
+For [video](https://github.com/Lore-Hex/quill-router/blob/main/docs/video-generation.md),
+use frame images or reference URLs, never both. `generate_audio` and `video_seed`
+are route-specific provider options. ReqLLM sets an idempotency key for each
+image or video submission. A new call creates a new request, so keep the job ID
+and poll it rather than resubmitting. A completed job's `url` requires a bearer
+token and expires after the first successful download. Polling does not download
+the video. Retention differs by route, including at the upstream provider.
+
+## Decisions
+
+When LLMDB lacks an execution contract, supply an explicit spec. TrustedRouter
+accepts the OpenRouter-compatible [Decisions](https://trustedrouter.com/docs/decide)
+format at `/v1/evaluate`. ReqLLM maps boolean questions to `noul` on the wire
+and returns their probabilities in `response.object`.
+
+```elixir
+decision = %{
+  provider: :trustedrouter, id: "trustedrouter/trev-1.0",
+  capabilities: %{evaluate: true},
+  execution: %{
+    evaluate: %{
+      supported: true, family: "openrouter_decisions", wire_protocol: "openrouter_decisions",
+      path: "/v1/evaluate", provider_model_id: "trustedrouter/trev-1.0"
+    }
+  }
+}
+
+ReqLLM.evaluate(decision, "The package arrived early.",
+  %{late: %{type: :boolean, instructions: "Was the package late?"}})
+```
+
+The raw decision response is available as `response.provider_meta.raw_response`.
+The gateway can charge for a failed verification. ReqLLM respects
+`x-should-retry: false` on decision responses.
+
+## Usage and limits
+
+Buffered chat preserves the selected route in `response.provider_meta["trustedrouter"]["routing"]`
+when present. ReqLLM converts reported microdollars to USD and keeps explicit zero
+distinct from an absent provider charge. `speak_detailed/3` reports the gateway's
+`X-Usage-Cost` in call metadata. Check gateway billing records for actual charges.
+
+- The documented image stream sends completed images only. ReqLLM does not
+  offer progressive `stream_image/3` previews or multipart edits for this route.
+- The gateway documents video polling and authenticated content downloads,
+  not callback delivery or separate file upload and retrieval operations.
+- The API guide lists no dedicated OCR or context compaction endpoint.
+- Text and objects use Chat Completions. The adapter does not expose the
+  alternative Responses and Messages protocols, inline Batch or Web Fetch
+  as separate ReqLLM operations.
 
 The [fixture tests](fixture-testing.md) require catalog entries and recordings.
-Live response formats, reasoning content, usage, and cost have not yet been
-verified against TrustedRouter. Check the gateway billing record for actual charges.
+Live streaming, tool calls, reasoning, errors, prices and model limits still
+need verification against the routes that serve the requests.

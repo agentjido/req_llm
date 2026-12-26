@@ -155,9 +155,10 @@ defmodule ReqLLM.ProviderTest.Evaluation do
     end
   end
 
-  defp assert_raw(_, spec, result, raw) do
+  defp assert_raw(provider, spec, result, raw) do
     assert is_binary(result.model) and result.model == raw["model"]
-    assert result.usage.output_tokens == raw["usage"]["output_tokens"]
+    output_key = if provider == :trustedrouter, do: "outputTokens", else: "output_tokens"
+    assert result.usage.output_tokens == raw["usage"][output_key]
     assert {:ok, decoded} = ReqLLM.Response.decode_response(raw, spec)
     assert decoded.object == result.object
   end

@@ -11,6 +11,9 @@ defmodule ReqLLM.ProviderTest.Video do
       @moduletag :coverage
       @moduletag category: :video, provider: provider, timeout: 300_000
       @models ReqLLM.Test.ModelMatrix.models_for_provider(provider, operation: :video)
+      @settings if provider == :trustedrouter,
+                  do: [],
+                  else: [duration: 4, resolution: "768P", ratio: "16:9"]
 
       for spec <- @models do
         @model ReqLLM.model!(spec)
@@ -25,7 +28,7 @@ defmodule ReqLLM.ProviderTest.Video do
               ReqLLM.generate_video(
                 @model,
                 [prompt: "A red ball bouncing on a beach at sunset"],
-                [duration: 4, resolution: "768P", ratio: "16:9"] ++ opts
+                @settings ++ opts
               )
 
             assert is_binary(task.task_id) and task.task_id != ""
