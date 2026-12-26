@@ -2,11 +2,11 @@ defmodule ReqLLM.ModelOperation do
   @moduledoc false
 
   @operations ReqLLM.OperationDefinition.categories()
-  @image_providers ~w(openai google xai minimax azure)a
-  @speech_providers ~w(openai elevenlabs stepfun stepfun_ai)a
-  @transcription_providers ~w(openai groq elevenlabs openrouter stepfun stepfun_ai)a
-  @rerank_providers ~w(cohere)a
-  @video_providers ~w(minimax)a
+  @image_providers ~w(openai google xai minimax azure trustedrouter)a
+  @speech_providers ~w(openai elevenlabs stepfun stepfun_ai trustedrouter)a
+  @transcription_providers ~w(openai groq elevenlabs openrouter stepfun stepfun_ai trustedrouter)a
+  @rerank_providers ~w(cohere trustedrouter)a
+  @video_providers ~w(minimax trustedrouter)a
   @operation_map for operation <- @operations,
                      into: %{},
                      do: {Atom.to_string(operation), operation}
