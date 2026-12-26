@@ -7,8 +7,8 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   A phase inside the deadline turns the call into a total timeout. A phase outside
   it lets the call finish, because the full budget starts after the hook returns.
 
-  The margins are wide so the cases hold under CPU contention: the deadline is
-  700 ms, a delay is 1.4 s, and an undelayed local request takes milliseconds.
+  In-process probes use a 200 ms deadline. Streaming probes keep a 700 ms
+  deadline to allow for local HTTP and scheduler delays under CPU contention.
   When a delay in `attach_stream/4` or `translate_options/3` has already spent the
   budget, the local endpoint never answers. A completed response cannot then race the
   expired timer, and the stream must fail promptly instead of one deadline later.
@@ -37,8 +37,10 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   alias ReqLLM.Video
   alias ReqLLM.Video.Task, as: VideoTask
 
-  @total_timeout 700
-  @delay 1_400
+  @total_timeout 200
+  @delay 2 * @total_timeout
+  @stream_timeout 700
+  @stream_delay 2 * @stream_timeout
   @model %{provider: :deadline_probe, id: "probe-model"}
   @video_model %{provider: :minimax, id: "MiniMax-H3-custom", capabilities: %{video: true}}
   @object_schema [count: [type: :integer, required: true]]
@@ -264,7 +266,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
       test "stream_text: a delay in #{phase} longer than total_timeout is #{boundary} the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @delay}])
+        Hooks.configure(self(), [{phase, @stream_delay}])
 
         result = call(:stream_text, phase)
 
@@ -278,19 +280,21 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
       test "stream_text: a delay in #{phase} longer than total_timeout is inside the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @delay}])
+        Hooks.configure(self(), [{phase, @stream_delay}])
 
         {:ok, %StreamResponse{} = response} =
           with_stream_endpoint(:silent, fn redirect ->
-            ReqLLM.stream_text(@model, "Hello", [{:on_finch_request, redirect} | options()])
+            ReqLLM.stream_text(@model, "Hello", [
+              {:on_finch_request, redirect} | options(:stream_text)
+            ])
           end)
 
         returned = System.monotonic_time(:millisecond)
 
-        assert {:stream_error, %Timeout{kind: :total, timeout: @total_timeout}} =
+        assert {:stream_error, %Timeout{kind: :total, timeout: @stream_timeout}} =
                  consume(response)
 
-        assert System.monotonic_time(:millisecond) - returned < div(@total_timeout, 2)
+        assert System.monotonic_time(:millisecond) - returned < div(@stream_timeout, 2)
         assert_received {:hook, ^phase}
       end
     end
@@ -300,7 +304,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
       test "stream_text never calls #{phase}, so a delay in #{phase} cannot expire the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @delay}])
+        Hooks.configure(self(), [{phase, @stream_delay}])
 
         assert_outcome(:outside, :stream_text, call(:stream_text, phase))
         refute_received {:hook, ^phase}
@@ -390,10 +394,10 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     )
   end
 
-  defp options do
+  defp options(operation) do
     [
       api_key: "test-key",
-      total_timeout: @total_timeout,
+      total_timeout: if(operation == :stream_text, do: @stream_timeout, else: @total_timeout),
       cache: CacheBackend,
       max_retries: 0,
       receive_timeout: 5_000
@@ -402,7 +406,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
   defp call(operation, phase) do
     model = if phase == :router, do: %Router{}, else: @model
-    run(operation, model, phase, options())
+    run(operation, model, phase, options(operation))
   end
 
   defp run(:generate_text, model, _phase, opts) do
@@ -479,7 +483,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   end
 
   defp assert_outcome(:inside, :stream_text, result) do
-    assert {:ok, {:consumed, {:stream_error, %Timeout{kind: :total, timeout: @total_timeout}}}} =
+    assert {:ok, {:consumed, {:stream_error, %Timeout{kind: :total, timeout: @stream_timeout}}}} =
              result
   end
 

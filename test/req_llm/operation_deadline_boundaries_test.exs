@@ -23,7 +23,7 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
   alias ReqLLM.Test.ProviderRegistration
   alias ReqLLM.Test.WorkflowHTTP
 
-  @total_timeout 700
+  @total_timeout 200
   @delay @total_timeout + 100
   @model %{
     provider: :operation_deadline_probe,
