@@ -3,7 +3,8 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   Characterizes which planning phases fall inside and outside each operation's
   `total_timeout` deadline today. It records current behavior, not desired behavior.
 
-  Every phase is probed the same way. A hook sleeps for twice as long as the deadline.
+  Hooks that block the caller sleep 100 ms past the deadline. Hooks that race
+  the timeout sleep for twice the deadline to leave room for scheduling delays.
   A phase inside the deadline turns the call into a total timeout. A phase outside
   it lets the call finish, because the full budget starts after the hook returns.
 
@@ -39,8 +40,10 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
   @total_timeout 200
   @delay 2 * @total_timeout
+  @caller_delay @total_timeout + 100
   @stream_timeout 700
   @stream_delay 2 * @stream_timeout
+  @stream_caller_delay @stream_timeout + 100
   @model %{provider: :deadline_probe, id: "probe-model"}
   @video_model %{provider: :minimax, id: "MiniMax-H3-custom", capabilities: %{video: true}}
   @object_schema [count: [type: :integer, required: true]]
@@ -236,11 +239,12 @@ defmodule ReqLLM.DeadlineBoundariesTest do
         @boundary boundary
         @timeout_before_transport boundary == :inside and
                                     phase in [:prepare_request, :translate_options, :attach]
+        @hook_delay if phase in [:transport, :decode_response], do: @delay, else: @caller_delay
 
         test "#{operation}: a delay in #{phase} longer than total_timeout is #{boundary} the deadline" do
           operation = @operation
           phase = @phase
-          Hooks.configure(self(), [{phase, @delay}])
+          Hooks.configure(self(), [{phase, @hook_delay}])
 
           result = call(operation, phase)
 
@@ -263,10 +267,11 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     for {phase, boundary} <- [router: :outside, cache_get: :outside, transport: :inside] do
       @phase phase
       @boundary boundary
+      @hook_delay if phase == :transport, do: @stream_delay, else: @stream_caller_delay
 
       test "stream_text: a delay in #{phase} longer than total_timeout is #{boundary} the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @stream_delay}])
+        Hooks.configure(self(), [{phase, @hook_delay}])
 
         result = call(:stream_text, phase)
 
@@ -280,7 +285,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
       test "stream_text: a delay in #{phase} longer than total_timeout is inside the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @stream_delay}])
+        Hooks.configure(self(), [{phase, @stream_caller_delay}])
 
         {:ok, %StreamResponse{} = response} =
           with_stream_endpoint(:silent, fn redirect ->
@@ -314,7 +319,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
   describe "evaluation deadline" do
     test "starts after provider preparation, so a slow prepare_request is outside it" do
-      Hooks.configure(self(), [{:prepare_request, @delay}])
+      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
 
       assert {:ok, %Response{}} = evaluate(plug: &evaluation_plug/1)
       assert_received {:hook, :prepare_request}
@@ -332,7 +337,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
   describe "video deadline" do
     test "generate_video starts its deadline before planning, so a slow prepare_request is inside it" do
-      Hooks.configure(self(), [{:prepare_request, @delay}])
+      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
 
       assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} =
                Video.generate_video(@video_model, [prompt: "A cat"],
@@ -343,7 +348,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     end
 
     test "query_video starts its deadline before planning, so a slow prepare_request is inside it" do
-      Hooks.configure(self(), [{:prepare_request, @delay}])
+      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
 
       assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} =
                Video.query_video(@video_model, "task-1", total_timeout: @total_timeout)
@@ -352,7 +357,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     end
 
     test "wait_video prepares the poll request before either the wait budget or the poll budget starts" do
-      Hooks.configure(self(), [{:prepare_request, @delay}])
+      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
 
       assert {:ok, %VideoTask{status: :succeeded}} =
                Video.wait_video(@video_model, "task-1",
