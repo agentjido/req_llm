@@ -62,6 +62,7 @@ Executables in `.agents/` wrap the commands above for offline runs from a standa
 - `.agents/resume` - After a restore, report tools, `mix.lock` or revision changes since the last passing preflight
 - `.agents/preflight` - Check tools, fetched dependencies, recordings and fixture settings without starting Mix; rejects record mode, `LIVE`, record roots, sample overrides, non-replay billing modes and credential fallback with the exact fix
 - `.agents/verify --quick` - Preflight and `mix test --only architecture`, with executed case identities, missing recordings and expected rejections
+- `.agents/verify --changed [--base REF]` - Preflight, the unit tests and recorded coverage of the providers whose files changed since `origin/main` and of providers that use their modules, then the architecture sample; prints its selection, runs the full scope when a changed path is not provider code, tests or recordings or shared code uses a changed provider, and labels a focused result partial, so it never replaces `.agents/verify` before merge
 - `.agents/verify` - Also the three contract suites, `mix test`, `mix quality`, `mix compile --warnings-as-errors` and `mix plumbline`
 - `.agents/benchmark [--runs N] [--cases a,b]` - Run the #1366 planning harness `bench/planning/run.sh` (from #1393); incomplete while it is missing or `unshare -rnm` is unavailable
 - `.agents/summarize [--json] [<run-dir>]` - Print the verdict and first failure of a saved run, or summary v1 JSON, without rerunning anything

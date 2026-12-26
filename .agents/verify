@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: .agents/verify [--quick] [--seed N] [--help]
+# Usage: .agents/verify [--quick | --changed [--base REF]] [--seed N] [--help]
 #
 # Runs offline checks with REQ_LLM_FIXTURES_MODE=replay, REQ_LLM_BILLING_MODE=replay
 # and REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK=0, and saves a run under .agents/runs/<id>/
@@ -11,6 +11,16 @@
 #   --only host_contract:true, mix test, mix quality,
 #   mix compile --warnings-as-errors, then mix plumbline.
 # --quick (scope quick): preflight and the architecture sample only.
+# --changed (scope changed): preflight, the provider tests and recorded
+#   coverage for the providers whose files changed since the merge base with
+#   REF (default origin/main), in the working tree, staged or untracked, then
+#   the architecture sample. Both ends of a rename count. A source change also
+#   selects every provider whose source uses a module it defines. It prints
+#   how each path was mapped and saves it as selection in the run. A result
+#   is partial: it never replaces the full command before merge. Any path
+#   outside provider source, provider tests, coverage or recordings, changed
+#   provider modules used by shared code, a provider without tests, or a base
+#   it cannot diff runs the full scope instead. No changes is incomplete.
 # --seed N passes the same ExUnit seed to every mix test step.
 #
 # Integration and recorded provider coverage stay opt-in. A failed preflight
@@ -25,9 +35,17 @@ handle_help "$0" "$@"
 
 scope=full
 seed_args=()
+changed=false
+base=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --quick) scope=quick ;;
+    --changed) changed=true ;;
+    --base)
+      [[ -n ${2:-} ]] || usage_error "--base needs a Git ref"
+      base=$2
+      shift
+      ;;
     --seed)
       [[ ${2:-} =~ ^[0-9]+$ ]] || usage_error "--seed needs a number"
       seed_args=(--seed "$2")
@@ -38,8 +56,164 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+[[ $changed == true && $scope == quick ]] && usage_error "--changed and --quick cannot be combined"
+[[ -n $base && $changed == false ]] && usage_error "--base needs --changed"
+
+provider_table() {
+  local entry stem id
+  for entry in "$REPO_ROOT"/lib/req_llm/providers/*; do
+    [[ -e $entry ]] || continue
+    stem=$(basename "$entry" .ex)
+    id=""
+    if [[ -f $REPO_ROOT/lib/req_llm/providers/$stem.ex ]]; then
+      id=$(sed -n 's/^[[:space:]]*id: :\([a-z0-9_]*\),\{0,1\}[[:space:]]*$/\1/p;/^[[:space:]]*id: :/q' "$REPO_ROOT/lib/req_llm/providers/$stem.ex")
+    fi
+    echo "$stem ${id:-$stem}"
+  done | sort -u
+}
+
+provider_owner() {
+  awk -v column="$1" -v name="$2" '
+    { key = $column }
+    (name == key || index(name, key "_") == 1) && length(key) > best { best = length(key); owner = $1 }
+    END { if (owner != "") print owner }
+  ' <<<"$PROVIDERS"
+}
+
+path_provider() {
+  local path=$1 rest segment
+  case "$path" in
+    lib/req_llm/providers/*)
+      rest=${path#lib/req_llm/providers/}
+      segment=${rest%%/*}
+      [[ $segment == "$rest" ]] && segment=${segment%.ex}
+      awk -v name="$segment" '$1 == name { print $1; exit }' <<<"$PROVIDERS"
+      ;;
+    test/req_llm/providers/fixtures/*/*)
+      rest=${path#test/req_llm/providers/fixtures/}
+      provider_owner 2 "${rest%%/*}"
+      ;;
+    test/req_llm/providers/*/*)
+      rest=${path#test/req_llm/providers/}
+      provider_owner 1 "${rest%%/*}"
+      ;;
+    test/req_llm/providers/*_test.exs)
+      rest=${path##*/}
+      provider_owner 1 "${rest%_test.exs}"
+      ;;
+    test/coverage/*/*)
+      rest=${path#test/coverage/}
+      provider_owner 2 "${rest%%/*}"
+      ;;
+    test/support/fixtures/*/*)
+      rest=${path#test/support/fixtures/}
+      provider_owner 2 "${rest%%/*}"
+      ;;
+  esac
+}
+
+provider_tests() {
+  local stem=$1 entry name
+  for entry in "$REPO_ROOT"/test/req_llm/providers/*; do
+    name=$(basename "$entry")
+    if [[ -d $entry && $name != fixtures ]]; then
+      [[ $(provider_owner 1 "$name") == "$stem" ]] && echo "test/req_llm/providers/$name"
+    elif [[ -f $entry && $name == *_test.exs ]]; then
+      [[ $(provider_owner 1 "${name%_test.exs}") == "$stem" ]] && echo "test/req_llm/providers/$name"
+    fi
+  done
+  for entry in "$REPO_ROOT"/test/coverage/*; do
+    name=$(basename "$entry")
+    [[ -d $entry && $(provider_owner 2 "$name") == "$stem" ]] && echo "test/coverage/$name"
+  done
+  return 0
+}
+
+provider_users() {
+  local stem=$1 modules
+  modules=$(find "$REPO_ROOT/lib/req_llm/providers/$stem.ex" "$REPO_ROOT/lib/req_llm/providers/$stem" -name '*.ex' -type f 2>/dev/null |
+    xargs sed -n 's/^defmodule \([A-Za-z0-9_.]*\) do.*/\1/p' 2>/dev/null | sort -u | sed 's/\./\\./g' | paste -sd '|' - || true)
+  [[ -n $modules ]] || return 0
+  grep -rlwE --include='*.ex' "$modules" "$REPO_ROOT/lib" | sed "s#^$REPO_ROOT/##" | sort -u || true
+}
+
+changed_paths() {
+  git -C "$REPO_ROOT" diff --name-only --no-renames "$1...HEAD" -- &&
+    git -C "$REPO_ROOT" diff --name-only --no-renames HEAD -- &&
+    git -C "$REPO_ROOT" ls-files --others --exclude-standard
+}
+
+select_changed() {
+  local paths path stem tests queue="" next user
+  SELECTION="Changed files since the merge base with $base:"
+  SELECTED=""
+  FALLBACK=""
+  TEST_PATHS=()
+  if ! paths=$(changed_paths "$base" 2>/dev/null | sort -u); then
+    FALLBACK="cannot diff against $base"
+    return
+  fi
+  PROVIDERS=$(provider_table)
+  while IFS= read -r path; do
+    [[ -n $path ]] || continue
+    stem=$(path_provider "$path")
+    SELECTION+=$'\n'"  $path -> ${stem:-unmapped}"
+    if [[ -z $stem ]]; then
+      FALLBACK=${FALLBACK:-"$path is not provider source, tests or recordings"}
+    else
+      SELECTED+="$stem"$'\n'
+      [[ $path == lib/* ]] && queue+="$stem"$'\n'
+    fi
+  done <<<"$paths"
+  while [[ -n $queue ]]; do
+    next=""
+    for stem in $queue; do
+      while IFS= read -r path; do
+        [[ -n $path ]] || continue
+        user=$(path_provider "$path")
+        if [[ -z $user ]]; then
+          FALLBACK=${FALLBACK:-"$path uses provider $stem"}
+        elif [[ $'\n'$SELECTED != *$'\n'$user$'\n'* ]]; then
+          SELECTED+="$user"$'\n'
+          next+="$user"$'\n'
+          SELECTION+=$'\n'"  $path uses $stem -> $user"
+        fi
+      done <<<"$(provider_users "$stem")"
+    done
+    queue=$next
+  done
+  SELECTED=$(sort -u <<<"$SELECTED" | sed '/^$/d' | tr '\n' ' ' | sed 's/ $//')
+  for stem in $SELECTED; do
+    tests=$(provider_tests "$stem")
+    if [[ -z $tests ]]; then
+      FALLBACK=${FALLBACK:-"no offline tests found for $stem"}
+      continue
+    fi
+    SELECTION+=$'\n'"Provider $stem runs: $(tr '\n' ' ' <<<"$tests" | sed 's/ $//')"
+    while IFS= read -r path; do
+      TEST_PATHS+=("$path")
+    done <<<"$tests"
+  done
+}
+
+if $changed; then
+  base=${base:-origin/main}
+  select_changed
+  echo "$SELECTION"
+  if [[ -n $FALLBACK ]]; then
+    scope=full
+    echo "Mapping is uncertain ($FALLBACK); running full offline verification."
+  else
+    scope=changed
+  fi
+  echo
+fi
 
 new_run_dir "$scope"
+if $changed; then
+  echo "$SELECTION" >"$RUN_DIR/selection"
+  printf 'changed_base=%s\nproviders=%s\nfallback=%s\n' "$base" "$SELECTED" "$FALLBACK" >>"$RUN_DIR/meta"
+fi
 fixtures_before=$(fixture_state)
 
 run_step preflight check ".agents/preflight" "$AGENTS_DIR/preflight"
@@ -99,6 +273,15 @@ architecture_step() {
     "$RUN_DIR/steps" >"$tmp"
   mv "$tmp" "$RUN_DIR/steps"
 }
+
+if [[ $scope == changed ]]; then
+  if [[ -z $SELECTED ]]; then
+    skip_step changed incomplete "mix test <changed provider tests>" "no changed files since the merge base with $base"
+  else
+    STEP_NOTE="partial: $SELECTED"
+    test_step changed "${TEST_PATHS[@]}"
+  fi
+fi
 
 architecture_step
 

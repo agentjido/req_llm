@@ -43,6 +43,7 @@ cat >"$WORK/bin/mix" <<'STUB'
 echo "mix $*" >>"$STUB_LOG"
 echo "${REQ_LLM_FIXTURES_MODE:-unset} ${REQ_LLM_BILLING_MODE:-unset} ${REQ_LLM_FIXTURE_ALLOW_CREDENTIAL_FALLBACK:-unset}" >>"$STUB_LOG.mode"
 [[ $1 == test ]] || exit "${STUB_CHECK_RC:-0}"
+[[ -n ${STUB_FAIL_ARG:-} && " $* " == *" $STUB_FAIL_ARG "* ]] && STUB_MODE=fail
 echo "Running ExUnit with seed: 42, max_cases: 1"
 echo "ReqLLM.SampleTest [test/sample_test.exs]"
 printf '  * test openai text [L#3]\r  * test openai text (1.2ms) [L#3]\n'
@@ -235,6 +236,162 @@ run env STUB_CHECK_RC=1 .agents/verify
 check "failed compile skips plumbline" test "$(json_get "$(latest)/summary.json" steps.8.status)" = not_run
 run env STUB_ELIXIR=1.19.5 .agents/verify
 check "plumbline needs Elixir 1.20" test "$(json_get "$(latest)/summary.json" steps.8.status)" = incomplete
+
+run .agents/verify --changed --quick
+check "verify rejects --changed with --quick" test "$RC" -eq 64
+run .agents/verify --base main
+check "verify rejects --base without --changed" test "$RC" -eq 64
+
+MAIN_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+git checkout -q -b provider-base
+mkdir -p lib/req_llm/providers/openai lib/req_llm/provider test/req_llm/providers/openai \
+  test/req_llm/providers/fixtures/openai test/coverage/openai test/coverage/moonshotai \
+  test/coverage/google_vertex_gemini test/coverage/cross_provider
+for provider in openai openai_codex moonshotai google_vertex bare azure relay linked; do
+  printf 'defmodule ReqLLM.Providers.P%s do\n  use ReqLLM.Provider.DSL,\n    id: :%s,\n    base_url: "x"\nend\n' "$provider" "$provider" >"lib/req_llm/providers/$provider.ex"
+done
+mv lib/req_llm/providers/moonshotai.ex lib/req_llm/providers/moonshot_ai.ex
+echo '  alias ReqLLM.OpenAI.Responses' >>lib/req_llm/providers/azure.ex
+echo '  ReqLLM.Providers.Pazure.call()' >>lib/req_llm/providers/relay.ex
+echo 'defmodule ReqLLM.OpenAI.Responses do end' >lib/req_llm/providers/openai/responses.ex
+echo x >lib/req_llm/provider/shared.ex
+echo x >lib/req_llm/shared_codec.ex
+echo 'defmodule ReqLLM.Router do ReqLLM.Providers.Plinked.go() end' >lib/req_llm/router.ex
+for name in openai openai_chat_request openai_codex moonshot_ai_options google_vertex_gemini contract azure relay linked; do
+  echo x >"test/req_llm/providers/${name}_test.exs"
+done
+echo x >test/req_llm/providers/openai/responses_test.exs
+echo '{}' >test/req_llm/providers/fixtures/openai/case.json
+for dir in openai moonshotai google_vertex_gemini cross_provider; do
+  echo x >"test/coverage/$dir/comprehensive_test.exs"
+done
+git add -A
+git -c user.email=t@example.com -c user.name=t commit -qm providers
+BASE=$(git rev-parse HEAD)
+commit() { git add -A && git -c user.email=t@example.com -c user.name=t commit -qm "$1"; }
+reset_tree() {
+  git checkout -q -f -B provider-change "$BASE"
+  git clean -fdq
+  : >"$STUB_LOG"
+  : >"$STUB_LOG.mode"
+}
+selected() { grep '^mix test test/' "$STUB_LOG"; }
+selects() { grep -q " $1 " <<<"$(selected)"; }
+
+reset_tree
+echo edit >>lib/req_llm/providers/openai/responses.ex
+run .agents/verify --changed --base "$BASE" --seed 42
+CHANGED_RUN=$(latest)
+check "a single provider change passes" test "$RC" -eq 0
+check "a single provider change runs the changed scope" test "$(json_get "$CHANGED_RUN/summary.json" scope)" = changed
+check "a changed run is partial in JSON" test "$(json_get "$CHANGED_RUN/summary.json" partial)" = true
+check "a full run is not partial" test "$(json_get "$FULL_RUN/summary.json" partial)" = false
+check "changed runs provider tests before the architecture sample" test "$(grep '^mix ' "$STUB_LOG" | sed -n 2p)" = "mix test --only architecture --trace --seed 42"
+check "changed selects the provider unit tests" selects test/req_llm/providers/openai_test.exs
+check "changed selects provider tests by prefix" selects test/req_llm/providers/openai_chat_request_test.exs
+check "changed selects the provider test directory" selects test/req_llm/providers/openai
+check "changed selects the provider recordings" selects test/coverage/openai
+check "changed leaves out a provider with a longer name" bash -c '! grep -q openai_codex <<<"$1"' _ "$(selected)"
+check "changed leaves out shared provider tests" bash -c '! grep -qE "contract_test|cross_provider" <<<"$1"' _ "$(selected)"
+check "changed passes the seed" grep -q -- ' --seed 42$' <<<"$(selected)"
+check "changed skips the full-only steps" test "$(grep -cE '^mix (quality|compile|plumbline)|^mix test --seed|^mix test --only (contract|host)' "$STUB_LOG")" -eq 0
+check "changed runs in replay without credential fallback" test "$(sort -u "$STUB_LOG.mode")" = "replay replay 0"
+check "changed checks that recordings stay unchanged" test "$(json_get "$CHANGED_RUN/summary.json" steps.3.name)/$(json_get "$CHANGED_RUN/summary.json" steps.3.status)" = recordings/passed
+check "changed names its providers on the step" test "$(json_get "$CHANGED_RUN/summary.json" steps.1.note)" = "partial: azure openai relay"
+check "a source change selects providers that use its modules" selects test/req_llm/providers/azure_test.exs
+check "changed prints why a user provider was selected" grep -q "lib/req_llm/providers/azure.ex uses openai -> azure" <<<"$OUT"
+check "changed prints how each path maps" grep -q "lib/req_llm/providers/openai/responses.ex -> openai" <<<"$OUT"
+check "changed saves the selection" grep -q "^Provider openai runs: " "$CHANGED_RUN/selection"
+check "changed labels its verdict partial" grep -q "^changed verify at .*: passed (partial)$" <<<"$OUT"
+check "changed prints the full command" grep -q "not pre-merge verification. Run .agents/verify before merge" <<<"$OUT"
+
+reset_tree
+echo edit >>lib/req_llm/providers/openai/responses.ex
+commit "openai edit"
+echo edit >>lib/req_llm/providers/moonshot_ai.ex
+git add lib/req_llm/providers/moonshot_ai.ex
+echo x >test/req_llm/providers/google_vertex_labels_test.exs
+run .agents/verify --changed --base "$BASE"
+check "committed, staged and untracked changes select their providers and users" test "$(json_get "$(latest)/summary.json" steps.1.note)" = "partial: azure google_vertex moonshot_ai openai relay"
+check "a provider id selects its recordings" selects test/coverage/moonshotai
+check "a provider owns longer coverage names" selects test/coverage/google_vertex_gemini
+check "a source stem selects tests named after it" selects test/req_llm/providers/moonshot_ai_options_test.exs
+
+reset_tree
+mkdir -p lib/req_llm/providers/openai_codex
+git mv lib/req_llm/providers/openai/responses.ex lib/req_llm/providers/openai_codex/responses.ex
+commit "move responses"
+run .agents/verify --changed --base "$BASE"
+check "a rename between providers selects both ends" test "$(json_get "$(latest)/summary.json" steps.1.note)" = "partial: azure openai openai_codex relay"
+
+reset_tree
+git mv lib/req_llm/shared_codec.ex lib/req_llm/providers/openai/shared_codec.ex
+run .agents/verify --changed --base "$BASE"
+check "a rename from shared code falls back to full" test "$(json_get "$(latest)/summary.json" scope)" = full
+check "the fallback names the old end of the rename" grep -q "lib/req_llm/shared_codec.ex is not provider source" <<<"$OUT"
+
+reset_tree
+echo edit >>lib/req_llm/provider/shared.ex
+echo edit >>lib/req_llm/providers/openai.ex
+run .agents/verify --changed --base "$BASE"
+SHARED_RUN=$(latest)
+check "shared request code falls back to full" test "$(json_get "$SHARED_RUN/summary.json" scope)" = full
+check "the fallback runs the full suite and quality" test "$(grep -cxE 'mix test|mix quality' "$STUB_LOG")" -eq 2
+check "the fallback is not partial" test "$(json_get "$SHARED_RUN/summary.json" partial)" = false
+run .agents/summarize "$SHARED_RUN"
+check "summarize says why --changed ran full" grep -q "^  --changed ran the full scope: lib/req_llm/provider/shared.ex" <<<"$OUT"
+
+reset_tree
+echo notes >notes.md
+run .agents/verify --changed --base "$BASE"
+check "an unknown untracked path falls back to full" test "$(json_get "$(latest)/summary.json" scope)" = full
+
+reset_tree
+echo edit >>lib/req_llm/providers/bare.ex
+run .agents/verify --changed --base "$BASE"
+check "a provider without tests falls back to full" grep -q "no offline tests found for bare" <<<"$OUT"
+
+reset_tree
+echo edit >>lib/req_llm/providers/linked.ex
+run .agents/verify --changed --base "$BASE"
+check "a provider used by shared code falls back to full" grep -q "lib/req_llm/router.ex uses provider linked" <<<"$OUT"
+check "a provider used by shared code runs the full scope" test "$(json_get "$(latest)/summary.json" scope)" = full
+
+reset_tree
+echo edit >>test/req_llm/providers/openai_test.exs
+run .agents/verify --changed --base "$BASE"
+check "a test-only change selects only its provider" test "$(json_get "$(latest)/summary.json" steps.1.note)" = "partial: openai"
+
+reset_tree
+echo edit >>lib/req_llm/providers/openai.ex
+run .agents/verify --changed --base no-such-ref
+check "a base that cannot be diffed falls back to full" grep -q "cannot diff against no-such-ref" <<<"$OUT"
+
+reset_tree
+run .agents/verify --changed --base "$BASE"
+check "no changes cannot pass" test "$RC" -eq 2
+check "no changes is an incomplete changed step" test "$(json_get "$(latest)/summary.json" steps.1.status)" = incomplete
+check "no changes runs no provider tests" test -z "$(selected)"
+
+reset_tree
+echo changed >>test/support/fixtures/openai/text.json
+run .agents/verify --changed --base "$BASE"
+check "a changed recording selects its provider" test "$(json_get "$(latest)/summary.json" steps.1.note)" = "partial: openai"
+check "an edited recording before the run is not a run change" test "$(json_get "$(latest)/summary.json" steps.3.status)" = passed
+
+reset_tree
+echo edit >>lib/req_llm/providers/openai.ex
+run env STUB_FAIL_ARG=test/coverage/openai .agents/verify --changed --base "$BASE"
+check "a failing provider test keeps its exit code" test "$RC" -eq 7
+check "the architecture sample still passes" test "$(json_get "$(latest)/summary.json" steps.2.status)" = passed
+check "a failing changed run is failed" test "$(json_get "$(latest)/summary.json" steps.1.status)" = failed
+run .agents/summarize "$(latest)"
+check "summarize names the failed provider step" grep -q "^First problem: changed failed (exit 7)" <<<"$OUT"
+run env STUB_MODE=empty .agents/verify --changed --base "$BASE"
+check "a selection that runs no tests is incomplete" test "$RC" -eq 2
+
+git checkout -q -f "$MAIN_BRANCH"
+git clean -fdq
 
 run .agents/benchmark
 check "benchmark without the harness is incomplete" test "$RC" -eq 2
