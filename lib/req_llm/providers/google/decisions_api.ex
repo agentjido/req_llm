@@ -113,6 +113,8 @@ defmodule ReqLLM.Providers.Google.DecisionsAPI do
 
   defp media_block!(mime, source, value, metadata) do
     type = media_type!(mime)
+    unless String.valid?(mime), do: invalid!("media type must be valid UTF-8")
+
     block = %{"type" => type, source => value, "mime_type" => mime}
 
     case metadata[:resolution] || metadata["resolution"] do
