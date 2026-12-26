@@ -61,16 +61,16 @@ Supported family/wire-protocol pairs are:
 - `openai_decisions` / `openai_decisions`
 - `google_decisions` / `google_decisions`
 
-The first two protocols share question/answer normalization. OpenRouter accepts
-text or JSON state. TypeSafe also accepts `ReqLLM.Context`; see
-[Images with TypeSafe](#images-with-typesafe). OpenAI Decisions also accepts
+TypeSafe and OpenRouter use the same question and answer normalization. Both
+accept text or JSON state. The direct TypeSafe adapter also accepts
+`ReqLLM.Context`. See [Images with TypeSafe](#images-with-typesafe). OpenAI Decisions accepts
 `ReqLLM.Context`, including supported images in user messages, and validates
 ordered answers against the request.
 Google Gemini Decisions accepts text, JSON data, or a single user context with
 text, image, audio, video, and PDF parts. See the [Google guide](google.md#decisions-api)
 for an explicit model spec and examples. Vertex AI does not yet offer this API.
-Protocol support is independent of the provider name. Alternative answer
-probabilities and fractional scores are retained.
+The shared System One gateway accepts text or JSON state. ReqLLM keeps
+alternative answer probabilities and fractional scores.
 
 The shared catalog gateway requires an executable provider and model, HTTP(S)
 transport, a valid base URL and path, and plain bearer authentication. Additional
@@ -101,7 +101,9 @@ defines its own Choice encoding.
 
 ## Images with TypeSafe
 
-Pass a `ReqLLM.Context` with images in its user messages:
+TypeSafe supports [experimental image input](https://docs.typesafe.ai/images).
+Use a `typesafe:` model and put the images in user messages. System and
+assistant messages can contain text. Tool calls are not supported.
 
 ```elixir
 alias ReqLLM.Message.ContentPart
@@ -119,11 +121,14 @@ ReqLLM.evaluate("typesafe:jev-1.13.0", context, %{
 })
 ```
 
-ReqLLM sends each image as a request asset, referenced from its place in the
-message, and adds the `TypeSafe-Danger-Zone-Images` header that TypeSafe requires
-for image input. TypeSafe takes PNG and JPEG images with each side from 280 to 1568
-pixels. ReqLLM does not resize them, and refuses other formats and image URLs
-before the request.
+ReqLLM sends each image as a request asset and puts a reference in the message.
+It selects references that do not occur in the message text or questions.
+It adds the `TypeSafe-Danger-Zone-Images` header only for requests with images.
+
+Use still PNG or JPEG images with each side from 280 to 1568 pixels.
+ReqLLM rejects empty image data, unsupported media types, and image URLs
+before the request. TypeSafe checks the file contents and dimensions.
+ReqLLM does not resize images.
 
 ## Registered evaluation adapters
 

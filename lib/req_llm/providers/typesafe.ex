@@ -8,8 +8,8 @@ defmodule ReqLLM.Providers.TypeSafe do
   messages, each with its role and content parts in order. PNG and JPEG images
   in user messages are sent as request `assets`, each referenced from its place
   in the content, with the `TypeSafe-Danger-Zone-Images` header TypeSafe
-  requires for image input. TypeSafe rejects an image with a side under 280 or
-  over 1568 pixels; ReqLLM does not resize images.
+  requires for experimental image input. TypeSafe rejects an image with a side
+  under 280 or over 1568 pixels. ReqLLM does not resize images.
 
   Requests go to TypeSafe's global endpoint. Pass
   `base_url: "https://api.us.typesafe.ai"` to have them processed only in the US.
@@ -34,7 +34,7 @@ defmodule ReqLLM.Providers.TypeSafe do
          {:ok, endpoint} <-
            ReqLLM.Evaluation.Execution.endpoint(model, default_base_url(), opts),
          {:ok, api_key, _source} <- ReqLLM.Keys.get(model, opts),
-         {:ok, state, assets} <- compile_state(state) do
+         {:ok, state, assets} <- compile_state(state, questions) do
       timeout = Keyword.get(opts, :receive_timeout, 30_000)
       http_opts = Keyword.get(opts, :req_http_options, [])
 
@@ -155,24 +155,29 @@ defmodule ReqLLM.Providers.TypeSafe do
   defp put_images_header(request, _assets),
     do: Req.Request.put_header(request, "typesafe-danger-zone-images", "true")
 
-  defp compile_state(%ReqLLM.Context{messages: []}),
+  defp compile_state(%ReqLLM.Context{messages: []}, _questions),
     do: invalid("TypeSafe context state must contain at least one message")
 
-  defp compile_state(%ReqLLM.Context{messages: messages}) do
+  defp compile_state(%ReqLLM.Context{messages: messages}, questions) when is_list(messages) do
+    assets = %{items: %{}, next: 1, reserved: reserved_references(messages, questions)}
+
     messages
-    |> Enum.reduce_while({:ok, [], %{}}, fn message, {:ok, compiled, assets} ->
+    |> Enum.reduce_while({:ok, [], assets}, fn message, {:ok, compiled, assets} ->
       case compile_message(message, assets) do
         {:ok, state_message, assets} -> {:cont, {:ok, [state_message | compiled], assets}}
         {:error, _error} = error -> {:halt, error}
       end
     end)
     |> case do
-      {:ok, compiled, assets} -> {:ok, Enum.reverse(compiled), assets}
+      {:ok, compiled, assets} -> {:ok, Enum.reverse(compiled), assets.items}
       error -> error
     end
   end
 
-  defp compile_state(state), do: {:ok, state, %{}}
+  defp compile_state(%ReqLLM.Context{}, _questions),
+    do: invalid("TypeSafe context messages must be a list")
+
+  defp compile_state(state, _questions), do: {:ok, state, %{}}
 
   defp compile_message(%ReqLLM.Message{tool_calls: [_ | _]}, _assets),
     do: invalid("TypeSafe context state does not support tool calls")
@@ -216,10 +221,11 @@ defmodule ReqLLM.Providers.TypeSafe do
          %ContentPart{type: :image, data: data, media_type: media_type},
          assets
        )
-       when is_binary(data) do
+       when is_binary(data) and byte_size(data) > 0 do
     case image_format(media_type) do
       {:ok, format} ->
-        reference = image_reference(map_size(assets) + 1, data)
+        hash = :sha256 |> :crypto.hash(data) |> Base.encode16(case: :lower) |> binary_part(0, 16)
+        {reference, next} = image_reference(assets.next, hash, assets.reserved)
 
         asset = %{
           "type" => "image",
@@ -227,12 +233,16 @@ defmodule ReqLLM.Providers.TypeSafe do
           "data_base64" => Base.encode64(data)
         }
 
-        {:ok, reference, Map.put(assets, reference, asset)}
+        items = Map.put(assets.items, reference, asset)
+        {:ok, reference, %{assets | items: items, next: next}}
 
       :error ->
         invalid("TypeSafe accepts PNG and JPEG images, not #{inspect(media_type)}")
     end
   end
+
+  defp compile_content_part(:user, %ContentPart{type: :image}, _assets),
+    do: invalid("TypeSafe image data must be a non-empty binary")
 
   defp compile_content_part(:user, %ContentPart{type: :image_url}, _assets),
     do: invalid("TypeSafe accepts images as data, not by URL")
@@ -247,12 +257,26 @@ defmodule ReqLLM.Providers.TypeSafe do
   defp compile_content_part(_role, _part, _assets),
     do: invalid("TypeSafe message content must be ReqLLM.Message.ContentPart structs")
 
-  # TypeSafe matches a reference as plain text anywhere in the request, so each
-  # carries part of its image's hash, which no text will contain by accident. A
-  # hash, not a random value, keeps the same input the same request.
-  defp image_reference(position, data) do
-    hash = :sha256 |> :crypto.hash(data) |> Base.encode16(case: :lower) |> binary_part(0, 16)
-    "image-#{position}-#{hash}"
+  # TypeSafe replaces references even inside longer strings. Reserve literal
+  # references in messages and questions so that replay stays deterministic.
+  defp reserved_references(messages, questions) do
+    texts =
+      for %ReqLLM.Message{content: parts} when is_list(parts) <- messages,
+          %ContentPart{type: :text, text: text} when is_binary(text) <- parts,
+          do: text
+
+    for value <- [Jason.encode!(questions) | texts],
+        [reference] <- Regex.scan(~r/image-[0-9]+-[0-9a-f]{16}/, value),
+        into: MapSet.new(),
+        do: reference
+  end
+
+  defp image_reference(position, hash, reserved) do
+    reference = "image-#{position}-#{hash}"
+
+    if MapSet.member?(reserved, reference),
+      do: image_reference(position + 1, hash, reserved),
+      else: {reference, position + 1}
   end
 
   defp image_format("image/png"), do: {:ok, "png"}

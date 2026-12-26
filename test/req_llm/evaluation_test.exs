@@ -416,6 +416,47 @@ defmodule ReqLLM.EvaluationTest do
            }
   end
 
+  test "keeps literal TypeSafe image references in messages and questions as text" do
+    image = ReqLLM.Message.ContentPart.image(<<255, 216, 255>>, "image/jpeg")
+
+    prepare = fn messages, questions ->
+      input = %{state: ReqLLM.Context.new(messages), questions: questions}
+
+      assert {:ok, request} =
+               TypeSafe.prepare_request(:evaluate, "typesafe:jev-1.13.0", input,
+                 api_key: "test-key"
+               )
+
+      TypeSafe.build_body(request)
+    end
+
+    user = ReqLLM.Context.user([image])
+    [reference] = Map.keys(prepare.([user], @questions).assets)
+    literal = "Keep #{reference} as text."
+
+    for {text, questions} <- [
+          {literal, @questions},
+          {"Inspect the image.", put_in(@questions, [:urgent, :instructions], literal)},
+          {"Inspect the image.", put_in(@questions, [:department, :criteria, :billing], literal)}
+        ] do
+      messages = [ReqLLM.Context.system(text), user, ReqLLM.Context.assistant("Done."), user]
+      body = prepare.(messages, questions)
+
+      assert [
+               %{"role" => "system", "content" => [^text]},
+               %{"role" => "user", "content" => [first]},
+               %{"role" => "assistant", "content" => ["Done."]},
+               %{"role" => "user", "content" => [second]}
+             ] = body.state
+
+      assert first != second
+      assert Map.fetch!(body.assets, first) == Map.fetch!(body.assets, second)
+      assert body.questions == ReqLLM.Evaluation.Codec.normalize_questions(questions)
+      refute Enum.any?(Map.keys(body.assets), &String.contains?(literal, &1))
+      assert prepare.(messages, questions) == body
+    end
+  end
+
   test "sends TypeSafe no assets and no images header for a state without images" do
     test_pid = self()
 
@@ -452,6 +493,8 @@ defmodule ReqLLM.EvaluationTest do
 
     for {part, expected} <- [
           {ReqLLM.Message.ContentPart.image("gif-bytes", "image/gif"), "PNG and JPEG"},
+          {ReqLLM.Message.ContentPart.image(<<>>), "non-empty"},
+          {%ReqLLM.Message.ContentPart{type: :image}, "non-empty"},
           {ReqLLM.Message.ContentPart.image_url("https://example.com/a.png"), "not by URL"}
         ] do
       context = ReqLLM.Context.new([ReqLLM.Context.user([part])])
@@ -463,6 +506,26 @@ defmodule ReqLLM.EvaluationTest do
                )
 
       assert message =~ expected
+    end
+  end
+
+  test "rejects unsupported TypeSafe messages before HTTP" do
+    image = ReqLLM.Message.ContentPart.image("png-bytes")
+
+    for messages <- [
+          nil,
+          [],
+          [ReqLLM.Context.user([])],
+          [ReqLLM.Context.system([image])],
+          [ReqLLM.Context.assistant([image])],
+          [ReqLLM.Context.assistant("Check", tool_calls: [{"check", %{}}])],
+          [ReqLLM.Context.tool_result("id", "Done")]
+        ] do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               ReqLLM.evaluate("typesafe:jev-1.13.0", ReqLLM.Context.new(messages), @questions,
+                 api_key: "test-key",
+                 req_http_options: [plug: fn _conn -> flunk("unexpected HTTP request") end]
+               )
     end
   end
 
