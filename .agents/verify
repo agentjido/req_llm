@@ -34,7 +34,7 @@ source "$(dirname "$0")/lib/common.sh"
 handle_help "$0" "$@"
 
 scope=full
-seed_args=()
+requested_seed=""
 changed=false
 base=""
 while [[ $# -gt 0 ]]; do
@@ -48,7 +48,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --seed)
       [[ ${2:-} =~ ^[0-9]+$ ]] || usage_error "--seed needs a number"
-      seed_args=(--seed "$2")
+      requested_seed=$2
       seed=$2
       shift
       ;;
@@ -224,12 +224,15 @@ offline_env
 test_step() {
   local name=$1
   shift
-  local display="mix test${*:+ $*}${seed_args[*]:+ ${seed_args[*]}}"
+  if [[ -n $requested_seed ]]; then
+    set -- "$@" --seed "$requested_seed"
+  fi
+  local display="mix test${*:+ $*}"
   if [[ $preflight_ok != passed ]]; then
     skip_step "$name" not_run "$display" "preflight failed"
     return
   fi
-  run_step "$name" test "$display" mix test "$@" "${seed_args[@]}"
+  run_step "$name" test "$display" mix test "$@"
   [[ -z ${seed:-} ]] && seed=$(sed -n 's/^Running ExUnit with seed: \([0-9]*\).*/\1/p' "$RUN_DIR/$STEP_LOG" | head -1)
   finish_step "$name" "$display" "${STEP_NOTE:-}"
   STEP_NOTE=""
