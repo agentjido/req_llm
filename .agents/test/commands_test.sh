@@ -231,6 +231,9 @@ check "full verify runs the contract suites" test "$(grep -c '^mix test --only \
 check "full verify runs quality, compile and plumbline in order" test "$(grep -E '^mix (quality|compile|plumbline)' "$STUB_LOG" | tr '\n' ' ')" = "mix quality mix compile --warnings-as-errors mix plumbline "
 check "full scope is recorded" test "$(json_get "$FULL_RUN/summary.json" scope)" = full
 check "suite command has no stray spaces" test "$(json_get "$FULL_RUN/summary.json" steps.5.command)" = "mix test"
+check "the unseeded suite has no empty argument" grep -qx 'mix test' "$STUB_LOG"
+check "the observed seed is recorded" test "$(json_get "$FULL_RUN/summary.json" seed)" = 42
+check "the observed seed is not passed to later tests" test "$(grep -c -- '--seed' "$STUB_LOG")" -eq 0
 
 run env STUB_CHECK_RC=1 .agents/verify
 check "failed compile skips plumbline" test "$(json_get "$(latest)/summary.json" steps.8.status)" = not_run
@@ -400,6 +403,7 @@ mkdir -p bench/planning
 cat >bench/planning/run.sh <<'STUB'
 #!/usr/bin/env bash
 echo "harness runs=${1:-20} cases=${PLAN_CASES:-all} mode=$REQ_LLM_FIXTURES_MODE" >>"$STUB_LOG.bench"
+echo "$#" >"$STUB_LOG.bench_argc"
 echo '{}' >"$PLAN_JSON"
 echo "# Planning baseline"
 exit "${STUB_BENCH_RC:-0}"
@@ -413,6 +417,10 @@ check "benchmark passes with the harness" test "$RC" -eq 0
 check "benchmark passes runs, cases and replay mode" test "$(cat "$STUB_LOG.bench")" = "harness runs=5 cases=embed,openai_chat mode=replay"
 check "benchmark keeps the harness JSON in the run" test -f "$(latest)/planning_baseline.json"
 check "benchmark records the harness command" test "$(json_get "$(latest)/summary.json" steps.1.command)" = "PLAN_CASES=embed,openai_chat bench/planning/run.sh 5"
+run .agents/benchmark
+check "default benchmark succeeds" test "$RC" -eq 0
+check "default benchmark passes no run count" test "$(cat "$STUB_LOG.bench_argc")" -eq 0
+check "default benchmark records the bare command" test "$(json_get "$(latest)/summary.json" steps.1.command)" = "bench/planning/run.sh"
 run env STUB_BENCH_RC=3 .agents/benchmark
 check "unstable counts are incomplete" test "$RC" -eq 2
 check "incomplete benchmark keeps the harness exit code" test "$(json_get "$(latest)/summary.json" steps.1.exit_code)" = 3

@@ -20,12 +20,12 @@ source "$(dirname "$0")/lib/common.sh"
 handle_help "$0" "$@"
 
 harness=bench/planning/run.sh
-runs_args=()
+runs=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --runs)
       [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || usage_error "--runs needs a positive number"
-      runs_args=("$2")
+      runs=$2
       shift
       ;;
     --cases)
@@ -41,7 +41,7 @@ done
 new_run_dir benchmark
 run_step preflight check ".agents/preflight" "$AGENTS_DIR/preflight"
 finish_step preflight ".agents/preflight"
-display="${PLAN_CASES:+PLAN_CASES=$PLAN_CASES }$harness${runs_args[*]:+ ${runs_args[*]}}"
+display="${PLAN_CASES:+PLAN_CASES=$PLAN_CASES }$harness${runs:+ $runs}"
 if [[ $STEP_STATUS != passed ]]; then
   skip_step benchmark not_run "$display" "preflight failed"
 elif [[ ! -x $REPO_ROOT/$harness ]]; then
@@ -51,7 +51,7 @@ elif ! unshare -rnm true 2>/dev/null; then
 else
   offline_env
   export PLAN_JSON=$RUN_DIR/planning_baseline.json
-  run_step benchmark check "$display" "$REPO_ROOT/$harness" "${runs_args[@]}"
+  run_step benchmark check "$display" "$REPO_ROOT/$harness" ${runs:+"$runs"}
   note="result: planning_baseline.json"
   case "$STEP_RC" in
     3) STEP_STATUS=incomplete note="counts or timing boundaries not established" ;;
