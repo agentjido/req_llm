@@ -208,6 +208,7 @@ defmodule ReqLLM.Providers.Minimax do
             ]
         )
         |> attach(model, processed_opts)
+        |> Req.Request.merge_options(retry: &retry_submission/2)
 
       {:ok, request}
     end
@@ -498,6 +499,17 @@ defmodule ReqLLM.Providers.Minimax do
       ReqLLM.Providers.Minimax.VideoAPIV1
     end
   end
+
+  # An accepted video task runs and is billed even when its response is lost, and
+  # the create request has no idempotency key. Repeat it only when it was refused.
+  defp retry_submission(request, %Req.Response{status: status} = response)
+       when status in [429, 503, 529],
+       do: ReqLLM.Step.Retry.should_retry?(request, response)
+
+  defp retry_submission(request, %Req.TransportError{reason: :econnrefused} = error),
+    do: ReqLLM.Step.Retry.should_retry?(request, error)
+
+  defp retry_submission(_request, _response_or_exception), do: false
 
   defp video_content(content) when is_list(content) do
     if Keyword.keyword?(content) do
