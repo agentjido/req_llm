@@ -561,7 +561,7 @@ defmodule Mix.Tasks.ReqLlm.Gen do
       {:ok, model} ->
         {:ok, model}
 
-      {:error, %ReqLLM.Error.Invalid.Provider{}} ->
+      {:error, :unknown_provider} ->
         {:error, {:invalid_provider, provider_name(model_spec)}}
 
       {:error, %{tag: :invalid_provider, context: context}} ->

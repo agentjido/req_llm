@@ -294,10 +294,12 @@ defmodule ReqLLM do
       #=> %LLMDB.Model{provider: :anthropic, model: "claude-3-sonnet"}
 
       ReqLLM.model("not_a_provider:some-model")
-      #=> {:error, %ReqLLM.Error.Invalid.Provider{}}
+      #=> {:error, :unknown_provider}
 
-  An unknown provider returns `{:error, %ReqLLM.Error.Invalid.Provider{}}` from
-  `model/1` and from every facade function that takes a model, for every spec form.
+  In ReqLLM 1.x, an unknown provider in a model string returns
+  `{:error, :unknown_provider}`. This also applies to calls such as
+  `generate_text/3` and `embed/3`. The raising functions raise
+  `ReqLLM.Error.Invalid.Provider`.
 
   """
   @spec model(static_model_input()) :: {:ok, LLMDB.Model.t()} | {:error, term()}

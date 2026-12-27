@@ -13,32 +13,39 @@ defmodule ReqLLM.Providers.BF16Test do
     }
   end
 
-  test "resolves an unlisted concrete model string with a warning" do
+  test "warns for an unlisted model" do
     warning =
       ExUnit.CaptureIO.capture_io(:stderr, fn ->
-        assert {:ok, model} = ReqLLM.model("bf16:deepseek/deepseek-v4.1-flash-uncensored")
+        assert {:ok, model} = ReqLLM.model("bf16:example/uncatalogued-model")
         assert model.provider == :bf16
-        assert model.id == "deepseek/deepseek-v4.1-flash-uncensored"
-        assert model.model == "deepseek/deepseek-v4.1-flash-uncensored"
+        assert model.id == "example/uncatalogued-model"
+        assert model.model == model.id
       end)
 
-    assert warning =~ "Using unverified model: bf16:deepseek/deepseek-v4.1-flash-uncensored"
+    assert warning =~ "Using unverified model: bf16:example/uncatalogued-model"
   end
 
-  test "resolves smart-router model strings including colon-suffixed aliases" do
-    warning =
-      ExUnit.CaptureIO.capture_io(:stderr, fn ->
-        assert {:ok, balanced} = ReqLLM.model("bf16:bf16/auto")
-        assert balanced.provider == :bf16
-        assert balanced.id == "bf16/auto"
+  test "resolves concrete and smart-router IDs with and without catalog entries" do
+    for id <- ["deepseek/deepseek-v4.1-flash-uncensored", "bf16/auto", "bf16/auto:fast"] do
+      spec = "bf16:" <> id
+      {{:ok, model}, warning} = ExUnit.CaptureIO.with_io(:stderr, fn -> ReqLLM.model(spec) end)
 
-        assert {:ok, fast} = ReqLLM.model("bf16:bf16/auto:fast")
-        assert fast.provider == :bf16
-        assert fast.id == "bf16/auto:fast"
-      end)
+      assert model.provider == :bf16
+      assert model.id == id
+      assert model.model == id
 
-    assert warning =~ "Using unverified model: bf16:bf16/auto"
-    assert warning =~ "Using unverified model: bf16:bf16/auto:fast"
+      case LLMDB.model(spec) do
+        {:ok, listed} ->
+          assert model.cost == listed.cost
+          refute warning =~ "Using unverified model"
+
+        {:error, :unknown_provider} ->
+          assert warning =~ "Using unverified model: #{spec}"
+
+        {:error, {:not_found, :bf16, ^id}} ->
+          assert warning =~ "Using unverified model: #{spec}"
+      end
+    end
   end
 
   test "sends chat requests to the bf16.ai API with max_tokens" do

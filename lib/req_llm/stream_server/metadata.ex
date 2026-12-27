@@ -44,7 +44,7 @@ defmodule ReqLLM.StreamServer.Metadata do
     |> Map.put(:error, reason)
   end
 
-  @spec maybe_emit_stream_stop(ReqLLM.StreamServer.t(), atom()) ::
+  @spec maybe_emit_stream_stop(ReqLLM.StreamServer.t(), atom() | String.t()) ::
           ReqLLM.StreamServer.t()
   def maybe_emit_stream_stop(%{telemetry: nil} = state, _finish_reason), do: state
 
@@ -59,7 +59,7 @@ defmodule ReqLLM.StreamServer.Metadata do
       ReqLLM.Telemetry.stop_request(
         telemetry,
         state.metadata,
-        finish_reason: finish_reason,
+        finish_reason: normalize_finish_reason(finish_reason),
         http_status: state.http_status,
         usage: usage,
         builtin_tool_timing: state.builtin_tool_timing,
@@ -109,8 +109,8 @@ defmodule ReqLLM.StreamServer.Metadata do
   @canonical_finish_reasons @finish_reasons |> Map.values() |> Enum.uniq()
 
   defp normalize_public_stream_finish_reason(%{finish_reason: reason} = meta)
-       when not is_nil(reason),
-       do: %{meta | finish_reason: normalize_finish_reason(reason)}
+       when reason in ["stop", "length", "cancelled", "incomplete"],
+       do: %{meta | finish_reason: Map.fetch!(@finish_reasons, reason)}
 
   defp normalize_public_stream_finish_reason(meta), do: meta
 
