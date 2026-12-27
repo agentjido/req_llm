@@ -24,6 +24,10 @@ defmodule ReqLLM.Providers.GroqTest do
     }
   end
 
+  defp qwen_model do
+    %{groq_gpt_oss_model() | id: "qwen/qwen3.8-27b", model: "qwen/qwen3.8-27b"}
+  end
+
   defp reasoning_context do
     %Context{
       messages: [
@@ -167,6 +171,20 @@ defmodule ReqLLM.Providers.GroqTest do
         updated_request = Groq.encode_body(mock_request)
         decoded = ReqLLM.Test.Helpers.json_body(updated_request)
         assertion.(decoded)
+      end
+    end
+
+    test "sends reasoning_effort for Qwen 3 models" do
+      for {effort, expected} <- [none: "none", high: "high"] do
+        {opts, warnings} = Groq.translate_options(:chat, qwen_model(), reasoning_effort: effort)
+
+        assert warnings == []
+        assert opts[:reasoning_effort] == expected
+
+        options = [context: context_fixture(), model: qwen_model().model, stream: false] ++ opts
+        updated_request = Groq.encode_body(%Req.Request{options: options})
+
+        assert ReqLLM.Test.Helpers.json_body(updated_request)["reasoning_effort"] == expected
       end
     end
 

@@ -112,6 +112,7 @@ defmodule ReqLLM.Providers.Groq do
       else
         opts =
           case reasoning_effort do
+            :none -> Keyword.put(opts, :reasoning_effort, "none")
             :low -> Keyword.put(opts, :reasoning_effort, "low")
             :medium -> Keyword.put(opts, :reasoning_effort, "medium")
             :high -> Keyword.put(opts, :reasoning_effort, "high")
@@ -129,7 +130,8 @@ defmodule ReqLLM.Providers.Groq do
   end
 
   defp supports_reasoning_effort?(%{model: model_name}) do
-    !String.contains?(model_name, ["deepseek", "qwen"])
+    String.contains?(model_name, "qwen3") or
+      !String.contains?(model_name, ["deepseek", "qwen"])
   end
 
   @doc """

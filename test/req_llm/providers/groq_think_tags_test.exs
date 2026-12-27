@@ -161,12 +161,15 @@ defmodule ReqLLM.Providers.GroqThinkTagsTest do
 
   describe "translate_options reasoning_effort" do
     test "warns and drops reasoning_effort for models that use think tags" do
-      {opts, warnings} = Groq.translate_options(:chat, qwen_model(), reasoning_effort: :high)
+      id = "deepseek-r1-distill-llama-70b"
+      model = %{qwen_model() | id: id, model: id}
+
+      {opts, warnings} = Groq.translate_options(:chat, model, reasoning_effort: :high)
 
       refute Keyword.has_key?(opts, :reasoning_effort)
 
       assert warnings == [
-               "reasoning_effort is not supported for qwen/qwen3-32b (uses <think> tags instead)"
+               "reasoning_effort is not supported for #{id} (uses <think> tags instead)"
              ]
     end
 
