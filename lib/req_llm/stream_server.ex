@@ -153,7 +153,12 @@ defmodule ReqLLM.StreamServer do
           fixture_backend: module(),
           http_context: ReqLLM.Streaming.Fixtures.HTTPContext.t() | nil,
           canonical_json: term(),
-          decoder: Decoder.t(),
+          decoder: %Decoder{
+            provider_mod: module(),
+            model: LLMDB.Model.t(),
+            protocol_parser: (binary(), term() -> term()),
+            provider_opts: keyword()
+          },
           transport_cancel: (-> any()) | nil,
           telemetry: ReqLLM.Telemetry.context() | nil,
           pending_http_exit: term(),
@@ -172,7 +177,7 @@ defmodule ReqLLM.StreamServer do
           completion_cleanup_timer: reference() | nil,
           completion_cleanup_token: reference() | nil,
           total_timeout: timeout(),
-          total_timeout_deadline: ReqLLM.TimeoutBudget.deadline() | timeout(),
+          total_timeout_deadline: timeout() | %{timeout: pos_integer(), expires_at: integer()},
           total_timeout_timer: reference() | nil,
           total_timeout_token: reference() | nil,
           stream_idle_timeout: timeout() | nil,

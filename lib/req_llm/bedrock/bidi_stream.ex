@@ -48,7 +48,7 @@ defmodule ReqLLM.Bedrock.BidiStream do
   @type status :: :open | :closed | {:error, term()}
 
   @type t :: %__MODULE__{
-          session: Session.t() | nil,
+          session: pid() | nil,
           secret_key: String.t() | nil,
           region: String.t() | nil,
           service: String.t() | nil,
