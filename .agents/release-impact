@@ -5,6 +5,9 @@ unless Code.prepend_path(Path.expand("../_build/dev/lib/git_ops/ebin", __DIR__))
   System.halt(1)
 end
 
+Code.prepend_path(Path.expand("../_build/dev/lib/git_cli/ebin", __DIR__))
+Code.require_file("lib/release_1x.exs", __DIR__)
+
 defmodule ReleaseImpact do
   alias GitOps.Commit
 
@@ -55,10 +58,10 @@ defmodule ReleaseImpact do
     types = GitOps.Config.types()
 
     commits =
-      git(["log", "-z", "--format=%H%x00%B", "refs/tags/#{tag}..#{base}", "--"])
-      |> String.split("\0")
-      |> Enum.chunk_every(2, 2, :discard)
-      |> Enum.flat_map(fn [sha, text] -> parse(sha, text, types) end)
+      git(["log", "-z", "--format=%H%x00%B%x00%an%x00%ae", "refs/tags/#{tag}..#{base}", "--"])
+      |> GitOps.Git.parse_git_log()
+      |> then(&ReqLLM.Release1x.effective_log(tag, &1))
+      |> Enum.flat_map(&parse(&1.hash, &1.message, types))
 
     candidate =
       case opts[:title] do

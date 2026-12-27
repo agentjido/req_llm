@@ -365,6 +365,16 @@ defmodule ReqLLM.MixProject do
       mc: ["req_llm.model_compat"],
       llm: ["req_llm.gen"],
       "test.livebooks": ["test.livebooks"]
-    ]
+    ] ++ release_alias(@version)
+  end
+
+  # GitOps counts unreleased changes even when a later commit undoes them.
+  defp release_alias("1.33.0"), do: ["git_ops.release": &release_1x/1]
+  defp release_alias(_), do: []
+
+  defp release_1x(args) do
+    Mix.Task.run("loadpaths")
+    [{release, _}] = Code.require_file(".agents/lib/release_1x.exs", __DIR__)
+    release.run(args)
   end
 end
