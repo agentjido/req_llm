@@ -425,6 +425,14 @@ defmodule ReqLLM.ModelResolution do
     resolve(minimax_inline_model_attrs(model_id))
   end
 
+  defp resolve_provider_model_fallback(:loopling, model_id, _original_error) do
+    resolve(%{
+      provider: :loopling,
+      id: model_id,
+      modalities: %{input: [:text, :image, :video, :audio], output: [:video]}
+    })
+  end
+
   defp resolve_provider_model_fallback(:typesafe, model_id, _original_error) do
     resolve(%{
       provider: :typesafe,

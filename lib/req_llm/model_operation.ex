@@ -6,7 +6,7 @@ defmodule ReqLLM.ModelOperation do
   @speech_providers ~w(openai elevenlabs stepfun stepfun_ai trustedrouter)a
   @transcription_providers ~w(openai groq elevenlabs openrouter stepfun stepfun_ai trustedrouter)a
   @rerank_providers ~w(cohere trustedrouter)a
-  @video_providers ~w(minimax trustedrouter)a
+  @video_providers ~w(minimax trustedrouter loopling)a
   @operation_map for operation <- @operations,
                      into: %{},
                      do: {Atom.to_string(operation), operation}

@@ -1,0 +1,447 @@
+[
+  {
+    "captured_at": "2026-12-23T17:25:08.818460Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": {
+        "multipart_sha256": "117d2969bd0359c06355ed1acd307cd61c58a6e436b416f018d994e35edd4645"
+      },
+      "headers": {
+        "content-type": "multipart/form-data"
+      },
+      "method": "POST",
+      "url": "https://loopling.ai/v1/files"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        294
+      ],
+      "raw": "{\"id\":\"file_a46f0931f9b3f3a8bd115019cee73215\",\"object\":\"file\",\"kind\":\"image\",\"content_type\":\"image/jpeg\",\"bytes\":11569,\"filename\":\"input\",\"sha256\":\"debbbfbdab4a387d12d3c1ecc06ada11acb70ef0ffb54cd19e4a925c9f98d808\",\"created_at\":\"2026-12-23T17:25:08.722Z\",\"expires_at\":\"2026-12-30T17:25:08.722Z\"}",
+      "sha256": "1a5410f69f4bc648c6c1ba162e43680462387891fc0b4f8384a747a0a0331ee5",
+      "status": 201
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:25:10.935772Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": {
+        "duration": 2,
+        "first_frame_url": "file_a46f0931f9b3f3a8bd115019cee73215",
+        "metadata": {
+          "client": "req_llm"
+        },
+        "model": "happywan",
+        "prompt": "The camera slowly moves closer",
+        "resolution": "480p"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "url": "https://loopling.ai/v1/video/generations"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        622
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"queued\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"aspect_ratio\":\"16:9\",\"resolution\":\"480p\",\"duration\":2,\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\",\"metadata\":{\"client\":\"req_llm\"}},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:25:10.699Z\",\"running_late\":false}",
+      "sha256": "83b8fa5cc8df105122fb04b72922fa4329836e92588c4b1624c7495f8b704e10",
+      "status": 202
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:25:11.111171Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:25:10.699Z\",\"running_late\":false}",
+      "sha256": "9552462eb910f247edec5b5f4f5028311f2f84c5a03512508849e1db68959b7e",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:25:21.483072Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:25:10.699Z\",\"running_late\":false}",
+      "sha256": "9552462eb910f247edec5b5f4f5028311f2f84c5a03512508849e1db68959b7e",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:25:31.694859Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:25:41.886190Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:25:52.076843Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:26:02.258245Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:26:12.542144Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:26:22.751482Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:26:33.016236Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:26:43.272781Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:26:53.459997Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:27:03.635111Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:27:13.833128Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        623
+      ],
+      "raw": "{\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"object\":\"video.generation\",\"status\":\"running\",\"model\":\"happywan\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"ink_reserved\":8,\"usd_payg_reserved\":0.08,\"request\":{\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"duration\":2,\"metadata\":{\"client\":\"req_llm\"},\"resolution\":\"480p\",\"aspect_ratio\":\"16:9\",\"generate_audio\":true,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\"},\"seed\":1813638231,\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"deadline_at\":\"2026-12-23T18:40:17.000Z\",\"running_late\":false}",
+      "sha256": "7eab7ec5aeb81a2d94e0b3d5866bf08e26931745da4a39a52cf9e2fa2bcde99f",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-23T17:27:24.046377Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "loopling:happywan",
+    "provider": "loopling",
+    "redacted": [
+      "/video/url"
+    ],
+    "request": {
+      "canonical_json": null,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "GET",
+      "url": "https://loopling.ai/v1/video/generations/vgen_5a332782-a2cb-400c-ab27-ce25eec76656"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json; charset=utf-8"
+      },
+      "lengths": [
+        890
+      ],
+      "raw": "{\"completed_at\":\"2026-12-23T17:27:22.122Z\",\"created_at\":\"2026-12-23T17:25:10.699Z\",\"estimated_completion_at\":\"2026-12-23T17:27:17.699Z\",\"estimated_seconds\":127,\"estimated_seconds_p90\":196,\"id\":\"vgen_5a332782-a2cb-400c-ab27-ce25eec76656\",\"ink_charged\":8,\"ink_reserved\":8,\"model\":\"happywan\",\"object\":\"video.generation\",\"request\":{\"aspect_ratio\":\"16:9\",\"duration\":2,\"first_frame_url\":\"file_a46f0931f9b3f3a8bd115019cee73215\",\"generate_audio\":true,\"metadata\":{\"client\":\"req_llm\"},\"model\":\"happywan\",\"prompt\":\"The camera slowly moves closer\",\"resolution\":\"480p\"},\"seed\":1813638231,\"status\":\"succeeded\",\"usd_payg_charged\":0.08,\"usd_payg_reserved\":0.08,\"video\":{\"aspect_ratio\":\"16:9\",\"billed_seconds\":2,\"content_type\":\"video/mp4\",\"duration_seconds\":2,\"expires_at\":\"2026-12-30T17:27:23.980Z\",\"input_video_seconds\":0,\"resolution\":\"480p\",\"size_bytes\":551213,\"url\":\"https://fixture.invalid/video.mp4\"}}",
+      "sha256": "652b6b16be1af3dbef0c908d24114d74af2928db340b82781b46accb1ab61cef",
+      "status": 200
+    },
+    "transport": "req"
+  }
+]

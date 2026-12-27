@@ -26,6 +26,7 @@ defmodule ReqLLM.Providers.ContractTest do
     {ReqLLM.Providers.HaryAI, :haryai, "https://api.haryai.com/v1", "HARYAI_API_KEY"},
     {ReqLLM.Providers.Hopscotch, :hopscotch, "https://api.hopscotchlabs.ai/v1",
      "HOPSCOTCH_API_KEY"},
+    {ReqLLM.Providers.Loopling, :loopling, "https://loopling.ai/v1", "LOOPLING_API_KEY"},
     {ReqLLM.Providers.Meta, :meta, "https://api.meta.ai/v1", "MODEL_API_KEY"},
     {ReqLLM.Providers.Minimax, :minimax, "https://api.minimax.io/v1", "MINIMAX_API_KEY"},
     {ReqLLM.Providers.Mistral, :mistral, "https://api.mistral.ai/v1", "MISTRAL_API_KEY"},

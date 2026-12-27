@@ -116,7 +116,8 @@ defmodule ReqLLM.Video do
     Returned by `generate_video/3` and `query_video/3`. `status` is one of
     `:queued`, `:running`, `:succeeded`, `:failed`, or `:cancelled`. `url` is
     populated once the task succeeds; `error` carries the provider error message
-    when the task fails.
+    when the task fails. `deadline_at` is the latest moment a running task can end,
+    on providers that report one.
     """
 
     @enforce_keys [:task_id]
@@ -125,6 +126,7 @@ defmodule ReqLLM.Video do
               url: nil,
               file_id: nil,
               error: nil,
+              deadline_at: nil,
               model: nil,
               provider: nil,
               provider_meta: %{}
@@ -135,6 +137,7 @@ defmodule ReqLLM.Video do
             url: String.t() | nil,
             file_id: ReqLLM.Video.file_id() | nil,
             error: String.t() | nil,
+            deadline_at: DateTime.t() | nil,
             model: String.t() | nil,
             provider: atom() | nil,
             provider_meta: map()
@@ -225,7 +228,8 @@ defmodule ReqLLM.Video do
 
   Polls every `:poll_interval` milliseconds (default 10s) until the task
   succeeds, fails, or is cancelled, or until `:timeout` milliseconds (default
-  10 minutes) elapse.
+  10 minutes) elapse. Without an explicit `:timeout`, a task that reports a
+  `deadline_at` is polled until a minute after it.
 
   This function blocks the calling process for the duration of the wait. For
   production use, prefer persisting the `task_id` and polling with
@@ -255,7 +259,7 @@ defmodule ReqLLM.Video do
         wait_opts[:poll_interval],
         wait_deadline,
         wait_opts[:max_transient_retries],
-        request_opts
+        opts
       )
     end
   end
@@ -270,7 +274,8 @@ defmodule ReqLLM.Video do
         {:ok, %Task{status: status} = task} when status in @terminal_statuses ->
           {:ok, task}
 
-        {:ok, %Task{}} ->
+        {:ok, %Task{} = task} ->
+          wait_deadline = follow_task_deadline(wait_deadline, task, opts)
           continue_wait(request, poll_interval, wait_deadline, retries_left, opts)
 
         {:error, error} ->
@@ -309,6 +314,19 @@ defmodule ReqLLM.Video do
       do_wait(request, poll_interval, wait_deadline, retries_left, opts)
     end
   end
+
+  defp follow_task_deadline(wait_deadline, %Task{deadline_at: %DateTime{} = deadline_at}, opts) do
+    task_remaining = DateTime.diff(deadline_at, DateTime.utc_now(), :millisecond) + 60_000
+    extra = task_remaining - ReqLLM.TimeoutBudget.remaining(wait_deadline)
+
+    if extra > 0 and not Keyword.has_key?(opts, :timeout) do
+      %{timeout: wait_deadline.timeout + extra, expires_at: wait_deadline.expires_at + extra}
+    else
+      wait_deadline
+    end
+  end
+
+  defp follow_task_deadline(wait_deadline, _task, _opts), do: wait_deadline
 
   defp earliest_deadline(:infinity, deadline), do: deadline
   defp earliest_deadline(deadline, :infinity), do: deadline
@@ -371,7 +389,7 @@ defmodule ReqLLM.Video do
   Returns `{:ok, %ReqLLM.Video.File{}}` with the `file_id` populated. Use the
   returned `file_id` as `mm_file://{file_id}` in the `content` media fields of
   `generate_video/3` to reference the uploaded file without exposing a public
-  URL (important for sensitive data).
+  URL (important for sensitive data). On loopling, use the `file_id` as it is.
 
   Alternatively, pass `{:upload, binary, media_type}` or `{:file, path}` as a
   media value in `generate_video/3` content to upload automatically. For V1
@@ -418,7 +436,10 @@ defmodule ReqLLM.Video do
 
   defp maybe_upload_content({model, _provider} = route, content, opts, deadline) do
     upload_opts = Keyword.take(opts, @upload_opts)
-    v2? = ReqLLM.Providers.Minimax.video_api_mod(model) == ReqLLM.Providers.Minimax.VideoAPI
+
+    v2? =
+      model.provider == :loopling or
+        ReqLLM.Providers.Minimax.video_api_mod(model) == ReqLLM.Providers.Minimax.VideoAPI
 
     Enum.reduce_while(@media_keys, {:ok, content}, fn key, {:ok, acc} ->
       case Keyword.fetch(acc, key) do
@@ -493,13 +514,16 @@ defmodule ReqLLM.Video do
              Keyword.put(upload_opts, :media_type, media_type),
              deadline
            ) do
-      {:ok, "mm_file://#{file.file_id}"}
+      {:ok, file_reference(route, file)}
     end
   end
 
   defp upload_reference(_route, false, binary, media_type, _upload_opts, _deadline) do
     {:ok, "data:#{media_type};base64,#{Base.encode64(binary)}"}
   end
+
+  defp file_reference({%Model{provider: :loopling}, _provider}, file), do: file.file_id
+  defp file_reference(_route, file), do: "mm_file://#{file.file_id}"
 
   defp upload_file_with_deadline({model, provider_module}, file_binary, opts, deadline) do
     with {:ok, plan} <-
