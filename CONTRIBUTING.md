@@ -396,6 +396,18 @@ Your changes will appear in the changelog automatically based on your commit mes
 
 To ensure your change is documented correctly, use [Conventional Commits](https://www.conventionalcommits.org/) format with clear, descriptive messages.
 
+### Release after v1.33.0
+
+PR #1493 restored the 1.x behavior before the changes in #1457, #1458 and
+#1460 shipped. For this release, `.agents/release-impact` and
+`mix git_ops.release --dry-run` omit those three commits from the version
+calculation and release notes. Any new breaking change blocks preparation.
+Mix uses the standard GitOps task again after the version changes.
+
+Run `.agents/test/release_impact_test.sh` with full history, tags and the
+cached development dependencies for the historical lockfiles. It tests
+release preparation in a temporary clone with no remote.
+
 ## Code Quality Standards
 
 All contributions must meet these standards:
