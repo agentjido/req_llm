@@ -11,7 +11,7 @@ defmodule ReqLLM.Providers.Groq do
 
   Beyond standard OpenAI parameters, Groq supports:
   - `service_tier` - Performance tier (auto, on_demand, flex, performance)
-  - `reasoning_effort` - Reasoning level (none, default, low, medium, high)
+  - `reasoning_effort` - Model-specific reasoning level. See the [Groq guide](groq.md).
   - `reasoning_format` - Format for reasoning output
   - `search_settings` - Web search configuration
   - `compound_custom` - Custom Compound systems configuration
@@ -99,38 +99,35 @@ defmodule ReqLLM.Providers.Groq do
 
   @impl ReqLLM.Provider
   def translate_options(_operation, model, opts) do
-    warnings = []
-
-    {reasoning_effort, opts} = Keyword.pop(opts, :reasoning_effort)
-
-    {opts, warnings} =
-      if reasoning_effort && !supports_reasoning_effort?(model) do
-        warning =
-          "reasoning_effort is not supported for #{model.id} (uses <think> tags instead)"
-
-        {opts, [warning | warnings]}
-      else
-        opts =
-          case reasoning_effort do
-            :low -> Keyword.put(opts, :reasoning_effort, "low")
-            :medium -> Keyword.put(opts, :reasoning_effort, "medium")
-            :high -> Keyword.put(opts, :reasoning_effort, "high")
-            :default -> opts
-            nil -> opts
-            other -> Keyword.put(opts, :reasoning_effort, other)
-          end
-
-        {opts, warnings}
-      end
-
+    {effort, opts} = Keyword.pop(opts, :reasoning_effort)
     opts = Keyword.delete(opts, :reasoning_token_budget)
-
-    {opts, Enum.reverse(warnings)}
+    model_name = Map.get(model, :provider_model_id) || Map.get(model, :model) || model.id
+    translate_effort(model_name, effort, opts)
   end
 
-  defp supports_reasoning_effort?(%{model: model_name}) do
-    !String.contains?(model_name, ["deepseek", "qwen"])
+  defp translate_effort(_model, nil, opts), do: {opts, []}
+
+  defp translate_effort(model, effort, opts) do
+    level = to_string(effort)
+    qwen3? = String.starts_with?(model, "qwen/qwen3")
+
+    cond do
+      qwen3? and level not in qwen_levels(model) ->
+        {opts, ["reasoning_effort #{level} is not supported for #{model}"]}
+
+      not qwen3? and String.contains?(model, ["deepseek", "qwen"]) ->
+        {opts, ["reasoning_effort is not supported for #{model} (uses <think> tags instead)"]}
+
+      level == "default" ->
+        {opts, []}
+
+      true ->
+        {Keyword.put(opts, :reasoning_effort, level), []}
+    end
   end
+
+  defp qwen_levels("qwen/qwen3.8-27b"), do: ~w(none default low medium high)
+  defp qwen_levels(_model), do: ~w(none default)
 
   @doc """
   Custom body building that adds Groq-specific extensions to the default OpenAI-compatible format.
