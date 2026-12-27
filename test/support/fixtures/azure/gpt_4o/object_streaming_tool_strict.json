@@ -1,0 +1,86 @@
+{
+  "captured_at": "2026-12-27T23:23:12.396342Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "azure:gpt-4o",
+  "provider": "azure",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 500,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "n": 1,
+      "parallel_tool_calls": false,
+      "seed": 42,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "age",
+                "name",
+                "occupation"
+              ],
+              "type": "object"
+            },
+            "strict": true
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://fixture.openai.azure.com/openai/deployments/gpt-4o/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      279,
+      246,
+      142,
+      14
+    ],
+    "raw": "data: {\"id\":\"test-stream\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-4o\",\"choices\":[{\"index\":0,\"finish_reason\":null,\"delta\":{\"tool_calls\":[{\"function\":{\"name\":\"structured_output\",\"arguments\":\"{\\\"name\\\":\"},\"id\":\"call_test\",\"index\":0,\"type\":\"function\"}],\"role\":\"assistant\"}}]}\n\ndata: {\"id\":\"test-stream\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-4o\",\"choices\":[{\"index\":0,\"finish_reason\":null,\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"\\\"Test Engineer\\\",\\\"age\\\":32,\\\"occupation\\\":\\\"Developer\\\"}\"},\"index\":0}]}}]}\n\ndata: {\"id\":\"test-stream\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-4o\",\"choices\":[{\"index\":0,\"finish_reason\":\"tool_calls\",\"delta\":{}}]}\n\ndata: [DONE]\n\n",
+    "sha256": "0fd68ea42e03d52a285f822a2875ed1b0af87933a4cc4bf41e5c59e5c65d9f80",
+    "status": 200
+  },
+  "source": "test_response",
+  "transport": "finch"
+}
