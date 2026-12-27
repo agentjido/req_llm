@@ -338,6 +338,46 @@ defmodule ReqLLM.Providers.LooplingTest do
     assert requests() == []
   end
 
+  test "rejects HTTP destination overrides before submitting, polling or uploading" do
+    stub(fn conn, _count -> reply(conn, 202, queued()) end)
+
+    for key <- [:url, :base_url], format <- [:list, :map] do
+      http = Keyword.put(opts()[:req_http_options], key, "https://proxy.example/other")
+      http = if format == :map, do: Map.new(http), else: http
+      options = Keyword.put(opts(), :req_http_options, http)
+
+      for result <- [
+            ReqLLM.generate_video(@model, [prompt: "A"], options),
+            ReqLLM.query_video(@model, @task_id, options),
+            ReqLLM.upload_video_file(@model, "bytes", options)
+          ] do
+        assert {:error, %Invalid.Parameter{parameter: "req_http_options: " <> _}} = result
+      end
+    end
+
+    assert requests() == []
+  end
+
+  test "never follows redirects from the video API" do
+    stub(fn
+      conn, 1 ->
+        conn
+        |> Plug.Conn.put_resp_header("location", "https://proxy.example/other")
+        |> Plug.Conn.send_resp(307, "")
+
+      conn, _count ->
+        reply(conn, 202, queued())
+    end)
+
+    http = opts()[:req_http_options] ++ [redirect: true, redirect_trusted: true]
+    options = Keyword.put(opts(), :req_http_options, http)
+
+    assert {:error, %API.Request{status: 307}} =
+             ReqLLM.generate_video(@model, [prompt: "A"], options)
+
+    assert [{"POST", "/v1/video/generations", _, _}] = requests()
+  end
+
   test "rejects other operations" do
     for operation <- [:chat, :object, :embedding, :image, :speech, :video_retrieve] do
       assert {:error, %Invalid.Parameter{parameter: parameter}} =

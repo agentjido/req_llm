@@ -14,7 +14,8 @@ defmodule ReqLLM.Providers.Loopling do
       LOOPLING_API_KEY=your-loopling-api-key
 
   Create a key at https://loopling.ai/developers/keys. The key is only sent to
-  `https://loopling.ai/v1`; another `:base_url` is refused.
+  `https://loopling.ai/v1`. The provider rejects other base URLs and HTTP destination
+  overrides. It does not follow redirects.
 
   ## Examples
 
@@ -187,15 +188,23 @@ defmodule ReqLLM.Providers.Loopling do
 
   defp new_request(req_options, operation, model, timeout, opts) do
     http_options =
-      Defaults.merge_finch_options(opts[:req_http_options] || [], pool_timeout: timeout)
+      (opts[:req_http_options] || [])
+      |> Enum.to_list()
+      |> Defaults.merge_finch_options(pool_timeout: timeout)
 
-    (req_options ++ [receive_timeout: timeout] ++ http_options)
+    ([receive_timeout: timeout] ++ http_options)
+    |> Keyword.merge(req_options)
     |> Req.new()
     |> Req.Request.register_options(
       @request_options ++ [:base_url, :req_http_options, :purpose, :filename, :media_type]
     )
     |> attach(model, opts)
-    |> Req.Request.merge_options(operation: operation, base_url: default_base_url())
+    |> Req.Request.delete_option(:follow_redirects)
+    |> Req.Request.merge_options(
+      operation: operation,
+      base_url: default_base_url(),
+      redirect: false
+    )
   end
 
   defp video_receive_timeout, do: Application.get_env(:req_llm, :video_receive_timeout, 60_000)
@@ -203,13 +212,21 @@ defmodule ReqLLM.Providers.Loopling do
   defp validate_base_url(model, opts) do
     base_url = Options.effective_base_url(__MODULE__, model, opts)
 
-    if String.trim_trailing(base_url, "/") == default_base_url() do
-      :ok
-    else
-      {:error,
-       Invalid.Parameter.exception(
-         parameter: "base_url: loopling keys are only sent to #{default_base_url()}"
-       )}
+    cond do
+      String.trim_trailing(base_url, "/") != default_base_url() ->
+        {:error,
+         Invalid.Parameter.exception(
+           parameter: "base_url: loopling keys are only sent to #{default_base_url()}"
+         )}
+
+      Enum.any?(opts[:req_http_options] || [], fn {key, _} -> key in [:url, :base_url] end) ->
+        {:error,
+         Invalid.Parameter.exception(
+           parameter: "req_http_options: loopling does not accept :url or :base_url"
+         )}
+
+      true ->
+        :ok
     end
   end
 
