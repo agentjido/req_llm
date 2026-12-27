@@ -5,10 +5,6 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
 
   import ExUnit.CaptureIO
 
-  @echo_executable System.find_executable("echo")
-  @true_executable System.find_executable("true")
-  @false_executable System.find_executable("false")
-
   describe "provider contract" do
     test "provider schema defaults authentication to token-only mode" do
       assert GitHubCopilot.provider_schema().schema[:github_copilot_auth][:default] == :token
@@ -57,7 +53,7 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
 
       File.write!(gh_path, """
       #!/bin/sh
-      printf '%s\\n' "$*" > "$0.called"
+      printf '%s\\n' "$@" > "$0.called"
       printf '  cli-token \\n'
       """)
 
@@ -100,10 +96,7 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
     end
 
     test "auto mode falls back to gh auth token", %{gh_path: gh_path} do
-      use_executable(gh_path, @echo_executable)
-
-      assert {:ok, "auth token", :gh_cli} =
-               GitHubCopilot.resolve_token(github_copilot_auth: :auto)
+      assert_cli_token(gh_path, github_copilot_auth: :auto)
     end
 
     test "auto mode prefers configured tokens over gh", %{gh_path: gh_path} do
@@ -116,24 +109,16 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
     end
 
     test "gh mode uses the CLI even when a token is configured", %{gh_path: gh_path} do
-      use_executable(gh_path, @echo_executable)
-
-      assert {:ok, "auth token", :gh_cli} =
-               GitHubCopilot.resolve_token(
-                 api_key: "explicit-token",
-                 github_copilot_auth: :gh
-               )
+      assert_cli_token(gh_path, api_key: "explicit-token", github_copilot_auth: :gh)
     end
 
     test "nested and string auth options allow explicit CLI opt-in", %{gh_path: gh_path} do
-      use_executable(gh_path, @echo_executable)
-
       for opts <- [
             [provider_options: [github_copilot_auth: :auto]],
             [provider_options: %{"github_copilot_auth" => "auto"}],
             [github_copilot_auth: "gh"]
           ] do
-        assert {:ok, "auth token", :gh_cli} = GitHubCopilot.resolve_token(opts)
+        assert_cli_token(gh_path, opts)
       end
     end
 
@@ -154,14 +139,14 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
     end
 
     test "CLI opt-in reports an empty token", %{gh_path: gh_path} do
-      use_executable(gh_path, @true_executable)
+      File.write!(gh_path, "#!/bin/sh\nexit 0\n")
 
       assert {:error, "`gh auth token` returned an empty token"} =
                GitHubCopilot.resolve_token(github_copilot_auth: :auto)
     end
 
     test "CLI opt-in reports command failures", %{gh_path: gh_path} do
-      use_executable(gh_path, @false_executable)
+      File.write!(gh_path, "#!/bin/sh\nexit 1\n")
 
       assert {:error, message} = GitHubCopilot.resolve_token(github_copilot_auth: :auto)
 
@@ -169,9 +154,10 @@ defmodule ReqLLM.Providers.GitHubCopilotTest do
     end
   end
 
-  defp use_executable(path, executable) do
-    File.rm!(path)
-    File.ln_s!(executable, path)
+  defp assert_cli_token(gh_path, opts) do
+    assert {:ok, "cli-token", :gh_cli} = GitHubCopilot.resolve_token(opts)
+    assert File.read!(gh_path <> ".called") == "auth\ntoken\n"
+    File.rm!(gh_path <> ".called")
   end
 
   describe "request preparation and streaming" do
