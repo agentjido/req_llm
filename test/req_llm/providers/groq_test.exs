@@ -24,10 +24,6 @@ defmodule ReqLLM.Providers.GroqTest do
     }
   end
 
-  defp qwen_model do
-    %{groq_gpt_oss_model() | id: "qwen/qwen3.8-27b", model: "qwen/qwen3.8-27b"}
-  end
-
   defp reasoning_context do
     %Context{
       messages: [
@@ -174,17 +170,47 @@ defmodule ReqLLM.Providers.GroqTest do
       end
     end
 
-    test "sends reasoning_effort for Qwen 3 models" do
-      for {effort, expected} <- [none: "none", high: "high"] do
-        {opts, warnings} = Groq.translate_options(:chat, qwen_model(), reasoning_effort: effort)
+    test "only sends supported Qwen reasoning levels in the request body" do
+      for {id, levels} <- [
+            {"qwen/qwen3.8-27b", [:none, :low, :medium, :high]},
+            {"qwen/qwen3.6-27b", [:none]},
+            {"qwen/qwen3-32b", [:none]}
+          ],
+          effort <- [:none, :default, :minimal, :low, :medium, :high, :xhigh, :max] do
+        model = ReqLLM.model!(%{provider: :groq, id: id})
+        {_opts, warnings} = Groq.translate_options(:chat, model, reasoning_effort: effort)
 
-        assert warnings == []
-        assert opts[:reasoning_effort] == expected
+        assert {:ok, request} =
+                 Groq.prepare_request(:chat, model, "Hello",
+                   reasoning_effort: effort,
+                   on_unsupported: :ignore
+                 )
 
-        options = [context: context_fixture(), model: qwen_model().model, stream: false] ++ opts
-        updated_request = Groq.encode_body(%Req.Request{options: options})
+        body = request |> Groq.encode_body() |> ReqLLM.Test.Helpers.json_body()
 
-        assert ReqLLM.Test.Helpers.json_body(updated_request)["reasoning_effort"] == expected
+        cond do
+          effort in levels ->
+            assert warnings == []
+            assert body["reasoning_effort"] == Atom.to_string(effort)
+
+          effort == :default ->
+            assert warnings == []
+            refute Map.has_key?(body, "reasoning_effort")
+
+          true ->
+            assert [warning] = warnings
+            assert warning =~ id
+            refute Map.has_key?(body, "reasoning_effort")
+        end
+      end
+    end
+
+    test "Qwen streaming uses the same reasoning levels as chat" do
+      for {id, expected} <- [{"qwen/qwen3.8-27b", "high"}, {"qwen/qwen3.6-27b", nil}] do
+        model = ReqLLM.model!(%{provider: :groq, id: id})
+        opts = [reasoning_effort: :high, on_unsupported: :ignore]
+        assert {:ok, request} = Groq.attach_stream(model, context_fixture(), opts, ReqLLM.Finch)
+        assert Jason.decode!(IO.iodata_to_binary(request.body))["reasoning_effort"] == expected
       end
     end
 

@@ -25,10 +25,14 @@ Passed via `:provider_options` keyword:
 - **Example**: `provider_options: [service_tier: "performance"]`
 
 ### `reasoning_effort`
-- **Type**: `"none"` | `"default"` | `"low"` | `"medium"` | `"high"`
-- **Purpose**: Control reasoning level for compatible models
-- **Compatible**: DeepSeek R1 distill models
-- **Example**: `reasoning_effort: "high"`
+
+Set `reasoning_effort` as a top-level option. For example, use
+`ReqLLM.generate_text("groq:qwen/qwen3.8-27b", "Explain the result", reasoning_effort: :high)`.
+
+For Qwen 3 models, use `:none` to disable reasoning or `:default` to let Groq
+choose. Only `qwen/qwen3.8-27b` also accepts `:low`, `:medium`, and `:high`
+in this family. ReqLLM warns and omits unsupported Qwen levels by default.
+See the [Groq API reference](https://console.groq.com/docs/api-reference).
 
 ### `reasoning_format`
 - **Type**: String
