@@ -191,29 +191,23 @@ defmodule ReqLLM.OCRTest do
   end
 
   describe "ocr_file/3" do
-    test "reports a missing file as Invalid.Parameter before resolving the model" do
+    test "preserves exact missing-file errors and validation order" do
       path =
         Path.join(
           System.tmp_dir!(),
           "req_llm_missing_ocr_#{System.unique_integer([:positive])}.pdf"
         )
 
-      expected = "Invalid parameter: path: could not read file #{path} (enoent)"
+      expected = "Cannot read #{path}: enoent"
 
-      log =
-        ExUnit.CaptureLog.capture_log(fn ->
-          assert {:error, %ReqLLM.Error.Invalid.Parameter{} = error} =
-                   OCR.ocr_file("invalid:model", path)
+      assert {:error, ^expected} = OCR.ocr_file("invalid:model", path)
 
-          assert Exception.message(error) == expected
-        end)
+      error =
+        assert_raise RuntimeError, fn ->
+          OCR.ocr_file!("invalid:model", path)
+        end
 
-      assert log =~ "ReqLLM.ocr_file/3 cannot read #{inspect(path)} (enoent)"
-      assert log =~ "instead of RuntimeError"
-
-      assert_raise ReqLLM.Error.Invalid.Parameter, expected, fn ->
-        OCR.ocr_file!("invalid:model", path)
-      end
+      assert Exception.message(error) == "OCR failed: #{inspect(expected)}"
     end
 
     test "detects document type from extension" do

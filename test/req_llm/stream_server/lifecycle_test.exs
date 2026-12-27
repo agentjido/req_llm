@@ -127,18 +127,19 @@ defmodule ReqLLM.StreamServer.LifecycleTest do
   end
 
   describe "finish reasons" do
-    test "public metadata converts every provider string to its canonical atom" do
+    test "public metadata canonicalizes common provider strings and keeps others as sent" do
       expected = %{
+        "stop" => :stop,
         "length" => :length,
         "cancelled" => :cancelled,
         "incomplete" => :incomplete,
-        "tool_calls" => :tool_calls,
-        "tool_use" => :tool_calls,
-        "content_filter" => :content_filter,
-        "end_turn" => :stop,
-        "max_tokens" => :length,
-        "completed" => :stop,
-        "SAFETY" => :unknown
+        "tool_calls" => "tool_calls",
+        "tool_use" => "tool_use",
+        "content_filter" => "content_filter",
+        "end_turn" => "end_turn",
+        "max_tokens" => "max_tokens",
+        "completed" => "completed",
+        "SAFETY" => "SAFETY"
       }
 
       for {wire, public} <- expected do

@@ -16,8 +16,6 @@ defmodule ReqLLM.ModelResolution do
   # callback resolves its input. A caller may skip a resolution only when it holds a
   # model with this provenance and the skipped resolution returns its input unchanged.
 
-  require Logger
-
   @inline_model_example "%{provider: :openai, id: \"gpt-4o\"}"
   @inline_model_fields LLMDB.Model.__struct__(provider: :openai, id: "__inline__")
                        |> Map.from_struct()
@@ -96,7 +94,6 @@ defmodule ReqLLM.ModelResolution do
         spec
         |> resolve_string_model_fallback(error)
         |> normalize_model_result()
-        |> unknown_provider_error(spec)
     end
   end
 
@@ -339,13 +336,15 @@ defmodule ReqLLM.ModelResolution do
   defp token_component_id(:output), do: "token.output"
   defp token_component_id(:cache_read), do: "token.cache_read"
 
+  # The string form has the same unknown-provider contract across LLMDB versions.
+  # Keep an atom supplied by the caller distinct from a normalized provider name.
   defp resolve_catalog_model(provider, model_id) do
-    case LLMDB.Spec.resolve({provider, model_id}) do
-      {:ok, {resolved_provider, resolved_id, %LLMDB.Model{} = model}} ->
-        apply_resolved_route(resolved_provider, resolved_id, model)
+    case LLMDB.Spec.resolve({Atom.to_string(provider), model_id}) do
+      {:ok, {^provider, resolved_id, %LLMDB.Model{} = model}} ->
+        apply_resolved_route(provider, resolved_id, model)
 
-      {:error, _reason} = error ->
-        resolve_provider_model_fallback(provider, model_id, error)
+      _ ->
+        resolve_provider_model_fallback(provider, model_id)
     end
   end
 
@@ -385,20 +384,7 @@ defmodule ReqLLM.ModelResolution do
 
   defp resolve_string_model_fallback(_spec, original_error), do: original_error
 
-  defp unknown_provider_error({:error, :unknown_provider}, spec) do
-    Logger.warning(
-      "Unknown provider in model specification #{inspect(spec)}. ReqLLM now returns " <>
-        "{:error, %ReqLLM.Error.Invalid.Provider{}} for it instead of {:error, :unknown_provider}; " <>
-        "update code that matches the bare atom."
-    )
-
-    {:error,
-     ReqLLM.Error.Invalid.Provider.exception(message: "Unknown provider in model specification")}
-  end
-
-  defp unknown_provider_error(result, _spec), do: result
-
-  defp resolve_provider_model_fallback(:openai_codex, model_id, _original_error) do
+  defp resolve_provider_model_fallback(:openai_codex, model_id) do
     case LLMDB.model(:openai, model_id) do
       {:ok, %LLMDB.Model{} = model} ->
         provider_model_id = model.provider_model_id || model.id || model.model
@@ -409,7 +395,7 @@ defmodule ReqLLM.ModelResolution do
     end
   end
 
-  defp resolve_provider_model_fallback(:github_copilot, model_id, _original_error) do
+  defp resolve_provider_model_fallback(:github_copilot, model_id) do
     resolve(%{
       provider: :github_copilot,
       id: model_id,
@@ -417,15 +403,15 @@ defmodule ReqLLM.ModelResolution do
     })
   end
 
-  defp resolve_provider_model_fallback(:mistral, model_id, _original_error) do
+  defp resolve_provider_model_fallback(:mistral, model_id) do
     resolve(mistral_inline_model_attrs(model_id))
   end
 
-  defp resolve_provider_model_fallback(:minimax, model_id, _original_error) do
+  defp resolve_provider_model_fallback(:minimax, model_id) do
     resolve(minimax_inline_model_attrs(model_id))
   end
 
-  defp resolve_provider_model_fallback(:loopling, model_id, _original_error) do
+  defp resolve_provider_model_fallback(:loopling, model_id) do
     resolve(%{
       provider: :loopling,
       id: model_id,
@@ -433,7 +419,7 @@ defmodule ReqLLM.ModelResolution do
     })
   end
 
-  defp resolve_provider_model_fallback(:typesafe, model_id, _original_error) do
+  defp resolve_provider_model_fallback(:typesafe, model_id) do
     resolve(%{
       provider: :typesafe,
       id: model_id,
@@ -441,7 +427,7 @@ defmodule ReqLLM.ModelResolution do
     })
   end
 
-  defp resolve_provider_model_fallback(provider, model_id, _original_error) do
+  defp resolve_provider_model_fallback(provider, model_id) do
     case ReqLLM.provider(provider) do
       {:ok, _provider_module} ->
         warn_unverified_model(provider, model_id)

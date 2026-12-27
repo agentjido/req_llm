@@ -460,17 +460,18 @@ defmodule ReqLLM.StreamServer do
 
   ## Finish reason
 
-  `:finish_reason` is always an atom, the same one
-  `ReqLLM.StreamResponse.finish_reason/1` returns:
+  `:finish_reason` holds the value from the provider's stream decoder.
+  ReqLLM applies these rules.
 
-    * provider strings and atoms map to `:stop`, `:length`, `:tool_calls`,
-      `:content_filter`, `:error`, `:cancelled` or `:incomplete`; for example
-      `"tool_use"` and `"tool_calls"` become `:tool_calls`, `"end_turn"` becomes
-      `:stop` and `"max_tokens"` becomes `:length`
-    * any other value becomes `:unknown`
+    * the strings `"stop"`, `"length"`, `"cancelled"` and `"incomplete"` become
+      the atoms `:stop`, `:length`, `:cancelled` and `:incomplete`
     * a stream that ends cleanly without a finish reason reports `:stop`, and one
       that ends without terminating reports `:incomplete`
     * a failed stream reports `:error`
+
+  Other values stay unchanged. For example, some decoders send `"tool_calls"`,
+  `"tool_use"` or `"content_filter"`. Use `ReqLLM.StreamResponse.finish_reason/1`
+  to get the normalized atom.
 
   ## Examples
 
