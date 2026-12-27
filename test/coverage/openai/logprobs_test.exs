@@ -14,11 +14,11 @@ defmodule ReqLLM.Coverage.OpenAI.LogprobsTest do
   import ReqLLM.Test.Helpers
 
   @moduletag :coverage
-  @moduletag :integration
+  if ReqLLM.Test.Env.fixtures_mode() == :record, do: @moduletag(:integration)
   @moduletag provider: "openai"
   @moduletag timeout: 60_000
 
-  @model_spec "openai:gpt-3.5-turbo"
+  @model_spec %{provider: :openai, id: "gpt-3.5-turbo"}
 
   @tag ReqLLM.Test.CompatibilityScenario.tag!(:logprobs_non_streaming)
   @tag model: "gpt-3.5-turbo"
@@ -46,7 +46,11 @@ defmodule ReqLLM.Coverage.OpenAI.LogprobsTest do
   @tag ReqLLM.Test.CompatibilityScenario.tag!(:basic)
   @tag model: "gpt-3.5-turbo"
   test "logprobs are absent from provider_meta when not requested" do
-    opts = fixture_opts(ReqLLM.Test.CompatibilityScenario.fixture!(:basic))
+    opts =
+      fixture_opts(
+        ReqLLM.Test.CompatibilityScenario.fixture!(:basic),
+        param_bundles().deterministic
+      )
 
     {:ok, response} = ReqLLM.generate_text(@model_spec, "Hello world!", opts)
 

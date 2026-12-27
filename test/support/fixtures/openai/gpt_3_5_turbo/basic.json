@@ -1,0 +1,39 @@
+{
+  "captured_at": "2025-11-02T17:50:18Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "openai:gpt-3.5-turbo",
+  "provider": "openai",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "gpt-3.5-turbo",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.openai.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      608
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"logprobs\":null,\"message\":{\"annotations\":[],\"content\":\"Hello! How can I assist you today?\",\"refusal\":null,\"role\":\"assistant\"}}],\"created\":1762105818,\"id\":\"chatcmpl-CXWVWf5LddyxtJWWrcogKvCkpDehp\",\"model\":\"gpt-3.5-turbo-0125\",\"object\":\"chat.completion\",\"service_tier\":\"default\",\"system_fingerprint\":null,\"usage\":{\"completion_tokens\":9,\"completion_tokens_details\":{\"accepted_prediction_tokens\":0,\"audio_tokens\":0,\"reasoning_tokens\":0,\"rejected_prediction_tokens\":0},\"prompt_tokens\":10,\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0},\"total_tokens\":19}}",
+    "sha256": "2f7f32db29a594f5f66e0b2fe7baea2121d42d005ada604710d87969e0943a33",
+    "status": 200
+  },
+  "source": "reencoded_json",
+  "transport": "req"
+}

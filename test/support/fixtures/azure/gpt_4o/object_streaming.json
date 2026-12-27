@@ -1,0 +1,99 @@
+{
+  "captured_at": "2025-11-28T23:42:51.376350Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "azure:gpt-4o",
+  "provider": "azure",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 500,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "n": 1,
+      "seed": 42,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "age"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://fixture.openai.azure.com/openai/deployments/gpt-4o/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "lengths": [
+      324,
+      501,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      373,
+      309,
+      473,
+      14
+    ],
+    "raw": "data: {\"choices\":[],\"created\":0,\"id\":\"\",\"model\":\"\",\"object\":\"\",\"prompt_filter_results\":[{\"prompt_index\":0,\"content_filter_results\":{\"hate\":{\"filtered\":false,\"severity\":\"safe\"},\"self_harm\":{\"filtered\":false,\"severity\":\"safe\"},\"sexual\":{\"filtered\":false,\"severity\":\"safe\"},\"violence\":{\"filtered\":false,\"severity\":\"safe\"}}}]}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"content\":null,\"refusal\":null,\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"arguments\":\"\",\"name\":\"structured_output\"},\"id\":\"call_VLdRhJDRNGNRczI3tWUYtTO2\",\"index\":0,\"type\":\"function\"}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"3FocjEq2iZie\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"{\\\"\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"x6zHgzGXjKqw\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"age\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"khgnS5JxbPI8\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"\\\":\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"FVkjFqZE0htO\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"30\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"2py8Eyt06JT0X\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\",\\\"\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"1csoV4iljDNn\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"name\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"7Nk0wYlRzfi\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"\\\":\\\"\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"acfkYClzDN\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"Alex\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"Q0v9dxsMUwR\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\" Johnson\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"P3Jd1Um\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"\\\",\\\"\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"O4hY5uOBxj\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"occupation\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"G1vZD\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"\\\":\\\"\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"oHJt79NZHa\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"Software\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"osiOJx9\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\" Engineer\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"7C5mvs\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"\\\"}\"},\"index\":0}]},\"finish_reason\":null,\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"kYdDoE02XpcX\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[{\"content_filter_results\":{},\"delta\":{},\"finish_reason\":\"stop\",\"index\":0,\"logprobs\":null}],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"6Gh\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":null}\n\ndata: {\"choices\":[],\"created\":1764373370,\"id\":\"chatcmpl-Ch2Owt6q8E6JozzMQQUiQYqyHoFVY\",\"model\":\"gpt-4o-2024-11-20\",\"obfuscation\":\"CuXn3c8\",\"object\":\"chat.completion.chunk\",\"system_fingerprint\":\"fp_b54fe76834\",\"usage\":{\"completion_tokens\":16,\"completion_tokens_details\":{\"accepted_prediction_tokens\":0,\"audio_tokens\":0,\"reasoning_tokens\":0,\"rejected_prediction_tokens\":0},\"prompt_tokens\":93,\"prompt_tokens_details\":{\"audio_tokens\":0,\"cached_tokens\":0},\"total_tokens\":109}}\n\ndata: [DONE]\n\n",
+    "sha256": "c384b5d7b076672ae65e41940cf87d9210f455e8a8d2980e86922081ea649eaf",
+    "status": 200
+  },
+  "source": "archived_chunks",
+  "transport": "finch"
+}

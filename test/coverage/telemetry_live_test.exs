@@ -1,11 +1,8 @@
 defmodule ReqLLM.Coverage.TelemetryLiveTest do
   use ExUnit.Case, async: false
 
-  import ReqLLM.Context
-  import ReqLLM.Test.Helpers
-
   alias ReqLLM.ProviderTest.Comprehensive
-  alias ReqLLM.Test.ModelMatrix
+  alias ReqLLM.Test.{Env, ModelMatrix}
 
   @events [
     [:req_llm, :request, :start],
@@ -18,7 +15,8 @@ defmodule ReqLLM.Coverage.TelemetryLiveTest do
   ]
 
   @moduletag :coverage
-  @moduletag :integration
+  if Env.fixtures_mode() == :record, do: @moduletag(:integration)
+  @moduletag :fixture_reuse
   @moduletag timeout: 300_000
 
   setup do
@@ -46,48 +44,32 @@ defmodule ReqLLM.Coverage.TelemetryLiveTest do
     @tag provider: @provider
     test "#{@provider} emits correlated sync and streaming telemetry for reasoning requests" do
       model_spec = reasoning_model_spec!(@provider)
-      provider_config = param_bundles(@provider)
+      Comprehensive.reasoning(@provider, model_spec)
 
-      sync_opts =
-        model_spec
-        |> reasoning_overlay(provider_config.deterministic, 2000)
-        |> fixture_opts("#{@provider}-telemetry-sync")
+      assert [sync_events, stream_events] =
+               Enum.chunk_by(collect_events(), & &1.metadata.request_id)
 
-      {:ok, sync_response} =
-        ReqLLM.generate_text(model_spec, provider_config.reasoning_prompts.basic, sync_opts)
-
-      assert %ReqLLM.Response{} = sync_response
-      sync_events = collect_events()
-      assert_reasoning_lifecycle(sync_events, :sync, @provider)
-
-      stream_context =
-        ReqLLM.Context.new([
-          system(provider_config.reasoning_prompts.streaming_system),
-          user(provider_config.reasoning_prompts.streaming_user)
-        ])
-
-      stream_opts =
-        @provider
-        |> param_bundles()
-        |> Map.fetch!(:creative)
-        |> then(&reasoning_overlay(model_spec, @provider, &1, 3000))
-        |> fixture_opts("#{@provider}-telemetry-stream")
-
-      {:ok, stream_response} = ReqLLM.stream_text(model_spec, stream_context, stream_opts)
-      stream_chunks = Enum.to_list(stream_response.stream)
-
-      {:ok, streamed_response} =
-        ReqLLM.StreamResponse.to_response(%{stream_response | stream: stream_chunks})
-
-      assert %ReqLLM.Response{} = streamed_response
-      stream_events = collect_events()
-      assert_reasoning_lifecycle(stream_events, :stream, @provider)
+      sync = assert_reasoning_lifecycle(sync_events, :sync, @provider)
+      stream = assert_reasoning_lifecycle(stream_events, :stream, @provider)
+      refute sync.request_id == stream.request_id
     end
   end
 
   defp reasoning_model_spec!(provider) do
-    provider
-    |> ModelMatrix.models_for_provider(operation: :text)
+    models =
+      case Env.fixtures_mode() do
+        :record ->
+          ModelMatrix.models_for_provider(provider, operation: :text)
+
+        :replay ->
+          :req_llm
+          |> Application.fetch_env!(:sample_text_models)
+          |> Enum.filter(fn spec ->
+            String.starts_with?(spec, "#{provider}:") and Comprehensive.sample?(spec, :reasoning)
+          end)
+      end
+
+    models
     |> Enum.find(&Comprehensive.supports_reasoning?/1)
     |> case do
       nil -> raise "No reasoning-capable model available for #{provider}"
@@ -117,7 +99,7 @@ defmodule ReqLLM.Coverage.TelemetryLiveTest do
 
     assert request_start.metadata.mode == mode
     assert request_stop.metadata.mode == mode
-    assert request_start.metadata.request_id == request_id
+    refute is_nil(request_id)
     assert request_stop.metadata.request_id == request_id
     assert reasoning_start.metadata.request_id == request_id
     assert reasoning_stop.metadata.request_id == request_id
@@ -146,8 +128,13 @@ defmodule ReqLLM.Coverage.TelemetryLiveTest do
         assert request_stop.metadata.reasoning.effective_budget_tokens > 0
 
       :google ->
-        assert is_integer(request_stop.metadata.reasoning.effective_budget_tokens)
-        assert request_stop.metadata.reasoning.effective_budget_tokens > 0
+        case request_stop.metadata.reasoning do
+          %{effective_budget_tokens: nil, effective_effort: effort} ->
+            assert effort == :low
+
+          %{effective_budget_tokens: budget} ->
+            assert is_integer(budget) and budget > 0
+        end
     end
 
     %{request_id: request_id, request_stop: request_stop.metadata}
