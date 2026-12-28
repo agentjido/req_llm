@@ -1,0 +1,76 @@
+{
+  "captured_at": "2026-12-28T08:50:06.609037Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "telnyx:zai-org/GLM-5.3-Flash",
+  "provider": "telnyx",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "zai-org/GLM-5.3-Flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "age"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.telnyx.com/v2/ai/openai/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1613
+    ],
+    "raw": "{\"id\":\"chatcmpl-da101675-6d78-4293-958b-78d3be0e51d7\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"logprobs\":null,\"message\":{\"content\":null,\"refusal\":null,\"role\":\"assistant\",\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[{\"id\":\"call_761fd291-d131-4591-99c9-a2ea67e87cd8\",\"function\":{\"arguments\":\"{\\\"age\\\": 29, \\\"name\\\": \\\"Alex Chen\\\", \\\"occupation\\\": \\\"Software Engineer\\\"}\",\"name\":\"structured_output\"},\"type\":\"function\"}],\"reasoning_content\":\"The user wants me to generate a software engineer profile. I have access to a structured_output tool that takes a name, age, and occupation. Since this is a fictional profile generation request, I should create a plausible fictional software engineer profile.\\n\\nThe tool requires \\\"name\\\" and \\\"age\\\", with \\\"occupation\\\" being optional but I should include it since they want a software engineer profile.\\n\\nLet me generate a reasonable fictional profile:\\n- Name: Something common, like \\\"Alex Chen\\\" or \\\"Jordan Smith\\\"\\n- Age: Software engineers are typically 22-65, let's say around 28-35\\n- Occupation: \\\"Software Engineer\\\"\\n\\nI'll make one call to the structured_output tool.\"}}],\"created\":1798447806,\"model\":\"zai-org/GLM-5.3-Flash\",\"object\":\"chat.completion\",\"moderation\":null,\"service_tier\":\"default\",\"system_fingerprint\":null,\"usage\":{\"completion_tokens\":162,\"prompt_tokens\":222,\"total_tokens\":384,\"completion_tokens_details\":{\"accepted_prediction_tokens\":null,\"audio_tokens\":null,\"reasoning_tokens\":142,\"rejected_prediction_tokens\":null},\"prompt_tokens_details\":{\"audio_tokens\":null,\"cache_write_tokens\":null,\"cached_tokens\":0}}}",
+    "sha256": "c307123c255dad08754c8dc527b76b6cd7dbacb4cf5edc257fd7760be331795b",
+    "status": 200
+  },
+  "transport": "req"
+}

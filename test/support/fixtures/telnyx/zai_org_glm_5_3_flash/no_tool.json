@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-12-28T08:50:01.577590Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "telnyx:zai-org/GLM-5.3-Flash",
+  "provider": "telnyx",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Tell me a joke about cats",
+          "role": "user"
+        }
+      ],
+      "model": "zai-org/GLM-5.3-Flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.telnyx.com/v2/ai/openai/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1136
+    ],
+    "raw": "{\"id\":\"chatcmpl-aed4dcb3-a3e6-4d77-a651-159b6ab8b7cb\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"logprobs\":null,\"message\":{\"content\":\"Why don't cats play poker in the jungle?\\n\\nToo many cheetahs! 🐆\\n\\nHere's another one for good measure:\\n\\nWhat do you call a pile of kittens?\\nA *meow*-ntain!\",\"refusal\":null,\"role\":\"assistant\",\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[],\"reasoning_content\":\"The user is asking for a joke about cats. This is a simple request that doesn't require any tool calls - the only tool I have available is a weather function, which is completely irrelevant to this request. I should just answer directly with a cat joke.\"}}],\"created\":1798447800,\"model\":\"zai-org/GLM-5.3-Flash\",\"object\":\"chat.completion\",\"moderation\":null,\"service_tier\":\"default\",\"system_fingerprint\":null,\"usage\":{\"completion_tokens\":100,\"prompt_tokens\":167,\"total_tokens\":267,\"completion_tokens_details\":{\"accepted_prediction_tokens\":null,\"audio_tokens\":null,\"reasoning_tokens\":54,\"rejected_prediction_tokens\":null},\"prompt_tokens_details\":{\"audio_tokens\":null,\"cache_write_tokens\":null,\"cached_tokens\":0}}}",
+    "sha256": "3dc3847db30020f933436f7ac15d7251320c4d7b1d751b79b2b8af991480bcf8",
+    "status": 200
+  },
+  "transport": "req"
+}

@@ -1,0 +1,47 @@
+{
+  "captured_at": "2026-12-28T08:50:03.862821Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "telnyx:zai-org/GLM-5.3-Flash",
+  "provider": "telnyx",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        },
+        {
+          "content": "Hi",
+          "reasoning_content": "The user has asked me to respond with a single word 'Hi'. This is a simple instruction to follow. I should just respond with \"Hi\" as requested.",
+          "role": "assistant"
+        },
+        {
+          "content": "Hi again",
+          "role": "user"
+        }
+      ],
+      "model": "zai-org/GLM-5.3-Flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.telnyx.com/v2/ai/openai/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1124
+    ],
+    "raw": "{\"id\":\"chatcmpl-0f04eb5e-b28b-42c4-b9bb-3aa4dfcc1606\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"logprobs\":null,\"message\":{\"content\":\"Hello! Nice to see you again. How can I help you today?\",\"refusal\":null,\"role\":\"assistant\",\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[],\"reasoning_content\":\"The user just said \\\"Hi again\\\" after I responded with \\\"Hi\\\" as they requested. This is a simple, casual greeting. I should respond in a friendly, natural way. Since they're greeting me again, I can acknowledge that and perhaps ask how I can help them today. This doesn't need to be long - a brief, warm response is appropriate for a casual greeting.\"}}],\"created\":1798447803,\"model\":\"zai-org/GLM-5.3-Flash\",\"object\":\"chat.completion\",\"moderation\":null,\"service_tier\":\"default\",\"system_fingerprint\":null,\"usage\":{\"completion_tokens\":95,\"prompt_tokens\":60,\"total_tokens\":155,\"completion_tokens_details\":{\"accepted_prediction_tokens\":null,\"audio_tokens\":null,\"reasoning_tokens\":78,\"rejected_prediction_tokens\":null},\"prompt_tokens_details\":{\"audio_tokens\":null,\"cache_write_tokens\":null,\"cached_tokens\":0}}}",
+    "sha256": "2524c1e81d1cea9b0dda98e10fb7d53d3bed2d5958d834db60f34a21855709ba",
+    "status": 200
+  },
+  "transport": "req"
+}
