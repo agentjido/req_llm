@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-28T08:49:59.966347Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "telnyx:zai-org/GLM-5.3-Flash",
+  "provider": "telnyx",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "zai-org/GLM-5.3-Flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.telnyx.com/v2/ai/openai/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2253
+    ],
+    "raw": "{\"id\":\"chatcmpl-d658201d-60f5-4b8a-b698-1e2dbeb8bfe0\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"logprobs\":null,\"message\":{\"content\":\"Hello! 👋  \\n\\nI'm your AI assistant, ready to help with questions, tasks, or creative ideas. Whether you need information, brainstorming, or just casual conversation, I'm here to assist. What would you like to explore today?\",\"refusal\":null,\"role\":\"assistant\",\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[],\"reasoning_content\":\"The user has just sent \\\"Hello world!\\\" - a classic greeting, likely testing the system or starting a conversation. Given the empty conversation history and no prior context, I should respond in a way that's welcoming and open-ended to encourage them to specify their needs.\\n\\nAnalyzing the key elements:\\n- Subject: A simple greeting with no additional details\\n- Need: Probably initiating interaction or checking functionality\\n- Tone: Neutral and casual\\n\\nChallenge: No specifics to work with, so the response must be generic yet inviting. The core focus should be on making the user feel comfortable sharing their thoughts. Since it's a broad opening, a friendly approach with an open question is essential to prompt further engagement.\\n\\nLooking at the pattern:\\n- The greeting is standard, so a warm acknowledgment is fitting\\n- An open-ended question will encourage them to define their purpose\\n- Avoid assuming any hidden meaning; keep it straightforward\\n\\nResponse plan:\\n1. Express appreciation for the greeting to build rapport\\n2. Use an open question to invite detailed input\\n3. Maintain a helpful and approachable tone\\n4 - Ensure the response is flexible to accommodate any follow-up\\n\\nMost importantly, the phrasing should be natural and conversational to encourage ongoing dialogue.\"}}],\"created\":1798447798,\"model\":\"zai-org/GLM-5.3-Flash\",\"object\":\"chat.completion\",\"moderation\":null,\"service_tier\":\"default\",\"system_fingerprint\":null,\"usage\":{\"completion_tokens\":299,\"prompt_tokens\":15,\"total_tokens\":314,\"completion_tokens_details\":{\"accepted_prediction_tokens\":null,\"audio_tokens\":null,\"reasoning_tokens\":249,\"rejected_prediction_tokens\":null},\"prompt_tokens_details\":{\"audio_tokens\":null,\"cache_write_tokens\":null,\"cached_tokens\":0}}}",
+    "sha256": "113731978f67fb81db58452382d50be808e0f361c722a2b18df62917048f8f12",
+    "status": 200
+  },
+  "transport": "req"
+}

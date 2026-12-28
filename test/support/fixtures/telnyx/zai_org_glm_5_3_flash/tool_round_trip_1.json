@@ -1,0 +1,69 @@
+{
+  "captured_at": "2026-12-28T08:50:05.185375Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "telnyx:zai-org/GLM-5.3-Flash",
+  "provider": "telnyx",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.",
+          "role": "user"
+        }
+      ],
+      "model": "zai-org/GLM-5.3-Flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "add"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Add two integers",
+            "name": "add",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.telnyx.com/v2/ai/openai/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      988
+    ],
+    "raw": "{\"id\":\"chatcmpl-45c23e52-9d6e-4a45-ae99-a9e30efbdfc9\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"logprobs\":null,\"message\":{\"content\":null,\"refusal\":null,\"role\":\"assistant\",\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[{\"id\":\"call_b17f4ab6-86d7-42c7-9a6b-aea6caab8b45\",\"function\":{\"arguments\":\"{\\\"a\\\": 2, \\\"b\\\": 3}\",\"name\":\"add\"},\"type\":\"function\"}],\"reasoning_content\":\"The user wants me to use the add tool to compute 2 + 3, then respond with 'sum=<value>'. Let me call the add tool with a=2 and b=3.\"}}],\"created\":1798447804,\"model\":\"zai-org/GLM-5.3-Flash\",\"object\":\"chat.completion\",\"moderation\":null,\"service_tier\":\"default\",\"system_fingerprint\":null,\"usage\":{\"completion_tokens\":54,\"prompt_tokens\":193,\"total_tokens\":247,\"completion_tokens_details\":{\"accepted_prediction_tokens\":null,\"audio_tokens\":null,\"reasoning_tokens\":40,\"rejected_prediction_tokens\":null},\"prompt_tokens_details\":{\"audio_tokens\":null,\"cache_write_tokens\":null,\"cached_tokens\":64}}}",
+    "sha256": "2443a5064d5a0f94dd0bfb294f95a899c460271cb89da579d2800ebcb2149612",
+    "status": 200
+  },
+  "transport": "req"
+}

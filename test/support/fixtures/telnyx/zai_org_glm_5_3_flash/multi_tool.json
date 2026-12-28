@@ -1,0 +1,94 @@
+{
+  "captured_at": "2026-12-28T08:50:00.686823Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "telnyx:zai-org/GLM-5.3-Flash",
+  "provider": "telnyx",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "What's the weather like in Paris, France?",
+          "role": "user"
+        }
+      ],
+      "model": "zai-org/GLM-5.3-Flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                },
+                "unit": {
+                  "enum": [
+                    "celsius",
+                    "fahrenheit"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Tell a funny joke",
+            "name": "tell_joke",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "topic": {
+                  "description": "Topic for the joke",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Get the current time",
+            "name": "get_time",
+            "parameters": {
+              "properties": {},
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.telnyx.com/v2/ai/openai/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1292
+    ],
+    "raw": "{\"id\":\"chatcmpl-f023d742-00cf-470d-8c01-0110faa4d269\",\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"logprobs\":null,\"message\":{\"content\":null,\"refusal\":null,\"role\":\"assistant\",\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[{\"id\":\"call_c0544c86-3738-4c96-98cd-c04701575f24\",\"function\":{\"arguments\":\"{\\\"location\\\":\\\"Paris, France\\\",\\\"unit\\\":\\\"celsius\\\"}\",\"name\":\"get_weather\"},\"type\":\"function\"}],\"reasoning_content\":\"The user is asking about the weather in Paris, France. I should use the get_weather function with the location \\\"Paris, France\\\". The unit wasn't specified, so I could use the default or pick one. Since Paris uses Celsius, I'll use celsius. Actually, the unit parameter is optional (not in required), so I could just call with location. Let me call with celsius since that's standard in France.\"}}],\"created\":1798447800,\"model\":\"zai-org/GLM-5.3-Flash\",\"object\":\"chat.completion\",\"moderation\":null,\"service_tier\":\"default\",\"system_fingerprint\":null,\"usage\":{\"completion_tokens\":108,\"prompt_tokens\":274,\"total_tokens\":382,\"completion_tokens_details\":{\"accepted_prediction_tokens\":null,\"audio_tokens\":null,\"reasoning_tokens\":89,\"rejected_prediction_tokens\":null},\"prompt_tokens_details\":{\"audio_tokens\":null,\"cache_write_tokens\":null,\"cached_tokens\":0}}}",
+    "sha256": "6c87245d6674fd07ebdca34741ffcdd0b187cb9894fd2c02036b9e5c334213eb",
+    "status": 200
+  },
+  "transport": "req"
+}

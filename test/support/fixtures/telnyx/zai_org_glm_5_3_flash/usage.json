@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-28T08:50:02.245225Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "telnyx:zai-org/GLM-5.3-Flash",
+  "provider": "telnyx",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Hi there!",
+          "role": "user"
+        }
+      ],
+      "model": "zai-org/GLM-5.3-Flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.telnyx.com/v2/ai/openai/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1351
+    ],
+    "raw": "{\"id\":\"chatcmpl-8e2b2f31-4d91-4324-9171-3572af0a40f1\",\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"logprobs\":null,\"message\":{\"content\":\"Hi! How can I help you today?\",\"refusal\":null,\"role\":\"assistant\",\"annotations\":null,\"audio\":null,\"function_call\":null,\"tool_calls\":[],\"reasoning_content\":\"The user said \\\"Hi there!\\\" - a simple greeting. This is a casual, friendly opening to a conversation. There's no task or question yet, just a greeting.\\n\\nThe appropriate response is warm, brief, and inviting. I should greet them back and perhaps ask how I can help. I shouldn't overthink this or write a long response - a simple greeting deserves a simple, friendly response.\\n\\nFormat considerations: This should be short and conversational. No headers, no bullet points, no markdown formatting needed. Just a friendly sentence or two. Matching the casual tone of the user's greeting is appropriate.\"}}],\"created\":1798447801,\"model\":\"zai-org/GLM-5.3-Flash\",\"object\":\"chat.completion\",\"moderation\":null,\"service_tier\":\"default\",\"system_fingerprint\":null,\"usage\":{\"completion_tokens\":134,\"prompt_tokens\":15,\"total_tokens\":149,\"completion_tokens_details\":{\"accepted_prediction_tokens\":null,\"audio_tokens\":null,\"reasoning_tokens\":125,\"rejected_prediction_tokens\":null},\"prompt_tokens_details\":{\"audio_tokens\":null,\"cache_write_tokens\":null,\"cached_tokens\":0}}}",
+    "sha256": "49ef8f61152808a444f1c718bbd0bb28e4e3d1e84d2c9445a5f59cd51ffe5840",
+    "status": 200
+  },
+  "transport": "req"
+}

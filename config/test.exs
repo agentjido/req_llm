@@ -323,6 +323,29 @@ config :llm_db,
         }
       }
     ],
+    telnyx: [
+      name: "Telnyx",
+      base_url: "https://api.telnyx.com/v2/ai/openai",
+      env: ["TELNYX_API_KEY"],
+      models: %{
+        "zai-org/GLM-5.3-Flash" => %{
+          name: "GLM-5.3-Flash",
+          family: "glm",
+          capabilities: %{
+            chat: true,
+            reasoning: %{enabled: true},
+            streaming: %{text: true, tool_calls: true},
+            tools: %{enabled: true}
+          },
+          limits: %{context: 1_048_576}
+        },
+        "thenlper/gte-large" => %{
+          name: "GTE Large",
+          family: "embed",
+          capabilities: %{chat: false, embeddings: true}
+        }
+      }
+    ],
     loopling: [
       name: "loopling",
       base_url: "https://loopling.ai/v1",
