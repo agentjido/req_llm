@@ -218,7 +218,7 @@ Defines callable functions (aka "tools" or "function calling") with validation.
 **Typical fields**:
 - `name`: string
 - `description`: string
-- `parameter_schema`: `NimbleOptions`-based schema for argument validation
+- `parameter_schema`: a `NimbleOptions` keyword list or a raw JSON Schema map
 - `callback`: function or MFA tuple to execute the tool
 
 **Example**:
@@ -242,6 +242,45 @@ Defines callable functions (aka "tools" or "function calling") with validation.
   `%{ok: false, error: ...}`. Message metadata can preserve the original native
   output for adapters and local consumers, but it should not be the only source
   of meaning for follow-up model turns.
+
+### Check tool arguments against a raw JSON Schema
+
+By default, a tool with a raw JSON Schema accepts any argument map locally.
+For a tool loaded at runtime, set `validate_json_schema: true` when you create
+the tool. This option is independent of `strict` and leaves the provider
+schema unchanged.
+
+```elixir
+tool = ReqLLM.tool(
+  name: "lookup",
+  description: "Look up a record",
+  parameter_schema: %{
+    "type" => "object",
+    "properties" => %{"id" => %{"type" => "string"}},
+    "required" => ["id"],
+    "additionalProperties" => false
+  },
+  validate_json_schema: true,
+  callback: fn %{"id" => id} -> {:ok, id} end
+)
+
+{:error, %ReqLLM.Error.Validation.Error{tag: :parameter_validation}} =
+  ReqLLM.Tool.validate_input(tool, %{"id" => 42})
+
+{:ok, "abc"} = ReqLLM.Tool.execute(tool, %{"id" => "abc"})
+```
+
+`validate_input/2` checks the arguments without calling the tool. `execute/2`
+runs the same check and calls the tool only on success. Both APIs preserve
+string keys. If the host uses its own tool runtime, pass it only the arguments
+from a successful check.
+
+Use a trusted draft 2020-12 schema with string keys. ReqLLM checks the schema
+at construction and builds a local JSV validator. It supports nested objects,
+arrays, local references and constraints such as `enum` and `minimum`. A schema
+error or unresolved reference stops construction. The host must enforce
+`format`, custom keywords and application rules itself. See `ReqLLM.Tool` for
+the limits of local validation.
 
 ### Tool calls and provider-executed builtins
 
@@ -394,7 +433,7 @@ ReqLLM.StreamResponse.tokens(sr)
 ReqLLM provides validation utilities so you can fail early and clearly:
 - `ReqLLM.Context.validate/1`
 - `ReqLLM.StreamChunk.validate/1`
-- Tool argument validation via `NimbleOptions` schemas
+- Tool argument validation via `NimbleOptions` or opt-in JSON Schema validation
 
 **Example**:
 ```elixir

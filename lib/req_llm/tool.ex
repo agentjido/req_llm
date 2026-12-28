@@ -39,8 +39,26 @@ defmodule ReqLLM.Tool do
 
   Set `"additionalProperties" => false` explicitly in a raw schema if extra
   arguments must be excluded. Keyword schemas already include this setting.
-  Raw JSON Schema maps do not compile a local input validator; validate model
-  arguments in the application when needed.
+
+  ### Local validation of raw JSON Schema
+
+  By default, a raw schema describes the tool to the provider and both
+  `validate_input/2` and `execute/2` accept any argument map. Set
+  `validate_json_schema: true` when creating the tool to check arguments
+  locally before execution. This option is independent of provider `strict`
+  mode. It does not change the schema sent to the provider.
+
+  Use a JSON Schema draft 2020-12 map and decoded JSON arguments with string
+  keys. JSV checks constraints such as `required`, `type`, `additionalProperties`,
+  nested properties, array items, and local references. Schema validation
+  and reference resolution errors prevent tool construction. On success the
+  callback receives the original input, without key conversion or defaults.
+
+  Use trusted schemas. ReqLLM rejects JSV module references and `x-jsv-cast`
+  directives. It does not fetch remote schemas. JSV can ignore unknown
+  keywords and ReqLLM disables `format` checks. The host must check unsupported
+  constraints and business rules before execution. With local validation off,
+  the host must validate raw arguments itself.
 
   ## Callback Formats
 
@@ -101,6 +119,7 @@ defmodule ReqLLM.Tool do
           name: String.t(),
           description: String.t(),
           parameter_schema: keyword() | map(),
+          validate_json_schema: boolean(),
           callback: callback(),
           strict: boolean(),
           provider_options: keyword() | map()
@@ -122,6 +141,11 @@ defmodule ReqLLM.Tool do
                    type: :any,
                    default: [],
                    doc: "Parameter schema as keyword list (NimbleOptions) or map (JSON Schema)"
+                 ],
+                 validate_json_schema: [
+                   type: :boolean,
+                   default: false,
+                   doc: "Validate raw JSON Schema arguments locally before execution"
                  ],
                  callback: [
                    type: :any,
@@ -155,6 +179,7 @@ defmodule ReqLLM.Tool do
     * `:name` - Tool name (required, must be valid identifier)
     * `:description` - Tool description for AI model (required)
     * `:parameter_schema` - Parameter schema as NimbleOptions keyword list or JSON Schema map (optional)
+    * `:validate_json_schema` - Enable local validation for a raw JSON Schema map (default: `false`)
     * `:callback` - Callback function or MFA tuple (required)
 
   ## Examples
@@ -169,7 +194,7 @@ defmodule ReqLLM.Tool do
         callback: {WeatherService, :get_weather}
       )
 
-      # Using raw JSON Schema map
+      # Using a raw JSON Schema map with local validation
       {:ok, tool} = ReqLLM.Tool.new(
         name: "get_weather",
         description: "Get current weather",
@@ -180,6 +205,7 @@ defmodule ReqLLM.Tool do
           },
           "required" => ["location"]
         },
+        validate_json_schema: true,
         callback: {WeatherService, :get_weather}
       )
 
@@ -203,7 +229,11 @@ defmodule ReqLLM.Tool do
          :ok <- validate_name(validated_opts[:name]),
          :ok <- validate_parameter_schema(validated_opts[:parameter_schema]),
          :ok <- validate_callback(validated_opts[:callback]),
-         {:ok, compiled_schema} <- compile_parameter_schema(validated_opts[:parameter_schema]) do
+         {:ok, compiled_schema} <-
+           compile_parameter_schema(
+             validated_opts[:parameter_schema],
+             validated_opts[:validate_json_schema]
+           ) do
       tool = %__MODULE__{
         name: validated_opts[:name],
         description: validated_opts[:description],
@@ -272,7 +302,7 @@ defmodule ReqLLM.Tool do
   @doc """
   Executes a tool with the given input parameters.
 
-  Validates input parameters against the tool's schema and calls the callback function.
+  Calls the callback only after `validate_input/2` succeeds.
   The callback is expected to return `{:ok, result}` or `{:error, reason}`.
   Tool results can be plain text, structured data, content parts, or a `ReqLLM.ToolResult`.
 
@@ -306,39 +336,19 @@ defmodule ReqLLM.Tool do
 
   Returns the normalized, validated input on success. Invalid input returns the
   same error shape as `execute/2` and never invokes the callback.
+  For a raw JSON Schema map, validation requires `validate_json_schema: true`
+  at construction. In either mode, successful input retains its string keys.
   """
   @spec validate_input(t(), term()) :: {:ok, map()} | {:error, term()}
   def validate_input(%__MODULE__{compiled: nil}, input) when is_map(input), do: {:ok, input}
 
-  def validate_input(
-        %__MODULE__{compiled: schema, parameter_schema: parameter_schema},
-        input
-      )
-      when is_map(input) do
-    normalized_input = normalize_input_keys(input, parameter_schema)
-
-    try do
-      case NimbleOptions.validate(normalized_input, schema) do
-        {:ok, validated_input} ->
-          {:ok, validated_input}
-
-        {:error, error} ->
-          {:error,
-           ReqLLM.Error.Validation.Error.exception(
-             tag: :parameter_validation,
-             reason: Exception.message(error),
-             context: [input: input]
-           )}
-      end
-    rescue
-      error ->
-        {:error,
-         ReqLLM.Error.Validation.Error.exception(
-           tag: :parameter_validation,
-           reason: Exception.message(error),
-           context: [input: input]
-         )}
+  def validate_input(%__MODULE__{} = tool, input) when is_map(input) do
+    case validate_parameters(tool, input) do
+      {:ok, validated_input} -> {:ok, validated_input}
+      {:error, error} -> parameter_error(input, error)
     end
+  rescue
+    error -> parameter_error(input, error)
   end
 
   def validate_input(%__MODULE__{}, input) do
@@ -514,14 +524,79 @@ defmodule ReqLLM.Tool do
 
   defp normalize_provider_option_value(_), do: %{}
 
-  defp compile_parameter_schema([]), do: {:ok, nil}
+  defp validate_parameters(%{compiled: %JSV.Root{} = root}, input) do
+    check_json!(input, :input)
 
-  defp compile_parameter_schema(parameter_schema) do
+    with {:ok, _} <- JSV.validate(input, root, cast: false) do
+      {:ok, input}
+    end
+  end
+
+  defp validate_parameters(%{compiled: schema, parameter_schema: params}, input) do
+    NimbleOptions.validate(normalize_input_keys(input, params), schema)
+  end
+
+  defp parameter_error(input, error) do
+    {:error,
+     ReqLLM.Error.Validation.Error.exception(
+       tag: :parameter_validation,
+       reason: Exception.message(error),
+       context: [input: input]
+     )}
+  end
+
+  @meta_schema %{"$ref" => "https://json-schema.org/draft/2020-12/schema"}
+
+  defp compile_parameter_schema(schema, true) when is_map(schema) and not is_struct(schema) do
+    check_json!(schema, :schema)
+    meta = JSV.build!(@meta_schema, atoms: false)
+    JSV.validate!(schema, meta, cast: false)
+    {:ok, JSV.build!(schema, atoms: false, formats: false)}
+  rescue
+    error ->
+      {:error,
+       ReqLLM.Error.Validation.Error.exception(
+         tag: :invalid_json_schema,
+         reason: Exception.message(error),
+         context: [schema: schema]
+       )}
+  end
+
+  defp compile_parameter_schema(_schema, true),
+    do: {:error, "validate_json_schema requires a raw JSON Schema map"}
+
+  defp compile_parameter_schema([], false), do: {:ok, nil}
+
+  defp compile_parameter_schema(parameter_schema, false) do
     with {:ok, compiled_result} <- ReqLLM.Schema.compile(parameter_schema) do
-      # Return just the compiled NimbleOptions schema (or nil for maps)
       {:ok, compiled_result.compiled}
     end
   end
+
+  defp check_json!(value, kind) when is_map(value) and not is_struct(value) do
+    Enum.each(value, fn
+      {key, _} when not is_binary(key) ->
+        raise ArgumentError, "JSON object keys must be strings"
+
+      {"x-jsv-cast", _} when kind == :schema ->
+        raise ArgumentError, "JSV casts are not supported in tool schemas"
+
+      {key, "jsv:" <> _}
+      when kind == :schema and key in ["$ref", "$dynamicRef", "$schema", "$id"] ->
+        raise ArgumentError, "JSV module references are not supported in tool schemas"
+
+      {_, child} ->
+        check_json!(child, kind)
+    end)
+  end
+
+  defp check_json!(value, kind) when is_list(value), do: Enum.each(value, &check_json!(&1, kind))
+
+  defp check_json!(value, _)
+       when is_binary(value) or is_number(value) or is_boolean(value) or is_nil(value),
+       do: :ok
+
+  defp check_json!(_, _), do: raise(ArgumentError, "Expected a JSON value")
 
   defp normalize_input_keys(input, parameter_schema)
        when is_map(input) and is_list(parameter_schema) do

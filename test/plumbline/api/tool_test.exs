@@ -35,6 +35,7 @@ defmodule Plumbline.Api.ToolTest do
             name: String.t(),
             description: String.t(),
             parameter_schema: keyword() | map(),
+            validate_json_schema: boolean(),
             callback: callback(),
             strict: boolean(),
             provider_options: keyword() | map()

@@ -1238,7 +1238,9 @@ defmodule ReqLLM do
 
     * `:name` - Tool name (required, must be valid identifier)
     * `:description` - Tool description for AI model (required)
-    * `:parameter_schema` - Parameter schema as NimbleOptions keyword list (optional)
+    * `:parameter_schema` - NimbleOptions keyword list or raw JSON Schema map (optional)
+    * `:validate_json_schema` - Check raw JSON Schema arguments locally before execution
+      (default: `false`). See `ReqLLM.Tool` for supported constraints.
     * `:callback` - Callback function or MFA tuple (required)
 
   ## Examples
