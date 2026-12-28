@@ -1,0 +1,56 @@
+{
+  "captured_at": "2026-12-28T03:38:39.650483Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "atmorouter:zai/glm-5.4",
+  "provider": "atmorouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "You are a helpful, creative assistant.",
+          "role": "system"
+        },
+        {
+          "content": "Say hello in one short, imaginative sentence.",
+          "role": "user"
+        }
+      ],
+      "model": "zai/glm-5.4",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.9,
+      "top_p": 0.8
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://atmorouter.dev/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      190,
+      194,
+      386,
+      385,
+      390,
+      190,
+      386,
+      387,
+      580,
+      390,
+      190,
+      629
+    ],
+    "raw": "data: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"A\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" tiny\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" comet\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" w\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"inks\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" as\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" it\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" whispers\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\",\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" \\\"\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"!\\\"\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" while\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" z\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"ipping\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" past\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" your\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\" window\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\".\"}}]}\n\ndata: {\"id\":\"202612281138377dcdf12a64834c4f\",\"created\":1798429117,\"object\":\"chat.completion.chunk\",\"model\":\"zai/glm-5.4\",\"choices\":[{\"index\":0,\"finish_reason\":\"stop\",\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}],\"usage\":{\"prompt_tokens\":30,\"completion_tokens\":21,\"total_tokens\":51,\"prompt_tokens_details\":{\"cached_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":20}}}\n\ndata: {\"choices\":[],\"object\":\"chat.completion.chunk\",\"usage\":{\"completion_tokens\":21,\"completion_tokens_details\":{\"reasoning_tokens\":20},\"cost\":0.000039,\"prompt_tokens\":30,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":51}}\n\ndata: [DONE]\n\n",
+    "sha256": "4c85052bdbb2a4d5de87d13e43d5f903477488b20f7e452a1ac28a0e5e09e11e",
+    "status": 200
+  },
+  "transport": "finch"
+}

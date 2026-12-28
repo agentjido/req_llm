@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-28T03:38:13.015095Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "atmorouter:zai/glm-5.4",
+  "provider": "atmorouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Hi there!",
+          "role": "user"
+        }
+      ],
+      "model": "zai/glm-5.4",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://atmorouter.dev/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      534
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hi! How are you doing today? Is there anything I can help you with?\",\"reasoning_content\":\"Simple greeting. Respond warmly, briefly, invite conversation.\",\"role\":\"assistant\"}}],\"created\":1798429092,\"id\":\"20261228113810c6da39b7394848d3\",\"model\":\"zai/glm-5.4\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":30,\"completion_tokens_details\":{\"reasoning_tokens\":11},\"cost\":0.000045,\"prompt_tokens\":15,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":45}}",
+    "sha256": "dbdc38df526305fef9e9684b7b8920e3c621446043b84f1edcf69151bae80d95",
+    "status": 200
+  },
+  "transport": "req"
+}

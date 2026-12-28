@@ -10,6 +10,14 @@ config :llm_db,
     azure: [models: %{"gpt-image-1" => %{}}],
     elevenlabs: [models: %{"scribe_v2" => %{}}],
     minimax: [models: Map.new(video_ids, &{&1, %{}})],
+    atmorouter: [
+      name: "AtmoRouter",
+      base_url: "https://atmorouter.dev/v1",
+      env: ["ATMOROUTER_API_KEY"],
+      models: %{
+        "zai/glm-5.4" => %{capabilities: %{chat: true, tools: %{enabled: true}}}
+      }
+    ],
     # The labels recording uses this retired offer's original output limit.
     google_vertex: [models: %{"gemini-2.5-flash" => %{limits: %{output: 65_536}}}],
     anthropic: [

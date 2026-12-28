@@ -1,0 +1,46 @@
+{
+  "captured_at": "2026-12-28T03:38:33.439367Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "atmorouter:zai/glm-5.4",
+  "provider": "atmorouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        },
+        {
+          "content": "Hi",
+          "role": "assistant"
+        },
+        {
+          "content": "Hi again",
+          "role": "user"
+        }
+      ],
+      "model": "zai/glm-5.4",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://atmorouter.dev/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      530
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hi there! How can I help you today?\",\"reasoning_content\":\"The user is just greeting me casually. I should respond in a friendly, conversational way.\",\"role\":\"assistant\"}}],\"created\":1798429113,\"id\":\"202612281138316cbb1d5f43be48d2\",\"model\":\"zai/glm-5.4\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":31,\"completion_tokens_details\":{\"reasoning_tokens\":19},\"cost\":0.000051,\"prompt_tokens\":27,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":58}}",
+    "sha256": "5c4411a909f618fabab44e6bb20670ff8643263afa730c9c8e5718a3589d0b87",
+    "status": 200
+  },
+  "transport": "req"
+}

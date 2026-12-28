@@ -1,0 +1,58 @@
+{
+  "captured_at": "2026-12-28T03:38:22.812443Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "atmorouter:zai/glm-5.4",
+  "provider": "atmorouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.",
+          "role": "user"
+        },
+        {
+          "content": "",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{\"a\":2,\"b\":3}",
+                "name": "add"
+              },
+              "id": "call_-6952204428925468411",
+              "type": "function"
+            }
+          ]
+        },
+        {
+          "content": "5",
+          "name": "add",
+          "role": "tool",
+          "tool_call_id": "call_-6952204428925468411"
+        }
+      ],
+      "model": "zai/glm-5.4",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://atmorouter.dev/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      385
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"sum=5\",\"role\":\"assistant\"}}],\"created\":1798429102,\"id\":\"2026122811382105d5411e09d44c11\",\"model\":\"zai/glm-5.4\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":5,\"completion_tokens_details\":{\"reasoning_tokens\":0},\"cost\":0.000031,\"prompt_tokens\":59,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":64}}",
+    "sha256": "801c81f6270775f58bba916edff1a92d1f6fbd39ac2206486dbc5ff7780f6013",
+    "status": 200
+  },
+  "transport": "req"
+}

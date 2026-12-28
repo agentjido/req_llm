@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-28T03:38:30.974788Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "atmorouter:zai/glm-5.4",
+  "provider": "atmorouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        }
+      ],
+      "model": "zai/glm-5.4",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://atmorouter.dev/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      382
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hi\",\"role\":\"assistant\"}}],\"created\":1798429110,\"id\":\"20261228113828aee88fa152634728\",\"model\":\"zai/glm-5.4\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":3,\"completion_tokens_details\":{\"reasoning_tokens\":0},\"cost\":0.000025,\"prompt_tokens\":20,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":23}}",
+    "sha256": "6e27864f6c48b103097b8827cb0213640bfda301e04f2215e5d23b6ed9001726",
+    "status": 200
+  },
+  "transport": "req"
+}
