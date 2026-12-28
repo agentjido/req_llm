@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-12-28T03:38:27.863206Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "atmorouter:zai/glm-5.4",
+  "provider": "atmorouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Tell me a joke about cats",
+          "role": "user"
+        }
+      ],
+      "model": "zai/glm-5.4",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://atmorouter.dev/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      604
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Why did the cat sit on the computer?\\n\\nBecause it wanted to keep an eye on the mouse! 🐱🖱️\\n\\nWant another one? I've got a whole litter of them.\",\"reasoning_content\":\"The user asks for a cat joke. No tool needed.\",\"role\":\"assistant\"}}],\"created\":1798429107,\"id\":\"20261228113823b59f3f38a95a4f64\",\"model\":\"zai/glm-5.4\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":53,\"completion_tokens_details\":{\"reasoning_tokens\":12},\"cost\":0.000136,\"prompt_tokens\":167,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":220}}",
+    "sha256": "3477a1d343b1a2308232b44b6781c1e388a88b84904063569053dd27b61a475a",
+    "status": 200
+  },
+  "transport": "req"
+}

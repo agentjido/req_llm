@@ -65,6 +65,7 @@ defmodule ReqLLM.MixProject do
           "guides/adding_a_provider.md",
           "guides/provider-extension-decision.md",
           "guides/anthropic.md",
+          "guides/atmorouter.md",
           "guides/openai.md",
           "guides/google.md",
           "guides/azure.md",
@@ -134,6 +135,7 @@ defmodule ReqLLM.MixProject do
           ],
           Providers: [
             "guides/anthropic.md",
+            "guides/atmorouter.md",
             "guides/openai.md",
             "guides/google.md",
             "guides/azure.md",
