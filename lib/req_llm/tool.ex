@@ -545,13 +545,12 @@ defmodule ReqLLM.Tool do
      )}
   end
 
-  @meta_schema JSV.build!(%{"$ref" => "https://json-schema.org/draft/2020-12/schema"},
-                 atoms: false
-               )
+  @meta_schema %{"$ref" => "https://json-schema.org/draft/2020-12/schema"}
 
   defp compile_parameter_schema(schema, true) when is_map(schema) and not is_struct(schema) do
     check_json!(schema, :schema)
-    JSV.validate!(schema, @meta_schema, cast: false)
+    meta = JSV.build!(@meta_schema, atoms: false)
+    JSV.validate!(schema, meta, cast: false)
     {:ok, JSV.build!(schema, atoms: false, formats: false)}
   rescue
     error ->
