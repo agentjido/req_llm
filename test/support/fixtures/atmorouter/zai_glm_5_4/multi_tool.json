@@ -1,0 +1,94 @@
+{
+  "captured_at": "2026-12-28T03:38:15.282232Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "atmorouter:zai/glm-5.4",
+  "provider": "atmorouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "What's the weather like in Paris, France?",
+          "role": "user"
+        }
+      ],
+      "model": "zai/glm-5.4",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                },
+                "unit": {
+                  "enum": [
+                    "celsius",
+                    "fahrenheit"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Tell a funny joke",
+            "name": "tell_joke",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "topic": {
+                  "description": "Topic for the joke",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Get the current time",
+            "name": "get_time",
+            "parameters": {
+              "properties": {},
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://atmorouter.dev/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      548
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"content\":\"\",\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"arguments\":\"{\\\"location\\\":\\\"Paris, France\\\"}\",\"name\":\"get_weather\"},\"id\":\"call_-6950173734028173744\",\"index\":0,\"type\":\"function\"}]}}],\"created\":1798429095,\"id\":\"202612281138131cab1d60dddb4d4a\",\"model\":\"zai/glm-5.4\",\"object\":\"chat.completion\",\"usage\":{\"completion_tokens\":14,\"completion_tokens_details\":{\"reasoning_tokens\":13},\"cost\":0.00013,\"prompt_tokens\":274,\"prompt_tokens_details\":{\"cached_tokens\":0},\"total_tokens\":288}}",
+    "sha256": "ffcdddec4f74e6b2ad0f741bae3dc9a0de39931f0f947e37723abecd02d58081",
+    "status": 200
+  },
+  "transport": "req"
+}
