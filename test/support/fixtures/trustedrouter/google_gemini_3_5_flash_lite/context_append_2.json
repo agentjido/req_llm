@@ -1,0 +1,46 @@
+{
+  "captured_at": "2026-12-28T13:05:01.138469Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:google/gemini-3.5-flash-lite",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        },
+        {
+          "content": "Hi",
+          "role": "assistant"
+        },
+        {
+          "content": "Hi again",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-3.5-flash-lite",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1906
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hello! How can I help you today?\",\"role\":\"assistant\"}}],\"created\":1798463090,\"id\":\"chatcmpl-b187f1c8e560b7540f472fbf3dce1403\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"trusted_router_settlement\":{\"v\":1,\"settlement_id\":\"gwa-4db58b24ba4d42d6b38df67a712026eb.settle\",\"settlement_status\":\"pending\",\"cost_microdollars\":27,\"status_url\":\"/v1/settlements/gwa-4db58b24ba4d42d6b38df67a712026eb.settle\",\"poll_after_ms\":1000},\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"upstream_attempt_count\":2}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":9,\"cost_microdollars\":27,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-vertex#inference-locations\"},\"prompt_tokens\":11,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":27,\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"output_tokens\":9,\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"total_cost_microdollars\":27,\"uncached_input_tokens\":11,\"upstream_attempt_count\":2},\"total_cost_microdollars\":27,\"total_tokens\":20,\"uncached_input_tokens\":11,\"usage_estimated\":false}}",
+    "sha256": "c07e16ccbc82caf48d9ab8197e818a93194ab17d2d8aea69f7163499281ffd8d",
+    "status": 200
+  },
+  "transport": "req"
+}

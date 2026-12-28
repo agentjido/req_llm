@@ -1,0 +1,47 @@
+{
+  "captured_at": "2026-12-28T13:04:56.807693Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:deepseek/deepseek-v4-flash",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        },
+        {
+          "content": "Hi",
+          "reasoning_content": "We are asked to respond with a single word 'Hi'. So the response should be exactly that.",
+          "role": "assistant"
+        },
+        {
+          "content": "Hi again",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2317
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hi\",\"reasoning\":\"We need to respond with a single word 'Hi' as per the initial instruction. The user said \\\"Hi again\\\" but the instruction is to respond with a single word 'Hi'. So just output 'Hi'.\",\"reasoning_content\":\"We need to respond with a single word 'Hi' as per the initial instruction. The user said \\\"Hi again\\\" but the instruction is to respond with a single word 'Hi'. So just output 'Hi'.\",\"role\":\"assistant\"}}],\"created\":1798463086,\"id\":\"chatcmpl-3115815c708d8090e175d9cd56550304\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion\",\"trusted_router_settlement\":{\"v\":1,\"settlement_id\":\"gwa-1d20585eeb2949cdb02d8b1896d3b8b1.settle\",\"settlement_status\":\"pending\",\"cost_microdollars\":17,\"status_url\":\"/v1/settlements/gwa-1d20585eeb2949cdb02d8b1896d3b8b1.settle\",\"poll_after_ms\":1000},\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"upstream_attempt_count\":1}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":46,\"completion_tokens_details\":{\"reasoning_tokens\":43},\"cost_microdollars\":17,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/parasail#inference-locations\"},\"prompt_tokens\":19,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":17,\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"gateway_region\":\"us-east4\",\"output_tokens\":46,\"reasoning_tokens\":43,\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"total_cost_microdollars\":17,\"uncached_input_tokens\":19,\"upstream_attempt_count\":1},\"total_cost_microdollars\":17,\"total_tokens\":65,\"uncached_input_tokens\":19,\"usage_estimated\":false}}",
+    "sha256": "c5afc0ce043cc2485f2b0d3adecc5f3fdb2b30c0da2be03e3f1d6c183b40dad7",
+    "status": 200
+  },
+  "transport": "req"
+}

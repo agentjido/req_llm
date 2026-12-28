@@ -1,9 +1,34 @@
 defmodule ReqLLM.Coverage.TrustedRouter.ComprehensiveTest do
-  use ReqLLM.ProviderTest.Comprehensive, provider: :trustedrouter
+  # The confidential route needs its own host and privacy requirement.
+  use ReqLLM.ProviderTest.Comprehensive,
+    provider: :trustedrouter,
+    exclude_models: ["trustedrouter:trustedrouter/confidential"]
+
+  @host "https://api.confidential.trustedrouter.com/v1"
+  @confidential "trustedrouter:trustedrouter/confidential"
+
+  if @confidential in ReqLLM.Test.ModelMatrix.models_for_provider(:trustedrouter) do
+    @tag model: "trustedrouter/confidential", scenario: "basic"
+    test "the confidential gateway selects a route with the required privacy" do
+      assert {:ok, response} =
+               ReqLLM.generate_text(@confidential, "Reply with just OK.",
+                 base_url: @host,
+                 max_tokens: 256,
+                 max_retries: 0,
+                 provider_options: [provider: %{min_privacy: "confidential"}],
+                 fixture: "basic"
+               )
+
+      assert response.finish_reason == :stop
+      assert response.provider_meta["trustedrouter"]["routing"]["selected_provider"]
+      assert response.usage.provider_cost.cost == response.usage.total_cost
+    end
+  end
 
   @deepseek "trustedrouter:deepseek/deepseek-v4-flash"
 
-  if @deepseek in ReqLLM.Test.ModelMatrix.models_for_provider(:trustedrouter) do
+  if ReqLLM.Test.Fixtures.mode() == :replay and
+       @deepseek in ReqLLM.Test.ModelMatrix.models_for_provider(:trustedrouter) do
     @tag :fixture_reuse
     @tag model: "deepseek/deepseek-v4-flash", scenario: "reasoning"
     test "the final SSE usage event preserves reasoning, route and provider cost" do

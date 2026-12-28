@@ -1,0 +1,60 @@
+{
+  "captured_at": "2026-12-28T13:04:58.207905Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:deepseek/deepseek-v4-flash",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Tell me a joke about cats",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2339
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Here's a cat joke for you:\\n\\n**Why don't cats play poker in the jungle?**\\n\\nToo many cheetahs! 🐆😸\\n\\nHope that made you smile! Want another one?\",\"reasoning\":\"The user is asking for a joke about cats. I don't need to use any tools for this - I can just tell a joke directly.\",\"reasoning_content\":\"The user is asking for a joke about cats. I don't need to use any tools for this - I can just tell a joke directly.\",\"role\":\"assistant\"}}],\"created\":1798463087,\"id\":\"chatcmpl-3f4a4223e0f53e9388e2aa4f9e4bdcd9\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion\",\"trusted_router_settlement\":{\"v\":1,\"settlement_id\":\"gwa-0c43f25617cd4a5a8bd50917c2591fb1.settle\",\"settlement_status\":\"pending\",\"cost_microdollars\":63,\"status_url\":\"/v1/settlements/gwa-0c43f25617cd4a5a8bd50917c2591fb1.settle\",\"poll_after_ms\":1000},\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":7,\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"upstream_attempt_count\":1}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":72,\"completion_tokens_details\":{\"reasoning_tokens\":29},\"cost_microdollars\":63,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/parasail#inference-locations\"},\"prompt_tokens\":287,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":63,\"fallback_attempt_count\":0,\"fallback_candidate_count\":7,\"gateway_region\":\"us-east4\",\"output_tokens\":72,\"reasoning_tokens\":29,\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"total_cost_microdollars\":63,\"uncached_input_tokens\":287,\"upstream_attempt_count\":1},\"total_cost_microdollars\":63,\"total_tokens\":359,\"uncached_input_tokens\":287,\"usage_estimated\":false}}",
+    "sha256": "dbc4aa5774fc1bbfac6ff1bca9c1043131e47965b29f64b8233512b78ac5ebaf",
+    "status": 200
+  },
+  "transport": "req"
+}

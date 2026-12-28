@@ -177,7 +177,7 @@ REQ_LLM_FIXTURES_MODE=replay mix test test/coverage/trustedrouter test/req_llm/t
 
 | Route | Live responses saved on 2026-12-28 |
 | --- | --- |
-| `deepseek/deepseek-v4-flash`, `google/gemini-3.5-flash-lite` | Buffered and streamed text and objects, tool selection, both turns of a named tool call, and usage. DeepSeek also covers buffered and streamed reasoning. |
+| `deepseek/deepseek-v4-flash`, `google/gemini-3.5-flash-lite` | Buffered and streamed text and objects, token limits, conversation history, tool selection and avoidance, both turns of a named tool call, reasoning requests and usage. DeepSeek also returned thinking content. |
 | `trustedrouter/confidential` | Selected route with the required privacy setting and HTTP 400 without it |
 | `openai/text-embedding-3-small`, `voyage/rerank-2.5` | Single and batch embeddings, ranked documents |
 | `x-ai/grok-voice-tts-1.0`, `openai/whisper-1` | MP3 with a cost header, transcription of a WAV upload |

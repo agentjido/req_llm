@@ -1,0 +1,60 @@
+{
+  "captured_at": "2026-12-28T13:05:01.992453Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:google/gemini-3.5-flash-lite",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Tell me a joke about cats",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-3.5-flash-lite",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1938
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Why don't cats play poker in the jungle?\\n\\nToo many cheetahs!\",\"role\":\"assistant\"}}],\"created\":1798463091,\"id\":\"chatcmpl-33dafc767b7a27ce2e7ee943b4f06b66\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"trusted_router_settlement\":{\"v\":1,\"settlement_id\":\"gwa-980318df7cc44e75846ff198db89e6a1.settle\",\"settlement_status\":\"pending\",\"cost_microdollars\":54,\"status_url\":\"/v1/settlements/gwa-980318df7cc44e75846ff198db89e6a1.settle\",\"poll_after_ms\":1000},\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"upstream_attempt_count\":2}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":17,\"cost_microdollars\":54,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-vertex#inference-locations\"},\"prompt_tokens\":30,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":54,\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"output_tokens\":17,\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"total_cost_microdollars\":54,\"uncached_input_tokens\":30,\"upstream_attempt_count\":2},\"total_cost_microdollars\":54,\"total_tokens\":47,\"uncached_input_tokens\":30,\"usage_estimated\":false}}",
+    "sha256": "658a3a2efcb2acff480578978146742a4aa3befcfc9429195e9cdd3b48421bdc",
+    "status": 200
+  },
+  "transport": "req"
+}

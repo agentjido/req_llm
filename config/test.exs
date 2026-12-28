@@ -31,7 +31,7 @@ config :llm_db,
         "openai/whisper-1" => %{modalities: %{input: [:audio], output: [:text]}},
         "bytedance/seedance-2.5" => %{modalities: %{input: [:text], output: [:video]}},
         "trustedrouter/trev-1.0" => %{
-          capabilities: %{evaluate: true},
+          capabilities: %{chat: false, evaluate: true},
           execution: %{
             evaluate: %{
               supported: true,
@@ -432,21 +432,10 @@ config :logger, :console,
   metadata: [:req_llm, :component]
 
 # The text suite runs all applicable scenarios unless an entry lists a smaller sample.
-router_scenarios = [
-  :basic,
-  :streaming,
-  :usage,
-  :tool_multi,
-  :tool_round_trip,
-  :object_basic,
-  :object_streaming
-]
-
 text_sample = %{
-  # The confidential host has a separate routing test.
-  "trustedrouter:trustedrouter/confidential" => [],
-  "trustedrouter:deepseek/deepseek-v4-flash" => [:reasoning | router_scenarios],
-  "trustedrouter:google/gemini-3.5-flash-lite" => router_scenarios,
+  "trustedrouter:trustedrouter/confidential" => [:basic],
+  "trustedrouter:deepseek/deepseek-v4-flash" => :all,
+  "trustedrouter:google/gemini-3.5-flash-lite" => :all,
   "anthropic:claude-haiku-4-5-20251001" => :all,
   "google:gemini-3.5-flash-lite" => :all,
   "openai:gpt-6-luna" => :all,

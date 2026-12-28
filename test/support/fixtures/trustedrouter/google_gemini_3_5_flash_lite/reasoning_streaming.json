@@ -1,0 +1,54 @@
+{
+  "captured_at": "2026-12-28T13:05:07.796477Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:google/gemini-3.5-flash-lite",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "You are a careful, step-by-step reasoner.",
+          "role": "system"
+        },
+        {
+          "content": "Briefly think through your approach, then answer: What is 15*3?",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-3.5-flash-lite",
+      "reasoning_effort": "low",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 1.0,
+      "top_p": 0.8
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      238,
+      249,
+      307,
+      291,
+      250,
+      209,
+      1158,
+      1510,
+      14
+    ],
+    "raw": "data: {\"choices\":[{\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":null,\"index\":0}],\"created\":1798463097,\"id\":\"chatcmpl-bd3978eb158c1a9600cb38d693cad8ee\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"**Approach:** \\nTo calculate $\"},\"finish_reason\":null,\"index\":0}],\"created\":1798463097,\"id\":\"chatcmpl-bd3978eb158c1a9600cb38d693cad8ee\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"15 \\\\times 3$, I can break the number 15 into tens and ones. Multiply each part by 3 and\"},\"finish_reason\":null,\"index\":0}],\"created\":1798463097,\"id\":\"chatcmpl-bd3978eb158c1a9600cb38d693cad8ee\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\" then add the results together: $(10 \\\\times 3) + (5 \\\\times 3) = 30 + 1\"},\"finish_reason\":null,\"index\":0}],\"created\":1798463097,\"id\":\"chatcmpl-bd3978eb158c1a9600cb38d693cad8ee\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"5$.\\n\\n**Answer:**\\n15 * 3 = 45\"},\"finish_reason\":null,\"index\":0}],\"created\":1798463097,\"id\":\"chatcmpl-bd3978eb158c1a9600cb38d693cad8ee\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\",\"index\":0}],\"created\":1798463097,\"id\":\"chatcmpl-bd3978eb158c1a9600cb38d693cad8ee\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[],\"created\":1798463097,\"id\":\"chatcmpl-bd3978eb158c1a9600cb38d693cad8ee\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\",\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":260,\"completion_tokens_details\":{\"reasoning_tokens\":180},\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-ai-studio#inference-locations\"},\"prompt_tokens\":33,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"fallback_attempt_count\":0,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-ai-studio/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-ai-studio\",\"upstream_attempt_count\":1},\"total_tokens\":293}}\n\ndata: {\"choices\":[],\"created\":1798463097,\"id\":\"chatcmpl-bd3978eb158c1a9600cb38d693cad8ee\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\",\"trusted_router_settlement\":{\"v\":1,\"settlement_id\":\"gwa-ea70a44dfdfb4b93a7bde446b485291b.settle\",\"settlement_status\":\"pending\",\"cost_microdollars\":696,\"status_url\":\"/v1/settlements/gwa-ea70a44dfdfb4b93a7bde446b485291b.settle\",\"poll_after_ms\":1000},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":260,\"completion_tokens_details\":{\"reasoning_tokens\":180},\"cost_microdollars\":696,\"cost_status\":\"estimated\",\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-ai-studio#inference-locations\"},\"prompt_tokens\":33,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"fallback_attempt_count\":0,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-ai-studio/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-ai-studio\",\"upstream_attempt_count\":1},\"total_cost_microdollars\":696,\"total_tokens\":293,\"usage_estimated\":false}}\n\ndata: [DONE]\n\n",
+    "sha256": "0ddea4e56fd740cbf155e0392b882945679e342117ddb02cb87d50c22fb68c55",
+    "status": 200
+  },
+  "transport": "finch"
+}

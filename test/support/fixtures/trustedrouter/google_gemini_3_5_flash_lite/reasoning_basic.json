@@ -1,0 +1,39 @@
+{
+  "captured_at": "2026-12-28T13:05:06.487692Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:google/gemini-3.5-flash-lite",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Calculate 12 * 7. Give the result and a short arithmetic check.",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-3.5-flash-lite",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 1.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2069
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"**Result:** \\n12 * 7 = **84**\\n\\n**Arithmetic Check:**\\nYou can check this by breaking the multiplication down using the distributive property:\\n* 10 * 7 = 70\\n* 2 * 7 = 14\\n* 70 + 14 = 84\",\"role\":\"assistant\"}}],\"created\":1798463096,\"id\":\"chatcmpl-7740d65e3cc793075b1eba738042b58f\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"trusted_router_settlement\":{\"v\":1,\"settlement_id\":\"gwa-fa43340b30e742439ea66b9c4ba8314a.settle\",\"settlement_status\":\"pending\",\"cost_microdollars\":192,\"status_url\":\"/v1/settlements/gwa-fa43340b30e742439ea66b9c4ba8314a.settle\",\"poll_after_ms\":1000},\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"upstream_attempt_count\":2}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":71,\"cost_microdollars\":192,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-vertex#inference-locations\"},\"prompt_tokens\":17,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":192,\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"output_tokens\":71,\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"total_cost_microdollars\":192,\"uncached_input_tokens\":17,\"upstream_attempt_count\":2},\"total_cost_microdollars\":192,\"total_tokens\":88,\"uncached_input_tokens\":17,\"usage_estimated\":false}}",
+    "sha256": "ff49a4a76b2733c495de9630e9faa6bd1dca9d5980f40b36863845ff1abaf825",
+    "status": 200
+  },
+  "transport": "req"
+}
