@@ -4,297 +4,409 @@
 [![Hex Docs](https://img.shields.io/badge/hex-docs-lightgreen.svg)](https://hexdocs.pm/req_llm/)
 [![CI](https://github.com/agentjido/req_llm/actions/workflows/ci.yml/badge.svg)](https://github.com/agentjido/req_llm/actions/workflows/ci.yml)
 [![License](https://img.shields.io/hexpm/l/req_llm.svg)](https://github.com/agentjido/req_llm/blob/main/LICENSE)
-[![Website](https://img.shields.io/badge/website-jido.run-0f172a.svg)](https://jido.run)
 [![Ecosystem](https://img.shields.io/badge/ecosystem-jido.run-0ea5e9.svg)](https://jido.run/ecosystem)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2.svg?logo=discord&logoColor=white)](https://jido.run/discord)
 
-> **Join the community!** Come chat about building AI tools with Elixir and coding Elixir with LLMs in [The Swarm: Elixir AI Collective](https://jido.run/discord) Discord server.
+ReqLLM is a client library for Elixir applications that call large language
+model (LLM) APIs. Every provider has its own request format, authentication,
+streaming protocol and usage report. ReqLLM puts Anthropic, OpenAI, Google,
+Ollama and other providers behind one set of functions built on Req and Finch,
+so the same call works across providers that support the operation.
 
-A [Req](https://github.com/wojtekmach/req)- and [Finch](https://github.com/sneako/finch)-backed package to call LLM APIs that standardizes requests and responses across providers.
+ReqLLM handles single model calls and does not need Jido. It has no Jido
+dependency, and Jido's AI packages use it as their LLM client. Model metadata
+such as pricing, context limits and capabilities comes from the
+[LLMDB](https://hex.pm/packages/llm_db) catalog, which ReqLLM installs as a
+dependency.
 
-## Why Req LLM?
+[Documentation](https://hexdocs.pm/req_llm/1.33.0/ReqLLM.html) · [Jido ecosystem](https://jido.run/ecosystem)
 
-LLM APIs are inconsistent. ReqLLM provides a unified, idiomatic Elixir interface with standardized requests and responses across providers.
+## Why ReqLLM?
 
-**Unified architecture:**
+Calling one provider with plain Req is easy. Calling several means writing a
+request encoder, authentication, a streaming parser and a usage mapper for
+each, then keeping them current. Provider SDK wrappers cover one provider each
+and return different structs. ReqLLM does that per-provider work once:
 
-- **High-level API** – Vercel AI SDK-inspired functions (`generate_text/3`, `stream_text/3`, `generate_object/4` and more) that normalize requests and responses across providers.
-- **Provider transports** – Req powers request/response calls; Finch powers streaming. Dedicated provider modules or the shared catalog gateway translate model metadata, options, bodies, and responses behind the same public API.
+- **One call shape and response struct,** with usage and estimated cost when
+  pricing is known ([Quick start](#quick-start), [local model](#call-a-local-or-uncatalogued-model)).
+- **Streaming with usage and finish reason** ([example](#stream-text-as-it-arrives)).
+- **Schema-validated structured data** ([example](#generate-validated-structured-data)).
+- **Tool calls your code controls** ([example](#call-tools-and-continue-the-conversation)).
+- **Images, video and evaluation** through the same model specs and keys
+  ([images](#generate-an-image), [video](#generate-a-video),
+  [evaluation](#evaluate-a-decision-with-an-evaluation-model)).
 
-### Provider Integrations and Model Support
+## Requirements
 
-ReqLLM gets model metadata from [LLMDB](https://llmcatalog.dev). It sends a
-request through one of two integration paths:
-
-- **Dedicated provider module**: A registered ReqLLM module owns the provider's
-  authentication, routes, wire format, and special behavior.
-- **Shared catalog gateway**: The provider has no dedicated ReqLLM module.
-  LLMDB supplies an execution contract, and ReqLLM sends the request through
-  its shared OpenAI Chat Completions, Cohere-compatible rerank, or decision evaluation adapter.
-
-These paths describe request routing. They do not describe support quality. A
-model can be in LLMDB before ReqLLM has verified its API behavior. Support tiers
-such as **First-class** describe fixture evidence for an exact model and
-operation. See [Model Support Evidence](guides/model-support.md) for that detail.
-
-Community contributions can add either integration path. After a
-provider-specific module is merged, it is a dedicated provider module. The
-origin of the contribution does not change its integration type.
-
-#### Hosted APIs With Dedicated Modules
-
-Each provider in this table has a registered module in ReqLLM. Main operations
-show the module's broad scope. The selected model can support fewer operations.
-
-| Provider | ID | Main operations | Guide |
-|---|---|---|---|
-| [Alibaba Cloud Bailian](https://llmcatalog.dev/?providers=alibaba) | `alibaba` | text, OCR, transcription | — |
-| [Alibaba Cloud Bailian (China)](https://llmcatalog.dev/?providers=alibaba_cn) | `alibaba_cn` | text, OCR, transcription | — |
-| [Amazon Bedrock](https://llmcatalog.dev/?providers=amazon_bedrock) | `amazon_bedrock` | text, embedding, batch inference | [Guide](guides/amazon_bedrock.md) |
-| [Anthropic](https://llmcatalog.dev/?providers=anthropic) | `anthropic` | text | [Guide](guides/anthropic.md) |
-| Atlas Cloud | `atlascloud` | text | — |
-| [AtmoRouter](https://atmorouter.dev) | `atmorouter` | text | [Guide](guides/atmorouter.md) |
-| [Azure OpenAI](https://llmcatalog.dev/?providers=azure) | `azure` | text, embedding, image | [Guide](guides/azure.md) |
-| [bf16.ai](https://bf16.ai/docs) | `bf16` | text | — |
-| [Cerebras](https://llmcatalog.dev/?providers=cerebras) | `cerebras` | text | [Guide](guides/cerebras.md) |
-| [Cheaper Inference](https://api.cheaperinference.com/docs) | `cheaperinference` | text | — |
-| [Cohere](https://llmcatalog.dev/?providers=cohere) | `cohere` | text, rerank | [Guide](guides/rerank.md) |
-| [DeepSeek](https://llmcatalog.dev/?providers=deepseek) | `deepseek` | text | [Guide](guides/deepseek.md) |
-| [ElevenLabs](https://llmcatalog.dev/?providers=elevenlabs) | `elevenlabs` | speech | — |
-| [Fireworks AI](https://llmcatalog.dev/?providers=fireworks_ai) | `fireworks_ai` | text | [Guide](guides/fireworks_ai.md) |
-| [GitHub Copilot](https://llmcatalog.dev/?providers=github_copilot) | `github_copilot` | text | [Guide](guides/github_copilot.md) |
-| [Google Gemini](https://llmcatalog.dev/?providers=google) | `google` | text, embedding, image | [Guide](guides/google.md) |
-| [Google Vertex AI](https://llmcatalog.dev/?providers=google_vertex) | `google_vertex` | text | [Guide](guides/google_vertex.md) |
-| [Groq](https://llmcatalog.dev/?providers=groq) | `groq` | text, speech, transcription | [Guide](guides/groq.md) |
-| [HaryAI](https://haryai.com/en/docs/api) | `haryai` | text | [Guide](guides/haryai.md) |
-| [Hopscotch](https://docs.hopscotchlabs.ai/integrations/overview) | `hopscotch` | text, embedding | - |
-| [Inference.net](https://inference.net/models) | `inference` | text, structured output, streaming | [Guide](guides/inference.md) |
-| [loopling](https://loopling.ai/developers) | `loopling` | video | — |
-| [Meta Model API](https://llmcatalog.dev/?providers=meta) | `meta` | text | [Guide](guides/meta.md) |
-| [MiniMax](https://llmcatalog.dev/?providers=minimax) | `minimax` | text, video | — |
-| [Mistral](https://llmcatalog.dev/?providers=mistral) | `mistral` | text, embedding | — |
-| [Moonshot AI](https://llmcatalog.dev/?providers=moonshotai) | `moonshotai` | text | [Guide](guides/moonshot_ai.md) |
-| [NEAR AI Cloud](https://llmcatalog.dev/?providers=nearai) | `nearai` | text | [Guide](guides/nearai.md) |
-| [OpenAI](https://llmcatalog.dev/?providers=openai) | `openai` | text, embedding, image, speech, transcription | [Guide](guides/openai.md) |
-| OpenAI Codex | `openai_codex` | text | [Guide](guides/openai.md#chatgpt-codex-backend-openai_codex) |
-| [OpenRouter](https://llmcatalog.dev/?providers=openrouter) | `openrouter` | text, embedding, image | [Guide](guides/openrouter.md) |
-| Reflection AI | `reflection` | text | [Guide](guides/reflection.md) |
-| [StepFun China](https://llmcatalog.dev/?providers=stepfun) | `stepfun` | text, speech, transcription | [Guide](guides/stepfun.md) |
-| [StepFun Global](https://llmcatalog.dev/?providers=stepfun_ai) | `stepfun_ai` | text, speech, transcription | [Guide](guides/stepfun.md) |
-| [Superlinked Inference Engine](https://console.superlinked.com/console) | `superlinked` | text, streaming, tools, embedding, rerank | [Guide](guides/superlinked.md) |
-| [MartLLM](https://martllm.com/models?ref=agent:req_llm) (formerly UberLLM) | `uberllm` | text | — |
-| [Telnyx](https://developers.telnyx.com/docs/inference/getting-started) | `telnyx` | text, streaming, tools, structured output, embedding | [Guide](guides/telnyx.md) |
-| [TrustedRouter](https://trustedrouter.com/docs) | `trustedrouter` | text, streaming, tools, embeddings, speech, transcription, rerank, image, video, evaluation | [Guide](guides/trustedrouter.md) |
-| [TypeSafe](https://llmcatalog.dev/?providers=typesafe) | `typesafe` | evaluation | [Example](#evaluation-models) |
-| [Venice](https://llmcatalog.dev/?providers=venice) | `venice` | text | — |
-| [xAI](https://llmcatalog.dev/?providers=xai) | `xai` | text, image | [Guide](guides/xai.md) |
-| [Z.AI](https://llmcatalog.dev/?providers=zai) | `zai` | text | [Guide](guides/zai.md) |
-| [Z.AI Coder](https://llmcatalog.dev/?providers=zai_coder) | `zai_coder` | text | [Guide](guides/zai_coder.md) |
-| [Z.AI Coding Plan](https://llmcatalog.dev/?providers=zai_coding_plan) | `zai_coding_plan` | text | — |
-| [Zenmux](https://llmcatalog.dev/?providers=zenmux) | `zenmux` | text, image | [Guide](guides/zenmux.md) |
-
-#### Shared Catalog Gateway: No Dedicated Module
-
-This path is for hosted APIs that use plain OpenAI Chat Completions,
-Cohere-compatible reranking, or supported decision protocols with bearer authentication. LLMDB must supply the
-base URL, route, wire protocol, and authentication contract. ReqLLM then uses
-`ReqLLM.Providers.CatalogGateway`. A dedicated provider module always takes
-priority when one is registered.
-
-| Provider | ID | Main operations | Evidence |
-|---|---|---|---|
-| [Albert API](https://guides.ia.numerique.gouv.fr/albert-api) | `albert` | rerank | [Guide](guides/rerank.md) |
-| [LLM API](https://app.llmapi.ai/?utm_source=ff0a247d-c8ab-4f19-a982-c4ff915da268) | `llmapi` | text, structured output, streaming | [Recorded fixtures](guides/model-support.md#llmapi) |
-
-Support on this path is limited to the LLMDB execution contract and the recorded
-fixture evidence. A complete model spec can also use this path before the model
-is in the catalog. See [Model Specs](guides/model-specs.md#openai-chat-completions-providers-without-a-reqllm-module).
-
-#### Local and Self-Hosted Runtimes
-
-These runtimes have dedicated ReqLLM modules. Their model IDs come from the
-user's server, so the models do not need LLMDB catalog entries.
-
-| Runtime | ID | Main operations | Guide |
-|---|---|---|---|
-| Ollama | `ollama` | text, structured output | [Guide](guides/ollama.md) |
-| LM Studio | `lmstudio` | text, embedding | [Guide](guides/lmstudio.md) |
-| vLLM | `vllm` | text | — |
-
-\* _Streaming uses Finch directly due to known Req limitations with SSE responses._
+- Elixir 1.15 or later.
+- Credentials for the provider you call. The quick start uses Anthropic and
+  reads the key from the `ANTHROPIC_API_KEY` environment variable. Local
+  runtimes such as Ollama need no key.
 
 ## Installation
 
-> **Security update:** ReqLLM 1.29.0 fixes
-> [GHSA-6vww-5m28-f26v](https://github.com/agentjido/req_llm/security/advisories/GHSA-6vww-5m28-f26v).
-> Versions 1.9.0 through 1.28.0 did not verify TLS certificates for affected
-> WebSocket sessions. Users of OpenAI Responses WebSocket, Realtime, or Codex
-> WebSocket sessions should upgrade. HTTP streaming is not affected.
-
-### Igniter Installation (Recommended)
-
-The fastest way to get started is with [Igniter](https://hex.pm/packages/igniter):
-
-```bash
-mix igniter.install req_llm
-```
-
-### Manual Installation
-
-Add `req_llm` to your list of dependencies in `mix.exs`:
+Add `req_llm` to your dependencies in `mix.exs`:
 
 ```elixir
 def deps do
   [
-    {:req_llm, "~> 1.29"}
+    {:req_llm, "~> 1.33"}
   ]
 end
 ```
 
-Then run:
+Then run `mix deps.get`.
+
+## Quick start
+
+This example sends one text request to Anthropic's `claude-haiku-4-5` model.
+**It is a paid API call** that is billed to your Anthropic account.
+
+Set your key in the shell, replacing the placeholder with your Anthropic API
+key, and start IEx in your project:
 
 ```bash
-mix deps.get
+export ANTHROPIC_API_KEY="replace-with-your-anthropic-api-key"
+iex -S mix
 ```
 
-### Optional Provider Dependencies
+Run this in IEx:
 
-Two providers rely on external authentication libraries that are **optional** —
-they are not pulled in unless you add them yourself, so most users incur no extra
-dependencies:
+```elixir
+{:ok, response} =
+  ReqLLM.generate_text("anthropic:claude-haiku-4-5", "In one sentence, what is the BEAM?")
 
-| Provider | Add to `deps` | Used for |
+ReqLLM.Response.text(response)
+#=> "The BEAM is the virtual machine that runs Erlang and Elixir."
+
+response.usage.total_tokens
+#=> 31
+```
+
+The wording and token counts change from call to call. `ReqLLM.Response.text/1`
+returns a string. `response.usage` is a map that also contains `input_tokens`,
+`output_tokens` and an estimated `total_cost` in USD. If `ANTHROPIC_API_KEY` is
+not set, the call raises `ReqLLM.Error.Invalid.Parameter` and the message names
+the missing variable.
+
+## How requests work
+
+Every call follows the same path:
+
+```text
+model spec + context + options
+        |
+        v
+ReqLLM.model/1 resolves the spec (LLMDB metadata or your full spec)
+        |
+        v
+dedicated provider module, or the shared catalog gateway
+        |  encodes the body, adds auth, sends the request
+        v
+ReqLLM.Response (buffered) or ReqLLM.StreamResponse (streaming)
+```
+
+- **Model spec:** a `"provider:model"` string, a `{provider, opts}` tuple, an
+  `%LLMDB.Model{}` struct, a plain map, or a router struct that picks a model
+  per request. See [Model Specs](https://hexdocs.pm/req_llm/1.33.0/model-specs.html).
+- **Context:** a prompt string or a `ReqLLM.Context` of system, user,
+  assistant and tool messages. Tools are passed with the `:tools` option.
+- **Buffered or streaming:** `generate_*` functions wait for the whole
+  response. `stream_text/3` returns a `ReqLLM.StreamResponse` whose tokens
+  arrive as they are produced, over Finch.
+- **Normalized result:** text, tool calls, finish reason and usage use the
+  same structs for every provider. Failures are usually `ReqLLM.Error`
+  exceptions.
+
+ReqLLM owns one model interaction: it resolves the model, translates options,
+performs one request or stream, and normalizes the result. Your application
+or a host such as Jido owns everything across interactions: whether a tool
+runs, approvals, appending results and calling the model again, loop limits,
+cross-call retries, memory and durable workflows. The
+[compatibility policy](https://hexdocs.pm/req_llm/1.33.0/compatibility.html#reqllm-and-jido-ownership)
+lists the exact boundary.
+
+## Providers and model support
+
+ReqLLM gets model metadata from LLMDB and sends each request through one of
+two integration paths:
+
+- **Dedicated provider module:** a registered ReqLLM module owns the
+  provider's authentication, routes, wire format and special behavior.
+  `ReqLLM.Providers.list/0` returns the registered providers.
+- **Shared catalog gateway:** the provider has no ReqLLM module. LLMDB supplies
+  an execution contract (base URL, route, wire protocol, bearer
+  authentication) and `ReqLLM.Providers.CatalogGateway` sends the request
+  through its shared OpenAI Chat Completions, Cohere-compatible rerank or
+  decision evaluation adapter. A dedicated module always takes priority when
+  one is registered. A full model spec with such a contract can use this path
+  before the model is in the catalog
+  ([Model Specs](https://hexdocs.pm/req_llm/1.33.0/model-specs.html#openai-chat-completions-providers-without-a-reqllm-module)).
+
+Representative providers in 1.33.0, grouped by what changes for you:
+
+| Group | Provider IDs | What differs |
 | --- | --- | --- |
-| `amazon_bedrock` | `{:ex_aws_auth, "~> 1.6"}` | AWS Signature V4 request signing (IAM credentials, STS, bidirectional streaming) |
-| `google_vertex` | `{:goth, "~> 1.4"}` | Google Cloud OAuth via Application Default Credentials, refresh tokens, workload identity, and the metadata server |
+| Hosted APIs | `anthropic`, `openai`, `google`, `groq`, `mistral`, `xai`, `deepseek` | One API key per provider, read from that provider's environment variable. |
+| Gateways | `openrouter`, `zenmux`; catalog gateway: `llmapi`, `albert` | One key reaches many upstream models. Support depends on the gateway's contract. |
+| Local runtimes | `ollama`, `lmstudio`, `vllm` | Dedicated modules. Model IDs come from your server, so they need no catalog entry. No key by default. |
+| Cloud with extra auth | `amazon_bedrock`, `google_vertex`, `azure` | Cloud credentials. Azure needs a `base_url` for your resource. |
 
-If you use one of these providers without the corresponding dependency, ReqLLM
-raises a clear error telling you which package to add. (Amazon Bedrock's API-key
-auth and Google Vertex's service-account JWT signing do not require these
-libraries.)
+Two cloud providers use optional dependencies that ReqLLM does not install for
+you. Without them, ReqLLM raises an error that names the package to add.
 
-## Quick Start
+| Provider | Add to `deps` | Needed for |
+| --- | --- | --- |
+| `amazon_bedrock` | `{:ex_aws_auth, "~> 1.6"}` | AWS Signature V4 signing for IAM credentials, STS and batch jobs. Bedrock API keys do not need it. |
+| `google_vertex` | `{:goth, "~> 1.4"}` | Application Default Credentials, refresh tokens, workload identity and the metadata server. Service-account JWT signing does not need it. |
 
-```elixir
-# Set ANTHROPIC_API_KEY (and OPENAI_API_KEY for the image examples) in .env or the
-# environment - see `ReqLLM.Keys`
-model = "anthropic:claude-haiku-4-5"
+Catalog presence, request routing and verified support are separate facts:
 
-ReqLLM.generate_text!(model, "Hello world")
-#=> "Hello! How can I assist you today?"
+- **Catalog presence:** LLMDB lists the model with its pricing, limits and
+  capabilities. A model can be listed before ReqLLM has verified it.
+- **Request routing:** ReqLLM can build a request for the model through a
+  dedicated module or a catalog gateway contract.
+- **Verified support:** recorded fixtures prove a tier (First-class,
+  Best-effort, Experimental or Unsupported) for one exact model and
+  operation. Evidence older than the 90-day freshness window counts as
+  missing.
 
-schema = [name: [type: :string, required: true], age: [type: :pos_integer]]
-person = ReqLLM.generate_object!(model, "Generate a person", schema)
-#=> %{name: "John Doe", age: 30}
+[Model Support Evidence](https://hexdocs.pm/req_llm/1.33.0/model-support.html)
+is the dated 1.33.0 snapshot of those tiers, and `mix req_llm.model_support`
+inspects current evidence. Provider guides, such as
+[Amazon Bedrock](https://hexdocs.pm/req_llm/1.33.0/amazon_bedrock.html) and
+[Google Vertex AI](https://hexdocs.pm/req_llm/1.33.0/google_vertex.html),
+cover authentication and provider options.
 
-output = ReqLLM.Output.array([name: [type: :string, required: true]])
-{:ok, response} = ReqLLM.generate_text(model, "Generate three people", output: output)
-ReqLLM.Response.output(response, output)
-#=> [%{"name" => "Ada"}, %{"name" => "Grace"}, %{"name" => "Linus"}]
+To add a provider, choose the path from the API's behavior. Write a dedicated
+module, implementing `ReqLLM.Provider`, when the API needs special
+authentication, headers, routes, options or encoding, or when a local runtime
+needs local model IDs or optional auth. Use the catalog gateway when the API is
+plain OpenAI Chat Completions with bearer auth and LLMDB has a complete
+execution contract. See
+[Adding a Provider](https://hexdocs.pm/req_llm/1.33.0/adding_a_provider.html).
 
-result = ReqLLM.Response.output_result(response, output)
-result.valid?       #=> true
-result.raw          # retained text or tool-call arguments
-result.repairs      # visible legacy or callback repair attempts
+## Examples
 
-{:ok, strict_response} = ReqLLM.generate_text(
-  model,
-  "Generate three people",
-  output: output,
-  output_validation: :strict
-)
+Run each example in `iex -S mix` inside a project that has ReqLLM installed.
+Each one names its credentials, cost and side effects first. The `#=>` lines
+show the shape of each result. Model output, token counts and IDs change from
+call to call.
 
-{:ok, image_response} = ReqLLM.generate_image("openai:gpt-image-1.5", "A simple red square")
-image_bytes = ReqLLM.Response.image_data(image_response)
-File.write!("red_square.png", image_bytes)
+### Stream text as it arrives
 
-# Stream preview frames while the final image renders (OpenAI and Azure gpt-image models)
-{:ok, image_stream} = ReqLLM.stream_image("openai:gpt-image-1.5", "A simple red square", partial_images: 2)
-image_stream |> ReqLLM.StreamResponse.images() |> Enum.each(&IO.inspect(&1.metadata))
-```
-
-Note: Google image models gemini-2.5-flash-image and gemini-3-pro-image-preview reject :n; specify the image count in the prompt.
-
-```elixir
-{:ok, task} =
-  ReqLLM.generate_video("minimax:MiniMax-H3",
-    [prompt: "A boy playing basketball by the sea", first_frame_image: "https://example.com/frame.png"],
-    duration: 5,
-    resolution: "2K"
-  )
-
-{:ok, completed} = ReqLLM.wait_video("minimax:MiniMax-H3", task.task_id)
-# completed.url is the video download URL
-
-# Hailuo series (V1 API) returns a file_id instead of a url:
-{:ok, task} =
-  ReqLLM.generate_video("minimax:MiniMax-Hailuo-2.3",
-    [prompt: "A cat", first_frame_image: "https://example.com/cat.png"],
-    duration: 6,
-    resolution: "768P"
-  )
-
-{:ok, completed} = ReqLLM.wait_video("minimax:MiniMax-Hailuo-2.3", task.task_id)
-{:ok, file} = ReqLLM.retrieve_video_file("minimax:MiniMax-Hailuo-2.3", completed.file_id)
-# file.url is the time-limited download URL
-
-# Sensitive images: no public URL exposure. Auto-upload with {:upload, binary, media_type}:
-# - H3 (V2 API): uploads to the platform and references mm_file://{file_id}
-# - Hailuo (V1 API): inlines the image as a base64 data URL
-{:ok, task} =
-  ReqLLM.generate_video("minimax:MiniMax-Hailuo-2.3",
-    [prompt: "The cat turns its head",
-     first_frame_image: {:upload, File.read!("red_square.png"), "image/png"}],
-    duration: 6,
-    resolution: "768P"
-  )
-```
+Needs `ANTHROPIC_API_KEY`. **Paid API call.** Prints tokens to the terminal as
+they arrive.
 
 ```elixir
-{:ok, response} = ReqLLM.generate_text(
-  model,
-  ReqLLM.Context.new([
-    ReqLLM.Context.system("You are a helpful coding assistant"),
-    ReqLLM.Context.user("Explain recursion in Elixir")
-  ]),
-  temperature: 0.7,
-  max_tokens: 200
-)
+{:ok, stream} =
+  ReqLLM.stream_text("anthropic:claude-haiku-4-5", "Write a haiku about the BEAM.")
 
-
-{:ok, response} = ReqLLM.generate_text(
-  model,
-  "What's the weather in Paris?",
-  tools: [
-    ReqLLM.tool(
-      name: "get_weather",
-      description: "Get current weather for a location",
-      parameter_schema: [
-        location: [type: :string, required: true, doc: "City name"]
-      ],
-      # Calls MyApp.Weather.fetch_weather(:metric, tool_args)
-      callback: {MyApp.Weather, :fetch_weather, [:metric]}
-    )
-  ]
-)
-
-# Streaming text generation
-{:ok, response} = ReqLLM.stream_text(model, "Write a short story")
-ReqLLM.StreamResponse.tokens(response)
+stream
+|> ReqLLM.StreamResponse.tokens()
 |> Stream.each(&IO.write/1)
 |> Stream.run()
 
-# Access usage metadata after streaming
-usage = ReqLLM.StreamResponse.usage(response)
+usage = ReqLLM.StreamResponse.usage(stream)
+usage.output_tokens
+#=> 18
+
+ReqLLM.StreamResponse.finish_reason(stream)
+#=> :stop
 ```
 
-## Evaluation models
+The stream can be consumed once. `usage/1` and `finish_reason/1` wait for the
+metadata that arrives with the last chunk, so they also work from another
+process while tokens are still flowing. `ReqLLM.StreamResponse.text/1`
+collects the whole text instead. See `ReqLLM.StreamResponse` for the other
+access patterns.
 
-Evaluation models answer named questions about one text, JSON, or context state. They do
-not need to support chat. `ReqLLM.evaluation_models/0` lists specs that
-ReqLLM can call. Set `TYPESAFE_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` in `.env`:
+### Generate validated structured data
+
+Needs `ANTHROPIC_API_KEY`. **Two paid API calls.**
 
 ```elixir
+schema = [
+  name: [type: :string, required: true],
+  age: [type: :pos_integer, required: true]
+]
+
+{:ok, response} =
+  ReqLLM.generate_object("anthropic:claude-haiku-4-5", "Invent a fictional person.", schema)
+
+ReqLLM.Response.object(response)
+#=> %{"age" => 25, "name" => "Mara Quinn"}
+
+output = ReqLLM.Output.array(name: [type: :string, required: true])
+
+{:ok, response} =
+  ReqLLM.generate_text("anthropic:claude-haiku-4-5", "Name three Elixir web libraries.",
+    output: output
+  )
+
+ReqLLM.Response.output(response, output)
+#=> [%{"name" => "Phoenix"}, %{"name" => "Plug"}, %{"name" => "Bandit"}]
+```
+
+`generate_object/4` returns a map with string keys that passed the schema.
+`ReqLLM.Output` descriptors (`object`, `array`, `choice`, `json`) add the same
+kind of contract to `generate_text/3` and `stream_text/3`.
+`ReqLLM.Response.output_result/2` returns the validity flag, the raw text and
+any repairs. See `ReqLLM.Output` and
+[Getting Started](https://hexdocs.pm/req_llm/1.33.0/getting-started-1.html#structured-data).
+
+### Call tools and continue the conversation
+
+Needs `ANTHROPIC_API_KEY`. **Two paid API calls.** The tool here returns a
+fixed string, so it has no other side effects.
+
+```elixir
+weather =
+  ReqLLM.tool(
+    name: "get_weather",
+    description: "Get the current weather for a city",
+    parameter_schema: [city: [type: :string, required: true]],
+    callback: fn %{city: city} -> {:ok, "18 C and clear in #{city}"} end
+  )
+
+model = "anthropic:claude-haiku-4-5"
+context = ReqLLM.Context.new([ReqLLM.Context.user("What's the weather in Lisbon?")])
+{:ok, response} = ReqLLM.generate_text(model, context, tools: [weather])
+
+[call] = ReqLLM.Response.tool_calls(response)
+args = ReqLLM.ToolCall.args_map(call)
+#=> %{"city" => "Lisbon"}
+
+# Your code decides whether the tool runs.
+{:ok, result} = ReqLLM.Tool.execute(weather, args)
+results = [ReqLLM.Context.tool_result(call.id, call.function.name, result)]
+{:ok, context} = ReqLLM.Context.append_tool_exchange(context, response, results)
+
+{:ok, final} = ReqLLM.generate_text(model, context, tools: [weather])
+ReqLLM.Response.text(final)
+#=> "The weather in Lisbon is currently 18°C and clear."
+```
+
+The first response has `finish_reason: :tool_calls`. ReqLLM decodes the
+call but never runs the tool or calls the model again on its own.
+See [Core Concepts](https://hexdocs.pm/req_llm/1.33.0/core-concepts.html#4-tool-calls)
+and `ReqLLM.Context`.
+
+### Call a local or uncatalogued model
+
+Free and offline from any hosted provider. Needs [Ollama](https://ollama.com)
+running on `localhost:11434` and the model pulled with
+`ollama pull qwen2.5:0.5b` (about 400 MB). No API key.
+
+```elixir
+model = ReqLLM.model!(%{provider: :ollama, id: "qwen2.5:0.5b"})
+
+{:ok, response} = ReqLLM.generate_text(model, "Reply with one word: hello")
+
+ReqLLM.Response.text(response)
+#=> "hello"
+
+response.usage.total_tokens
+#=> 37
+
+response.usage.pricing
+#=> %{status: :unknown}
+```
+
+The reply and token count vary between runs; a small model may answer with
+more than one word. A full model spec is a map with at least `provider` and `id`. It skips the
+catalog lookup, so it works for local models and for hosted models released
+after your LLMDB version. Without catalog pricing the cost is `:unknown`
+instead of a guess. The `"ollama:qwen2.5:0.5b"` string also works but logs an
+unverified-model warning. For an OpenAI-compatible server, use
+`%{provider: :openai, id: "my-model", base_url: "http://localhost:8000/v1"}`.
+See [Ollama](https://hexdocs.pm/req_llm/1.33.0/ollama.html) and
+[Model Specs](https://hexdocs.pm/req_llm/1.33.0/model-specs.html#full-model-specification-path).
+
+### Generate an image
+
+Needs `OPENAI_API_KEY`. **Paid API call.** Writes `red_square.png` to the
+current directory.
+
+```elixir
+{:ok, response} =
+  ReqLLM.generate_image("openai:gpt-image-1.5", "A flat red square on a white background")
+
+bytes = ReqLLM.Response.image_data(response)
+File.write!("red_square.png", bytes)
+
+response.usage.image_usage
+#=> %{generated: %{count: 1, size_class: "1024x1024:medium"}}
+```
+
+`ReqLLM.stream_image/3` streams preview frames for OpenAI and Azure GPT Image
+models. Google image models take the image count from the prompt rather than
+an `:n` option. See
+[Image Generation](https://hexdocs.pm/req_llm/1.33.0/image-generation-2.html).
+
+### Generate a video
+
+Needs `MINIMAX_API_KEY`. **Paid API calls.** Video generation is asynchronous:
+`generate_video/3` submits a task, and `wait_video/3` polls every 10 seconds
+for up to 10 minutes by default.
+
+```elixir
+{:ok, task} =
+  ReqLLM.generate_video(
+    "minimax:MiniMax-H3",
+    [prompt: "A paper boat drifting down a rainy street"],
+    duration: 5,
+    resolution: "2K",
+    ratio: "16:9"
+  )
+
+{:ok, done} = ReqLLM.wait_video("minimax:MiniMax-H3", task.task_id)
+done.status
+#=> :succeeded
+
+# done.url is the video download URL
+```
+
+Hailuo models use MiniMax's V1 API, which returns a `file_id` instead of a URL.
+This version also reads `cat.jpg` from the current directory and sends it as
+the first frame:
+
+```elixir
+model = "minimax:MiniMax-Hailuo-2.3"
+image = File.read!("cat.jpg")
+
+{:ok, task} =
+  ReqLLM.generate_video(
+    model,
+    [prompt: "The cat turns its head", first_frame_image: {:upload, image, "image/jpeg"}],
+    duration: 6,
+    resolution: "768P"
+  )
+
+{:ok, done} = ReqLLM.wait_video(model, task.task_id)
+{:ok, file} = ReqLLM.retrieve_video_file(model, done.file_id)
+# file.url is a time-limited HTTPS download URL
+```
+
+Use `{:upload, binary, media_type}` or `{:file, path}` for private images
+instead of a public URL. For `MiniMax-H3`, ReqLLM uploads the file to MiniMax
+and references it as `mm_file://<file_id>`. For Hailuo models, it sends the
+image inline as a base64 data URL. See
+`ReqLLM.Video` for `query_video/3`, `upload_file/3` and the content keys.
+
+### Evaluate a decision with an evaluation model
+
+Needs `TYPESAFE_API_KEY`. **Paid API call.** Evaluation models answer named
+questions about a text, JSON or context state. They do not need to support
+chat. Listing them needs no key and makes no request.
+
+```elixir
+ReqLLM.evaluation_models()
+#=> ["azure:microsoft-decision-1", "google:gemini-decision-1", "openai:gpt-6-luna",
+#=>  "openrouter:typesafe/jev-1.13", "openrouter:~typesafe/jev-latest",
+#=>  "typesafe:jev-1.13.0", "typesafe:jev-latest", "typesafe:jev-preview"]
+
 questions = %{
   department: %{
     type: :choice,
@@ -305,42 +417,36 @@ questions = %{
 }
 
 {:ok, result} = ReqLLM.evaluate("typesafe:jev-latest", %{message: "Refund me today"}, questions)
-{:ok, routed} = ReqLLM.evaluate("openrouter:typesafe/jev-1.13", "Refund me today", questions)
-{:ok, moving} = ReqLLM.evaluate("openrouter:~typesafe/jev-latest", "Refund me today", questions)
-{:ok, decision} =
-  ReqLLM.evaluate("openai:gpt-6-luna", %{message: "Refund me today"}, questions,
-    provider_options: [openai: [safety_identifier: "tenant-123"]]
-  )
 result.object["department"]["choice"]
-result.object["department"]["probabilities"]
-result.object["urgent"]["probability"]
-result.usage.input_tokens
+#=> "billing"
+
+# result.object["urgent"]["probability"] is a float from 0.0 to 1.0
 ```
 
-Jev also supports `:score` questions with an ordered `criteria` list. Answers
-use string keys. The `ReqLLM.Response` keeps the full provider response in
-`provider_meta.raw_response`, including TypeSafe's `noul` value. `:boolean` is
-the common ReqLLM name for that question. The moving OpenRouter ID keeps its
-leading `~` in the request. An unknown model ID requires a full inline model
+Answers use string keys. Choice and score answers can include
+`probabilities` and confidence, and `:score` questions take an ordered
+`criteria` list. `result.provider_meta.raw_response` keeps the full provider
+response, including TypeSafe's `noul` value. The same call works through
+OpenRouter with `OPENROUTER_API_KEY`: the moving ID
+`openrouter:~typesafe/jev-latest` keeps its leading `~` in the request. With
+`OPENAI_API_KEY`, `openai:gpt-6-luna` uses the OpenAI Decisions API. It accepts
+`ReqLLM.Context` states with images and
+`provider_options: [openai: [safety_identifier: "tenant-123"]]`, returns
+refusals as `%{"type" => "refusal"}`, and leaves cost unknown when compute
+units have no known tariff. A model that is not in the list needs a full model
 spec with evaluation capability and execution metadata. Catalog models without
-evaluation support and gateways without an adapter return an error before HTTP.
-Custom providers and catalog gateways can evaluate through explicit execution
-contracts; see [Evaluation providers and gateways](guides/evaluation.md) for the
-metadata, adapter declaration, endpoint overrides, and authentication requirements.
-OpenAI Decisions accepts string, map, list, and `ReqLLM.Context` state with boolean, choice, and
-score questions. A context can carry images in user messages.
-It returns refusals as `%{"type" => "refusal"}`. If OpenAI reports positive compute units without a
-known tariff, ReqLLM keeps the count and leaves the cost unknown.
-See [OpenRouter](guides/openrouter.md) for the gateway contract and an inline model example. See
-[OpenAI](guides/openai.md) for the Decisions contract.
-Use `generate_object/4` for text models that generate JSON objects; it is not a
-Jev endpoint. Jev does not support text generation or streaming.
+evaluation support, and gateways without an adapter, return an error before
+any HTTP request. Use `generate_object/4`, not an evaluation model, to have a
+text model generate JSON. Evaluation models do not generate text or stream.
+See [OpenRouter](https://hexdocs.pm/req_llm/1.33.0/openrouter.html),
+[OpenAI](https://hexdocs.pm/req_llm/1.33.0/openai.html) and
+[Ollama](https://hexdocs.pm/req_llm/1.33.0/ollama.html#local-decision-models)
+for each provider's contract.
 
-## Model routers
+### Choose models in application code
 
-`ReqLLM.Router` is a behaviour for application-defined model routers. The
-application router is a struct that implements one callback. ReqLLM gives it a
-normalized request, and the callback returns a concrete `%LLMDB.Model{}`.
+Needs `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. **Paid API call** to whichever
+model the router picks.
 
 ```elixir
 defmodule MyApp.ModelRouter do
@@ -350,505 +456,180 @@ defmodule MyApp.ModelRouter do
             deep_model: "anthropic:claude-sonnet-4-5"
 
   @impl true
-  def resolve(router, %ReqLLM.Router.Request{} = request) do
-    model_spec =
-      case request.routing_context do
-        %{mode: :deep} -> router.deep_model
-        _other -> router.fast_model
-      end
-
-    ReqLLM.model(model_spec)
+  def resolve(router, %ReqLLM.Router.Request{routing_context: routing_context}) do
+    case routing_context do
+      %{mode: :deep} -> ReqLLM.model(router.deep_model)
+      _other -> ReqLLM.model(router.fast_model)
+    end
   end
 end
 
-router = %MyApp.ModelRouter{}
+{:ok, response} =
+  ReqLLM.generate_text(%MyApp.ModelRouter{}, "Compare GenServer and Agent.",
+    routing_context: %{mode: :deep}
+  )
 
-ReqLLM.generate_text(router, "Hello",
-  reasoning_effort: :medium,
-  routing_context: %{mode: :fast}
-)
+response.model
+#=> "claude-sonnet-4-5-20250929"
 ```
 
-The request has only two fields:
+A router is any struct whose module implements `resolve/2` and returns
+`{:ok, %LLMDB.Model{}}`. The request has two fields: `context`, the normalized
+conversation and tools, and `routing_context`, which ReqLLM passes through
+unchanged. ReqLLM adds nothing else, such as the operation, streaming state,
+output schema, options or credentials. Put anything the router needs into
+`routing_context`. ReqLLM has no built-in selection policy, so the callback can
+use local rules, an evaluation model or another service. See `ReqLLM.Router`.
 
-- `context` contains the normalized conversation and tools.
-- `routing_context` contains opaque application data for model selection.
+### Customize the Req request
 
-ReqLLM passes `routing_context` unchanged. It does not add the generation
-operation, streaming state, output schema, provider credentials, generation
-options, or transport options. If model selection needs one of these values,
-the application must include it explicitly in `routing_context`.
-
-The callback can use local rules, Jev, or another service. ReqLLM does not
-include a built-in model-selection policy.
-
-## Features
-
-- **Provider-agnostic model registry**
-  - Model metadata and execution contracts sourced from [LLMDB](https://llmcatalog.dev) through the `llm_db` dependency
-  - Dedicated provider modules for provider-specific behavior, plus a shared catalog gateway for eligible OpenAI-compatible APIs
-  - Text, embedding, image generation, speech, transcription, rerank and OCR operation metadata (`ReqLLM.speak/3`, `ReqLLM.transcribe/3`, `ReqLLM.rerank/2`, `ReqLLM.ocr/3`)
-  - Cost, context length, modality, capability and deprecation metadata included
-
-- **Canonical data model**
-  - Typed `Context`, `Message`, `ContentPart`, `Tool`, `StreamChunk`, `Response`, `Usage`
-  - Multi-modal content parts (text, image URL, tool call, binary)
-  - All structs implement `Jason.Encoder` for simple persistence / inspection
-
-- **Unified client surface**
-  - High-level Vercel-AI style helpers (`generate_text/3`, `stream_text/3`, `generate_object/4`, bang variants)
-  - Req-backed request/response calls and Finch-backed streaming behind the same provider abstraction
-  - Advanced Req request customization available for non-streaming use cases
-  - Provider-managed text generation batches with `ReqLLM.Batch`, starting with [Amazon Bedrock](guides/amazon_bedrock.md#batch-inference)
-  - Resumable [OpenAI background responses](guides/openai.md#background-responses) with completion-window selection
-
-- **Structured output generation**
-  - `ReqLLM.Output` descriptors add text, object, array, choice, and arbitrary JSON contracts to `generate_text/3` and `stream_text/3`
-  - `generate_object/4` and `stream_object/4` remain compatible object-generation conveniences
-  - Zero-copy mapping to provider JSON-schema / function-calling endpoints
-  - OpenAI native structured outputs with three modes (`:auto` (default), `:json_schema`, `:tool_strict`)
-
-- **Provider-specific capabilities**
-  - Anthropic web search for real-time content access (via `provider_options: [web_search: %{max_uses: 5}]`)
-  - Extended thinking/reasoning for supported models
-  - OpenAI Responses reasoning summaries, `reasoning.context` and context compaction (`ReqLLM.compact_context/3`) on OpenAI and Azure
-  - Prompt caching for cost optimization
-  - All provider-specific options documented in provider guides
-
-- **Embedding generation**
-  - Single or batch embeddings via `ReqLLM.embed/3` (Not all providers support this)
-  - Automatic dimension / encoding validation and usage accounting
-
-- **Production-grade streaming**
-  - `stream_text/3` returns a `StreamResponse` with both real-time tokens and async metadata
-  - Finch-based streaming with automatic connection pooling and configurable checkout timeouts
-  - OpenAI Responses models can opt into WebSocket mode with `provider_options: [openai_stream_transport: :websocket]`
-  - Concurrent metadata collection (usage, finish_reason) without blocking token flow
-  - Works uniformly across providers with internal SSE / chunked-response adaptation
-
-- **Experimental OpenAI realtime sessions**
-  - `ReqLLM.OpenAI.Realtime` exposes a low-level WebSocket session API for Realtime models
-  - Designed for explicit event-driven workflows that do not map cleanly to `stream_text/3`
-
-- **Usage & cost tracking**
-  - `response.usage` exposes normalized usage and best-effort USD cost from model metadata and provider response data
-
-- **Schema-driven option validation**
-  - All public APIs validate options with NimbleOptions; errors are raised as `ReqLLM.Error.Invalid.*` (Splode)
-
-- **Automatic parameter translation & codecs**
-  - Provider DSL translates canonical options (e.g. `max_tokens` -> `max_completion_tokens` for o1 & o3) to provider-specific names
-  - Built-in OpenAI-style encoding/decoding with provider callback overrides for custom formats
-
-- **Flexible model specification**
-  - Accepts `"provider:model"`, tuples, `%LLMDB.Model{}` structs, and plain-map model specs
-  - `ReqLLM.model!/1` is the recommended way to validate and normalize full model specs
-
-- **Secure, layered key management** (`ReqLLM.Keys`)
-  - Per-request override → application config → env vars / .env files
-- **OAuth bearer auth for supported providers**
-  - Direct `access_token` support for OpenAI and Anthropic
-  - OpenAI can load and refresh `openai-codex` credentials from `oauth.json` / `auth.json`
-  - `openai_codex:*` targets the ChatGPT Codex backend with OAuth-only auth and automatic account-id extraction
-
-- **Extensive reliability tooling**
-  - Fixture-backed test matrix (`LiveFixture`) supports cached, live, or provider-filtered runs
-  - Dialyzer, Credo strict rules, and no-comment enforcement keep code quality high
-
-## API Key Management
-
-ReqLLM makes key management as easy and flexible as possible - this needs to _just work_.
-
-**Please submit a PR if your key management use case is not covered**
-
-Keys are pulled from multiple sources with clear precedence: per-request override → application config (including keys stored with `ReqLLM.put_key/2`) → environment variables, which `.env` files populate under Mix.
+Needs `ANTHROPIC_API_KEY`. **Paid API call.** For non-streaming calls you can
+build the provider's `Req.Request`, change it, and send it yourself. This is
+the same path `generate_text/3` uses.
 
 ```elixir
-# Store keys in memory (recommended)
-ReqLLM.put_key(:openai_api_key, "sk-...")
-ReqLLM.put_key(:anthropic_api_key, "sk-ant-...")
+{:ok, model} = ReqLLM.model("anthropic:claude-haiku-4-5")
+{:ok, provider} = ReqLLM.provider(model.provider)
+{:ok, request} = provider.prepare_request(:chat, model, "Hello!", temperature: 0.2)
 
-# Retrieve a stored key (nil when unset)
-key = ReqLLM.get_key(:openai_api_key)
-key = ReqLLM.get_key("OPENAI_API_KEY")
+request = Req.Request.put_header(request, "x-request-id", "my-request-id")
+request = Req.Request.put_header(request, "x-source", "my-app")
+
+{:ok, %Req.Response{status: 200, body: response}} = Req.request(request)
+ReqLLM.Response.text(response)
+#=> "Hello! How can I help you today?"
 ```
 
-All functions accept an `api_key` parameter to override the stored key:
+The response body is already a `ReqLLM.Response`, because the provider's Req
+steps encode the body, add authentication, retry and decode. Add your own Req
+steps or middleware the same way. Streaming does not use this path; it goes
+through `stream_text/3` and Finch. See `ReqLLM.Provider`.
+
+## Configuration essentials
+
+- **API keys:** ReqLLM checks the per-request `api_key:` option, keys stored
+  with `ReqLLM.put_key/2`, application config such as `anthropic_api_key:`,
+  then environment variables such as `ANTHROPIC_API_KEY` and `.env` files.
+- **`.env` files:** loaded from the current directory under Mix (`mix run`,
+  `mix test`, `iex -S mix`) and skipped in releases unless you set
+  `load_dotenv: true`. `load_dotenv: false` turns loading off everywhere.
+- **Cost:** `response.usage` holds token counts and an estimated USD cost from
+  pricing metadata. When usage or the tariff is incomplete, as for local or
+  uncatalogued models, `usage.pricing.status` is `:unknown` and the cost
+  fields are absent. `response.usage` can be `nil` when the provider reports
+  no usage. Costs are estimates, not invoices
+  ([Usage and Billing](https://hexdocs.pm/req_llm/1.33.0/usage-and-billing.html),
+  [Pricing Policy](https://hexdocs.pm/req_llm/1.33.0/pricing-policy.html)).
+- **Telemetry:** every request, including streams, emits
+  `[:req_llm, :request, :start | :stop | :exception]`, reasoning events and
+  `[:req_llm, :token_usage]`, sharing a `request_id`.
+  `ReqLLM.OpenTelemetry.attach/2` adds OpenTelemetry GenAI spans
+  ([Telemetry](https://hexdocs.pm/req_llm/1.33.0/telemetry.html)).
+- **Transport:** one HTTP/1-only Finch pool per origin with 8 connections by
+  default. Streams hold a connection until they finish. A full `:finch`
+  config with your own `pools` replaces the pool settings, and one call can
+  pass `pool_timeout:` or `finch_name:`.
+
+This `config/runtime.exs` turns off `.env` loading and sizes the pool for
+about 32 concurrent requests per provider:
 
 ```elixir
-ReqLLM.generate_text("anthropic:claude-haiku-4-5", "Hello", api_key: "sk-ant-...")
-{:ok, response} = ReqLLM.stream_text("anthropic:claude-haiku-4-5", "Story", api_key: "sk-ant-...")
-```
+import Config
 
-By default, ReqLLM loads `.env` from the current working directory at startup when Mix is available (`mix run`, `mix test`, `iex -S mix`), and skips it in releases unless `load_dotenv: true` is explicitly configured. To disable loading under Mix as well:
-
-```elixir
-config :req_llm, load_dotenv: false
-```
-
-## Model Specs
-
-ReqLLM can call models that are not in LLMDB yet. This is the recommended advanced
-workflow for local development, debugging new releases, and custom provider setups.
-
-Model lookup and request routing are separate. A complete model spec uses its
-registered provider module when one exists. Otherwise, an eligible OpenAI Chat
-Completions contract can use the shared catalog gateway.
-
-See the [Model Specs](guides/model-specs.md) guide for the full explanation of
-string specs, exact dated releases, `%LLMDB.Model{}` structs, and the full explicit
-model specification path.
-
-For backwards compatibility, you can pass a plain map directly to the major APIs.
-The clearer path is to normalize it first with `ReqLLM.model!/1`, which returns an
-enriched `%LLMDB.Model{}`.
-
-```elixir
-model =
-  ReqLLM.model!(%{
-    provider: :openai,
-    id: "gpt-6-mini",
-    base_url: "http://localhost:8000/v1"
-  })
-
-ReqLLM.generate_text!(model, "Hello world")
-```
-
-You can still pass the plain-map model spec directly:
-
-```elixir
-ReqLLM.generate_text!(
-  %{provider: :openai, id: "gpt-6-mini", base_url: "http://localhost:8000/v1"},
-  "Hello world"
-)
-```
-
-Use additional metadata only when the provider needs it:
-
-```elixir
-model =
-  ReqLLM.model!(%{
-    provider: :google_vertex,
-    id: "zai-org/glm-4.7-maas",
-    extra: %{family: "glm"}
-  })
-```
-
-ReqLLM hard-fails early when the model spec is missing required routing data, with
-errors aimed at advanced users:
-
-- Inline models always need `provider` and `id` (or `model`)
-- Azure still needs a `base_url`
-- Google Vertex MaaS models may need `extra.family` when the model family cannot be inferred
-
-## Usage Cost Tracking
-
-Every response includes detailed usage and best-effort cost information calculated from normalized provider usage data plus model pricing metadata:
-
-```elixir
-{:ok, response} = ReqLLM.generate_text("anthropic:claude-haiku-4-5", "Hello")
-
-response.usage
-#=> %{
-#     input_tokens: 8,
-#     output_tokens: 12,
-#     total_tokens: 20,
-#     pricing: %{status: :priced, currency: "USD", total: 0.0006},
-#     input_cost: 0.00024,
-#     output_cost: 0.00036,
-#     total_cost: 0.0006
-#   }
-```
-
-ReqLLM treats pricing as an observability and estimation feature, not an invoice guarantee. Conditional tariffs need caller-confirmed facts in `pricing_context`. If usage or tariff selection is incomplete, `pricing.status` is `:unknown` and numeric cost fields are absent; when the provider returns no usage, `response.usage` may be `nil`. When provider billing accuracy matters, compare these values against your own provider-side reporting. See the [Usage & Billing](guides/usage-and-billing.md) and [Pricing Policy](guides/pricing-policy.md) guides.
-
-### Tool & Image Usage
-
-When using web search or generating images, additional usage metadata is available:
-
-```elixir
-# Web search usage (Anthropic, OpenAI, xAI, Google)
-{:ok, response} = ReqLLM.generate_text(model, prompt,
-  provider_options: [web_search: %{max_uses: 5}])
-
-response.usage.tool_usage
-#=> %{web_search: %{count: 2, unit: "call"}}
-
-response.usage.cost
-#=> %{tokens: 0.001, tools: 0.02, images: 0.0, total: 0.021}
-
-# Image generation usage
-{:ok, response} = ReqLLM.generate_image("openai:gpt-image-1.5", prompt)
-
-response.usage.image_usage
-#=> %{generated: %{count: 1, size_class: "1024x1024"}}
-```
-
-A native ReqLLM telemetry surface is published for every request, including streaming:
-
-- `[:req_llm, :request, :start | :stop | :exception]` for lifecycle timing, summaries, and usage
-- `[:req_llm, :reasoning, :start | :update | :stop]` for standardized thinking and reasoning milestones
-- `[:req_llm, :token_usage]` for backwards-compatible token and cost measurements
-
-All events share a `request_id` so you can correlate request lifecycle, reasoning lifecycle, and billing data across providers.
-
-For OpenTelemetry, attach `ReqLLM.OpenTelemetry` once to emit GenAI client spans, optional GenAI metrics, cost attributes, and Langfuse-friendly message capture.
-
-```elixir
-ReqLLM.OpenTelemetry.attach("req-llm-otel", content: :attributes, langfuse: true)
-```
-
-See `examples/scripts/usage_cost_search_image.exs` and run it from `examples/` with `mix run scripts/usage_cost_search_image.exs` for a multi-provider smoke test that validates search tool and image generation cost metadata. For comprehensive documentation, see the [Telemetry Guide](guides/telemetry.md) and [Usage & Billing Guide](guides/usage-and-billing.md).
-
-## Streaming Configuration
-
-ReqLLM uses Finch for streaming connections with automatic connection pooling. By default, we use HTTP/1-only pools to avoid a known Finch mixed-protocol ALPN bug with large request bodies:
-
-```elixir
-# Default configuration (automatic)
 config :req_llm,
-  stream_pool_timeout: 120_000,
-  stream_pool_protocols: [:http1],
-  stream_pool_size: 1,
-  stream_pool_count: 8
+  load_dotenv: false,
+  stream_pool_size: 32,
+  stream_pool_timeout: 300_000
 ```
+
+The [Configuration](https://hexdocs.pm/req_llm/1.33.0/configuration.html) guide
+lists every option, including timeouts and round-robin pool selection.
 
 ### HTTP/2 Configuration (Advanced)
 
-**Important:** Due to [Finch issue #265](https://github.com/sneako/finch/issues/265), mixed HTTP/1+HTTP/2 ALPN pools may fail when sending request bodies larger than 64KB (large prompts, extensive context windows). This is a bug in Finch's mixed-protocol flow control path, not a limitation of HTTP/2 itself.
+**Avoid mixed HTTP/1 and HTTP/2 pools for large prompts.** Because of
+[Finch issue #265](https://github.com/sneako/finch/issues/265), mixed ALPN
+pools can fail when a request body is larger than 64 KB, and ReqLLM raises an
+error that links here. Keep the default `stream_pool_protocols: [:http1]`, or
+set `stream_pool_protocols: [:http2]` only when every provider you call
+supports HTTP/2.
 
-If you know all target providers support HTTP/2, you can configure HTTP/2-only pools:
+## When to use something else
 
-```elixir
-# HTTP/2-only configuration
-config :req_llm,
-  stream_pool_protocols: [:http2],
-  stream_pool_count: 8
-```
+ReqLLM makes one model call or stream at a time. It does not run tools on its
+own, loop through multiple steps, keep memory or manage workflows. Your
+application or a framework built on ReqLLM does that work.
 
-**ReqLLM will error with a helpful message if you try to send a large request body with mixed HTTP/1+HTTP/2 pools.** The error will reference this section for configuration guidance.
-
-Streaming responses hold a connection until completion. For high-scale deployments, tune both the Finch pool capacity and the stream checkout timeout:
-
-```elixir
-# High-scale configuration
-# config/runtime.exs
-round_robin = Finch.Pool.Strategy.RoundRobin.new()
-
-config :req_llm,
-  stream_pool_timeout: 300_000,
-  stream_pool_protocols: [:http1],
-  stream_pool_size: 1,
-  stream_pool_count: 32,
-  stream_pool_strategy: {Finch.Pool.Strategy.RoundRobin, round_robin}
-```
-
-With the default HTTP/1 transport, concurrent streams per origin are roughly `stream_pool_size * stream_pool_count`. Prefer increasing `stream_pool_count` first when a single pool worker is under pressure; increase `stream_pool_size` when each worker should hold more concurrent HTTP/1 connections. For high worker counts, a round-robin `stream_pool_strategy` spreads stream starts more evenly than Finch's default random selection. These settings configure ReqLLM's default Finch pool; an explicit `finch: [pools: ...]` configuration takes precedence.
-
-If you need origin-specific pools, HTTP/2, connection options, or pool metrics, configure Finch directly:
-
-```elixir
-# Advanced Finch configuration
-config :req_llm,
-  finch: [
-    name: ReqLLM.Finch,
-    pools: %{
-      :default => [protocols: [:http1], size: 1, count: 32]
-    }
-  ]
-```
-
-Use `pool_timeout: ...` on an individual `stream_text/3` or `stream_object/4` call when one workload needs a longer connection checkout window than the global `stream_pool_timeout` setting.
-
-Advanced users can specify custom Finch instances per request:
-
-```elixir
-{:ok, response} = ReqLLM.stream_text(model, messages, finch_name: MyApp.CustomFinch)
-```
-
-### StreamResponse Usage Patterns
-
-The new `StreamResponse` provides flexible access patterns:
-
-```elixir
-# Real-time streaming for UI
-{:ok, response} = ReqLLM.stream_text(model, "Tell me a story")
-
-ReqLLM.StreamResponse.tokens(response)
-|> Stream.each(&broadcast_to_liveview/1)
-|> Stream.run()
-
-# Concurrent metadata collection (non-blocking)
-Task.start(fn ->
-  usage = ReqLLM.StreamResponse.usage(response)
-  log_usage(usage)
-end)
-
-# Simple text collection
-text = ReqLLM.StreamResponse.text(response)
-
-# Backward compatibility with legacy Response
-{:ok, legacy_response} = ReqLLM.StreamResponse.to_response(response)
-```
-
-## Adding a Provider
-
-Choose the integration path from the API behavior:
-
-- Add a dedicated provider module when the API needs special authentication,
-  headers, routes, options, request encoding, or response decoding.
-- Use the shared catalog gateway when the API uses plain OpenAI Chat
-  Completions with bearer authentication and LLMDB has a complete execution
-  contract.
-- Add a dedicated module for a local runtime when ReqLLM must handle local
-  model IDs, optional authentication, or runtime-specific options.
-
-Dedicated modules implement the `ReqLLM.Provider` behavior. LLMDB owns shared
-provider and model metadata for both paths.
-
-See the [Adding a Provider Guide](guides/adding_a_provider.md) for detailed implementation instructions.
-
-## Advanced Req Plugin API
-
-For advanced non-streaming use cases, you can use ReqLLM providers directly as Req plugins. This is the canonical implementation used by `ReqLLM.generate_text/3`:
-
-```elixir
-# The canonical pattern from ReqLLM.Generation.generate_text/3
-with {:ok, model} <- ReqLLM.model("anthropic:claude-haiku-4-5"), # Parse model spec
-     {:ok, provider_module} <- ReqLLM.provider(model.provider),        # Get provider module
-     {:ok, request} <- provider_module.prepare_request(:chat, model, "Hello!", temperature: 0.7), # Build Req request
-     {:ok, %Req.Response{body: response}} <- Req.request(request) do   # Execute HTTP request
-  {:ok, response}
-end
-
-# Customize the Req pipeline with additional headers or middleware
-{:ok, model} = ReqLLM.model("anthropic:claude-haiku-4-5")
-{:ok, provider_module} = ReqLLM.provider(model.provider)
-{:ok, request} = provider_module.prepare_request(:chat, model, "Hello!", temperature: 0.7)
-
-# Add custom headers or middleware before sending
-custom_request =
-  request
-  |> Req.Request.put_header("x-request-id", "my-custom-id")
-  |> Req.Request.put_header("x-source", "my-app")
-
-{:ok, response} = Req.request(custom_request)
-```
-
-This approach gives you full control over the Req pipeline, allowing you to add custom middleware, modify requests, or integrate with existing Req-based applications. Streaming uses Finch through `stream_text/3`.
+- Use ReqLLM directly when your own code decides what happens between model
+  calls.
+- Use [Jido](https://hex.pm/packages/jido) for agents that run tools and
+  multi-step workflows. Jido calls models through ReqLLM. Use the
+  [`langchain`](https://hex.pm/packages/langchain) package if you prefer a
+  LangChain-style chain API.
+- Use plain [Req](https://hex.pm/packages/req) when you call one provider, need
+  none of the normalized structs, and want no catalog dependency.
 
 ## Documentation
 
-- [Compatibility Policy](COMPATIBILITY.md) – stable, experimental, deprecated, platform, and ReqLLM/Jido contracts
-- [Model Support Evidence](guides/model-support.md) – generated, surface-specific compatibility tiers
-- [Getting Started](guides/getting-started.md) – first call and basic concepts
-- [Livebook Tools](guides/livebook-model-picker.livemd) – select models, run text and image prompts, and compare responses
-- [Configuration](guides/configuration.md) – timeouts, connection pools, and global settings
-- [Telemetry](guides/telemetry.md) – request lifecycle, reasoning lifecycle, payload capture
-- [Core Concepts](guides/core-concepts.md) – architecture & data model
-- [Data Structures](guides/data-structures.md) – detailed type information
-- [Host Integration](guides/host-integration.md) – stable one-call boundary for Jido and other hosts
-- [Provider-native Integrations](guides/provider-native-integrations.md) – MCP, native tool, resource, and future operation boundaries
-- [Pricing Policy](guides/pricing-policy.md) – cost-calculation scope, guarantees, and known gaps
-- [Usage & Billing](guides/usage-and-billing.md) – token costs, tool usage, image costs
-- [Image Generation](guides/image-generation.md) – generating images with OpenAI, Azure, Google, and xAI
-- [Mix Tasks](guides/mix-tasks.md) – model sync, compatibility testing, code generation
-- [Fixture Testing](guides/fixture-testing.md) – model validation and supported models
-- [Adding a Provider](guides/adding_a_provider.md) – extend with new providers
-- Provider Guides: [Amazon Bedrock](guides/amazon_bedrock.md), [Anthropic](guides/anthropic.md), [AtmoRouter](guides/atmorouter.md), [Azure](guides/azure.md), [Cerebras](guides/cerebras.md), [DeepSeek](guides/deepseek.md), [Fireworks AI](guides/fireworks_ai.md), [GitHub Copilot](guides/github_copilot.md), [Google](guides/google.md), [Google Vertex](guides/google_vertex.md), [Groq](guides/groq.md), [HaryAI](guides/haryai.md), [Inference.net](guides/inference.md), [LM Studio](guides/lmstudio.md), [Meta](guides/meta.md), [Moonshot AI](guides/moonshot_ai.md), [NEAR AI](guides/nearai.md), [Ollama](guides/ollama.md), [OpenAI](guides/openai.md), [OpenRouter](guides/openrouter.md), [Reflection AI](guides/reflection.md), [StepFun](guides/stepfun.md), [Superlinked](guides/superlinked.md), [Telnyx](guides/telnyx.md), [TrustedRouter](guides/trustedrouter.md), [xAI](guides/xai.md), [Z.AI](guides/zai.md), [Z.AI Coder](guides/zai_coder.md), [Zenmux](guides/zenmux.md)
+Start here:
 
-## Roadmap & Status
+- [Getting Started](https://hexdocs.pm/req_llm/1.33.0/getting-started-1.html):
+  first calls, structured data, usage and model specs.
+- [`ReqLLM` module](https://hexdocs.pm/req_llm/1.33.0/ReqLLM.html): every
+  public function and its options.
+- [Core Concepts](https://hexdocs.pm/req_llm/1.33.0/core-concepts.html) and
+  [Data Structures](https://hexdocs.pm/req_llm/1.33.0/data-structures.html):
+  the architecture and the canonical structs.
 
-ReqLLM has reached v1.0.0. Its [compatibility policy](COMPATIBILITY.md)
-protects the stable core API while the library continues to improve.
-If you run into anything or have suggestions, please open an issue or PR.
+Run in production:
 
-### Test Coverage & Quality Commitment
+- [Configuration](https://hexdocs.pm/req_llm/1.33.0/configuration.html): keys,
+  `.env` loading, timeouts and connection pools.
+- [Telemetry](https://hexdocs.pm/req_llm/1.33.0/telemetry.html) and
+  [Usage and Billing](https://hexdocs.pm/req_llm/1.33.0/usage-and-billing.html):
+  events, spans, tokens and cost.
+- [Model Support Evidence](https://hexdocs.pm/req_llm/1.33.0/model-support.html):
+  verified tiers for each model and operation.
 
-ReqLLM tracks support evidence for **600+ models** across text, streaming, tool
-calling, structured output, embeddings, image generation, speech,
-transcription, rerank, and OCR. This count is from the October 9, 2026 evidence
-snapshot.
+Extend and test:
 
-Catalog support and fixture-verified coverage are tracked separately on purpose:
-provider catalogs move quickly, account access varies, and some modalities need
-specialized tests. See [Model Support Evidence](guides/model-support.md) for the
-dated status of each exact model and operation. You can also use
-`mix req_llm.model_support` or `mix mc "*:*"` to inspect current evidence.
+- [Model Specs](https://hexdocs.pm/req_llm/1.33.0/model-specs.html): every
+  model spec form and how ReqLLM resolves it.
+- [Adding a Provider](https://hexdocs.pm/req_llm/1.33.0/adding_a_provider.html)
+  and [Fixture Testing](https://hexdocs.pm/req_llm/1.33.0/fixture-testing.html):
+  provider modules and recorded fixtures.
 
-**We welcome bug reports and feedback!** If you encounter issues with any supported model, please open a GitHub issue with details. The more feedback we receive, the stronger the code will be!
+## Versions and support
 
-## Development
+- The current release line is 1.x, and the latest release is 1.33.0. Install
+  it with `{:req_llm, "~> 1.33"}`.
+- ReqLLM follows Semantic Versioning. The
+  [compatibility policy](https://hexdocs.pm/req_llm/1.33.0/compatibility.html)
+  explains which APIs are stable, experimental or deprecated.
+- `mix.exs` requires Elixir `~> 1.15`. CI tests Elixir 1.18 on OTP 27 and 28,
+  Elixir 1.19 on OTP 28, and Elixir 1.20 on OTP 29.
+- Security fixes ship in the latest release only, and no backport policy is
+  published for other fixes. See the
+  [changelog](https://hexdocs.pm/req_llm/1.33.0/changelog.html) for releases.
+- Report vulnerabilities privately as described in
+  [SECURITY.md](https://github.com/agentjido/req_llm/blob/main/SECURITY.md).
+  [Published advisories](https://github.com/agentjido/req_llm/security/advisories)
+  list affected and fixed versions. For example, 1.29.0 fixed
+  [GHSA-6vww-5m28-f26v](https://github.com/agentjido/req_llm/security/advisories/GHSA-6vww-5m28-f26v),
+  missing TLS verification for some WebSocket sessions in 1.9.0 through 1.28.0.
 
-```bash
-# Install dependencies
-mix deps.get
+## Community and contributing
 
-# Run tests with cached fixtures
-mix test
-
-# Run quality checks
-mix quality  # format, compile, credo --strict, dialyzer
-
-# Generate HTML and Markdown documentation
-mix docs
-```
-
-Documentation is generated in `doc/`, including Markdown pages and `llms.txt`.
-
-### Testing with Fixtures
-
-Tests use cached JSON fixtures by default. To regenerate fixtures against live APIs (optional):
-
-```bash
-# Regenerate all fixtures
-LIVE=true mix test
-
-# Regenerate specific provider fixtures using test tags
-LIVE=true mix test --only "provider:anthropic"
-```
-
-## Contributing
-
-Provider APIs change continuously. Models, wire formats, and edge cases can
-shift without notice, so ReqLLM depends on builders who find those changes in
-real applications. Bug reports and patches are welcome, even when the first
-version is small or unpolished. Maintainers can help refine the implementation.
-
-When a change fixes provider behavior, include a focused regression test. If
-provider access permits, record the smallest live API fixture that proves the
-behavior. ReqLLM can then replay that real response without credentials and
-keep the edge case covered.
-
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) for detailed guidelines on:
-
-- Core library contributions
-- Adding dedicated provider modules or shared catalog gateway support
-- Extending provider features
-- Testing requirements and fixture generation
-- Code quality standards
-
-Quick start:
-
-1. Fork the repository
-2. Create a feature branch
-3. Add a focused test that reproduces the behavior
-4. Record a live fixture for provider API changes
-5. Run the relevant tests and `mix quality`
-6. Submit a pull request
+- Ask questions and talk about building AI tools in Elixir in
+  [The Swarm: Elixir AI Collective](https://jido.run/discord) on Discord.
+- Report bugs and provider changes in
+  [GitHub issues](https://github.com/agentjido/req_llm/issues).
+- Read [CONTRIBUTING.md](https://github.com/agentjido/req_llm/blob/main/CONTRIBUTING.md)
+  before opening a pull request. Changes to provider behavior need a focused
+  regression test, as described in the
+  [Fixture Testing guide](https://hexdocs.pm/req_llm/1.33.0/fixture-testing.html).
 
 ## License
 
-Copyright 2025 Mike Hostetler
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
+Copyright 2026 Mike Hostetler. ReqLLM is released under the
+[Apache License 2.0](https://github.com/agentjido/req_llm/blob/main/LICENSE).
