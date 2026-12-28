@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-12-28T21:46:46.059775Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "straitly:claude-sonnet-5-5",
+  "provider": "straitly",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Tell me a joke about cats",
+          "role": "user"
+        }
+      ],
+      "model": "claude-sonnet-5-5",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.straitly.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      852
+    ],
+    "raw": "{\"id\":\"chatcmpl-bb10da7e13434edea910c81a\",\"object\":\"chat.completion\",\"created\":1798494405,\"model\":\"claude-sonnet-5-5\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Why did the cat sit on the computer?\\n\\nBecause it wanted to keep an eye on the mouse!\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":520,\"completion_tokens\":34,\"total_tokens\":554,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":520,\"cache_creation_5m_input_tokens\":520,\"cache_creation_1h_input_tokens\":0,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":520,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"cost\":0.000984,\"is_byok\":false},\"provider\":\"Straitly\",\"service_tier\":\"default\",\"system_fingerprint\":null}",
+    "sha256": "9b21a18adf359dbe0e48edcde689486a93550075f04d038eeb4d6e04ed3fec90",
+    "status": 200
+  },
+  "transport": "req"
+}

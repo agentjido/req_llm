@@ -52,6 +52,27 @@ config :llm_db,
         "zai/glm-5.4" => %{capabilities: %{chat: true, tools: %{enabled: true}}}
       }
     ],
+    straitly: [
+      name: "Straitly",
+      base_url: "https://api.straitly.ai/v1",
+      env: ["STRAITLY_API_KEY"],
+      models: %{
+        "claude-sonnet-5-5" => %{
+          capabilities: %{
+            chat: true,
+            streaming: %{text: true, tool_calls: true},
+            tools: %{enabled: true}
+          }
+        },
+        "deepseek/deepseek-v4-1-flash" => %{
+          capabilities: %{
+            chat: true,
+            streaming: %{text: true, tool_calls: true},
+            tools: %{enabled: true}
+          }
+        }
+      }
+    ],
     # The labels recording uses this retired offer's original output limit.
     google_vertex: [models: %{"gemini-2.5-flash" => %{limits: %{output: 65_536}}}],
     anthropic: [

@@ -1,0 +1,55 @@
+{
+  "captured_at": "2026-12-28T21:47:03.763804Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "straitly:deepseek/deepseek-v4-1-flash",
+  "provider": "straitly",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "You are a helpful, creative assistant.",
+          "role": "system"
+        },
+        {
+          "content": "Say hello in one short, imaginative sentence.",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-1-flash",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.9,
+      "top_p": 0.8
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.straitly.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "lengths": [
+      326,
+      434,
+      614,
+      527,
+      584,
+      494,
+      322,
+      341,
+      326,
+      726,
+      14
+    ],
+    "raw": "data: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"reasoning\": \"We\", \"reasoning_content\": \"We\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \"We\", \"format\": \"unknown\", \"index\": 0}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"reasoning\": \" need answer hello one short imaginative sentence. Need comply\", \"reasoning_content\": \" need answer hello one short imaginative sentence. Need comply\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \" need answer hello one short imaginative sentence. Need comply\", \"format\": \"unknown\", \"index\": 0}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"reasoning\": \". Could be \\\"Hello from a sunbeam\", \"reasoning_content\": \". Could be \\\"Hello from a sunbeam\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \". Could be \\\"Hello from a sunbeam\", \"format\": \"unknown\", \"index\": 0}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"reasoning\": \" tipping its hat at your window!\\\" Short imaginative\", \"reasoning_content\": \" tipping its hat at your window!\\\" Short imaginative\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \" tipping its hat at your window!\\\" Short imaginative\", \"format\": \"unknown\", \"index\": 0}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"reasoning\": \". Ensure one sentence.\", \"reasoning_content\": \". Ensure one sentence.\", \"reasoning_details\": [{\"type\": \"reasoning.text\", \"text\": \". Ensure one sentence.\", \"format\": \"unknown\", \"index\": 0}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Hello from a tiny\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"content\": \" comet waving its tail just for you!\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\", \"native_finish_reason\": \"stop\"}]}\n\ndata: {\"id\": \"chatcmpl-e93c916d66ba46d1a02ee868\", \"object\": \"chat.completion.chunk\", \"created\": 1798494420, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [], \"usage\": {\"prompt_tokens\": 38, \"completion_tokens\": 48, \"total_tokens\": 86, \"cache_read_input_tokens\": 0, \"cache_creation_input_tokens\": 0, \"cache_creation_5m_input_tokens\": 0, \"cache_creation_1h_input_tokens\": 0, \"prompt_tokens_details\": {\"cached_tokens\": 0, \"cache_write_tokens\": 0, \"audio_tokens\": 0}, \"completion_tokens_details\": {\"reasoning_tokens\": 35, \"audio_tokens\": 0, \"accepted_prediction_tokens\": 0, \"rejected_prediction_tokens\": 0}, \"cost\": 8.79e-06, \"is_byok\": false}}\n\ndata: [DONE]\n\n",
+    "sha256": "1f063cb3b7ff8cfa4db57621091db2ad80c7b6f786b9773b54470b7dda1703c3",
+    "status": 200
+  },
+  "transport": "finch"
+}

@@ -1,0 +1,95 @@
+{
+  "captured_at": "2026-12-28T21:48:01.319892Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "straitly:deepseek/deepseek-v4-1-flash",
+  "provider": "straitly",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-1-flash",
+      "seed": 42,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "age"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.straitly.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "lengths": [
+      768,
+      709,
+      353,
+      355,
+      1066,
+      709,
+      353,
+      353,
+      353,
+      355,
+      356,
+      1373,
+      410,
+      353,
+      352,
+      1070,
+      14
+    ],
+    "raw": "data: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"id\": \"call_00_fRL2A6tOXXcQ3L6CiF7V6812\", \"type\": \"function\", \"function\": {\"name\": \"structured_output\", \"arguments\": \"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"{\\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"name\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \": \\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"Alex\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \" Rivera\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \", \\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"age\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \": \"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"29\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \", \\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"occup\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"ation\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \": \\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"Software\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \" Engineer\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\", \"native_finish_reason\": \"tool_calls\"}]}\n\ndata: {\"id\": \"chatcmpl-e53022c9ef7a4d2f9e32b40c\", \"object\": \"chat.completion.chunk\", \"created\": 1798494480, \"model\": \"deepseek/deepseek-v4-1-flash\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [], \"usage\": {\"prompt_tokens\": 338, \"completion_tokens\": 67, \"total_tokens\": 405, \"cache_read_input_tokens\": 128, \"cache_creation_input_tokens\": 0, \"cache_creation_5m_input_tokens\": 0, \"cache_creation_1h_input_tokens\": 0, \"prompt_tokens_details\": {\"cached_tokens\": 128, \"cache_write_tokens\": 0, \"audio_tokens\": 0}, \"completion_tokens_details\": {\"reasoning_tokens\": 0, \"audio_tokens\": 0, \"accepted_prediction_tokens\": 0, \"rejected_prediction_tokens\": 0}, \"cost\": 1.875e-05, \"is_byok\": false}}\n\ndata: [DONE]\n\n",
+    "sha256": "941ebd4319cf142b4c3cb35265471eb2c6c3c57e37ff4d5aec98d981b7121f92",
+    "status": 200
+  },
+  "transport": "finch"
+}
