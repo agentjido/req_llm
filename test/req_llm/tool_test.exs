@@ -532,6 +532,13 @@ defmodule ReqLLM.ToolTest do
   end
 
   describe "validate_input/2" do
+    test "passes maps through unchanged when the tool has no schema" do
+      tool = Tool.new!(name: "echo", description: "Echo input", callback: &{:ok, &1})
+      input = %{"id" => 42, extra: true}
+      assert {:ok, ^input} = Tool.validate_input(tool, input)
+      assert {:ok, ^input} = Tool.execute(tool, input)
+    end
+
     test "returns normalized input without invoking the callback" do
       parent = self()
 
@@ -751,6 +758,117 @@ defmodule ReqLLM.ToolTest do
 
         assert tool.name == name
       end
+    end
+  end
+
+  describe "local JSON Schema validation" do
+    setup do
+      schema = %{
+        "type" => "object",
+        "properties" => %{"id" => %{"type" => "string"}},
+        "required" => ["id"],
+        "additionalProperties" => false
+      }
+
+      parent = self()
+
+      opts = [
+        name: "lookup",
+        description: "Look up a record",
+        parameter_schema: schema,
+        validate_json_schema: true,
+        callback: fn args ->
+          send(parent, {:called, args})
+          {:ok, args}
+        end
+      ]
+
+      %{opts: opts, tool: ReqLLM.tool(opts)}
+    end
+
+    test "rejects invalid arguments in both APIs before the callback", %{tool: tool} do
+      for input <- [%{}, %{"id" => 42}, %{"id" => "abc", "extra" => true}, %{id: "abc"}] do
+        assert {:error, %ReqLLM.Error.Validation.Error{tag: :parameter_validation} = error} =
+                 Tool.validate_input(tool, input)
+
+        assert {:error, %ReqLLM.Error.Validation.Error{tag: :parameter_validation} = other} =
+                 Tool.execute(tool, input)
+
+        assert other.reason == error.reason
+        assert other.context == [input: input]
+      end
+
+      refute_received {:called, _}
+    end
+
+    test "keeps string keys and executes exactly once", %{tool: tool} do
+      input = %{"id" => "abc"}
+      assert {:ok, ^input} = Tool.validate_input(tool, input)
+      refute_received {:called, _}
+      assert {:ok, ^input} = Tool.execute(tool, input)
+      assert_received {:called, ^input}
+      refute_received {:called, _}
+    end
+
+    test "leaves provider schemas and default pass-through unchanged", %{tool: tool, opts: opts} do
+      default = Tool.new!(Keyword.delete(opts, :validate_json_schema))
+
+      for provider <- [:openai, :anthropic, :google, :amazon_bedrock_converse] do
+        assert Tool.to_schema(tool, provider) == Tool.to_schema(default, provider)
+      end
+
+      assert {:ok, %{}} = Tool.validate_input(default, %{})
+      assert {:ok, %{"id" => 42}} = Tool.execute(default, %{"id" => 42})
+      assert_received {:called, %{"id" => 42}}
+    end
+
+    test "checks nested constraints and preserves the original JSON values", %{opts: opts} do
+      schema = %{
+        "$defs" => %{"count" => %{"type" => "integer", "minimum" => 1}},
+        "properties" => %{
+          "counts" => %{"type" => "array", "items" => %{"$ref" => "#/$defs/count"}}
+        }
+      }
+
+      tool = Tool.new!(Keyword.put(opts, :parameter_schema, schema))
+      assert {:error, _} = Tool.execute(tool, %{"counts" => [1, 0]})
+      refute_received {:called, _}
+      input = %{"counts" => [1.0]}
+      assert {:ok, ^input} = Tool.execute(tool, input)
+      assert_received {:called, ^input}
+    end
+
+    test "rejects malformed schemas, unresolved references and JSV extensions", %{opts: opts} do
+      for schema <- [
+            %{"required" => "id"},
+            %{"$ref" => "#/$defs/missing"},
+            %{"$ref" => "jsv:module:Elixir.Example"},
+            %{"properties" => %{"id" => %{"x-jsv-cast" => []}}},
+            %{type: "object"}
+          ] do
+        assert {:error, %ReqLLM.Error.Validation.Error{tag: :invalid_json_schema}} =
+                 Tool.new(Keyword.put(opts, :parameter_schema, schema))
+      end
+    end
+
+    test "requires a raw schema when local JSON Schema validation is requested", %{opts: opts} do
+      assert {:error, %ReqLLM.Error.Invalid.Parameter{}} =
+               Tool.new(Keyword.delete(opts, :parameter_schema))
+    end
+
+    test "does not enforce format or unknown keywords", %{opts: opts} do
+      schema = %{"properties" => %{"id" => %{"format" => "email", "x-tenant" => "demo"}}}
+      tool = Tool.new!(Keyword.put(opts, :parameter_schema, schema))
+      assert {:ok, %{"id" => "abc"}} = Tool.validate_input(tool, %{"id" => "abc"})
+      assert {:error, _} = Tool.execute(tool, %{"id" => {:not, :json}})
+      refute_received {:called, _}
+    end
+
+    test "host inspection and execution reject invalid model arguments", %{tool: tool} do
+      call = ReqLLM.ToolCall.new("call_lookup", "lookup", ~s({"id":42}))
+      assert %{state: :invalid} = ReqLLM.ToolCall.resolve(call, [tool])
+      assert {:error, %{state: :invalid}} = ReqLLM.ToolCall.execute(call, [tool])
+      refute_received {:called, _}
     end
   end
 
