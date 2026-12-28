@@ -1,0 +1,39 @@
+{
+  "captured_at": "2026-12-28T12:59:24.378722Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:deepseek/deepseek-v4-flash",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Hello world!",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2375
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hello! How can I assist you today?\",\"reasoning\":\"We need to respond to \\\"Hello world!\\\" The user just said \\\"Hello world!\\\" which is a common greeting or test phrase. As an AI, I should respond appropriately. Probably just a friendly greeting back. Since it's a simple message, I can respond with a greeting and offer assistance.\",\"reasoning_content\":\"We need to respond to \\\"Hello world!\\\" The user just said \\\"Hello world!\\\" which is a common greeting or test phrase. As an AI, I should respond appropriately. Probably just a friendly greeting back. Since it's a simple message, I can respond with a greeting and offer assistance.\",\"role\":\"assistant\"}}],\"created\":1798462753,\"id\":\"chatcmpl-a8720d5fbfdf89845f8a0243874e630c\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion\",\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"upstream_attempt_count\":1}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":70,\"completion_tokens_details\":{\"reasoning_tokens\":59},\"cost_microdollars\":22,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/parasail#inference-locations\"},\"prompt_tokens\":7,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":22,\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"gateway_region\":\"us-east4\",\"generation_id\":\"gen-f128d1a8c510590c98ed0272dba635d5\",\"output_tokens\":70,\"reasoning_tokens\":59,\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"total_cost_microdollars\":22,\"uncached_input_tokens\":7,\"upstream_attempt_count\":1,\"usage_type\":\"Credits\"},\"total_cost_microdollars\":22,\"total_tokens\":77,\"uncached_input_tokens\":7,\"usage_estimated\":false}}",
+    "sha256": "a1a424c63a228ae77a9551690afede585d0da6de316508beb78671977d20879f",
+    "status": 200
+  },
+  "transport": "req"
+}

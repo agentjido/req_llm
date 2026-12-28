@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-12-28T12:59:33.598001Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:deepseek/deepseek-v4-flash",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "You are a careful, step-by-step reasoner.",
+          "role": "system"
+        },
+        {
+          "content": "Briefly think through your approach, then answer: What is 15*3?",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash",
+      "reasoning_effort": "low",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 1.0,
+      "top_p": 0.8
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      236,
+      262,
+      304,
+      289,
+      283,
+      304,
+      283,
+      292,
+      307,
+      259,
+      219,
+      207,
+      1223,
+      14
+    ],
+    "raw": "data: {\"choices\":[{\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\"We\",\"reasoning_content\":\"We\",\"thinking\":\"We\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" need to compute\",\"reasoning_content\":\" need to compute\",\"thinking\":\" need to compute\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" 15*3. That\",\"reasoning_content\":\" 15*3. That\",\"thinking\":\" 15*3. That\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\"'s simple\",\"reasoning_content\":\"'s simple\",\"thinking\":\"'s simple\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" multiplication:\",\"reasoning_content\":\" multiplication:\",\"thinking\":\" multiplication:\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" 15 times\",\"reasoning_content\":\" 15 times\",\"thinking\":\" 15 times\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" 3 equals 45\",\"reasoning_content\":\" 3 equals 45\",\"thinking\":\" 3 equals 45\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\". So answer is 45\",\"reasoning_content\":\". So answer is 45\",\"thinking\":\". So answer is 45\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\".\",\"reasoning_content\":\".\",\"thinking\":\".\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"45\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\",\"index\":0}],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[],\"created\":1798462762,\"id\":\"chatcmpl-8d7a226cac775f780c376488a7270b49\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\",\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":32,\"completion_tokens_details\":{\"reasoning_tokens\":29},\"cost_microdollars\":14,\"cost_status\":\"final\",\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/parasail#inference-locations\"},\"prompt_tokens\":32,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"gateway_region\":\"us-east4\",\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"upstream_attempt_count\":1},\"total_cost_microdollars\":14,\"total_tokens\":64,\"usage_estimated\":false}}\n\ndata: [DONE]\n\n",
+    "sha256": "20672314797883a14afd466d40e00775a46472c0097212b8c9da7465d75190a8",
+    "status": 200
+  },
+  "transport": "finch"
+}

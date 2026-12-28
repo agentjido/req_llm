@@ -1,0 +1,77 @@
+{
+  "captured_at": "2026-12-28T12:59:28.924746Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:deepseek/deepseek-v4-flash",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "age"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2520
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"content\":null,\"reasoning\":\"The user wants me to generate a software engineer profile. I'll use the structured_output tool to create a profile with name, age, and occupation. Let me fill in reasonable values for a software engineer.\",\"reasoning_content\":\"The user wants me to generate a software engineer profile. I'll use the structured_output tool to create a profile with name, age, and occupation. Let me fill in reasonable values for a software engineer.\",\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"arguments\":\"{\\\"name\\\":\\\"Alex Chen\\\",\\\"age\\\":29,\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"name\":\"structured_output\"},\"id\":\"call_b69732a0327247a396b806c8\",\"index\":0,\"type\":\"function\"}]}}],\"created\":1798462758,\"id\":\"chatcmpl-1ffdd2196b154098c9383079036a508b\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion\",\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":7,\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"upstream_attempt_count\":1}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":256,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"hit\",\"ttl_seconds\":null,\"ttl_source\":null},\"cache_read_input_tokens\":256,\"completion_tokens\":121,\"completion_tokens_details\":{\"reasoning_tokens\":41},\"cost_microdollars\":68,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/parasail#inference-locations\"},\"prompt_tokens\":342,\"prompt_tokens_details\":{\"cached_tokens\":256},\"provider_usage\":{\"cache_read_input_tokens\":256,\"contains_prompt_or_completion\":false,\"cost_microdollars\":68,\"fallback_attempt_count\":0,\"fallback_candidate_count\":7,\"gateway_region\":\"us-east4\",\"generation_id\":\"gen-83878471b8235f06a35f9d1409df2e06\",\"output_tokens\":121,\"reasoning_tokens\":41,\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"total_cost_microdollars\":68,\"uncached_input_tokens\":86,\"upstream_attempt_count\":1,\"usage_type\":\"Credits\"},\"total_cost_microdollars\":68,\"total_tokens\":463,\"uncached_input_tokens\":86,\"usage_estimated\":false}}",
+    "sha256": "e2ee3c4c21bf8213075976d90c6faf03e18f3f246bf32673cd4a54f6e183921a",
+    "status": 200
+  },
+  "transport": "req"
+}

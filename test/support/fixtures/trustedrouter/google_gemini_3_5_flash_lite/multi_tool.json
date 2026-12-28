@@ -1,0 +1,95 @@
+{
+  "captured_at": "2026-12-28T12:59:36.217130Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:google/gemini-3.5-flash-lite",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "What's the weather like in Paris, France?",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-3.5-flash-lite",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                },
+                "unit": {
+                  "enum": [
+                    "celsius",
+                    "fahrenheit"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Tell a funny joke",
+            "name": "tell_joke",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "topic": {
+                  "description": "Topic for the joke",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "function"
+        },
+        {
+          "function": {
+            "description": "Get the current time",
+            "name": "get_time",
+            "parameters": {
+              "properties": {},
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2075
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"arguments\":\"{\\\"location\\\":\\\"Paris, France\\\"}\",\"name\":\"get_weather\"},\"id\":\"call_1::gts::AY89a1+4BDJRxo/GRcG/gYX3YtJwXeIEsYyY8BiXwFL/1Wnsd03OTYUHx5kLX9FClGfkDJjHEVZ8ZECUXOsPsNfH9sZezRQ9jccz+hBd+w53jVvj7JbcFxP7hu2NQaMyeM/IA53lPWoDdPacy6CdzOtBd2gZzzbxPE+jOcan8gLz/TGa7tAq7D0Mf/XnFCp+NSDpGzzdc2hMP0Sxvngk\",\"index\":0,\"type\":\"function\"}]}}],\"created\":1798462765,\"id\":\"chatcmpl-f7eabe33baa36166faa3dddc9807c6fb\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"upstream_attempt_count\":2}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":18,\"cost_microdollars\":73,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-vertex#inference-locations\"},\"prompt_tokens\":82,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":73,\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"generation_id\":\"gen-2abcb3ff30c35c8194d7aaebfcb8b523\",\"output_tokens\":18,\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"total_cost_microdollars\":73,\"uncached_input_tokens\":82,\"upstream_attempt_count\":2,\"usage_type\":\"Credits\"},\"total_cost_microdollars\":73,\"total_tokens\":100,\"uncached_input_tokens\":82,\"usage_estimated\":false}}",
+    "sha256": "13979fa4a2f664e3f79eafddff24a7f7240016e65d1e5f88807befea2396e3f2",
+    "status": 200
+  },
+  "transport": "req"
+}

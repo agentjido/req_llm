@@ -117,6 +117,20 @@ defmodule ReqLLM.Test.Wire do
     end
   end
 
+  defp response_headers("trustedrouter", headers) do
+    selected = select(headers, @response_headers)
+
+    case select(headers, ["x-usage-cost"]) do
+      %{"x-usage-cost" => value} ->
+        if Regex.match?(~r/\A[0-9]+(?:\.[0-9]+)?\z/, value),
+          do: Map.put(selected, "x-usage-cost", value),
+          else: selected
+
+      _ ->
+        selected
+    end
+  end
+
   defp response_headers("xai", headers) do
     selected = select(headers, @response_headers)
 

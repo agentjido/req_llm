@@ -1,0 +1,35 @@
+{
+  "captured_at": "2026-12-28T12:56:35.394427Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:trustedrouter/trev-1.0",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "model": "trustedrouter/trev-1.0",
+      "questions": {
+        "late": {
+          "instructions": "Is the delivery late?",
+          "type": "noul"
+        }
+      },
+      "state": "The delivery arrived early."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/evaluate"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      315
+    ],
+    "raw": "{\"model\":\"trustedrouter/trev-1.0\",\"answers\":{\"late\":{\"type\":\"noul\",\"noul\":0}},\"usage\":{\"inputTokens\":273,\"outputTokens\":57},\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":1,\"selected_model\":\"trustedrouter/trev-1.0\",\"selected_provider\":\"trustedrouter\",\"upstream_attempt_count\":1}}}",
+    "sha256": "f1d459ec7c6946603d32c37fc7e413bf8b6e32700fea3a05d3152f75321f9411",
+    "status": 200
+  },
+  "transport": "req"
+}

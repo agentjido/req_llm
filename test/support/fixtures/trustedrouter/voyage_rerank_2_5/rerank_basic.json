@@ -1,0 +1,35 @@
+{
+  "captured_at": "2026-12-28T12:56:53.019342Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:voyage/rerank-2.5",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "documents": [
+        "Carson City",
+        "Washington, D.C.",
+        "Saipan"
+      ],
+      "model": "voyage/rerank-2.5",
+      "query": "capital of the United States",
+      "top_n": 2
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/rerank"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      359
+    ],
+    "raw": "{\"id\":\"chatcmpl-da6a01c12edfbb02cb1fee84fe40c05c\",\"model\":\"voyage/rerank-2.5\",\"provider\":\"voyage\",\"results\":[{\"index\":1,\"relevance_score\":0.8417168855667114,\"document\":{\"text\":\"Washington, D.C.\"}},{\"index\":0,\"relevance_score\":0.3894766867160797,\"document\":{\"text\":\"Carson City\"}}],\"usage\":{\"cost_microdollars\":1,\"total_cost_microdollars\":1,\"total_tokens\":18}}",
+    "sha256": "3ada3d56a1596b9c32f8ece005c1004d44e10965581e6fc148deec6bebe394a8",
+    "status": 200
+  },
+  "transport": "req"
+}

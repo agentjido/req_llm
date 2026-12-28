@@ -1,0 +1,360 @@
+[
+  {
+    "captured_at": "2026-12-28T12:56:53.324125Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": {
+        "duration": 4,
+        "generate_audio": false,
+        "model": "bytedance/seedance-2.5",
+        "prompt": "A red ball bouncing on a beach at sunset",
+        "resolution": "480p"
+      },
+      "headers": {
+        "content-type": "application/json"
+      },
+      "method": "POST",
+      "url": "https://api.trustedrouter.com/v1/videos"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        128
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"pending\"}",
+      "sha256": "fbedbddf4a164055f7919e8c6ed40c99fea3ce8148fbd2aa5092f5391442d0a4",
+      "status": 202
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:56:53.950024Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:57:04.566195Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:57:15.168446Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:57:25.733396Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:57:36.325765Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:57:46.903942Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:57:57.528616Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:58:08.138249Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:58:18.730203Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:58:29.323109Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:58:39.888154Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:58:50.451616Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        132
+      ],
+      "raw": "{\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"in_progress\"}",
+      "sha256": "b5e3e6d5610f447fef9be6130ce839aaa36215fb12b2055734e20f8b7981bb04",
+      "status": 200
+    },
+    "transport": "req"
+  },
+  {
+    "captured_at": "2026-12-28T12:59:00.723269Z",
+    "format": "reqllm-wire-2",
+    "model_spec": "trustedrouter:bytedance/seedance-2.5",
+    "provider": "trustedrouter",
+    "redacted": [],
+    "request": {
+      "canonical_json": null,
+      "headers": {},
+      "method": "GET",
+      "url": "https://api.trustedrouter.com/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a"
+    },
+    "response": {
+      "headers": {
+        "content-type": "application/json"
+      },
+      "lengths": [
+        413
+      ],
+      "raw": "{\"expires_at\":\"2026-12-29T12:58:56Z\",\"generation_id\":\"gen-a552706858e459acaf5600fb423f51ad\",\"id\":\"job-9a0162c38be0bf476761f6f2d96fa89a\",\"polling_url\":\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a\",\"status\":\"completed\",\"unsigned_urls\":[\"/v1/videos/job-9a0162c38be0bf476761f6f2d96fa89a/content\"],\"usage\":{\"completion_tokens\":38830,\"cost\":0.438332,\"cost_microdollars\":438332,\"is_byok\":false,\"total_tokens\":38830}}",
+      "sha256": "0cc6c29ebbf8bfd4d48fe9062ff8e83115ad6392202630521e90439934b9b63d",
+      "status": 200
+    },
+    "transport": "req"
+  }
+]

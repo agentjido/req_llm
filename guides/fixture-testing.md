@@ -15,15 +15,15 @@ The first command selects existing tests by tag. The second runs the full
 offline suite, including focused provider tests. Integration tests need an
 explicit selection. Neither command needs provider credentials in replay mode.
 
-The architecture sample uses 15 model IDs across 11 providers. Select a
+The architecture sample includes the routes below. Select a
 model for each distinct request or response path. Add a second model when it
 exercises a different behavior. Keep the same inputs for each comparison.
 
 | Path | Examples in the sample |
 | --- | --- |
-| Text, tools, objects, usage and reasoning | Anthropic Haiku, Gemini Flash Lite, OpenAI Luna |
+| Text, tools, objects, usage and reasoning | Anthropic Haiku, Gemini Flash Lite, OpenAI Luna, DeepSeek and Gemini through TrustedRouter |
 | Other routes and encoders | OpenAI Chat Completions, Bedrock Converse, Azure Anthropic, LLM API |
-| Decisions | Jev through OpenRouter, OpenAI, Google |
+| Decisions | Jev through OpenRouter, OpenAI, Google, TrustedRouter Trev |
 | Vectors and ranking | OpenAI single and batch embeddings, Cohere reranking |
 | Media | ElevenLabs speech, Scribe through OpenRouter, xAI images, MiniMax video polling |
 | Transport and failure checks | HTTP, SSE, local WebSocket, unsigned HTTP/2 frames, split audio, stream errors, rejected Gemini responses |
@@ -136,6 +136,7 @@ A passing chat test gives no evidence for other operations.
 | `test/coverage/google/evaluation_test.exs` | Gemini Decisions answers, image input, and token counts |
 | `test/coverage/openai/evaluation_test.exs` | OpenAI Decisions answers for text, structured data, and an image |
 | `test/coverage/openrouter/evaluation_test.exs` | Jev decision and probability |
+| `test/coverage/trustedrouter/` | [TrustedRouter recordings](trustedrouter.md#recorded-coverage) for chat, tools, structured output, confidential routing, embeddings, ranking, speech, transcription, images, video and decisions. |
 | `test/coverage/minimax/video_generation_test.exs` | Submission and ordered polls through completion. A placeholder replaces the signed media URL. No media download is required. |
 | `test/req_llm/test/wire_test.exs` | Offline HTTP, SSE, WebSocket, unsigned HTTP/2 frames, and in-process stream checks |
 

@@ -21,6 +21,20 @@ defmodule ReqLLM.Test.RejectedFixturesTest do
     :ok
   end
 
+  test "TrustedRouter rejects a missing privacy requirement without ordinary fallback" do
+    model = %{provider: :trustedrouter, id: "trustedrouter/confidential"}
+
+    assert {:error, %ReqLLM.Error.API.Request{status: 400, response_body: body}} =
+             ReqLLM.generate_text(model, "Reply with just OK.",
+               base_url: "https://api.confidential.trustedrouter.com/v1",
+               max_tokens: 64,
+               max_retries: 0,
+               fixture: "missing_privacy"
+             )
+
+    assert body["error"]["code"] == "confidential_privacy_required"
+  end
+
   for scenario <- [:basic, :streaming] do
     test "rejects a truncated Gemini Pro response for #{scenario}" do
       error =

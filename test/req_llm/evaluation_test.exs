@@ -587,6 +587,7 @@ defmodule ReqLLM.EvaluationTest do
              "openai:gpt-6-luna",
              "openrouter:typesafe/jev-1.13",
              "openrouter:~typesafe/jev-latest",
+             "trustedrouter:trustedrouter/trev-1.0",
              "typesafe:jev-1.13.0",
              "typesafe:jev-latest",
              "typesafe:jev-preview"

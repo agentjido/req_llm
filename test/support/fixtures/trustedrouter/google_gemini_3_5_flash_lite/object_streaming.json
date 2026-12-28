@@ -1,0 +1,91 @@
+{
+  "captured_at": "2026-12-28T12:59:38.245350Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:google/gemini-3.5-flash-lite",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-3.5-flash-lite",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "age"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      238,
+      539,
+      272,
+      277,
+      268,
+      263,
+      296,
+      263,
+      262,
+      215,
+      1192,
+      14
+    ],
+    "raw": "data: {\"choices\":[{\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"\",\"name\":\"structured_output\"},\"id\":\"call_1::gts::AY89a18lLzzBPMr9PLqfpEppL5cqPtgtwkCFemMC4aiHOa1bYvaEcVtDKrV3qRUNPSLrN/iOor8RFBD8teQsR6NtkRjsfn+QdWNMsHdD7ppdfwRg4xjsxV5DLyG1E30nvhRwrCHHvGTJiKd/2ln0PqYG3lVNaXUFZQz8pgdvPPrTlBGvCHopoaQLcLqxOpPlFHXCz44UonNNWLulfI+k\",\"index\":0,\"type\":\"function\"}]},\"finish_reason\":null,\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"{\\\"age\\\":28\"},\"index\":0}]},\"finish_reason\":null,\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\",\\\"name\\\":\\\"Alex\"},\"index\":0}]},\"finish_reason\":null,\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\" Mercer\"},\"index\":0}]},\"finish_reason\":null,\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"\\\"\"},\"index\":0}]},\"finish_reason\":null,\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\",\\\"occupation\\\":\\\"Software Engineer\"},\"index\":0}]},\"finish_reason\":null,\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"\\\"\"},\"index\":0}]},\"finish_reason\":null,\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"function\":{\"arguments\":\"}\"},\"index\":0}]},\"finish_reason\":null,\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\",\"index\":0}],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[],\"created\":1798462767,\"id\":\"chatcmpl-be97f2b02e830af65804fc639abfc354\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion.chunk\",\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":29,\"cost_microdollars\":94,\"cost_status\":\"final\",\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-vertex#inference-locations\"},\"prompt_tokens\":58,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"upstream_attempt_count\":2},\"total_cost_microdollars\":94,\"total_tokens\":87,\"usage_estimated\":false}}\n\ndata: [DONE]\n\n",
+    "sha256": "244980094f5a8bd1b0ba777631e6f85aa47cde57751ffd58422d29ec442ecbbe",
+    "status": 200
+  },
+  "transport": "finch"
+}

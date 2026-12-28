@@ -1,0 +1,36 @@
+{
+  "captured_at": "2026-12-28T12:58:22.738494Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:trustedrouter/confidential",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 64,
+      "messages": [
+        {
+          "content": "Reply with just OK.",
+          "role": "user"
+        }
+      ],
+      "model": "trustedrouter/confidential",
+      "stream": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.confidential.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      230
+    ],
+    "raw": "{\"error\":{\"code\":\"confidential_privacy_required\",\"message\":\"This hostname requires provider.min_privacy=\\\"confidential\\\". No ordinary provider fallback is permitted.\",\"source\":\"router\",\"status\":400,\"type\":\"invalid_request_error\"}}",
+    "sha256": "47cd034c00535cba994158f24d4b345a94bb499483ca797101492690c57d0a82",
+    "status": 400
+  },
+  "transport": "req"
+}

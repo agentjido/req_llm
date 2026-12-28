@@ -1,0 +1,28 @@
+{
+  "captured_at": "2026-12-28T12:56:54.780994Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:openai/whisper-1",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "multipart_sha256": "668b7b4377645b4f44a8fb65507448e46bb6cf435316e753125ad821b9af9c5a"
+    },
+    "headers": {
+      "content-type": "multipart/form-data"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/audio/transcriptions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      84
+    ],
+    "raw": "{\"text\":\"Hello, world.\",\"usage\":{\"cost\":0.000106,\"seconds\":0.848,\"type\":\"duration\"}}",
+    "sha256": "ecfa1556506aa3b02d683dbf3d34158414d47754c8efaf0193eed7919adb4328",
+    "status": 200
+  },
+  "transport": "req"
+}
