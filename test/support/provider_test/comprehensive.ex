@@ -166,7 +166,13 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
     provider = Keyword.fetch!(opts, :provider)
     integration_scenarios = Keyword.get(opts, :integration_scenarios, [])
 
-    quote bind_quoted: [provider: provider, integration_scenarios: integration_scenarios] do
+    exclude_models = Keyword.get(opts, :exclude_models, [])
+
+    quote bind_quoted: [
+            provider: provider,
+            integration_scenarios: integration_scenarios,
+            exclude_models: exclude_models
+          ] do
       use ExUnit.Case, async: false
 
       alias ReqLLM.ProviderTest.Comprehensive
@@ -177,7 +183,8 @@ defmodule ReqLLM.ProviderTest.Comprehensive do
       @provider provider
       @integration_scenarios integration_scenarios
 
-      for model_spec <- ModelMatrix.models_for_provider(provider, operation: :text) do
+      for model_spec <- ModelMatrix.models_for_provider(provider, operation: :text),
+          model_spec not in exclude_models do
         @model_spec model_spec
 
         describe model_spec do

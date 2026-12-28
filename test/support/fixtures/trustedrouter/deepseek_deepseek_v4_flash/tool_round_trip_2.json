@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-12-28T12:59:47.321696Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:deepseek/deepseek-v4-flash",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.",
+          "role": "user"
+        },
+        {
+          "content": "",
+          "reasoning_content": "The user wants me to use the add tool to compute 2 + 3, and then respond with the sum.",
+          "role": "assistant",
+          "tool_calls": [
+            {
+              "function": {
+                "arguments": "{\"a\":2,\"b\":3}",
+                "name": "add"
+              },
+              "id": "call_7d07c40a5c3440f6824ddeb9",
+              "type": "function"
+            }
+          ]
+        },
+        {
+          "content": "5",
+          "name": "add",
+          "role": "tool",
+          "tool_call_id": "call_7d07c40a5c3440f6824ddeb9"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1883
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"sum=5\",\"reasoning\":\"The tool returned 5. So I respond with sum=5.\",\"reasoning_content\":\"The tool returned 5. So I respond with sum=5.\",\"role\":\"assistant\"}}],\"created\":1798462779,\"id\":\"chatcmpl-3cd33ba0e9a6d7e3bde1d888dbbd17ec\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion\",\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"upstream_attempt_count\":1}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":19,\"completion_tokens_details\":{\"reasoning_tokens\":14},\"cost_microdollars\":21,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/parasail#inference-locations\"},\"prompt_tokens\":101,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":21,\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"gateway_region\":\"us-east4\",\"generation_id\":\"gen-cc1a311da38855e6aa85355fd6fb50b9\",\"output_tokens\":19,\"reasoning_tokens\":14,\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"total_cost_microdollars\":21,\"uncached_input_tokens\":101,\"upstream_attempt_count\":1,\"usage_type\":\"Credits\"},\"total_cost_microdollars\":21,\"total_tokens\":120,\"uncached_input_tokens\":101,\"usage_estimated\":false}}",
+    "sha256": "94625132f09bf0a669b2e85244bd0520404b29f603b0eb60f0f5b6724ddabc29",
+    "status": 200
+  },
+  "transport": "req"
+}

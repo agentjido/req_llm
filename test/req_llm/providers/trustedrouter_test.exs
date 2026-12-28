@@ -72,6 +72,27 @@ defmodule ReqLLM.Providers.TrustedRouterTest do
     assert [%ReqLLM.Tool{name: "structured_output"}] = request.options[:tools]
   end
 
+  test "uses one reasoning control on both chat transports" do
+    model = trustedrouter_model()
+
+    for {opts, fields} <- [
+          {[reasoning_effort: :default], %{}},
+          {[reasoning_effort: :low], %{"reasoning_effort" => "low"}},
+          {[reasoning_effort: :low, provider_options: [reasoning: %{effort: "high"}]],
+           %{"reasoning" => %{"effort" => "high"}}}
+        ] do
+      assert {:ok, request} = TrustedRouter.prepare_request(:chat, model, "Hello", opts)
+      assert {:ok, stream} = TrustedRouter.attach_stream(model, context_fixture(), opts, :finch)
+
+      for body <- [
+            ReqLLM.Test.Helpers.json_body(TrustedRouter.encode_body(request)),
+            Jason.decode!(stream.body)
+          ] do
+        assert Map.take(body, ["reasoning_effort", "reasoning"]) == fields
+      end
+    end
+  end
+
   test "sends the privacy requirement on chat and streaming requests" do
     opts = [
       api_key: "test-key",

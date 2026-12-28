@@ -2,13 +2,13 @@
 
 TrustedRouter routes requests to models from multiple vendors. ReqLLM uses
 `https://api.trustedrouter.com/v1` and sends the API key as a bearer token.
-The adapter has been tested against **mock responses** based on published
-contracts. Live recordings are still pending. Running these examples can incur charges.
+The [recorded tests](#recorded-coverage) run offline. Calls to the live API can incur charges.
 
 ## Configuration
 
 Create a [TrustedRouter API key](https://trustedrouter.com/console/api-keys).
-Set `TRUSTEDROUTER_API_KEY` in the environment or load it from a secret store.
+Set `TRUSTEDROUTER_API_KEY` in the environment. Under Mix, you can set it in
+the local `.env` file before startup. To set the key explicitly, use the following call.
 
 ```elixir
 ReqLLM.put_key(:trustedrouter_api_key, System.fetch_env!("TRUSTEDROUTER_API_KEY"))
@@ -51,7 +51,10 @@ the gateway to mask detected personal information before forwarding the text.
 This costs extra and can miss identifiers. It does not guarantee anonymity.
 Use `provider_options: [tags: %{"team" => "support"}]` for
 [cost allocation](https://trustedrouter.com/docs/tagging) on chat and embeddings.
-Pass a `reasoning` map in `provider_options` for compatible chat and decision models.
+For chat and objects, use `reasoning_effort: :low` on models that support it.
+The value `:default` leaves the choice to the gateway. An explicit `reasoning`
+map in `provider_options` takes precedence. Decision models can also accept
+the `reasoning` map.
 
 To request a [signed receipt](https://trustedrouter.com/docs/receipts) on chat,
 pass `req_http_options: [headers: [{"x-inference-receipt", "true"}]]`.
@@ -65,7 +68,7 @@ exact wire bytes, which you cannot reconstruct from the parsed response.
 | ReqLLM function | Request | Notes |
 | --- | --- | --- |
 | `generate_text/3`, `stream_text/3` | Chat Completions | Tool calls require a model with tool support. |
-| `generate_object/4` | Chat Completions | ReqLLM uses a structured output tool. |
+| `generate_object/4`, `stream_object/4` | Chat Completions | ReqLLM uses a structured output tool. |
 | `embed/3` | Embeddings | Use an embedding model for a string or a batch of strings. |
 | `speak/3` | Audio speech | Select a voice and format that the model supports. |
 | `transcribe/3` | Audio transcriptions | Upload MP3 or PCM WAV. JSON is the default response format. |
@@ -147,8 +150,10 @@ The gateway can charge for a failed verification. ReqLLM respects
 
 ## Usage and limits
 
-Buffered chat preserves the selected route in `response.provider_meta["trustedrouter"]["routing"]`
-when present. ReqLLM converts reported microdollars to USD and keeps explicit zero
+Buffered and streamed chat preserve the selected route in `response.provider_meta["trustedrouter"]["routing"]`
+when present. Streaming can report the route in the final usage event. Read
+the complete stream before checking usage. ReqLLM converts reported
+microdollars to USD and keeps explicit zero
 distinct from an absent provider charge. `speak_detailed/3` reports the gateway's
 `X-Usage-Cost` in call metadata. Check gateway billing records for actual charges.
 
@@ -161,6 +166,30 @@ distinct from an absent provider charge. `speak_detailed/3` reports the gateway'
   alternative Responses and Messages protocols, inline Batch or Web Fetch
   as separate ReqLLM operations.
 
-The [fixture tests](fixture-testing.md) require catalog entries and recordings.
-Live streaming, tool calls, reasoning, errors, prices and model limits still
-need verification against the routes that serve the requests.
+## Recorded coverage
+
+Run the [fixture tests](fixture-testing.md) without a key. Leave
+`REQ_LLM_MODELS` unset to select the recorded cases.
+
+```bash
+REQ_LLM_FIXTURES_MODE=replay mix test test/coverage/trustedrouter test/req_llm/test/rejected_fixtures_test.exs
+```
+
+| Route | Live responses saved on 2026-12-28 |
+| --- | --- |
+| `deepseek/deepseek-v4-flash`, `google/gemini-3.5-flash-lite` | Buffered and streamed text and objects, token limits, conversation history, tool selection and avoidance, both turns of a named tool call, reasoning requests and usage. DeepSeek also returned thinking content. |
+| `trustedrouter/confidential` | Selected route with the required privacy setting and HTTP 400 without it |
+| `openai/text-embedding-3-small`, `voyage/rerank-2.5` | Single and batch embeddings, ranked documents |
+| `x-ai/grok-voice-tts-1.0`, `openai/whisper-1` | MP3 with a cost header, transcription of a WAV upload |
+| `tongyi-mai/z-image-turbo`, `bytedance/seedance-2.5` | PNG image, silent video submission and every poll through completion |
+| `trustedrouter/trev-1.0` | Boolean, choice and score answers |
+
+The video test stops at the content URL. The one-time MP4 download was
+verified separately. The receipt and de-identification options have mock
+tests only. The recordings do not establish hardware attestation.
+
+The test suite supplies missing model metadata locally. The published
+`llm_db` 2026.12.3 snapshot contains seven TrustedRouter text routes. Its
+limits differ from the live catalog, and it has no prices for these routes.
+Use the explicit model specs above for operations that require capabilities
+or execution metadata. Check current limits and prices before a live run.

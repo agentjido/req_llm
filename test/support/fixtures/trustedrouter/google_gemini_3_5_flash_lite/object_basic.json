@@ -1,0 +1,77 @@
+{
+  "captured_at": "2026-12-28T12:59:37.236084Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:google/gemini-3.5-flash-lite",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-3.5-flash-lite",
+      "reasoning_effort": "low",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "age"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2122
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"arguments\":\"{\\\"age\\\":28,\\\"name\\\":\\\"Alex Mercer\\\",\\\"occupation\\\":\\\"Software Engineer\\\"}\",\"name\":\"structured_output\"},\"id\":\"call_1::gts::AY89a19lfUMYg5CDDAFTl0ts2MDiJ0TyGlTQrvhrAy+q8GP24F3sWa6SbjGWHvN+cwHDxxiQ5pKv6PW7ziD2qrzotsKvEdvm6QSOemv1lGE3JBWzajj7hYMDOBIOFYlTqAgcF/isf82dq6RhJlcmWHlUN4inGJvzsNIG60CRKntgeDy0ZXdiaidtx7VhGla8QrZMpkoVB5K4uqMNDoGI\",\"index\":0,\"type\":\"function\"}]}}],\"created\":1798462766,\"id\":\"chatcmpl-6b582da4c309cd538afc12a70fa3e9c4\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"upstream_attempt_count\":2}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":29,\"cost_microdollars\":94,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-vertex#inference-locations\"},\"prompt_tokens\":58,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":94,\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"generation_id\":\"gen-e50abb51d7f65d11be59740223e98c69\",\"output_tokens\":29,\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"total_cost_microdollars\":94,\"uncached_input_tokens\":58,\"upstream_attempt_count\":2,\"usage_type\":\"Credits\"},\"total_cost_microdollars\":94,\"total_tokens\":87,\"uncached_input_tokens\":58,\"usage_estimated\":false}}",
+    "sha256": "1317cbdf2cb05dec42758692a5f7c5c2c394628063d567191e0c52f8add10a9a",
+    "status": 200
+  },
+  "transport": "req"
+}

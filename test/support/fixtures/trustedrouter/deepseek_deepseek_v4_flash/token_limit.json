@@ -1,0 +1,37 @@
+{
+  "captured_at": "2026-12-28T13:04:54.840239Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:deepseek/deepseek-v4-flash",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Write a very long story about dragons and adventures",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash",
+      "stream": false,
+      "temperature": 0.5
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2206
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"length\",\"index\":0,\"message\":{\"content\":\"\",\"reasoning\":\"Okay, this is a detailed request for a very long story about dragons and adventures. The user wants a narrative, not just a description or analysis. I need to craft an original, engaging fantasy tale that meets the length expectation—\\\"very long\\\"\",\"reasoning_content\":\"Okay, this is a detailed request for a very long story about dragons and adventures. The user wants a narrative, not just a description or analysis. I need to craft an original, engaging fantasy tale that meets the length expectation—\\\"very long\\\"\",\"role\":\"assistant\"}}],\"created\":1798463084,\"id\":\"chatcmpl-fb925912accf8d0c69550ed85f6c9bef\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion\",\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"upstream_attempt_count\":1}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":50,\"completion_tokens_details\":{\"reasoning_tokens\":50},\"cost_microdollars\":17,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/parasail#inference-locations\"},\"prompt_tokens\":13,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":17,\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"gateway_region\":\"us-east4\",\"output_tokens\":50,\"reasoning_tokens\":50,\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"total_cost_microdollars\":17,\"uncached_input_tokens\":13,\"upstream_attempt_count\":1},\"total_cost_microdollars\":17,\"total_tokens\":63,\"uncached_input_tokens\":13,\"usage_estimated\":false}}",
+    "sha256": "f80c05f441e5d5a923b7749e118570edaf718b7a9a13691aabf54e25fbc34ae7",
+    "status": 200
+  },
+  "transport": "req"
+}

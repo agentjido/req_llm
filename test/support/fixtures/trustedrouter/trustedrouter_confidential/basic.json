@@ -1,0 +1,39 @@
+{
+  "captured_at": "2026-12-28T12:58:22.673040Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:trustedrouter/confidential",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 256,
+      "messages": [
+        {
+          "content": "Reply with just OK.",
+          "role": "user"
+        }
+      ],
+      "model": "trustedrouter/confidential",
+      "provider": {
+        "min_privacy": "confidential"
+      },
+      "stream": false
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.confidential.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1888
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"OK\",\"reasoning\":\"We need answer just OK. Need comply.\",\"reasoning_content\":\"We need answer just OK. Need comply.\",\"role\":\"assistant\"}}],\"created\":1798462694,\"id\":\"chatcmpl-988160c262f021807fb154f9cd27f4c7\",\"model\":\"deepseek/deepseek-v4.1-flash-1214\",\"object\":\"chat.completion\",\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":18,\"selected_endpoint\":\"deepseek/deepseek-v4.1-flash-1214@tinfoil/prepaid\",\"selected_model\":\"deepseek/deepseek-v4.1-flash-1214\",\"selected_provider\":\"tinfoil\",\"upstream_attempt_count\":1}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":12,\"completion_tokens_details\":{\"reasoning_tokens\":9},\"cost_microdollars\":40,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/tinfoil#inference-locations\"},\"prompt_tokens\":35,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":40,\"fallback_attempt_count\":0,\"fallback_candidate_count\":18,\"gateway_region\":\"us-west1\",\"generation_id\":\"gen-e137dd290c97501ab0f028b94dc18049\",\"output_tokens\":12,\"reasoning_tokens\":9,\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4.1-flash-1214@tinfoil/prepaid\",\"selected_model\":\"deepseek/deepseek-v4.1-flash-1214\",\"selected_provider\":\"tinfoil\",\"total_cost_microdollars\":40,\"uncached_input_tokens\":35,\"upstream_attempt_count\":1,\"usage_type\":\"Credits\"},\"total_cost_microdollars\":40,\"total_tokens\":47,\"uncached_input_tokens\":35,\"usage_estimated\":false}}",
+    "sha256": "4c08d3071ce09af52821f483ad30989c4389151251745b270c5b055f995d7d71",
+    "status": 200
+  },
+  "transport": "req"
+}

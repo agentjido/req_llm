@@ -227,8 +227,19 @@ defmodule ReqLLM.Providers.TrustedRouter do
 
     request
     |> Defaults.default_build_body()
+    |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
     |> add_options(request, keys)
+    |> add_reasoning_effort(request.options)
   end
+
+  defp add_reasoning_effort(body, %{operation: :embedding}), do: body
+
+  defp add_reasoning_effort(body, %{reasoning_effort: effort})
+       when effort not in [nil, :default] and not is_map_key(body, :reasoning) do
+    Map.put(body, :reasoning_effort, effort)
+  end
+
+  defp add_reasoning_effort(body, _options), do: body
 
   @impl ReqLLM.Provider
   def encode_body(request), do: Defaults.encode_body_from_map(request, build_body(request))
@@ -292,7 +303,11 @@ defmodule ReqLLM.Providers.TrustedRouter do
   @impl ReqLLM.Provider
   def decode_stream_event(%{data: data} = event, model) when is_map(data) do
     chunks = Defaults.default_decode_stream_event(%{event | data: report_cost(data)}, model)
-    meta = Map.take(data, ["trustedrouter", "inference_receipt", "upstream_attestation"])
+
+    meta =
+      data
+      |> Map.take(["trustedrouter", "inference_receipt", "upstream_attestation"])
+      |> add_stream_route(data)
 
     if map_size(meta) == 0,
       do: chunks,
@@ -300,6 +315,20 @@ defmodule ReqLLM.Providers.TrustedRouter do
   end
 
   def decode_stream_event(event, model), do: Defaults.default_decode_stream_event(event, model)
+
+  defp add_stream_route(meta, %{
+         "usage" => %{"provider_usage" => %{"selected_provider" => _} = usage}
+       }) do
+    route =
+      Map.take(
+        usage,
+        ~w(selected_provider selected_model selected_endpoint fallback_attempt_count fallback_candidate_count upstream_attempt_count)
+      )
+
+    Map.put_new(meta, "trustedrouter", %{"routing" => route})
+  end
+
+  defp add_stream_route(meta, _data), do: meta
 
   defp report_cost(%{"usage" => usage} = body) when is_map(usage) do
     case usage["total_cost_microdollars"] || usage["cost_microdollars"] do

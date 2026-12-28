@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-28T12:56:42.649531Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:deepseek/deepseek-v4-flash",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Hi there!",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      3235
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"stop\",\"index\":0,\"message\":{\"content\":\"Hi there! 😊 It's great to meet you! How can I help you today? Whether you have a question, need some advice, or just want to chat, I'm all ears.\",\"reasoning\":\"Okay, this is a very simple and friendly greeting. The user just said \\\"Hi there!\\\" with an exclamation mark, so they're being casual and warm. There's no specific question or request here, just an opening.\\n\\nI should match their tone—friendly, approachable, and open. A simple, warm greeting back is the best start. I can introduce myself briefly as DeepSeek to set the context, and then immediately invite them to share what they need help with. That keeps the conversation flowing naturally.\\n\\nI'll keep it light and positive, using an emoji to reinforce the friendly vibe. The goal is to make them feel welcomed and encouraged to ask anything.\",\"reasoning_content\":\"Okay, this is a very simple and friendly greeting. The user just said \\\"Hi there!\\\" with an exclamation mark, so they're being casual and warm. There's no specific question or request here, just an opening.\\n\\nI should match their tone—friendly, approachable, and open. A simple, warm greeting back is the best start. I can introduce myself briefly as DeepSeek to set the context, and then immediately invite them to share what they need help with. That keeps the conversation flowing naturally.\\n\\nI'll keep it light and positive, using an emoji to reinforce the friendly vibe. The goal is to make them feel welcomed and encouraged to ask anything.\",\"role\":\"assistant\"}}],\"created\":1798462594,\"id\":\"chatcmpl-5b4f753f9131e86dc497e24c143ba4e0\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion\",\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"upstream_attempt_count\":1}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":180,\"completion_tokens_details\":{\"reasoning_tokens\":138},\"cost_microdollars\":54,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/parasail#inference-locations\"},\"prompt_tokens\":7,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":54,\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"gateway_region\":\"us-east4\",\"generation_id\":\"gen-9d1b9a5fb28f565e85508e430ee7d2f9\",\"output_tokens\":180,\"reasoning_tokens\":138,\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"total_cost_microdollars\":54,\"uncached_input_tokens\":7,\"upstream_attempt_count\":1,\"usage_type\":\"Credits\"},\"total_cost_microdollars\":54,\"total_tokens\":187,\"uncached_input_tokens\":7,\"usage_estimated\":false}}",
+    "sha256": "7169b6b639bfcadf0d0caed4d1bed07629be7988cfc5e14c233a86f16639b884",
+    "status": 200
+  },
+  "transport": "req"
+}

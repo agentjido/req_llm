@@ -1,0 +1,69 @@
+{
+  "captured_at": "2026-12-28T12:59:48.197371Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:google/gemini-3.5-flash-lite",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "Use the add tool to compute 2 + 3. After the tool result arrives, respond with 'sum=<value>'.",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-3.5-flash-lite",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "add"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Add two integers",
+            "name": "add",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "a": {
+                  "type": "integer"
+                },
+                "b": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "a",
+                "b"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2051
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"tool_calls\",\"index\":0,\"message\":{\"content\":null,\"role\":\"assistant\",\"tool_calls\":[{\"function\":{\"arguments\":\"{\\\"a\\\":2,\\\"b\\\":3}\",\"name\":\"add\"},\"id\":\"call_1::gts::AY89a18N05oKHZzgi88p2P9WctsnMAwZEVLATRuSJiLE6ONljeLeVjU2f/GiZBx7sxzT/pQHjhGGIMKUKKPBCtNkVPHpMvttCF468qmpOKmoxWG0eceGFMiuGToKETyOe25Iif+qQa4cNr4d/NRE2VxUeuJnrjAwIJe51mYJV2MmDm/JEgSzUAwu84KgoWIr+sBmT8gxhpjA/51TNkKq\",\"index\":0,\"type\":\"function\"}]}}],\"created\":1798462780,\"id\":\"chatcmpl-bb42df421cd76dc56d3da9b98a14ef68\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"upstream_attempt_count\":2}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":16,\"cost_microdollars\":57,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-vertex#inference-locations\"},\"prompt_tokens\":48,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":57,\"fallback_attempt_count\":1,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"generation_id\":\"gen-acb43961ff46504bb7d75b28e1289d9b\",\"output_tokens\":16,\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-vertex/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-vertex\",\"total_cost_microdollars\":57,\"uncached_input_tokens\":48,\"upstream_attempt_count\":2,\"usage_type\":\"Credits\"},\"total_cost_microdollars\":57,\"total_tokens\":64,\"uncached_input_tokens\":48,\"usage_estimated\":false}}",
+    "sha256": "4d259d6fdd7621354bda9003ef1d81fc469124c089f8893d7208a9cc93e7936e",
+    "status": 200
+  },
+  "transport": "req"
+}

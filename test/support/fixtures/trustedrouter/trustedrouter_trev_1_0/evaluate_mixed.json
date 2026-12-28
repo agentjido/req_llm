@@ -1,0 +1,55 @@
+{
+  "captured_at": "2026-12-28T12:56:35.836788Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:trustedrouter/trev-1.0",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "model": "trustedrouter/trev-1.0",
+      "questions": {
+        "department": {
+          "criteria": {
+            "billing": "Payments and refunds",
+            "support": "Technical issues"
+          },
+          "instructions": "Which team should handle this ticket?",
+          "type": "choice"
+        },
+        "priority": {
+          "criteria": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "instructions": "Rate the stated priority.",
+          "type": "score"
+        },
+        "refund": {
+          "instructions": "Does the customer request a refund?",
+          "type": "noul"
+        }
+      },
+      "state": {
+        "priority": "high",
+        "ticket": "I was charged twice. Please refund the duplicate charge immediately."
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/evaluate"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      484
+    ],
+    "raw": "{\"model\":\"trustedrouter/trev-1.0\",\"answers\":{\"department\":{\"type\":\"choice\",\"choice\":\"billing\",\"probabilities\":{\"billing\":1,\"support\":0}},\"priority\":{\"type\":\"score\",\"score\":2,\"probabilities\":{\"0\":0,\"1\":0,\"2\":1}},\"refund\":{\"type\":\"noul\",\"noul\":1}},\"usage\":{\"inputTokens\":407,\"outputTokens\":143},\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":1,\"selected_model\":\"trustedrouter/trev-1.0\",\"selected_provider\":\"trustedrouter\",\"upstream_attempt_count\":1}}}",
+    "sha256": "793f397e87bde4f585d455eca6675d065dcf58447ee1d6e5f0313bd207c1ac29",
+    "status": 200
+  },
+  "transport": "req"
+}

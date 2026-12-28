@@ -34,6 +34,9 @@ defmodule ReqLLM.Test.ModelMatrixTest do
         llmapi:gpt-4o-mini
         openai:chat-latest
         openai:gpt-6-luna
+        trustedrouter:deepseek/deepseek-v4-flash
+        trustedrouter:google/gemini-3.5-flash-lite
+        trustedrouter:trustedrouter/confidential
       )
     end
 

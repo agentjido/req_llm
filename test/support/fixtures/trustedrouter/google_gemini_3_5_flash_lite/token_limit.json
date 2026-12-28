@@ -1,0 +1,37 @@
+{
+  "captured_at": "2026-12-28T13:04:59.207697Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:google/gemini-3.5-flash-lite",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Write a very long story about dragons and adventures",
+          "role": "user"
+        }
+      ],
+      "model": "google/gemini-3.5-flash-lite",
+      "stream": false,
+      "temperature": 0.5
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      2086
+    ],
+    "raw": "{\"choices\":[{\"finish_reason\":\"length\",\"index\":0,\"message\":{\"content\":\"### Book I: The Searing Mist\\n\\nThe world did not end with fire, nor with ice, but with the slow, grey settling of the Searing Mist—a choking, acidic vaporing that crept up from the deep\",\"role\":\"assistant\"}}],\"created\":1798463088,\"id\":\"chatcmpl-f4ff3900a122b11cf39df385c646e12c\",\"model\":\"google/gemini-3.5-flash-lite\",\"object\":\"chat.completion\",\"trusted_router_settlement\":{\"v\":1,\"settlement_id\":\"gwa-c4d7ce82729e4e6391af0bc0c5516cfe.settle\",\"settlement_status\":\"pending\",\"cost_microdollars\":124,\"status_url\":\"/v1/settlements/gwa-c4d7ce82729e4e6391af0bc0c5516cfe.settle\",\"poll_after_ms\":1000},\"trustedrouter\":{\"routing\":{\"fallback_attempt_count\":0,\"fallback_candidate_count\":2,\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-ai-studio/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-ai-studio\",\"upstream_attempt_count\":1}},\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":46,\"cost_microdollars\":124,\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/google-ai-studio#inference-locations\"},\"prompt_tokens\":10,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"cost_microdollars\":124,\"fallback_attempt_count\":0,\"fallback_candidate_count\":2,\"gateway_region\":\"us-east4\",\"output_tokens\":46,\"router\":\"direct\",\"selected_endpoint\":\"google/gemini-3.5-flash-lite@google-ai-studio/prepaid\",\"selected_model\":\"google/gemini-3.5-flash-lite\",\"selected_provider\":\"google-ai-studio\",\"total_cost_microdollars\":124,\"uncached_input_tokens\":10,\"upstream_attempt_count\":1},\"total_cost_microdollars\":124,\"total_tokens\":56,\"uncached_input_tokens\":10,\"usage_estimated\":false}}",
+    "sha256": "7a2da1378ba1e3bcea0760135a8a776f2a65a7105e212f7b52c866de0a29eb32",
+    "status": 200
+  },
+  "transport": "req"
+}

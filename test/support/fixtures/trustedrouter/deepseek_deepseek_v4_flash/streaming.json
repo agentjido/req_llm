@@ -1,0 +1,68 @@
+{
+  "captured_at": "2026-12-28T12:59:25.266723Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "trustedrouter:deepseek/deepseek-v4-flash",
+  "provider": "trustedrouter",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 5000,
+      "messages": [
+        {
+          "content": "You are a helpful, creative assistant.",
+          "role": "system"
+        },
+        {
+          "content": "Say hello in one short, imaginative sentence.",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-flash",
+      "reasoning_effort": "low",
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.9,
+      "top_p": 0.8
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.trustedrouter.com/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "lengths": [
+      236,
+      262,
+      292,
+      313,
+      352,
+      334,
+      307,
+      268,
+      295,
+      226,
+      220,
+      229,
+      223,
+      226,
+      223,
+      219,
+      230,
+      223,
+      225,
+      218,
+      207,
+      1223,
+      14
+    ],
+    "raw": "data: {\"choices\":[{\"delta\":{\"content\":\"\",\"role\":\"assistant\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\"We\",\"reasoning_content\":\"We\",\"thinking\":\"We\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" need to say\",\"reasoning_content\":\" need to say\",\"thinking\":\" need to say\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" hello in one short\",\"reasoning_content\":\" hello in one short\",\"thinking\":\" hello in one short\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\", imaginative sentence. The user\",\"reasoning_content\":\", imaginative sentence. The user\",\"thinking\":\", imaginative sentence. The user\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" wants a creative greeting\",\"reasoning_content\":\" wants a creative greeting\",\"thinking\":\" wants a creative greeting\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\". Keep it concise\",\"reasoning_content\":\". Keep it concise\",\"thinking\":\". Keep it concise\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" and\",\"reasoning_content\":\" and\",\"thinking\":\" and\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"reasoning\":\" imaginative.\",\"reasoning_content\":\" imaginative.\",\"thinking\":\" imaginative.\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hello, st\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"ard\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"ust traveler\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"—may\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\" your day\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\" spark\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"le\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\" like a super\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"nova's\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\" whisper\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\".\"},\"finish_reason\":null,\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\",\"index\":0}],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\"}\n\ndata: {\"choices\":[],\"created\":1798462754,\"id\":\"chatcmpl-41c1dfadf38ac501afa28e37bc3b46bc\",\"model\":\"deepseek/deepseek-v4-flash\",\"object\":\"chat.completion.chunk\",\"usage\":{\"cache\":{\"cache_write_tokens\":0,\"cached_tokens\":0,\"estimated_expires_at\":null,\"mode\":\"implicit\",\"status\":\"none\",\"ttl_seconds\":null,\"ttl_source\":null},\"completion_tokens\":46,\"completion_tokens_details\":{\"reasoning_tokens\":25},\"cost_microdollars\":17,\"cost_status\":\"final\",\"inference_location\":{\"advertised_regions\":[],\"advertised_region_scope\":\"unknown\",\"catalog_updated_at\":null,\"provider_declared_locations\":[],\"provider_declaration_reviewed_on\":null,\"serving_region\":null,\"serving_region_status\":\"not_reported\",\"region_pinning_enforced\":false,\"documentation_url\":\"https://trustedrouter.com/providers/parasail#inference-locations\"},\"prompt_tokens\":21,\"provider_usage\":{\"contains_prompt_or_completion\":false,\"fallback_attempt_count\":0,\"fallback_candidate_count\":8,\"gateway_region\":\"us-east4\",\"router\":\"direct\",\"selected_endpoint\":\"deepseek/deepseek-v4-flash@parasail/prepaid\",\"selected_model\":\"deepseek/deepseek-v4-flash\",\"selected_provider\":\"parasail\",\"upstream_attempt_count\":1},\"total_cost_microdollars\":17,\"total_tokens\":67,\"usage_estimated\":false}}\n\ndata: [DONE]\n\n",
+    "sha256": "023b468948e314fc10a861d9d7c83ae16bdd2a81636b4dcb5e892afee38c7e12",
+    "status": 200
+  },
+  "transport": "finch"
+}

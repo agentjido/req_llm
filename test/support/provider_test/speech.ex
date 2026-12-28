@@ -71,6 +71,10 @@ defmodule ReqLLM.ProviderTest.Speech do
             ReqLLM.ProviderTest.Speech.assert_mp3(detailed.result)
             assert detailed.call_metadata.provider == @provider
             assert detailed.call_metadata.status in 200..299
+
+            if @provider == :trustedrouter do
+              assert detailed.call_metadata.usage.total_cost > 0
+            end
           end
         end
       end
@@ -88,6 +92,7 @@ defmodule ReqLLM.ProviderTest.Speech do
   end
 
   @doc false
+  def options(:trustedrouter), do: [voice: "eve", output_format: :mp3]
   def options(:openai), do: [voice: "alloy", output_format: :mp3]
   def options(:elevenlabs), do: [voice: "21m00Tcm4TlvDq8ikWAM", output_format: :mp3]
   def options(_provider), do: []

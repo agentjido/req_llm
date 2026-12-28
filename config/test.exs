@@ -2,6 +2,15 @@ import Config
 
 video_ids = ~w(MiniMax-H3 MiniMax-H3-Highspeed MiniMax-H3-Lite)
 
+router_chat = %{
+  capabilities: %{
+    chat: true,
+    tools: %{enabled: true},
+    streaming: %{tool_calls: true},
+    reasoning: %{enabled: true}
+  }
+}
+
 config :llm_db,
   compile_embed: false,
   integrity_policy: :warn,
@@ -10,6 +19,31 @@ config :llm_db,
     azure: [models: %{"gpt-image-1" => %{}}],
     elevenlabs: [models: %{"scribe_v2" => %{}}],
     minimax: [models: Map.new(video_ids, &{&1, %{}})],
+    trustedrouter: [
+      models: %{
+        "trustedrouter/confidential" => %{capabilities: %{chat: true}},
+        "deepseek/deepseek-v4-flash" => router_chat,
+        "google/gemini-3.5-flash-lite" => router_chat,
+        "openai/text-embedding-3-small" => %{capabilities: %{embeddings: true}},
+        "voyage/rerank-2.5" => %{capabilities: %{rerank: true}},
+        "tongyi-mai/z-image-turbo" => %{modalities: %{input: [:text], output: [:image]}},
+        "x-ai/grok-voice-tts-1.0" => %{modalities: %{input: [:text], output: [:audio]}},
+        "openai/whisper-1" => %{modalities: %{input: [:audio], output: [:text]}},
+        "bytedance/seedance-2.5" => %{modalities: %{input: [:text], output: [:video]}},
+        "trustedrouter/trev-1.0" => %{
+          capabilities: %{chat: false, evaluate: true},
+          execution: %{
+            evaluate: %{
+              supported: true,
+              family: "openrouter_decisions",
+              wire_protocol: "openrouter_decisions",
+              path: "/v1/evaluate",
+              provider_model_id: "trustedrouter/trev-1.0"
+            }
+          }
+        }
+      }
+    ],
     atmorouter: [
       name: "AtmoRouter",
       base_url: "https://atmorouter.dev/v1",
@@ -399,6 +433,9 @@ config :logger, :console,
 
 # The text suite runs all applicable scenarios unless an entry lists a smaller sample.
 text_sample = %{
+  "trustedrouter:trustedrouter/confidential" => [:basic],
+  "trustedrouter:deepseek/deepseek-v4-flash" => :all,
+  "trustedrouter:google/gemini-3.5-flash-lite" => :all,
   "anthropic:claude-haiku-4-5-20251001" => :all,
   "google:gemini-3.5-flash-lite" => :all,
   "openai:gpt-6-luna" => :all,
@@ -413,30 +450,42 @@ config :req_llm, :sample_text_scenarios, text_sample
 
 config :req_llm,
        :sample_evaluate_models,
-       ~w(openrouter:typesafe/jev-1.13 openai:gpt-6-luna google:gemini-decision-1 typesafe:jev-1.13.0)
+       ~w(trustedrouter:trustedrouter/trev-1.0 openrouter:typesafe/jev-1.13 openai:gpt-6-luna google:gemini-decision-1 typesafe:jev-1.13.0)
 
 config :req_llm, :sample_embedding_models, ~w(
+    trustedrouter:openai/text-embedding-3-small
     openai:text-embedding-3-small
     google:gemini-embedding-2
     azure:text-embedding-3-small
     amazon_bedrock:cohere.embed-english-v3
   )
 config :req_llm, :sample_image_models, ~w(
+    trustedrouter:tongyi-mai/z-image-turbo
     openai:gpt-image-2.5-sunburst
     google:gemini-2.5-flash-image
     azure:gpt-image-2
     xai:grok-imagine-image
   )
-config :req_llm, :sample_video_models, ["minimax:MiniMax-H3", "loopling:happywan"]
-config :req_llm, :sample_speech_models, ~w(openai:tts-1 elevenlabs:eleven_flash_v2_5)
+
+config :req_llm, :sample_video_models, [
+  "minimax:MiniMax-H3",
+  "loopling:happywan",
+  "trustedrouter:bytedance/seedance-2.5"
+]
+
+config :req_llm,
+       :sample_speech_models,
+       ~w(trustedrouter:x-ai/grok-voice-tts-1.0 openai:tts-1 elevenlabs:eleven_flash_v2_5)
+
 config :req_llm, :sample_transcription_models, ~w(
+    trustedrouter:openai/whisper-1
     openai:whisper-1
     elevenlabs:scribe_v2
     groq:whisper-large-v3-turbo
     openrouter:openai/gpt-4o-mini-transcribe
     openrouter:elevenlabs/scribe-v2
   )
-config :req_llm, :sample_rerank_models, ["cohere:rerank-v3.5"]
+config :req_llm, :sample_rerank_models, ["cohere:rerank-v3.5", "trustedrouter:voyage/rerank-2.5"]
 config :req_llm, :sample_ocr_models, []
 config :req_llm, :test_sample_per_provider, 1
 
