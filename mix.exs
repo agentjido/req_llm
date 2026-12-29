@@ -378,7 +378,7 @@ defmodule ReqLLM.MixProject do
 
   defp release_1x(args) do
     Mix.Task.run("loadpaths")
-    [{release, _}] = Code.require_file(".agents/lib/release_1x.exs", __DIR__)
+    [{release, _}] = Code.require_file(Path.join(__DIR__, ".agents/lib/release_1x.exs"))
     release.run(args)
   end
 end
