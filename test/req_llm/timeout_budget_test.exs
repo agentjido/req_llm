@@ -56,10 +56,12 @@ defmodule ReqLLM.TimeoutBudgetTest do
       Req.new(
         url: "https://example.invalid",
         adapter: fn request ->
-          case :atomics.add_get(attempts, 1, 1) do
-            1 -> {request, %Req.TransportError{reason: :closed}}
-            2 -> Process.sleep(:infinity)
+          if :atomics.add_get(attempts, 1, 1) == 2 do
+            Process.sleep(80)
+            Process.sleep(40)
           end
+
+          {request, %Req.TransportError{reason: :closed}}
         end
       )
       |> ReqLLM.Step.Retry.attach(max_retries: 3)
