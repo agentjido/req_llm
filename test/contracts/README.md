@@ -41,7 +41,7 @@ mix plumbline --only behavior --agent
 mix plumbline.climb --compact --limit 1
 ```
 
-The [replay check](../../checks/provider_replay.exs) requires at least
+The [replay check](../../.plumbline.exs) requires at least
 13 passing tests across 10 named scenarios in four suites. It also
 requires the 18 recordings that the scenario catalog lists for those
 suites. During this check, the transcript reader reports the provider
