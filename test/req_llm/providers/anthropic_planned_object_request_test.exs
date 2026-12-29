@@ -41,6 +41,11 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
   end
 
   setup do
+    fixtures()
+  end
+
+  @doc false
+  def fixtures do
     {:ok, compiled} = ReqLLM.Schema.compile(@schema)
 
     tool =
@@ -57,37 +62,6 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
         [ReqLLM.model!(%{provider: :anthropic, id: "planned-claude"})]
 
     %{compiled: compiled, tool: tool, models: models}
-  end
-
-  test "prepares the same request and legacy plan metadata as the v1 callback", %{
-    compiled: compiled,
-    tool: tool,
-    models: models
-  } do
-    option_sets = [
-      [api_key: "test-key", max_tokens: 64],
-      [api_key: "test-key", stream: true],
-      [api_key: "test-key", stream?: true],
-      [max_tokens: 64, temperature: 0.2, system_prompt: "Be brief", api_key: "test-key"],
-      [api_key: "test-key", provider_options: [thinking: %{type: "enabled"}]],
-      [api_key: "test-key", req_http_options: [headers: [{"x-custom", "1"}]]],
-      [api_key: "test-key", tools: [tool]],
-      [api_key: "test-key", anthropic_structured_output_mode: :tool_strict],
-      [api_key: "test-key", anthropic_structured_output_mode: :json_schema, tools: [tool]],
-      [api_key: "test-key", operation: :embedding],
-      [api_key: "test-key", operation: nil]
-    ]
-
-    for model <- models, opts <- option_sets do
-      opts = Keyword.put(opts, :compiled_schema, compiled)
-
-      assert {:ok, plan} = RequestPlan.from_resolved(model, :object, Anthropic, opts, :req)
-      assert {:ok, planned} = Runtime.prepare(plan, "Generate a person")
-      assert {:ok, v1} = Anthropic.prepare_request(:object, model, "Generate a person", opts)
-
-      assert comparable(planned) == comparable(v1)
-      refute Enum.any?(Map.values(planned.options), &match?(%RequestPlan{}, &1))
-    end
   end
 
   test "prepares both structured output modes", %{compiled: compiled, tool: tool} do
@@ -356,7 +330,8 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
     exception -> {:raised, exception.__struct__, Exception.message(exception)}
   end
 
-  defp comparable(%Req.Request{} = request) do
+  @doc false
+  def comparable(%Req.Request{} = request) do
     private =
       request.private
       |> Map.delete(:req_llm_request_id)
@@ -375,4 +350,53 @@ defmodule ReqLLM.Providers.AnthropicPlannedObjectRequestTest do
     do: {:error, %{error | stacktrace: nil}}
 
   defp comparable_result(result), do: result
+end
+
+defmodule ReqLLM.Providers.AnthropicPlannedObjectParityTest do
+  @moduledoc """
+  Compares the planned and v1 object requests for every catalog Anthropic model. It
+  changes no global state, so it runs async while the module above stays synchronous.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias ReqLLM.Providers.Anthropic
+  alias ReqLLM.Providers.AnthropicPlannedObjectRequestTest, as: Shared
+  alias ReqLLM.RequestPlan
+  alias ReqLLM.Runtime
+
+  setup do
+    Shared.fixtures()
+  end
+
+  test "prepares the same request and legacy plan metadata as the v1 callback", %{
+    compiled: compiled,
+    tool: tool,
+    models: models
+  } do
+    option_sets = [
+      [api_key: "test-key", max_tokens: 64],
+      [api_key: "test-key", stream: true],
+      [api_key: "test-key", stream?: true],
+      [max_tokens: 64, temperature: 0.2, system_prompt: "Be brief", api_key: "test-key"],
+      [api_key: "test-key", provider_options: [thinking: %{type: "enabled"}]],
+      [api_key: "test-key", req_http_options: [headers: [{"x-custom", "1"}]]],
+      [api_key: "test-key", tools: [tool]],
+      [api_key: "test-key", anthropic_structured_output_mode: :tool_strict],
+      [api_key: "test-key", anthropic_structured_output_mode: :json_schema, tools: [tool]],
+      [api_key: "test-key", operation: :embedding],
+      [api_key: "test-key", operation: nil]
+    ]
+
+    for model <- models, opts <- option_sets do
+      opts = Keyword.put(opts, :compiled_schema, compiled)
+
+      assert {:ok, plan} = RequestPlan.from_resolved(model, :object, Anthropic, opts, :req)
+      assert {:ok, planned} = Runtime.prepare(plan, "Generate a person")
+      assert {:ok, v1} = Anthropic.prepare_request(:object, model, "Generate a person", opts)
+
+      assert Shared.comparable(planned) == Shared.comparable(v1)
+      refute Enum.any?(Map.values(planned.options), &match?(%RequestPlan{}, &1))
+    end
+  end
 end

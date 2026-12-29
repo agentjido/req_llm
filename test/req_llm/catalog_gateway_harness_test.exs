@@ -114,7 +114,13 @@ defmodule ReqLLM.CatalogGatewayHarnessTest do
            ]
 
     assert ModelCompat.select_models(registry, "llmapi:*", type: "embedding") == []
-    assert ModelCompat.select_models(registry, "missing_gateway_runtime:*", []) == []
+
+    output =
+      ExUnit.CaptureIO.capture_io(fn ->
+        assert ModelCompat.select_models(registry, "missing_gateway_runtime:*", []) == []
+      end)
+
+    assert output =~ "Skipping missing_gateway_runtime: provider not implemented"
 
     assert ModelCompat.test_args_for(:llmapi, :text, "basic") == [
              "test",

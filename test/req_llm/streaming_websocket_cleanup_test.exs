@@ -172,8 +172,7 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
     } do
       ctx = start_stream(base_url)
 
-      Process.sleep(300)
-
+      :sys.get_state(ctx.server)
       assert Process.alive?(ctx.server)
       assert Process.alive?(ctx.producer)
       assert Process.alive?(ctx.session)
@@ -242,8 +241,10 @@ defmodule ReqLLM.StreamingWebSocketCleanupTest do
 
       assert_producer_and_server_released(ctx)
       assert wait_until(fn -> not Process.alive?(ctx.handle) end), "metadata handle still alive"
-      assert Process.alive?(session)
-      refute_receive {:ws_closed, ^socket, _reason}, 200
+      reused = start_stream(base_url, openai_websocket_session: session)
+      assert reused.socket == socket
+      assert [%{text: "Hello"}] = Enum.take(reused.response.stream, 1)
+      refute_received {:ws_closed, ^socket, _reason}
 
       close_session(session)
       assert_receive {:ws_closed, ^socket, _reason}, 5_000

@@ -22,7 +22,8 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
     "openrouter:openai/gpt-4o"
   ]
 
-  defp changed_fields(%Model{} = left, %Model{} = right) do
+  @doc false
+  def changed_fields(%Model{} = left, %Model{} = right) do
     left = Map.from_struct(left)
     right = Map.from_struct(right)
 
@@ -32,7 +33,8 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
     |> Enum.sort()
   end
 
-  defp resolve_three_times(input) do
+  @doc false
+  def resolve_three_times(input) do
     assert {:ok, first} = ReqLLM.model(input)
     assert {:ok, second} = ReqLLM.model(first)
     assert {:ok, third} = ReqLLM.model(second)
@@ -473,83 +475,6 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
     end
   end
 
-  describe "prefixed routes" do
-    @sonnet "anthropic.claude-sonnet-4-5-20250929-v1:0"
-
-    setup do
-      snapshot = Store.snapshot()
-      opts = Store.last_opts()
-
-      providers = [
-        Provider.new!(%{id: :amazon_bedrock}),
-        Provider.new!(%{id: :anthropic, extra: %{model_id_prefixes: ["zone."]}})
-      ]
-
-      models = [
-        Model.new!(%{provider: :amazon_bedrock, id: @sonnet, capabilities: %{chat: true}}),
-        Model.new!(%{
-          provider: :anthropic,
-          id: "claude-versioned",
-          provider_model_id: "claude-api-version"
-        })
-      ]
-
-      catalog =
-        Catalog.build(providers, models, models,
-          filters: %{allow: :all, deny: %{}},
-          loaded_at: nil,
-          digest: "model-repeat-characterization"
-        )
-
-      Store.put!(catalog, [])
-
-      on_exit(fn ->
-        if snapshot, do: Store.put!(snapshot, opts), else: Store.clear!()
-      end)
-    end
-
-    test "a prefixed Bedrock profile keeps its route and gains only family on the second resolution" do
-      {first, second, third} = resolve_three_times("amazon_bedrock:eu." <> @sonnet)
-
-      assert first.id == @sonnet
-      assert first.provider_model_id == "eu." <> @sonnet
-      assert second.provider_model_id == first.provider_model_id
-      assert second.id == first.id
-      assert changed_fields(first, second) == [:family]
-      assert first.family == nil
-      assert second.family == "anthropic.claude-sonnet-4-5-20250929"
-      assert second == third
-    end
-
-    test "a provider-defined prefix keeps its exact API route across repeats" do
-      {first, second, third} = resolve_three_times("anthropic:zone.claude-versioned")
-
-      assert first.id == "claude-versioned"
-      assert first.provider_model_id == "zone.claude-api-version"
-      assert second.provider_model_id == first.provider_model_id
-      assert changed_fields(first, second) == [:family]
-      assert second == third
-    end
-
-    test "a catalog model with an explicit API ID keeps it across repeats" do
-      {first, second, third} = resolve_three_times("anthropic:claude-versioned")
-
-      assert first.provider_model_id == "claude-api-version"
-      assert second.provider_model_id == "claude-api-version"
-      assert changed_fields(first, second) == [:family]
-      assert second == third
-    end
-
-    test "resolving the bare canonical ID of a resolved prefixed model drops the prefix" do
-      {:ok, prefixed} = ReqLLM.model("amazon_bedrock:eu." <> @sonnet)
-      {:ok, bare} = ReqLLM.model("amazon_bedrock:" <> prefixed.id)
-
-      assert prefixed.provider_model_id == "eu." <> @sonnet
-      assert bare.provider_model_id == nil
-      assert ReqLLM.model(bare) |> elem(1) |> Map.fetch!(:provider_model_id) == @sonnet
-    end
-  end
-
   describe "catalog-only and disabled-operation flags" do
     test "catalog_only and execution survive every repeat unchanged" do
       for raw <- [
@@ -675,6 +600,100 @@ defmodule ReqLLM.ModelRepeatCharacterizationTest do
       end
 
       assert_raise ReqLLM.Error.Invalid.Parameter, fn -> ReqLLM.model!({:openai, []}) end
+    end
+  end
+end
+
+defmodule ReqLLM.ModelRepeatCharacterizationTest.PrefixedRoutesTest do
+  @moduledoc """
+  Repeat resolution of prefixed routes against a small installed catalog. The
+  catalog is installed once for the module, since replacing the loaded catalog is
+  the most expensive step.
+  """
+
+  use ExUnit.Case, async: false
+
+  import ReqLLM.ModelRepeatCharacterizationTest,
+    only: [changed_fields: 2, resolve_three_times: 1]
+
+  alias LLMDB.{Catalog, Model, Provider, Store}
+
+  @moduletag contract: :public_api
+
+  @sonnet "anthropic.claude-sonnet-4-5-20250929-v1:0"
+
+  setup_all do
+    snapshot = Store.snapshot()
+    opts = Store.last_opts()
+
+    providers = [
+      Provider.new!(%{id: :amazon_bedrock}),
+      Provider.new!(%{id: :anthropic, extra: %{model_id_prefixes: ["zone."]}})
+    ]
+
+    models = [
+      Model.new!(%{provider: :amazon_bedrock, id: @sonnet, capabilities: %{chat: true}}),
+      Model.new!(%{
+        provider: :anthropic,
+        id: "claude-versioned",
+        provider_model_id: "claude-api-version"
+      })
+    ]
+
+    catalog =
+      Catalog.build(providers, models, models,
+        filters: %{allow: :all, deny: %{}},
+        loaded_at: nil,
+        digest: "model-repeat-characterization"
+      )
+
+    Store.put!(catalog, [])
+
+    on_exit(fn ->
+      if snapshot, do: Store.put!(snapshot, opts), else: Store.clear!()
+    end)
+  end
+
+  describe "prefixed routes" do
+    test "a prefixed Bedrock profile keeps its route and gains only family on the second resolution" do
+      {first, second, third} = resolve_three_times("amazon_bedrock:eu." <> @sonnet)
+
+      assert first.id == @sonnet
+      assert first.provider_model_id == "eu." <> @sonnet
+      assert second.provider_model_id == first.provider_model_id
+      assert second.id == first.id
+      assert changed_fields(first, second) == [:family]
+      assert first.family == nil
+      assert second.family == "anthropic.claude-sonnet-4-5-20250929"
+      assert second == third
+    end
+
+    test "a provider-defined prefix keeps its exact API route across repeats" do
+      {first, second, third} = resolve_three_times("anthropic:zone.claude-versioned")
+
+      assert first.id == "claude-versioned"
+      assert first.provider_model_id == "zone.claude-api-version"
+      assert second.provider_model_id == first.provider_model_id
+      assert changed_fields(first, second) == [:family]
+      assert second == third
+    end
+
+    test "a catalog model with an explicit API ID keeps it across repeats" do
+      {first, second, third} = resolve_three_times("anthropic:claude-versioned")
+
+      assert first.provider_model_id == "claude-api-version"
+      assert second.provider_model_id == "claude-api-version"
+      assert changed_fields(first, second) == [:family]
+      assert second == third
+    end
+
+    test "resolving the bare canonical ID of a resolved prefixed model drops the prefix" do
+      {:ok, prefixed} = ReqLLM.model("amazon_bedrock:eu." <> @sonnet)
+      {:ok, bare} = ReqLLM.model("amazon_bedrock:" <> prefixed.id)
+
+      assert prefixed.provider_model_id == "eu." <> @sonnet
+      assert bare.provider_model_id == nil
+      assert ReqLLM.model(bare) |> elem(1) |> Map.fetch!(:provider_model_id) == @sonnet
     end
   end
 end

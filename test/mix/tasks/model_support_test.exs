@@ -207,6 +207,25 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
     assert resolver.("nosuch:model") == {:error, :unknown_model}
   end
 
+  test "rejects invalid options" do
+    Mix.Task.reenable("req_llm.model_support")
+
+    assert_raise Mix.Error, ~r/Invalid options/, fn ->
+      ModelSupport.run(["--unknown"])
+    end
+  end
+end
+
+defmodule Mix.Tasks.ReqLlm.ModelSupportPackagedCatalogTest do
+  @moduledoc """
+  Builds the packaged catalog without installing it, so it runs async while the task
+  tests above stay synchronous.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Mix.Tasks.ReqLlm.ModelSupport
+
   test "refreshing without a resolver uses the packaged catalog" do
     evidence = ReqLLM.Compatibility.Evidence.load!(ModelSupport.evidence_path())
     stale = put_in(evidence, ["models", "openai:gpt-4o-mini", "catalog_status"], "missing")
@@ -214,13 +233,5 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
     refreshed = ModelSupport.refresh_evidence(stale)
 
     assert get_in(refreshed, ["models", "openai:gpt-4o-mini", "catalog_status"]) == "present"
-  end
-
-  test "rejects invalid options" do
-    Mix.Task.reenable("req_llm.model_support")
-
-    assert_raise Mix.Error, ~r/Invalid options/, fn ->
-      ModelSupport.run(["--unknown"])
-    end
   end
 end

@@ -3,16 +3,19 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   Characterizes which planning phases fall inside and outside each operation's
   `total_timeout` deadline today. It records current behavior, not desired behavior.
 
-  Hooks that block the caller sleep 100 ms past the deadline. Hooks that race
-  the timeout sleep for twice the deadline to leave room for scheduling delays.
+  A hook in a phase that runs in the caller waits 20 ms past the deadline. A hook in
+  a phase that races the timer in another process blocks until that process is killed,
+  so a phase outside the deadline would hang the test instead of passing it.
   A phase inside the deadline turns the call into a total timeout. A phase outside
   it lets the call finish, because the full budget starts after the hook returns.
 
-  In-process probes use a 200 ms deadline. Streaming probes keep a 700 ms
-  deadline to allow for local HTTP and scheduler delays under CPU contention.
-  When a delay in `attach_stream/4` or `translate_options/3` has already spent the
-  budget, the local endpoint never answers. A completed response cannot then race the
-  expired timer, and the stream must fail promptly instead of one deadline later.
+  A caller phase inside the deadline uses a 20 ms deadline; one before the transport
+  also proves the transport never ran. Every other call keeps a 100 ms deadline
+  (300 ms for streams over local HTTP), which covers the work before a blocking hook
+  or after a waiting one. When a delay in `attach_stream/4` or `translate_options/3` has
+  already spent the budget, the local endpoint never answers. A completed response
+  cannot then race the expired timer, and the stream must fail promptly instead of
+  one deadline later.
 
   Generation (`generate_text`, `generate_object`) starts its deadline after model
   resolution, provider selection, option normalization and the cache lookup.
@@ -38,12 +41,10 @@ defmodule ReqLLM.DeadlineBoundariesTest do
   alias ReqLLM.Video
   alias ReqLLM.Video.Task, as: VideoTask
 
-  @total_timeout 200
-  @delay 2 * @total_timeout
-  @caller_delay @total_timeout + 100
-  @stream_timeout 700
-  @stream_delay 2 * @stream_timeout
-  @stream_caller_delay @stream_timeout + 100
+  @total_timeout 100
+  @inside_timeout 20
+  @stream_timeout 300
+  @past 20
   @model %{provider: :deadline_probe, id: "probe-model"}
   @video_model %{provider: :minimax, id: "MiniMax-H3-custom", capabilities: %{video: true}}
   @object_schema [count: [type: :integer, required: true]]
@@ -68,6 +69,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
       end
 
       case :ets.lookup(@table, {:delay, phase}) do
+        [{_key, :block}] -> Process.sleep(:infinity)
         [{_key, ms}] -> Process.sleep(ms)
         [] -> :ok
       end
@@ -239,16 +241,18 @@ defmodule ReqLLM.DeadlineBoundariesTest do
         @boundary boundary
         @timeout_before_transport boundary == :inside and
                                     phase in [:prepare_request, :translate_options, :attach]
-        @hook_delay if phase in [:transport, :decode_response], do: @delay, else: @caller_delay
+        @raced phase in [:transport, :decode_response]
+        @timeout if boundary == :inside and not @raced, do: @inside_timeout, else: @total_timeout
+        @hook_delay if @raced, do: :block, else: @timeout + @past
 
         test "#{operation}: a delay in #{phase} longer than total_timeout is #{boundary} the deadline" do
           operation = @operation
           phase = @phase
           Hooks.configure(self(), [{phase, @hook_delay}])
 
-          result = call(operation, phase)
+          result = call(operation, phase, @timeout)
 
-          assert_outcome(@boundary, operation, result)
+          assert_outcome(@boundary, operation, result, @timeout)
           assert_received {:hook, ^phase}
 
           if @timeout_before_transport do
@@ -258,7 +262,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
       end
 
       test "#{operation}: without delays the same call completes inside total_timeout" do
-        assert_outcome(:outside, @operation, call(@operation, :none))
+        assert_outcome(:outside, @operation, call(@operation, :none, @total_timeout), nil)
       end
     end
   end
@@ -267,15 +271,15 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     for {phase, boundary} <- [router: :outside, cache_get: :outside, transport: :inside] do
       @phase phase
       @boundary boundary
-      @hook_delay if phase == :transport, do: @stream_delay, else: @stream_caller_delay
+      @hook_delay if phase == :transport, do: :block, else: @stream_timeout + @past
 
       test "stream_text: a delay in #{phase} longer than total_timeout is #{boundary} the deadline" do
         phase = @phase
         Hooks.configure(self(), [{phase, @hook_delay}])
 
-        result = call(:stream_text, phase)
+        result = call(:stream_text, phase, @stream_timeout)
 
-        assert_outcome(@boundary, :stream_text, result)
+        assert_outcome(@boundary, :stream_text, result, @stream_timeout)
         assert_received {:hook, ^phase}
       end
     end
@@ -285,12 +289,12 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
       test "stream_text: a delay in #{phase} longer than total_timeout is inside the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @stream_caller_delay}])
+        Hooks.configure(self(), [{phase, @stream_timeout + @past}])
 
         {:ok, %StreamResponse{} = response} =
           with_stream_endpoint(:silent, fn redirect ->
             ReqLLM.stream_text(@model, "Hello", [
-              {:on_finch_request, redirect} | options(:stream_text)
+              {:on_finch_request, redirect} | options(@stream_timeout)
             ])
           end)
 
@@ -309,9 +313,9 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
       test "stream_text never calls #{phase}, so a delay in #{phase} cannot expire the deadline" do
         phase = @phase
-        Hooks.configure(self(), [{phase, @stream_delay}])
+        Hooks.configure(self(), [{phase, @stream_timeout + @past}])
 
-        assert_outcome(:outside, :stream_text, call(:stream_text, phase))
+        assert_outcome(:outside, :stream_text, call(:stream_text, phase, @stream_timeout), nil)
         refute_received {:hook, ^phase}
       end
     end
@@ -319,17 +323,17 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
   describe "evaluation deadline" do
     test "starts after provider preparation, so a slow prepare_request is outside it" do
-      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
+      Hooks.configure(self(), [{:prepare_request, @total_timeout + @past}])
 
-      assert {:ok, %Response{}} = evaluate(plug: &evaluation_plug/1)
+      assert {:ok, %Response{}} = evaluate(@total_timeout, plug: &evaluation_plug/1)
       assert_received {:hook, :prepare_request}
     end
 
     test "covers the transport once preparation has finished" do
-      Hooks.configure(self(), [{:transport, @delay}])
+      Hooks.configure(self(), [{:transport, :block}])
 
       assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} =
-               evaluate(plug: &evaluation_plug/1)
+               evaluate(@total_timeout, plug: &evaluation_plug/1)
 
       assert_received {:hook, :transport}
     end
@@ -337,27 +341,27 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
   describe "video deadline" do
     test "generate_video starts its deadline before planning, so a slow prepare_request is inside it" do
-      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
+      Hooks.configure(self(), [{:prepare_request, @inside_timeout + @past}])
 
-      assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} =
+      assert {:error, %Timeout{kind: :total, timeout: @inside_timeout}} =
                Video.generate_video(@video_model, [prompt: "A cat"],
-                 total_timeout: @total_timeout
+                 total_timeout: @inside_timeout
                )
 
       assert_received {:hook, :prepare_request}
     end
 
     test "query_video starts its deadline before planning, so a slow prepare_request is inside it" do
-      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
+      Hooks.configure(self(), [{:prepare_request, @inside_timeout + @past}])
 
-      assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} =
-               Video.query_video(@video_model, "task-1", total_timeout: @total_timeout)
+      assert {:error, %Timeout{kind: :total, timeout: @inside_timeout}} =
+               Video.query_video(@video_model, "task-1", total_timeout: @inside_timeout)
 
       assert_received {:hook, :prepare_request}
     end
 
     test "wait_video prepares the poll request before either the wait budget or the poll budget starts" do
-      Hooks.configure(self(), [{:prepare_request, @caller_delay}])
+      Hooks.configure(self(), [{:prepare_request, @total_timeout + @past}])
 
       assert {:ok, %VideoTask{status: :succeeded}} =
                Video.wait_video(@video_model, "task-1",
@@ -399,19 +403,19 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     )
   end
 
-  defp options(operation) do
+  defp options(timeout) do
     [
       api_key: "test-key",
-      total_timeout: if(operation == :stream_text, do: @stream_timeout, else: @total_timeout),
+      total_timeout: timeout,
       cache: CacheBackend,
       max_retries: 0,
       receive_timeout: 5_000
     ]
   end
 
-  defp call(operation, phase) do
+  defp call(operation, phase, timeout) do
     model = if phase == :router, do: %Router{}, else: @model
-    run(operation, model, phase, options(operation))
+    run(operation, model, phase, options(timeout))
   end
 
   defp run(:generate_text, model, _phase, opts) do
@@ -483,30 +487,30 @@ defmodule ReqLLM.DeadlineBoundariesTest do
     error in ReqLLM.Error.API.Stream -> {:stream_error, error.cause}
   end
 
-  defp assert_outcome(:inside, operation, result) when operation != :stream_text do
-    assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} = result
+  defp assert_outcome(:inside, operation, result, timeout) when operation != :stream_text do
+    assert {:error, %Timeout{kind: :total, timeout: ^timeout}} = result
   end
 
-  defp assert_outcome(:inside, :stream_text, result) do
-    assert {:ok, {:consumed, {:stream_error, %Timeout{kind: :total, timeout: @stream_timeout}}}} =
+  defp assert_outcome(:inside, :stream_text, result, timeout) do
+    assert {:ok, {:consumed, {:stream_error, %Timeout{kind: :total, timeout: ^timeout}}}} =
              result
   end
 
-  defp assert_outcome(:outside, :generate_text, result) do
+  defp assert_outcome(:outside, :generate_text, result, _timeout) do
     assert {:ok, %Response{} = response} = result
     assert Response.text(response) == "Hello"
   end
 
-  defp assert_outcome(:outside, :generate_object, result) do
+  defp assert_outcome(:outside, :generate_object, result, _timeout) do
     assert {:ok, %Response{} = response} = result
     assert Response.object(response) == %{"count" => 42}
   end
 
-  defp assert_outcome(:outside, :stream_text, result) do
+  defp assert_outcome(:outside, :stream_text, result, _timeout) do
     assert {:ok, {:consumed, {:ok, "Hello"}}} = result
   end
 
-  defp evaluate(http_options) do
+  defp evaluate(timeout, http_options) do
     model = %LLMDB.Model{
       provider: :deadline_evaluator,
       id: "evaluator",
@@ -529,7 +533,7 @@ defmodule ReqLLM.DeadlineBoundariesTest do
 
     ReqLLM.evaluate(model, "refund", @questions,
       api_key: "key",
-      total_timeout: @total_timeout,
+      total_timeout: timeout,
       max_retries: 0,
       req_http_options: http_options
     )

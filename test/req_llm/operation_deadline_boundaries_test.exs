@@ -13,8 +13,12 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
   its deadline after option normalization and evaluation after provider preparation
   (see `deadline_boundaries_test.exs`).
 
-  A hook sleeps in one phase for longer than the deadline. A phase inside the deadline
-  turns the call into a total timeout; without a delay the same call succeeds.
+  A hook delays one phase past the deadline. Option normalization and preparation run
+  in the caller, so their hook waits 20 ms past a 20 ms deadline. The transport races
+  the timer in a task, so its hook blocks until the task is killed under a 100 ms
+  deadline; a transport outside the deadline would hang the test. A phase inside the
+  deadline turns the call into a total timeout; without a delay the same call succeeds
+  within 100 ms.
   """
 
   use ExUnit.Case, async: false
@@ -23,8 +27,9 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
   alias ReqLLM.Test.ProviderRegistration
   alias ReqLLM.Test.WorkflowHTTP
 
-  @total_timeout 200
-  @delay @total_timeout + 100
+  @total_timeout 100
+  @caller_timeout 20
+  @past 20
   @model %{
     provider: :operation_deadline_probe,
     id: "probe-model",
@@ -51,6 +56,7 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
         end
 
         case :ets.lookup(@table, {:delay, phase}) do
+          [{_key, :block}] -> Process.sleep(:infinity)
           [{_key, ms}] -> Process.sleep(ms)
           [] -> :ok
         end
@@ -108,12 +114,16 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
       for phase <- [:option_normalization, :prepare_request, :transport] do
         @phase phase
         @before_transport phase != :transport
+        @timeout if @before_transport, do: @caller_timeout, else: @total_timeout
 
         test "a delay in #{phase} longer than total_timeout is inside the deadline" do
           phase = @phase
-          Hooks.configure(self(), [{phase, @delay}])
+          delay = if @before_transport, do: @timeout + @past, else: :block
+          Hooks.configure(self(), [{phase, delay}])
 
-          assert {:error, %Timeout{kind: :total, timeout: @total_timeout}} = call(@operation)
+          assert {:error, %Timeout{kind: :total, timeout: @timeout}} =
+                   call(@operation, @timeout)
+
           assert_received {:hook, ^phase}
 
           if @before_transport, do: refute_received({:hook, :transport})
@@ -121,31 +131,33 @@ defmodule ReqLLM.OperationDeadlineBoundariesTest do
       end
 
       test "without delays the same call completes inside total_timeout" do
-        assert {:ok, _result} = call(@operation)
+        assert {:ok, _result} = call(@operation, @total_timeout)
         assert_received {:hook, :prepare_request}
         assert_received {:hook, :transport}
       end
     end
   end
 
-  defp options do
+  defp options(timeout) do
     [
       api_key: "test-key",
-      total_timeout: @total_timeout,
+      total_timeout: timeout,
       max_retries: 0,
       provider_options: [probe_flag: true]
     ]
   end
 
-  defp call(:embed), do: ReqLLM.embed(@model, "hello", options())
-  defp call(:embed_batch), do: ReqLLM.embed(@model, ["hello"], options())
+  defp call(:embed, timeout), do: ReqLLM.embed(@model, "hello", options(timeout))
+  defp call(:embed_batch, timeout), do: ReqLLM.embed(@model, ["hello"], options(timeout))
 
-  defp call(:rerank),
-    do: ReqLLM.rerank(@model, [query: "rank", documents: ["one"]] ++ options())
+  defp call(:rerank, timeout),
+    do: ReqLLM.rerank(@model, [query: "rank", documents: ["one"]] ++ options(timeout))
 
-  defp call(:generate_image), do: ReqLLM.generate_image(@model, "a cat", options())
-  defp call(:speak), do: ReqLLM.speak(@model, "hello", options())
+  defp call(:generate_image, timeout),
+    do: ReqLLM.generate_image(@model, "a cat", options(timeout))
 
-  defp call(:transcribe),
-    do: ReqLLM.transcribe(@model, {:binary, <<1, 2, 3>>, "audio/mpeg"}, options())
+  defp call(:speak, timeout), do: ReqLLM.speak(@model, "hello", options(timeout))
+
+  defp call(:transcribe, timeout),
+    do: ReqLLM.transcribe(@model, {:binary, <<1, 2, 3>>, "audio/mpeg"}, options(timeout))
 end

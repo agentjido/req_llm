@@ -192,7 +192,9 @@ defmodule ReqLLM.Providers.LooplingTest do
   test "repeats a request with an unknown outcome under the same key" do
     failures = [
       &Req.Test.transport_error(&1, :closed),
-      &Plug.Conn.send_resp(&1, 502, "<html>Bad gateway</html>"),
+      &(&1
+        |> Plug.Conn.put_resp_header("retry-after", "0")
+        |> Plug.Conn.send_resp(502, "<html>Bad gateway</html>")),
       &reply(&1, 500, refusal("server_error", "internal_error", "Something broke."))
     ]
 

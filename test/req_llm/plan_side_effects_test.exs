@@ -136,9 +136,8 @@ defmodule ReqLLM.PlanSideEffectsTest do
   @chat_wire %{provider: :openai, id: "chat-latest", extra: %{wire: %{protocol: "openai_chat"}}}
 
   setup_all do
-    for {app, _description, _version} <- Application.loaded_applications(),
-        module <- Application.spec(app, :modules) || [],
-        do: Code.ensure_loaded(module)
+    for {_label, model, operation, opts, _expected} <- plan_cases(),
+        do: ReqLLM.plan(model, operation, opts)
 
     :ok
   end
@@ -412,9 +411,10 @@ defmodule ReqLLM.PlanSideEffectsTest do
   end
 
   describe "plan/3 side effects" do
-    test "makes no credential, file, fixture, transport, or telemetry call and spawns nothing" do
+    test "makes no credential, file, fixture, transport, or telemetry call, spawns nothing, and reads only the catalog registry and its own provider's app config entry" do
       for {label, model, operation, opts, expected} <- plan_cases() do
         obs = observe(fn -> ReqLLM.plan(model, operation, opts) end)
+        reads = config_reads(obs)
 
         assert match?({^expected, _}, obs.result), "#{label}: #{inspect(obs.result)}"
 
@@ -427,14 +427,6 @@ defmodule ReqLLM.PlanSideEffectsTest do
         assert obs.spawns == 0, "#{label}: spawned a process"
         refute inspect(obs.result) =~ @sentinel, "#{label}: leaked a credential"
         refute inspect(obs.result) =~ @config_sentinel, "#{label}: leaked a config credential"
-      end
-    end
-
-    test "reads only the catalog registry and its own provider's app config entry" do
-      for {label, model, operation, opts, _expected} <- plan_cases() do
-        obs = observe(fn -> ReqLLM.plan(model, operation, opts) end)
-        reads = config_reads(obs)
-
         assert reads -- allowed_config_reads(model) == [], "#{label}: read #{inspect(reads)}"
         refute {:req_llm, :openai_api_key} in reads
         refute {:req_llm, :anthropic_api_key} in reads

@@ -73,15 +73,8 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     end
 
     defp wait_for_close(conn, owner) do
-      Process.sleep(1_000)
-
-      case Plug.Conn.chunk(conn, ": keep-alive\n\n") do
-        {:ok, conn} ->
-          wait_for_close(conn, owner)
-
-        {:error, reason} ->
-          send(owner, {:sse_closed, self(), reason})
-          conn
+      receive do
+        :probe -> hold(conn, owner)
       end
     end
 
@@ -147,6 +140,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
       response: response,
       port: port,
       handler: handler,
+      handler_ref: Process.monitor(handler),
       server: server,
       producer: :sys.get_state(server).http_task,
       handle: handle,
@@ -222,10 +216,15 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
            "pool connection still checked out"
   end
 
-  defp assert_endpoint_saw_close(ctx) do
-    assert_receive {:sse_closed, handler, :closed}, 5_000
-    assert handler == ctx.handler
-    assert wait_until(fn -> not Process.alive?(ctx.handler) end)
+  defp assert_endpoint_saw_close(%{handler: handler, handler_ref: ref}) do
+    receive do
+      {:sse_closed, ^handler, :closed} -> :ok
+      {:DOWN, ^ref, :process, ^handler, {:shutdown, :local_closed}} -> :ok
+    after
+      5_000 -> flunk("endpoint did not see the connection close")
+    end
+
+    assert wait_until(fn -> not Process.alive?(handler) end)
   end
 
   defp assert_fully_released(ctx) do
@@ -333,8 +332,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     test "an abandoned stream with a live owner is not released until it is closed" do
       ctx = start_stream(:hold)
 
-      Process.sleep(300)
-
+      :sys.get_state(ctx.server)
       assert Process.alive?(ctx.server)
       assert Process.alive?(ctx.producer)
       assert Process.alive?(ctx.handle)
@@ -370,7 +368,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     end
 
     test "total_timeout raises a total timeout and closes the connection" do
-      ctx = start_stream(:hold, total_timeout: 500)
+      ctx = start_stream(:hold, total_timeout: 100)
 
       assert {:error, %ReqLLM.Error.API.Stream{cause: %ReqLLM.Error.API.Timeout{kind: :total}}} =
                consume(ctx.response)
@@ -381,7 +379,7 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     end
 
     test "stream_idle_timeout raises an idle timeout and closes the connection" do
-      ctx = start_stream(:hold, stream_idle_timeout: 500)
+      ctx = start_stream(:hold, stream_idle_timeout: 100)
 
       assert {:error,
               %ReqLLM.Error.API.Stream{cause: %ReqLLM.Error.API.Timeout{kind: :stream_idle}}} =
@@ -393,13 +391,14 @@ defmodule ReqLLM.StreamingHTTPCleanupTest do
     end
 
     test "a transport receive timeout raises a transport error and closes the connection" do
-      ctx = start_stream(:silent, receive_timeout: 500, stream_idle_timeout: 10_000)
+      ctx = start_stream(:silent, receive_timeout: 100, stream_idle_timeout: 10_000)
 
       assert {:error, %ReqLLM.Error.API.Stream{cause: %Finch.TransportError{reason: :timeout}}} =
                consume(ctx.response)
 
       assert delivered_text() == ["Hello"]
       assert_terminal_state_released(ctx)
+      send(ctx.handler, :probe)
       assert_endpoint_saw_close(ctx)
     end
 

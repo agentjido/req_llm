@@ -87,6 +87,11 @@ defmodule ReqLLM.Providers.OpenAIPlannedObjectRequestTest do
   end
 
   setup do
+    fixtures()
+  end
+
+  @doc false
+  def fixtures do
     {:ok, compiled} = ReqLLM.Schema.compile(@schema)
 
     tool =
@@ -139,36 +144,6 @@ defmodule ReqLLM.Providers.OpenAIPlannedObjectRequestTest do
 
       assert request.private.req_llm_model.provider_model_id == expected.provider_model_id
       assert request.private.req_llm_model == expected
-    end
-  end
-
-  test "prepares the same request and legacy plan metadata as the v1 callback", %{
-    compiled: compiled,
-    tool: tool,
-    models: models
-  } do
-    option_sets = [
-      [api_key: "test-key", max_tokens: 64],
-      [api_key: "test-key", stream: true],
-      [api_key: "test-key", stream?: true],
-      [max_tokens: 64, temperature: 0.2, system_prompt: "Be brief", api_key: "test-key"],
-      [api_key: "test-key", provider_options: [openai_stream_transport: :websocket]],
-      [api_key: "test-key", req_http_options: [headers: [{"x-custom", "1"}]]],
-      [api_key: "test-key", tools: [tool]],
-      [api_key: "test-key", openai_structured_output_mode: :tool_strict],
-      [api_key: "test-key", openai_structured_output_mode: :json_schema, tools: [tool]],
-      [api_key: "test-key", provider_options: [openai_json_schema_strict: false]],
-      [api_key: "test-key", operation: :embedding],
-      [api_key: "test-key", operation: nil]
-    ]
-
-    for model <- models, opts <- option_sets do
-      opts = Keyword.put(opts, :compiled_schema, compiled)
-
-      assert comparable_result(planned(model, opts)) ==
-               comparable_result(
-                 OpenAI.prepare_request(:object, model, "Generate a person", opts)
-               )
     end
   end
 
@@ -484,7 +459,8 @@ defmodule ReqLLM.Providers.OpenAIPlannedObjectRequestTest do
     end
   end
 
-  defp planned(model, opts) do
+  @doc false
+  def planned(model, opts) do
     with {:ok, plan} <- RequestPlan.from_resolved(model, :object, OpenAI, opts, :req) do
       Runtime.prepare(plan, "Generate a person")
     end
@@ -601,7 +577,8 @@ defmodule ReqLLM.Providers.OpenAIPlannedObjectRequestTest do
     exception -> {:raised, exception.__struct__, Exception.message(exception)}
   end
 
-  defp comparable(%Req.Request{} = request) do
+  @doc false
+  def comparable(%Req.Request{} = request) do
     private =
       request.private
       |> Map.delete(:req_llm_request_id)
@@ -615,10 +592,57 @@ defmodule ReqLLM.Providers.OpenAIPlannedObjectRequestTest do
      encoded.options[:json], encoded.body}
   end
 
-  defp comparable_result({:ok, %Req.Request{} = request}), do: {:ok, comparable(request)}
+  @doc false
+  def comparable_result({:ok, %Req.Request{} = request}), do: {:ok, comparable(request)}
 
-  defp comparable_result({:error, %{stacktrace: _} = error}),
+  def comparable_result({:error, %{stacktrace: _} = error}),
     do: {:error, %{error | stacktrace: nil}}
 
-  defp comparable_result(result), do: result
+  def comparable_result(result), do: result
+end
+
+defmodule ReqLLM.Providers.OpenAIPlannedObjectParityTest do
+  @moduledoc """
+  Compares the planned and v1 object requests for every catalog OpenAI model. It
+  changes no global state, so it runs async while the module above stays synchronous.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias ReqLLM.Providers.OpenAI
+  alias ReqLLM.Providers.OpenAIPlannedObjectRequestTest, as: Shared
+
+  setup do
+    Shared.fixtures()
+  end
+
+  test "prepares the same request and legacy plan metadata as the v1 callback", %{
+    compiled: compiled,
+    tool: tool,
+    models: models
+  } do
+    option_sets = [
+      [api_key: "test-key", max_tokens: 64],
+      [api_key: "test-key", stream: true],
+      [api_key: "test-key", stream?: true],
+      [max_tokens: 64, temperature: 0.2, system_prompt: "Be brief", api_key: "test-key"],
+      [api_key: "test-key", provider_options: [openai_stream_transport: :websocket]],
+      [api_key: "test-key", req_http_options: [headers: [{"x-custom", "1"}]]],
+      [api_key: "test-key", tools: [tool]],
+      [api_key: "test-key", openai_structured_output_mode: :tool_strict],
+      [api_key: "test-key", openai_structured_output_mode: :json_schema, tools: [tool]],
+      [api_key: "test-key", provider_options: [openai_json_schema_strict: false]],
+      [api_key: "test-key", operation: :embedding],
+      [api_key: "test-key", operation: nil]
+    ]
+
+    for model <- models, opts <- option_sets do
+      opts = Keyword.put(opts, :compiled_schema, compiled)
+
+      assert Shared.comparable_result(Shared.planned(model, opts)) ==
+               Shared.comparable_result(
+                 OpenAI.prepare_request(:object, model, "Generate a person", opts)
+               )
+    end
+  end
 end

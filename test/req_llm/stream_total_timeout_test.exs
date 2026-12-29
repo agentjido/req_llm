@@ -16,7 +16,7 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
   alias ReqLLM.StreamResponse
   alias ReqLLM.Test.ProviderRegistration
 
-  @total_timeout 500
+  @total_timeout 100
   @model %{provider: :stream_timeout_probe, id: "probe-model"}
 
   defmodule Provider do
@@ -77,7 +77,7 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
     defp trickle(conn) do
       case Plug.Conn.chunk(conn, @chunk) do
         {:ok, conn} ->
-          Process.sleep(40)
+          Process.sleep(20)
           trickle(conn)
 
         {:error, :closed} ->
@@ -138,9 +138,8 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
     assert_receive {:endpoint_hit, :finish}, 1_000
   end
 
-  test "a timed-out stream stops its server and task, and its metadata handle survives at least 500 ms until cancel" do
+  test "a timed-out stream stops its server and task, and its metadata handle survives until cancel" do
     redirect = serve(:stall_after_first_chunk)
-    baseline = task_count()
     {:links, links_before} = Process.info(self(), :links)
 
     {:ok, %StreamResponse{} = response} = stream(redirect)
@@ -151,15 +150,20 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
     assert is_pid(server)
     assert Enum.sort(started) == Enum.sort([server, handle])
 
+    assert_receive {:endpoint_hit, :stall_after_first_chunk}, 5_000
+    task = :sys.get_state(server).http_task
+    assert task in Task.Supervisor.children(ReqLLM.TaskSupervisor)
     server_ref = Process.monitor(server)
+    task_ref = Process.monitor(task)
     handle_ref = Process.monitor(handle)
 
     try do
       assert {:error, %Timeout{kind: :total}} = consume(response)
 
       assert_receive {:DOWN, ^server_ref, :process, ^server, _reason}, 5_000
-      assert eventually(fn -> task_count() <= baseline end)
-      refute_receive {:DOWN, ^handle_ref, :process, ^handle, _reason}, 500
+      assert_receive {:DOWN, ^task_ref, :process, ^task, _reason}, 5_000
+      refute task in Task.Supervisor.children(ReqLLM.TaskSupervisor)
+      refute_receive {:DOWN, ^handle_ref, :process, ^handle, _reason}, @total_timeout
     after
       response.cancel.()
     end
@@ -206,22 +210,6 @@ defmodule ReqLLM.StreamTotalTimeoutTest do
     case Process.info(pid, :dictionary) do
       {:dictionary, dictionary} -> Keyword.get(dictionary, :"$initial_call")
       nil -> nil
-    end
-  end
-
-  defp task_count, do: length(Task.Supervisor.children(ReqLLM.TaskSupervisor))
-
-  defp eventually(fun, attempts \\ 40) do
-    cond do
-      fun.() ->
-        true
-
-      attempts == 0 ->
-        false
-
-      true ->
-        Process.sleep(25)
-        eventually(fun, attempts - 1)
     end
   end
 end
