@@ -56,8 +56,11 @@ defmodule ReqLLM.TimeoutBudgetTest do
       Req.new(
         url: "https://example.invalid",
         adapter: fn request ->
-          :atomics.add(attempts, 1, 1)
-          Process.sleep(50)
+          if :atomics.add_get(attempts, 1, 1) == 2 do
+            Process.sleep(80)
+            Process.sleep(40)
+          end
+
           {request, %Req.TransportError{reason: :closed}}
         end
       )
