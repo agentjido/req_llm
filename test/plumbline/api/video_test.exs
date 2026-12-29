@@ -41,8 +41,7 @@ defmodule Plumbline.Api.VideoTest do
   end
 
   public_api ReqLLM.Video.Task do
-    @struct deadline_at: :optional,
-            error: :optional,
+    @struct error: :optional,
             file_id: :optional,
             model: :optional,
             provider: :optional,
@@ -51,7 +50,6 @@ defmodule Plumbline.Api.VideoTest do
             task_id: :required,
             url: :optional
     @type t() :: %ReqLLM.Video.Task{
-            deadline_at: DateTime.t() | nil,
             error: String.t() | nil,
             file_id: ReqLLM.Video.file_id() | nil,
             model: String.t() | nil,
