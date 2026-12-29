@@ -1,5 +1,5 @@
 if Version.match?(System.version(), "~> 1.20") do
-  Code.require_file("../../checks/provider_replay.exs", __DIR__)
+  Plumbline.Config.load!()
 
   defmodule ReqLLM.Checks.ProviderReplayTest do
     use ExUnit.Case, async: true

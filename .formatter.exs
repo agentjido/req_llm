@@ -2,5 +2,5 @@
 [
   plugins: [],
   line_length: 98,
-  inputs: ["{mix,.formatter,.plumbline}.exs", "{checks,config,lib,test}/**/*.{ex,exs}"]
+  inputs: ["{mix,.formatter,.plumbline}.exs", "{config,lib,test}/**/*.{ex,exs}"]
 ]
