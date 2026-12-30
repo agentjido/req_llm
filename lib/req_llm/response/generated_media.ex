@@ -2,6 +2,7 @@ defmodule ReqLLM.Response.GeneratedMedia do
   @moduledoc false
 
   alias ReqLLM.Message.ContentPart
+  alias ReqLLM.Response.MediaCapture
   import ReqLLM.MapAccess, only: [get: 2]
 
   @unknown "application/octet-stream"
@@ -10,9 +11,24 @@ defmodule ReqLLM.Response.GeneratedMedia do
   @spec parts(ReqLLM.Response.t()) :: [ContentPart.t()]
   def parts(%{message: message, provider_meta: meta}) do
     assistant_parts(message)
+    |> Kernel.++(captured_parts(meta))
     |> Kernel.++(interpreter_images(meta))
     |> Kernel.++(citations(meta))
     |> unique()
+  end
+
+  @doc false
+  @spec cached_stream_meta(ReqLLM.Response.t()) :: map()
+  def cached_stream_meta(%{message: message, provider_meta: meta}) do
+    direct = Enum.map(assistant_parts(message), &{&1, get_in(&1.metadata, @origin)})
+    entries = direct ++ MediaCapture.entries(meta)
+    MediaCapture.put(meta, %MediaCapture{reversed: Enum.reverse(entries)})
+  end
+
+  defp captured_parts(meta) do
+    Enum.map(MediaCapture.entries(meta), fn {part, info} ->
+      annotate(part, info)
+    end)
   end
 
   defp assistant_parts(%{role: :assistant, content: parts}) when is_list(parts),

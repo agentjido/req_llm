@@ -181,6 +181,12 @@ defmodule ReqLLM.StreamServer.Chunks do
 
   defp progress_only_chunk?(_chunk), do: false
 
+  defp public_stream_chunk(%StreamChunk{
+         type: :meta,
+         metadata: %{req_llm_media: %ReqLLM.Response.MediaCapture{}}
+       }),
+       do: nil
+
   # The start of a server-side builtin tool call (e.g. a web search) stays
   # visible to stream consumers as `builtin_tool_started: %{id, name, index}`
   # so they can say what the model is doing while the call runs; the

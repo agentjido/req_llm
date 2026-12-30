@@ -555,6 +555,7 @@ defmodule ReqLLM.Provider.Defaults do
     [
       :model,
       :compiled_schema,
+      :capture_generated_media,
       :temperature,
       :max_tokens,
       :app_referer,

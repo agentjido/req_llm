@@ -56,23 +56,7 @@ defmodule ReqLLM.Providers.AmazonBedrock.Responses do
   @spec parse_response(term(), keyword() | map()) ::
           {:ok, ReqLLM.Response.t() | map()} | {:error, Exception.t()}
   def parse_response(body, opts) do
-    model = openai_model(opts[:model])
-
-    fake_request = %{
-      options: %{
-        model: opts[:model],
-        req_llm_model: model,
-        operation: opts[:operation],
-        context: opts[:context],
-        compiled_schema: opts[:compiled_schema]
-      }
-    }
-
-    case ResponsesAPI.decode_response({fake_request, %{status: 200, body: body}}) do
-      {_request, %{body: %ReqLLM.Response{} = response}} -> {:ok, response}
-      {_request, %ReqLLM.Error.API.Response{} = error} -> {:error, error}
-      {_request, response} when is_map(response) -> {:ok, response}
-    end
+    ResponsesAPI.decode_hosted_response(body, opts[:model], openai_model(opts[:model]), opts)
   end
 
   @spec decode_stream_event(map(), LLMDB.Model.t(), map() | nil) ::

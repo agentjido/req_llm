@@ -481,6 +481,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
         :inference_profile_arn,
         :endpoint,
         :response_formatter,
+        :capture_generated_media,
         :anthropic_structured_output_mode
       ])
       |> Req.Request.merge_options(
@@ -498,6 +499,7 @@ defmodule ReqLLM.Providers.AmazonBedrock do
               compiled_schema: opts[:compiled_schema],
               tools: opts[:tools],
               response_formatter: formatter,
+              capture_generated_media: opts[:capture_generated_media],
               anthropic_structured_output_mode: opts[:anthropic_structured_output_mode]
             ],
             fn {_key, value} -> is_nil(value) end
@@ -743,6 +745,16 @@ defmodule ReqLLM.Providers.AmazonBedrock do
       "anthropic" -> ReqLLM.Providers.Anthropic.Response.init_stream_state()
       _ -> nil
     end
+  end
+
+  @doc false
+  @spec init_stream_state(LLMDB.Model.t(), keyword()) :: term()
+  def init_stream_state(model, opts) do
+    state = init_stream_state(model)
+
+    if opts[:capture_generated_media] == true and mantle_wire(model) == :responses,
+      do: ReqLLM.Providers.OpenAI.ResponsesAPI.GeneratedImages.init(state, opts),
+      else: state
   end
 
   @impl ReqLLM.Provider

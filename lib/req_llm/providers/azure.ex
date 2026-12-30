@@ -882,17 +882,9 @@ defmodule ReqLLM.Providers.Azure do
         Req.Request.get_private(request, :formatter) || ModelFamily.get_formatter(model_id, model)
 
       opts =
-        []
-        |> then(
-          &if request.options[:operation],
-            do: Keyword.put(&1, :operation, request.options[:operation]),
-            else: &1
-        )
-        |> then(
-          &if request.options[:context],
-            do: Keyword.put(&1, :context, request.options[:context]),
-            else: &1
-        )
+        request.options
+        |> Map.take([:operation, :context, :capture_generated_media])
+        |> Map.to_list()
 
       result = formatter.parse_response(response.body, model, opts)
 
@@ -1058,6 +1050,16 @@ defmodule ReqLLM.Providers.Azure do
     if function_exported?(formatter, :init_stream_state, 0) do
       ModelFamily.call_formatter(formatter, :init_stream_state, [])
     end
+  end
+
+  @doc false
+  @spec init_stream_state(LLMDB.Model.t(), keyword()) :: term()
+  def init_stream_state(model, opts) do
+    state = init_stream_state(model)
+
+    if ModelFamily.uses_responses_api?(model),
+      do: ReqLLM.Providers.OpenAI.ResponsesAPI.GeneratedImages.init(state, opts),
+      else: state
   end
 
   @impl ReqLLM.Provider

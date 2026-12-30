@@ -211,7 +211,8 @@ defmodule ReqLLM.Telemetry.Payload do
       stream?: response.stream?,
       usage: response.usage,
       finish_reason: response.finish_reason,
-      provider_meta: sanitize_generic_payload(response.provider_meta),
+      provider_meta:
+        response.provider_meta |> Response.MediaCapture.strip() |> sanitize_generic_payload(),
       error: response.error
     }
   end
@@ -278,6 +279,8 @@ defmodule ReqLLM.Telemetry.Payload do
   defp sanitize_generic_payload(%Message{} = message), do: sanitize_message(message)
   defp sanitize_generic_payload(%Tool{} = tool), do: sanitize_tool(tool)
   defp sanitize_generic_payload(%ContentPart{} = part), do: sanitize_content_part(part)
+
+  defp sanitize_generic_payload(%Response.MediaCapture{}), do: nil
 
   defp sanitize_generic_payload(value) when is_struct(value) do
     value

@@ -93,12 +93,24 @@ defmodule ReqLLM.Cache do
   end
 
   @spec stream_response(Response.t(), LLMDB.Model.t(), Context.t()) :: StreamResponse.t()
-  def stream_response(%Response{} = response, %LLMDB.Model{} = model, %Context{} = context) do
+  def stream_response(response, model, context), do: stream_response(response, model, context, [])
+
+  @doc false
+  @spec stream_response(Response.t(), LLMDB.Model.t(), Context.t(), keyword()) ::
+          StreamResponse.t()
+  def stream_response(%Response{} = response, %LLMDB.Model{} = model, %Context{} = context, opts) do
+    provider_meta =
+      if opts[:capture_generated_media] == true do
+        ReqLLM.Response.GeneratedMedia.cached_stream_meta(response)
+      else
+        response.provider_meta
+      end
+
     metadata = %{
       response_id: response.id,
       usage: response.usage,
       finish_reason: response.finish_reason,
-      provider_meta: response.provider_meta
+      provider_meta: provider_meta
     }
 
     {:ok, metadata_handle} = MetadataHandle.start_link(fn -> metadata end)
@@ -149,9 +161,25 @@ defmodule ReqLLM.Cache do
 
   defp cache_key(backend, model, request, opts) do
     Keyword.get_lazy(opts, :cache_key, fn ->
-      backend.generate_key(model, request, cache_opts(opts))
+      key = backend.generate_key(model, request, cache_opts(opts))
+
+      if opts[:capture_generated_media] == true do
+        modalities =
+          get_in(opts, [:provider_options, :response_modalities]) || opts[:response_modalities]
+
+        media_key(key, modalities)
+      else
+        key
+      end
     end)
   end
+
+  defp media_key(key, modalities) when is_binary(key) do
+    suffix = modalities |> :erlang.term_to_binary() |> Base.url_encode64(padding: false)
+    "req_llm:generated_media:" <> suffix <> ":" <> key
+  end
+
+  defp media_key(key, modalities), do: {:req_llm_generated_media, modalities, key}
 
   defp merge_cached_response(%Response{} = response, %Context{} = context, opts) do
     response
@@ -162,6 +190,11 @@ defmodule ReqLLM.Cache do
   defp cache_hit_response(%Response{} = response, %Context{} = context, opts) do
     merged_response = merge_cached_response(response, context, opts)
     provider_meta = Map.put(merged_response.provider_meta, :response_cache_hit, true)
+
+    provider_meta =
+      if opts[:capture_generated_media] == true,
+        do: provider_meta,
+        else: ReqLLM.Response.MediaCapture.strip(provider_meta)
 
     %{
       merged_response

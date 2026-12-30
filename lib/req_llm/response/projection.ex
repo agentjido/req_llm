@@ -267,7 +267,7 @@ defmodule ReqLLM.Response.Projection do
   defp first_available(_source, _keys), do: nil
 
   defp safe_provider_metadata(provider_meta) when is_map(provider_meta) do
-    case safe_metadata(provider_meta) do
+    case safe_metadata(ReqLLM.Response.MediaCapture.strip(provider_meta)) do
       metadata when map_size(metadata) > 0 -> metadata
       _empty -> nil
     end

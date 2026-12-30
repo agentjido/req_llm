@@ -1175,9 +1175,11 @@ defmodule ReqLLM.Providers.OpenAI do
 
   @doc false
   def init_stream_state(_model, opts) do
-    if ReqLLM.Providers.OpenAI.PersistentReasoning.enabled?(opts) do
-      %{persistent_reasoning: true}
-    end
+    state =
+      if ReqLLM.Providers.OpenAI.PersistentReasoning.enabled?(opts),
+        do: %{persistent_reasoning: true}
+
+    ReqLLM.Providers.OpenAI.ResponsesAPI.GeneratedImages.init(state, opts)
   end
 
   @doc """
