@@ -939,6 +939,12 @@ mix mc --available
 - Decode events to `StreamChunk` in `decode_stream_event/2` or `/3`
 - Emit terminal meta chunk with `finish_reason` and usage if provided
 
+### Generated media
+
+`ReqLLM.Response.generated_media/1` reads standard assistant media parts for every provider. Preserve the typed parts in both buffered and streamed results. If a provider delegates to another decoder, forward `:capture_generated_media` through each local set of decoder options. Keep this option out of HTTP requests.
+
+The stream decoder calls `init_stream_state(model, opts)` when available. Otherwise it uses `init_stream_state(model)` or `nil`. Use the two-argument form for request-specific capture. Keep captured bytes out of replayable messages and public chunks. Test capture on and off for each route. See [Generated files and media](data-structures.md#generated-files-and-media).
+
 ### Testing incrementally
 
 - Start with non-streaming happy path, then add streaming and tools

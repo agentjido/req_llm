@@ -278,6 +278,10 @@ defmodule ReqLLM.Response do
   source and any container scope. A citation references a file but does
   not establish when it was created. Keep the request route for retrieval.
 
+  Set `:capture_generated_media` to `true` on text generation or streaming
+  to retain additional Responses images and Gemini inline data. See
+  [Generated files and media](data-structures.md#generated-files-and-media).
+
   This view never downloads files or changes messages, replay or other helpers.
   It can contain sensitive URLs and identifiers. Keep it out of logs.
   """

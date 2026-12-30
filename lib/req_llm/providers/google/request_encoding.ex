@@ -235,6 +235,10 @@ defmodule ReqLLM.Providers.Google.RequestEncoding do
           )
       end
 
+    modalities =
+      if request.options[:capture_generated_media] == true,
+        do: request.options[:response_modalities]
+
     # Build generationConfig with Gemini-specific parameter names
     generation_config =
       %{}
@@ -243,6 +247,7 @@ defmodule ReqLLM.Providers.Google.RequestEncoding do
       |> maybe_put(:topP, request.options[:top_p])
       |> maybe_put(:topK, request.options[:top_k])
       |> maybe_put(:candidateCount, candidate_count(model_name, request.options))
+      |> maybe_put_google_response_modalities(modalities)
       |> maybe_add_thinking_config(
         request.options[:google_thinking_budget],
         request.options[:google_thinking_level],

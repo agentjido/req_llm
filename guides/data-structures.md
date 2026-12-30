@@ -350,6 +350,52 @@ text = ReqLLM.Response.text(response)
 usage = ReqLLM.Response.usage(response)
 ```
 
+### Generated files and media
+
+Call `ReqLLM.Response.generated_media/1` on a completed response. This helper reads the current assistant turn and supported tool results. It does not inspect the conversation history, download a file or add a part to the next request. Existing `files/1`, `images/1` and `output_items/1` keep their original results.
+
+```elixir
+{:ok, response} =
+  ReqLLM.generate_text(model, prompt, capture_generated_media: true)
+
+for part <- ReqLLM.Response.generated_media(response) do
+  origin = get_in(part.metadata, ["req_llm", "generated_media"])
+
+  case part do
+    %{data: bytes} when is_binary(bytes) -> {:inline, bytes, part.media_type}
+    %{url: url} when is_binary(url) -> {:remote, url}
+    %{file_id: id} -> {:reference, id, origin["scope"], origin["container_id"]}
+  end
+end
+```
+
+For a stream, pass the same option to `ReqLLM.stream_text/3`. Consume the stream once with `ReqLLM.StreamResponse.to_response/1` or `process_stream/2`. Pass the returned response to the helper. The option adds no public media events.
+
+All providers use the same helper for media already present in assistant content. A provider can return only the outputs its model and endpoint support. Select any required tools separately. For Gemini chat on Google and Vertex AI, capture also forwards an explicit `response_modalities` selection to generateContent. Capture alone does not request an image.
+
+| Output | What the helper can read |
+| --- | --- |
+| Assistant media from any provider, including OpenRouter chat and the OpenAI and xAI image APIs | Existing inline parts, URLs and file references. |
+| Anthropic Messages and Skills, including compatible results on Azure, Bedrock and Vertex AI | File IDs in code, encrypted code and Bash execution results. |
+| OpenAI Responses and Codex | Container file citations and completed Code Interpreter image URLs when present. |
+| Google Interactions | Image, audio, video and document parts. The returned copy puts a remote URI in `url` and keeps opaque IDs in `file_id`. |
+| Responses on OpenAI, Codex, xAI, Azure, Bedrock Mantle and Meta | Set `capture_generated_media: true` to retain final `image_generation_call` results. For xAI, select `provider_options: [xai_api: :responses]` and configure the image tool. |
+| Gemini generateContent chat on Google and Vertex AI | Set `capture_generated_media: true` to retain visible inline data from the first candidate. On Google, use `provider_options: [google_api: :generate_content, response_modalities: ["TEXT", "IMAGE"]]`. On Vertex AI, use `provider_options: [response_modalities: ["TEXT", "IMAGE"]]`. |
+
+Capture is off by default. With capture on, ReqLLM keeps the additional bytes in memory on the response, outside the replayable message. The capture is omitted from diagnostic summaries and its bytes are excluded from JSON encoding. The original provider metadata and replay records can still contain sensitive values.
+
+ReqLLM separates automatic cache keys by capture setting and, when capture is enabled, by requested response modalities. If you supply `cache_key`, use a separate key for each setting. The cache must retain the response struct to preserve captured bytes. A cache hit cannot restore data that was never stored.
+
+A cached stream normally reconstructs text, thinking and tool calls. To discover media from the cached assistant message, enable capture when you store and replay the response. This keeps the original public stream unchanged.
+
+For inline image parts, the helper recognizes JPEG, PNG, WebP and GIF headers. If the header and the declared media type disagree, the returned copy uses the detected type. Other formats keep their declared type. The original message and `images/1` stay unchanged. A header check does not validate the complete file.
+
+The helper returns assistant parts in message order, including nested execution files, then captured media, interpreter images and container citations. It keeps the first occurrence of a scoped file ID or exact remote URI. Separate inline outputs can contain identical bytes. Malformed entries and partial image previews do not produce parts.
+
+Check `origin["source"]` for `"assistant"`, `"tool_output"` or `"container_citation"`. A container citation identifies a referenced file. It does not establish that the current call created it. Ordinary source citations and input attachments are excluded. Preserve both the container ID and file ID. Use the account and service from the original request. A protocol name cannot prove ownership. Existing explicit ownership is available through `ReqLLM.Message.ContentPart.provider_file_reference/1`.
+
+The application controls access, downloads, storage and deletion. Treat URLs, filenames and IDs as untrusted data. Keep these parts out of logs. The table describes tested decoder inputs. Model and endpoint availability can vary. The helper cannot identify a thought image if an older image decoder already removed its marker. Raw Chat Completions audio, other OpenRouter file types and xAI execution files have no dedicated extractor.
+
 ### Usage Structure
 
 The `usage` field contains normalized usage data with token counts, costs, and tool/image usage:

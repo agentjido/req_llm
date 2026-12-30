@@ -140,7 +140,12 @@ defmodule ReqLLM.Providers.Google.ResponseDecoding do
               end
 
             response_with_raw_finish =
-              put_raw_finish_provider_meta(response_with_grounding, body)
+              response_with_grounding
+              |> put_raw_finish_provider_meta(body)
+              |> ReqLLM.Providers.Google.GeneratedMedia.buffered(
+                first_candidate_parts(body),
+                req.options
+              )
 
             merged_response =
               ReqLLM.Context.merge_response(
