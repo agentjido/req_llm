@@ -1,0 +1,37 @@
+{
+  "captured_at": "2026-12-28T21:46:44.758247Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "straitly:claude-sonnet-5-5",
+  "provider": "straitly",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 50,
+      "messages": [
+        {
+          "content": "Write a very long story about dragons and adventures",
+          "role": "user"
+        }
+      ],
+      "model": "claude-sonnet-5-5",
+      "stream": false,
+      "temperature": 0.5
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.straitly.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      891
+    ],
+    "raw": "{\"id\":\"chatcmpl-6a3cbed21c74461fb82fc628\",\"object\":\"chat.completion\",\"created\":1798494374,\"model\":\"claude-sonnet-5-5\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"# The Emberwright's Daughter\\n\\n## Part One: The Girl Who Talked to Ash\\n\\nIn the village of Cinderhollow, where the mountains w\"},\"finish_reason\":\"length\",\"native_finish_reason\":\"length\"}],\"usage\":{\"prompt_tokens\":22,\"completion_tokens\":50,\"total_tokens\":72,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_creation_5m_input_tokens\":0,\"cache_creation_1h_input_tokens\":0,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"cost\":0.0003264,\"is_byok\":false},\"provider\":\"Straitly\",\"service_tier\":\"default\",\"system_fingerprint\":null}",
+    "sha256": "61e2c7f35c251b3b4abc109f1920f58c4781f36c7ff0d2bf297052c5e07b12aa",
+    "status": 200
+  },
+  "transport": "req"
+}

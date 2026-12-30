@@ -1,0 +1,87 @@
+{
+  "captured_at": "2026-12-28T21:46:11.414453Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "straitly:claude-sonnet-5-5",
+  "provider": "straitly",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "claude-sonnet-5-5",
+      "seed": 42,
+      "stream": true,
+      "stream_options": {
+        "include_usage": true
+      },
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "age"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.straitly.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "lengths": [
+      744,
+      340,
+      360,
+      342,
+      695,
+      717,
+      343,
+      1051,
+      14
+    ],
+    "raw": "data: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"role\": \"assistant\", \"content\": \"\"}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"id\": \"toolu_011a2QWVPamupicprzUv3BJ1\", \"type\": \"function\", \"function\": {\"name\": \"structured_output\", \"arguments\": \"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"{\\\"name\\\": \\\"Maya Ch\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"en\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\\\"\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \", \\\"age\\\": 32\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \", \\\"occupation\\\": \\\"Software\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \" Engineer\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {\"tool_calls\": [{\"index\": 0, \"function\": {\"arguments\": \"\\\"}\"}}]}, \"finish_reason\": null}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"tool_calls\", \"native_finish_reason\": \"tool_calls\"}]}\n\ndata: {\"id\": \"chatcmpl-83d370afbb9a43c68da0e3d9\", \"object\": \"chat.completion.chunk\", \"created\": 1798494370, \"model\": \"claude-sonnet-5-5\", \"provider\": \"Straitly\", \"service_tier\": \"default\", \"system_fingerprint\": null, \"choices\": [], \"usage\": {\"prompt_tokens\": 595, \"completion_tokens\": 109, \"total_tokens\": 704, \"cache_read_input_tokens\": 0, \"cache_creation_input_tokens\": 595, \"cache_creation_5m_input_tokens\": 595, \"cache_creation_1h_input_tokens\": 0, \"prompt_tokens_details\": {\"cached_tokens\": 0, \"cache_write_tokens\": 595, \"audio_tokens\": 0}, \"completion_tokens_details\": {\"reasoning_tokens\": 0, \"audio_tokens\": 0, \"accepted_prediction_tokens\": 0, \"rejected_prediction_tokens\": 0}, \"cost\": 0.0015465, \"is_byok\": false}}\n\ndata: [DONE]\n\n",
+    "sha256": "2851ea9e6cc0630c199d2f53bfb4379d72b60016a3107fb22c72a77cea3b40e4",
+    "status": 200
+  },
+  "transport": "finch"
+}

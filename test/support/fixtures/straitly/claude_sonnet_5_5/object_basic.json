@@ -1,0 +1,76 @@
+{
+  "captured_at": "2026-12-28T21:46:12.864423Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "straitly:claude-sonnet-5-5",
+  "provider": "straitly",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Generate a software engineer profile",
+          "role": "user"
+        }
+      ],
+      "model": "claude-sonnet-5-5",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tool_choice": {
+        "function": {
+          "name": "structured_output"
+        },
+        "type": "function"
+      },
+      "tools": [
+        {
+          "function": {
+            "description": "Generate structured output matching the provided schema",
+            "name": "structured_output",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "age": {
+                  "description": "Person's age in years",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Person's full name",
+                  "type": "string"
+                },
+                "occupation": {
+                  "description": "Person's job or profession",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "age"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.straitly.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      983
+    ],
+    "raw": "{\"id\":\"chatcmpl-72d0dc37cdda4217bf9ae375\",\"object\":\"chat.completion\",\"created\":1798494371,\"model\":\"claude-sonnet-5-5\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"toolu_01St4zZgEZL7THakSwQzTcDu\",\"type\":\"function\",\"function\":{\"name\":\"structured_output\",\"arguments\":\"{\\\"name\\\": \\\"Maya Chen\\\", \\\"age\\\": 32, \\\"occupation\\\": \\\"Software Engineer\\\"}\"}}]},\"finish_reason\":\"tool_calls\",\"native_finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":595,\"completion_tokens\":109,\"total_tokens\":704,\"cache_read_input_tokens\":595,\"cache_creation_input_tokens\":0,\"cache_creation_5m_input_tokens\":0,\"cache_creation_1h_input_tokens\":0,\"prompt_tokens_details\":{\"cached_tokens\":595,\"cache_write_tokens\":0,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"cost\":0.0006897,\"is_byok\":false},\"provider\":\"Straitly\",\"service_tier\":\"default\",\"system_fingerprint\":null}",
+    "sha256": "b53eaf97ed79ebe80263086c9628184d4f43c82bb0a5f6464468968d4040dd22",
+    "status": 200
+  },
+  "transport": "req"
+}

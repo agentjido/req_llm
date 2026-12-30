@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-12-28T21:47:40.201839Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "straitly:deepseek/deepseek-v4-1-flash",
+  "provider": "straitly",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Tell me a joke about cats",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-1-flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0,
+      "tools": [
+        {
+          "function": {
+            "description": "Get current weather information for a location",
+            "name": "get_weather",
+            "parameters": {
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "location"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "function"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.straitly.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1190
+    ],
+    "raw": "{\"id\":\"chatcmpl-10e46f08075e41b085db216a\",\"object\":\"chat.completion\",\"created\":1798494456,\"model\":\"deepseek/deepseek-v4-1-flash\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Why did the cat sit on the computer?\\n\\nTo keep an eye on the mouse. 🐱\",\"reasoning\":\"The user wants a joke about cats. No need for weather tool. Just respond.\",\"reasoning_content\":\"The user wants a joke about cats. No need for weather tool. Just respond.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user wants a joke about cats. No need for weather tool. Just respond.\",\"format\":\"unknown\",\"index\":0}]},\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":302,\"completion_tokens\":39,\"total_tokens\":341,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_creation_5m_input_tokens\":0,\"cache_creation_1h_input_tokens\":0,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":17,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"cost\":1.749e-05,\"is_byok\":false},\"provider\":\"Straitly\",\"service_tier\":\"default\",\"system_fingerprint\":null}",
+    "sha256": "8d512e6666914031087878c828b4cd303fdf1712994f86728530d91f24ec401d",
+    "status": 200
+  },
+  "transport": "req"
+}

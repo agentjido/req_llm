@@ -1,0 +1,38 @@
+{
+  "captured_at": "2026-12-28T21:47:15.302678Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "straitly:deepseek/deepseek-v4-1-flash",
+  "provider": "straitly",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Hi there!",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-1-flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.straitly.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1218
+    ],
+    "raw": "{\"id\":\"chatcmpl-36f5981f5a3d4ec49bb91c6c\",\"object\":\"chat.completion\",\"created\":1798494431,\"model\":\"deepseek/deepseek-v4-1-flash\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hi! How can I help you today?\",\"reasoning\":\"We need answer to user \\\"Hi there!\\\" simple greeting. Need maybe say hello helpful. No need tools.\",\"reasoning_content\":\"We need answer to user \\\"Hi there!\\\" simple greeting. Need maybe say hello helpful. No need tools.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"We need answer to user \\\"Hi there!\\\" simple greeting. Need maybe say hello helpful. No need tools.\",\"format\":\"unknown\",\"index\":0}]},\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":24,\"completion_tokens\":33,\"total_tokens\":57,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_creation_5m_input_tokens\":0,\"cache_creation_1h_input_tokens\":0,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":23,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"cost\":5.96e-06,\"is_byok\":false},\"provider\":\"Straitly\",\"service_tier\":\"default\",\"system_fingerprint\":null}",
+    "sha256": "8d82f7b3d27e90446c0c145ab737d44aeffd3102cfb3f071fbf935593ab8a53c",
+    "status": 200
+  },
+  "transport": "req"
+}

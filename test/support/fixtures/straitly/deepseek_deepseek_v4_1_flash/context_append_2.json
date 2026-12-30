@@ -1,0 +1,55 @@
+{
+  "captured_at": "2026-12-28T21:47:11.495392Z",
+  "format": "reqllm-wire-2",
+  "model_spec": "straitly:deepseek/deepseek-v4-1-flash",
+  "provider": "straitly",
+  "request": {
+    "canonical_json": {
+      "max_tokens": 1024,
+      "messages": [
+        {
+          "content": "Respond with a single word 'Hi'.",
+          "role": "user"
+        },
+        {
+          "content": "Hi",
+          "reasoning_content": "We need answer single word Hi. Must comply.",
+          "reasoning_details": [
+            {
+              "format": "unknown",
+              "index": 0,
+              "text": "We need answer single word Hi. Must comply.",
+              "type": "reasoning.text"
+            }
+          ],
+          "role": "assistant"
+        },
+        {
+          "content": "Hi again",
+          "role": "user"
+        }
+      ],
+      "model": "deepseek/deepseek-v4-1-flash",
+      "seed": 42,
+      "stream": false,
+      "temperature": 0.0
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "https://api.straitly.ai/v1/chat/completions"
+  },
+  "response": {
+    "headers": {
+      "content-type": "application/json"
+    },
+    "lengths": [
+      1946
+    ],
+    "raw": "{\"id\":\"chatcmpl-0b1f29ca30b64d64889bcba6\",\"object\":\"chat.completion\",\"created\":1798494428,\"model\":\"deepseek/deepseek-v4-1-flash\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hi again\",\"reasoning\":\"We need answer to user \\\"Hi again\\\". Need comply? They earlier asked single word Hi, we did. Now \\\"Hi again\\\". Need respond maybe \\\"Hi\\\". But no explicit formatting constraint now. We should be concise. Single word Hi again? Since they said Hi again, reply \\\"Hi again\\\" maybe. Desired oververbosity 5 but simple greeting. Use \\\"Hi again\\\" perhaps.\",\"reasoning_content\":\"We need answer to user \\\"Hi again\\\". Need comply? They earlier asked single word Hi, we did. Now \\\"Hi again\\\". Need respond maybe \\\"Hi\\\". But no explicit formatting constraint now. We should be concise. Single word Hi again? Since they said Hi again, reply \\\"Hi again\\\" maybe. Desired oververbosity 5 but simple greeting. Use \\\"Hi again\\\" perhaps.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"We need answer to user \\\"Hi again\\\". Need comply? They earlier asked single word Hi, we did. Now \\\"Hi again\\\". Need respond maybe \\\"Hi\\\". But no explicit formatting constraint now. We should be concise. Single word Hi again? Since they said Hi again, reply \\\"Hi again\\\" maybe. Desired oververbosity 5 but simple greeting. Use \\\"Hi again\\\" perhaps.\",\"format\":\"unknown\",\"index\":0}]},\"finish_reason\":\"stop\",\"native_finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":36,\"completion_tokens\":84,\"total_tokens\":120,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0,\"cache_creation_5m_input_tokens\":0,\"cache_creation_1h_input_tokens\":0,\"prompt_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":81,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0},\"cost\":1.422e-05,\"is_byok\":false},\"provider\":\"Straitly\",\"service_tier\":\"default\",\"system_fingerprint\":null}",
+    "sha256": "3bfeef5f7daaf0ac4b4aed2a32a4a664634fd672656897674c5a06a86ab963b6",
+    "status": 200
+  },
+  "transport": "req"
+}
