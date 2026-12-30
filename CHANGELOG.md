@@ -9,6 +9,127 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- changelog -->
 
+## [v1.34.0](https://github.com/agentjido/req_llm/compare/v1.33.0...v1.34.0) (2026-12-30)
+
+
+
+
+### Features:
+
+* straitly: add Straitly provider (#1505) by HashimSyedUBC
+
+* trustedrouter: verify all operations with live wire fixtures (#1501) by mikehostetler
+
+* tool: opt in to local JSON Schema validation for tool arguments (#1500) by mikehostetler
+
+* telnyx: add Telnyx provider (#1498) by Abhishek Sharma
+
+* atmorouter: add AtmoRouter provider (#1497) by atmorouter.dev
+
+* loopling: add loopling video provider (#1492) by Samuel
+
+* haryai: add HaryAI provider (#1484) by sunsiyuan
+
+* trustedrouter: support images, video jobs and decisions (#1478) by mikehostetler
+
+* agents: select provider tests from changed files with verify --changed (#1474) by mikehostetler
+
+* bf16: add bf16.ai provider (#1464) by FiendSaws
+
+* trustedrouter: add embeddings, audio, reranking and routing options (#1463) by mikehostetler
+
+* typesafe: accept context state with images in evaluations (#1461) by mhsdef
+
+* trustedrouter: add TrustedRouter provider (#1453) by jperla
+
+* hopscotch: add Hopscotch provider (#1427) by robpalumbowow
+
+* google: treat Gemini Helium as a Gemini 4 model (#1359) by mhsdef
+
+* google_vertex: support Gemini Decisions on Vertex AI (#1356) by mhsdef
+
+### Bug Fixes:
+
+* video: keep the reported deadline out of the task struct (#1514) by Samuel
+
+* dev: respect core.hooksPath during automatic hook installation (#1519) by mikehostetler
+
+* deps: update mint to 1.12.2 for CVE-2026-155482 (#1503) by mikehostetler
+
+* tooling: run offline checks without optional arguments on macOS (#1496) by mikehostetler
+
+* release: keep the next ReqLLM release on 1.x after #1493 (#1494) by mikehostetler
+
+* restore ReqLLM 1.x contracts and handle both LLMDB catalogs (#1493) by mikehostetler
+
+* groq: send reasoning_effort for Qwen 3 models (#1485) by abhishekacharya200
+
+* minimax: do not resend a video task that may already be accepted (#1483) by Samuel
+
+* evaluation: reject context state with invalid UTF-8 (#1462) by mhsdef
+
+* usage: merge Anthropic cache_creation groups per TTL (#1455) by mikehostetler
+
+* usage: keep valid TTL cache-write groups over a non-map update (#1454) by mikehostetler
+
+* leave the text inside strings alone when removing trailing commas (#1451) by BASIL K AJI
+
+* telemetry: report streaming finish_reason as an atom (#1442) by mikehostetler
+
+* google: omit empty Gemini parts and return Invalid.Parameter from Google and Vertex non-streaming calls (#1438) by mikehostetler
+
+* usage: keep a valid TTL cache-write count over a malformed one (#1439) by mikehostetler
+
+* map integer, number and boolean enum choices to their JSON type (#1452) by BASIL K AJI
+
+* keep the data of a truncated JSON payload when repairing it (#1450) by BASIL K AJI
+
+* anthropic: count an empty thinking delta as stream progress (#1443) by clementai
+
+* apply json_schema validators and clear the examples audit (#1449) by mikehostetler
+
+* handle model and provider errors found in offline coverage (#1431) by mikehostetler
+
+* cerebras: accept parallel_tool_calls in provider options (#1387) by abhishekacharya200
+
+* moonshotai: send K2.x thinking in the request body (#1388) by abhishekacharya200
+
+* anthropic: keep absent request fields out of hosted Claude streams (#1423) by mikehostetler
+
+* telemetry: isolate handler IDs during registration and removal (#1422) by mikehostetler
+
+* streaming: close the WebSocket connection when its owning session exits (#1416) by mikehostetler
+
+* agents: hash untracked symlinks by target and keep the requested seed (#1406) by mikehostetler
+
+* orb: bound toolchain retries and time setup steps in milliseconds by Mike Hostetler
+
+* planner: reject catalog-only models and disabled operations (#1364) by mikehostetler
+
+* deps: require the LLMDB 2026.12.3 Hex catalog (#1360) by mikehostetler
+
+### Performance:
+
+* orb: compile dependencies in parallel partitions in setup by Mike Hostetler
+
+### Refactoring:
+
+* split oversized modules to meet Plumbline Readable (#1428) by mikehostetler
+
+* generation: reuse planned routes and preserve provider callbacks (#1420) by mikehostetler
+
+* planning: reuse providers across batch, media and video operations (#1418) by mikehostetler
+
+* planning: use prepared plans for Anthropic chat and structured output (#1398) by mikehostetler
+
+* openai: use planned routes for buffered and streamed chat (#1396) by mikehostetler
+
+* models: centralize model resolution and option precedence (#1394) by mikehostetler
+
+* operations: consolidate planner operation definitions (#1386) by mikehostetler
+
+* remove provider compile cycles and protect 1.x contracts with Plumbline (#1355) by mikehostetler
+
 ## [v1.33.0](https://github.com/agentjido/req_llm/compare/v1.32.0...v1.33.0) (2026-12-17)
 
 
