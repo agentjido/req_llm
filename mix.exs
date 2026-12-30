@@ -357,7 +357,7 @@ defmodule ReqLLM.MixProject do
 
   defp aliases do
     [
-      setup: ["deps.get", "git_hooks.install"],
+      setup: ["deps.get", &install_git_hooks/1],
       quality: [
         "format --check-formatted",
         "compile --warnings-as-errors",
@@ -370,6 +370,12 @@ defmodule ReqLLM.MixProject do
       llm: ["req_llm.gen"],
       "test.livebooks": ["test.livebooks"]
     ] ++ release_alias(@version)
+  end
+
+  defp install_git_hooks(args) do
+    if Application.get_env(:git_hooks, :auto_install, false) do
+      Mix.Task.run("git_hooks.install", args)
+    end
   end
 
   # GitOps counts unreleased changes even when a later commit undoes them.

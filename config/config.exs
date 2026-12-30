@@ -166,8 +166,15 @@ end
 
 # Git hooks and git_ops for conventional commits (dev only)
 if config_env() == :dev do
+  # Only install automatically when Git confirms core.hooksPath is unset (exit 1).
+  auto_install =
+    case System.find_executable("git") do
+      nil -> false
+      git -> System.cmd(git, ~w(config --get core.hooksPath), stderr_to_stdout: true) == {"", 1}
+    end
+
   config :git_hooks,
-    auto_install: true,
+    auto_install: auto_install,
     verbose: true,
     hooks: [
       commit_msg: [
