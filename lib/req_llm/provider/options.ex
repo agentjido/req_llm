@@ -1097,6 +1097,9 @@ defmodule ReqLLM.Provider.Options do
     Keyword.put(opts, :base_url, effective_base_url(provider_mod, model, opts))
   end
 
+  # Older catalogs point Z.AI coding requests at an unrelated domain.
+  defp base_url_from_provider_metadata(:zai_coder), do: nil
+
   defp base_url_from_provider_metadata(provider) do
     case LLMDB.provider(provider) do
       {:ok, %{base_url: "https://api.uberllm.dev/v1"}} when provider == :uberllm ->

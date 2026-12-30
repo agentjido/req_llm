@@ -22,6 +22,24 @@ defmodule ReqLLM.Providers.ZaiTest do
       assert request.options[:base_url] == "https://api.z.ai/api/coding/paas/v4"
     end
 
+    test "zai_coder streams use the coding endpoint and respect explicit overrides" do
+      {:ok, model} = ReqLLM.model("zai_coder:glm-4.5-flash")
+      {:ok, context} = Context.normalize("Hello")
+
+      for {opts, host, path} <- [
+            {[], "api.z.ai", "/api/coding/paas/v4/chat/completions"},
+            {[base_url: "https://proxy.example.com/v1"], "proxy.example.com",
+             "/v1/chat/completions"}
+          ] do
+        {:ok, request} =
+          ZaiCoder.attach_stream(model, context, [api_key: "test"] ++ opts, ReqLLM.Finch)
+
+        assert request.scheme == :https
+        assert request.host == host
+        assert request.path == path
+      end
+    end
+
     test "zai_coder preserves explicit base_url overrides" do
       {:ok, request} =
         ZaiCoder.prepare_request(:chat, "zai_coder:glm-4.5-flash", "Hello",
