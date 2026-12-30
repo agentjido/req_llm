@@ -211,7 +211,9 @@ defmodule ReqLLM.VideoTest do
   end
 
   test "wait follows the deadline a task reports, unless the caller sets a timeout" do
-    task = %VideoTask{task_id: "task-1", deadline_at: DateTime.add(DateTime.utc_now(), 3_600)}
+    deadline_at = DateTime.utc_now() |> DateTime.add(3_600) |> DateTime.to_iso8601()
+    meta = %{"loopling" => %{"deadline_at" => deadline_at}}
+    task = %VideoTask{task_id: "task-1", provider: :loopling, provider_meta: meta}
     minute_past_deadline = 3_660_000
 
     assert [600_000, followed] = poll_timeouts(task, [])

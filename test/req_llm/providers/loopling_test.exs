@@ -94,7 +94,7 @@ defmodule ReqLLM.Providers.LooplingTest do
              )
 
     assert %{task_id: @task_id, status: :queued, url: nil, provider: :loopling} = task
-    assert task.deadline_at == ~U[2026-10-04 08:42:44.000Z]
+    assert task.provider_meta["loopling"]["deadline_at"] == "2026-10-04T08:42:44.000Z"
     refute Map.has_key?(task.provider_meta["loopling"], "usd_payg_charged")
 
     assert [{"POST", "/v1/video/generations", headers, body}] = requests()

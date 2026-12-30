@@ -116,8 +116,7 @@ defmodule ReqLLM.Video do
     Returned by `generate_video/3` and `query_video/3`. `status` is one of
     `:queued`, `:running`, `:succeeded`, `:failed`, or `:cancelled`. `url` is
     populated once the task succeeds; `error` carries the provider error message
-    when the task fails. `deadline_at` is the latest moment a running task can end,
-    on providers that report one.
+    when the task fails.
     """
 
     @enforce_keys [:task_id]
@@ -126,7 +125,6 @@ defmodule ReqLLM.Video do
               url: nil,
               file_id: nil,
               error: nil,
-              deadline_at: nil,
               model: nil,
               provider: nil,
               provider_meta: %{}
@@ -137,7 +135,6 @@ defmodule ReqLLM.Video do
             url: String.t() | nil,
             file_id: ReqLLM.Video.file_id() | nil,
             error: String.t() | nil,
-            deadline_at: DateTime.t() | nil,
             model: String.t() | nil,
             provider: atom() | nil,
             provider_meta: map()
@@ -228,8 +225,9 @@ defmodule ReqLLM.Video do
 
   Polls every `:poll_interval` milliseconds (default 10s) until the task
   succeeds, fails, or is cancelled, or until `:timeout` milliseconds (default
-  10 minutes) elapse. Without an explicit `:timeout`, a task that reports a
-  `deadline_at` is polled until a minute after it.
+  10 minutes) elapse. Without an explicit `:timeout`, a task that carries an
+  ISO 8601 `"deadline_at"` under its provider's name in `provider_meta` is
+  polled until a minute after it.
 
   This function blocks the calling process for the duration of the wait. For
   production use, prefer persisting the `task_id` and polling with
@@ -275,7 +273,7 @@ defmodule ReqLLM.Video do
           {:ok, task}
 
         {:ok, %Task{} = task} ->
-          wait_deadline = follow_task_deadline(wait_deadline, task, opts)
+          wait_deadline = follow_task_deadline(wait_deadline, task_deadline(task), opts)
           continue_wait(request, poll_interval, wait_deadline, retries_left, opts)
 
         {:error, error} ->
@@ -315,7 +313,17 @@ defmodule ReqLLM.Video do
     end
   end
 
-  defp follow_task_deadline(wait_deadline, %Task{deadline_at: %DateTime{} = deadline_at}, opts) do
+  # Providers report it in their own metadata: a new key on the task would change a stable value.
+  defp task_deadline(%Task{provider: provider, provider_meta: meta}) do
+    with %{"deadline_at" => time} when is_binary(time) <- meta[to_string(provider)],
+         {:ok, deadline_at, _offset} <- DateTime.from_iso8601(time) do
+      deadline_at
+    else
+      _ -> nil
+    end
+  end
+
+  defp follow_task_deadline(wait_deadline, %DateTime{} = deadline_at, opts) do
     task_remaining = DateTime.diff(deadline_at, DateTime.utc_now(), :millisecond) + 60_000
     extra = task_remaining - ReqLLM.TimeoutBudget.remaining(wait_deadline)
 
@@ -326,7 +334,7 @@ defmodule ReqLLM.Video do
     end
   end
 
-  defp follow_task_deadline(wait_deadline, _task, _opts), do: wait_deadline
+  defp follow_task_deadline(wait_deadline, nil, _opts), do: wait_deadline
 
   defp earliest_deadline(:infinity, deadline), do: deadline
   defp earliest_deadline(deadline, :infinity), do: deadline

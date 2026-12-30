@@ -36,8 +36,9 @@ defmodule ReqLLM.Providers.Loopling do
       )
 
   The video URL needs no key and works for 7 days. `query_video/3` returns a fresh one.
-  `provider_meta["loopling"]` can hold `progress` (0 to 100) while the task runs. Once the task
-  ends it holds `usd_payg_charged`, the charge in dollars.
+  `provider_meta["loopling"]` can hold `progress` (0 to 100) and `deadline_at`, the latest time
+  the task can end, while the task runs. Once the task ends it holds `usd_payg_charged`, the
+  charge in dollars.
 
   ## Submitting once
 
@@ -286,7 +287,6 @@ defmodule ReqLLM.Providers.Loopling do
       status: Map.get(@statuses, body["status"], :queued),
       url: get_in(body, ["video", "url"]),
       error: task_error(body["error"]),
-      deadline_at: parse_time(body["deadline_at"]),
       model: body["model"],
       provider: :loopling,
       provider_meta: %{"loopling" => task_meta(body)}
@@ -296,21 +296,13 @@ defmodule ReqLLM.Providers.Loopling do
   defp task_meta(body) do
     body
     |> Map.take(
-      ~w(created_at completed_at progress estimated_seconds seed usd_payg_reserved usd_payg_charged result_expired)
+      ~w(created_at completed_at deadline_at progress estimated_seconds seed usd_payg_reserved
+         usd_payg_charged result_expired)
     )
     |> Map.merge(
       Map.take(body["video"] || %{}, ~w(expires_at duration_seconds resolution aspect_ratio))
     )
   end
-
-  defp parse_time(time) when is_binary(time) do
-    case DateTime.from_iso8601(time) do
-      {:ok, datetime, _offset} -> datetime
-      {:error, _reason} -> nil
-    end
-  end
-
-  defp parse_time(_time), do: nil
 
   defp task_error(%{"code" => code, "message" => message}), do: "#{code}: #{cap(message)}"
   defp task_error(_error), do: nil
