@@ -269,6 +269,23 @@ defmodule ReqLLM.Response do
     |> Enum.filter(&(OutputItem.channel(&1) == channel))
   end
 
+  @doc """
+  Lists media in this assistant turn, including retained tool outputs and
+  container citations. Returns an empty list when no supported media remains.
+
+  Each content part has inline `data`, a remote `url` or a `file_id`.
+  The `"req_llm"` → `"generated_media"` entry in its metadata records the
+  source and any container scope. A citation references a file but does
+  not establish when it was created. Keep the request route for retrieval.
+
+  This view never downloads files or changes messages, replay or other helpers.
+  It can contain sensitive URLs and identifiers. Keep it out of logs.
+  """
+  @spec generated_media(t()) :: [ReqLLM.Message.ContentPart.t()]
+  def generated_media(%__MODULE__{} = response) do
+    ReqLLM.Response.GeneratedMedia.parts(response)
+  end
+
   @doc "Returns generated file content parts retained by this response."
   @spec files(t()) :: [ReqLLM.Message.ContentPart.t()]
   def files(%__MODULE__{} = response) do

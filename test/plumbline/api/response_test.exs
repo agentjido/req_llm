@@ -28,6 +28,7 @@ defmodule Plumbline.Api.ResponseTest do
             | :tool_calls
             | :unknown
             | nil
+    @spec generated_media(t()) :: [ReqLLM.Message.ContentPart.t()]
     @spec image(t()) :: ReqLLM.Message.ContentPart.t() | nil
     @spec image_data(t()) :: binary() | nil
     @spec image_url(t()) :: String.t() | nil
