@@ -787,11 +787,15 @@ defmodule ReqLLM.Providers.Azure.StructuredOutputTest do
   describe "cross-family option validation" do
     test "openai_structured_output_mode is ignored for Claude models" do
       model = ReqLLM.Test.AzureModelHelpers.chat_model("claude-3-5-sonnet-20241022")
+      context = ReqLLM.Context.new([ReqLLM.Context.user("Test")])
+
+      request_body = fn opts ->
+        {translated, _warnings} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
+        Azure.Anthropic.format_request(model.id, context, translated)
+      end
 
       opts = [provider_options: [openai_structured_output_mode: :json_schema]]
-
-      {_translated, _warnings} = Azure.Anthropic.pre_validate_options(:chat, model, opts)
-      assert true
+      assert request_body.(opts) == request_body.([])
     end
 
     test "service_tier warns for Claude models" do
