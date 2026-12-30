@@ -4,7 +4,7 @@
 
 - `test/req_llm/`: normal unit and mocked tests, mirroring `lib/req_llm/`; provider tests live in `test/req_llm/providers/`.
 - `test/integration/`: opt-in integration tests, excluded by default; run with `mix test test/integration/ --include integration`.
-- `test/coverage/`: recorded and live provider coverage, excluded by default; replay with `mix test test/coverage/ --include coverage`.
+- `test/coverage/`: `mix test` replays recorded provider fixtures by default. Live recording requires `REQ_LLM_FIXTURES_MODE=record`.
 - `test/contracts/`: extension contract tests.
 - `test/release/`: release construction tests.
 - `test/support/`: shared test code and fixtures.
@@ -16,8 +16,8 @@ parameter translation, response parsing, and codecs alongside other library test
 Coverage tests exercise the high-level API with recorded fixtures by default and
 live APIs when recording. They use the shared provider test macros.
 
-`mix test` remains the normal test command. The default exclusions for
-`:integration` and `:coverage` are defined in `test/test_helper.exs`.
+`test/test_helper.exs` excludes only tests tagged `:integration` by default,
+including those also tagged `:coverage`.
 
 ## Test Commands
 
