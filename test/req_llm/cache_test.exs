@@ -30,6 +30,8 @@ defmodule ReqLLM.CacheTest do
       :ok
     end
 
+    def generate_key(_model, _request, agent: _, binary: true), do: "example"
+
     def generate_key(model, request, _opts) do
       {model.id, request.operation, length(request.context.messages), request.schema}
     end
@@ -73,6 +75,81 @@ defmodule ReqLLM.CacheTest do
     response = response_fixture(context, model)
 
     %{agent: agent, context: context, model: model, response: response}
+  end
+
+  test "automatic keys separate default, capture and selected output modalities", %{
+    agent: agent,
+    context: context,
+    model: model,
+    response: response
+  } do
+    opts = [cache: TestBackend, cache_options: [agent: agent]]
+    capture = [capture_generated_media: true] ++ opts
+    image = [provider_options: [response_modalities: ["IMAGE"]]] ++ capture
+
+    assert {:miss, default} = Cache.fetch(model, :chat, context, opts)
+    Cache.store(default, response, opts)
+
+    assert {:hit, _, ^default} =
+             Cache.fetch(model, :chat, context, [capture_generated_media: false] ++ opts)
+
+    assert {:miss, enabled} = Cache.fetch(model, :chat, context, capture)
+    Cache.store(enabled, response, capture)
+    assert {:hit, _, ^enabled} = Cache.fetch(model, :chat, context, capture)
+    assert {:miss, _} = Cache.fetch(model, :chat, context, image)
+  end
+
+  test "a binary cache key stays binary when capture is enabled", %{
+    agent: agent,
+    model: model,
+    context: context
+  } do
+    opts = [cache: TestBackend, cache_options: [agent: agent, binary: true]]
+    assert {:miss, %{key: "example"}} = Cache.fetch(model, :chat, context, opts)
+
+    assert {:miss, %{key: key}} =
+             Cache.fetch(model, :chat, context, [capture_generated_media: true] ++ opts)
+
+    assert is_binary(key)
+    refute key == "example"
+  end
+
+  test "opted-in cache hits retain direct media without exposing captures to default callers", %{
+    agent: agent,
+    context: context,
+    model: model,
+    response: response
+  } do
+    image = ContentPart.image("cached")
+
+    capture =
+      ReqLLM.Response.MediaCapture.add(%ReqLLM.Response.MediaCapture{}, image, %{
+        "source" => "tool_output"
+      })
+
+    response = %{
+      response
+      | message: %{response.message | content: [image]},
+        provider_meta: %{req_llm_media: capture}
+    }
+
+    Agent.update(agent, &Map.put(&1, :example, response))
+    opts = [cache: TestBackend, cache_key: :example, cache_options: [agent: agent]]
+    assert {:hit, default, _} = Cache.fetch(model, :chat, context, opts)
+    refute Map.has_key?(default.provider_meta, :req_llm_media)
+    assert [_] = Response.generated_media(default)
+    assert {:ok, ordinary} = ReqLLM.stream_text(model, context, opts)
+    assert {:ok, replay} = StreamResponse.to_response(ordinary)
+    refute Map.has_key?(replay.provider_meta, :req_llm_media)
+    assert Response.images(replay) == []
+
+    assert {:ok, view} =
+             ReqLLM.stream_text(model, context, [capture_generated_media: true] ++ opts)
+
+    assert {:ok, streamed} = StreamResponse.to_response(view)
+    assert [_, _] = Response.generated_media(streamed)
+    assert Response.generated_media(streamed) == Response.generated_media(response)
+    assert [] == Response.images(streamed)
   end
 
   describe "fetch/5" do

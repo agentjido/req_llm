@@ -117,6 +117,11 @@ defmodule ReqLLM.Provider.Options do
                                  type: :string,
                                  doc: "System prompt to set context and instructions"
                                ],
+                               capture_generated_media: [
+                                 type: :boolean,
+                                 doc:
+                                   "Retain supported generated media for Response.generated_media/1"
+                               ],
                                cache: [
                                  type: :any,
                                  doc: "Application-layer cache backend implementing ReqLLM.Cache"

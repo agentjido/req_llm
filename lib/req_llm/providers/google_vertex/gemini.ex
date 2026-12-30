@@ -79,6 +79,7 @@ defmodule ReqLLM.Providers.GoogleVertex.Gemini do
         context: context,
         model: model_id,
         operation: operation,
+        capture_generated_media: opts[:capture_generated_media],
         stream: false
       }
     }

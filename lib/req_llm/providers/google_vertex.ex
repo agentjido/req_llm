@@ -118,6 +118,7 @@ defmodule ReqLLM.Providers.GoogleVertex do
   @gemini_option_keys [
     :google_safety_settings,
     :google_candidate_count,
+    :response_modalities,
     :google_thinking_budget,
     :google_thinking_level,
     :google_grounding,
@@ -439,9 +440,15 @@ defmodule ReqLLM.Providers.GoogleVertex do
             ]
           ] ++ http_opts
         )
-        |> Req.Request.register_options([:context, :operation, :model_family])
+        |> Req.Request.register_options([
+          :context,
+          :operation,
+          :model_family,
+          :capture_generated_media
+        ])
         |> Req.Request.merge_options(
-          Keyword.take(other_opts, [:context, :operation]) ++ [model_family: model_family]
+          Keyword.take(other_opts, [:context, :operation, :capture_generated_media]) ++
+            [model_family: model_family]
         )
         |> Req.Request.put_private(:gcp_credentials, gcp_creds)
         |> Req.Request.put_private(:model, model)
@@ -1104,7 +1111,13 @@ defmodule ReqLLM.Providers.GoogleVertex do
     formatter = get_formatter(model)
 
     opts =
-      [:operation, :context, :provider_options, :anthropic_structured_output_mode]
+      [
+        :operation,
+        :context,
+        :provider_options,
+        :anthropic_structured_output_mode,
+        :capture_generated_media
+      ]
       |> Enum.reduce([], fn key, acc ->
         case request.options[key] do
           nil -> acc
@@ -1362,7 +1375,24 @@ defmodule ReqLLM.Providers.GoogleVertex do
     end
   end
 
+  @doc false
+  @spec init_stream_state(LLMDB.Model.t(), keyword()) :: term()
+  def init_stream_state(model, opts) do
+    state = init_stream_state(model)
+
+    if opts[:capture_generated_media] == true and
+         get_formatter(model) == ReqLLM.Providers.GoogleVertex.Gemini,
+       do: {:generated_media, state, ReqLLM.Response.MediaCapture.new(opts)},
+       else: state
+  end
+
   @impl ReqLLM.Provider
+  def decode_stream_event(event, model, {:generated_media, state, capture}) do
+    {chunks, state} = decode_stream_event(event, model, state)
+    parts = Google.ResponseDecoding.first_candidate_parts(Map.get(event, :data, event))
+    Google.GeneratedMedia.stream(parts, chunks, state, capture)
+  end
+
   def decode_stream_event(event, model, state) do
     formatter = get_formatter(model)
 

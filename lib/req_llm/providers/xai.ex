@@ -977,6 +977,10 @@ defmodule ReqLLM.Providers.XAI do
     end
   end
 
+  @doc false
+  def init_stream_state(_model, opts),
+    do: ReqLLM.Providers.OpenAI.ResponsesAPI.GeneratedImages.init(nil, opts)
+
   @impl ReqLLM.Provider
   def decode_stream_event(event, model) do
     {chunks, _state} = decode_stream_event(event, model, nil)

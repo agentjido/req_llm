@@ -81,6 +81,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
   @behaviour ReqLLM.Providers.OpenAI.API
 
   alias ReqLLM.Providers.OpenAI.PersistentReasoning
+  alias ReqLLM.Providers.OpenAI.ResponsesAPI.GeneratedImages
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.InputEncoder
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ItemTypes
   alias ReqLLM.Providers.OpenAI.ResponsesAPI.ResponseDecoder
@@ -152,6 +153,26 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
     end
   end
 
+  @doc false
+  @spec decode_hosted_response(term(), String.t(), LLMDB.Model.t(), keyword() | map()) ::
+          {:ok, ReqLLM.Response.t() | map()} | {:error, Exception.t()}
+  def decode_hosted_response(body, model_id, model, opts) do
+    options = %{
+      model: model_id,
+      req_llm_model: model,
+      operation: opts[:operation],
+      context: opts[:context],
+      compiled_schema: opts[:compiled_schema],
+      capture_generated_media: opts[:capture_generated_media]
+    }
+
+    case decode_response({%{options: options}, %{status: 200, body: body}}) do
+      {_, %{body: %ReqLLM.Response{} = response}} -> {:ok, response}
+      {_, %ReqLLM.Error.API.Response{} = error} -> {:error, error}
+      {_, response} when is_map(response) -> {:ok, response}
+    end
+  end
+
   @impl true
   def decode_response({req, resp}) do
     case resp.status do
@@ -198,7 +219,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
 
     state = StreamDecoder.track_emitted_tool_call_chunks(state, chunks, event_type, data)
     {updated_chunks, updated_state} = StreamDecoder.merge_tool_usage_into_chunks(chunks, state)
-    {updated_chunks, updated_state}
+    GeneratedImages.stream(updated_chunks, updated_state, event_type, data)
   end
 
   @spec init_stream_state() :: map()
@@ -899,6 +920,7 @@ defmodule ReqLLM.Providers.OpenAI.ResponsesAPI do
         ResponseDecoder.extract_annotations_from_segments(output_segments)
       )
       |> ResponseDecoder.put_refusals_meta(refusals)
+      |> GeneratedImages.buffered(output_segments, req.options)
 
     ctx = req.options[:context] || %ReqLLM.Context{messages: []}
     text_chunks = ResponseDecoder.buffered_text_chunks(text, output_segments)

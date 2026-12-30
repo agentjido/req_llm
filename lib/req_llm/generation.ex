@@ -61,6 +61,8 @@ defmodule ReqLLM.Generation do
     * `:output_repair` - Optional one-argument local repair callback invoked at
       most once after an invalid complete structured output
     * `:system_prompt` - System prompt to prepend
+    * `:capture_generated_media` - Opt in to retaining final inline media for
+      `ReqLLM.Response.generated_media/1`. Disabled by default.
     * `:receive_timeout` - Provider-transport inactivity timeout in milliseconds
     * `:total_timeout` - Optional whole-call deadline in milliseconds, including retries
     * `:stream_idle_timeout` - Optional semantic-progress timeout for streaming calls
@@ -225,7 +227,7 @@ defmodule ReqLLM.Generation do
            resolve_generation(model_input, messages, opts, :chat, stream: true) do
       case ReqLLM.Cache.fetch(model, :chat, context, opts) do
         {:hit, response, _cache_ref} ->
-          {:ok, ReqLLM.Cache.stream_response(response, model, context)}
+          {:ok, ReqLLM.Cache.stream_response(response, model, context, opts)}
 
         {:miss, _cache_ref} ->
           execute_stream(

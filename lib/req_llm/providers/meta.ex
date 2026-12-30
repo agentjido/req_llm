@@ -144,6 +144,10 @@ defmodule ReqLLM.Providers.Meta do
   @doc false
   def init_stream_state, do: ResponsesAPI.init_stream_state()
 
+  @doc false
+  @spec init_stream_state(LLMDB.Model.t(), keyword()) :: map() | nil
+  def init_stream_state(_model, opts), do: ResponsesAPI.GeneratedImages.init(nil, opts)
+
   @impl ReqLLM.Provider
   def attach_stream(model, context, opts, _finch_name) do
     processed_opts =

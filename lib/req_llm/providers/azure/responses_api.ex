@@ -115,28 +115,7 @@ defmodule ReqLLM.Providers.Azure.ResponsesAPI do
   @spec parse_response(map(), LLMDB.Model.t(), keyword()) ::
           {:ok, ReqLLM.Response.t() | map()} | {:error, Exception.t()}
   def parse_response(body, model, opts) do
-    fake_request = %{
-      options: %{
-        model: model.id,
-        req_llm_model: model,
-        operation: opts[:operation],
-        context: opts[:context],
-        compiled_schema: opts[:compiled_schema]
-      }
-    }
-
-    fake_response = %{status: 200, body: body}
-
-    case ResponsesAPI.decode_response({fake_request, fake_response}) do
-      {_req, %{body: %ReqLLM.Response{} = response}} ->
-        {:ok, response}
-
-      {_req, %ReqLLM.Error.API.Response{} = error} ->
-        {:error, error}
-
-      {_req, response} when is_map(response) ->
-        {:ok, response}
-    end
+    ResponsesAPI.decode_hosted_response(body, model.id, model, opts)
   end
 
   @doc """

@@ -95,6 +95,7 @@ defmodule ReqLLM.Provider.Defaults.ResponseBuilder do
 
     provider_meta =
       base_provider_meta
+      |> ReqLLM.Response.MediaCapture.put(metadata[:req_llm_media])
       |> put_streamed_logprobs(ChunkAccumulator.finalize_logprobs(acc))
       |> put_streamed_annotations(ChunkAccumulator.finalize_annotations(acc))
 

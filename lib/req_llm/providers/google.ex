@@ -836,6 +836,7 @@ defmodule ReqLLM.Providers.Google do
         :dimensions,
         :encoding_format,
         :google_api_type,
+        :capture_generated_media,
         :interactions_resume_id
       ] ++
         __MODULE__.supported_provider_options()
@@ -1294,10 +1295,15 @@ defmodule ReqLLM.Providers.Google do
 
   @doc false
   def init_stream_state(model, opts) when is_list(opts) do
-    if InteractionsAPI.interactions_mode?(opts) do
-      InteractionsAPI.init_stream_state(model, opts)
-    else
-      init_stream_state(model)
+    cond do
+      InteractionsAPI.interactions_mode?(opts) ->
+        InteractionsAPI.init_stream_state(model, opts)
+
+      opts[:capture_generated_media] == true ->
+        {:generated_media, init_stream_state(model), ReqLLM.Response.MediaCapture.new(opts)}
+
+      true ->
+        init_stream_state(model)
     end
   end
 
@@ -1308,6 +1314,12 @@ defmodule ReqLLM.Providers.Google do
 
   def decode_stream_event(%{event: "done"}, _model, state), do: {[], state}
   def decode_stream_event(%{data: "[DONE]"}, _model, state), do: {[], state}
+
+  def decode_stream_event(event, model, {:generated_media, state, capture}) do
+    {chunks, state} = decode_stream_event(event, model, state)
+    parts = ResponseDecoding.first_candidate_parts(Map.get(event, :data, event))
+    ReqLLM.Providers.Google.GeneratedMedia.stream(parts, chunks, state, capture)
+  end
 
   def decode_stream_event(event, model, nil) do
     if InteractionsAPI.stream_event?(event) do
@@ -1341,6 +1353,9 @@ defmodule ReqLLM.Providers.Google do
   end
 
   @impl ReqLLM.Provider
+  def flush_stream_state(model, {:generated_media, state, _capture}),
+    do: flush_stream_state(model, state)
+
   def flush_stream_state(_model, nil), do: {[], nil}
 
   def flush_stream_state(model, %{__api__: :interactions} = state) do

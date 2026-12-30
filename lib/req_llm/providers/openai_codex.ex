@@ -271,6 +271,10 @@ defmodule ReqLLM.Providers.OpenAICodex do
   @impl ReqLLM.Provider
   def init_stream_state(_model), do: ResponsesAPI.init_stream_state()
 
+  @doc false
+  def init_stream_state(model, opts),
+    do: ResponsesAPI.GeneratedImages.init(init_stream_state(model), opts)
+
   @impl ReqLLM.Provider
   def decode_stream_event(event, model) do
     {chunks, _state} = decode_stream_event(event, model, nil)
@@ -840,7 +844,7 @@ defmodule ReqLLM.Providers.OpenAICodex do
 
     context = req.options[:context] || %ReqLLM.Context{messages: []}
     events = ReqLLM.Streaming.SSE.parse_sse_binary(body)
-    state = ResponsesAPI.init_stream_state()
+    state = init_stream_state(model, req.options)
 
     {chunks, _state} =
       Enum.reduce(events, {[], state}, fn event, {acc_chunks, acc_state} ->
