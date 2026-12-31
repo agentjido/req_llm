@@ -2,6 +2,7 @@ defmodule ReqLLM.Providers.ContractTest do
   use ExUnit.Case, async: true
 
   @contracts [
+    {ReqLLM.Providers.AIAPINetwork, :aiapi_network, "https://api.aiapi.network/v1", "AI_API_KEY"},
     {ReqLLM.Providers.AlibabaCN, :alibaba_cn, "https://dashscope.aliyuncs.com/compatible-mode/v1",
      "DASHSCOPE_API_KEY"},
     {ReqLLM.Providers.Alibaba, :alibaba, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
@@ -49,6 +50,8 @@ defmodule ReqLLM.Providers.ContractTest do
   ]
 
   @openai_compatible_contracts [
+    {ReqLLM.Providers.AIAPINetwork, :aiapi_network, "deepseek-v4.1-flash",
+     "https://api.aiapi.network/v1"},
     {ReqLLM.Providers.Alibaba, :alibaba, "qwen-plus",
      "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"},
     {ReqLLM.Providers.AlibabaCN, :alibaba_cn, "qwen-plus",

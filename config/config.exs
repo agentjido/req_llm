@@ -4,6 +4,7 @@ config :llm_db,
   compile_embed: true,
   filter: %{
     allow: %{
+      aiapi_network: ["*"],
       alibaba: ["*"],
       alibaba_cn: ["*"],
       amazon_bedrock: ["*"],
