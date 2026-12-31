@@ -1,54 +1,118 @@
 name: CI
-
 on:
   workflow_dispatch:
   pull_request:
   merge_group:
   push:
-    branches:
-      - main
+    branches: ['**']
 
+permissions: {}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  actions: read
-  contents: read
-
 jobs:
+  wake:
+    name: Wake
+    permissions:
+      statuses: read
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      route: ${{ steps.route.outputs.route }}
+    steps:
+      - id: route
+        name: Select a runner before starting work
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          route=hosted
+          key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT ready $GITHUB_SHA"
+          target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for i in {1..16}; do
+            state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
+              jq -r --arg key "$key" --arg target "$target" '
+                [.[] | select(.creator.id == 84222 and .context == "kiln/req_llm/ready" and
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state=wait
+            if [[ "$state" == success ]]; then route=kiln; break; fi
+            sleep 2
+          done
+          echo "route=$route" >> "$GITHUB_OUTPUT"
+  kiln:
+    name: Kiln
+    needs: wake
+    if: needs.wake.outputs.route == 'kiln' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: agentjido/github-actions/.github/workflows/kiln-matrix.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
+    with:
+      checks: &checks |-
+        [
+        {"role": "test-29-120", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix compile --warnings-as-errors\nbash .github/scripts/test-partitions.sh"},
+        {"role": "test-27-118", "otp": "27.3.4.21", "elixir": "1.18.6-otp-27", "env": "test", "command": "mix compile --warnings-as-errors\nbash .github/scripts/test-partitions.sh"},
+        {"role": "test-28-119", "otp": "28.5.0.11", "elixir": "1.19.7-otp-28", "env": "test", "command": "mix compile --warnings-as-errors\nbash .github/scripts/test-partitions.sh"},
+        {"role": "test-28-118", "otp": "28.5.0.11", "elixir": "1.18.6-otp-27", "env": "test", "command": "mix compile --warnings-as-errors\nbash .github/scripts/test-partitions.sh"},
+        {"role": "dialyzer", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "mix dialyzer"},
+        {"role": "quality", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "if [[ \"$GITHUB_EVENT_NAME\" == pull_request ]]; then\n  git fetch --no-tags --depth=2 origin \"$GITHUB_SHA\"\n  git diff --exit-code HEAD^1 HEAD -- CHANGELOG.md\nfi\nmix format --check-formatted\nmix deps.unlock --check-unused\nmix hex.audit\nmix credo --strict\nmix docs -f html -f markdown\nHEX_API_KEY=dry-run mix hex.publish --dry-run --yes"},
+        {"role": "offline-contracts", "otp": "29.2.1", "elixir": "1.20.4-otp-29", "env": "dev", "command": "unset MIX_ENV LIVE\nmix compile --warnings-as-errors\nbash bench/plumbline/run.sh"}
+        ]
+
+  sandbox:
+    name: Sandbox
+    needs: wake
+    if: needs.wake.outputs.route == 'kiln' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+    uses: agentjido/github-actions/.github/workflows/kiln-matrix-sandbox.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
+    with:
+      checks: *checks
+
   ci:
     name: CI
-    uses: agentjido/github-actions/.github/workflows/jido-ci.yml@v5
-    secrets: inherit
-    with:
-      docs_command: mix docs -f html -f markdown
-      test_command: bash .github/scripts/test-partitions.sh
+    needs: wake
+    if: "!cancelled() && needs.wake.outputs.route != 'kiln'"
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/hosted-required.yml
 
-  standard:
-    name: Plumbline standard
+  summary:
+    name: Summary
+    permissions:
+      statuses: read
+    if: always()
+    needs: [wake, kiln, sandbox, ci]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
-        with:
-          otp-version: "29"
-          elixir-version: "1.20.4"
-      - name: Restore Mix and PLT caches
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            deps
-            _build
-          key: ${{ runner.os }}-plumbline-otp29-elixir1.20.4-${{ hashFiles('mix.lock', 'mix.exs') }}
-          restore-keys: |
-            ${{ runner.os }}-plumbline-otp29-elixir1.20.4-
-      - run: mix deps.get --check-locked
-      - run: mix compile --warnings-as-errors
-      # Reads saved evidence only. Live LLM reviews never run in CI.
-      # run.sh runs mix plumbline unchanged and adds a step time table to the job summary.
-      - name: Assess with Plumbline
-        run: bash bench/plumbline/run.sh
+      - name: Require one successful route and verified cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUTE: ${{ needs.wake.outputs.route }}
+          MANAGED: ${{ needs.kiln.result }}
+          SANDBOX: ${{ needs.sandbox.result }}
+          HOSTED: ${{ needs.ci.result }}
+        run: |
+          if [[ "$ROUTE" != kiln ]]; then
+            [[ "$HOSTED" == success && "$MANAGED" == skipped && "$SANDBOX" == skipped ]] || exit 1
+            echo 'Hosted CI passed' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$HOSTED" == skipped ]] || exit 1
+          key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT cleanup $GITHUB_SHA"
+          target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for i in {1..40}; do
+            state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
+              jq -r --arg key "$key" --arg target "$target" '
+                [.[] | select(.creator.id == 84222 and .context == "kiln/req_llm/cleanup" and
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state=wait
+            case "$state" in
+              success) [[ "$MANAGED/$SANDBOX" == success/skipped || "$MANAGED/$SANDBOX" == skipped/success ]] || exit 1; echo 'All Kiln jobs passed and all runners and forks were removed.' >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              failure) exit 1 ;;
+            esac
+            sleep 3
+          done
+          exit 1

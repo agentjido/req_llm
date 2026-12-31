@@ -1,0 +1,42 @@
+name: Hosted required checks
+on:
+  workflow_call:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  ci:
+    name: CI
+    uses: agentjido/github-actions/.github/workflows/jido-ci.yml@fa16d77ff51210b52c1c283e96875eb9d5ca668c
+    with:
+      docs_command: mix docs -f html -f markdown
+      test_command: bash .github/scripts/test-partitions.sh
+
+  standard:
+    name: Plumbline standard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
+        with:
+          otp-version: "29"
+          elixir-version: "1.20.4"
+      - name: Restore Mix and PLT caches
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-plumbline-otp29-elixir1.20.4-${{ hashFiles('mix.lock', 'mix.exs') }}
+          restore-keys: |
+            ${{ runner.os }}-plumbline-otp29-elixir1.20.4-
+      - run: mix deps.get --check-locked
+      - run: mix compile --warnings-as-errors
+      # Reads saved evidence only. Live LLM reviews never run in CI.
+      # run.sh runs mix plumbline unchanged and adds a step time table to the job summary.
+      - name: Assess with Plumbline
+        run: bash bench/plumbline/run.sh
