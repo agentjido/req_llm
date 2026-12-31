@@ -28,6 +28,7 @@ defmodule ReqLLM.Providers.AIAPINetwork do
     default_env_key: "AI_API_KEY"
 
   alias ReqLLM.Provider.Defaults
+  alias ReqLLM.Provider.Utils
 
   @provider_schema []
   @supported_operations [:chat, :object]
@@ -49,7 +50,21 @@ defmodule ReqLLM.Providers.AIAPINetwork do
   @impl ReqLLM.Provider
   def build_body(request) do
     request
+    |> encode_messages()
     |> Defaults.default_build_body()
     |> ReqLLM.Providers.OpenAI.AdapterHelpers.translate_tool_choice_format()
+    |> Utils.maybe_put_skip(:reasoning_effort, request.options[:reasoning_effort], [:default])
   end
+
+  defp encode_messages(%{options: %{context: %ReqLLM.Context{} = context} = opts} = request) do
+    encoded =
+      Defaults.encode_context_to_openai_format(context, opts[:model],
+        encode_reasoning_details?: true,
+        encode_video_urls?: true
+      )
+
+    %{request | options: opts |> Map.delete(:context) |> Map.merge(encoded)}
+  end
+
+  defp encode_messages(request), do: request
 end

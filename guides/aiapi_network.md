@@ -26,11 +26,22 @@ ReqLLM.stream_text("aiapi_network:glm-5.3-flash", "Summarize this text", max_tok
 
 `GET https://api.aiapi.network/v1/models` lists the models your key can use.
 
+## Reasoning and video input
+
+For models that support reasoning, set `reasoning_effort` on chat, streaming,
+or object requests. For example, use `reasoning_effort: :low`. Omit the option
+or use `:default` to let the provider select the effort.
+
+For models that accept video, such as `glm-5.3-flash`, use
+`ReqLLM.Message.ContentPart.video_url/1` for a URL or
+`ReqLLM.Message.ContentPart.file/3` for video bytes. Specify the video media
+type, such as `"video/mp4"`. ReqLLM sends the bytes as a Base64 data URL.
+
 ## Model metadata
 
-LLMDB does not list AI API yet. ReqLLM accepts model IDs directly and logs an
-unverified-model warning. Use an explicit spec to supply model metadata when you
-know its limits or capabilities.
+ReqLLM uses the metadata in your installed LLMDB catalog. If the catalog does
+not include a model ID, ReqLLM accepts it and issues an unverified-model warning.
+You can use an explicit model specification to avoid the warning.
 
 ```elixir
 model = ReqLLM.model!(%{provider: :aiapi_network, id: "deepseek-v4.1-flash"})

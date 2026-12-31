@@ -22,7 +22,7 @@ defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
 
     base_message = %{
       role: to_string(r),
-      content: encode_openai_content(content_without_thinking)
+      content: encode_openai_content(content_without_thinking, opts)
     }
 
     base_message
@@ -115,13 +115,39 @@ defmodule ReqLLM.Provider.Defaults.OpenAIEncoder do
 
   defp encode_openai_tool_call(tool_call), do: tool_call
 
-  defp encode_openai_content(content) when is_binary(content), do: content
+  defp encode_openai_content(content, _opts) when is_binary(content), do: content
 
-  defp encode_openai_content(content) when is_list(content) do
+  defp encode_openai_content(content, opts) when is_list(content) do
+    video_urls? = Keyword.get(opts, :encode_video_urls?, false)
+
     content
-    |> Enum.map(&encode_openai_content_part/1)
+    |> Enum.map(&encode_openai_content_part(&1, video_urls?))
     |> normalize_encoded_content()
   end
+
+  defp encode_openai_content_part(
+         %ReqLLM.Message.ContentPart{type: :video_url, url: url} = part,
+         true
+       )
+       when is_binary(url) do
+    merge_content_metadata(%{type: "video_url", video_url: %{url: url}}, part.metadata)
+  end
+
+  defp encode_openai_content_part(
+         %ReqLLM.Message.ContentPart{
+           type: :file,
+           media_type: "video/" <> _ = mime,
+           data: data,
+           file_id: nil
+         } = part,
+         true
+       )
+       when is_binary(data) do
+    url = "data:#{mime};base64,#{Base.encode64(data)}"
+    encode_openai_content_part(%{part | type: :video_url, url: url}, true)
+  end
+
+  defp encode_openai_content_part(part, _video_urls?), do: encode_openai_content_part(part)
 
   # Normalize encoded content parts: reject nils, flatten single text blocks,
   # and collapse empty arrays to "" (vLLM/strict OpenAI rejects "content": []).
