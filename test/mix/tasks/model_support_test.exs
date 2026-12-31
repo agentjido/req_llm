@@ -11,6 +11,8 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
     openrouter: ~w(
       amazon/nova-premier-v1
       google/gemini-2.5-pro
+      google/gemini-2.5-pro-preview
+      google/gemini-3.1-flash-lite-preview
       mancer/weaver
       mistralai/devstral-2512
       mistralai/mistral-large
@@ -27,6 +29,7 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
       z-ai/glm-5-turbo
     ),
     venice: ~w(
+      deepseek-v4-pro
       gemma-4-uncensored
       minimax-m25
       minimax-m27
@@ -45,6 +48,7 @@ defmodule Mix.Tasks.ReqLlm.ModelSupportTest do
       baidu/ernie-5.0-thinking-preview
       deepseek/deepseek-v3.2-exp
       google/gemini-2.5-pro
+      inclusionai/llada2.1-flash
       inclusionai/ring-2.6-1t
       meta/llama-4-scout-17b-16e-instruct
       qwen/qwen3-coder-plus
