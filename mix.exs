@@ -318,7 +318,7 @@ defmodule ReqLLM.MixProject do
       {:server_sent_events, "~> 1.1.0"},
       {:splode, "~> 0.3.3"},
       {:websockex, "~> 0.5.1"},
-      {:zoi, "~> 0.19.0 or ~> 0.20.0"},
+      {:zoi, "~> 0.20.1"},
       {:jsv, "~> 0.26 and >= 0.26.2"},
       {:llm_db, ">= 2026.12.4"},
       {:kino, "~> 0.14", optional: true},
